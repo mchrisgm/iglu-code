@@ -358,3 +358,35 @@ func TestEachRVersionGetsTheRStudioAddinWhenTheTemplateShipsIt(t *testing.T) {
 		t.Errorf("a template without the addin ran %q", ran)
 	}
 }
+
+// A template build unpacks the exported defaults with the agent's marker,
+// so the first apply in an igloo skips them (spec §12.7).
+func TestBakeUnpacksExportedRuntimesWithTheMarker(t *testing.T) {
+	if _, err := exec.LookPath("tar"); err != nil {
+		t.Skip("needs tar")
+	}
+	dir, root := t.TempDir(), t.TempDir()
+	art := tarball(t, map[string]string{"python/bin/python3": "#!/bin/sh\n"})
+	if err := os.WriteFile(filepath.Join(dir, sum(art)), art, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	list := "python 3.12.8 " + sum(art) + "\n"
+	if err := os.WriteFile(filepath.Join(dir, agentapi.RuntimesList), []byte(list), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rt := Runtimes{Root: root, Run: DefaultRuntimes("", "", nil).Run}
+	if err := rt.Bake(t.Context(), dir); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(root, "python", "3.12.8", marker)) //nolint:gosec // a test folder
+	if err != nil || strings.TrimSpace(string(got)) != sum(art) {
+		t.Fatalf("marker %q %v", got, err)
+	}
+	// An artifact that is not what the list names is refused.
+	if err := os.WriteFile(filepath.Join(dir, agentapi.RuntimesList), []byte("go 1.25.0 "+strings.Repeat("0", 64)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := rt.Bake(t.Context(), dir); err == nil {
+		t.Fatal("a missing artifact was accepted")
+	}
+}

@@ -39,6 +39,7 @@ type dialled struct {
 	applied       []agentapi.Config
 	synced        int
 	cloned        []agentapi.CloneRequest
+	percent       int
 	cloneErr      error
 	inits         []agentapi.InitRepoRequest
 	initErr       error
@@ -356,25 +357,25 @@ func TestRotateKeysSealsControlTokensAgain(t *testing.T) {
 
 func TestAgentConfigFollowsTheIgloosSettings(t *testing.T) {
 	ctx := context.Background()
-	none := []agentapi.PackageFile{}
+	none, own := []agentapi.PackageFile{}, map[string]bool{} // no extension setting is "none": the template's own only
 	for _, tc := range []struct {
 		settings string
 		want     agentapi.Config
 	}{
-		{`{}`, agentapi.Config{Packages: none}},
-		{`{"features.file_download":"approval","features.file_upload":"off","features.sudo":false}`, agentapi.Config{Packages: none}},
-		{`{"features.file_download":"on","features.file_upload":"on","features.sudo":true}`, agentapi.Config{FileDownloads: true, FileUploads: true, Sudo: true, Packages: none}},
+		{`{}`, agentapi.Config{Packages: none, ExtensionsAllowed: own}},
+		{`{"features.file_download":"approval","features.file_upload":"off","features.sudo":false}`, agentapi.Config{Packages: none, ExtensionsAllowed: own}},
+		{`{"features.file_download":"on","features.file_upload":"on","features.sudo":true}`, agentapi.Config{FileUploads: true, Sudo: true, Packages: none, ExtensionsAllowed: own}},
 	} {
-		got, err := (&Service{}).agentConfig(ctx, pgtype.UUID{}, []byte(tc.settings))
+		got, err := (&Service{}).agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, []byte(tc.settings))
 		if err != nil || !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: %+v, %v", tc.settings, got, err)
 		}
 	}
-	if _, err := (&Service{}).agentConfig(ctx, pgtype.UUID{}, []byte(`{"features.sudo":"yes"}`)); err == nil {
+	if _, err := (&Service{}).agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, []byte(`{"features.sudo":"yes"}`)); err == nil {
 		t.Error("a malformed setting was accepted")
 	}
 	// With Iglu's igloo-facing address known, the igloo is pointed at its egress proxy.
-	got, err := (&Service{Internal: netip.MustParseAddr("10.77.0.2")}).agentConfig(ctx, pgtype.UUID{}, []byte(`{}`))
+	got, err := (&Service{Internal: netip.MustParseAddr("10.77.0.2")}).agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, []byte(`{}`))
 	if err != nil || got.Proxy != "http://10.77.0.2:3128" || got.NoProxy != "localhost,127.0.0.1,::1,10.77.0.2" {
 		t.Errorf("proxy config = %+v, %v", got, err)
 	}
@@ -394,7 +395,7 @@ func TestAgentConfigCarriesTheProfilesFiles(t *testing.T) {
 	}
 	// Public registries and the lock are the owner's entitlements.
 	f.Entitlements = ents{"packages.allow_public_registries": "false", "packages.package_config_locked": "true"}
-	cfg, err := f.agentConfig(ctx, pgtype.UUID{}, []byte(`{"packages.package_profiles": ["ds", "gone"]}`))
+	cfg, err := f.agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, []byte(`{"packages.package_profiles": ["ds", "gone"]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -407,7 +408,7 @@ func TestAgentConfigCarriesTheProfilesFiles(t *testing.T) {
 	}
 	// Public registries allowed: Debian's own sources stay on.
 	f.Entitlements = ents{"packages.allow_public_registries": "true"}
-	cfg, err = f.agentConfig(ctx, pgtype.UUID{}, []byte(`{"packages.package_profiles": ["ds"]}`))
+	cfg, err = f.agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, []byte(`{"packages.package_profiles": ["ds"]}`))
 	if err != nil || cfg.AptDefaultsOff || cfg.PackagesLocked || len(cfg.Packages) != 3 {
 		t.Errorf("with public registries: %+v, %v", cfg, err)
 	}
@@ -416,7 +417,7 @@ func TestAgentConfigCarriesTheProfilesFiles(t *testing.T) {
 	if _, err := f.pool.Exec(ctx, `UPDATE package_profiles SET entries_json = '{"pip": ["nexus-pypi"]}', version = version + 1`); err != nil {
 		t.Fatal(err)
 	}
-	if cfg, err = f.agentConfig(ctx, pgtype.UUID{}, []byte(`{"packages.package_profiles": ["ds"]}`)); err != nil || ConfigHash(cfg) == before {
+	if cfg, err = f.agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, []byte(`{"packages.package_profiles": ["ds"]}`)); err != nil || ConfigHash(cfg) == before {
 		t.Errorf("a changed profile kept the hash: %v", err)
 	}
 }
@@ -565,6 +566,10 @@ func (d *dialled) StatsStream(_ context.Context, fn func(agentapi.StatsSample) e
 
 func (d *dialled) Processes(context.Context) (agentapi.Processes, error) {
 	return agentapi.Processes{}, nil
+}
+
+func (d *dialled) TestData(context.Context, string) (agentapi.DataTest, error) {
+	return agentapi.DataTest{}, nil
 }
 
 func (d *dialled) DiskUsage(context.Context) (agentapi.DiskUsage, error) {

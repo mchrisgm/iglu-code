@@ -40,7 +40,7 @@ func TestRepoLocationsAndTemplates(t *testing.T) {
 	expect("delete location", http.MethodDelete, "/api/admin/repo-locations/quant", "", carol, http.StatusNoContent, "")
 
 	list := decode[ListRepoTemplates200JSONResponse](t, send(s, http.MethodGet, "/api/admin/repo-templates", "", erin))
-	if len(list.Templates) != 6 || list.Templates[0].Source != "builtin" {
+	if len(list.Templates) != 8 || list.Templates[0].Source != "builtin" {
 		t.Fatalf("built-in starters = %+v", list.Templates)
 	}
 	expect("a built-in by create", http.MethodPost, "/api/admin/repo-templates", `{"id":"mine","name":"Mine","source":"builtin","ref":"blank"}`, carol, http.StatusUnprocessableEntity, "invalid")

@@ -8,8 +8,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -41,7 +43,8 @@ func downloadIgloo(t *testing.T, s *Server, pool *pgxpool.Pool, level, rules str
 	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, keys, 20000, 29999)
 	s.igloos.Dial = func(netip.AddrPort, string, string) igloos.Agent { return agentapi.Fake{} }
 	staging = t.TempDir()
-	s.downloads = downloads.New(pool, staging, 72*time.Hour)
+	s.downloads = downloads.New(pool, staging, func() time.Duration { return 72 * time.Hour })
+	s.downloads.Holders, s.downloads.Audit = s.roles.HoldersOver, s.audit
 	s.downloads.Notify = notify.New(pool)
 	var r downloads.Rules
 	if err := json.Unmarshal([]byte(rules), &r); err != nil {
@@ -122,8 +125,8 @@ func TestTheOwnerBrowsesTheWorkFolderAndAsksForFiles(t *testing.T) {
 		t.Errorf("someone else's request = %d", rec.Code)
 	}
 	// Dave is Bob's line manager: the request waits in his approvals, with a notice.
-	if me := decode[Me](t, call(s, http.MethodGet, "/api/me", dave)); me.DownloadApprovals != 2 {
-		t.Errorf("Dave has %d to decide", me.DownloadApprovals)
+	if me := decode[Me](t, call(s, http.MethodGet, "/api/me", dave)); me.Approvals != 2 {
+		t.Errorf("Dave has %d to decide", me.Approvals)
 	}
 	if rec := call(s, http.MethodGet, "/api/downloads/"+got.Id.String(), dave); rec.Code != http.StatusOK {
 		t.Errorf("the approver reads = %d", rec.Code)
@@ -204,7 +207,7 @@ func TestApproversDecideAndTheLinkWorksOnceForTheRequester(t *testing.T) {
 	if pv := decode[DownloadPreview](t, call(s, http.MethodGet, at+"/files/1/preview", dave)); pv.Kind != "table" || pv.Rows == nil || len(*pv.Rows) != 4 || (*pv.Rows)[1][0] != "Rates" {
 		t.Errorf("an approver's preview %+v", pv)
 	}
-	if rec := call(s, http.MethodGet, at+"/files/1/preview", signIn(t, s, "microsoft", "carol")); rec.Code != http.StatusNotFound {
+	if rec := call(s, http.MethodGet, at+"/files/1/preview", signIn(t, s, "microsoft", "alice")); rec.Code != http.StatusNotFound {
 		t.Errorf("a stranger's preview = %d", rec.Code)
 	}
 	if rec := call(s, http.MethodGet, at+"/files/7/preview", dave); rec.Code != http.StatusNotFound {
@@ -329,8 +332,8 @@ func TestAnApproverAcrossABarrierSinceCannotDecide(t *testing.T) {
 	if todo := decode[ListDownloadApprovals200JSONResponse](t, call(s, http.MethodGet, "/api/approvals/downloads", dave)); len(todo.Requests) != 0 {
 		t.Errorf("a barred approver is listed the request: %+v", todo)
 	}
-	if me := decode[Me](t, call(s, http.MethodGet, "/api/me", dave)); me.DownloadApprovals != 0 {
-		t.Errorf("a barred approver counts %d to decide", me.DownloadApprovals)
+	if me := decode[Me](t, call(s, http.MethodGet, "/api/me", dave)); me.Approvals != 0 {
+		t.Errorf("a barred approver counts %d to decide", me.Approvals)
 	}
 	for _, path := range []string{"", "/files/0/preview"} {
 		if rec := call(s, http.MethodGet, "/api/downloads/"+req.Id.String()+path, dave); rec.Code != http.StatusNotFound {
@@ -340,6 +343,90 @@ func TestAnApproverAcrossABarrierSinceCannotDecide(t *testing.T) {
 	s.downloads.Across = nil
 	if rec := send(s, http.MethodPost, "/api/downloads/"+req.Id.String()+"/decision", `{"approve":true}`, dave); rec.Code != http.StatusOK {
 		t.Errorf("the same approver without a barrier: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// downloads.approve_any decides requests whose policy names someone else, for
+// the people in its scope and never one's own (spec §4.1).
+func TestHelpdeskDecidesAnyDownloadInItsScope(t *testing.T) {
+	s, pool := authServer(t)
+	bob := signIn(t, s, "microsoft", "bob")
+	jane := signIn(t, s, "microsoft", "jane") // helpdesk
+	signIn(t, s, "microsoft", "dave")
+	id, _ := downloadIgloo(t, s, pool, "approval", approvalRules)
+	if _, err := pool.Exec(t.Context(), `UPDATE users SET manager_user_id = (SELECT id FROM users WHERE display_name LIKE 'Dave%') WHERE display_name = 'Bob Brown'`); err != nil {
+		t.Fatal(err)
+	}
+	ask := func() string {
+		return "/api/downloads/" + decode[DownloadRequest](t, send(s, http.MethodPost, "/api/igloos/"+id+"/downloads", `{"paths":["notes.md"],"justification":"Board pack"}`, bob)).Id.String()
+	}
+	at := ask()
+	if me := decode[Me](t, call(s, http.MethodGet, "/api/me", jane)); me.Approvals != 1 {
+		t.Errorf("helpdesk counts %d to decide, want 1", me.Approvals)
+	}
+	if todo := decode[ListDownloadApprovals200JSONResponse](t, call(s, http.MethodGet, "/api/approvals/downloads", jane)); len(todo.Requests) != 1 {
+		t.Errorf("helpdesk's approvals: %+v", todo)
+	}
+	if rec := call(s, http.MethodGet, at+"/files/0/preview", jane); rec.Code != http.StatusOK {
+		t.Errorf("helpdesk's preview = %d", rec.Code)
+	}
+	if got := decode[DownloadRequest](t, send(s, http.MethodPost, at+"/decision", `{"approve":true}`, jane)); got.Status != "approved" {
+		t.Errorf("helpdesk's approval: %+v", got)
+	}
+	// Held for a cost centre Bob is not in, it reaches nothing of his.
+	at = ask()
+	if _, err := pool.Exec(t.Context(), `UPDATE role_assignments SET scope_json = '{"type":"cost_centres","values":["CC-none"]}'
+		WHERE role_id = (SELECT id FROM roles WHERE name = 'helpdesk')`); err != nil {
+		t.Fatal(err)
+	}
+	if rec := send(s, http.MethodPost, at+"/decision", `{"approve":true}`, jane); rec.Code != http.StatusNotFound {
+		t.Errorf("out of scope = %d %s", rec.Code, rec.Body)
+	}
+	if todo := decode[ListDownloadApprovals200JSONResponse](t, call(s, http.MethodGet, "/api/approvals/downloads", jane)); len(todo.Requests) != 0 {
+		t.Errorf("out of scope, helpdesk is listed %+v", todo)
+	}
+}
+
+// Suspension ends a person's waiting requests and unused links, and deletes
+// their staged files (spec §4).
+func TestSuspensionEndsAPersonsDownloads(t *testing.T) {
+	s, pool := authServer(t)
+	bob := signIn(t, s, "microsoft", "bob")
+	dave := signIn(t, s, "microsoft", "dave")
+	id, staging := downloadIgloo(t, s, pool, "approval", approvalRules)
+	if _, err := pool.Exec(t.Context(), `UPDATE users SET manager_user_id = (SELECT id FROM users WHERE display_name LIKE 'Dave%') WHERE display_name = 'Bob Brown'`); err != nil {
+		t.Fatal(err)
+	}
+	var asked []string
+	for range 2 {
+		asked = append(asked, decode[DownloadRequest](t, send(s, http.MethodPost, "/api/igloos/"+id+"/downloads", `{"paths":["notes.md"],"justification":"Board pack"}`, bob)).Id.String())
+	}
+	if rec := send(s, http.MethodPost, "/api/downloads/"+asked[0]+"/decision", `{"approve":true}`, dave); rec.Code != http.StatusOK {
+		t.Fatalf("approve = %d %s", rec.Code, rec.Body)
+	}
+	if err := s.downloads.Sweep(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := decode[DownloadRequest](t, call(s, http.MethodGet, "/api/downloads/"+asked[1], dave)); got.Status != "pending" {
+		t.Fatalf("before the suspension: %s", got.Status)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE users SET status = 'suspended', suspended_reason = 'manual' WHERE display_name = 'Bob Brown'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.downloads.Sweep(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range asked {
+		if got := decode[DownloadRequest](t, call(s, http.MethodGet, "/api/downloads/"+r, dave)); got.Status != "expired" {
+			t.Errorf("request %s is %s, want expired", r, got.Status)
+		}
+		if _, err := os.Stat(filepath.Join(staging, r)); !os.IsNotExist(err) {
+			t.Errorf("%s still staged: %v", r, err)
+		}
+	}
+	var audited int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'download.cancel' AND details_json ->> 'reason' = 'suspended'`).Scan(&audited); err != nil || audited != 2 {
+		t.Errorf("audited %d %v", audited, err)
 	}
 }
 
@@ -359,4 +446,50 @@ func TestARequestNeedingMoreApprovalsThanThereAreApproversIsRefused(t *testing.T
 	if entries, _ := os.ReadDir(staging); len(entries) != 0 {
 		t.Errorf("a refused request left %d folders staged", len(entries))
 	}
+}
+
+func TestFilesOnDrivesAreTakenOnlyWhereThePolicyAllowsIt(t *testing.T) {
+	s, pool := authServer(t)
+	bob := signIn(t, s, "microsoft", "bob")
+	signIn(t, s, "microsoft", "dave")
+	id, _ := downloadIgloo(t, s, pool, "approval", approvalRules)
+	base := "/api/igloos/" + id + "/downloads"
+	if _, err := pool.Exec(t.Context(), `UPDATE users SET manager_user_id = (SELECT id FROM users WHERE display_name LIKE 'Dave%') WHERE display_name = 'Bob Brown'`); err != nil {
+		t.Fatal(err)
+	}
+	const file = "@drives/research/q3.csv"
+	ask := `{"paths":["` + file + `"],"justification":"Board pack"}`
+	if top := decode[IglooFolder](t, call(s, http.MethodGet, base+"/files", bob)); slices.ContainsFunc(folderNames(top), func(n string) bool { return n == "@drives" }) {
+		t.Errorf("drives listed without the policy: %v", folderNames(top))
+	}
+	for _, p := range []string{"@drives", "./@drives/research", "x/../@drives/research"} {
+		if rec := call(s, http.MethodGet, base+"/files?path="+url.QueryEscape(p), bob); rec.Code != http.StatusForbidden {
+			t.Errorf("listing %s without the policy = %d %s", p, rec.Code, rec.Body)
+		}
+	}
+	if rec := send(s, http.MethodPost, base, ask, bob); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "drives") {
+		t.Errorf("asking for a drive's file without the policy = %d %s", rec.Code, rec.Body)
+	}
+
+	if _, err := pool.Exec(t.Context(), `WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Drive downloads', 'grant',
+		'{"data.download_from_drives": true}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone'`); err != nil {
+		t.Fatal(err)
+	}
+	if top := decode[IglooFolder](t, call(s, http.MethodGet, base+"/files", bob)); !slices.Contains(folderNames(top), "@drives") {
+		t.Errorf("drives not listed: %v", folderNames(top))
+	}
+	if got := decode[IglooFolder](t, call(s, http.MethodGet, base+"/files?path=@drives/research", bob)); !slices.Equal(folderNames(got), []string{"q3.csv"}) {
+		t.Errorf("drive folder %+v", got)
+	}
+	if rec := send(s, http.MethodPost, base, ask, bob); rec.Code != http.StatusCreated || decode[DownloadRequest](t, rec).Files[0].Path != file {
+		t.Errorf("asking for a drive's file = %d %s", rec.Code, rec.Body)
+	}
+}
+
+func folderNames(f IglooFolder) (out []string) {
+	for _, e := range f.Entries {
+		out = append(out, e.Name)
+	}
+	return out
 }

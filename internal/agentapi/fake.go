@@ -20,6 +20,8 @@ import (
 type Fake struct {
 	Version string
 	Repos   []RepoStatus
+	// Editor keeps what SetEditor receives; nil keeps none of it.
+	Editor func(EditorInfo) error
 }
 
 // ApplyConfig implements the agent's POST /apply-config.
@@ -28,12 +30,20 @@ func (f Fake) ApplyConfig(context.Context, Config) (Applied, error) { return App
 // ApplyData implements the agent's POST /apply-data.
 func (f Fake) ApplyData(context.Context, Data) error { return nil }
 
+// TestData implements the agent's GET /data/test with a made-up success.
+func (f Fake) TestData(context.Context, string) (DataTest, error) {
+	return DataTest{OK: true, Check: "SELECT 1", LatencyMS: 12}, nil
+}
+
 // Rotate implements the agent's POST /rotate.
 func (f Fake) Rotate(context.Context, Credentials) error { return nil }
 
 // Files implements the agent's GET /files with a made-up home (spec §30).
-func (f Fake) Files(_ context.Context, path string) (Listing, error) {
+func (f Fake) Files(ctx context.Context, path string) (Listing, error) {
 	at := time.Date(2026, 12, 20, 9, 30, 0, 0, time.UTC)
+	if _, ok := DrivePath(path); ok {
+		return f.WorkFiles(ctx, path)
+	}
 	switch path {
 	case "", ".":
 		return Listing{Path: ".", Entries: []FileEntry{{Name: ".bash_history", Kind: "file", Size: 2048, Modified: at}, {Name: "work", Kind: "dir", Modified: at}}}, nil
@@ -62,6 +72,9 @@ func (f Fake) ApplySecrets(context.Context, Secrets) error { return nil }
 func (f Fake) Clone(_ context.Context, req CloneRequest) (Cloned, error) {
 	return Cloned{Dir: req.Dir}, nil
 }
+
+// CloneProgress implements the agent's GET /clone: a mock clone is instant.
+func (f Fake) CloneProgress(context.Context, string) (int, error) { return 0, nil }
 
 // InitRepo implements the agent's POST /init-repo: it writes nothing.
 func (f Fake) InitRepo(context.Context, InitRepoRequest) error { return nil }
@@ -206,8 +219,13 @@ func (f Fake) ApplyRuntimes(_ context.Context, req RuntimesRequest) (RuntimesApp
 // ApplyHooks accepts the code-quality checks and keeps none of them (spec §30).
 func (Fake) ApplyHooks(context.Context, HooksRequest) error { return nil }
 
-// SetEditor accepts the editor information and keeps none of it (spec §30).
-func (Fake) SetEditor(context.Context, EditorInfo) error { return nil }
+// SetEditor hands the editor information to Editor (spec §30).
+func (f Fake) SetEditor(_ context.Context, info EditorInfo) error {
+	if f.Editor == nil {
+		return nil
+	}
+	return f.Editor(info)
+}
 
 // ApplyApps reports every requested app running (spec §30).
 func (f Fake) ApplyApps(_ context.Context, req AppsRequest) (AppsApplied, error) {
@@ -267,6 +285,8 @@ var fakeDownloads = map[string]string{
 	"results/summary.csv": "desk,trades,pnl\nRates,412,1200.50\nCredit,128,-310.25\nFX,77,95.00\n",
 	"results/curve.py":    "import os\n\n# the token the notebook used\nTOKEN = \"ghp_" + "8kQ2mZ7xV4nR1tY6uW3pL9sD5fH0jC2bA7eG\"\n\nprint(os.environ.get(\"DESK\"))\n",
 	"config/.env":         "DB_PASS=hunter2\n",
+	// On an attached drive, listed only under DriveFolder.
+	DriveFolder + "/research/q3.csv": "desk,pnl\nRates,1200.50\n",
 }
 
 // WorkFiles implements the agent's GET /files?root=work with fakeDownloads.
@@ -278,6 +298,9 @@ func (f Fake) WorkFiles(_ context.Context, path string) (Listing, error) {
 	out := Listing{Path: path, Entries: []FileEntry{}}
 	dirs := map[string]bool{}
 	for name, body := range fakeDownloads {
+		if _, drive := DrivePath(name); drive && path == "." {
+			continue
+		}
 		dir, base := pathpkg.Split(name)
 		dir = strings.TrimSuffix(dir, "/")
 		if dir == "" {

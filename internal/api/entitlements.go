@@ -102,6 +102,9 @@ func (s *Server) ValidateSettings(ctx context.Context, request ValidateSettingsR
 	if err != nil {
 		return nil, err
 	}
+	if ents, err = s.personaApp(ctx, session.UserID, ents); err != nil {
+		return nil, err
+	}
 	normalised, violations, err := entitlements.ValidateSettings(registry.All(), ents, settings)
 	if err != nil {
 		return nil, err

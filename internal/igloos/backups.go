@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"slices"
 	"strconv"
@@ -19,9 +20,9 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
-// Igloo backups (spec §15.3): one vzdump job per schedule class and hour of
-// the backup window, named iglu-<class>-<hour>, kept in step with who may
-// have backups by SyncBackupJobs.
+// Igloo backups (spec §15.3): one vzdump job per schedule class, hour of the
+// backup window and retention, named iglu-<class>-<hour>-<daily>-<weekly>-
+// <monthly>, kept in step with who may have backups by SyncBackupJobs.
 const backupJobPrefix = "iglu-"
 
 // backupExcludes are left out of every igloo backup: the agent's
@@ -37,8 +38,8 @@ type retention struct {
 	Monthly int `json:"keep_monthly"`
 }
 
-// prune is the job's prune-backups: the most any igloo in it may keep, and
-// at least the newest backup.
+// prune is the job's prune-backups: what its igloos keep, and at least the
+// newest backup.
 func (r retention) prune() string {
 	if r.Daily == 0 && r.Weekly == 0 && r.Monthly == 0 {
 		return "keep-last=1"
@@ -84,8 +85,8 @@ type backupJob struct {
 }
 
 // SyncBackupJobs makes the cluster's iglu-* backup jobs name exactly the
-// igloos whose owners' policy asks for backups, each with the most
-// retention any of them may have. With no backup storage set it removes
+// igloos whose owners' policy asks for backups, each in a job with its
+// owner's retention. With no backup storage set it removes
 // them all. It changes a job only when what it would ask for differs.
 func (s *Service) SyncBackupJobs(ctx context.Context) error {
 	storage, span := "", "01:00-05:00"
@@ -126,14 +127,14 @@ func (s *Service) SyncBackupJobs(ctx context.Context) error {
 				continue
 			}
 			slot := int(r.Vmid) % hours // spread over the window by container id
-			id := fmt.Sprintf("%s%s-%d", backupJobPrefix, p.schedule, slot)
+			// One job prunes every guest it holds alike, so retention is in its name.
+			id := fmt.Sprintf("%s%s-%d-%d-%d-%d", backupJobPrefix, p.schedule, slot, p.keep.Daily, p.keep.Weekly, p.keep.Monthly)
 			j := want[id]
 			if j == nil {
-				j = &backupJob{at: (start + 60*slot) % (24 * 60)}
+				j = &backupJob{at: (start + 60*slot) % (24 * 60), keep: p.keep}
 				want[id] = j
 			}
 			j.vmids = append(j.vmids, int(r.Vmid))
-			j.keep = retention{max(j.keep.Daily, p.keep.Daily), max(j.keep.Weekly, p.keep.Weekly), max(j.keep.Monthly, p.keep.Monthly)}
 		}
 	}
 	have, err := s.pve.BackupJobs(ctx)
@@ -220,6 +221,132 @@ func (s *Service) Backups(ctx context.Context, ig Igloo) ([]Backup, error) {
 	out = slices.DeleteFunc(out, func(b Backup) bool { return b.Time.Before(ig.CreatedAt.Time) })
 	slices.SortFunc(out, func(a, b Backup) int { return b.Time.Compare(a.Time) })
 	return out, nil
+}
+
+// covered is how recent an igloo's newest backup must be (spec §15.3).
+const covered = 48 * time.Hour
+
+// Covered is one igloo's backups, for Admin → Backups.
+type Covered struct {
+	ID                pgtype.UUID
+	Name, Owner, Node string
+	Schedule          string // the owner's backup.schedule
+	Count             int
+	Size              int64
+	Newest            time.Time // zero when there is none
+	Verification      string    // of the newest
+	Missing           bool      // none in the last 48 hours
+	Created           time.Time // when the igloo was made
+}
+
+// Coverage is Admin → Backups: with no Storage, backups are off.
+type Coverage struct {
+	Storage string
+	Igloos  []Covered
+	Size    int64
+	// Unreachable are nodes whose backups could not be listed.
+	Unreachable []string
+}
+
+// BackupCoverage says which igloos have no backup in the last 48 hours and
+// what the backups take, reading the backup storage once through each node.
+func (s *Service) BackupCoverage(ctx context.Context) (Coverage, error) {
+	out := Coverage{Igloos: []Covered{}, Unreachable: []string{}}
+	if s.Settings != nil {
+		if err := s.Settings.Decode("backup.storage", &out.Storage); err != nil {
+			return out, err
+		}
+	}
+	if out.Storage == "" {
+		return out, nil
+	}
+	rows, err := store.New(s.pool).BackupCoverage(ctx)
+	if err != nil {
+		return out, err
+	}
+	found, asked := map[string]Backup{}, map[string]bool{}
+	for _, r := range rows {
+		if asked[r.Node] {
+			continue
+		}
+		asked[r.Node] = true
+		list, err := s.pve.Backups(ctx, r.Node, out.Storage, 0)
+		if err != nil {
+			slog.WarnContext(ctx, "a node's backups could not be listed", "event", "backup.list_failed", "node", r.Node, "error", err.Error())
+			out.Unreachable = append(out.Unreachable, r.Node)
+			continue
+		}
+		for _, b := range list {
+			found[b.Volid] = b
+		}
+	}
+	byVMID := map[int][]Backup{}
+	for _, b := range found {
+		byVMID[b.VMID] = append(byVMID[b.VMID], b)
+	}
+	schedules := map[pgtype.UUID]string{}
+	for _, r := range rows {
+		schedule, seen := schedules[r.OwnerID]
+		if !seen {
+			schedule = "off"
+			if s.Entitlements != nil {
+				ents, err := s.Entitlements.For(ctx, r.OwnerID.String())
+				if err != nil {
+					return out, err
+				}
+				_ = json.Unmarshal(ents["backup.schedule"].Value, &schedule) // missing is off
+			}
+			schedules[r.OwnerID] = schedule
+		}
+		c := Covered{ID: r.ID, Name: r.Name, Owner: r.OwnerName, Node: r.Node, Schedule: schedule, Created: r.CreatedAt.Time}
+		for _, b := range byVMID[int(r.Vmid)] {
+			if b.Time.Before(r.CreatedAt.Time) { // an earlier igloo's, as in Backups
+				continue
+			}
+			c.Count++
+			c.Size += b.Size
+			if b.Time.After(c.Newest) {
+				c.Newest, c.Verification = b.Time, b.Verification
+			}
+		}
+		c.Missing = c.Newest.IsZero() || s.Now().Sub(c.Newest) > covered
+		out.Size += c.Size
+		out.Igloos = append(out.Igloos, c)
+	}
+	return out, nil
+}
+
+// MeasureBackups remembers since when the igloo longest without a new backup
+// has gone without one, for iglu_backup_age_seconds_max (spec §19.2). It
+// counts igloos whose policy asks for backups, from when they were made until
+// their first; those on a node that did not answer are left out.
+func (s *Service) MeasureBackups(ctx context.Context) error {
+	cov, err := s.BackupCoverage(ctx)
+	if err != nil {
+		return err
+	}
+	var oldest time.Time
+	for _, c := range cov.Igloos {
+		if c.Schedule == "off" || slices.Contains(cov.Unreachable, c.Node) {
+			continue
+		}
+		since := c.Newest
+		if since.IsZero() {
+			since = c.Created
+		}
+		if oldest.IsZero() || since.Before(oldest) {
+			oldest = since
+		}
+	}
+	s.oldestBackup.Store(oldest)
+	return nil
+}
+
+// OldestBackup is what MeasureBackups last found; zero before it ran and
+// when no igloo should have backups.
+func (s *Service) OldestBackup() time.Time {
+	at, _ := s.oldestBackup.Load().(time.Time)
+	return at
 }
 
 // backup finds one of the igloo's own backups by its volume id: a restore
@@ -322,7 +449,7 @@ func (s *Service) RestoreAsNew(ctx context.Context, src Igloo, volid, name strin
 		return NewIgloo{}, err
 	}
 	n := NewIgloo{Owner: src.OwnerID.String(), Name: name, Description: "Restored from a backup of " + src.Name,
-		Template: src.TemplateID, TemplateVersion: src.TemplateVersion, RestoreFrom: volid}
+		Template: src.TemplateID, TemplateVersion: src.TemplateVersion, RestoreFrom: volid, Providers: src.ScmProviders}
 	// Both columns are written by Iglu as JSON of these shapes.
 	if err := json.Unmarshal(src.SettingsJson, &n.Settings); err != nil {
 		return NewIgloo{}, err

@@ -1,4 +1,7 @@
 import type { components } from '../api/schema'
+import type { SettingDefinition } from '../api/client'
+import { showValue } from './settingsView'
+import { fromWall } from '../time'
 
 export type AccessReview = components['schemas']['AccessReview']
 export type AccessReviewDraft = components['schemas']['AccessReviewDraft']
@@ -19,11 +22,30 @@ export function howWords(item: ReviewItem): string {
       return 'Temporary access from a request'
     case 'role_assignment':
       return item.user_id ? 'An admin role' : `An admin role given to ${item.group_name ?? 'a group'}`
+    case 'data_grant':
+      return `Data access to ${item.data_detail ?? 'a source'}`
+    case 'site':
+      return `Site ${item.site_detail ?? ''} shared with the whole firm`
     case 'barrier_crossing':
       return `A wall crossing to work with ${item.crossing_detail ?? 'someone across a barrier'}`
     case 'pending_member':
-      return `Invited to ${item.group_name ?? 'a group'} but never signed in`
+      return item.group_id ? `Invited to ${item.group_name ?? 'a group'} but never signed in` : 'Invited with roles but never signed in'
   }
+}
+
+/** What the group gives beyond what everyone has, one line per setting (spec §13.3). */
+export function givesWords(item: ReviewItem): string[] {
+  return (item.group_entitlements ?? []).map((e) => `${e.label}: ${showValue({ sensitive: false, unit: e.unit } as SettingDefinition, e.value)}`)
+}
+
+/** When a removal takes effect (admins.review_remove_immediately): the page's hint and the Remove dialog's words. */
+export function removalWords(atOnce: boolean): { hint: string; dialog: string } {
+  return atOnce
+    ? { hint: 'Removals take effect at once and cannot be undone here.', dialog: 'The access ends now. This cannot be undone here.' }
+    : {
+        hint: 'Removals take effect when the review closes on its due date, so you can change your mind until then.',
+        dialog: 'The access ends when the review closes. Until then you can keep it instead.',
+      }
 }
 
 /** Whether nothing shows the person used Iglu in the last 60 days: the reviewer's "inactive" filter (spec §13.3). */
@@ -78,7 +100,7 @@ export function filtered(items: ReviewItem[], f: Filter, now = Date.now()): Revi
 export function byGroup(items: ReviewItem[]): { key: string; title: string; items: ReviewItem[] }[] {
   const groups = new Map<string, { key: string; title: string; items: ReviewItem[] }>()
   for (const i of items) {
-    const inGroup = i.subject_type === 'membership' || i.subject_type === 'external_member' || i.subject_type === 'pending_member'
+    const inGroup = i.subject_type === 'membership' || i.subject_type === 'external_member' || (i.subject_type === 'pending_member' && !!i.group_id)
     const key = inGroup ? (i.group_id ?? '') : 'other'
     const title = inGroup ? (i.group_name ?? 'A group') : 'Other access'
     const g = groups.get(key) ?? { key, title, items: [] }
@@ -117,14 +139,14 @@ export function decisionWords(item: ReviewItem): string {
   return item.applied_at ? `Removed${auto}` : `To be removed${auto}`
 }
 
-/** A draft with the dates as the form's date inputs give them (YYYY-MM-DD, local midnight). */
+/** A draft with the dates as the form's date inputs give them (YYYY-MM-DD, midnight on the firm’s clock). */
 export function draftFrom(form: { name: string; scope: 'all' | 'groups'; groups: string[]; rule: AccessReview['reviewer_rule']; reviewers: string[]; cadence: AccessReview['cadence']; start: string; due: string; auto: AccessReview['auto_action_on_no_response'] }): AccessReviewDraft {
   const draft: AccessReviewDraft = {
     name: form.name.trim(),
     reviewer_rule: form.rule,
     cadence: form.cadence,
-    start_at: new Date(`${form.start}T00:00:00`).toISOString(),
-    due_at: new Date(`${form.due}T00:00:00`).toISOString(),
+    start_at: fromWall(`${form.start}T00:00:00`) ?? '',
+    due_at: fromWall(`${form.due}T00:00:00`) ?? '',
     auto_action_on_no_response: form.auto,
   }
   if (form.scope === 'groups') draft.group_ids = form.groups

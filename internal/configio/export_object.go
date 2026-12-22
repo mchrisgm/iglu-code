@@ -75,6 +75,10 @@ func (e *Exporter) Object(ctx context.Context, kind, id string, o ObjectOptions)
 			if err == nil && len(files) == 0 { // a role given to nobody
 				files = []file{{kind: kind, path: "role-assignments/" + r.roles[id], object: &assignmentsFile{Role: r.roles[id], Assignments: []assignment{}}}}
 			}
+		case "pending_users":
+			files, err = e.pendingFiles(ctx, r, id)
+		case "tutorials":
+			files, err = e.tutorialFiles(ctx, id)
 		default:
 			files, err = e.catalogueFiles(ctx, kind, r, id)
 		}
@@ -84,6 +88,9 @@ func (e *Exporter) Object(ctx context.Context, kind, id string, o ObjectOptions)
 	if err != nil {
 		return "", nil, err
 	}
+	// A tutorial's pictures are files of their own in a bundle; the one file
+	// names them.
+	files = slices.DeleteFunc(files, func(f file) bool { return f.kind == "tutorial_images" })
 	if len(files) != 1 {
 		return "", nil, ErrNoObject
 	}

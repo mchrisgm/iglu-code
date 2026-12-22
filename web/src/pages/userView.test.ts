@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import type { AdminUser } from '../api/client'
 import { about, mergedNotice, standing, usersPath } from './userView'
 
-const user = (over: Partial<AdminUser>): AdminUser => ({ id: 'u', name: 'Bob Brown', status: 'active', accounts: [], can_suspend: false, can_merge: false, ...over })
+const user = (over: Partial<AdminUser>): AdminUser => ({ id: 'u', name: 'Bob Brown', status: 'active', accounts: [], can_suspend: false, can_merge: false, saved_definitions: 0, ...over })
 
 test('what the list says about a person leaves out what Iglu does not know', () => {
   expect(about(user({ job_title: 'Analyst', department: 'Research', cost_centre: 'CC-100' }))).toBe('Analyst, Research, cost centre CC-100')

@@ -1,14 +1,16 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ApiError, getJSON, sendJSON } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, Card, EmptyState, ErrorState, Select, Skeleton, StatusBadge } from '../components'
 import { AskForData } from './AskForData'
-import { askable, attachable, modeText, statusLabel, statusTone, viaText, type Attachment, type MySource } from './iglooDataView'
+import { askable, attachable, modeStrength, modeText, mountLine, statusLabel, statusTone, testLine, viaText, waitsForRestart, type Attachment, type DataTest, type MySource, lockedBy, optionFor, type GateTutorial } from './iglooDataView'
+import { Locked } from './Locked'
 import { useLoad } from './useLoad'
 import { Nudge } from './Nudge'
 
+type Snippet = Attachment['snippets'][number]
 type Request = components['schemas']['DataAccessRequest']
-type Loaded = { attachments: Attachment[]; pending: Request[]; sources?: MySource[] }
+type Loaded = { attachments: Attachment[]; pending: Request[]; sources?: MySource[]; tutorials?: GateTutorial[] }
 
 /** Why an attach was refused, in words, with the conditions still unmet (spec §8.3). */
 function refusal(e: unknown): string {
@@ -21,14 +23,16 @@ function refusal(e: unknown): string {
  * The igloo's data sources (spec §8.6): what is attached and why, what is
  * waiting on an approval, and, for its owner, a choice of what else to attach.
  */
-export function IglooData({ id, owner }: { id: string; owner: boolean }) {
+export function IglooData({ id, owner, running, ask, onAsked }: { id: string; owner: boolean; running: boolean; ask?: string; onAsked?: () => void }) {
   const loaded = useLoad<Loaded>(async () => {
     const [mine, sources] = await Promise.all([
       getJSON<Omit<Loaded, 'sources'>>(`/api/igloos/${id}/data`),
-      owner ? getJSON<{ sources: MySource[] }>('/api/data-sources').then((r) => r.sources) : undefined,
+      owner ? getJSON<{ sources: MySource[]; tutorials: GateTutorial[] }>('/api/data-sources') : undefined,
     ])
-    return { ...mine, sources }
+    return { ...mine, sources: sources?.sources, tutorials: sources?.tutorials }
   })
+  // Held here: a reload remounts the body.
+  const [justAttached, setJustAttached] = useState('')
   let body
   if (loaded.status === 'loading') body = <Skeleton label="Loading the igloo’s data" lines={3} />
   else if (loaded.status === 'error')
@@ -37,7 +41,7 @@ export function IglooData({ id, owner }: { id: string; owner: boolean }) {
         Check your connection and try again.
       </ErrorState>
     )
-  else body = <DataBody id={id} data={loaded.data} reload={loaded.retry} />
+  else body = <DataBody id={id} data={loaded.data} reload={loaded.retry} running={running} justAttached={justAttached} setJustAttached={setJustAttached} ask={ask} onAsked={onAsked} />
   return (
     <Card title="Data" className="igloo-page__data" data-tour="igloo-data">
       <Nudge feature="data" tutorial="query-demo-data" />
@@ -46,11 +50,35 @@ export function IglooData({ id, owner }: { id: string; owner: boolean }) {
   )
 }
 
-function DataBody({ id, data, reload }: { id: string; data: Loaded; reload: () => void }) {
+type BodyProps = { id: string; data: Loaded; reload: () => void; running: boolean; justAttached: string; setJustAttached: (slug: string) => void; ask?: string; onAsked?: () => void }
+
+function DataBody({ id, data, reload, running, justAttached, setJustAttached, ask, onAsked }: BodyProps) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
-  const [asking, setAsking] = useState<MySource>()
+  // An editor's Request access link (spec §12.20) opens the request for its source.
+  const linked = data.sources?.find((s) => s.slug === ask && askable(s).length > 0)
+  const [asking, setAsking] = useState<MySource | undefined>(linked)
+  const [denied] = useState(ask && !linked ? ask : '')
+  useEffect(() => {
+    if (denied) onAsked?.()
+  }, [])
   const [asked, setAsked] = useState('')
+  const [restarting, setRestarting] = useState(false)
+  const restart = () => {
+    setRestarting(true)
+    setError('')
+    sendJSON('POST', `/api/igloos/${id}/restart`).then(
+      () => {
+        setRestarting(false)
+        setJustAttached('')
+        setAsked('Restarting. Its drives appear when it is running again.')
+      },
+      (e: unknown) => {
+        setRestarting(false)
+        setError((e instanceof ApiError && e.detail) || 'Unable to restart. Check your connection and try again.')
+      },
+    )
+  }
   const detach = (a: Attachment) => {
     setBusy(a.source)
     setError('')
@@ -74,7 +102,16 @@ function DataBody({ id, data, reload }: { id: string; data: Loaded; reload: () =
                 <StatusBadge tone={statusTone(a.status)}>{statusLabel[a.status]}</StatusBadge>
               </div>
               <p className="igloo-page__muted">{[modeText(a.mode), viaText(a)].join(' · ')}</p>
+              {modeStrength(a.type, a.auth_mode, a.mode) && <p className="igloo-page__muted">{modeStrength(a.type, a.auth_mode, a.mode)}</p>}
+              {mountLine(a) && <p className="igloo-page__muted">{mountLine(a)}</p>}
               {a.reason && <p className="igloo-page__muted">{a.reason}</p>}
+              {running && data.sources && waitsForRestart(a, data.sources, justAttached) && (
+                <Button loading={restarting} onClick={restart} aria-label={`Restart now to get ${a.name}`} data-tour="igloo-data-restart">
+                  Restart now
+                </Button>
+              )}
+              {a.status === 'attached' && <CopySnippet attachment={a} />}
+              {running && data.sources && a.status === 'attached' && <TestFromIgloo id={id} attachment={a} />}
               <Button variant="ghost" loading={busy === a.source} onClick={() => detach(a)} aria-label={`Detach ${a.name}`}>
                 Detach
               </Button>
@@ -87,12 +124,28 @@ function DataBody({ id, data, reload }: { id: string; data: Loaded; reload: () =
           Waiting for approval: {data.pending.map((r) => r.source_name).join(', ')}. It is attached here once approved.
         </p>
       )}
+      {denied && (
+        <p className="notice notice--error" role="alert">
+          You can’t ask for access to {denied} from this igloo.
+        </p>
+      )}
       {error && (
         <p className="notice notice--error" role="alert">
           {error}
         </p>
       )}
-      {data.sources && <AttachForm id={id} choices={choices} attached={reload} />}
+      {data.sources && (
+        <AttachForm
+          id={id}
+          choices={choices}
+          sources={data.sources}
+          tutorials={data.tutorials ?? []}
+          attached={(slug) => {
+            setJustAttached(slug)
+            reload()
+          }}
+        />
+      )}
       {data.sources && <AskList sources={data.sources.filter((s) => askable(s).length > 0)} onAsk={setAsking} />}
       {asked && (
         <p className="notice" role="status">
@@ -103,8 +156,12 @@ function DataBody({ id, data, reload }: { id: string; data: Loaded; reload: () =
         <AskForData
           source={asking}
           igloos={[id]}
-          onClose={() => setAsking(undefined)}
+          onClose={() => {
+            setAsking(undefined)
+            onAsked?.()
+          }}
           onDone={() => {
+            onAsked?.()
             setAsked(`Request for ${asking.name} sent. It is attached here once approved.`)
             setAsking(undefined)
             reload()
@@ -112,6 +169,77 @@ function DataBody({ id, data, reload }: { id: string; data: Loaded; reload: () =
         />
       )}
     </div>
+  )
+}
+
+/** Copy snippet (spec §8.4): ways to use the source, without its secrets. */
+function CopySnippet({ attachment }: { attachment: Attachment }) {
+  const [copied, setCopied] = useState('')
+  const [shown, setShown] = useState<Snippet>()
+  const copy = (s: Snippet) => {
+    setCopied('')
+    setShown(undefined)
+    navigator.clipboard.writeText(s.code).then(
+      () => setCopied(s.label),
+      () => setShown(s),
+    )
+  }
+  return (
+    <details data-tour="igloo-data-snippet">
+      <summary>Copy snippet</summary>
+      <ul className="data-list" aria-label={`Snippets for ${attachment.name}`}>
+        {attachment.snippets.map((s) => (
+          <li key={s.label}>
+            <Button variant="ghost" onClick={() => copy(s)}>
+              {s.label}
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {copied && (
+        <p className="notice" role="status">
+          Copied {copied}.
+        </p>
+      )}
+      {shown && (
+        <>
+          <p role="alert">Your browser did not allow copying. Select the text below.</p>
+          <pre style={{ overflowX: 'auto' }}>{shown.code}</pre>
+        </>
+      )}
+    </details>
+  )
+}
+
+/** Test from the igloo (spec §8.4), with what it found. */
+function TestFromIgloo({ id, attachment }: { id: string; attachment: Attachment }) {
+  const [sending, setSending] = useState(false)
+  const [result, setResult] = useState<{ ok: boolean; text: string }>()
+  const test = () => {
+    setSending(true)
+    setResult(undefined)
+    sendJSON<DataTest>('POST', `/api/igloos/${id}/data/${attachment.source}/test`).then(
+      (t) => {
+        setSending(false)
+        setResult({ ok: t.ok, text: testLine(t) })
+      },
+      (e: unknown) => {
+        setSending(false)
+        setResult({ ok: false, text: (e instanceof ApiError && e.detail) || 'Unable to test. Check your connection and try again.' })
+      },
+    )
+  }
+  return (
+    <>
+      <Button variant="ghost" loading={sending} onClick={test} aria-label={`Test ${attachment.name} from the igloo`} data-tour="igloo-data-test">
+        Test
+      </Button>
+      {result && (
+        <p className={result.ok ? 'notice' : 'notice notice--error'} role="status">
+          {result.text}
+        </p>
+      )}
+    </>
   )
 }
 
@@ -139,7 +267,7 @@ function AskList({ sources, onAsk }: { sources: MySource[]; onAsk: (s: MySource)
   )
 }
 
-function AttachForm({ id, choices, attached }: { id: string; choices: ReturnType<typeof attachable>; attached: () => void }) {
+function AttachForm({ id, choices, sources, tutorials, attached }: { id: string; choices: ReturnType<typeof attachable>; sources: MySource[]; tutorials: GateTutorial[]; attached: (slug: string) => void }) {
   const [slug, setSlug] = useState(choices[0]?.slug ?? '')
   const [mode, setMode] = useState('')
   const [sending, setSending] = useState(false)
@@ -147,11 +275,14 @@ function AttachForm({ id, choices, attached }: { id: string; choices: ReturnType
   if (choices.length === 0) return <p className="igloo-page__muted">Nothing else your policies let you attach without asking.</p>
   const chosen = choices.find((c) => c.slug === slug) ?? choices[0]
   const pickedMode = chosen.modes.find((m) => m === mode) ?? chosen.modes[chosen.modes.length - 1]
+  // An option already open wins; otherwise say what would open the one there is.
+  const source = sources.find((s) => s.slug === chosen.slug)
+  const option = source && optionFor(source, pickedMode, (o) => lockedBy(o.conditions, tutorials).length === 0)
   const attach = (e: React.FormEvent) => {
     e.preventDefault()
     setSending(true)
     setError('')
-    sendJSON('POST', `/api/igloos/${id}/data`, { source: chosen.slug, mode: pickedMode }).then(attached, (err) => {
+    sendJSON('POST', `/api/igloos/${id}/data`, { source: chosen.slug, mode: pickedMode }).then(() => attached(chosen.slug), (err) => {
       setError(refusal(err))
       setSending(false)
     })
@@ -172,6 +303,7 @@ function AttachForm({ id, choices, attached }: { id: string; choices: ReturnType
           </option>
         ))}
       </Select>
+      {option && <Locked tutorials={lockedBy(option.conditions, tutorials)} />}
       <Button type="submit" loading={sending}>
         Attach
       </Button>

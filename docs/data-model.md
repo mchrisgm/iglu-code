@@ -2,7 +2,11 @@
 
 Every table Iglu creates, with its columns, indexes and foreign keys (spec §27). The
 schema is defined by the migrations in [`migrations/`](../migrations), which are
-embedded in the server and applied on startup. This page grows with each migration.
+embedded in the server and applied on startup.
+
+The first part explains the tables whose columns need words. The second,
+[Every table](#every-table), is read from the database itself and a test keeps it
+complete.
 
 Conventions: times are `timestamptz` in UTC; JSON is `jsonb`; identifiers are `uuid`.
 
@@ -120,7 +124,7 @@ Indexes on `user_id` and `expires_at`.
 ## Roles
 
 Created by migration `00008` (spec §4.1). Permissions are a catalogue in code
-([permissions reference](permissions-reference.md)), not a table.
+([permissions reference](roles-and-permissions.md)), not a table.
 
 ### `roles`
 
@@ -496,13 +500,14 @@ those whose feature is not built yet keep an empty default.
 | `restore_from` | `text` | yes | The backup it came from (migration `00116`, §15.3, D-245): a Proxmox backup volume id. Set when an igloo is made from a backup, or restored in place; its first configure then keeps the restored disk instead of cloning. |
 | `wait_since`, `wait_until` | `timestamptz` | yes | When it started waiting, and when it gives up (`capacity.queue_timeout_minutes`). Set exactly when `wait_action` is. |
 | `wait_priority` | `smallint` | no | Its band in the queue (migration `00115`, D-242): 2 promoted by an admin, 1 its owner is in a priority group, 0 otherwise. |
+| `save_points_bytes` | `bigint` | no | What its save points take on the node's disk, as iglu-hostd last measured it (migration `00571`, §5.8, D-605). Counts against disk quotas. |
 | `vmid` | `integer` | yes | The Proxmox container id, unique, given from `cluster.pve_vmid_range` under an advisory lock. |
 | `ip`, `mac` | `inet`, `macaddr` | yes | Its static address (§7). |
 | `status` | `text` | no | `waiting` (a new igloo waiting for capacity, D-236), `queued`, `creating`, `starting`, `configuring`, `cloning`, `running`, `stopping`, `stopped`, `saving`, `saved`, `restoring`, `moving` (a drain moving it to another node, D-248), `archived`, `quarantined`, `error` or `deleting`. |
 | `status_at` | `timestamptz` | no | When `status` last changed; finds igloos stuck in a transitional state. |
 | `status_detail`, `error` | `text` | no | The step in progress; the readable reason for `error`. |
 | `settings_hash` | `text` | no | Hash of the agent configuration last applied (§12.4); the reconcile loop compares it (§12.5). |
-| `billing_group_id` | `uuid` | yes | Billing group (§5.8, §14.2): the group whose grant gave the most cores, set at create (D-235). |
+| `billing_group_id` | `uuid` | yes | Billing group (§5.8, §14.2): the group whose grant gave the most cores, or one of the owner's own groups when no group's grant set them, set at create. |
 | `agent_token_hash` | `bytea` | yes | Hash of the agent's token (§12.3). |
 | `agent_control_sealed` | `bytea` | yes | The token Iglu presents to the agent, sealed with `IGLU_ENC_KEYS` (§12.4; the agent keeps only its hash). |
 | `agent_cert_fingerprint`, `agent_version` | `text` | no | The agent's pinned certificate and version. |
@@ -787,7 +792,7 @@ A `validated` row is deleted after 30 days.
 ### `igloo_definitions`
 
 Igloo configurations in the "saved definition" state (migration `00108`,
-spec §13.4, D-224): imported from a bundle or a settings file, never built
+spec §13.4, D-224; `sites_json`, its hosted sites, since `00541`): imported from a bundle or a settings file, never built
 until their owner provisions them.
 
 | Column | Type | Null | Notes |
@@ -829,8 +834,8 @@ One access to keep or remove, listed when its review starts.
 |---|---|---|---|
 | `id` | `uuid` | no | Primary key. |
 | `campaign_id` | `uuid` | no | References `access_review_campaigns`, deleted with it. |
-| `subject_type` | `text` | no | `membership`, `external_member` (for information: a linked group makes them a member), `override`, `grant`, `role_assignment` or `barrier_crossing` (a wall crossing in force; migration `00110`, D-233). |
-| `subject_id` | `text` | no | The group of a membership, the person of an override, the grant, or the role assignment. |
+| `subject_type` | `text` | no | `membership`, `external_member` (for information: a linked group makes them a member), `override`, `grant`, `role_assignment`, `barrier_crossing` (a wall crossing in force; migration `00110`, D-233), `pending_member`, `data_grant` or `site` (shared firm-wide for over 30 days; migration `00540`). |
+| `subject_id` | `text` | no | The group of a membership, the person of an override, or the grant, role assignment, crossing, data access grant or site. |
 | `group_id` | `uuid` | yes | The group it is listed under. |
 | `user_id` | `uuid` | yes | Whose access; null for a role given to a group. |
 | `reviewer_id` | `uuid` | yes | Who decides. Null leaves it to everyone holding `reviewer_pool` for the whole organisation. |
@@ -850,7 +855,8 @@ group above it.
 | `running_cores`, `running_memory_gb`, `running_igloos` | `integer` | yes | Limits on running igloos; null means no limit. |
 | `total_disk_gb` | `integer` | yes | Disk of every igloo that is not archived or being deleted. |
 | `gpus` | `integer` | yes | GPUs of running igloos. |
-| `team_templates`, `sites` | `integer` | yes | Stored now; counted once team templates and hosted sites are. |
+| `team_templates` | `integer` | yes | Stored now; counted once team templates are. |
+| `sites` | `integer` | yes | Hosted sites not ended; a new one is refused past it. |
 | `version` | `integer` | no | Starts at 1; a change names the version it replaces. |
 | `updated_by` | `uuid` | yes | References `users`. |
 | `change_request_id` | `uuid` | yes | The change request that made the current values. |
@@ -858,14 +864,14 @@ group above it.
 
 ### `group_quota_samples`
 
-What each group with quotas used, every five minutes (migration `00113`, §5.8,
+What each group with quotas used, every five minutes (migrations `00113` and `00505`, §5.8,
 D-238), for the group page's 30-day history and the 90% rule. Kept 30 days.
 
 | Column | Type | Null | Notes |
 |---|---|---|---|
 | `group_id` | `uuid` | no | References `groups`, deleted with it. With `at`, the primary key. |
 | `at` | `timestamptz` | no | The minute it was taken. |
-| `running_cores`, `running_memory_mb`, `running_igloos`, `total_disk_gb`, `gpus` | `integer` | no | Use counted over the group and every group below it. |
+| `running_cores`, `running_memory_mb`, `running_igloos`, `total_disk_gb`, `gpus`, `sites` | `integer` | no | Use counted over the group and every group below it. |
 
 ## Capacity
 
@@ -950,7 +956,8 @@ and the rows go with their barrier.
 ### `barrier_crossings`
 
 Time-boxed crossings of a barrier (migration `00109`): who asked (`user_id`), the person
-or resource on the other side (`counterpart_json`), `reason`, `days` (1 to 30),
+or resource on the other side (`counterpart_json`: `{"type": "user", "id"}`, or
+`{"type": "resource", "kind", "id", "owner"}` with the kind `igloo`, `site` or `project`), `reason`, `days` (1 to 30),
 `status` (`pending`, `approved`, `rejected`, `revoked`), who decided (`approved_by`),
 `decided_at`, `decision_note` and `expires_at`, set on approval.
 
@@ -959,6 +966,13 @@ or resource on the other side (`counterpart_json`), `reason`, `days` (1 to 30),
 Each attempt a barrier stopped (migration `00109`): `barrier_id`, `actor_id`,
 `other_id`, `purpose` and `created_at`, for the barriers page's last 30 days and the
 anomaly rule.
+
+### `barrier_suspensions`
+
+What a barrier cuts off that was shared before it (migration `00570`): the `kind` (`site`,
+`project` or `data_source`), `object_id` and `name`, its `owners`, the `people` kept from
+it and when it was first found (`found_at`). A report, rebuilt by each scan; access is
+refused by the check at each door, never from this table.
 
 ## Operations
 
@@ -1071,3 +1085,2562 @@ One row per environment value that Iglu imports once and never again (migration
 
 Created and maintained by goose to record which migrations have been applied. Iglu
 never writes to it directly.
+
+## Every table
+
+In order of name. Each lists its columns, its primary and foreign keys, and its other
+indexes. What the personal data in them is for and how long it is kept is in the
+[personal data inventory](privacy.md).
+
+<!-- Generated below: go test ./internal/privacy -run TestEveryTableIsInTheDataModel -update -->
+
+### Table `access_requests`
+
+Requests for more than policy gives.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `user_id` | `uuid` | no |  |
+| `field` | `text` | no |  |
+| `value` | `jsonb` | no |  |
+| `justification` | `text` | no |  |
+| `days` | `integer` | no |  |
+| `status` | `text` | no | `'pending'::text` |
+| `decided_by` | `uuid` | yes |  |
+| `decided_at` | `timestamp with time zone` | yes |  |
+| `note` | `text` | no | `''::text` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (decided_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `access_requests_pending`: `(created_at) WHERE (status = 'pending'::text)`
+- Unique index `access_requests_open`: `(user_id, field) WHERE (status = 'pending'::text)`
+
+### Table `access_review_campaigns`
+
+Access review campaigns.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `name` | `text` | no |  |
+| `scope_group_ids` | `uuid[]` | yes |  |
+| `reviewer_rule` | `text` | no |  |
+| `reviewer_ids` | `uuid[]` | no | `'{}'::uuid[]` |
+| `cadence` | `text` | no |  |
+| `start_at` | `timestamp with time zone` | no |  |
+| `due_at` | `timestamp with time zone` | no |  |
+| `auto_action_on_no_response` | `text` | no |  |
+| `status` | `text` | no | `'scheduled'::text` |
+| `previous_id` | `uuid` | yes |  |
+| `created_by` | `uuid` | yes |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `started_at` | `timestamp with time zone` | yes |  |
+| `closed_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (previous_id) REFERENCES access_review_campaigns(id) ON DELETE SET NULL`
+- Index `access_review_campaigns_status`: `(status, start_at)`
+- Unique index `access_review_campaigns_previous_id_key`: `(previous_id)`
+
+### Table `access_review_items`
+
+Access review decisions.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `campaign_id` | `uuid` | no |  |
+| `subject_type` | `text` | no |  |
+| `subject_id` | `text` | no |  |
+| `group_id` | `uuid` | yes |  |
+| `user_id` | `uuid` | yes |  |
+| `reviewer_id` | `uuid` | yes |  |
+| `reviewer_pool` | `text` | no | `''::text` |
+| `decision` | `text` | yes |  |
+| `reason` | `text` | no | `''::text` |
+| `decided_by` | `uuid` | yes |  |
+| `decided_at` | `timestamp with time zone` | yes |  |
+| `applied_at` | `timestamp with time zone` | yes |  |
+| `apply_error` | `text` | no | `''::text` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (campaign_id) REFERENCES access_review_campaigns(id) ON DELETE CASCADE`
+- `FOREIGN KEY (decided_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE SET NULL`
+- `FOREIGN KEY (reviewer_id) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `access_review_items_reviewer`: `(reviewer_id) WHERE (decision IS NULL)`
+- Index `access_review_items_user`: `(user_id)`
+- Unique index `access_review_items_subject`: `(campaign_id, subject_type, subject_id, COALESCE((user_id)::text, ''::text))`
+
+### Table `ado_push_links`
+
+Pushing to Azure DevOps as the person.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `user_id` | `uuid` | no |  |
+| `subject` | `text` | no |  |
+| `refresh_token` | `bytea` | no |  |
+| `linked_at` | `timestamp with time zone` | no | `now()` |
+| `manage` | `boolean` | no | `false` |
+
+- `PRIMARY KEY (user_id)`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+
+### Table `ai_policy_acks`
+
+Proof a person accepted the AI usage policy.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `user_id` | `uuid` | no |  |
+| `provider_id` | `text` | no |  |
+| `text` | `text` | no |  |
+| `acknowledged_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (user_id, provider_id)`
+- `FOREIGN KEY (provider_id) REFERENCES ai_providers(id)`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+
+### Table `ai_providers`
+
+The AI assistants an igloo may use, and the hosts each needs.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `text` | no |  |
+| `name` | `text` | no |  |
+| `description` | `text` | no | `''::text` |
+| `egress_domains` | `text[]` | no | `'{}'::text[]` |
+| `extension_ids` | `text[]` | no | `'{}'::text[]` |
+| `via_gateway` | `boolean` | no | `false` |
+| `data_terms_url` | `text` | no | `''::text` |
+| `enabled` | `boolean` | no | `true` |
+| `version` | `integer` | no | `1` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- Unique index `ai_providers_name`: `(lower(name))`
+
+### Table `audit_events`
+
+The audit log.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `bigint` | no |  |
+| `ts` | `timestamp with time zone` | no |  |
+| `actor_user_id` | `uuid` | yes |  |
+| `actor_display_enc` | `bytea` | yes |  |
+| `actor_upn_hmac` | `bytea` | yes |  |
+| `actor_roles` | `text[]` | no | `'{}'::text[]` |
+| `auth_provider` | `text` | no | `''::text` |
+| `session_id` | `text` | no | `''::text` |
+| `action` | `text` | no |  |
+| `target_type` | `text` | no | `''::text` |
+| `target_id` | `text` | no | `''::text` |
+| `outcome` | `text` | no |  |
+| `ip_enc` | `bytea` | yes |  |
+| `user_agent_enc` | `bytea` | yes |  |
+| `request_id` | `text` | no | `''::text` |
+| `details_json` | `jsonb` | no | `'{}'::jsonb` |
+| `prev_hash` | `bytea` | no |  |
+| `hash` | `bytea` | no |  |
+
+- `PRIMARY KEY (id)`
+- Index `audit_events_action`: `(action text_pattern_ops, ts)`
+- Index `audit_events_actor`: `(actor_user_id, ts)`
+- Index `audit_events_target`: `(target_type, target_id, ts)`
+- Index `audit_events_ts`: `(ts)`
+- Unique index `audit_events_hash_key`: `(hash)`
+
+### Table `barrier_crossings`
+
+Approved crossings of information barriers.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `barrier_id` | `uuid` | no |  |
+| `user_id` | `uuid` | no |  |
+| `counterpart_json` | `jsonb` | no |  |
+| `reason` | `text` | no |  |
+| `status` | `text` | no | `'pending'::text` |
+| `days` | `integer` | no |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `approved_by` | `uuid` | yes |  |
+| `decided_at` | `timestamp with time zone` | yes |  |
+| `decision_note` | `text` | no | `''::text` |
+| `expires_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (barrier_id) REFERENCES barriers(id) ON DELETE CASCADE`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `barrier_crossings_user`: `(user_id, status)`
+
+### Table `barrier_events`
+
+Crossings and blocked attempts.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `bigint` | no | `nextval('barrier_events_id_seq'::regclass)` |
+| `barrier_id` | `uuid` | yes |  |
+| `actor_id` | `uuid` | yes |  |
+| `other_id` | `uuid` | yes |  |
+| `purpose` | `text` | no |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (actor_id) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (barrier_id) REFERENCES barriers(id) ON DELETE SET NULL`
+- `FOREIGN KEY (other_id) REFERENCES users(id) ON DELETE SET NULL`
+- Index `barrier_events_actor`: `(actor_id, created_at)`
+- Index `barrier_events_at`: `(created_at)`
+
+### Table `barrier_sides`
+
+The groups on each side of an information barrier.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `barrier_id` | `uuid` | no |  |
+| `side` | `text` | no |  |
+| `group_id` | `uuid` | no |  |
+
+- `PRIMARY KEY (barrier_id, group_id)`
+- `FOREIGN KEY (barrier_id) REFERENCES barriers(id) ON DELETE CASCADE`
+- `FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE RESTRICT`
+- Index `barrier_sides_group`: `(group_id)`
+
+### Table `barrier_suspensions`
+
+What a barrier cuts off that was shared before.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `barrier_id` | `uuid` | no |  |
+| `kind` | `text` | no |  |
+| `object_id` | `uuid` | no |  |
+| `name` | `text` | no |  |
+| `owners` | `uuid[]` | no |  |
+| `people` | `uuid[]` | no |  |
+| `found_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (barrier_id, kind, object_id)`
+- `FOREIGN KEY (barrier_id) REFERENCES barriers(id) ON DELETE CASCADE`
+
+### Table `barriers`
+
+Information barriers.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `name` | `text` | no |  |
+| `description` | `text` | no | `''::text` |
+| `mode` | `text` | no |  |
+| `owner_id` | `uuid` | yes |  |
+| `enabled` | `boolean` | no | `true` |
+| `version` | `integer` | no | `1` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE SET NULL`
+- Unique index `barriers_name`: `(lower(name))`
+
+### Table `break_glass`
+
+The emergency account.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `only_row` | `boolean` | no | `true` |
+| `user_id` | `uuid` | no |  |
+| `totp_secret_enc` | `bytea` | no |  |
+| `password_hash` | `bytea` | yes |  |
+| `enabled_until` | `timestamp with time zone` | yes |  |
+| `last_step` | `bigint` | no | `0` |
+
+- `PRIMARY KEY (only_row)`
+- `FOREIGN KEY (user_id) REFERENCES users(id)`
+- Unique index `break_glass_user_id_key`: `(user_id)`
+
+### Table `ca_bundles`
+
+Certificate authorities igloos and package tools trust.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `text` | no |  |
+| `name` | `text` | no |  |
+| `pem` | `text` | no |  |
+| `notes` | `text` | no | `''::text` |
+| `version` | `integer` | no | `1` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- Unique index `ca_bundles_name`: `(lower(name))`
+
+### Table `capacity_nodes`
+
+The last reading of each Proxmox node.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `node` | `text` | no |  |
+| `online` | `boolean` | no |  |
+| `cores` | `integer` | no |  |
+| `memory_mb` | `bigint` | no |  |
+| `storage_gb` | `bigint` | no |  |
+| `storage_used_gb` | `bigint` | no |  |
+| `sampled_at` | `timestamp with time zone` | no |  |
+| `state` | `text` | no | `'active'::text` |
+| `state_reason` | `text` | no | `''::text` |
+| `state_at` | `timestamp with time zone` | yes |  |
+| `labels` | `text[]` | no | `'{}'::text[]` |
+| `gpus` | `integer` | no | `0` |
+| `storage_ids` | `text[]` | no | `'{}'::text[]` |
+| `shared_storage_ids` | `text[]` | no | `'{}'::text[]` |
+| `template_vmids` | `integer[]` | no | `'{}'::integer[]` |
+| `last_seen` | `timestamp with time zone` | yes |  |
+| `drain_at` | `timestamp with time zone` | yes |  |
+| `drain_note` | `text` | no | `''::text` |
+| `recover_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (node)`
+
+### Table `capacity_samples`
+
+How full the nodes were over time.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `at` | `timestamp with time zone` | no |  |
+| `hourly` | `boolean` | no | `false` |
+| `cores` | `integer` | no |  |
+| `cores_committed` | `integer` | no |  |
+| `cores_used` | `real` | no |  |
+| `memory_mb` | `bigint` | no |  |
+| `memory_committed_mb` | `bigint` | no |  |
+| `memory_used_mb` | `bigint` | no |  |
+| `disk_gb` | `bigint` | no |  |
+| `disk_committed_gb` | `bigint` | no |  |
+| `disk_used_gb` | `bigint` | no |  |
+| `running_igloos` | `integer` | no |  |
+
+- `PRIMARY KEY (hourly, at)`
+- Index `capacity_samples_at`: `(at)`
+
+### Table `change_approval_state`
+
+When change approval was last switched on or off.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `one` | `boolean` | no | `true` |
+| `bootstrap_ended_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (one)`
+
+### Table `change_requests`
+
+Change approval.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `author_id` | `uuid` | yes |  |
+| `author_provider` | `text` | no |  |
+| `kind` | `text` | no |  |
+| `target_id` | `text` | no | `''::text` |
+| `operation` | `text` | no |  |
+| `method` | `text` | no |  |
+| `path` | `text` | no |  |
+| `body` | `jsonb` | yes |  |
+| `before_json` | `jsonb` | yes |  |
+| `after_json` | `jsonb` | yes |  |
+| `reason` | `text` | no | `''::text` |
+| `impact_json` | `jsonb` | yes |  |
+| `status` | `text` | no |  |
+| `mode` | `text` | no | `'four_eyes'::text` |
+| `stale_reason` | `text` | no | `''::text` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `expires_at` | `timestamp with time zone` | no |  |
+| `decided_by` | `uuid` | yes |  |
+| `decided_at` | `timestamp with time zone` | yes |  |
+| `decision_comment` | `text` | no | `''::text` |
+| `applied_at` | `timestamp with time zone` | yes |  |
+| `reviewed_by` | `uuid` | yes |  |
+| `reviewed_at` | `timestamp with time zone` | yes |  |
+| `review_comment` | `text` | no | `''::text` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (decided_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL`
+- Index `change_requests_author`: `(author_id, created_at DESC)`
+- Index `change_requests_queue`: `(status, created_at DESC)`
+- Index `change_requests_target`: `(kind, target_id) WHERE (status = 'pending'::text)`
+- Index `change_requests_unreviewed`: `(applied_at) WHERE ((status = 'applied'::text) AND (mode = ANY (ARRAY['emergency'::text, 'bootstrap'::text])) AND (reviewed_at IS NULL))`
+
+### Table `code_quality_blocks`
+
+Code-quality hook blocks.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `igloo_id` | `uuid` | no |  |
+| `owner_id` | `uuid` | no |  |
+| `day` | `date` | no |  |
+| `blocks` | `integer` | no |  |
+
+- `PRIMARY KEY (igloo_id, day)`
+- `FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `code_quality_blocks_day`: `(day)`
+
+### Table `code_quality_profiles`
+
+The checks run on each commit.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `text` | no |  |
+| `name` | `text` | no |  |
+| `description` | `text` | no | `''::text` |
+| `hooks` | `text[]` | no | `'{}'::text[]` |
+| `max_file_kb` | `integer` | no | `5120` |
+| `ruff_toml` | `text` | no | `''::text` |
+| `prettierrc` | `text` | no | `'{}'::text` |
+| `version` | `integer` | no | `1` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- Unique index `code_quality_profiles_name`: `(lower(name))`
+
+### Table `config_exports`
+
+Configuration exports.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `selection_json` | `jsonb` | no |  |
+| `scope_json` | `jsonb` | no |  |
+| `sha256` | `text` | no |  |
+| `created_by` | `uuid` | yes |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `path` | `text` | no | `''::text` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL`
+- Index `config_exports_created_at`: `(created_at DESC)`
+
+### Table `config_imports`
+
+Configuration imports.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `bundle` | `bytea` | no |  |
+| `manifest_json` | `jsonb` | no |  |
+| `diff_json` | `jsonb` | no |  |
+| `mapping_json` | `jsonb` | no | `'{}'::jsonb` |
+| `change_request_id` | `uuid` | yes |  |
+| `status` | `text` | no | `'validated'::text` |
+| `created_by` | `uuid` | yes |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (change_request_id) REFERENCES change_requests(id) ON DELETE SET NULL`
+- `FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL`
+- Index `config_imports_created_at`: `(created_at DESC)`
+
+### Table `config_signing_keys`
+
+The public keys that sign configuration bundles.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `text` | no |  |
+| `public_key` | `bytea` | no |  |
+| `private_key_sealed` | `bytea` | no |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `retired_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (id)`
+- Unique index `config_signing_keys_current`: `((true)) WHERE (retired_at IS NULL)`
+
+### Table `custom_tutorials`
+
+Tutorials admins wrote.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `text` | no |  |
+| `document` | `jsonb` | no |  |
+| `revision` | `integer` | no | `1` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+
+### Table `data_access_grants`
+
+Data access grants.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `user_id` | `uuid` | no |  |
+| `source_id` | `uuid` | no |  |
+| `mode` | `text` | no |  |
+| `auth_mode` | `text` | no |  |
+| `subpaths` | `text[]` | no | `'{}'::text[]` |
+| `approved_by` | `uuid[]` | no | `'{}'::uuid[]` |
+| `approved_at` | `timestamp with time zone` | no | `now()` |
+| `expires_at` | `timestamp with time zone` | no |  |
+| `request_id` | `uuid` | yes |  |
+| `rule_ref` | `jsonb` | yes |  |
+| `revoked_at` | `timestamp with time zone` | yes |  |
+| `revoked_by` | `uuid` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (request_id) REFERENCES data_access_requests(id) ON DELETE SET NULL`
+- `FOREIGN KEY (revoked_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (source_id) REFERENCES data_sources(id) ON DELETE CASCADE`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `data_access_grants_user`: `(user_id, source_id) WHERE (revoked_at IS NULL)`
+- Unique index `data_access_grants_request_id_key`: `(request_id)`
+
+### Table `data_access_requests`
+
+Data access requests.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `user_id` | `uuid` | no |  |
+| `source_id` | `uuid` | no |  |
+| `mode` | `text` | no |  |
+| `auth_mode` | `text` | no |  |
+| `subpaths` | `text[]` | no | `'{}'::text[]` |
+| `justification` | `text` | no |  |
+| `days` | `integer` | no |  |
+| `igloo_ids` | `uuid[]` | no | `'{}'::uuid[]` |
+| `approval` | `text` | no |  |
+| `manager_id` | `uuid` | yes |  |
+| `rule_ref` | `jsonb` | no |  |
+| `status` | `text` | no | `'pending'::text` |
+| `owner_decided_by` | `uuid` | yes |  |
+| `manager_decided_by` | `uuid` | yes |  |
+| `decided_at` | `timestamp with time zone` | yes |  |
+| `note` | `text` | no | `''::text` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (manager_decided_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (manager_id) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (owner_decided_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (source_id) REFERENCES data_sources(id) ON DELETE CASCADE`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `data_access_requests_source`: `(source_id) WHERE (status = 'pending'::text)`
+- Unique index `data_access_requests_open`: `(user_id, source_id) WHERE (status = 'pending'::text)`
+
+### Table `data_attachments`
+
+Data sources attached to igloos.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `igloo_id` | `uuid` | no |  |
+| `source_id` | `uuid` | no |  |
+| `mode` | `text` | no |  |
+| `auth_mode` | `text` | no |  |
+| `grant_id` | `uuid` | yes |  |
+| `rule_ref` | `jsonb` | yes |  |
+| `status` | `text` | no | `'attached'::text` |
+| `status_reason` | `text` | no | `''::text` |
+| `attached_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (igloo_id, source_id)`
+- `FOREIGN KEY (grant_id) REFERENCES data_access_grants(id) ON DELETE SET NULL`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
+- `FOREIGN KEY (source_id) REFERENCES data_sources(id) ON DELETE CASCADE`
+- Index `data_attachments_source`: `(source_id)`
+
+### Table `data_credential_issues`
+
+Data credentials issued.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `bigint` | no |  |
+| `igloo_id` | `uuid` | no |  |
+| `source_id` | `uuid` | no |  |
+| `user_id` | `uuid` | no |  |
+| `auth_mode` | `text` | no |  |
+| `purpose` | `text` | no |  |
+| `issued_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
+- `FOREIGN KEY (source_id) REFERENCES data_sources(id) ON DELETE CASCADE`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `data_credential_issues_igloo`: `(igloo_id, issued_at)`
+- Index `data_credential_issues_issued`: `(issued_at)`
+- Index `data_credential_issues_source`: `(source_id, user_id, issued_at)`
+
+### Table `data_credentials`
+
+A person's own data source sign-in.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `user_id` | `uuid` | no |  |
+| `source_id` | `uuid` | no |  |
+| `username` | `text` | no |  |
+| `secret_enc` | `bytea` | no |  |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (user_id, source_id)`
+- `FOREIGN KEY (source_id) REFERENCES data_sources(id) ON DELETE CASCADE`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+
+### Table `data_flow_reads`
+
+Counting data traffic once: the gateway counters as last read.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `node` | `text` | no |  |
+| `igloo_ip` | `inet` | no |  |
+| `target_ip` | `inet` | no |  |
+| `port` | `integer` | no |  |
+| `connections` | `bigint` | no |  |
+| `bytes_up` | `bigint` | no |  |
+| `bytes_down` | `bigint` | no |  |
+
+- `PRIMARY KEY (node, igloo_ip, target_ip, port)`
+
+### Table `data_session_credentials`
+
+A data source sign-in kept for one session only.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `user_id` | `uuid` | no |  |
+| `source_id` | `uuid` | no |  |
+| `session_hash` | `bytea` | no |  |
+| `username` | `text` | no |  |
+| `secret_enc` | `bytea` | no |  |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (user_id, source_id)`
+- `FOREIGN KEY (session_hash) REFERENCES sessions(id_hash) ON DELETE CASCADE`
+- `FOREIGN KEY (source_id) REFERENCES data_sources(id) ON DELETE CASCADE`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `data_session_credentials_session`: `(session_hash)`
+
+### Table `data_sources`
+
+The data source catalogue.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `slug` | `text` | no |  |
+| `name` | `text` | no |  |
+| `description` | `text` | no | `''::text` |
+| `type` | `text` | no |  |
+| `owner_user_ids` | `uuid[]` | no | `'{}'::uuid[]` |
+| `steward_group_id` | `uuid` | yes |  |
+| `environment` | `text` | no |  |
+| `classification` | `text` | no |  |
+| `config_json` | `jsonb` | no | `'{}'::jsonb` |
+| `auth_modes_allowed` | `text[]` | no |  |
+| `secret_refs_json` | `jsonb` | no | `'{}'::jsonb` |
+| `discoverable` | `boolean` | no |  |
+| `barrier_side` | `text` | no | `''::text` |
+| `tags` | `text[]` | no | `'{}'::text[]` |
+| `docs_url` | `text` | no | `''::text` |
+| `review_due_at` | `timestamp with time zone` | yes |  |
+| `owner_can_grant_directly` | `boolean` | no | `false` |
+| `enabled` | `boolean` | no | `true` |
+| `version` | `integer` | no | `1` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (steward_group_id) REFERENCES groups(id) ON DELETE SET NULL`
+- Index (gin) `data_sources_tags`: `(tags)`
+- Unique index `data_sources_name`: `(lower(name))`
+- Unique index `data_sources_slug_key`: `(slug)`
+
+### Table `data_usage`
+
+Data source usage.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `igloo_id` | `uuid` | no |  |
+| `user_id` | `uuid` | no |  |
+| `source_id` | `uuid` | no |  |
+| `hour` | `timestamp with time zone` | no |  |
+| `connections` | `bigint` | no | `0` |
+| `bytes_up` | `bigint` | no | `0` |
+| `bytes_down` | `bigint` | no | `0` |
+
+- `PRIMARY KEY (igloo_id, source_id, hour)`
+- `FOREIGN KEY (source_id) REFERENCES data_sources(id) ON DELETE CASCADE`
+- Index `data_usage_hour`: `(hour)`
+- Index `data_usage_source_hour`: `(source_id, hour)`
+
+### Table `dlp_patterns`
+
+Patterns the download check looks for.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `text` | no |  |
+| `name` | `text` | no |  |
+| `description` | `text` | no | `''::text` |
+| `regex` | `text` | no |  |
+| `version` | `integer` | no | `1` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- Unique index `dlp_patterns_name`: `(lower(name))`
+
+### Table `download_approvers`
+
+Who may decide a download request.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `request_id` | `uuid` | no |  |
+| `user_id` | `uuid` | no |  |
+
+- `PRIMARY KEY (request_id, user_id)`
+- `FOREIGN KEY (request_id) REFERENCES download_requests(id) ON DELETE CASCADE`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `download_approvers_user`: `(user_id)`
+
+### Table `download_decisions`
+
+Download decisions.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `request_id` | `uuid` | no |  |
+| `approver_id` | `uuid` | no |  |
+| `approve` | `boolean` | no |  |
+| `comment` | `text` | no | `''::text` |
+| `decided_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (request_id, approver_id)`
+- `FOREIGN KEY (approver_id) REFERENCES users(id) ON DELETE CASCADE`
+- `FOREIGN KEY (request_id) REFERENCES download_requests(id) ON DELETE CASCADE`
+
+### Table `download_requests`
+
+Download requests.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `igloo_id` | `uuid` | no |  |
+| `igloo_name` | `text` | no |  |
+| `requester_id` | `uuid` | no |  |
+| `justification` | `text` | no | `''::text` |
+| `status` | `text` | no | `'pending'::text` |
+| `files` | `jsonb` | no |  |
+| `total_bytes` | `bigint` | no |  |
+| `checks` | `jsonb` | no | `'{}'::jsonb` |
+| `rules` | `jsonb` | no |  |
+| `group_ids` | `uuid[]` | no | `'{}'::uuid[]` |
+| `approvals_needed` | `integer` | no | `1` |
+| `auto_approved` | `boolean` | no | `false` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `expires_at` | `timestamp with time zone` | no |  |
+| `decided_at` | `timestamp with time zone` | yes |  |
+| `link_expires_at` | `timestamp with time zone` | yes |  |
+| `uses_left` | `integer` | yes |  |
+| `staged` | `boolean` | no | `true` |
+| `site_id` | `uuid` | yes |  |
+| `site_name` | `text` | no | `''::text` |
+| `file_count` | `integer` | no | `generated: jsonb_array_length(files)` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (requester_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `download_requests_requester`: `(requester_id, created_at DESC)`
+- Index `download_requests_site`: `(site_id) WHERE (site_id IS NOT NULL)`
+- Index `download_requests_staged`: `(status) WHERE staged`
+
+### Table `egress_decisions`
+
+The connection log for security investigations.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `igloo_id` | `uuid` | no |  |
+| `user_id` | `uuid` | no |  |
+| `host` | `text` | no |  |
+| `port` | `integer` | no |  |
+| `reason` | `text` | no |  |
+| `minute` | `timestamp with time zone` | no |  |
+| `count` | `bigint` | no |  |
+
+- `PRIMARY KEY (igloo_id, host, port, reason, minute)`
+- Index `egress_decisions_minute`: `(minute)`
+
+### Table `egress_sets`
+
+Egress allow lists.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `text` | no |  |
+| `name` | `text` | no |  |
+| `description` | `text` | no | `''::text` |
+| `domains` | `text[]` | no | `'{}'::text[]` |
+| `owner_id` | `uuid` | yes |  |
+| `review_due_at` | `date` | no |  |
+| `version` | `integer` | no | `1` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE SET NULL`
+- Unique index `egress_sets_name`: `(lower(name))`
+
+### Table `egress_usage`
+
+Metering and AI usage.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `igloo_id` | `uuid` | no |  |
+| `user_id` | `uuid` | no |  |
+| `host` | `text` | no |  |
+| `minute` | `timestamp with time zone` | no |  |
+| `connections` | `bigint` | no | `0` |
+| `bytes_up` | `bigint` | no | `0` |
+| `bytes_down` | `bigint` | no | `0` |
+
+- `PRIMARY KEY (igloo_id, host, minute)`
+- Index `egress_usage_minute`: `(minute)`
+
+### Table `egress_usage_hours`
+
+Metering and AI usage.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `igloo_id` | `uuid` | no |  |
+| `user_id` | `uuid` | no |  |
+| `host` | `text` | no | `''::text` |
+| `hour` | `timestamp with time zone` | no |  |
+| `connections` | `bigint` | no | `0` |
+| `bytes_up` | `bigint` | no | `0` |
+| `bytes_down` | `bigint` | no | `0` |
+
+- `PRIMARY KEY (igloo_id, user_id, host, hour)`
+- Index `egress_usage_hours_hour`: `(hour)`
+
+### Table `external_groups`
+
+Groups read from Entra ID and GitHub.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `provider` | `text` | no |  |
+| `subject` | `text` | no |  |
+| `group_id` | `text` | no |  |
+| `name` | `text` | no |  |
+
+- `PRIMARY KEY (provider, subject, group_id)`
+- `FOREIGN KEY (provider, subject) REFERENCES identities(provider, subject) ON DELETE CASCADE`
+- Index `external_groups_group`: `(provider, group_id)`
+
+### Table `first_start_imports`
+
+Environment values imported once.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `name` | `text` | no |  |
+| `imported_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (name)`
+
+### Table `git_credential_issues`
+
+Git credentials issued.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `igloo_id` | `uuid` | no |  |
+| `issued_at` | `timestamp with time zone` | no | `now()` |
+
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
+- Index `git_credential_issues_igloo`: `(igloo_id, issued_at)`
+
+### Table `goose_db_version`
+
+Which migrations have run.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `integer` | no |  |
+| `version_id` | `bigint` | no |  |
+| `is_applied` | `boolean` | no |  |
+| `tstamp` | `timestamp without time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+
+### Table `grants`
+
+Granted access requests.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `user_id` | `uuid` | no |  |
+| `request_id` | `uuid` | no |  |
+| `field` | `text` | no |  |
+| `value` | `jsonb` | no |  |
+| `granted_by` | `uuid` | yes |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `expires_at` | `timestamp with time zone` | no |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (granted_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (request_id) REFERENCES access_requests(id) ON DELETE CASCADE`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `grants_user`: `(user_id, expires_at)`
+- Unique index `grants_request_id_key`: `(request_id)`
+
+### Table `group_external_links`
+
+Which directory groups fill which Iglu groups.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `group_id` | `uuid` | no |  |
+| `provider` | `text` | no |  |
+| `group_ref` | `text` | no |  |
+| `display_name` | `text` | no | `''::text` |
+
+- `PRIMARY KEY (group_id, provider, group_ref)`
+- `FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE`
+- Index `group_external_links_ref`: `(provider, group_ref)`
+
+### Table `group_members`
+
+Group membership.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `group_id` | `uuid` | no |  |
+| `user_id` | `uuid` | no |  |
+| `expires_at` | `timestamp with time zone` | yes |  |
+| `added_by` | `uuid` | yes |  |
+| `added_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (group_id, user_id)`
+- `FOREIGN KEY (added_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `group_members_user`: `(user_id)`
+
+### Table `group_owners`
+
+Group ownership.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `group_id` | `uuid` | no |  |
+| `user_id` | `uuid` | no |  |
+
+- `PRIMARY KEY (group_id, user_id)`
+- `FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT`
+- Index `group_owners_user`: `(user_id)`
+
+### Table `group_parents`
+
+Nested groups.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `group_id` | `uuid` | no |  |
+| `parent_group_id` | `uuid` | no |  |
+
+- `PRIMARY KEY (group_id, parent_group_id)`
+- `FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE`
+- `FOREIGN KEY (parent_group_id) REFERENCES groups(id) ON DELETE RESTRICT`
+- Index `group_parents_parent`: `(parent_group_id)`
+
+### Table `group_policies`
+
+Which policies a group has.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `group_id` | `uuid` | no |  |
+| `policy_id` | `uuid` | no |  |
+
+- `PRIMARY KEY (group_id, policy_id)`
+- `FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE`
+- `FOREIGN KEY (policy_id) REFERENCES policies(id) ON DELETE RESTRICT`
+- Index `group_policies_policy`: `(policy_id)`
+
+### Table `group_quota_samples`
+
+How much of its pooled quota a group used over time.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `group_id` | `uuid` | no |  |
+| `at` | `timestamp with time zone` | no |  |
+| `running_cores` | `integer` | no |  |
+| `running_memory_mb` | `integer` | no |  |
+| `running_igloos` | `integer` | no |  |
+| `total_disk_gb` | `integer` | no |  |
+| `gpus` | `integer` | no |  |
+| `sites` | `integer` | no | `0` |
+
+- `PRIMARY KEY (group_id, at)`
+- `FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE`
+- Index `group_quota_samples_at`: `(at)`
+
+### Table `group_quotas`
+
+Pooled team quotas.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `group_id` | `uuid` | no |  |
+| `running_cores` | `integer` | yes |  |
+| `running_memory_gb` | `integer` | yes |  |
+| `running_igloos` | `integer` | yes |  |
+| `total_disk_gb` | `integer` | yes |  |
+| `gpus` | `integer` | yes |  |
+| `team_templates` | `integer` | yes |  |
+| `sites` | `integer` | yes |  |
+| `version` | `integer` | no | `1` |
+| `updated_by` | `uuid` | yes |  |
+| `change_request_id` | `uuid` | yes |  |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (group_id)`
+- `FOREIGN KEY (change_request_id) REFERENCES change_requests(id) ON DELETE SET NULL`
+- `FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE`
+- `FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL`
+
+### Table `groups`
+
+Groups and onboarding.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `name` | `text` | no |  |
+| `description` | `text` | no | `''::text` |
+| `is_builtin` | `boolean` | no | `false` |
+| `cost_centre` | `text` | no | `''::text` |
+| `version` | `integer` | no | `1` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `default_persona` | `text` | yes |  |
+| `welcome_message` | `text` | no | `''::text` |
+| `onboarding_tutorials` | `text[]` | no | `'{}'::text[]` |
+| `tour_mandatory` | `boolean` | no | `false` |
+
+- `PRIMARY KEY (id)`
+- Unique index `groups_name`: `(lower(name))`
+
+### Table `idempotency_keys`
+
+Safe retries.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `user_id` | `uuid` | no |  |
+| `key` | `text` | no |  |
+| `operation` | `text` | no |  |
+| `target` | `text` | no |  |
+| `status` | `integer` | no | `0` |
+| `body` | `bytea` | yes |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (user_id, key)`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+
+### Table `identities`
+
+Sign-in accounts.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `provider` | `text` | no |  |
+| `subject` | `text` | no |  |
+| `user_id` | `uuid` | no |  |
+| `login` | `text` | no |  |
+| `status` | `text` | no | `'active'::text` |
+| `linked_at` | `timestamp with time zone` | no | `now()` |
+| `refresh_token` | `bytea` | yes |  |
+| `token_checked_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (provider, subject)`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `identities_user_id`: `(user_id)`
+- Unique index `identities_user_provider`: `(user_id, provider)`
+
+### Table `igloo_definitions`
+
+Saved igloo configurations.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `owner_id` | `uuid` | no |  |
+| `name` | `text` | no |  |
+| `description` | `text` | no | `''::text` |
+| `template_id` | `text` | no | `''::text` |
+| `settings_json` | `jsonb` | no |  |
+| `created_by` | `uuid` | yes |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `data_json` | `jsonb` | no | `'[]'::jsonb` |
+| `sites_json` | `jsonb` | no | `'[]'::jsonb` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE`
+- Unique index `igloo_definitions_owner_id_name_key`: `(owner_id, name)`
+
+### Table `igloo_events`
+
+Igloo lifecycle history.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `bigint` | no | `nextval('igloo_events_id_seq'::regclass)` |
+| `igloo_id` | `uuid` | no |  |
+| `ts` | `timestamp with time zone` | no | `now()` |
+| `kind` | `text` | no |  |
+| `data_json` | `jsonb` | no | `'{}'::jsonb` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
+- Index `igloo_events_igloo`: `(igloo_id, ts DESC)`
+
+### Table `igloo_orphans`
+
+Containers on Proxmox that no igloo owns.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `vmid` | `integer` | no |  |
+| `node` | `text` | no |  |
+| `name` | `text` | no | `''::text` |
+| `tags` | `text` | no | `''::text` |
+| `first_seen` | `timestamp with time zone` | no | `now()` |
+| `last_seen` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (vmid)`
+
+### Table `igloo_presets`
+
+New-igloo presets.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `user_id` | `uuid` | no |  |
+| `name` | `text` | no |  |
+| `template_id` | `text` | no | `''::text` |
+| `settings` | `jsonb` | no |  |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Unique index `igloo_presets_user_id_name_key`: `(user_id, name)`
+
+### Table `igloo_runtimes`
+
+Installed runtimes.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `igloo_id` | `uuid` | no |  |
+| `lang` | `text` | no |  |
+| `version` | `text` | no |  |
+| `source` | `text` | no |  |
+| `installed_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (igloo_id, lang, version)`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
+- `FOREIGN KEY (lang, version) REFERENCES runtimes(lang, version)`
+
+### Table `igloos`
+
+Igloos.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `owner_id` | `uuid` | no |  |
+| `name` | `text` | no |  |
+| `description` | `text` | no | `''::text` |
+| `kind` | `text` | no | `'normal'::text` |
+| `workspace_kind` | `text` | no | `'lxc'::text` |
+| `node` | `text` | no | `''::text` |
+| `apps_json` | `jsonb` | no | `'[]'::jsonb` |
+| `gpu_json` | `jsonb` | no | `'{}'::jsonb` |
+| `pr_ref_json` | `jsonb` | no | `'{}'::jsonb` |
+| `template_id` | `text` | no | `''::text` |
+| `template_version` | `text` | no | `''::text` |
+| `vmid` | `integer` | yes |  |
+| `ip` | `inet` | yes |  |
+| `mac` | `macaddr` | yes |  |
+| `status` | `text` | no | `'queued'::text` |
+| `status_at` | `timestamp with time zone` | no | `now()` |
+| `status_detail` | `text` | no | `''::text` |
+| `error` | `text` | no | `''::text` |
+| `settings_json` | `jsonb` | no | `'{}'::jsonb` |
+| `settings_hash` | `text` | no | `''::text` |
+| `billing_group_id` | `uuid` | yes |  |
+| `agent_token_hash` | `bytea` | yes |  |
+| `agent_cert_fingerprint` | `text` | no | `''::text` |
+| `agent_version` | `text` | no | `''::text` |
+| `repo_refs_json` | `jsonb` | no | `'[]'::jsonb` |
+| `legal_hold` | `boolean` | no | `false` |
+| `quarantine_json` | `jsonb` | no | `'{}'::jsonb` |
+| `saved_at` | `timestamp with time zone` | yes |  |
+| `archive_ref` | `text` | no | `''::text` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `last_active_at` | `timestamp with time zone` | no | `now()` |
+| `expires_at` | `timestamp with time zone` | yes |  |
+| `agent_control_sealed` | `bytea` | yes |  |
+| `short_id` | `text` | yes | `generated: iglu_short_id(id)` |
+| `delivered_secrets` | `text[]` | no | `'{}'::text[]` |
+| `project_id` | `uuid` | yes |  |
+| `data_files_hash` | `text` | no | `''::text` |
+| `policy_versions_json` | `jsonb` | no | `'[]'::jsonb` |
+| `wait_action` | `text` | yes |  |
+| `wait_save_point` | `text` | yes |  |
+| `wait_group_id` | `uuid` | yes |  |
+| `wait_reason` | `text` | no | `''::text` |
+| `wait_since` | `timestamp with time zone` | yes |  |
+| `wait_until` | `timestamp with time zone` | yes |  |
+| `wait_priority` | `smallint` | no | `0` |
+| `restore_from` | `text` | yes |  |
+| `practice` | `boolean` | no | `false` |
+| `practice_tutorial` | `text` | yes |  |
+| `network_cut_at` | `timestamp with time zone` | yes |  |
+| `moved_from` | `uuid` | yes |  |
+| `runtimes_json` | `jsonb` | no | `'{}'::jsonb` |
+| `scm_providers` | `text[]` | no | `'{}'::text[]` |
+| `save_points_bytes` | `bigint` | no | `0` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (moved_from) REFERENCES igloos(id) ON DELETE SET NULL`
+- `FOREIGN KEY (owner_id) REFERENCES users(id)`
+- `FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE SET NULL`
+- `FOREIGN KEY (wait_group_id) REFERENCES groups(id) ON DELETE SET NULL`
+- Index `igloos_billing_group`: `(billing_group_id) WHERE (billing_group_id IS NOT NULL)`
+- Index `igloos_owner`: `(owner_id)`
+- Index `igloos_practice`: `(created_at) WHERE practice`
+- Index `igloos_project`: `(project_id) WHERE (project_id IS NOT NULL)`
+- Index `igloos_status`: `(status)`
+- Index `igloos_waits`: `(wait_since, id) WHERE (wait_action IS NOT NULL)`
+- Unique index `igloos_mac`: `(mac)`
+- Unique index `igloos_owner_name`: `(owner_id, name)`
+- Unique index `igloos_short_id_key`: `(short_id)`
+- Unique index `igloos_vmid_key`: `(vmid)`
+
+### Table `internal_ca`
+
+The certificate authority Iglu makes for its own services.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `smallint` | no | `1` |
+| `cert_pem` | `text` | no |  |
+| `key_sealed` | `bytea` | no |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+
+### Table `ip_allocations`
+
+Igloo addresses.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `bigint` | no | `nextval('ip_allocations_id_seq'::regclass)` |
+| `ip` | `inet` | no |  |
+| `igloo_id` | `uuid` | yes |  |
+| `allocated_at` | `timestamp with time zone` | no | `now()` |
+| `released_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE SET NULL`
+- Index `ip_allocations_igloo`: `(igloo_id) WHERE (released_at IS NULL)`
+- Unique index `ip_allocations_active`: `(ip) WHERE (released_at IS NULL)`
+
+### Table `naming_rules`
+
+How new repositories and projects are named.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `text` | no |  |
+| `name` | `text` | no |  |
+| `applies_to` | `text` | no |  |
+| `template` | `text` | no |  |
+| `allowed_pattern` | `text` | no | `'^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$'::text` |
+| `min_len` | `integer` | no | `3` |
+| `max_len` | `integer` | no | `64` |
+| `case` | `text` | no | `'lower'::text` |
+| `separator` | `text` | no | `'-'::text` |
+| `reserved_words` | `text[]` | no | `'{}'::text[]` |
+| `uniqueness` | `text` | no | `'provider_org'::text` |
+| `user_editable` | `text` | no | `'locked'::text` |
+| `description` | `text` | no | `''::text` |
+| `version` | `integer` | no | `1` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- Unique index `naming_rules_name`: `(lower(name))`
+
+### Table `notification_mutes`
+
+Notification preferences.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `user_id` | `uuid` | no |  |
+| `kind` | `text` | no |  |
+
+- `PRIMARY KEY (user_id, kind)`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+
+### Table `notification_reminders`
+
+Reminders already sent.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `key` | `text` | no |  |
+| `sent_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (key)`
+
+### Table `notifications`
+
+Notifications.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `user_id` | `uuid` | no |  |
+| `kind` | `text` | no |  |
+| `title` | `text` | no |  |
+| `body` | `text` | no | `''::text` |
+| `link` | `text` | no | `''::text` |
+| `severity` | `text` | no | `'info'::text` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `read_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `notifications_unread`: `(user_id) WHERE (read_at IS NULL)`
+- Index `notifications_user`: `(user_id, created_at DESC, id DESC)`
+
+### Table `object_versions`
+
+Version history of governed objects.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `object_type` | `text` | no |  |
+| `object_id` | `text` | no |  |
+| `version` | `integer` | no |  |
+| `json` | `jsonb` | yes |  |
+| `change_request_id` | `uuid` | yes |  |
+| `applied_by` | `uuid` | yes |  |
+| `applied_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (object_type, object_id, version)`
+- `FOREIGN KEY (applied_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (change_request_id) REFERENCES change_requests(id) ON DELETE RESTRICT`
+
+### Table `onboarding_progress`
+
+First-run onboarding.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `user_id` | `uuid` | no |  |
+| `welcome` | `text` | no | `'pending'::text` |
+| `welcome_at` | `timestamp with time zone` | yes |  |
+| `steps` | `jsonb` | no | `'{}'::jsonb` |
+| `checklist_dismissed_at` | `timestamp with time zone` | yes |  |
+| `whats_new_seen` | `text` | no | `''::text` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+| `nudges_off` | `boolean` | no | `false` |
+| `nudges_dismissed` | `text[]` | no | `'{}'::text[]` |
+
+- `PRIMARY KEY (user_id)`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+
+### Table `ops_freezes`
+
+Freezes.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `scope` | `text` | no |  |
+| `targets` | `text[]` | no | `'{}'::text[]` |
+| `message` | `text` | no |  |
+| `eta` | `timestamp with time zone` | yes |  |
+| `starts_at` | `timestamp with time zone` | no | `now()` |
+| `reason` | `text` | no | `''::text` |
+| `stop_id` | `uuid` | yes |  |
+| `created_by` | `uuid` | yes |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `lifted_at` | `timestamp with time zone` | yes |  |
+| `lifted_by` | `uuid` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (lifted_by) REFERENCES users(id) ON DELETE SET NULL`
+- Index `ops_freezes_open`: `(starts_at) WHERE (lifted_at IS NULL)`
+
+### Table `ops_stop_items`
+
+Emergency stop results.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `stop_id` | `uuid` | no |  |
+| `igloo_id` | `uuid` | no |  |
+| `status` | `text` | no | `'pending'::text` |
+| `error` | `text` | no | `''::text` |
+| `finished_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (stop_id, igloo_id)`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
+- `FOREIGN KEY (stop_id) REFERENCES ops_stops(id) ON DELETE CASCADE`
+
+### Table `ops_stops`
+
+Emergency stops.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `scope` | `text` | no |  |
+| `targets` | `text[]` | no | `'{}'::text[]` |
+| `mode` | `text` | no |  |
+| `reason` | `text` | no |  |
+| `created_by` | `uuid` | yes |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `finished_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL`
+
+### Table `package_profiles`
+
+Which package registries people with a policy use.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `text` | no |  |
+| `name` | `text` | no |  |
+| `description` | `text` | no | `''::text` |
+| `entries_json` | `jsonb` | no | `'{}'::jsonb` |
+| `extra_config_json` | `jsonb` | no | `'{}'::jsonb` |
+| `version` | `integer` | no | `1` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- Unique index `package_profiles_name`: `(lower(name))`
+
+### Table `package_registries`
+
+The package registries igloos install from.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `text` | no |  |
+| `name` | `text` | no |  |
+| `ecosystem` | `text` | no |  |
+| `url` | `text` | no |  |
+| `auth_type` | `text` | no | `'none'::text` |
+| `auth_secret_name` | `text` | no | `''::text` |
+| `trusted_host` | `boolean` | no | `false` |
+| `is_public_upstream` | `boolean` | no | `false` |
+| `notes` | `text` | no | `''::text` |
+| `enabled` | `boolean` | no | `true` |
+| `version` | `integer` | no | `1` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+| `ca_bundle_name` | `text` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (ca_bundle_name) REFERENCES ca_bundles(id)`
+- Unique index `package_registries_name`: `(lower(name))`
+
+### Table `pending_memberships`
+
+Invited people's groups.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `pending_user_id` | `uuid` | no |  |
+| `group_id` | `uuid` | no |  |
+| `expires_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (pending_user_id, group_id)`
+- `FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE`
+- `FOREIGN KEY (pending_user_id) REFERENCES pending_users(id) ON DELETE CASCADE`
+- Index `pending_memberships_group`: `(group_id)`
+
+### Table `pending_role_assignments`
+
+Invited people's roles.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `pending_user_id` | `uuid` | no |  |
+| `role_id` | `uuid` | no |  |
+| `scope_json` | `jsonb` | no | `'{"type": "global"}'::jsonb` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (pending_user_id) REFERENCES pending_users(id) ON DELETE CASCADE`
+- `FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE`
+- Index `pending_role_assignments_user`: `(pending_user_id)`
+
+### Table `pending_users`
+
+Invitations before first sign-in.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `email_normalised` | `text` | no |  |
+| `resolved_oid` | `text` | yes |  |
+| `github_login` | `text` | yes |  |
+| `display_name` | `text` | no | `''::text` |
+| `department` | `text` | no | `''::text` |
+| `persona` | `text` | yes |  |
+| `welcome_note` | `text` | no | `''::text` |
+| `note` | `text` | no | `''::text` |
+| `active_from` | `date` | yes |  |
+| `expires_at` | `timestamp with time zone` | yes |  |
+| `invited_by` | `uuid` | yes |  |
+| `status` | `text` | no | `'pending'::text` |
+| `claimed_user_id` | `uuid` | yes |  |
+| `claimed_at` | `timestamp with time zone` | yes |  |
+| `applied_at` | `timestamp with time zone` | yes |  |
+| `lapsed_at` | `timestamp with time zone` | yes |  |
+| `match_method` | `text` | yes |  |
+| `lookup_result` | `text` | yes |  |
+| `last_lookup_at` | `timestamp with time zone` | yes |  |
+| `version` | `integer` | no | `1` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (claimed_user_id) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (invited_by) REFERENCES users(id) ON DELETE SET NULL`
+- Unique index `pending_users_email`: `(email_normalised) WHERE (status = 'pending'::text)`
+- Unique index `pending_users_github`: `(github_login) WHERE (status = 'pending'::text)`
+- Unique index `pending_users_oid`: `(resolved_oid) WHERE (status = 'pending'::text)`
+
+### Table `personal_secrets`
+
+A person's own secrets.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no |  |
+| `user_id` | `uuid` | no |  |
+| `name` | `text` | no |  |
+| `value_enc` | `bytea` | no |  |
+| `description` | `text` | no | `''::text` |
+| `delivery` | `text` | no | `'env'::text` |
+| `igloo_ids` | `uuid[]` | yes |  |
+| `expires_at` | `timestamp with time zone` | yes |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `rotated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Unique index `personal_secrets_user_id_name_key`: `(user_id, name)`
+
+### Table `platform_logs`
+
+Iglu's own logs for the live console.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `bigint` | no |  |
+| `ts` | `timestamp with time zone` | no |  |
+| `level` | `text` | no |  |
+| `event` | `text` | no | `''::text` |
+| `msg` | `text` | no | `''::text` |
+| `line` | `jsonb` | no |  |
+
+- `PRIMARY KEY (id)`
+- Index `platform_logs_igloo`: `(((line ->> 'igloo_id'::text)), ts DESC) WHERE ((line ->> 'igloo_id'::text) IS NOT NULL)`
+- Index `platform_logs_ts`: `(ts DESC)`
+
+### Table `policies`
+
+Policies.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `name` | `text` | no |  |
+| `description` | `text` | no | `''::text` |
+| `kind` | `text` | no |  |
+| `fields` | `jsonb` | no | `'{}'::jsonb` |
+| `is_builtin` | `boolean` | no | `false` |
+| `version` | `integer` | no | `1` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- Unique index `policies_name`: `(lower(name))`
+
+### Table `privacy_erasures`
+
+Erasure requests and certificates.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `user_id` | `uuid` | no |  |
+| `requested_by` | `uuid` | yes |  |
+| `requested_at` | `timestamp with time zone` | no | `now()` |
+| `finished_at` | `timestamp with time zone` | yes |  |
+| `certificate` | `jsonb` | yes |  |
+
+- `PRIMARY KEY (user_id)`
+
+### Table `privacy_exports`
+
+Personal data exports waiting to be downloaded.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `subject_id` | `uuid` | no |  |
+| `requested_by` | `uuid` | no |  |
+| `file_name` | `text` | no |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `expires_at` | `timestamp with time zone` | no |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE CASCADE`
+- `FOREIGN KEY (subject_id) REFERENCES users(id) ON DELETE CASCADE`
+
+### Table `privacy_purge_runs`
+
+What each daily purge deleted.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `day` | `date` | no |  |
+| `started_at` | `timestamp with time zone` | no |  |
+| `finished_at` | `timestamp with time zone` | yes |  |
+| `report_json` | `jsonb` | no | `'{}'::jsonb` |
+
+- `PRIMARY KEY (day)`
+
+### Table `project_members`
+
+Project collaborators.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `project_id` | `uuid` | no |  |
+| `user_id` | `uuid` | no |  |
+| `added_by` | `uuid` | yes |  |
+| `added_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (project_id, user_id)`
+- `FOREIGN KEY (added_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `project_members_user`: `(user_id)`
+
+### Table `project_repos`
+
+Repositories linked to projects.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `project_id` | `uuid` | no |  |
+| `provider` | `text` | no |  |
+| `full_name` | `text` | no |  |
+| `web_url` | `text` | no | `''::text` |
+| `clone_url` | `text` | no | `''::text` |
+| `created` | `boolean` | no | `false` |
+| `added_by` | `uuid` | yes |  |
+| `added_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (project_id, provider, full_name)`
+- `FOREIGN KEY (added_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE`
+
+### Table `project_setups`
+
+New-project setup steps.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `project_id` | `uuid` | no |  |
+| `location_id` | `text` | no |  |
+| `naming_rule_id` | `text` | no |  |
+| `template_id` | `text` | no | `''::text` |
+| `provider` | `text` | no |  |
+| `full_name` | `text` | no |  |
+| `visibility` | `text` | no |  |
+| `default_branch` | `text` | no |  |
+| `repo_step` | `text` | no |  |
+| `team_step` | `text` | no |  |
+| `commit_step` | `text` | no |  |
+| `problem` | `text` | no | `''::text` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (project_id)`
+- `FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE`
+
+### Table `projects`
+
+Projects.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `name` | `text` | no |  |
+| `slug` | `text` | no |  |
+| `description` | `text` | no | `''::text` |
+| `owner_id` | `uuid` | no |  |
+| `group_id` | `uuid` | yes |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `archived_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE SET NULL`
+- `FOREIGN KEY (owner_id) REFERENCES users(id)`
+- Index `projects_owner`: `(owner_id)`
+- Unique index `projects_slug_key`: `(slug)`
+
+### Table `repo_locations`
+
+Where people may make new repositories.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `text` | no |  |
+| `name` | `text` | no |  |
+| `provider` | `text` | no |  |
+| `org` | `text` | no |  |
+| `ado_project` | `text` | no | `''::text` |
+| `github_team_slug` | `text` | no | `''::text` |
+| `default_visibility` | `text` | no | `'private'::text` |
+| `allowed_visibilities` | `text[]` | no | `'{private}'::text[]` |
+| `default_branch` | `text` | no | `'main'::text` |
+| `branch_protection_profile_id` | `text` | no | `''::text` |
+| `description` | `text` | no | `''::text` |
+| `enabled` | `boolean` | no | `true` |
+| `version` | `integer` | no | `1` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- Unique index `repo_locations_name`: `(lower(name))`
+
+### Table `repo_template_archives`
+
+Uploaded repository starters.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `sha256` | `text` | no |  |
+| `sealed` | `bytea` | no |  |
+| `bytes` | `integer` | no |  |
+| `files` | `integer` | no |  |
+| `uploaded_by` | `uuid` | yes |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (sha256)`
+- `FOREIGN KEY (uploaded_by) REFERENCES users(id) ON DELETE SET NULL`
+
+### Table `repo_templates`
+
+The files a new repository starts with.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `text` | no |  |
+| `name` | `text` | no |  |
+| `description` | `text` | no | `''::text` |
+| `source` | `text` | no |  |
+| `ref` | `text` | no | `''::text` |
+| `placeholders` | `text[]` | no | `'{}'::text[]` |
+| `suggested_igloo_template` | `text` | no | `''::text` |
+| `enabled` | `boolean` | no | `true` |
+| `version` | `integer` | no | `1` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- Unique index `repo_templates_name`: `(lower(name))`
+
+### Table `role_activations`
+
+Eligible role activations.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `assignment_id` | `uuid` | no |  |
+| `user_id` | `uuid` | no |  |
+| `reason` | `text` | no |  |
+| `activated_at` | `timestamp with time zone` | no |  |
+| `expires_at` | `timestamp with time zone` | no |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (assignment_id) REFERENCES role_assignments(id) ON DELETE CASCADE`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `role_activations_holder`: `(assignment_id, user_id, expires_at)`
+
+### Table `role_assignments`
+
+Roles.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `role_id` | `uuid` | no |  |
+| `principal_type` | `text` | no |  |
+| `principal_id` | `text` | no |  |
+| `scope_json` | `jsonb` | no | `'{"type": "global"}'::jsonb` |
+| `eligible` | `boolean` | no | `false` |
+| `max_activation_hours` | `integer` | no | `4` |
+| `expires_at` | `timestamp with time zone` | yes |  |
+| `reason` | `text` | no | `''::text` |
+| `created_by` | `uuid` | yes |  |
+| `change_request_id` | `uuid` | yes |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (change_request_id) REFERENCES change_requests(id) ON DELETE SET NULL`
+- `FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE RESTRICT`
+- Index `role_assignments_principal`: `(principal_type, principal_id)`
+- Index `role_assignments_role`: `(role_id)`
+
+### Table `role_parents`
+
+Nested roles.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `role_id` | `uuid` | no |  |
+| `parent_role_id` | `uuid` | no |  |
+
+- `PRIMARY KEY (role_id, parent_role_id)`
+- `FOREIGN KEY (parent_role_id) REFERENCES roles(id) ON DELETE RESTRICT`
+- `FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE`
+- Index `role_parents_parent`: `(parent_role_id)`
+
+### Table `roles`
+
+Roles and their permissions.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `name` | `text` | no |  |
+| `description` | `text` | no | `''::text` |
+| `permissions_json` | `jsonb` | no | `'[]'::jsonb` |
+| `is_builtin` | `boolean` | no | `false` |
+| `version` | `integer` | no | `1` |
+
+- `PRIMARY KEY (id)`
+- Unique index `roles_name_key`: `(name)`
+
+### Table `runtime_rollout_igloos`
+
+Runtime rollout results.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `lang` | `text` | no |  |
+| `version` | `text` | no |  |
+| `igloo_id` | `uuid` | no |  |
+| `from_version` | `text` | no |  |
+| `ok` | `boolean` | no |  |
+| `error` | `text` | no | `''::text` |
+| `at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (lang, version, igloo_id)`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
+- `FOREIGN KEY (lang, version) REFERENCES runtime_rollouts(lang, version) ON DELETE CASCADE`
+
+### Table `runtime_rollouts`
+
+Runtime versions being installed in many igloos.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `lang` | `text` | no |  |
+| `version` | `text` | no |  |
+| `stage` | `integer` | no | `5` |
+| `started_at` | `timestamp with time zone` | no | `now()` |
+| `stage_at` | `timestamp with time zone` | no | `now()` |
+| `paused_reason` | `text` | no | `''::text` |
+| `completed_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (lang, version)`
+- `FOREIGN KEY (lang, version) REFERENCES runtimes(lang, version) ON DELETE CASCADE`
+
+### Table `runtimes`
+
+The runtime catalogue.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `lang` | `text` | no |  |
+| `version` | `text` | no |  |
+| `status` | `text` | no | `'supported'::text` |
+| `artifact_ref` | `text` | no | `''::text` |
+| `sha256` | `text` | no | `''::text` |
+| `signature_ok` | `boolean` | no | `false` |
+| `eol_date` | `date` | yes |  |
+| `notes` | `text` | no | `''::text` |
+| `published_at` | `timestamp with time zone` | yes |  |
+| `published_by` | `uuid` | yes |  |
+| `change_request_id` | `uuid` | yes |  |
+| `blocked_at` | `timestamp with time zone` | yes |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `scan_json` | `jsonb` | yes |  |
+| `scanned_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (lang, version)`
+- `FOREIGN KEY (published_by) REFERENCES users(id) ON DELETE SET NULL`
+
+### Table `search_index`
+
+Global search.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `object_type` | `text` | no |  |
+| `object_id` | `text` | no |  |
+| `owner_id` | `uuid` | yes |  |
+| `scope_group_ids` | `uuid[]` | no | `'{}'::uuid[]` |
+| `cost_centre` | `text` | no | `''::text` |
+| `title` | `text` | no |  |
+| `subtitle` | `text` | no | `''::text` |
+| `keywords` | `text` | no | `''::text` |
+| `tsv` | `tsvector` | yes | `generated: ((setweight(to_tsvector('simple'::regconfig, title), 'A'::"char") \|\| setweight(to_tsvector('simple'::regconfig, subtitle), 'B'::"char")) \|\| setweight(to_tsvector('simple'::regconfig, keywords), 'C'::"char"))` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+| `suspended` | `boolean` | no | `false` |
+
+- `PRIMARY KEY (object_type, object_id)`
+- `FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `search_index_owner`: `(owner_id) WHERE (owner_id IS NOT NULL)`
+- Index (gin) `search_index_title`: `(lower(title) gin_trgm_ops)`
+- Index (gin) `search_index_tsv`: `(tsv)`
+
+### Table `search_pins`
+
+Pinned search results.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `user_id` | `uuid` | no |  |
+| `object_type` | `text` | no |  |
+| `object_id` | `text` | no |  |
+| `pinned_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (user_id, object_type, object_id)`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+
+### Table `search_recent`
+
+Recent search results.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `user_id` | `uuid` | no |  |
+| `object_type` | `text` | no |  |
+| `object_id` | `text` | no |  |
+| `used_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (user_id, object_type, object_id)`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+
+### Table `secret_scan_events`
+
+Secret-scan finding ids (never the secret).
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `igloo_id` | `uuid` | no |  |
+| `event_id` | `text` | no |  |
+| `seen_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (igloo_id, event_id)`
+- Index `secret_scan_events_seen`: `(seen_at)`
+
+### Table `secrets_catalog`
+
+The secrets catalogue (names only).
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `text` | no |  |
+| `name` | `text` | no |  |
+| `description` | `text` | no | `''::text` |
+| `keyvault_secret_name` | `text` | no |  |
+| `env_var_name` | `text` | no |  |
+| `owner_user_id` | `uuid` | yes |  |
+| `classification` | `text` | no | `'confidential'::text` |
+| `version` | `integer` | no | `1` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE SET NULL`
+- Unique index `secrets_catalog_env_var`: `(env_var_name)`
+- Unique index `secrets_catalog_name`: `(lower(name))`
+
+### Table `server_keys`
+
+Data keys that belong to the server.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `name` | `text` | no |  |
+| `key_enc` | `bytea` | no |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (name)`
+
+### Table `sessions`
+
+Signed-in sessions.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id_hash` | `bytea` | no |  |
+| `user_id` | `uuid` | no |  |
+| `auth_provider` | `text` | no |  |
+| `ip` | `inet` | yes |  |
+| `user_agent` | `text` | no |  |
+| `created_at` | `timestamp with time zone` | no |  |
+| `last_seen_at` | `timestamp with time zone` | no |  |
+| `expires_at` | `timestamp with time zone` | no |  |
+| `authenticated_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (id_hash)`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `sessions_expires_at`: `(expires_at)`
+- Index `sessions_user_id`: `(user_id)`
+
+### Table `setting_ceilings`
+
+Setting ceilings.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `key` | `text` | no |  |
+| `value_json` | `jsonb` | no |  |
+| `updated_by` | `uuid` | yes |  |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+| `change_request_id` | `uuid` | yes |  |
+
+- `PRIMARY KEY (key)`
+- `FOREIGN KEY (change_request_id) REFERENCES change_requests(id) ON DELETE SET NULL`
+- `FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL`
+
+### Table `settings`
+
+Settings.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `key` | `text` | no |  |
+| `value_json` | `jsonb` | no |  |
+| `updated_by` | `uuid` | yes |  |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+| `change_request_id` | `uuid` | yes |  |
+
+- `PRIMARY KEY (key)`
+- `FOREIGN KEY (change_request_id) REFERENCES change_requests(id) ON DELETE SET NULL`
+- `FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL`
+
+### Table `setup_progress`
+
+Which setup steps are done.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `boolean` | no | `true` |
+| `steps` | `jsonb` | no | `'{}'::jsonb` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+
+### Table `site_blobs`
+
+Published snapshot files.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `site_id` | `uuid` | no |  |
+| `sha256` | `bytea` | no |  |
+| `size` | `bigint` | no |  |
+| `sealed` | `bytea` | no |  |
+
+- `PRIMARY KEY (site_id, sha256)`
+- `FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE`
+
+### Table `site_health_checks`
+
+The last health checks of hosted sites.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `site_id` | `uuid` | no |  |
+| `checked_at` | `timestamp with time zone` | no |  |
+
+- `PRIMARY KEY (site_id)`
+
+### Table `site_names`
+
+Web names.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `name` | `text` | no |  |
+| `kind` | `text` | no |  |
+| `site_id` | `uuid` | yes |  |
+| `owner_group` | `uuid` | yes |  |
+| `reason` | `text` | no | `''::text` |
+| `created_by` | `uuid` | yes |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `until` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (name)`
+- `FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (owner_group) REFERENCES groups(id) ON DELETE CASCADE`
+- `FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE`
+
+### Table `site_request_hours`
+
+Hourly request counts.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `site_id` | `uuid` | no |  |
+| `hour` | `timestamp with time zone` | no |  |
+| `requests` | `bigint` | no | `0` |
+| `errors` | `bigint` | no | `0` |
+
+- `PRIMARY KEY (site_id, hour)`
+- `FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE`
+
+### Table `site_sessions`
+
+Signed-in site visits.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `hash` | `bytea` | no |  |
+| `site_id` | `uuid` | no |  |
+| `user_id` | `uuid` | no |  |
+| `session_hash` | `bytea` | no |  |
+| `inspect` | `boolean` | no | `false` |
+| `expires_at` | `timestamp with time zone` | no |  |
+
+- `PRIMARY KEY (hash)`
+- `FOREIGN KEY (session_hash) REFERENCES sessions(id_hash) ON DELETE CASCADE`
+- `FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `site_sessions_expires_at`: `(expires_at)`
+
+### Table `site_tickets`
+
+Site sign-in tickets.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `hash` | `bytea` | no |  |
+| `site_id` | `uuid` | no |  |
+| `user_id` | `uuid` | no |  |
+| `session_hash` | `bytea` | no |  |
+| `agent_hash` | `bytea` | no |  |
+| `inspect` | `text` | yes |  |
+| `next` | `text` | no | `'/'::text` |
+| `expires_at` | `timestamp with time zone` | no |  |
+
+- `PRIMARY KEY (hash)`
+- `FOREIGN KEY (session_hash) REFERENCES sessions(id_hash) ON DELETE CASCADE`
+- `FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+
+### Table `site_versions`
+
+Published snapshot versions.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `site_id` | `uuid` | no |  |
+| `number` | `integer` | no |  |
+| `files` | `integer` | no |  |
+| `bytes` | `bigint` | no |  |
+| `manifest` | `jsonb` | no |  |
+| `created_by` | `uuid` | yes |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (site_id, number)`
+- `FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE`
+
+### Table `site_viewers`
+
+Who visited a site.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `site_id` | `uuid` | no |  |
+| `user_id` | `uuid` | no |  |
+| `first_seen` | `timestamp with time zone` | no |  |
+| `last_seen` | `timestamp with time zone` | no |  |
+| `requests` | `bigint` | no | `0` |
+| `unsummed` | `bigint` | no | `0` |
+
+- `PRIMARY KEY (site_id, user_id)`
+- `FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+
+### Table `sites`
+
+Hosted sites.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `igloo_id` | `uuid` | no |  |
+| `owner_id` | `uuid` | no |  |
+| `name` | `text` | no |  |
+| `type` | `text` | no |  |
+| `port` | `integer` | yes |  |
+| `folder` | `text` | yes |  |
+| `relay_port` | `integer` | yes |  |
+| `static_port` | `integer` | yes |  |
+| `process_json` | `jsonb` | yes |  |
+| `exposure` | `text` | no | `'private'::text` |
+| `audience_json` | `jsonb` | no | `'{"users": [], "groups": []}'::jsonb` |
+| `expires_at` | `timestamp with time zone` | yes |  |
+| `keep_awake` | `boolean` | no | `false` |
+| `wake_on_request` | `boolean` | no | `false` |
+| `health_path` | `text` | no | `'/'::text` |
+| `pass_identity` | `boolean` | no | `false` |
+| `allow_embed` | `boolean` | no | `false` |
+| `csp_sources` | `jsonb` | no | `'[]'::jsonb` |
+| `state` | `text` | no | `'starting'::text` |
+| `state_reason` | `text` | no | `''::text` |
+| `health_failures` | `integer` | no | `0` |
+| `live_version` | `integer` | yes |  |
+| `warned_at` | `timestamp with time zone` | yes |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+| `ended_at` | `timestamp with time zone` | yes |  |
+| `include_collaborators` | `boolean` | no | `false` |
+| `index_file` | `text` | no | `'index.html'::text` |
+| `spa_fallback` | `boolean` | no | `true` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
+- `FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `sites_igloo`: `(igloo_id) WHERE (ended_at IS NULL)`
+- Index `sites_owner`: `(owner_id) WHERE (ended_at IS NULL)`
+- Unique index `sites_name`: `(name) WHERE (ended_at IS NULL)`
+- Unique index `sites_relay_port`: `(igloo_id, relay_port) WHERE (ended_at IS NULL)`
+- Unique index `sites_static_port`: `(igloo_id, static_port) WHERE (ended_at IS NULL)`
+
+### Table `status_days`
+
+How long each component was up on each day.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `day` | `date` | no |  |
+| `component` | `text` | no |  |
+| `name` | `text` | no |  |
+| `minutes` | `integer` | no | `0` |
+| `degraded` | `integer` | no | `0` |
+| `outage` | `integer` | no | `0` |
+| `maintenance` | `integer` | no | `0` |
+
+- `PRIMARY KEY (day, component)`
+
+### Table `status_incident_updates`
+
+Status page updates.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `bigint` | no |  |
+| `incident_id` | `uuid` | no |  |
+| `body` | `text` | no |  |
+| `created_by` | `uuid` | yes |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (incident_id) REFERENCES status_incidents(id) ON DELETE CASCADE`
+- Index `status_incident_updates_incident`: `(incident_id, created_at)`
+
+### Table `status_incidents`
+
+Status page incidents.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `kind` | `text` | no |  |
+| `title` | `text` | no |  |
+| `body` | `text` | no | `''::text` |
+| `components` | `text[]` | no | `'{}'::text[]` |
+| `impact` | `text` | no | `'degraded'::text` |
+| `starts_at` | `timestamp with time zone` | no |  |
+| `ends_at` | `timestamp with time zone` | yes |  |
+| `resolved_at` | `timestamp with time zone` | yes |  |
+| `created_by` | `uuid` | yes |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+| `version` | `integer` | no | `1` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL`
+- Index `status_incidents_starts`: `(starts_at DESC)`
+
+### Table `status_overrides`
+
+Status overrides.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `component` | `text` | no |  |
+| `state` | `text` | no |  |
+| `message` | `text` | no | `''::text` |
+| `expires_at` | `timestamp with time zone` | yes |  |
+| `set_by` | `uuid` | yes |  |
+| `set_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (component)`
+- `FOREIGN KEY (set_by) REFERENCES users(id) ON DELETE SET NULL`
+
+### Table `templates`
+
+The images igloos are made from.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `text` | no |  |
+| `version` | `text` | no |  |
+| `name` | `text` | no |  |
+| `description` | `text` | no | `''::text` |
+| `flavour` | `text` | no |  |
+| `build_id` | `text` | no | `''::text` |
+| `status` | `text` | no | `'current'::text` |
+| `vmid` | `integer` | no |  |
+| `built_at` | `timestamp with time zone` | no | `now()` |
+| `agent_version` | `text` | no | `''::text` |
+| `package_manifest_json` | `jsonb` | no | `'{}'::jsonb` |
+| `sbom_ref` | `text` | no | `''::text` |
+| `vuln_summary_json` | `jsonb` | no | `'{}'::jsonb` |
+| `scanned_at` | `timestamp with time zone` | yes |  |
+| `min_role` | `text` | no | `''::text` |
+| `enrol_key_hash` | `bytea` | yes |  |
+| `blocked_at` | `timestamp with time zone` | yes |  |
+| `node_labels` | `text[]` | no | `'{}'::text[]` |
+| `sbom_json` | `jsonb` | yes |  |
+| `apps` | `text[]` | no | `'{vscode}'::text[]` |
+
+- `PRIMARY KEY (id, version)`
+
+### Table `training_due`
+
+Required training.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `user_id` | `uuid` | no |  |
+| `tutorial_id` | `text` | no |  |
+| `due_at` | `timestamp with time zone` | no |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (user_id, tutorial_id)`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+
+### Table `tutorial_images`
+
+Pictures in custom tutorials.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `text` | no |  |
+| `content_type` | `text` | no |  |
+| `data` | `bytea` | no |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+
+### Table `tutorial_progress`
+
+Tutorial progress and training records.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `user_id` | `uuid` | no |  |
+| `tutorial_id` | `text` | no |  |
+| `version` | `integer` | no |  |
+| `status` | `text` | no | `'in_progress'::text` |
+| `step` | `integer` | no | `0` |
+| `answers` | `jsonb` | no | `'{}'::jsonb` |
+| `score` | `integer` | yes |  |
+| `passed_version` | `integer` | yes |  |
+| `passed_at` | `timestamp with time zone` | yes |  |
+| `started_at` | `timestamp with time zone` | no | `now()` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+| `completed_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (user_id, tutorial_id)`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+
+### Table `user_data_keys`
+
+Encrypts the person's audit fields.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `user_id` | `uuid` | no |  |
+| `key_enc` | `bytea` | no |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (user_id)`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+
+### Table `user_overrides`
+
+Per-person setting overrides.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `user_id` | `uuid` | no |  |
+| `fields` | `jsonb` | no |  |
+| `reason` | `text` | no |  |
+| `expires_at` | `timestamp with time zone` | yes |  |
+| `version` | `integer` | no | `1` |
+| `updated_by` | `uuid` | yes |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (user_id)`
+- `FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+
+### Table `users`
+
+People.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `display_name` | `text` | no |  |
+| `email` | `text` | yes |  |
+| `status` | `text` | no | `'active'::text` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `last_login_at` | `timestamp with time zone` | yes |  |
+| `suspended_reason` | `text` | yes |  |
+| `department` | `text` | yes |  |
+| `job_title` | `text` | yes |  |
+| `cost_centre` | `text` | yes |  |
+| `manager_user_id` | `uuid` | yes |  |
+| `suspended_at` | `timestamp with time zone` | yes |  |
+| `merged_into` | `uuid` | yes |  |
+| `persona` | `text` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (manager_user_id) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (merged_into) REFERENCES users(id) ON DELETE SET NULL`
+
+### Table `workspace_sessions`
+
+Open workspace sessions.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `hash` | `bytea` | no |  |
+| `user_id` | `uuid` | no |  |
+| `session_hash` | `bytea` | no |  |
+| `igloo_id` | `uuid` | no |  |
+| `expires_at` | `timestamp with time zone` | no |  |
+| `app` | `text` | no | `'vscode'::text` |
+
+- `PRIMARY KEY (hash)`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
+- `FOREIGN KEY (session_hash) REFERENCES sessions(id_hash) ON DELETE CASCADE`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `workspace_sessions_expires_at`: `(expires_at)`
+
+### Table `workspace_tickets`
+
+Workspace sign-in tickets.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `hash` | `bytea` | no |  |
+| `user_id` | `uuid` | no |  |
+| `session_hash` | `bytea` | no |  |
+| `igloo_id` | `uuid` | no |  |
+| `agent_hash` | `bytea` | no |  |
+| `expires_at` | `timestamp with time zone` | no |  |
+| `app` | `text` | no | `'vscode'::text` |
+
+- `PRIMARY KEY (hash)`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
+- `FOREIGN KEY (session_hash) REFERENCES sessions(id_hash) ON DELETE CASCADE`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`

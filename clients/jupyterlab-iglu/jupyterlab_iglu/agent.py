@@ -20,9 +20,9 @@ class _UnixConnection(http.client.HTTPConnection):
         self.sock.connect(self._path)
 
 
-def call(method: str, path: str, sock: str | None = None, body: dict | None = None) -> tuple[int, bytes]:
+def call(method: str, path: str, sock: str | None = None, body: dict | None = None, timeout: float = 5) -> tuple[int, bytes]:
     """One request to the agent; raises OSError when it is not there."""
-    conn = _UnixConnection(sock or SOCKET)
+    conn = _UnixConnection(sock or SOCKET, timeout)
     try:
         if body is None:
             conn.request(method, path)
@@ -49,6 +49,14 @@ def keep_working(sock: str | None = None) -> None:
     status, _ = call("POST", "/v1/keep-working", sock)
     if status != 204:
         raise OSError(f"the agent answered {status}")
+
+
+def data_test(source: str, sock: str | None = None) -> dict:
+    """Has the agent try an attached source as the person would use it (spec §8.4)."""
+    status, body = call("POST", "/v1/data-test", sock, {"source": source}, timeout=90)
+    if status != 200:
+        raise OSError(f"the agent answered {status}")
+    return json.loads(body)
 
 
 def tutorial_step(step: str, sock: str | None = None) -> None:

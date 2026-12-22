@@ -51,21 +51,33 @@ func TestProjects(t *testing.T) {
 
 	path := "/api/projects/" + p.Id.String()
 	expect("someone else's project", http.MethodGet, path, "", dave, http.StatusNotFound, "not_found")
+	expect("a stranger exports", http.MethodGet, path+"/export", "", dave, http.StatusNotFound, "not_found")
 	rec = send(s, http.MethodPut, path+"/members", `{"members":["`+daveID+`","`+erinID+`","`+aliceID+`"]}`, alice)
 	shared := decode[SetProjectMembers200JSONResponse](t, rec)
 	if rec.Code != http.StatusOK || len(shared.Members) != 2 || len(shared.Warnings) != 1 || shared.Warnings[0].Member.Name != "Erin Evans" {
 		t.Fatalf("members = %d %s", rec.Code, rec.Body)
 	}
+	// Opened later, the page still warns; only those who may change the
+	// project are told about a collaborator's access.
+	warned := func(p ProjectDetail) int {
+		if p.AccessWarnings == nil {
+			return 0
+		}
+		return len(*p.AccessWarnings)
+	}
+	if got := decode[ProjectDetail](t, send(s, http.MethodGet, path, "", alice)); warned(got) != 1 {
+		t.Errorf("the owner's page warns %d times", warned(got))
+	}
 	got := decode[ProjectDetail](t, send(s, http.MethodGet, path, "", dave))
-	if got.Mine || got.CanManage || len(got.Repos) != 1 {
+	if got.Mine || got.CanManage || len(got.Repos) != 1 || warned(got) != 0 {
 		t.Errorf("a collaborator sees %+v", got)
 	}
 	if list := decode[ListProjects200JSONResponse](t, send(s, http.MethodGet, "/api/projects", "", dave)); len(list.Projects) != 1 {
 		t.Errorf("shared with dave = %+v", list.Projects)
 	}
 	expect("a collaborator links", http.MethodPost, path+"/repos", `{"provider":"github","full_name":"firm/iglu-demo"}`, dave, http.StatusForbidden, "forbidden")
-	if got := decode[ProjectDetail](t, send(s, http.MethodPost, path+"/repos", `{"provider":"github","full_name":"firm/iglu-demo"}`, alice)); len(got.Repos) != 2 {
-		t.Errorf("after linking = %+v", got.Repos)
+	if got := decode[ProjectDetail](t, send(s, http.MethodPost, path+"/repos", `{"provider":"github","full_name":"firm/iglu-demo"}`, alice)); len(got.Repos) != 2 || warned(got) != 2 {
+		t.Errorf("after linking = %+v, %d warnings", got.Repos, warned(got))
 	}
 	expect("unlink", http.MethodDelete, path+"/repos?provider=github&full_name=firm/iglu-demo", "", alice, http.StatusOK, "")
 	expect("every project without the right", http.MethodGet, "/api/projects?all=true", "", alice, http.StatusForbidden, "forbidden")
@@ -73,6 +85,15 @@ func TestProjects(t *testing.T) {
 		t.Errorf("a manager sees %d projects", len(list.Projects))
 	}
 
+	file := send(s, http.MethodGet, path+"/export", "", alice)
+	for _, want := range []string{"name: ", "full_name: ", "collaborators:", "name: Dave Diaz", "igloos:", "sites:"} {
+		if !strings.Contains(file.Body.String(), want) {
+			t.Errorf("export lacks %q: %d %s", want, file.Code, file.Body)
+		}
+	}
+	if d := file.Header().Get("Content-Disposition"); !strings.HasPrefix(d, "attachment; filename=") {
+		t.Errorf("Content-Disposition = %q", d)
+	}
 	if got := decode[ProjectDetail](t, send(s, http.MethodPost, path+"/archive", "", alice)); got.ArchivedAt == nil || got.CanManage || len(got.Activity) < 3 {
 		t.Errorf("archived = %+v", got)
 	}
@@ -85,7 +106,7 @@ func TestProjects(t *testing.T) {
 	if err := pool.QueryRow(t.Context(), `SELECT string_agg(action, ',' ORDER BY id) FROM audit_events WHERE target_id = $1`, p.Id.String()).Scan(&actions); err != nil {
 		t.Fatal(err)
 	}
-	if actions != "project.create,project.members_change,project.repo_add,project.repo_remove,project.archive" {
+	if actions != "project.create,project.members_change,project.repo_add,project.repo_remove,project.export_settings,project.archive" {
 		t.Errorf("audited %q", actions)
 	}
 }
@@ -159,5 +180,21 @@ func TestProjectMembersAcrossABarrierAreRefused(t *testing.T) {
 	}
 	if rec := send(s, http.MethodPut, path, `{"members":["`+erinID+`"]}`, alice); rec.Code != http.StatusOK {
 		t.Errorf("someone on no side: %d %s", rec.Code, rec.Body)
+	}
+	// A collaborator already in when a barrier comes to stand between them
+	// and the owner keeps no access.
+	erin := signIn(t, s, "microsoft", "erin")
+	project := "/api/projects/" + p.Id.String()
+	if rec := send(s, http.MethodGet, project, "", erin); rec.Code != http.StatusOK {
+		t.Fatalf("a collaborator: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, trading, erinID); err != nil {
+		t.Fatal(err)
+	}
+	if rec := send(s, http.MethodGet, project, "", erin); rec.Code != http.StatusNotFound {
+		t.Errorf("a collaborator across the barrier: %d %s", rec.Code, rec.Body)
+	}
+	if list := decode[ListProjects200JSONResponse](t, send(s, http.MethodGet, "/api/projects", "", erin)); len(list.Projects) != 0 {
+		t.Errorf("still listed: %+v", list.Projects)
 	}
 }

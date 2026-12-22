@@ -1,22 +1,8 @@
 import type { SettingDefinition } from '../api/client'
+import { endOfDay } from '../time'
 
-/** An override as the editor holds it until it is saved: the end is a local date, or '' for none. */
+/** An override as the editor holds it until it is saved: the end is a day, or '' for none. */
 export type OverrideDraft = { user: string; reason: string; ends: string; fields: Record<string, unknown> }
-
-const pad = (n: number) => String(n).padStart(2, '0')
-
-/** The local calendar day of a moment, as a date field holds it. */
-export function dayOf(iso?: string | null): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
-
-/** The last moment of a local calendar day: an override that ends on a day counts all that day. */
-export function endOfDay(day: string): string {
-  const [y, m, d] = day.split('-').map(Number)
-  return new Date(y, m - 1, d, 23, 59, 59).toISOString()
-}
 
 /** The body of PUT /api/admin/overrides/{user}. */
 export function overrideBody(draft: OverrideDraft, version: number) {

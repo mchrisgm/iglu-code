@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { getJSON, sendJSON } from '../api/client'
-import { Button, Checkbox, EmptyState, ErrorState, Skeleton, StatusBadge } from '../components'
+import { Button, Checkbox, EmptyState, ErrorState, Skeleton, StatusBadge, Time } from '../components'
 import { announceUnread, severityTone, type Notification, type NotificationKind } from './notificationView'
 import { useLoad } from './useLoad'
+import { dateFormat } from '../time'
 
 type Page = { notifications: Notification[]; unread: number; next_before?: string }
 
-const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
+const when = dateFormat({ dateStyle: 'medium', timeStyle: 'short' }).format
 
 /** Everything Iglu told this person, newest first, and which kinds they hear about (spec §22). */
 export function Notifications() {
@@ -123,7 +124,7 @@ function NoticeRow({ notice: n, onRead }: { notice: Notification; onRead: () => 
         </div>
         {n.body && <p className="rows__source">{n.body}</p>}
         <div className="rows__meta">
-          <time dateTime={n.created_at}>{when(new Date(n.created_at))}</time>
+          <Time at={n.created_at}>{when(new Date(n.created_at))}</Time>
         </div>
       </div>
       {unread && (

@@ -15,8 +15,10 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/policies"
+	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/roles"
+	"github.com/mchrisgm/iglu-code/internal/status"
 )
 
 func upload(s *Server, target string, body []byte, cookies ...*http.Cookie) *httptest.ResponseRecorder {
@@ -150,6 +152,10 @@ func TestAnImportIsOneChangeRequestThatPutsTheBundleBack(t *testing.T) {
 	var versions int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM object_versions WHERE object_type = 'policy' AND object_id = $1`, trading.ID).Scan(&versions); err != nil || versions == 0 {
 		t.Fatalf("policy versions = %d, %v", versions, err)
+	}
+	// Each version the import kept points at its change request (spec §13.2).
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM object_versions WHERE change_request_id IS DISTINCT FROM $1`, cr.Id).Scan(&versions); err != nil || versions != 0 {
+		t.Fatalf("versions without the import's change request = %d, %v", versions, err)
 	}
 	if rec := propose(s, http.MethodPost, "/api/admin/import", body, "Once more", carol); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "applied" {
 		t.Fatalf("an applied import again = %d %s", rec.Code, rec.Body)
@@ -588,5 +594,168 @@ func TestAnImportPutsBackInvitationsAndFirstDays(t *testing.T) {
 	}
 	if after, _ := s.groups.Get(ctx, g.Id.String()); after.Onboarding.DefaultPersona != "analyst" || !after.Onboarding.TourMandatory || len(after.Onboarding.Tutorials) != 1 {
 		t.Fatalf("the group's first day = %+v", after.Onboarding)
+	}
+}
+
+// Global ceilings travel with their settings (spec §5.2, §13.4).
+func TestAnImportPutsBackCeilings(t *testing.T) {
+	s, _ := changeServer(t)
+	carol := signIn(t, s, "microsoft", "carol") // the only approver: bootstrap mode applies at once
+	set := func(body string) {
+		t.Helper()
+		if rec := send(s, http.MethodPatch, "/api/admin/settings", `{"changes":[`+body+`]}`, carol); rec.Code != http.StatusOK {
+			t.Fatalf("change = %d %s", rec.Code, rec.Body)
+		}
+	}
+	set(`{"key":"igloos.cores","value":16,"ceiling":true}`)
+	bundle := send(s, http.MethodPost, "/api/admin/export", `{"settings":["all"]}`, carol).Body.Bytes()
+
+	// Since the export: that ceiling went and another came.
+	set(`{"key":"igloos.cores","ceiling":true,"reset":true},{"key":"network.network_mode","value":"allowlist","ceiling":true}`)
+	v := decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol))
+	rec := propose(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+v.Id.String()+`","strategy":"overwrite"}`, "Put the ceilings back", carol)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("import = %d %s", rec.Code, rec.Body)
+	}
+	ceilings, err := s.settings.Ceilings(t.Context())
+	if err != nil || len(ceilings) != 1 || string(ceilings["igloos.cores"]) != "16" {
+		t.Fatalf("ceilings = %s, %v", ceilings, err)
+	}
+}
+
+// Key Vault and storage names nothing here uses are listed for mapping, and
+// kept as written unless replaced (spec §13.4).
+func TestAnImportMapsKeyVaultAndStorageNames(t *testing.T) {
+	s, pool := changeServer(t)
+	carol := signIn(t, s, "microsoft", "carol") // the only approver: bootstrap mode applies at once
+	for _, id := range []string{"db-pass", "api-key"} {
+		if rec := send(s, http.MethodPost, "/api/admin/secrets", fmt.Sprintf(`{"id":%q,"name":%[1]q,"keyvault_secret_name":"test-%[1]s","env_var":%[2]q}`,
+			id, strings.ToUpper(strings.ReplaceAll(id, "-", "_"))), carol); rec.Code/100 != 2 {
+			t.Fatalf("secret = %d %s", rec.Code, rec.Body)
+		}
+	}
+	set := func(value string) {
+		t.Helper()
+		if rec := send(s, http.MethodPatch, "/api/admin/settings", `{"changes":[{"key":"backup.storage","value":"`+value+`"}]}`, carol); rec.Code != http.StatusOK {
+			t.Fatalf("setting = %d %s", rec.Code, rec.Body)
+		}
+	}
+	set("pbs-test")
+	bundle := send(s, http.MethodPost, "/api/admin/export", `{"settings":["cluster_backup_dr"],"kinds":["secrets"]}`, carol).Body.Bytes()
+	if v := decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol)); len(v.Mappings) != 0 {
+		t.Fatalf("names in use here are listed: %+v", v.Mappings)
+	}
+
+	// As if this were another Iglu: nothing uses those names.
+	set("pbs-prod")
+	if _, err := pool.Exec(t.Context(), `DELETE FROM secrets_catalog`); err != nil {
+		t.Fatal(err)
+	}
+	v := decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol))
+	var listed []string
+	for _, m := range v.Mappings {
+		listed = append(listed, string(m.Type)+" "+m.Ref)
+	}
+	slices.Sort(listed)
+	if fmt.Sprint(listed) != "[key_vault test-api-key key_vault test-db-pass storage pbs-test]" {
+		t.Fatalf("mappings = %v", listed)
+	}
+	rec := propose(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+v.Id.String()+`","strategy":"overwrite","mappings":[
+		{"type":"key_vault","ref":"test-db-pass","replacement":"prod-db-pass"},{"type":"storage","ref":"pbs-test","replacement":"pbs-prod"},
+		{"type":"key_vault","ref":"test-api-key","replacement":""}]}`, "From test", carol)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("import = %d %s", rec.Code, rec.Body)
+	}
+	var names, storage string
+	if err := pool.QueryRow(t.Context(), `SELECT string_agg(keyvault_secret_name, ',' ORDER BY id) FROM secrets_catalog`).Scan(&names); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.settings.Decode("backup.storage", &storage); err != nil || names != "test-api-key,prod-db-pass" || storage != "pbs-prod" {
+		t.Fatalf("after the import: secrets %s, storage %s, %v", names, storage, err)
+	}
+}
+
+func TestAnImportPutsBackProjects(t *testing.T) {
+	s, pool := changeServer(t)
+	s.projects = projects.New(pool)
+	carol := signIn(t, s, "microsoft", "carol") // the only approver: bootstrap mode applies at once
+	signIn(t, s, "microsoft", "nina")
+	ctx := t.Context()
+	idOf := func(name string) (id string) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT id::text FROM users WHERE display_name = $1`, name).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	nina := idOf("Nina Nash")
+	p, err := s.projects.Create(ctx, nina, projects.Draft{Name: "Pricing", Description: "Curves"}, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.projects.SetMembers(ctx, p, []string{idOf("Carol Clark")}, nina); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.projects.AddRepo(ctx, p.ID, projects.Repo{Provider: "github", FullName: "desk/pricing",
+		WebURL: "https://github.test/desk/pricing", CloneURL: "https://github.test/desk/pricing.git"}, nina); err != nil {
+		t.Fatal(err)
+	}
+	bundle := send(s, http.MethodPost, "/api/admin/export", `{"kinds":["projects"]}`, carol).Body.Bytes()
+
+	if err := s.projects.Delete(ctx, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	v := decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol))
+	if len(v.Objects) != 1 || v.Objects[0].Path != "projects/pricing" || v.Objects[0].Action != "create" {
+		t.Fatalf("diff = %+v, problems %v", v.Objects, v.Problems)
+	}
+	rec := propose(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+v.Id.String()+`","strategy":"overwrite"}`, "Bring the project back", carol)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("import = %d %s", rec.Code, rec.Body)
+	}
+	got, err := s.projects.List(ctx, nina, false)
+	if err != nil || len(got) != 1 || got[0].Slug != "pricing" || got[0].OwnerID != nina || got[0].Description != "Curves" {
+		t.Fatalf("projects = %+v, %v", got, err)
+	}
+	members, _ := s.projects.Members(ctx, got[0].ID)
+	repos, _ := s.projects.Repos(ctx, got[0].ID)
+	if len(members) != 1 || members[0].UserID != idOf("Carol Clark") || len(repos) != 1 || repos[0].FullName != "desk/pricing" {
+		t.Fatalf("members %+v, repos %+v", members, repos)
+	}
+	// A second validation of the same bundle finds nothing to do.
+	v = decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol))
+	if len(v.Objects) != 1 || v.Objects[0].Action != "unchanged" {
+		t.Fatalf("diff after = %+v", v.Objects)
+	}
+}
+
+func TestAnImportSetsAndClearsStatusOverrides(t *testing.T) {
+	s, pool := changeServer(t)
+	s.statusStore = status.NewStore(pool)
+	s.status = status.New(status.Sources{Overrides: s.statusStore.Overrides})
+	carol := signIn(t, s, "microsoft", "carol") // the only approver: bootstrap mode applies at once
+	ctx := t.Context()
+	set := func(component, state string) {
+		t.Helper()
+		if err := s.statusStore.Set(ctx, status.Override{Component: component, State: status.State(state), Message: "Planned"}, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set("egress", "degraded")
+	bundle := send(s, http.MethodPost, "/api/admin/export", `{"kinds":["status_components"]}`, carol).Body.Bytes()
+
+	// Since the export: that override went and another came.
+	if err := s.statusStore.Clear(ctx, "egress"); err != nil {
+		t.Fatal(err)
+	}
+	set("backups", "outage")
+	v := decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol))
+	rec := propose(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+v.Id.String()+`","strategy":"overwrite","mirror":true}`, "Put the status page back", carol)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("import = %d %s", rec.Code, rec.Body)
+	}
+	got, err := s.statusStore.Overrides(ctx)
+	if err != nil || len(got) != 1 || got[0].Component != "egress" || got[0].State != status.Degraded || got[0].Message != "Planned" {
+		t.Fatalf("overrides = %+v, %v (%s)", got, err, rec.Body)
 	}
 }

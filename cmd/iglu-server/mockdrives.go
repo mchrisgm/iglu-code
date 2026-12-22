@@ -4,10 +4,12 @@ import (
 	"context"
 	"log/slog"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/mchrisgm/iglu-code/internal/hostapi"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
 
@@ -45,5 +47,22 @@ func mockBinds(pve *proxmox.Fake) func(vmid int, binds []hostapi.Bind) {
 			}
 			return
 		}
+	}
+}
+
+// mockSavePoints sizes the mock cluster's save points at 1 GiB each; the
+// base every igloo starts from takes nothing.
+func mockSavePoints(pve *proxmox.Fake) func(node string) []hostapi.SavePoints {
+	return func(node string) []hostapi.SavePoints {
+		vms, _ := pve.Resources(context.Background(), "vm") // the fake never fails
+		var out []hostapi.SavePoints
+		for _, vm := range vms {
+			c, _ := pve.Container(vm.VMID)
+			n := len(slices.DeleteFunc(slices.Clone(c.Snapshots), func(name string) bool { return name == igloos.BaseSnapshot }))
+			if vm.Node == node && n > 0 {
+				out = append(out, hostapi.SavePoints{VMID: vm.VMID, Bytes: int64(n) << 30})
+			}
+		}
+		return out
 	}
 }

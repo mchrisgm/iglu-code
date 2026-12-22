@@ -2,8 +2,7 @@
 
 Iglu hands Azure Key Vault secrets to igloos as environment variables (spec §12.10).
 Iglu reads the vault with its own identity; users never get vault access, and Iglu
-never stores, logs or returns a secret's value. This page grows as that work lands;
-today it covers the catalogue and how secrets reach igloos.
+never stores, logs or returns a secret's value.
 
 ## The catalogue
 
@@ -37,6 +36,10 @@ in. An entry's page shows names only, never a value, since Iglu has none to show
 Who may receive a secret is policy: `secrets.secret_names` lists catalogue ids or
 patterns such as `market-*` (see [Policies](policies.md)). Deleting an entry leaves
 any policy that names it alone; the name then matches nothing.
+
+An entry's page has a **History** tab (every applied change, a comparison of any two
+versions, and roll back) and **Export as YAML**, which holds the Key Vault reference and
+never the value.
 
 ## The vault
 
@@ -111,7 +114,9 @@ audited by name (`personal_secret.*`).
 
 Where the igloo's policy turns on [secret scanning](secret-scanning.md), a commit or push
 that contains a personal secret's value is flagged like any other secret (rule
-`personal-secret-<name>`), in warn or block mode.
+`personal-secret-<name>`), in warn or block mode. Values of 4 to 7 characters are matched
+as whole words; values under 4 characters are not matched, as they would flag ordinary
+code.
 
 Igloos get them at first configure, every start and Refresh secrets. The reconcile
 loop also delivers when one is added, rotated, deleted or rescoped, when it expires,

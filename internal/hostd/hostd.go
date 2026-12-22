@@ -39,7 +39,7 @@ type Server struct {
 	Output func(ctx context.Context, name string, args ...string) ([]byte, error)
 	// Probe checks a mounted drive still answers (Statfs outside tests); nil
 	// reports none stale.
-	Probe func(path string) error
+	Probe func(path string) (free uint64, err error)
 
 	probes probes
 
@@ -59,7 +59,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /suspend_mount", s.suspendMount)
 	mux.HandleFunc("POST /resume_mount", s.resumeMount)
 	mux.HandleFunc("POST /flow_counts", s.flowCounts)
+	mux.HandleFunc("POST /save_point_sizes", s.savePointSizes)
 	mux.HandleFunc("POST /adopt_guest", s.adoptGuest)
+	mux.HandleFunc("POST /view_files", s.viewFiles)
+	mux.HandleFunc("POST /set_services", s.setServices)
 	return mux
 }
 

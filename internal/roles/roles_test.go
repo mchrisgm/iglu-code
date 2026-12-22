@@ -208,14 +208,14 @@ func TestEffectiveUnitesSeveralParents(t *testing.T) {
 	}
 }
 
-// TestPermissionsReferenceIsCurrent fails when docs/permissions-reference.md
+// TestPermissionsReferenceIsCurrent fails when docs/roles-and-permissions.md
 // no longer matches the code. `make generate` rewrites it.
 func TestPermissionsReferenceIsCurrent(t *testing.T) {
-	onDisk, err := os.ReadFile("../../docs/permissions-reference.md")
+	onDisk, err := os.ReadFile("../../docs/roles-and-permissions.md")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(onDisk) != Reference() {
-		t.Error("docs/permissions-reference.md is out of date; run `make generate`")
+		t.Error("docs/roles-and-permissions.md is out of date; run `make generate`")
 	}
 }

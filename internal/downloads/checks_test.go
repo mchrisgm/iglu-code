@@ -6,9 +6,12 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -81,12 +84,96 @@ func TestChecksLookInsideArchivesAndScanText(t *testing.T) {
 	}
 
 	isin := &namedPattern{id: "isin", re: regexp.MustCompile(`\b[A-Z]{2}[A-Z0-9]{9}[0-9]\b`)}
-	found, err := scan(filepath.Join(dir, "2"), "notes.txt", []*namedPattern{isin})
+	rules := Rules{DLPScan: "secrets_and_patterns"}
+	detector, err := newDetector(rules)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found, err := inspectFile(filepath.Join(dir, "2"), "notes.txt", rules, []*namedPattern{isin}, detector)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(found) != 2 || found[1].Rule != "pattern:isin" || found[1].Line != 2 || found[1].Masked != "U••••••••••5" {
 		t.Errorf("with patterns %+v", found)
+	}
+}
+
+// zipOf is a zip of name, content pairs.
+func zipOf(t *testing.T, pairs ...string) string {
+	t.Helper()
+	var b bytes.Buffer
+	zw := zip.NewWriter(&b)
+	for pair := range slices.Chunk(pairs, 2) {
+		w, err := zw.Create(pair[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.WriteString(w, pair[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return b.String()
+}
+
+func gzipOf(t *testing.T, s string) string {
+	t.Helper()
+	var b bytes.Buffer
+	gz := gzip.NewWriter(&b)
+	_, _ = gz.Write([]byte(s))
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return b.String()
+}
+
+func TestChecksReachIntoNestedArchivesAndOfficeFiles(t *testing.T) {
+	secret := "TOKEN = \"ghp_" + "8kQ2mZ7xV4nR1tY6uW3pL9sD5fH0jC2bA7eG\"\n"
+	book := zipOf(t, "[Content_Types].xml", "<Types/>",
+		"xl/sharedStrings.xml", `<sst><si><t>desk</t></si><si><r><t>US0378</t></r><r><t>331005</t></r></si></sst>`,
+		"xl/worksheets/sheet1.xml", `<worksheet><c t="s"><v>1</v></c><c><v>42</v></c></worksheet>`)
+	letter := zipOf(t, "[Content_Types].xml", "<Types/>",
+		"word/document.xml", `<w:document xmlns:w="w"><w:p><w:r><w:t>To</w:t></w:r></w:p><w:p><w:r><w:t>US0378</w:t></w:r><w:r><w:t>331005</w:t></w:r></w:p></w:document>`)
+	encrypted := []byte(zipOf(t, "a.txt", "x"))
+	encrypted[6] |= 1 // the local header's and, below, the directory's flag
+	encrypted[bytes.Index(encrypted, []byte("PK\x01\x02"))+8] |= 1
+	deep := zipOf(t, "a.txt", "x")
+	for range 4 {
+		deep = zipOf(t, "in.zip", deep)
+	}
+	isin := &namedPattern{id: "isin", re: regexp.MustCompile(`\b[A-Z]{2}[A-Z0-9]{9}[0-9]\b`)}
+	rules := Rules{BlockedExtensions: []string{".pem", ".env", ".xml"}, MaxFileMB: 1, DLPScan: "secrets_and_patterns"}
+	for _, c := range []struct{ name, content, refused, found string }{
+		{"a zip in a zip", zipOf(t, "in/b.zip", zipOf(t, "keys/id.pem", "x")), "It holds in/b.zip/keys/id.pem, a blocked file type.", ""},
+		{"a secret in a zip in a gzip", gzipOf(t, zipOf(t, "conf.txt", secret)), "", "f/f/conf.txt:github-pat"},
+		{"a zip behind other bytes", "GIF89a" + zipOf(t, "id.pem", "x"), "It holds id.pem, a blocked file type.", ""},
+		{"a workbook", book, "", "f/xl/sharedStrings.xml:pattern:isin"},
+		{"a letter", letter, "", "f/word/document.xml:pattern:isin"},
+		{"a zip with a password", string(encrypted), "It holds a.txt, which cannot be read (it may have a password), so it cannot be checked.", ""},
+		{"too deep", deep, "It holds archives nested more than 3 deep, which cannot be checked.", ""},
+		{"a large file in a zip", zipOf(t, "big.csv", strings.Repeat("a", 2<<20)), "It holds big.csv, which is larger than 1 MB.", ""},
+		{"a 7z archive", "7z\xBC\xAF\x27\x1C\x00\x04", "It is a kind of archive Iglu cannot look inside (7z). Use zip or tar.gz.", ""},
+		{"a broken zip", "PK\x03\x04 and nothing", "It looks like an archive that cannot be read, so its contents cannot be checked.", ""},
+		{"a broken gzip", gzipOf(t, secret)[:20], "It holds f, which cannot be read, so it cannot be checked.", ""},
+		{"text that begins like bzip2", "BZh is a name", "", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			detector, err := newDetector(rules)
+			if err != nil {
+				t.Fatal(err)
+			}
+			found, err := inspect(strings.NewReader(c.content), int64(len(c.content)), "f", rules, []*namedPattern{isin}, detector)
+			got := ""
+			for _, f := range found {
+				got += f.File + ":" + f.Rule
+			}
+			reason, _ := errors.AsType[uncheckable](err)
+			if string(reason) != c.refused || err != nil && reason == "" || got != c.found {
+				t.Errorf("refused %q (%v), found %q; want %q and %q", reason, err, got, c.refused, c.found)
+			}
+		})
 	}
 }
 

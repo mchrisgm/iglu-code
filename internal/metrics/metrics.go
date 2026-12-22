@@ -22,6 +22,18 @@ var Statuses = []string{
 	"saving", "saved", "restoring", "moving", "archived", "quarantined", "error", "deleting",
 }
 
+// ChangeStatuses are the change requests' statuses, each always reported.
+var ChangeStatuses = []string{"pending", "approved", "rejected", "applied", "expired", "withdrawn"}
+
+// NodeStates are the states of spec §15.3; a node is in one of them.
+var NodeStates = []string{"active", "draining", "maintenance", "offline"}
+
+// SiteCount is how many hosted sites have one exposure and state.
+type SiteCount struct {
+	Exposure, State string
+	Sites           int
+}
+
 // TemplateCount is how many igloos were made from one template version.
 type TemplateCount struct {
 	Template, Version string
@@ -44,6 +56,17 @@ type State struct {
 	// CapacityCommitted is the committed share of each admission limit, and
 	// HostUsage the used share of the cluster's size, by resource (spec §12.9).
 	CapacityCommitted, HostUsage map[string]float64
+	// ChangeRequests counts configuration changes by status, Drives the
+	// network drives attached to running igloos by state, and Sites the
+	// hosted sites that have not ended.
+	ChangeRequests, Drives map[string]int
+	Sites                  []SiteCount
+	// Nodes is each compute node's state.
+	Nodes map[string]string
+	// OldestBackup is when the igloo longest without a new backup last had
+	// one, among those whose policy asks for backups; zero when there is none
+	// or it is not measured yet.
+	OldestBackup time.Time
 }
 
 // Metrics is Iglu's metric registry.
@@ -80,6 +103,12 @@ var (
 		"How much of each admission limit igloos have committed: cpu, memory, disk and igloos (spec §12.9).", []string{"resource"}, nil)
 	hostUsageDesc = prometheus.NewDesc("iglu_host_usage_ratio",
 		"How much of the cluster's cpu, memory and igloo storage is in use, as last sampled (spec §12.9).", []string{"resource"}, nil)
+	changesDesc   = prometheus.NewDesc("iglu_change_requests", "Configuration change requests in each status (spec §13.1).", []string{"status"}, nil)
+	drivesDesc    = prometheus.NewDesc("iglu_drive_mounts", "Network drives attached to running igloos, by state (spec §8.5).", []string{"state"}, nil)
+	sitesDesc     = prometheus.NewDesc("iglu_sites", "Hosted sites that have not ended, by exposure and state (spec §24).", []string{"exposure", "state"}, nil)
+	nodeStateDesc = prometheus.NewDesc("iglu_node_state", "Each compute node's state: 1 for the state it is in, 0 for the others (spec §15.3).", []string{"node", "state"}, nil)
+	backupAgeDesc = prometheus.NewDesc("iglu_backup_age_seconds_max",
+		"The longest any igloo that should be backed up has gone without a new backup, in seconds (spec §15.3).", nil, nil)
 )
 
 type stateCollector struct {
@@ -87,7 +116,8 @@ type stateCollector struct {
 }
 
 func (stateCollector) Describe(ch chan<- *prometheus.Desc) {
-	for _, d := range []*prometheus.Desc{igloosDesc, templatesDesc, agentsDesc, queueDesc, workersDesc, readyDesc, groupQuotaDesc, committedDesc, hostUsageDesc} {
+	for _, d := range []*prometheus.Desc{igloosDesc, templatesDesc, agentsDesc, queueDesc, workersDesc, readyDesc, groupQuotaDesc, committedDesc, hostUsageDesc,
+		changesDesc, drivesDesc, sitesDesc, nodeStateDesc, backupAgeDesc} {
 		ch <- d
 	}
 }
@@ -133,10 +163,30 @@ func (c stateCollector) Collect(ch chan<- prometheus.Metric) {
 		gauge(hostUsageDesc, v, resource)
 	}
 	for check, ok := range s.Ready {
-		v := 0.0
-		if ok {
-			v = 1
-		}
-		gauge(readyDesc, v, check)
+		gauge(readyDesc, one(ok), check)
 	}
+	for _, status := range ChangeStatuses {
+		gauge(changesDesc, float64(s.ChangeRequests[status]), status)
+	}
+	for state, n := range s.Drives {
+		gauge(drivesDesc, float64(n), state)
+	}
+	for _, c := range s.Sites {
+		gauge(sitesDesc, float64(c.Sites), c.Exposure, c.State)
+	}
+	for node, state := range s.Nodes {
+		for _, is := range NodeStates {
+			gauge(nodeStateDesc, one(state == is), node, is)
+		}
+	}
+	if !s.OldestBackup.IsZero() {
+		gauge(backupAgeDesc, max(0, time.Since(s.OldestBackup).Seconds()))
+	}
+}
+
+func one(b bool) float64 {
+	if b {
+		return 1
+	}
+	return 0
 }

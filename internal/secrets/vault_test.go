@@ -12,6 +12,8 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 	"github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azsecrets"
+
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 )
 
 type fakeCredential struct{}
@@ -61,6 +63,30 @@ func TestKeyVaultReadsTheCurrentVersionWithIglusIdentity(t *testing.T) {
 		t.Errorf("a missing secret = %v", err)
 	}
 }
+
+// The status page and /metrics watch Key Vault like the other systems (spec §19.2).
+func TestVaultRequestsAreTimedAndCounted(t *testing.T) {
+	_, before := metrics.External()
+	fetched := metrics.Sum(metrics.SecretsFetched)
+	tr := &vaultTransport{}
+	v, err := NewKeyVault("https://firm.vault.azure.net", fakeCredential{}, Timed(roundTrip(tr.Do)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := v.Secret(t.Context(), "market-data-api-key"); err != nil || got != "s3cret" {
+		t.Fatalf("Secret = %q, %v", got, err)
+	}
+	if _, after := metrics.External(); after[metrics.KeyVault] <= before[metrics.KeyVault] {
+		t.Errorf("Key Vault requests = %v, were %v", after[metrics.KeyVault], before[metrics.KeyVault])
+	}
+	if got := metrics.Sum(metrics.SecretsFetched) - fetched; got != 1 {
+		t.Errorf("secrets fetched = %v, want 1", got)
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestVaultURL(t *testing.T) {
 	for raw, want := range map[string]string{

@@ -27,3 +27,13 @@ func (s *Service) DiskUsage(ctx context.Context, ig Igloo) (usage agentapi.DiskU
 	})
 	return usage, at, err == nil
 }
+
+// TestData has a running igloo's agent try an attached data source (spec
+// §8.4).
+func (s *Service) TestData(ctx context.Context, ig Igloo, slug string) (agentapi.DataTest, error) {
+	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
+	if err != nil {
+		return agentapi.DataTest{}, err
+	}
+	return agent.TestData(ctx, slug)
+}

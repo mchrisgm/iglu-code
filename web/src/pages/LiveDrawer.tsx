@@ -1,13 +1,16 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { ApiError, sendJSON } from '../api/client'
+import { ApiError, getJSON, sendJSON } from '../api/client'
 import { Button, Checkbox, Dialog, StatusBadge, TextField } from '../components'
 import { DrawerDataAndSites, DrawerSessions } from './LiveDrawerParts'
-import { DrawerCharts, DrawerProcesses } from './DrawerStats'
+import { DrawerCharts, DrawerPorts, DrawerProcesses } from './DrawerStats'
 import { Disk, Events } from './IglooPage'
 import { statusTone, type IglooStatus } from './iglooView'
+import { LiveLogs } from './LiveLogs'
 import { kindText, liveStatus, primaryGroup, type LiveIgloo } from './liveView'
+import { emitTutorialEvent } from './tutorialBus'
 import { StepUp } from './StepUp'
+import type { LogChannel, Transport } from './useLive'
 import { WorkspaceLogs } from './WorkspaceLogs'
 import './igloo-page.css'
 
@@ -24,7 +27,7 @@ const confirmText: Record<Exclude<Action, 'message' | 'quarantine' | 'hold'>, { 
 }
 
 /** One igloo in the live console: its facts, row actions, charts, disk, events and logs (spec §19.5). */
-export function LiveDrawer({ igloo: ig, permissions, onClose }: { igloo: LiveIgloo; permissions: string[]; onClose: () => void }) {
+export function LiveDrawer({ igloo: ig, permissions, logs, transport, onClose }: { igloo: LiveIgloo; permissions: string[]; logs: LogChannel; transport: Transport; onClose: () => void }) {
   const [doing, setDoing] = useState<Action>()
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string>()
@@ -38,6 +41,7 @@ export function LiveDrawer({ igloo: ig, permissions, onClose }: { igloo: LiveIgl
   const startable = ig.status === 'stopped' || ig.status === 'saved'
   const quarantinable = (permissions.includes('igloos.quarantine') || permissions.includes('igloos.control')) && !ig.quarantined && ig.status !== 'deleting'
   const holdable = permissions.includes('igloos.legal_hold')
+  useEffect(() => emitTutorialEvent({ event: 'dialog.opened', data: { dialog: 'live-drawer' } }), [])
 
   const fail = (fallback: string) => (error: unknown) => {
     setBusy(false)
@@ -69,6 +73,11 @@ export function LiveDrawer({ igloo: ig, permissions, onClose }: { igloo: LiveIgl
     }, fail('Unable to send the message. Check your connection and try again.'))
   }
 
+  // The box starts as quarantine.stop_by_default says; unticked if that can't be read.
+  const openQuarantine = () => {
+    setDoing('quarantine')
+    getJSON<{ stop_by_default: boolean }>('/api/admin/quarantine').then((d) => setStopToo(d.stop_by_default), () => {})
+  }
   const quarantine = () => {
     setBusy(true)
     setFailed(undefined)
@@ -105,6 +114,7 @@ export function LiveDrawer({ igloo: ig, permissions, onClose }: { igloo: LiveIgl
       <div className="live-drawer" data-tour="live-drawer">
         <p className="live-drawer__facts">
           <StatusBadge tone={statusTone(ig.status as IglooStatus) ?? 'neutral'}>{liveStatus(ig.status)}</StatusBadge>
+          {ig.practice && <StatusBadge tone="info">Practice</StatusBadge>}
           <span>
             {[`${ig.owner}${primaryGroup(ig) ? ` (${primaryGroup(ig)})` : ''}`, kindText(ig.kind), ig.template && `${ig.template} ${ig.version}`, ig.node && `${ig.node}${ig.ip ? ` ${ig.ip}` : ''}`]
               .filter(Boolean)
@@ -128,7 +138,7 @@ export function LiveDrawer({ igloo: ig, permissions, onClose }: { igloo: LiveIgl
             </Button>
           )}
           {quarantinable && (
-            <Button variant="danger" onClick={() => setDoing('quarantine')} data-tour="live-quarantine">
+            <Button variant="danger" onClick={openQuarantine} data-tour="live-quarantine">
               Quarantine
             </Button>
           )}
@@ -236,6 +246,7 @@ export function LiveDrawer({ igloo: ig, permissions, onClose }: { igloo: LiveIgl
         <DrawerCharts id={ig.id} running={running} />
         <div className="igloo-page__columns">
           <DrawerSessions igloo={ig} />
+          {running && <DrawerPorts id={ig.id} />}
         </div>
         <DrawerDataAndSites igloo={ig} permissions={permissions} />
         <div className="igloo-page__columns">
@@ -243,6 +254,7 @@ export function LiveDrawer({ igloo: ig, permissions, onClose }: { igloo: LiveIgl
           <Events id={ig.id} />
         </div>
         {running && permissions.includes('ops.logs.read_workspace') && <DrawerProcesses id={ig.id} />}
+        <LiveLogs logs={logs} transport={transport} permissions={permissions} igloo={ig.id} />
         {permissions.includes('ops.logs.read_workspace') && <WorkspaceLogs igloo={ig} permissions={permissions} />}
       </div>
     </Dialog>

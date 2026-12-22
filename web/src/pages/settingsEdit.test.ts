@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SettingDefinition, SettingValue } from '../api/client'
-import { draftKey, hint, parse, restored, toInput, withCeiling, withChange } from './settingsEdit'
+import { approverName, draftKey, hint, nameProblem, parse, restored, toInput, withCeiling, withChange } from './settingsEdit'
 
 const def = (over: Partial<SettingDefinition>): SettingDefinition => ({
   key: 'admins.min_admins',
@@ -139,19 +139,73 @@ describe('withCeiling', () => {
   })
 })
 
-describe('objects', () => {
-  const object = def({ key: 'backup.retention', type: 'object', default: {}, min: undefined, max: undefined })
-  const items = def({ key: 'learning.required_tutorials', type: 'list', elem: 'object', default: [], min: undefined, max: undefined })
-  it('are edited as JSON text', () => {
-    expect(toInput(object, { keep_daily: 7 })).toBe('{"keep_daily":7}')
-    expect(toInput(items, [{ id: 'a' }])).toBe('[{"id":"a"}]')
-    expect(parse(object, ' {"keep_daily": 7} ')).toEqual({ value: { keep_daily: 7 } })
-    expect(parse(items, '[{"id":"a"}]')).toEqual({ value: [{ id: 'a' }] })
-    expect(hint(object)).toMatch(/JSON/)
+describe('an object setting', () => {
+  const retention = def({
+    key: 'backup.retention',
+    type: 'object',
+    default: {},
+    fields: [
+      { key: 'keep_daily', label: 'Daily backups', type: 'int', min: 0 },
+      { key: 'schedule', label: 'Schedule', type: 'enum', allowed: ['weekly', 'daily'] },
+      { key: 'notify', label: 'Tell the owner', type: 'bool' },
+    ],
   })
-  it('say when the text is not JSON of the right shape', () => {
-    expect(parse(object, '{keep_daily: 7}')).toHaveProperty('problem')
-    expect(parse(object, '[1]')).toHaveProperty('problem')
-    expect(parse(items, '{}')).toHaveProperty('problem')
+  const rules = def({
+    key: 'data.data_access',
+    type: 'list',
+    elem: 'object',
+    default: [],
+    item: {
+      key: 'rule',
+      label: 'Rule',
+      type: 'object',
+      fields: [
+        { key: 'source', label: 'Sources', type: 'string', required: true },
+        { key: 'conditions', label: 'Conditions', type: 'object', fields: [{ key: 'networks', label: 'Networks', type: 'list', elem: 'enum', allowed: ['none', 'open'] }] },
+      ],
+    },
+  })
+  const versions = def({ key: 'runtimes.allowed', type: 'object', default: {}, key_label: 'language name', values: { key: 'versions', label: 'Versions', type: 'list', elem: 'string' } })
+
+  it('holds only the parts that are set, and gives back the same value', () => {
+    for (const [d, value] of [
+      [retention, { keep_daily: 7, notify: false }],
+      [retention, {}],
+      [rules, [{ source: 'env:uat' }, { source: 'slug:trades', conditions: { networks: ['none'] } }]],
+      [versions, { python: ['3.12.*', '3.13.*'], r: [] }],
+    ] as const) {
+      expect(parse(d, toInput(d, value))).toEqual({ value })
+    }
+    expect(toInput(retention, { keep_daily: 7 })).toEqual({ parts: { keep_daily: '7' } })
+  })
+  it('starts a new entry with the parts it must have, and an enum on its first choice', () => {
+    expect(toInput(rules.item!, undefined)).toEqual({ parts: { source: '' } })
+    expect(toInput(retention.fields![1], undefined)).toBe('weekly')
+  })
+  it('refuses a wrong part, a missing one, and a name left out or used twice', () => {
+    const problem = { problem: 'Correct the parts marked below.' }
+    expect(parse(retention, { parts: { keep_daily: 'x' } })).toEqual(problem)
+    expect(parse(rules, { items: [{ parts: { source: ' ' } }] })).toEqual(problem)
+    const twice = [
+      { name: 'python', input: '3.12' },
+      { name: ' python', input: '3.13' },
+    ]
+    expect(parse(versions, { entries: twice })).toEqual(problem)
+    expect([nameProblem(twice, 0), nameProblem(twice, 1), nameProblem([{ name: '', input: '' }], 0)]).toEqual(['', 'This is listed twice.', 'Fill this in.'])
+  })
+  it('sees no change when only the order of the parts differs', () => {
+    const current: SettingValue = { key: retention.key, value: { notify: true, keep_daily: 7 }, changed: true, differs_from_seed: false }
+    expect(withChange({}, retention, current, { key: retention.key, value: { keep_daily: 7, notify: true } })).toEqual({})
+  })
+  it('names an approver rule', () => {
+    const groups = [{ id: 'g1', name: 'Trading' }]
+    expect(['group_owners', 'line_manager', 'group:g1', 'group:g2', 'role:privacy_officer', 'user:carol@firm.example'].map((rule) => approverName(rule, groups))).toEqual([
+      'The owners of the person’s groups',
+      'The person’s line manager',
+      'Everyone in Trading',
+      'Everyone in group g2',
+      'Everyone with the role privacy officer',
+      'carol@firm.example',
+    ])
   })
 })

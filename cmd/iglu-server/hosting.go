@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/api"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
@@ -19,6 +20,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/workers"
@@ -29,14 +31,15 @@ import (
 const siteRatePerMinute = 3000
 
 // newEdge is the edge router for hosted sites (spec §24.1), with its
-// background work: route and WebSocket re-checks, and traffic counts.
-func newEdge(ctx context.Context, cfg config, sites *hosting.Service, sessions *identity.Service, records *igloos.Service, monitor *workers.Monitor) *hosting.Edge {
+// background work: route and WebSocket re-checks, and traffic counts. Each
+// request goes to requests, the live console's Edge source (spec §19.5).
+func newEdge(ctx context.Context, cfg config, sites *hosting.Service, sessions *identity.Service, records *igloos.Service, monitor *workers.Monitor, requests *platformlog.Ring) *hosting.Edge {
 	// On a plain-HTTP address (mock mode, local development) sites share
 	// its scheme and port: http://<name>.<zone>:8787.
 	if u, err := url.Parse(cfg.baseURL); err == nil && u.Scheme == "http" {
 		sites.Plain, sites.Port = true, u.Port()
 	}
-	e := &hosting.Edge{Sites: sites, Sessions: sessions, BaseURL: cfg.baseURL}
+	e := &hosting.Edge{Sites: sites, Sessions: sessions, BaseURL: cfg.baseURL, Log: hosting.RequestLog(api.NewLogger(requests), consoleLogRate)}
 	if records != nil {
 		e.Wake = func(ctx context.Context, site store.Site) error {
 			_, err := records.Start(ctx, site.IglooID.String(), audit.Event{Actor: audit.Actor{Display: "Iglu (wake on request)"},
@@ -71,11 +74,15 @@ func listenShortNames(ctx context.Context, addr string, e *hosting.Edge) error {
 	return serve(ctx, ln, e.ShortNames())
 }
 
+// followSites has a site change wake the reconciler, which applies its
+// listener and firewall rule in the igloo.
+func followSites(sites *hosting.Service, wake func()) { sites.Changed = wake }
+
 // newSites keeps hosted sites (spec §24) with people's entitlements and
 // groups, the audit log, notices and the data rules' cap.
 func newSites(pool *pgxpool.Pool, keys *keyring.Keyring, config *settings.Service, ents *entitlements.Service, log *audit.Log, notices *notify.Service, data *datasources.Checker) *hosting.Service {
 	sites := hosting.New(pool, config)
-	sites.Audit, sites.Keys = log, keys
+	sites.Audit, sites.Keys, sites.Passed = log, keys, data.Passed
 	sites.DataCap = func(ctx context.Context, ig store.Igloo) (string, string, error) {
 		var held map[string]json.RawMessage
 		_ = json.Unmarshal(ig.SettingsJson, &held) // an igloo without settings meets no condition on them

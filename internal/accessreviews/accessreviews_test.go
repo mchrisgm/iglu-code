@@ -368,6 +368,46 @@ func TestInvitedPeopleWhoNeverSignedInAreReviewed(t *testing.T) {
 	}
 }
 
+// Spec §4.2, §13.3: roles pre-assigned to someone who never signed in are
+// reviewed by admins, in a review over everything; removing takes them off
+// the invitation.
+func TestRolesOnInvitationsAreReviewed(t *testing.T) {
+	pool := newPool(t)
+	ctx := t.Context()
+	olga := person(t, pool, "Olga")
+	invite := row(t, pool, `INSERT INTO pending_users (email_normalised) VALUES ('sam@firm.example') RETURNING id::text`)
+	role := row(t, pool, `INSERT INTO roles (name) VALUES ('Desk') RETURNING id::text`)
+	sqlDo(t, pool, `INSERT INTO pending_role_assignments (pending_user_id, role_id, scope_json) VALUES ($1, $2, '{"type":"global"}')`, invite, role)
+
+	s := New(pool)
+	s.Now = func() time.Time { return day0 }
+	c, err := s.Create(ctx, Draft{Name: "Everything", ReviewerRule: "managers", Cadence: "one_off",
+		StartAt: day0, DueAt: day0.AddDate(0, 0, 14), AutoAction: "keep"}, olga)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, err := s.Items(ctx, c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sam := itemOf(items, "pending_member", "")
+	if sam.UserName != "sam@firm.example" || sam.ReviewerPool != PoolAdmins || sam.GroupID != "" {
+		t.Fatalf("items = %+v; want Sam's pre-assigned roles for the admins", items)
+	}
+	if _, err := s.Decide(ctx, sam.ID, Reviewer{UserID: olga, Pools: []string{PoolAdmins}}, Action{Decision: "remove", Reason: "Never joined"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(ctx, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM pending_role_assignments WHERE pending_user_id = $1`, invite); n != 0 {
+		t.Errorf("%d roles left on the invitation", n)
+	}
+	if n := count(t, pool, `SELECT version FROM pending_users WHERE id = $1`, invite); n != 2 {
+		t.Errorf("version %d: a stale edit could put the role back", n)
+	}
+}
+
 // A review that removes what nobody answers needs a week for people to
 // answer, or one person strips access at once without approval.
 func TestARemovingReviewGivesAWeekToAnswer(t *testing.T) {
@@ -426,5 +466,159 @@ func TestTheSweeperAppliesRemovalsACloseLeftBehind(t *testing.T) {
 	}
 	if n := count(t, pool, `SELECT count(*) FROM access_review_items WHERE campaign_id = $1 AND applied_at IS NOT NULL`, c.ID); n != 1 {
 		t.Fatalf("items applied = %d", n)
+	}
+}
+
+func TestDataGrantsAreReviewedByTheSourcesOwners(t *testing.T) {
+	pool := newPool(t)
+	ctx := t.Context()
+	olga, uma, vic, admin := person(t, pool, "Olga"), person(t, pool, "Uma"), person(t, pool, "Vic"), person(t, pool, "Admin")
+	source := row(t, pool, `INSERT INTO data_sources (slug, name, type, environment, classification, owner_user_ids, config_json, auth_modes_allowed, discoverable)
+		VALUES ('trades', 'Trades', 'postgres', 'uat', 'internal', ARRAY[$1::uuid], '{}', '{service}', true) RETURNING id::text`, olga)
+	const grant = `INSERT INTO data_access_grants (user_id, source_id, mode, auth_mode, expires_at) VALUES ($1, $2, 'read', 'service', now() + interval '30 days') RETURNING id::text`
+	umas, vics, olgas := row(t, pool, grant, uma, source), row(t, pool, grant, vic, source), row(t, pool, grant, olga, source)
+
+	s := New(pool)
+	s.Now = func() time.Time { return day0 }
+	c, err := s.Create(ctx, Draft{Name: "Quarter", ReviewerRule: "managers", Cadence: "quarterly",
+		StartAt: day0, DueAt: day0.AddDate(0, 0, 7), AutoAction: "keep"}, admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, _ := s.Items(ctx, c.ID)
+	if len(items) != 3 {
+		t.Fatalf("items = %+v", items)
+	}
+	i := itemOf(items, "data_grant", uma)
+	if i.SubjectID != umas || i.ReviewerID != olga || i.DataDetail != "Trades (read)" {
+		t.Errorf("Uma's grant goes to the source's owner: %+v", i)
+	}
+	// Nobody reviews their own: the sole owner's grant is the admins'.
+	if o := itemOf(items, "data_grant", olga); o.SubjectID != olgas || o.ReviewerID != "" || o.ReviewerPool != PoolAdmins {
+		t.Errorf("the owner's own grant: %+v", o)
+	}
+	s.RemoveNow = func(context.Context) bool { return true }
+	if _, err := s.Decide(ctx, i.ID, Reviewer{UserID: olga}, Action{Decision: "remove", Reason: "Left the desk"}); err != nil {
+		t.Fatal(err)
+	}
+	if count(t, pool, `SELECT count(*) FROM data_access_grants WHERE id = $1 AND revoked_at IS NOT NULL AND revoked_by = $2`, umas, olga) != 1 {
+		t.Error("the removed grant was not revoked in the owner's name")
+	}
+	if count(t, pool, `SELECT count(*) FROM data_access_grants WHERE id = $1 AND revoked_at IS NULL`, vics) != 1 {
+		t.Error("another grant was touched")
+	}
+}
+
+func TestOldFirmWideSitesAreReviewed(t *testing.T) {
+	pool := newPool(t)
+	ctx := t.Context()
+	olga, mia, admin := person(t, pool, "Olga"), person(t, pool, "Mia"), person(t, pool, "Admin")
+	sqlDo(t, pool, `UPDATE users SET manager_user_id = $1 WHERE id = $2`, mia, olga)
+	igloo := row(t, pool, `INSERT INTO igloos (owner_id, name, status, settings_json) VALUES ($1, 'risk', 'running', '{}') RETURNING id::text`, olga)
+	site := func(name, exposure string, age int) string {
+		return row(t, pool, `INSERT INTO sites (igloo_id, owner_id, name, type, port, exposure, created_at)
+			VALUES ($1, $2, $3, 'live_port', 8000, $4, $5) RETURNING id::text`, igloo, olga, name, exposure, day0.AddDate(0, 0, -age))
+	}
+	old := site("old-firm", "firm", 31)
+	site("new-firm", "firm", 29)
+	site("old-private", "private", 90)
+
+	s := New(pool)
+	s.Now = func() time.Time { return day0 }
+	s.RemoveNow = func(context.Context) bool { return true }
+	var narrowed []string
+	s.NarrowSite = func(_ context.Context, actor, id, reason string) error {
+		narrowed = append(narrowed, actor+" "+id+" "+reason)
+		return nil
+	}
+	c, err := s.Create(ctx, Draft{Name: "Quarter", ReviewerRule: "managers", Cadence: "quarterly",
+		StartAt: day0, DueAt: day0.AddDate(0, 0, 7), AutoAction: "keep"}, admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, _ := s.Items(ctx, c.ID)
+	if len(items) != 1 {
+		t.Fatalf("items = %+v; only the old firm-wide site is reviewed", items)
+	}
+	i := items[0]
+	if i.SubjectType != "site" || i.SubjectID != old || i.UserID != olga || i.ReviewerID != mia || i.SiteDetail != "old-firm" {
+		t.Fatalf("item = %+v", i)
+	}
+	if _, err := s.Decide(ctx, i.ID, Reviewer{UserID: mia}, Action{Decision: "remove", Reason: "Finished"}); err != nil {
+		t.Fatal(err)
+	}
+	if want := mia + " " + old + " Finished"; len(narrowed) != 1 || narrowed[0] != want {
+		t.Fatalf("narrowed = %v, want %q", narrowed, want)
+	}
+}
+
+func TestNobodyReviewsARoleTheyHoldThroughAGroup(t *testing.T) {
+	pool := newPool(t)
+	ctx := t.Context()
+	mia, ana := person(t, pool, "Mia"), person(t, pool, "Ana")
+	group := row(t, pool, `INSERT INTO groups (name) VALUES ('Ops') RETURNING id::text`)
+	sqlDo(t, pool, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, group, mia)
+	sqlDo(t, pool, `INSERT INTO role_assignments (role_id, principal_type, principal_id)
+		VALUES ($1, 'iglu_group', $2)`, row(t, pool, `INSERT INTO roles (name) VALUES ('reader') RETURNING id::text`), group)
+
+	s := New(pool)
+	s.Now = func() time.Time { return day0 }
+	c, err := s.Create(ctx, Draft{Name: "Quarter", ReviewerRule: "managers", Cadence: "one_off",
+		StartAt: day0, DueAt: day0.AddDate(0, 0, 7), AutoAction: "keep"}, ana)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, _ := s.Items(ctx, c.ID)
+	var role Item
+	for _, i := range items {
+		if i.SubjectType == "role_assignment" && i.GroupID == group {
+			role = i
+		}
+	}
+	admins := func(who string) Reviewer { return Reviewer{UserID: who, Pools: []string{PoolAdmins}} }
+	mine, err := s.Mine(ctx, admins(mia))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range mine {
+		if i.ID == role.ID {
+			t.Fatal("a member of the group is shown the group's own role")
+		}
+	}
+	if _, err := s.Decide(ctx, role.ID, admins(mia), Action{Decision: "keep"}); problem(err) != "own_access" {
+		t.Fatalf("a member deciding = %v", err)
+	}
+	if _, err := s.Decide(ctx, role.ID, admins(ana), Action{Decision: "keep"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEveryReviewerOfAGroupSeesItsLinkedMembers(t *testing.T) {
+	pool := newPool(t)
+	ctx := t.Context()
+	mia, lee, boss, ana := person(t, pool, "Mia"), person(t, pool, "Lee"), person(t, pool, "Boss"), person(t, pool, "Ana")
+	sqlDo(t, pool, `UPDATE users SET manager_user_id = $1 WHERE id = $2`, boss, mia)
+	group := row(t, pool, `INSERT INTO groups (name) VALUES ('Quants') RETURNING id::text`)
+	sqlDo(t, pool, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, group, mia)
+	sqlDo(t, pool, `INSERT INTO identities (provider, subject, user_id, login) VALUES ('microsoft', 'lee', $1, 'lee@firm')`, lee)
+	sqlDo(t, pool, `INSERT INTO external_groups (provider, subject, group_id, name) VALUES ('microsoft', 'lee', 'g1', '')`)
+	sqlDo(t, pool, `INSERT INTO group_external_links (group_id, provider, group_ref) VALUES ($1, 'microsoft', 'g1')`, group)
+
+	s := New(pool)
+	s.Now = func() time.Time { return day0 }
+	if _, err := s.Create(ctx, Draft{Name: "Quarter", GroupIDs: []string{group}, ReviewerRule: "managers", Cadence: "one_off",
+		StartAt: day0, DueAt: day0.AddDate(0, 0, 7), AutoAction: "keep"}, ana); err != nil {
+		t.Fatal(err)
+	}
+	mine, err := s.Mine(ctx, Reviewer{UserID: boss})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if itemOf(mine, "external_member", lee).ID == "" {
+		t.Fatalf("Mia's manager does not see the linked member of her group: %+v", mine)
+	}
+	// Someone with nothing to decide in the group sees nobody.
+	if other, err := s.Mine(ctx, Reviewer{UserID: ana}); err != nil || len(other) != 0 {
+		t.Fatalf("an outsider = %+v, %v", other, err)
 	}
 }

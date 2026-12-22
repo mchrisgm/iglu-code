@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"log/slog"
 	"net/http"
 	"time"
@@ -49,23 +50,29 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"FindPeopleForRoles": "roles.read",
 	"GetRoleMapStatus":   "roles.read",
 
-	"ListAdmins":          "roles.read",
-	"ListAdminWarnings":   "roles.read",
-	"GetSystemStatus":     "system.read",
-	"GetLiveSnapshot":     "ops.live.view",
-	"GetLiveSocket":       "ops.live.view",
-	"GetLiveStream":       "ops.live.view",
-	"SendIglooMessage":    "igloos.control",
-	"StreamWorkspaceLogs": "ops.logs.read_workspace",
-	"StreamIglooStats":    "ops.live.view",
-	"GetCapacity":         "ops.live.view",
-	"CancelQueuedIgloo":   "ops.queue.manage",
-	"PromoteQueuedIgloo":  "ops.queue.manage",
-	"GetIglooProcesses":   "ops.logs.read_workspace",
-	"GetIglooLiveDetail":  "ops.live.view",
-	"ListPlatformLogs":    "ops.logs.read",
-	"ListEgressLogs":      "ops.logs.read",
-	"ListAuditLogLines":   "audit.read",
+	"ListAdmins":        "roles.read",
+	"ListAdminWarnings": "roles.read",
+	"GetSystemStatus":   "system.read",
+	"GetLiveSnapshot":   "ops.live.view",
+	"GetLiveSocket":     "ops.live.view",
+	"GetLiveStream":     "ops.live.view",
+	"SendIglooMessage":  "igloos.control",
+	// Building a person's saved igloo for them (spec §13.4).
+	"ListUserIglooDefinitions":     "igloos.control",
+	"ProvisionUserIglooDefinition": "igloos.control",
+	"StreamWorkspaceLogs":          "ops.logs.read_workspace",
+	"StreamIglooStats":             "ops.live.view",
+	"GetCapacity":                  "ops.live.view",
+	"CancelQueuedIgloo":            "ops.queue.manage",
+	"PromoteQueuedIgloo":           "ops.queue.manage",
+	"GetIglooProcesses":            "ops.logs.read_workspace",
+	"GetIglooLiveDetail":           "ops.live.view",
+	"GetIglooPorts":                "ops.live.view",
+	"ListPlatformLogs":             "ops.logs.read",
+	"ListEgressLogs":               "ops.logs.read",
+	"ListDataLogs":                 "ops.logs.read",
+	"ListEdgeLogs":                 "ops.logs.read",
+	"ListAuditLogLines":            "audit.read",
 	// Orphan containers are the cluster's business, not a person's.
 	"ListIglooOrphans":      "cluster.manage",
 	"ListClusterNodes":      "ops.live.view",
@@ -75,6 +82,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ListClusterNodeIgloos": "cluster.manage",
 	"RecoverClusterNode":    "cluster.manage",
 	"RecoverIgloo":          "cluster.manage",
+	"GetBackupCoverage":     "backups.manage",
 	// Signing someone out everywhere is part of what users.suspend allows.
 	"RevokeAdminSessions": "users.suspend",
 	"ListUsers":           "users.read",
@@ -121,6 +129,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ListGroupPolicies":           "policies.read",
 	"GetGroupEffectiveSettings":   "policies.read",
 	"AttachGroupPolicy":           "policies.propose",
+	"SetGroupPolicies":            "policies.propose",
 	"DetachGroupPolicy":           "policies.propose",
 	"GetSettingUsage":             "policies.read",
 	"ListOverrides":               "policies.read",
@@ -207,6 +216,11 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ExportCatalogSecret":      "config.export",
 	"ExportTemplate":           "config.export",
 	"ExportAccessReview":       "config.export",
+	"ExportNamingRule":         "config.export",
+	"ExportRepoLocation":       "config.export",
+	"ExportRepoTemplate":       "config.export",
+	"ExportTutorial":           "config.export",
+	"ExportPendingUser":        "config.export",
 
 	// Policy editors choose egress sets, which hold only domain names.
 	"ListBarrierCrossings":      "barriers.cross_approve",
@@ -216,6 +230,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ListBarriers":              "barriers.manage",
 	"GetBarrier":                "barriers.manage",
 	"GetBarrierMembers":         "barriers.manage",
+	"ListBarrierSuspensions":    "barriers.manage",
 	"ListBarrierEvents":         "barriers.manage",
 	"CreateBarrier":             "barriers.manage",
 	"ChangeBarrier":             "barriers.manage",
@@ -249,6 +264,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ListRuntimes":         "policies.read",
 	"SetRuntimeStatus":     "settings.manage",
 	"ImportRuntime":        "settings.manage",
+	"AddRuntimeMetadata":   "settings.manage",
 	"CheckRuntimeUpdates":  "settings.manage",
 	"GetRuntimeReport":     "igloos.read_all",
 	"GetCodeQualityReport": "igloos.read_all",
@@ -311,11 +327,13 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"RevokePendingUser":        "users.preprovision",
 	"LookUpPendingUser":        "users.preprovision",
 	"InvitePendingMember":      "users.preprovision",
+	"RemovePendingMember":      "users.preprovision",
 	"ImportPendingUsers":       "users.preprovision",
 	"CreateAIProvider":         "settings.manage",
 	"ChangeAIProvider":         "settings.manage",
 	"GetLearningReport":        "learning.report",
 	"ListAdminTutorials":       "learning.manage",
+	"PreviewTutorial":          "learning.manage",
 	"GetAdminTutorial":         "learning.manage",
 	"CreateTutorial":           "learning.manage",
 	"UploadTutorialImage":      "learning.manage",
@@ -343,12 +361,23 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ListChangeRequests": true, "GetChangeRequest": true, "WithdrawChangeRequest": true,
 	"ListObjectVersions": true, "GetObjectVersion": true, "RollBackObjectVersion": true,
 	"GetLiveSnapshot": true, "GetLiveSocket": true, "GetLiveStream": true, "StreamIglooStats": true,
+	// One igloo's lines need its owner in reach; everyone's the whole organisation.
+	"ListPlatformLogs": true, "ListEgressLogs": true, "ListDataLogs": true, "ListEdgeLogs": true,
 	// The drawer's row actions check the igloo's owner themselves.
-	"GetIglooLiveDetail": true, "GetIglooProcesses": true, "StreamWorkspaceLogs": true, "SendIglooMessage": true,
+	"GetIglooLiveDetail": true, "GetIglooPorts": true, "GetIglooProcesses": true, "StreamWorkspaceLogs": true, "SendIglooMessage": true,
 	// Capacity lists only the people the role reaches; queue actions check the igloo's owner.
 	"GetCapacity": true, "CancelQueuedIgloo": true, "PromoteQueuedIgloo": true,
 	"ExportConfig":           true,
-	"ExportSettingsCategory": true, "ExportPolicy": true, "ExportGroup": true, "ExportRole": true, "ExportRoleAssignments": true, "ExportEgressSet": true, "ExportDataSource": true, "ExportPackageRegistry": true, "ExportPackageProfile": true, "ExportCABundle": true, "ExportCodeQualityProfile": true, "ExportAIProvider": true, "ExportDLPPattern": true, "ExportCatalogSecret": true, "ExportTemplate": true, "ExportAccessReview": true}
+	"ExportSettingsCategory": true, "ExportPolicy": true, "ExportGroup": true, "ExportRole": true, "ExportRoleAssignments": true, "ExportEgressSet": true, "ExportDataSource": true, "ExportPackageRegistry": true, "ExportPackageProfile": true, "ExportCABundle": true, "ExportCodeQualityProfile": true, "ExportAIProvider": true, "ExportDLPPattern": true, "ExportCatalogSecret": true, "ExportTemplate": true, "ExportAccessReview": true,
+	"ExportNamingRule": true, "ExportRepoLocation": true, "ExportRepoTemplate": true, "ExportTutorial": true, "ExportPendingUser": true}
+
+// barrierLess are the operations on a person that only contain or take away:
+// an information barrier does not stop someone from ending access.
+var barrierLess = map[string]bool{
+	"RevokeAdminSessions": true, "SignOutUser": true, "SuspendUser": true, "RemoveGroupMember": true,
+	"QuarantineIgloo": true, "QuarantineUserIgloos": true, "SetLegalHold": true,
+	"NarrowSite": true, "AdminRevokeSite": true, "SuspendSite": true,
+}
 
 // ownerOperations are what owning a group opens without any role (spec
 // §5.1): seeing the group and the groups below it (false), and managing the
@@ -357,7 +386,7 @@ var ownerOperations = map[string]bool{
 	"ListGroups": false, "GetGroup": false, "ListGroupMembers": false,
 	"AddGroupMembers": true, "ImportGroupMembers": true, "RemoveGroupMember": true,
 	// Owners invite people into their own group before they first sign in (spec §4.2).
-	"InvitePendingMember": true,
+	"InvitePendingMember": true, "RemovePendingMember": true,
 	// Owners manage their team's quotas (spec §5.8), through change approval.
 	"GetGroupQuotas": false, "PutGroupQuotas": true,
 	"ListGroupIgloos": false, "GetGroupQuotaHistory": false, "AskToFinishGroupIgloo": true, "SaveStopGroupIgloo": true,
@@ -410,7 +439,10 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	// An operation on a person ({user} in its path) is about their part of
 	// the organisation, so a role limited to that part is enough for it.
 	var on roles.Resource
+	var person, what string       // whom the operation is about, for barrier_check
+	var thing []barriers.Resource // and what of theirs, which a crossing may open
 	if target := r.PathValue("user"); target != "" {
+		person, what = target, "person"
 		if on, err = s.roles.ResourceOf(ctx, target); err != nil {
 			slog.ErrorContext(ctx, "permission check failed", "event", "authz.check_failed", "error", err.Error())
 			WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
@@ -421,7 +453,8 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	if target := r.PathValue("igloo"); target != "" && s.igloos != nil {
 		ig, err := s.igloos.Get(ctx, target)
 		if err == nil {
-			on, err = s.roles.ResourceOf(ctx, ig.OwnerID.String())
+			person, what, thing = ig.OwnerID.String(), "igloo", []barriers.Resource{{Kind: barriers.Igloo, ID: ig.ID.String()}}
+			on, err = s.roles.ResourceOf(ctx, person)
 		}
 		if err != nil && !errors.Is(err, igloos.ErrNotFound) {
 			slog.ErrorContext(ctx, "permission check failed", "event", "authz.check_failed", "error", err.Error())
@@ -434,7 +467,8 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	if target := r.PathValue("site"); target != "" && s.hosting != nil {
 		site, _, err := s.hosting.Get(ctx, target)
 		if err == nil {
-			on, err = s.roles.ResourceOf(ctx, site.OwnerID.String())
+			person, what, thing = site.OwnerID.String(), "site", []barriers.Resource{{Kind: barriers.Site, ID: site.ID.String()}}
+			on, err = s.roles.ResourceOf(ctx, person)
 		}
 		if err != nil && !errors.Is(err, hosting.ErrNotFound) {
 			slog.ErrorContext(ctx, "permission check failed", "event", "authz.check_failed", "error", err.Error())
@@ -483,6 +517,21 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 		WriteError(w, http.StatusForbidden, "forbidden", decision.Why, nil)
 		return false
 	}
+	// barrier_check of spec §5.9, after the permission: across a barrier the
+	// thing is not there. Taking access away still works across one.
+	if person != "" && !barrierLess[operation] {
+		stop, err := s.barrierStop(ctx, session, person, barriers.Inspect, thing...)
+		var unknown *groups.Problem // the handler answers for a person who does not exist
+		if err != nil && !errors.As(err, &unknown) {
+			slog.ErrorContext(ctx, "permission check failed", "event", "authz.check_failed", "error", err.Error())
+			WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
+			return false
+		}
+		if stop != nil {
+			WriteError(w, http.StatusNotFound, "not_found", "There is no such "+what+".", nil)
+			return false
+		}
+	}
 	// Step-up (spec §4): a change needs a sign-in inside the window. It is
 	// checked after the permission, so only someone who may make the change
 	// is sent to sign in again. A session with no sign-in time counts as
@@ -492,7 +541,7 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	// selection, an import's validation a dry run, and the setup wizard's
 	// web zone test and starter set a test and a dry run; none changes anything.
 	// A message to an igloo's owner changes nothing of theirs (D-312).
-	changes := r.Method != http.MethodGet && r.Method != http.MethodHead && operation != "CheckAccess" && operation != "TestPackageRegistry" && operation != "TestDataSource" &&
+	changes := r.Method != http.MethodGet && r.Method != http.MethodHead && operation != "CheckAccess" && operation != "PreviewTutorial" && operation != "TestPackageRegistry" && operation != "TestDataSource" &&
 		operation != "ExportConfig" && operation != "ValidateConfigImport" && operation != "TestWebZone" && operation != "ValidateStarterSet" && operation != "SendIglooMessage"
 	if changes && time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
 		_ = stepUpRequired.write(w)
@@ -629,6 +678,9 @@ func (r refused) VisitActivateMyRoleResponse(w http.ResponseWriter) error { retu
 func (r refused) VisitChangeRoleResponse(w http.ResponseWriter) error     { return r.write(w) }
 func (r refused) VisitDeleteRoleResponse(w http.ResponseWriter) error     { return r.write(w) }
 func (r refused) VisitGetRoleImpactResponse(w http.ResponseWriter) error  { return r.write(w) }
+func (r refused) VisitPreviewTutorialResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
 func (r refused) VisitCreateRoleAssignmentResponse(w http.ResponseWriter) error {
 	return r.write(w)
 }

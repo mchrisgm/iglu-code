@@ -32,13 +32,19 @@ SELECT EXISTS (SELECT 1 FROM added) AS new;
 -- Allowed egress per igloo, host and UTC day since @since to the given hosts
 -- and wildcard suffixes (".example.com"), for the owners a role reaches
 -- (as RuntimeIgloosAtRisk). The igloo or its owner may be gone since.
+-- Older counts are the hourly ones the purge keeps.
+WITH e AS (
+    SELECT igloo_id, user_id, host, minute AS at, connections, bytes_up, bytes_down FROM egress_usage
+    UNION ALL
+    SELECT igloo_id, user_id, host, hour AS at, connections, bytes_up, bytes_down FROM egress_usage_hours
+)
 SELECT e.igloo_id, i.name AS igloo_name, e.user_id AS owner_id, u.display_name AS owner_name, e.host,
-       (e.minute AT TIME ZONE 'UTC')::date AS day,
+       (e.at AT TIME ZONE 'UTC')::date AS day,
        sum(e.connections)::bigint AS connections, sum(e.bytes_up)::bigint AS bytes_up, sum(e.bytes_down)::bigint AS bytes_down
-FROM egress_usage e
+FROM e
 LEFT JOIN igloos i ON i.id = e.igloo_id
 LEFT JOIN users u ON u.id = e.user_id
-WHERE e.minute >= @since
+WHERE e.at >= @since::timestamptz
   AND (e.host = ANY(@hosts::text[]) OR EXISTS (SELECT 1 FROM unnest(@suffixes::text[]) AS s WHERE right(e.host, length(s)) = s))
   AND (@everywhere::bool OR u.cost_centre = ANY(@cost_centres::text[])
        OR EXISTS (SELECT 1 FROM member_groups_of(u.id) AS m WHERE m = ANY(@groups::uuid[])))

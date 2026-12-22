@@ -9,9 +9,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/netip"
+	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -23,6 +26,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/hostapi"
+	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/notify"
@@ -77,6 +81,9 @@ type Reconciler struct {
 	// or not been bound by a running igloo.
 	drives                  *nodeDrives
 	staleSince, unusedSince map[string]time.Time
+	// Learning gives the owner's required tutorials to the editors (§12.20);
+	// nil sends none.
+	Learning *learning.Progress
 	// Activity records data traffic (§8.7); nil leaves it uncounted.
 	Activity *datasources.Activity
 	// flowsPrimed says this server has read the gateways' data counters
@@ -118,6 +125,13 @@ func (s *services) failed() {
 // data reaches now. After a pass where an igloo failed it only adds, so a
 // failure elsewhere never cuts an igloo off.
 func (r *Reconciler) syncServices(ctx context.Context) error {
+	if err := r.ensureIPSets(ctx); err != nil {
+		var pe *proxmox.Error
+		if len(r.services.at) == 0 && errors.As(err, &pe) && pe.Kind == proxmox.Denied {
+			return nil // no igloo reaches data directly, and a token without the rights never added any
+		}
+		return err
+	}
 	have, err := r.svc.pve.IPSet(ctx, ServicesIPSet)
 	if err != nil {
 		return err
@@ -141,7 +155,98 @@ func (r *Reconciler) syncServices(ctx context.Context) error {
 			return err
 		}
 	}
+	return r.gatewayServices(ctx)
+}
+
+// infraIPSet is the cluster IPSet of the Iglu host (spec §7.3).
+const infraIPSet = "iglu_infra"
+
+// ensureIPSets makes the cluster IPSets that are missing.
+func (r *Reconciler) ensureIPSets(ctx context.Context) error {
+	names, err := r.svc.pve.IPSets(ctx)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(names, infraIPSet) {
+		if err := r.svc.pve.CreateIPSet(ctx, infraIPSet); err != nil {
+			return err
+		}
+		if r.network.Internal.IsValid() {
+			if err := r.svc.pve.AddToIPSet(ctx, infraIPSet, proxmox.IPSetEntry{CIDR: r.network.Internal.String(), Comment: "iglu:internal"}); err != nil {
+				return err
+			}
+		}
+	}
+	if !slices.Contains(names, ServicesIPSet) {
+		return r.svc.pve.CreateIPSet(ctx, ServicesIPSet)
+	}
 	return nil
+}
+
+// gatewayServices gives each node's gateway the set iglu_services holds in
+// the cluster, hand-kept entries and all (spec §7.2). A gateway that is not a
+// Proxmox node with iglu-hostd is kept by hand.
+func (r *Reconciler) gatewayServices(ctx context.Context) error {
+	if r.Hosts == nil {
+		return nil
+	}
+	entries, err := r.svc.pve.IPSet(ctx, ServicesIPSet)
+	if err != nil {
+		return err
+	}
+	nodes, err := r.svc.pve.Resources(ctx, "node")
+	if err != nil {
+		return err
+	}
+	send := hostapi.Services{Elements: gatewayElements(ctx, entries)}
+	var errs []error
+	for _, n := range nodes {
+		if n.Status == "offline" { // told once it is back
+			continue
+		}
+		host, err := r.Hosts.For(n.Node)
+		if errors.Is(err, hostapi.ErrNoHelper) {
+			continue
+		}
+		if err == nil {
+			_, err = host.SetServices(ctx, send)
+		}
+		if err != nil {
+			errs = append(errs, fmt.Errorf("gateway on %s: %w", n.Node, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// gatewayElements are the IPSet's entries the gateway's IPv4 set can hold.
+// An entry an exclusion (nomatch) touches is left out whole, as the set has
+// no exclusions; so are aliases and IPv6.
+func gatewayElements(ctx context.Context, entries []proxmox.IPSetEntry) []string {
+	prefix := func(s string) (netip.Prefix, bool) {
+		if a, err := netip.ParseAddr(s); err == nil {
+			return netip.PrefixFrom(a, a.BitLen()), true
+		}
+		p, err := netip.ParsePrefix(s)
+		return p, err == nil
+	}
+	var excluded []netip.Prefix
+	for _, e := range entries {
+		if p, ok := prefix(e.CIDR); ok && e.NoMatch != 0 {
+			excluded = append(excluded, p)
+		}
+	}
+	out := []string{}
+	for _, e := range entries {
+		p, ok := prefix(e.CIDR)
+		switch {
+		case e.NoMatch != 0:
+		case !ok || !p.Addr().Is4() || slices.ContainsFunc(excluded, p.Overlaps):
+			slog.WarnContext(ctx, "an iglu_services entry cannot be given to the gateway", "event", "reconcile.gateway_entry_skipped", "entry", e.CIDR)
+		default:
+			out = append(out, e.CIDR)
+		}
+	}
+	return out
 }
 
 // NewReconciler returns a Reconciler with eight workers.
@@ -318,6 +423,9 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) (err 
 	if err != nil {
 		return err
 	}
+	if err := r.resolver(ctx, t, have); err != nil {
+		return err
+	}
 	drives := r.driveStates(t, have)
 	files, err := r.firewall(ctx, t, settings, drives)
 	if err != nil {
@@ -337,6 +445,19 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) (err 
 	}
 	// Last: installing a language patch may take 20 minutes (spec §12.22).
 	return r.svc.patch(ctx, r.rollouts, t.ID, ents, settings)
+}
+
+// resolver points the container at the igloo resolver (spec §7.4). Proxmox
+// keeps the change pending until the next start. A cut igloo is left as it is.
+func (r *Reconciler) resolver(ctx context.Context, t store.ReconcileTargetsRow, have map[string]string) error {
+	dns := r.network.DNS
+	if t.NetworkCut || !dns.IsValid() || have["nameserver"] == dns.String() {
+		return nil
+	}
+	if err := r.svc.pve.Configure(ctx, t.Node, int(t.Vmid.Int32), url.Values{"nameserver": {dns.String()}}); err != nil {
+		return fmt.Errorf("resolver: %w", err)
+	}
+	return r.fixed(ctx, t, "nameserver", map[string]any{"before": have["nameserver"], "after": dns.String()})
 }
 
 // agentSteps configures the igloo's agent and records what it reports. It
@@ -400,6 +521,8 @@ func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, 
 		}
 	}
 	var files []agentapi.DataSource
+	// Sources whose status changed have their own audit record.
+	restated := map[string]bool{}
 	if r.Data != nil {
 		var stored map[string]json.RawMessage
 		if err := json.Unmarshal(settings, &stored); err != nil {
@@ -426,6 +549,7 @@ func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, 
 			// A source that changed state may have a cached credential in the
 			// igloo, which the agent drops as it takes the files (§8.6).
 			if c.From != c.To {
+				restated[c.Source] = true
 				if err := store.New(r.svc.pool).SetIglooDataFilesHash(ctx, store.SetIglooDataFilesHashParams{ID: t.ID}); err != nil {
 					return nil, err
 				}
@@ -437,6 +561,11 @@ func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, 
 	}
 	done, err := network.Apply(ctx, r.svc.pve, t.Node, int(t.Vmid.Int32), want)
 	r.flush(ctx, t, done.Dropped)
+	if !t.NetworkCut {
+		if err := r.dataMoved(ctx, t, done, restated); err != nil {
+			return nil, err
+		}
+	}
 	if err != nil {
 		return nil, fmt.Errorf("firewall: %w", err)
 	}
@@ -444,6 +573,40 @@ func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, 
 		return files, r.fixed(ctx, t, "firewall", map[string]any{"rules": restored})
 	}
 	return files, nil
+}
+
+// dataMoved audits the data rules added or dropped for a source that stayed
+// as it was: its name resolved somewhere else (spec §7.4).
+func (r *Reconciler) dataMoved(ctx context.Context, t store.ReconcileTargetsRow, done network.Applied, restated map[string]bool) error {
+	type moved struct{ old, new []string }
+	sources := map[string]*moved{}
+	of := func(x proxmox.Rule) *moved {
+		_, slug, _ := strings.Cut(x.Comment, ":"+network.DataPurpose)
+		if !network.IsData(x) || restated[slug] {
+			return &moved{}
+		}
+		if sources[slug] == nil {
+			sources[slug] = &moved{old: []string{}, new: []string{}}
+		}
+		return sources[slug]
+	}
+	for _, x := range done.Dropped {
+		m := of(x)
+		m.old = append(m.old, net.JoinHostPort(x.Dest, x.Dport))
+	}
+	for _, x := range done.Added {
+		m := of(x)
+		m.new = append(m.new, net.JoinHostPort(x.Dest, x.Dport))
+	}
+	for slug, m := range sources {
+		slog.InfoContext(ctx, "a data source's firewall rules moved", "event", "igloo.data_firewall", "igloo_id", t.ID.String(),
+			"source", slug, "old", m.old, "new", m.new)
+		if err := r.svc.audit.Write(ctx, audit.Event{Action: "igloo.reconcile", TargetType: "igloo", TargetID: t.ID.String(), Outcome: audit.Success,
+			Details: map[string]any{"what": "data_firewall", "changes": map[string]any{"source": slug, "old": m.old, "new": m.new}}}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // dataFiles sends the agent the attached sources when they changed since it
@@ -713,7 +876,7 @@ func (r *Reconciler) policies(ctx context.Context, t store.ReconcileTargetsRow, 
 // agentConfig pushes the configuration the settings call for, if the agent
 // last applied something else.
 func (r *Reconciler) agentConfig(ctx context.Context, t store.ReconcileTargetsRow, settings []byte) (agentapi.Config, error) {
-	cfg, err := r.svc.agentConfig(ctx, t.OwnerID, settings)
+	cfg, err := r.svc.agentConfig(ctx, t.ID, t.OwnerID, settings)
 	if err != nil {
 		return cfg, err
 	}

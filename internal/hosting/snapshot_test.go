@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -45,22 +48,39 @@ func TestAPublishedSnapshotIsServedFromSiteStorage(t *testing.T) {
 	}
 	id := site.ID.String()
 	v1 := map[string]string{"index.html": "<h1>v1</h1>", "style.css": "body{}", "guide/index.html": "guide"}
-	if _, err := f.svc.Publish(ctx, alice, id, folder(v1)); code(err) != "download_off" {
+	if _, _, err := f.svc.Publish(ctx, alice, id, "", folder(v1)); code(err) != "download_off" {
 		t.Errorf("downloads off: %v", err)
 	}
 	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET settings_json = settings_json || '{"features.file_download": "approval"}'`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.Publish(ctx, alice, id, folder(v1)); code(err) != "download_approval" {
-		t.Errorf("downloads with approval: %v", err)
+	if _, _, err := f.svc.Publish(ctx, alice, id, "", folder(v1)); code(err) != "igloo_unavailable" {
+		t.Errorf("approval without download approval set up: %v", err)
 	}
 	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET settings_json = settings_json || '{"features.file_download": "on"}'`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.Publish(ctx, alice, id, folder(map[string]string{"index.html": "x", ".env": "TOKEN=1"})); code(err) != "folder" {
+	if _, _, err := f.svc.Publish(ctx, alice, id, "", folder(map[string]string{"index.html": "x", ".env": "TOKEN=1"})); code(err) != "folder" {
 		t.Errorf("a dotfile from the agent: %v", err)
 	}
-	got, err := f.svc.Publish(ctx, alice, id, folder(v1))
+	f.svc.Audit = audit.New(f.pool, nil)
+	f.svc.DLP = func(context.Context, string) (func(string, []byte) []downloads.Finding, error) {
+		return func(name string, body []byte) []downloads.Finding {
+			if bytes.Contains(body, []byte("v1")) {
+				return []downloads.Finding{{File: name, Rule: "test-rule", Line: 1, Masked: "v•"}}
+			}
+			return nil
+		}, nil
+	}
+	got, _, err := f.svc.Publish(ctx, audit.Actor{Display: "Alice"}, id, "", folder(v1))
+	if err == nil {
+		var matches int
+		qerr := f.pool.QueryRow(ctx, `SELECT (details_json->>'dlp_matches')::int FROM audit_events WHERE action = 'site.publish'`).Scan(&matches)
+		if len(got.Warnings) != 1 || got.Warnings[0].File != "index.html" || matches != 1 || qerr != nil {
+			t.Errorf("a DLP match: warnings %+v, audited %d (%v)", got.Warnings, matches, qerr)
+		}
+	}
+	f.svc.Audit = nil
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +110,7 @@ func TestAPublishedSnapshotIsServedFromSiteStorage(t *testing.T) {
 		t.Errorf("a missing file: %d", c)
 	}
 
-	if _, err := f.svc.Publish(ctx, alice, id, folder(map[string]string{"index.html": "<h1>v2</h1>", "style.css": "body{}", "new.txt": "n"})); err != nil {
+	if _, _, err := f.svc.Publish(ctx, alice, id, "", folder(map[string]string{"index.html": "<h1>v2</h1>", "style.css": "body{}", "new.txt": "n"})); err != nil {
 		t.Fatal(err)
 	}
 	detail, err := f.svc.Detail(ctx, Site{Site: mustSite(t, f, site.ID.String())})
@@ -180,5 +200,39 @@ func TestRequestsForOneFileShareItsCopy(t *testing.T) {
 	}
 	if n := loads.Load(); n != 1 || len(c.open) != 0 {
 		t.Errorf("%d loads, %d copies still held", n, len(c.open))
+	}
+}
+
+// Spec §24.2: a snapshot follows the site's index file and fallback too.
+func TestASnapshotFollowsTheSitesIndexAndFallback(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	keys, err := keyring.Parse("k1:" + base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.svc.Keys = keys
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET settings_json = settings_json || '{"features.file_download": "on"}'`); err != nil {
+		t.Fatal(err)
+	}
+	draft := Draft{Name: "ops-docs", Type: "static_snapshot", Folder: "docs", IndexFile: "../x"}
+	if _, err := f.svc.Create(ctx, alice, f.igloo, draft); code(err) != "index_file" {
+		t.Errorf("a path as the index: %v", err)
+	}
+	draft.IndexFile, draft.NoFallback = "home.html", true
+	site, err := f.svc.Create(ctx, alice, f.igloo, draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.svc.Publish(ctx, alice, site.ID.String(), "", folder(map[string]string{"home.html": "home", "guide/home.html": "guide"})); err != nil {
+		t.Fatal(err)
+	}
+	h := f.svc.Snapshot(mustSite(t, f, site.ID.String()))
+	for path, want := range map[string]string{"/": "200 home", "/guide/": "200 guide", "/reports/q3": "404"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "https://ops-docs.apps.firm.internal"+path, nil))
+		if got := fmt.Sprint(w.Code); w.Code == 200 && got+" "+w.Body.String() != want || w.Code != 200 && got != want {
+			t.Errorf("%s: %d %q", path, w.Code, w.Body.String())
+		}
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -29,16 +30,33 @@ func (v Viewer) member() bool {
 	return v.Active && v.UPN != "" && !strings.Contains(strings.ToUpper(v.UPN), "#EXT#")
 }
 
+// id is user as a database id; one that is not is nobody.
+func id(user string) (out pgtype.UUID) {
+	_ = out.Scan(user)
+	return out
+}
+
 func (s *Service) viewer(ctx context.Context, user string) (Viewer, error) {
-	var id pgtype.UUID
-	if id.Scan(user) != nil {
+	uid := id(user)
+	if !uid.Valid {
 		return Viewer{}, ErrNotFound
 	}
-	row, err := store.New(s.pool).SiteViewer(ctx, id)
+	row, err := store.New(s.pool).SiteViewer(ctx, uid)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Viewer{}, ErrNotFound
 	}
 	return Viewer{ID: user, Name: row.DisplayName, UPN: row.Upn, Active: row.Status == "active"}, err
+}
+
+// blocked records viewer's attempt to open a site of owner's when it was a
+// barrier that refused it.
+func (s *Service) blocked(ctx context.Context, owner, viewer string) {
+	if s.Blocked == nil || s.Barred == nil {
+		return
+	}
+	if barred, err := s.Barred(ctx, owner, viewer); err == nil && barred {
+		s.Blocked(ctx, viewer, owner, barriers.SiteView)
+	}
 }
 
 // MayView says whether user may open the site now (spec §24.3): its owner
@@ -65,8 +83,14 @@ func (s *Service) MayView(ctx context.Context, site store.Site, user string) (bo
 		return false, err
 	}
 	if s.Barred != nil {
-		if barred, err := s.Barred(ctx, site.OwnerID.String(), user); err != nil || barred {
+		if barred, err := s.Barred(ctx, site.OwnerID.String(), user, site.ID.String()); err != nil || barred {
 			return false, err
+		}
+	}
+	// Every wider level includes what private does (spec §24.3).
+	if site.IncludeCollaborators && ig.ProjectID.Valid {
+		if in, err := q.IsProjectMember(ctx, store.IsProjectMemberParams{ProjectID: ig.ProjectID, UserID: id(user)}); err != nil || in {
+			return in, err
 		}
 	}
 	switch narrower(site.Exposure, l.MaxExposure) {

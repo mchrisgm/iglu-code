@@ -39,9 +39,38 @@ SELECT id FROM download_requests WHERE requester_id = @user_id AND staged;
 DELETE FROM notification_reminders WHERE key IN (
     SELECT r.key FROM notification_reminders r WHERE r.sent_at < @before LIMIT @max_rows);
 
--- name: PurgeEgressUsage :execrows
-DELETE FROM egress_usage WHERE (igloo_id, host, minute) IN (
-    SELECT e.igloo_id, e.host, e.minute FROM egress_usage e
+-- name: RollUpEgressUsage :one
+-- Turns old per-minute egress counts into hourly ones and says how many rows
+-- went. Only hosts of the given names and wildcard suffixes (AI services)
+-- keep their name.
+WITH gone AS (
+    DELETE FROM egress_usage WHERE (igloo_id, host, minute) IN (
+        SELECT e.igloo_id, e.host, e.minute FROM egress_usage e
+        WHERE e.minute < date_trunc('hour', @before::timestamptz)
+          AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND (h.id = e.igloo_id OR h.owner_id = e.user_id))
+        LIMIT @max_rows)
+    RETURNING *
+), kept AS (
+    INSERT INTO egress_usage_hours AS u (igloo_id, user_id, host, hour, connections, bytes_up, bytes_down)
+    SELECT g.igloo_id, g.user_id,
+           CASE WHEN g.host = ANY(@hosts::text[]) OR EXISTS (SELECT 1 FROM unnest(@suffixes::text[]) AS s WHERE right(g.host, length(s)) = s) THEN g.host ELSE '' END AS kept_host,
+           date_trunc('hour', g.minute) AS at, sum(g.connections), sum(g.bytes_up), sum(g.bytes_down)
+    FROM gone g GROUP BY g.igloo_id, g.user_id, kept_host, at
+    ON CONFLICT (igloo_id, user_id, host, hour) DO UPDATE SET connections = u.connections + excluded.connections,
+        bytes_up = u.bytes_up + excluded.bytes_up, bytes_down = u.bytes_down + excluded.bytes_down
+)
+SELECT count(*) FROM gone;
+
+-- name: PurgeEgressUsageHours :execrows
+DELETE FROM egress_usage_hours WHERE (igloo_id, user_id, host, hour) IN (
+    SELECT e.igloo_id, e.user_id, e.host, e.hour FROM egress_usage_hours e
+    WHERE e.hour < @before
+      AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND (h.id = e.igloo_id OR h.owner_id = e.user_id))
+    LIMIT @max_rows);
+
+-- name: PurgeEgressDecisions :execrows
+DELETE FROM egress_decisions WHERE (igloo_id, host, port, reason, minute) IN (
+    SELECT e.igloo_id, e.host, e.port, e.reason, e.minute FROM egress_decisions e
     WHERE e.minute < @before
       AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND (h.id = e.igloo_id OR h.owner_id = e.user_id))
     LIMIT @max_rows);
@@ -99,6 +128,11 @@ ORDER BY u.id LIMIT @max_rows;
 -- name: DeletePersonRoleAssignments :exec
 DELETE FROM role_assignments WHERE principal_type = 'user' AND principal_id = @user_id::text;
 
+-- name: DeletePersonInvitations :exec
+-- The invitation a person signed in with names them, and deleting them would
+-- only empty its claimed_user_id.
+DELETE FROM pending_users WHERE claimed_user_id = @user_id;
+
 -- name: DeletePerson :execrows
 -- Deleting the user cascades to their identities, sessions, memberships,
 -- notifications and data key; the audit rows keep the id and show a former
@@ -130,7 +164,7 @@ SELECT json_build_object(
   'search', (SELECT json_build_object(
       'pinned', (SELECT coalesce(json_agg(json_build_object('type', p.object_type, 'id', p.object_id) ORDER BY p.object_type, p.object_id), '[]') FROM search_pins p WHERE p.user_id = @user_id),
       'recent', (SELECT coalesce(json_agg(json_build_object('type', r.object_type, 'id', r.object_id, 'used_at', r.used_at) ORDER BY r.used_at DESC), '[]') FROM search_recent r WHERE r.user_id = @user_id))),
-  'downloads', (SELECT coalesce(json_agg(json_build_object('igloo', d.igloo_name, 'justification', d.justification, 'status', d.status, 'files', d.files, 'created_at', d.created_at, 'decided_at', d.decided_at) ORDER BY d.created_at), '[]')
+  'downloads', (SELECT coalesce(json_agg(json_build_object('igloo', d.igloo_name, 'site', d.site_name, 'justification', d.justification, 'status', d.status, 'files', d.files, 'created_at', d.created_at, 'decided_at', d.decided_at) ORDER BY d.created_at), '[]')
       FROM download_requests d WHERE d.requester_id = @user_id),
   'download_decisions', (SELECT coalesce(json_agg(json_build_object('igloo', d.igloo_name, 'approve', x.approve, 'comment', x.comment, 'decided_at', x.decided_at) ORDER BY x.decided_at), '[]')
       FROM download_decisions x JOIN download_requests d ON d.id = x.request_id WHERE x.approver_id = @user_id),
@@ -148,9 +182,40 @@ SELECT json_build_object(
       FROM data_access_requests r JOIN data_sources d ON d.id = r.source_id WHERE @user_id IN (r.user_id, r.owner_decided_by, r.manager_decided_by)),
   'data_access_grants', (SELECT coalesce(json_agg(json_build_object('source', d.name, 'mode', g.mode, 'approved_at', g.approved_at, 'expires_at', g.expires_at, 'revoked_at', g.revoked_at) ORDER BY g.approved_at), '[]')
       FROM data_access_grants g JOIN data_sources d ON d.id = g.source_id WHERE g.user_id = @user_id),
+  'overrides', (SELECT coalesce(json_agg(json_build_object('settings', o.fields, 'reason', o.reason, 'expires_at', o.expires_at, 'created_at', o.created_at) ORDER BY o.created_at), '[]')
+      FROM user_overrides o WHERE o.user_id = @user_id),
+  'access_grants', (SELECT coalesce(json_agg(json_build_object('field', g.field, 'value', g.value, 'created_at', g.created_at, 'expires_at', g.expires_at) ORDER BY g.created_at), '[]')
+      FROM grants g WHERE g.user_id = @user_id),
+  'role_activations', (SELECT coalesce(json_agg(json_build_object('role', r.name, 'reason', ra.reason, 'activated_at', ra.activated_at, 'expires_at', ra.expires_at) ORDER BY ra.activated_at), '[]')
+      FROM role_activations ra JOIN role_assignments a ON a.id = ra.assignment_id JOIN roles r ON r.id = a.role_id WHERE ra.user_id = @user_id),
+  'barrier_crossings', (SELECT coalesce(json_agg(json_build_object('barrier', b.name, 'reason', c.reason, 'status', c.status, 'days', c.days, 'created_at', c.created_at, 'decided_at', c.decided_at, 'decision_note', c.decision_note, 'expires_at', c.expires_at, 'requested_by_them', c.user_id = @user_id, 'decided_by_them', c.approved_by = @user_id) ORDER BY c.created_at), '[]')
+      FROM barrier_crossings c JOIN barriers b ON b.id = c.barrier_id WHERE c.user_id = @user_id OR c.approved_by = @user_id),
+  'access_reviews', (SELECT coalesce(json_agg(json_build_object('campaign', c.name, 'subject_type', i.subject_type, 'group', g.name, 'decision', i.decision, 'reason', i.reason, 'decided_at', i.decided_at, 'about_them', i.user_id = @user_id, 'decided_by_them', i.decided_by = @user_id) ORDER BY c.created_at, i.id), '[]')
+      FROM access_review_items i JOIN access_review_campaigns c ON c.id = i.campaign_id LEFT JOIN groups g ON g.id = i.group_id
+      WHERE @user_id IN (i.user_id, i.reviewer_id, i.decided_by)),
+  'ai_policy_acknowledgements', (SELECT coalesce(json_agg(json_build_object('provider', a.provider_id, 'text', a.text, 'acknowledged_at', a.acknowledged_at) ORDER BY a.acknowledged_at), '[]')
+      FROM ai_policy_acks a WHERE a.user_id = @user_id),
+  -- Names only: a secret's value, or a source's password, is never exported.
+  'personal_secrets', (SELECT coalesce(json_agg(json_build_object('name', p.name, 'description', p.description, 'delivery', p.delivery, 'created_at', p.created_at, 'rotated_at', p.rotated_at, 'expires_at', p.expires_at) ORDER BY p.name), '[]')
+      FROM personal_secrets p WHERE p.user_id = @user_id),
+  'data_sign_ins', (SELECT coalesce(json_agg(json_build_object('source', d.name, 'username', dc.username, 'updated_at', dc.updated_at) ORDER BY d.name), '[]')
+      FROM data_credentials dc JOIN data_sources d ON d.id = dc.source_id WHERE dc.user_id = @user_id),
+  'data_credentials_issued', (SELECT coalesce(json_agg(json_build_object('source', d.name, 'purpose', di.purpose, 'issued_at', di.issued_at) ORDER BY di.issued_at), '[]')
+      FROM data_credential_issues di JOIN data_sources d ON d.id = di.source_id WHERE di.user_id = @user_id),
+  'azure_devops_link', (SELECT json_build_object('subject', l.subject, 'linked_at', l.linked_at) FROM ado_push_links l WHERE l.user_id = @user_id),
+  'saved_configurations', (SELECT coalesce(json_agg(json_build_object('name', x.name, 'kind', x.kind, 'description', x.description, 'settings', x.settings, 'saved_at', x.at) ORDER BY x.at), '[]')
+      FROM (SELECT d.name, 'igloo' AS kind, d.description, d.settings_json AS settings, d.created_at AS at FROM igloo_definitions d WHERE d.owner_id = @user_id
+            UNION ALL SELECT p.name, 'preset', '', p.settings, p.updated_at FROM igloo_presets p WHERE p.user_id = @user_id) x),
+  'muted_notifications', (SELECT coalesce(json_agg(n.kind ORDER BY n.kind), '[]') FROM notification_mutes n WHERE n.user_id = @user_id),
+  'invitation', (SELECT coalesce(json_agg(json_build_object('email', p.email_normalised, 'directory_id', p.resolved_oid, 'github_login', p.github_login, 'display_name', p.display_name, 'department', p.department, 'persona', p.persona, 'welcome_note', p.welcome_note, 'note', p.note, 'status', p.status, 'created_at', p.created_at, 'claimed_at', p.claimed_at) ORDER BY p.created_at), '[]')
+      FROM pending_users p WHERE p.claimed_user_id = @user_id),
   'usage', (SELECT coalesce(json_agg(json_build_object('day', x.day, 'egress_connections', x.connections, 'egress_bytes_up', x.up, 'egress_bytes_down', x.down) ORDER BY x.day), '[]')
-      FROM (SELECT date_trunc('day', e.minute)::date AS day, sum(e.connections) AS connections, sum(e.bytes_up) AS up, sum(e.bytes_down) AS down
-            FROM egress_usage e WHERE e.user_id = @user_id GROUP BY 1) x),
+      FROM (SELECT date_trunc('day', e.at)::date AS day, sum(e.connections) AS connections, sum(e.bytes_up) AS up, sum(e.bytes_down) AS down
+            FROM (SELECT minute AS at, connections, bytes_up, bytes_down FROM egress_usage WHERE user_id = @user_id
+                  UNION ALL SELECT hour, connections, bytes_up, bytes_down FROM egress_usage_hours WHERE user_id = @user_id) e GROUP BY 1) x),
+  'connection_log', (SELECT coalesce(json_agg(json_build_object('day', x.day, 'host', x.host, 'port', x.port, 'refused_because', x.reason, 'connections', x.count) ORDER BY x.day, x.host, x.port, x.reason), '[]')
+      FROM (SELECT date_trunc('day', ed.minute)::date AS day, ed.host, ed.port, ed.reason, sum(ed.count) AS count
+            FROM egress_decisions ed WHERE ed.user_id = @user_id GROUP BY 1, 2, 3, 4) x),
   'data_usage', (SELECT coalesce(json_agg(json_build_object('day', x.day, 'source', x.source, 'connections', x.connections, 'bytes_up', x.up, 'bytes_down', x.down) ORDER BY x.day, x.source), '[]')
       FROM (SELECT date_trunc('day', du.hour)::date AS day, s.name AS source, sum(du.connections) AS connections, sum(du.bytes_up) AS up, sum(du.bytes_down) AS down
             FROM data_usage du JOIN data_sources s ON s.id = du.source_id WHERE du.user_id = @user_id GROUP BY 1, 2) x),
@@ -209,3 +274,19 @@ SELECT i.id, i.name,
        coalesce(i.settings_json->>'audit.session_recording', 'off')::text AS session_recording,
        (SELECT count(*) FROM audit_events a WHERE a.action = 'workspace_logs.open' AND a.target_type = 'igloo' AND a.target_id = i.id::text)::bigint AS log_reads
 FROM igloos i WHERE i.owner_id = @user_id ORDER BY i.name;
+
+-- name: InsertPrivacyExport :one
+INSERT INTO privacy_exports (subject_id, requested_by, file_name, expires_at)
+VALUES (@subject_id, @requested_by, @file_name, @expires_at) RETURNING *;
+
+-- name: PrivacyExport :one
+-- An export its requester may still download.
+SELECT * FROM privacy_exports WHERE id = @id AND requested_by = @requested_by AND expires_at > @now;
+
+-- name: DeletePrivacyExport :execrows
+DELETE FROM privacy_exports WHERE id = @id;
+
+-- name: ExpirePrivacyExports :many
+-- Drops the expired exports and returns the ids of the rest.
+WITH gone AS (DELETE FROM privacy_exports WHERE expires_at <= @now::timestamptz)
+SELECT id FROM privacy_exports WHERE expires_at > @now::timestamptz;

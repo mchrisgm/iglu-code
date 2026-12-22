@@ -2,6 +2,7 @@
 export type EditorInfo = {
   igloo_id: string
   name: string
+  status?: string
   template: string
   template_version: string
   template_update?: string
@@ -10,15 +11,19 @@ export type EditorInfo = {
   memory_mb: number
   disk_gb: number
   idle_stop_at?: string
-  links: { igloo: string; finish: string; settings: string; save_points: string }
+  links: { igloo: string; finish: string; settings: string; save_points: string; help: string; host_port: string; rename_site: string; downloads?: string }
   sources: Source[]
+  discoverable: { name: string; kind: string; environment: string; url: string }[]
   ports: { port: number; process: string }[]
   sites: { name: string; state: string; url: string }[]
   jobs: { name: string; next_run?: string; last_result: string }[]
-  tutorials: { id: string; title: string; required: boolean; done: boolean }[]
+  tutorials: { id: string; title: string; required: boolean; done: boolean; url: string }[]
+  /** Pins an allowed version stands in for; absent from older agents. */
+  fallbacks?: { dir: string; lang: string; pinned: string; used: string }[]
 }
 
 export type Source = {
+  slug: string
   name: string
   kind: string
   environment: string
@@ -28,5 +33,5 @@ export type Source = {
   snippets: Record<string, string>
 }
 
-/** The agent's socket (Go: agentapi.SocketPath). */
-export const socketPath = '/run/iglu/agent.sock'
+/** The agent's socket (Go: agentapi.SocketPath). IGLU_AGENT_SOCKET moves it, as for the other clients. */
+export const socketPath = process.env.IGLU_AGENT_SOCKET || '/run/iglu/agent.sock'

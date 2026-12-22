@@ -28,6 +28,8 @@ type Line struct {
 	Event string          `json:"event,omitempty"`
 	Msg   string          `json:"msg"`
 	Raw   json.RawMessage `json:"line"`
+	// Igloo is the line's igloo_id, for one igloo's logs; Raw carries it too.
+	Igloo string `json:"-"`
 }
 
 // Ring is an io.Writer of JSON log lines that keeps the newest Size.
@@ -89,6 +91,7 @@ func parse(raw []byte, now time.Time) Line {
 		Level string    `json:"level"`
 		Event string    `json:"event"`
 		Msg   string    `json:"msg"`
+		Igloo string    `json:"igloo_id"`
 	}
 	if json.Unmarshal(raw, &f) != nil {
 		msg, _ := json.Marshal(map[string]string{"msg": string(raw)}) // a map of strings: never fails
@@ -97,7 +100,7 @@ func parse(raw []byte, now time.Time) Line {
 	if f.TS.IsZero() {
 		f.TS = now
 	}
-	return Line{TS: f.TS, Level: strings.ToUpper(f.Level), Event: f.Event, Msg: f.Msg, Raw: append(json.RawMessage(nil), raw...)}
+	return Line{TS: f.TS, Level: strings.ToUpper(f.Level), Event: f.Event, Msg: f.Msg, Raw: append(json.RawMessage(nil), raw...), Igloo: f.Igloo}
 }
 
 // at is the i-th line from the oldest.
@@ -164,11 +167,11 @@ func max64(a, b int64) int64 {
 }
 
 // Filter is what the viewer's history asks for: one of Levels (any when
-// empty), with Text anywhere in the line in any case, and an event starting
-// with Event.
+// empty), with Text anywhere in the line in any case, an event starting with
+// Event, and only the lines about Igloo (an id) when it is set.
 type Filter struct {
-	Levels      []string
-	Text, Event string
+	Levels             []string
+	Text, Event, Igloo string
 }
 
 // Keep reports whether a line passes the filter.
@@ -176,6 +179,7 @@ func (f Filter) Keep() func(Line) bool {
 	text := strings.ToLower(f.Text)
 	return func(l Line) bool {
 		return (len(f.Levels) == 0 || slices.Contains(f.Levels, l.Level)) && strings.HasPrefix(l.Event, f.Event) &&
+			(f.Igloo == "" || l.Igloo == f.Igloo) &&
 			(text == "" || strings.Contains(strings.ToLower(string(l.Raw)), text))
 	}
 }

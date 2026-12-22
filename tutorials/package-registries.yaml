@@ -1,5 +1,5 @@
 id: package-registries
-version: 1
+version: 2
 title: Configure package registries
 summary: Point every igloo at the firm's package mirrors.
 audience: [admin]
@@ -10,9 +10,11 @@ steps:
     target: registries-new
     where: the New registry button
     route: /admin/package-registries
+    complete_when: { event: package_registry.created }
   - title: Test it
     target: registry-test
     where: the Test button on the registry's page
+    complete_when: { event: package_registry.tested }
   - title: Profiles
     body: "Package profiles pick which registries a group uses."
     route: /admin/package-profiles

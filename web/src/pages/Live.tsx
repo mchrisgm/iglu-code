@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useOutletContext } from 'react-router'
 import type { Me } from '../api/client'
-import { Button, Card, Checkbox, Dialog, EmptyState, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { Button, Card, Checkbox, Dialog, EmptyState, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField, Time } from '../components'
 import { exposureNames, stateOf } from './hostingView'
 import { bytesText, percentText } from './iglooPageView'
 import { statusTone, type IglooStatus } from './iglooView'
@@ -12,15 +12,18 @@ import {
   cpuText,
   diskText,
   durationText,
+  eventLink,
   eventText,
   filterIgloos,
   fixedColumns,
   flags,
   groups,
+  haltText,
   kindText,
   liveStatus,
   memoryText,
   netText,
+  nodeBadge,
   noFilters,
   owners,
   parseViews,
@@ -36,6 +39,7 @@ import {
   type Column,
   type Filters,
   type Header,
+  type LiveEvent,
   type LiveIgloo,
   type SortKey,
   type Snapshot,
@@ -46,10 +50,11 @@ import { LiveDrawer } from './LiveDrawer'
 import { LiveLogs } from './LiveLogs'
 import { useLive, type Transport } from './useLive'
 import { Nudge } from './Nudge'
+import { dateFormat } from '../time'
 
 const rowHeight = 44
 const actionsWidth = '6rem'
-const timeOnly = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' })
+const timeOnly = dateFormat({ timeStyle: 'medium' })
 const transportText: Record<Transport, string> = { websocket: 'Live', stream: 'Live (event stream)', polling: 'Refreshing every 5 seconds' }
 
 /** Admin → Live: every igloo as it runs, the hosts and the platform's health (spec §19.5). */
@@ -113,7 +118,7 @@ export function Live() {
             <EventsFeed events={live.events} />
           </div>
           <LiveLogs logs={live.logs} transport={live.transport} permissions={me.permissions} />
-          {openedIgloo && <LiveDrawer key={openedIgloo.id} igloo={openedIgloo} permissions={me.permissions} onClose={() => setOpened(undefined)} />}
+          {openedIgloo && <LiveDrawer key={openedIgloo.id} igloo={openedIgloo} permissions={me.permissions} logs={live.logs} transport={live.transport} onClose={() => setOpened(undefined)} />}
         </>
       )}
     </main>
@@ -125,8 +130,17 @@ function HeaderStrip({ header }: { header: Header }) {
   const workers = header.workers ?? []
   return (
     <section aria-label="Platform" className="live__strip" data-tour="live-header">
+      {header.halts.length > 0 && (
+        <ul className="live__halts" aria-label="Freezes and emergency stops" data-tour="live-halts">
+          {header.halts.map((h, i) => (
+            <li key={i} className={h.kind === 'freeze' ? 'banner banner--info' : 'banner'}>
+              <Icon name="alert" /> {haltText(h)} <Link to="/admin/operations">Open Operations</Link>
+            </li>
+          ))}
+        </ul>
+      )}
       {nodes.map((n) => (
-        <Card key={n.name} className="live__gauge" title={n.name} aside={<StatusBadge tone={n.status === 'online' ? 'info' : 'danger'}>{n.status === 'online' ? 'Online' : n.status}</StatusBadge>}>
+        <Card key={n.name} className="live__gauge" title={n.name} aside={<StatusBadge tone={nodeBadge(n).tone}>{nodeBadge(n).label}</StatusBadge>}>
           <dl className="live__facts">
             <Gauge label="CPU" share={n.cpu} text={`${percentText(n.cpu)} of ${n.cores} cores`} />
             <Gauge label="Memory" share={n.memoryMax ? n.memory / n.memoryMax : 0} text={`${bytesText(n.memory)} of ${bytesText(n.memoryMax)}`} />
@@ -138,8 +152,14 @@ function HeaderStrip({ header }: { header: Header }) {
       ))}
       <Card className="live__gauge" title="Platform">
         <dl className="live__facts">
+          <dt>Running</dt>
+          <dd>{header.runningCap ? `${header.running} of at most ${header.runningCap} igloos` : header.running === 1 ? '1 igloo' : `${header.running} igloos`}</dd>
           <dt>Queue</dt>
           <dd>{header.queue === 1 ? '1 igloo waiting' : `${header.queue} igloos waiting`}</dd>
+          <dt>Browser sessions</dt>
+          <dd>{header.browserSessions} open</dd>
+          <dt>Hosted sites</dt>
+          <dd>{`${header.sitesUp} up, ${header.sitesDown} down`}</dd>
           <dt>Egress refused</dt>
           <dd>{Math.round(header.egressDeniesPerMinute)} a minute</dd>
           <dt>Sign-ins</dt>
@@ -509,21 +529,21 @@ function Spark({ values, max, label }: { values?: number[] | null; max: number; 
   )
 }
 
-function EventsFeed({ events }: { events: { at: string; igloo: string; name: string; kind: string; from?: string; to?: string }[] }) {
+function EventsFeed({ events }: { events: LiveEvent[] }) {
   return (
     <aside className="live__events" aria-labelledby="live-events" data-tour="live-events">
       <h2 id="live-events">Events</h2>
       {events.length === 0 ? (
-        <p className="live__muted">Lifecycle changes appear here as they happen while the page is open.</p>
+        <p className="live__muted">Lifecycle changes, approvals, change requests, freezes, quarantines and site changes appear here as they happen while the page is open.</p>
       ) : (
         <ol className="rows" aria-label="Events" aria-live="polite">
           {events.map((e) => (
-            <li key={`${e.at}-${e.igloo}-${e.to}`}>
+            <li key={`${e.at}-${e.kind}-${e.name}-${e.to}-${e.action}-${e.id}`}>
               <div className="rows__title">
-                <Link to={`/igloos/${e.igloo}`}>{eventText(e)}</Link>
+                <Link to={eventLink(e)}>{eventText(e)}</Link>
               </div>
               <div className="rows__meta">
-                <time dateTime={e.at}>{timeOnly.format(new Date(e.at))}</time>
+                <Time at={e.at} exact>{timeOnly.format(new Date(e.at))}</Time>
               </div>
             </li>
           ))}

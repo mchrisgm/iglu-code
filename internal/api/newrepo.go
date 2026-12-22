@@ -23,12 +23,14 @@ import (
 // repoPlan is a new repository checked against the person's policies and
 // the naming rule, ready to create (spec §10.1).
 type repoPlan struct {
-	loc        projects.Location
-	ruleID     string
-	rule       naming.Rule
-	vars       naming.Vars
-	template   *projects.Template
-	name       string
+	loc      projects.Location
+	ruleID   string
+	rule     naming.Rule
+	vars     naming.Vars
+	template *projects.Template
+	name     string
+	// numbered says the name is generated with {seq}, so a taken one moves on.
+	numbered   bool
 	visibility string
 	branch     string
 }
@@ -57,8 +59,12 @@ func (s *Server) planRepo(ctx context.Context, userID string, ents map[string]en
 
 	rules := entitled[[]string](ents, "projects.naming_rules")
 	p.ruleID = deref(b.NamingRule)
-	if p.ruleID == "" && len(rules) > 0 {
-		p.ruleID = rules[0]
+	// The list may name project rules too: the default is its first one for
+	// repositories.
+	for i := 0; p.ruleID == "" && i < len(rules); i++ {
+		if r, err := s.namingRules.Get(ctx, rules[i]); err == nil && r.AppliesTo == "repo" {
+			p.ruleID = r.ID
+		}
 	}
 	if !slices.Contains(rules, p.ruleID) {
 		return p, invalidField("new_repo.naming_rule", "Choose one of your naming rules."), nil
@@ -72,7 +78,7 @@ func (s *Server) planRepo(ctx context.Context, userID string, ents map[string]en
 	p.rule = stored.Rule
 
 	if id := deref(b.Template); id != "" {
-		if !slices.Contains(entitled[[]string](ents, "projects.repo_templates"), id) {
+		if !slices.Contains(repoTemplatesFor(ents), id) {
 			return p, invalidField("new_repo.template", "Choose one of your repository templates."), nil
 		}
 		t, err := s.repoTemplates.Get(ctx, id)
@@ -82,6 +88,16 @@ func (s *Server) planRepo(ctx context.Context, userID string, ents map[string]en
 			return p, nil, err
 		}
 		p.template = &t
+		// Iglu holds no files of another repository, so only the provider
+		// can copy one.
+		if t.Source == "template_repo" && !p.generates() {
+			return p, invalidField("new_repo.template", "That starter can only be a GitHub template repository used in a GitHub location. Choose another starter."), nil
+		}
+		// Unless the provider copies it itself, an igloo pushes the first
+		// commit as the person (spec §10.1).
+		if !p.generates() && !entitled[bool](ents, "source.git_push") {
+			return p, invalidField("new_repo.template", "A starter is pushed to the new repository, and your policies do not let you push."), nil
+		}
 	}
 
 	p.visibility = loc.DefaultVisibility
@@ -120,6 +136,7 @@ func (s *Server) planRepo(ctx context.Context, userID string, ents map[string]en
 		return p, invalidField("new_repo.naming_rule", "The rule's template cannot be used."), nil
 	}
 	p.name = generated
+	p.numbered = numbered(p.rule) && deref(b.Name) == ""
 	violations := p.rule.Check(generated, loc.Provider)
 	if edited := deref(b.Name); edited != "" && edited != generated {
 		p.name = edited
@@ -142,12 +159,13 @@ func invalidField(field, msg string) *refused {
 	return r
 }
 
-// nameTaken is the 409 that sends the person back to the name step.
-func (p repoPlan) nameTaken() *refused {
+// nameTaken is the 409 that sends the person back to the name step, with a
+// name to try when there is one.
+func (p repoPlan) nameTaken(suggestion string) *refused {
 	r := refusedP(http.StatusConflict, "name_taken", p.name+" is already taken there. Choose another name.")
 	r.details = map[string]any{"field": "new_repo.name"}
-	if next, err := naming.Suggest(p.rule, p.vars); err == nil {
-		r.details["suggestion"] = next
+	if suggestion != "" {
+		r.details["suggestion"] = suggestion
 	}
 	return r
 }
@@ -163,6 +181,8 @@ func (p repoPlan) generates() bool {
 // providerRefusal maps a provider failure to what the person sees.
 func providerRefusal(err error) *refused {
 	switch {
+	case errors.Is(err, source.ErrNeedsManage):
+		return refusedP(http.StatusForbidden, "provider_link", "Iglu needs your permission to make Azure DevOps repositories. On your profile, under Azure DevOps, allow it (or link again), then try again. If there is nothing to allow, ask an admin to set up the push app.")
 	case errors.Is(err, source.ErrSignIn):
 		return refusedP(http.StatusForbidden, "provider_sign_in", "Sign in with this provider from your profile, then try again.")
 	case errors.Is(err, source.ErrCannotCreate):
@@ -184,7 +204,20 @@ func (s *Server) createRepo(ctx context.Context, userID string, p projects.Proje
 	if plan.generates() {
 		nr.Template = plan.template.Ref
 	}
-	taken, err := s.source.Exists(ctx, userID, loc.Provider, loc.Org, loc.ADOProject, plan.name)
+	taken, err := s.usedInIglu(ctx, plan.rule, plan.name)
+	if err == nil && !taken {
+		taken, err = s.source.Exists(ctx, userID, loc.Provider, loc.Org, loc.ADOProject, plan.name)
+	}
+	suggestion := ""
+	if err == nil && taken {
+		next, vars, ok := freeAfter(plan.rule, plan.vars, loc.Provider, s.repoUsed(ctx, userID, loc, plan.rule))
+		switch {
+		case ok && plan.numbered:
+			plan.name, plan.vars, nr.Name, taken = next, vars, next, false
+		case ok:
+			suggestion = next
+		}
+	}
 	var repo source.Repo
 	if err == nil && taken {
 		err = source.ErrRepoTaken
@@ -195,7 +228,10 @@ func (s *Server) createRepo(ctx context.Context, userID string, p projects.Proje
 		ctx = context.WithoutCancel(ctx)
 		repo, err = s.source.CreateRepo(ctx, userID, loc.Provider, nr)
 	}
-	details := map[string]any{"provider": loc.Provider, "location": loc.ID, "name": plan.name, "visibility": plan.visibility}
+	details := map[string]any{"provider": loc.Provider, "location": loc.ID, "name": plan.name, "visibility": plan.visibility, "template": ""}
+	if plan.template != nil {
+		details["template"] = plan.template.ID
+	}
 	if err != nil {
 		details["error"] = err.Error()
 		s.record(ctx, audit.Event{Action: "project.repo_create", TargetType: "project", TargetID: p.ID, Outcome: audit.Failure, Details: details})
@@ -203,7 +239,11 @@ func (s *Server) createRepo(ctx context.Context, userID string, p projects.Proje
 			return nil, derr
 		}
 		if errors.Is(err, source.ErrRepoTaken) {
-			return plan.nameTaken(), nil
+			// Taken between the check and the create: the next one, unchecked.
+			if suggestion == "" {
+				suggestion, _ = naming.Suggest(plan.rule, plan.vars)
+			}
+			return plan.nameTaken(suggestion), nil
 		}
 		return providerRefusal(err), nil
 	}
@@ -349,7 +389,7 @@ func (s *Server) GetProjectChoices(ctx context.Context, _ GetProjectChoicesReque
 			out.NamingRules = append(out.NamingRules, namingRuleRow(r))
 		}
 	}
-	for _, id := range entitled[[]string](ents, "projects.repo_templates") {
+	for _, id := range repoTemplatesFor(ents) {
 		if t, err := s.repoTemplates.Get(ctx, id); err == nil && t.Enabled {
 			out.Templates = append(out.Templates, repoTemplateRow(t))
 		}
@@ -362,4 +402,18 @@ func (s *Server) GetProjectChoices(ctx context.Context, _ GetProjectChoicesReque
 		out.Groups = append(out.Groups, NamedRef{Id: mustUUID(g.ID), Name: g.Name})
 	}
 	return out, nil
+}
+
+// repoTemplatesFor is the starters a person may use: the ones their policies
+// name, and the guided samples unless learning.samples hides them (spec §29.1).
+func repoTemplatesFor(ents map[string]entitlements.Field) []string {
+	ids := entitled[[]string](ents, "projects.repo_templates")
+	if entitled[bool](ents, "learning.samples") {
+		for _, id := range []string{"analyst-sample", "developer-sample"} {
+			if !slices.Contains(ids, id) {
+				ids = append(ids, id)
+			}
+		}
+	}
+	return ids
 }

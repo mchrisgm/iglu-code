@@ -75,6 +75,19 @@ func TestAppsRunAsUnitsAndChangeLive(t *testing.T) {
 			t.Errorf("%s lacks %q:\n%s", file, want, read(file))
 		}
 	}
+	// The firm's package registries reach the apps, and R in RStudio (§9, §12.15).
+	for _, unit := range []string{"iglu-jupyterlab", "iglu-rstudio", "iglu-terminal"} {
+		if !strings.Contains(read("etc/systemd/system/"+unit+".service"), "EnvironmentFile=-/etc/iglu/packages.env\n") {
+			t.Errorf("%s does not load packages.env", unit)
+		}
+	}
+	if !strings.Contains(read("etc/rstudio/rserver.conf"), "rsession-path=/etc/rstudio/iglu-rsession.sh\n") {
+		t.Error("rserver does not start sessions through Iglu's script")
+	}
+	if st, err := os.Stat(filepath.Join(root, "etc/rstudio/iglu-rsession.sh")); err != nil || st.Mode().Perm() != 0o755 ||
+		!strings.Contains(read("etc/rstudio/iglu-rsession.sh"), "export R_PROFILE=/usr/lib/R/etc/Rprofile.site\n") {
+		t.Errorf("the session script %v %v", st, err)
+	}
 	if !strings.Contains(read("etc/iglu/jupyter/jupyter_server_config.json"), `"port": 8082`) {
 		t.Error("JupyterLab is not on 8082")
 	}

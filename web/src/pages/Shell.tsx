@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useState } from 'react'
+import { setZone } from '../time'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { HelpButton, Welcome } from './Onboarding'
 import { Palette } from './Palette'
@@ -27,6 +28,8 @@ export function Shell() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const me = useLoad(() => getJSON<Me>('/api/me'))
+  // Before the pages render, so their first times are already in the firm's zone.
+  if (me.status === 'ready') setZone(me.data.display_tz)
   const [signOutFailed, setSignOutFailed] = useState(false)
   const [welcomeAgain, setWelcomeAgain] = useState(false)
   const signedOut = me.status === 'error' && me.error.status === 401
@@ -62,6 +65,12 @@ export function Shell() {
             <Link to="/projects" className="topbar__link" aria-current={pathname.startsWith('/projects') ? 'page' : undefined} data-tour="projects-link">
               Projects
             </Link>
+            <Link to="/repos" className="topbar__link" aria-current={pathname === '/repos' ? 'page' : undefined} data-tour="repos-link">
+              Repos
+            </Link>
+            <Link to="/shared" className="topbar__link" aria-current={pathname === '/shared' ? 'page' : undefined} data-tour="shared-link">
+              Shared with me
+            </Link>
             {seesRequests(me.data) && (
               <Link to="/requests" className="topbar__link" aria-current={pathname === '/requests' ? 'page' : undefined} data-tour="requests-link">
                 Requests
@@ -72,8 +81,8 @@ export function Shell() {
                 Reviews
               </Link>
             )}
-            {me.data.download_approvals > 0 && (
-              <Link to="/approvals/downloads" className="topbar__link" aria-current={pathname.startsWith('/approvals/') ? 'page' : undefined} data-tour="approvals-link">
+            {me.data.approvals > 0 && (
+              <Link to="/approvals" className="topbar__link" aria-current={pathname.startsWith('/approvals') ? 'page' : undefined} data-tour="approvals-link">
                 Approvals
               </Link>
             )}

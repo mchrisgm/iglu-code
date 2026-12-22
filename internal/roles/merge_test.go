@@ -40,6 +40,7 @@ func TestMergeMovesEverythingToTheUserKept(t *testing.T) {
 	exec(t, f.pool, `INSERT INTO data_access_requests (user_id, source_id, mode, auth_mode, justification, days, approval, rule_ref)
 		SELECT u, id, 'read', 'service', 'lab work', 7, 'owner', '{}' FROM data_sources, unnest(ARRAY[$1::uuid, $2::uuid]) u`, kept, gone)
 	exec(t, f.pool, `INSERT INTO data_access_grants (user_id, source_id, mode, auth_mode, expires_at) SELECT $1, id, 'read', 'service', now() + interval '1 day' FROM data_sources`, gone)
+	exec(t, f.pool, "INSERT INTO egress_usage_hours (igloo_id, user_id, hour, connections) VALUES ($1, $1, date_trunc('day', now()), 2), ($1, $2, date_trunc('day', now()), 3)", kept, gone)
 
 	renamed, err := f.Merge(ctx, admin, gone, kept)
 	if err != nil {
@@ -61,6 +62,7 @@ func TestMergeMovesEverythingToTheUserKept(t *testing.T) {
 		"SELECT count(*) FROM data_access_requests WHERE user_id = $1 AND status = 'pending'":             1,
 		"SELECT count(*) FROM data_access_requests WHERE user_id = $1 AND status = 'withdrawn'":           1,
 		"SELECT count(*) FROM data_access_grants WHERE user_id = $1":                                      1,
+		"SELECT sum(connections) FROM egress_usage_hours WHERE user_id = $1":                              5,
 	} {
 		if got := f.count(t, sql, kept); got != want {
 			t.Errorf("%s = %d, want %d", sql, got, want)

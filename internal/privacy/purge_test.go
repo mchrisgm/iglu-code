@@ -101,13 +101,24 @@ func TestThePurgeDeletesExpiredDataSkipsLegalHoldAndReports(t *testing.T) {
 		(gen_random_uuid(), $1, 'old.example', now() - interval '26 months'),
 		($2, $3, 'held.example', now() - interval '26 months'),
 		(gen_random_uuid(), $1, 'new.example', now()) RETURNING host`, newViewer, heldIgloo, held)
+	// Per-minute counts past 90 days become hourly ones that name only AI services.
+	noon := "date_trunc('day', now()) - interval '100 days' + interval '12 hours'"
+	row(t, pool, `INSERT INTO egress_usage (igloo_id, user_id, host, minute, connections, bytes_up, bytes_down) VALUES
+		($1, $1, 'a.example', `+noon+`, 1, 10, 100),
+		($1, $1, 'b.example', `+noon+` + interval '59 minutes', 2, 20, 200),
+		($1, $1, 'api.ai.example', `+noon+` + interval '5 minutes', 4, 40, 400) RETURNING host`, newViewer)
+	row(t, pool, `INSERT INTO egress_decisions (igloo_id, user_id, host, port, reason, minute, count) VALUES
+		($1, $1, 'a.example', 443, '', now() - interval '100 days', 1), ($1, $1, 'a.example', 443, '', now(), 1) RETURNING host`, newViewer)
 
 	p := New(pool, log, defaults{})
+	p.AIHosts = func(context.Context) ([]string, []string, error) {
+		return []string{"ai.example"}, []string{".ai.example"}, nil
+	}
 	r, err := p.Run(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]int64{InactiveViewers: 1, SuspendedUsers: 1, Notifications: 1, PlatformLogs: 1, Usage: 1, EdgeLogs: 0}
+	want := map[string]int64{InactiveViewers: 1, SuspendedUsers: 1, Notifications: 1, PlatformLogs: 1, Usage: 1, EdgeLogs: 5}
 	for k, n := range want {
 		if r.Counts[k] != n {
 			t.Errorf("%s: %d, want %d (report %+v)", k, r.Counts[k], n, r)
@@ -126,6 +137,12 @@ func TestThePurgeDeletesExpiredDataSkipsLegalHoldAndReports(t *testing.T) {
 	}
 	if n := count(t, pool, `SELECT count(*) FROM egress_usage WHERE host = 'held.example'`); n != 1 {
 		t.Error("usage on an igloo under legal hold was purged")
+	}
+	if got := row(t, pool, `SELECT string_agg(concat_ws(' ', host, to_char(hour AT TIME ZONE 'UTC', 'HH24:MI'), connections, bytes_up, bytes_down), '; ' ORDER BY host) FROM egress_usage_hours`); got != " 12:00 3 30 300; api.ai.example 12:00 4 40 400" {
+		t.Errorf("hourly usage = %q", got)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM egress_decisions`); n != 1 {
+		t.Errorf("%d connection log rows, want the one from today", n)
 	}
 	events, err := log.Find(ctx, audit.Filter{ActionPrefix: "privacy.purge"}, 0, 10)
 	if err != nil || len(events) != 1 {

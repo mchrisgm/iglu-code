@@ -1,7 +1,7 @@
 import qrcode from 'qrcode-generator'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ApiError, getJSON, post, readStream, sendJSON } from '../api/client'
+import { ApiError, getJSON, post, postJSON, readStream, sendJSON } from '../api/client'
 import { Button, Card, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge } from '../components'
 import { HostDialog } from './Hosting'
 import { changeText, hourly, size, sparkPath, stateOf, typeNames, type HostingLimits, type Site, type SiteDetail } from './hostingView'
@@ -9,9 +9,10 @@ import { splitLines, type LogLine } from './liveLogs'
 import { useLoad } from './useLoad'
 import './hosting.css'
 import './igloo-page.css'
+import { dateFormat } from '../time'
 
-const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
-const clock = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' }).format
+const when = dateFormat({ dateStyle: 'medium', timeStyle: 'short' }).format
+const clock = dateFormat({ timeStyle: 'medium' }).format
 
 /** The owner's page for one site (spec §24.6). */
 export function SitePage() {
@@ -43,8 +44,10 @@ function SiteView({ detail, reload }: { detail: SiteDetail; reload: () => void }
   const navigate = useNavigate()
   const [failure, setFailure] = useState<string>()
   const [busy, setBusy] = useState<string>()
+  const [warnings, setWarnings] = useState<NonNullable<Site['dlp_warnings']>>([])
   const [editing, setEditing] = useState<HostingLimits>()
   const [revoking, setRevoking] = useState(false)
+  const [asking, setAsking] = useState(false)
   const state = stateOf(site.state)
 
   const act = async (name: string, run: () => Promise<unknown>) => {
@@ -87,8 +90,18 @@ function SiteView({ detail, reload }: { detail: SiteDetail; reload: () => void }
           Change…
         </Button>
         {site.type === 'static_snapshot' && (
-          <Button variant="primary" loading={busy === 'publish'} onClick={() => act('publish', () => post(`/api/sites/${site.id}/publish`))} data-tour="site-publish">
-            Publish
+          <Button
+            variant="primary"
+            loading={busy === 'publish'}
+            disabled={detail.publish_level === 'off'}
+            onClick={() =>
+              detail.publish_level === 'approval'
+                ? setAsking(true)
+                : act('publish', async () => setWarnings((await postJSON<Site>(`/api/sites/${site.id}/publish`)).dlp_warnings ?? []))
+            }
+            data-tour="site-publish"
+          >
+            {detail.publish_level === 'approval' ? 'Ask to publish…' : 'Publish'}
           </Button>
         )}
         {site.state === 'paused' ? (
@@ -106,10 +119,30 @@ function SiteView({ detail, reload }: { detail: SiteDetail; reload: () => void }
           Revoke
         </Button>
       </div>
+      {detail.publish_level === 'off' && <p className="page__hint">This igloo doesn’t allow downloads, so nothing new can be published from it.</p>}
+      {detail.waiting && (
+        <p className="notice" role="status" data-tour="site-waiting">
+          {detail.waiting.files === 1 ? '1 file waits' : `${detail.waiting.files} files wait`} for approval since{' '}
+          <time dateTime={detail.waiting.created_at}>{when(new Date(detail.waiting.created_at))}</time>. {detail.versions.length > 0 ? 'The live version stays until then. ' : ''}
+          Asking again replaces this request. <Link to="/downloads">Your requests</Link>
+        </p>
+      )}
       {failure && (
         <p className="notice notice--error" role="alert">
           {failure}
         </p>
+      )}
+      {warnings.length > 0 && (
+        <div className="notice" role="status">
+          <p>Published. Iglu noted {warnings.length === 1 ? '1 possible secret' : `${warnings.length} possible secrets`} in these files. Check them before you share the site.</p>
+          <ul>
+            {warnings.slice(0, 20).map((w, i) => (
+              <li key={i}>
+                {w.file} line {w.line}: {w.rule} <code>{w.masked}</code>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       <Traffic hours={detail.hours} />
       <div className="igloo-page__columns">
@@ -122,6 +155,16 @@ function SiteView({ detail, reload }: { detail: SiteDetail; reload: () => void }
       </div>
       {site.type === 'static_snapshot' && <Requests requests={detail.requests} />}
       {site.process && <ProcessLogs site={site} />}
+      {asking && (
+        <AskToPublish
+          site={site}
+          onClose={() => setAsking(false)}
+          onAsked={() => {
+            setAsking(false)
+            reload()
+          }}
+        />
+      )}
       {editing && (
         <HostDialog
           iglooId={site.igloo_id}
@@ -321,6 +364,77 @@ function Requests({ requests }: { requests: SiteDetail['requests'] }) {
         </>
       )}
     </Card>
+  )
+}
+
+/** Publishing from an igloo whose downloads need approval (spec §24.2): say why, and the files wait for an approver. */
+function AskToPublish({ site, onClose, onAsked }: { site: Site; onClose: () => void; onAsked: () => void }) {
+  const reasonId = useId()
+  const [reason, setReason] = useState('')
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState<ApiError>()
+  const ask = () => {
+    setSending(true)
+    setError(undefined)
+    sendJSON('POST', `/api/sites/${site.id}/publish`, { justification: reason }).then(onAsked, (e: unknown) => {
+      setSending(false)
+      setError(e instanceof ApiError ? e : new ApiError(0))
+    })
+  }
+  const reasonError = error?.details.field === 'justification' ? error.detail : undefined
+  const blocked = Array.isArray(error?.details.blocked) ? (error.details.blocked as { file: string; reason: string }[]) : []
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Ask to publish ${site.name}`}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" loading={sending} onClick={ask} data-tour="site-ask-publish">
+            Ask to publish
+          </Button>
+        </>
+      }
+    >
+      <p>
+        Files leave this igloo only after an approver agrees. Iglu copies {site.folder} now, and puts that copy online once it is approved.
+      </p>
+      <div className="field">
+        <label className="field__label" htmlFor={reasonId}>
+          Why it should be published
+        </label>
+        <textarea
+          id={reasonId}
+          className="field__input field__input--area"
+          rows={3}
+          maxLength={2000}
+          value={reason}
+          aria-invalid={reasonError ? true : undefined}
+          aria-describedby={reasonError ? `${reasonId}-error` : undefined}
+          onChange={(e) => setReason(e.target.value)}
+        />
+        {reasonError && (
+          <p id={`${reasonId}-error`} className="field__error" role="alert">
+            {reasonError}
+          </p>
+        )}
+      </div>
+      {error && !reasonError && (
+        <div className="notice notice--error" role="alert">
+          <p>{error.detail || 'Unable to ask. Check your connection and try again.'}</p>
+          {blocked.length > 1 && (
+            <ul>
+              {blocked.slice(0, 20).map((b) => (
+                <li key={b.file}>
+                  <code>{b.file}</code>: {b.reason}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </Dialog>
   )
 }
 

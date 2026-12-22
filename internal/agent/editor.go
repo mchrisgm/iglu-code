@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -56,9 +58,10 @@ func (s *Server) keptWorking() *time.Time {
 }
 
 // Socket returns the routes of the local socket for in-igloo clients
-// (spec §12.20). Everything on it reads, except Keep working, which only
-// counts as activity, and a tutorial step, which only records progress. Actions with side effects go through Iglu deep links
-// in the browser, never through here.
+// (spec §12.20). Everything on it reads, a connection test included, except
+// Keep working, which only counts as activity, and a tutorial step, which
+// only records progress. Actions with side effects go through Iglu deep
+// links in the browser, never through here.
 func (s *Server) Socket() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/igloo", func(w http.ResponseWriter, _ *http.Request) {
@@ -71,9 +74,16 @@ func (s *Server) Socket() http.Handler {
 			_, _ = w.Write([]byte(`{"error":"not_ready","message":"Iglu has not told this igloo about itself yet."}` + "\n"))
 			return
 		}
-		_ = json.NewEncoder(w).Encode(info)
+		out := *info
+		out.Fallbacks = s.fallbacks()
+		out.Ports = s.hostablePorts()
+		if s.patching.Load() > 0 {
+			out.Status = "patching"
+		}
+		_ = json.NewEncoder(w).Encode(out)
 	})
 	mux.HandleFunc("POST /v1/data-credential", s.dataCredential)
+	mux.HandleFunc("POST /v1/data-test", s.socketDataTest)
 	mux.HandleFunc("POST /v1/tutorial-event", s.tutorialEvent)
 	mux.HandleFunc("POST /v1/keep-working", func(w http.ResponseWriter, _ *http.Request) {
 		s.editor.Lock()
@@ -82,6 +92,21 @@ func (s *Server) Socket() http.Handler {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	return mux
+}
+
+// hostablePorts are the ports a site could be hosted on that something
+// listens on now, with the process, as the web's Hosting tab lists them
+// (spec §12.20). They are read live, so they never wait for Iglu.
+func (s *Server) hostablePorts() []agentapi.EditorPort {
+	out := []agentapi.EditorPort{}
+	for _, l := range s.listeners() { // sorted by port; one row for each
+		if agentapi.Hostable(l.Port) && (len(out) == 0 || out[len(out)-1].Port != l.Port) {
+			out = append(out, agentapi.EditorPort{Port: l.Port, Process: l.Process})
+		} else if n := len(out); n > 0 && out[n-1].Port == l.Port && out[n-1].Process == "" {
+			out[n-1].Process = l.Process
+		}
+	}
+	return out
 }
 
 // ListenSocket makes the socket at path, mode 0660 and group gid, so only
@@ -107,4 +132,41 @@ func ListenSocket(path string, gid int) (net.Listener, error) {
 		return nil, err
 	}
 	return l, nil
+}
+
+// pinNote is a line Git.overrides writes in .mise.local.toml.
+var pinNote = regexp.MustCompile(`^# (\S+) (\S+) is pinned; (\S+) is used\.$`)
+
+// fallbacks reads back what the agent itself wrote for each repository whose
+// pin is not allowed (spec §12.22): .mise.local.toml, and for R and .NET the
+// selection under Runtimes.Pins.
+func (s *Server) fallbacks() []agentapi.EditorFallback {
+	var out []agentapi.EditorFallback
+	root, err := openBelow(filepath.Dir(s.Git.WorkDir), s.Git.WorkDir)
+	if err != nil {
+		return out // no work folder yet
+	}
+	defer func() { _ = root.Close() }()
+	for _, dir := range names(root) {
+		if !agentapi.ValidDir(dir) {
+			continue
+		}
+		if repo, err := root.OpenRoot(dir); err == nil {
+			if text, ok := readSmall(repo, ".mise.local.toml"); ok && strings.HasPrefix(text, "# Written by Iglu") {
+				for _, line := range strings.Split(text, "\n") {
+					if m := pinNote.FindStringSubmatch(line); m != nil {
+						out = append(out, agentapi.EditorFallback{Dir: dir, Lang: m[1], Pinned: m[2], Used: m[3]})
+					}
+				}
+			}
+			_ = repo.Close()
+		}
+		for _, lang := range []string{"dotnet", "r"} {
+			raw, err := os.ReadFile(filepath.Join(s.Runtimes.Pins, dir, lang)) //nolint:gosec // the agent's own file
+			if f := strings.Split(string(raw), "\n"); err == nil && len(f) > 1 && f[1] != "" {
+				out = append(out, agentapi.EditorFallback{Dir: dir, Lang: lang, Pinned: f[1], Used: f[0]})
+			}
+		}
+	}
+	return out
 }

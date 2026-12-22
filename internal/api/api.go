@@ -33,6 +33,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/live"
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/naming"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/ops"
@@ -116,6 +117,9 @@ type Config struct {
 	Barriers *barriers.Service
 	// Registries reads and changes the package registry catalogue (§9.1).
 	Registries *packages.Registries
+	// Unreachable says why igloos cannot reach a registry's host although
+	// this server can, or nothing (egress.Unreachable). Nil skips the check.
+	Unreachable func(ctx context.Context, host string) string
 	// DataSources is the data source catalogue (spec §8.1).
 	DataSources *datasources.Catalog
 	// DataAccess keeps data requests and grants (spec §8.3, §8.4).
@@ -178,6 +182,12 @@ type Config struct {
 	PlatformLogs *platformlog.Archive
 	// EgressLogs is the egress proxy's recent decisions, sampled (spec §19.5).
 	EgressLogs *platformlog.Ring
+	// DataLogs are the data broker's answers and connections to data sources,
+	// EdgeLogs the requests to hosted sites (spec §19.5).
+	DataLogs, EdgeLogs *platformlog.Ring
+	// OpenData counts an igloo's open connections to its proxied data sources,
+	// by slug; nil when no igloo runs here (spec §19.5).
+	OpenData func(igloo string) map[string]int
 	// Igloos keeps igloo records in step with Proxmox (spec §12). Nil while
 	// Proxmox is not connected.
 	Igloos *igloos.Service
@@ -240,6 +250,7 @@ type Server struct {
 	projects       *projects.Service
 	barriers       *barriers.Service
 	registries     *packages.Registries
+	unreachable    func(ctx context.Context, host string) string
 	dataSources    *datasources.Catalog
 	dataAccess     *datasources.Access
 	dataCheck      *datasources.Checker
@@ -270,6 +281,9 @@ type Server struct {
 	notify         *notify.Service
 	platformLogs   *platformlog.Archive
 	egressLogs     *platformlog.Ring
+	dataLogs       *platformlog.Ring
+	edgeLogs       *platformlog.Ring
+	openData       func(igloo string) map[string]int
 	igloos         *igloos.Service
 	source         *source.Service
 	pushApp        PushApp
@@ -277,7 +291,8 @@ type Server struct {
 	hosting        *hosting.Service
 	live           *live.Sampler
 	liveOpened     openedConsoles
-	liveSeats      live.Seats
+	liveSeats      live.Seats // operations consoles
+	ownSeats       live.Seats // owners watching their own igloos
 	liveDone       <-chan struct{}
 	liveEvery      time.Duration // zero is live.DeltaEvery; tests shorten it
 	liveRecheck    time.Duration // zero is a minute; tests shorten it
@@ -325,6 +340,7 @@ func New(cfg Config) *Server {
 		projects:       cfg.Projects,
 		barriers:       cfg.Barriers,
 		registries:     cfg.Registries,
+		unreachable:    cfg.Unreachable,
 		dataSources:    cfg.DataSources,
 		dataAccess:     cfg.DataAccess,
 		dataCreds:      cfg.DataCredentials,
@@ -353,12 +369,17 @@ func New(cfg Config) *Server {
 		notify:         cfg.Notify,
 		platformLogs:   cfg.PlatformLogs,
 		egressLogs:     cfg.EgressLogs,
+		dataLogs:       cfg.DataLogs,
+		openData:       cfg.OpenData,
+		edgeLogs:       cfg.EdgeLogs,
 		igloos:         cfg.Igloos,
 		source:         cfg.Source,
 		pushApp:        cfg.PushApp,
 		workspace:      cfg.Workspace,
 		hosting:        cfg.Hosting,
 		live:           cfg.Live,
+		liveSeats:      live.Seats{Open: metrics.LiveConsoles},
+		ownSeats:       live.Seats{Total: live.MaxOwnTotal},
 		liveDone:       cfg.Done,
 		environment:    cfg.Environment,
 		stepUpWindow:   cfg.StepUpWindow,
@@ -385,7 +406,7 @@ func New(cfg Config) *Server {
 	})
 	s.mux.HandleFunc("/", s.fallback)
 	if cfg.Igloos != nil && cfg.Export != nil {
-		s.forensics = &forensics.Exporter{Pool: cfg.Export.Pool, Audit: cfg.Audit, Keys: cfg.Export.Keys, Igloos: cfg.Igloos, EgressLog: cfg.EgressLogs, Dir: cfg.ForensicDir, Version: version(), Now: time.Now}
+		s.forensics = &forensics.Exporter{Pool: cfg.Export.Pool, Audit: cfg.Audit, Keys: cfg.Export.Keys, Igloos: cfg.Igloos, Dir: cfg.ForensicDir, Version: version(), Now: time.Now}
 	}
 	s.handler = s.chain(s.mux)
 	if s.dataAccess != nil {

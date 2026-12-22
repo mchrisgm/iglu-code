@@ -1,14 +1,12 @@
 package hosting
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -107,56 +105,7 @@ func (s *Service) ruleProblem(ctx context.Context, owner, name string) (string, 
 	if raw, ok := ents["hosting.naming_rule"]; ok {
 		_ = json.Unmarshal(raw, &ids) // validated by the registry when stored
 	}
-	rules, first := naming.NewRules(s.pool), ""
-	for _, id := range ids {
-		rule, err := rules.Get(ctx, id)
-		var gone *naming.Problem
-		if errors.As(err, &gone) || err == nil && rule.AppliesTo != "site" {
-			continue
-		}
-		if err != nil {
-			return "", err
-		}
-		why, err := breaks(ctx, rules, rule.Rule, owner, name, s.Now())
-		if err != nil || why == "" {
-			return "", err
-		}
-		if first == "" {
-			first = why
-		}
-	}
-	return first, nil
-}
-
-// breaks is how name breaks one rule, or empty. An editable rule asks for the
-// template's leading text (spec §10.1); a locked one for the whole template.
-func breaks(ctx context.Context, rules *naming.Rules, rule naming.Rule, owner, name string, now time.Time) (string, error) {
-	check := rule.Check
-	if rule.UserEditable == naming.Editable {
-		check = rule.CheckEdited
-	}
-	if violations := check(name, ""); len(violations) > 0 {
-		return violations[0].Message, nil
-	}
-	if rule.UserEditable == naming.Editable {
-		return "", nil
-	}
-	v, groups, err := rules.Person(ctx, owner)
-	if err != nil {
-		return "", err
-	}
-	v.Now = now
-	if len(groups) == 0 {
-		groups = []naming.Group{{}}
-	}
-	cost := v.CostCentre
-	for _, g := range groups {
-		v.Group, v.CostCentre = g.Name, cmp.Or(cost, g.CostCentre)
-		if rule.Follows(name, v) {
-			return "", nil
-		}
-	}
-	return "Your firm names sites " + rule.Template + ". Choose a name that follows it.", nil
+	return naming.NewRules(s.pool).Problem(ctx, ids, "site", owner, name, s.Now())
 }
 
 // inGroup says whether the person counts as a member of the group.
@@ -189,6 +138,19 @@ func (s *Service) origin(name, zone string) string {
 		host += ":" + s.Port
 	}
 	return scheme + "://" + host
+}
+
+// At is the site hosted at a host name, or ErrNotFound.
+func (s *Service) At(ctx context.Context, host string) (store.Site, error) {
+	name, ok := strings.CutSuffix(strings.ToLower(host), "."+s.zone())
+	if !ok {
+		return store.Site{}, ErrNotFound
+	}
+	site, err := store.New(s.pool).SiteByName(ctx, name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return site, err
 }
 
 func (s *Service) zone() string {

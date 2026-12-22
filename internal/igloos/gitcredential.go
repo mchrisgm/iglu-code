@@ -13,6 +13,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/source"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -97,7 +98,8 @@ func (s *Service) GitCredential(ctx context.Context, r GitRequest) (GitCredentia
 	if err != nil {
 		return GitCredential{}, err
 	}
-	write = write && found.CanPush
+	// Azure DevOps does not say who may push; it refuses them itself.
+	write = write && (found.CanPush || found.Provider == source.AzureDevOps)
 	taken := false
 	if err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
@@ -127,6 +129,11 @@ func (s *Service) GitCredential(ctx context.Context, r GitRequest) (GitCredentia
 	if err := s.audit.Write(ctx, ev); err != nil {
 		return GitCredential{}, err
 	}
+	mode := "read"
+	if write {
+		mode = "write"
+	}
+	metrics.CredentialsIssued.WithLabelValues(provider, mode).Inc()
 	return GitCredential{GitToken: token, Provider: provider, Repo: found.FullName, Write: write}, nil
 }
 

@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -39,7 +41,10 @@ type Edge struct {
 	Upstream func(site store.Site, ig store.Igloo) http.Handler
 	// Wake starts a sleeping site's igloo, within capacity and budget.
 	Wake func(ctx context.Context, site store.Site) error
-	Now  func() time.Time
+	// Log, if set, writes each request a site answered to the live console's
+	// Edge source (RequestLog).
+	Log func(site store.Site, r Request)
+	Now func() time.Time
 
 	mu     sync.Mutex
 	routes *routes
@@ -234,6 +239,7 @@ func (e *Edge) serve(w http.ResponseWriter, r *http.Request, site store.Site, v 
 					render(w, http.StatusServiceUnavailable, pageAsleep, data)
 					return
 				}
+				e.Sites.waking(ctx, site)
 			}
 			render(w, http.StatusServiceUnavailable, pageWaking, data)
 			return
@@ -283,8 +289,13 @@ func (e *Edge) proxy(w http.ResponseWriter, r *http.Request, site store.Site, v 
 	}
 	// Deferred: a cut or abandoned answer ends in a panic (http.ErrAbortHandler).
 	defer func() {
-		e.Sites.Count(site.ID, v.user, Request{At: start, Method: r.Method, Path: truncate(r.URL.Path, 300), Status: rec.status,
-			Ms: int(e.now().Sub(start).Milliseconds()), Viewer: v.user.String()})
+		metrics.SiteRequests.WithLabelValues(site.Exposure, strconv.Itoa(rec.status/100)+"xx").Inc()
+		answered := Request{At: start, Method: r.Method, Path: truncate(r.URL.Path, 300), Status: rec.status,
+			Ms: int(e.now().Sub(start).Milliseconds()), Viewer: v.user.String()}
+		e.Sites.Count(site.ID, v.user, answered)
+		if e.Log != nil {
+			e.Log(site, answered)
+		}
 	}()
 	next.ServeHTTP(out, r)
 }
@@ -512,6 +523,9 @@ func (e *Edge) check(ctx context.Context, key []byte, gen int64) (*seen, error) 
 	if !allowed && !site.EndedAt.Valid {
 		if allowed, err = e.Sites.MayView(ctx, site, row.UserID.String()); err != nil {
 			return nil, err
+		}
+		if !allowed {
+			e.Sites.blocked(ctx, site.OwnerID.String(), row.UserID.String())
 		}
 	}
 	return &seen{site: row.SiteID, user: row.UserID, session: row.SessionHash, inspect: row.Inspect, allowed: allowed, gen: gen, checked: e.now(), updated: site.UpdatedAt.Time}, nil

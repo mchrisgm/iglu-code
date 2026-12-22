@@ -2,18 +2,27 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"mime"
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
+
+	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/downloads"
+	"github.com/mchrisgm/iglu-code/internal/hosting"
+	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 )
 
@@ -23,6 +32,27 @@ var (
 	agentUnanswered = refused{status: http.StatusBadGateway, body: Error{Error: "agent_unavailable", Message: "The igloo's agent did not answer. Try again in a moment."}}
 	notRunning      = refused{status: http.StatusConflict, body: Error{Error: "not_running", Message: "Start the igloo to download files from it."}}
 )
+
+const noDrives = "Your policy does not allow taking files from network drives."
+
+// drivesAllowed is data.download_from_drives for the igloo's owner: without
+// it the viewer and the download panel refuse paths on drives (spec §8.5).
+func (s *Server) drivesAllowed(ctx context.Context, owner string) (bool, error) {
+	if s.entitlements == nil {
+		return false, nil
+	}
+	fields, err := s.entitlements.For(ctx, owner)
+	if err != nil {
+		return false, err
+	}
+	var allowed bool
+	if f, ok := fields["data.download_from_drives"]; ok {
+		if err := json.Unmarshal(f.Value, &allowed); err != nil {
+			return false, fmt.Errorf("data.download_from_drives: %w", err)
+		}
+	}
+	return allowed, nil
+}
 
 // downloadIgloo is the caller's own igloo whose downloads are not off
 // (spec §16.2: the owner asks, through the Downloads panel only).
@@ -56,6 +86,14 @@ func (s *Server) ListDownloadFiles(ctx context.Context, request ListDownloadFile
 	if ref != nil {
 		return *ref, nil
 	}
+	_, drive := agentapi.DrivePath(pathOf(request.Params.Path))
+	drives, err := s.drivesAllowed(ctx, ig.OwnerID.String())
+	if err != nil {
+		return nil, err
+	}
+	if drive && !drives {
+		return refused{status: http.StatusForbidden, body: Error{Error: "forbidden", Message: noDrives}}, nil
+	}
 	l, err := s.igloos.WorkFiles(ctx, ig, pathOf(request.Params.Path))
 	if r, ok := downloadAgentRefusal(ctx, err); ok {
 		return r, nil
@@ -68,6 +106,14 @@ func (s *Server) ListDownloadFiles(ctx context.Context, request ListDownloadFile
 	}, len(l.Entries))}
 	for i, e := range l.Entries {
 		out.Entries[i].Kind, out.Entries[i].Modified, out.Entries[i].Name, out.Entries[i].Size = e.Kind, e.Modified, e.Name, e.Size
+	}
+	if drives && l.Path == "." {
+		out.Entries = append(out.Entries, struct {
+			Kind     string    `json:"kind"`
+			Modified time.Time `json:"modified"`
+			Name     string    `json:"name"`
+			Size     int64     `json:"size"`
+		}{Kind: "dir", Name: agentapi.DriveFolder})
 	}
 	return out, nil
 }
@@ -85,6 +131,15 @@ func (s *Server) CreateDownloadRequest(ctx context.Context, request CreateDownlo
 		return notRunning, nil
 	}
 	session, _ := currentSession(ctx)
+	if slices.ContainsFunc(request.Body.Paths, func(p string) bool { _, ok := agentapi.DrivePath(p); return ok }) {
+		drives, err := s.drivesAllowed(ctx, session.UserID)
+		if err != nil {
+			return nil, err
+		}
+		if !drives {
+			return refused{status: http.StatusUnprocessableEntity, body: Error{Error: "invalid", Message: noDrives}}, nil
+		}
+	}
 	ask := downloads.Ask{IglooID: ig.ID.String(), IglooName: ig.Name, RequesterID: session.UserID, Settings: ig.SettingsJson,
 		Paths: request.Body.Paths, Justification: deref(request.Body.Justification)}
 	var agentErr error
@@ -99,11 +154,7 @@ func (s *Server) CreateDownloadRequest(ctx context.Context, request CreateDownlo
 		r, _ := downloadAgentRefusal(ctx, agentErr)
 		return r, nil
 	}
-	if r, ok := downloadRefusal(err); ok {
-		if r.body.Error == "blocked" { // a refused attempt to take files out is worth an audit line
-			s.record(ctx, audit.Event{Action: "download.blocked", TargetType: "igloo", TargetID: ask.IglooID, Outcome: audit.Denied,
-				Details: map[string]any{"paths": ask.Paths, "blocked": r.details["blocked"]}})
-		}
+	if r, ok := s.downloadRefused(ctx, err, ask.IglooID, ask.Paths); ok {
 		return r, nil
 	}
 	if err != nil {
@@ -143,7 +194,11 @@ func (s *Server) ListDownloadApprovals(ctx context.Context, _ ListDownloadApprov
 	if s.downloads == nil {
 		return out, nil
 	}
-	all, err := s.downloads.Approvals(ctx, session.UserID)
+	by, err := s.downloadApprover(ctx, session)
+	if err != nil {
+		return nil, err
+	}
+	all, err := s.downloads.Approvals(ctx, by)
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +219,7 @@ func (s *Server) GetDownloadRequest(ctx context.Context, request GetDownloadRequ
 	if s.downloads == nil {
 		return noDownload, nil
 	}
-	req, may, err := s.readableDownload(ctx, session.UserID, request.Download.String())
+	req, may, err := s.readableDownload(ctx, session, request.Download.String())
 	if err != nil {
 		return nil, err
 	}
@@ -174,6 +229,16 @@ func (s *Server) GetDownloadRequest(ctx context.Context, request GetDownloadRequ
 	row, err := s.withDecisions(ctx, req)
 	if err != nil {
 		return nil, err
+	}
+	if row.Site != nil && s.hosting != nil {
+		// Who will read the files matters to the approver; an ended site has no one.
+		if site, _, err := s.hosting.Get(ctx, req.SiteID); err == nil {
+			who := row.RequesterName // the sentence speaks to the owner; an approver reads it here
+			row.Site.Summary = new(strings.NewReplacer("only you, until you add people or groups", "only "+who, "only you", "only "+who,
+				"you and the", who+" and the").Replace(s.siteOut(ctx, site).Summary))
+		} else if !errors.Is(err, hosting.ErrNotFound) {
+			return nil, err
+		}
 	}
 	return GetDownloadRequest200JSONResponse(row), nil
 }
@@ -202,8 +267,12 @@ func (s *Server) DecideDownloadRequest(ctx context.Context, request DecideDownlo
 	if s.downloads == nil {
 		return noDownload, nil
 	}
+	by, err := s.downloadApprover(ctx, session)
+	if err != nil {
+		return nil, err
+	}
 	b := request.Body
-	req, err := s.downloads.Decide(ctx, request.Download.String(), session.UserID, b.Approve, deref(b.Comment))
+	req, err := s.downloads.Decide(ctx, request.Download.String(), by, b.Approve, deref(b.Comment))
 	if r, ok := downloadRefusal(err); ok {
 		return r, nil
 	}
@@ -233,7 +302,7 @@ func (s *Server) PreviewDownloadFile(ctx context.Context, request PreviewDownloa
 	if s.downloads == nil {
 		return noDownload, nil
 	}
-	req, may, err := s.readableDownload(ctx, session.UserID, request.Download.String())
+	req, may, err := s.readableDownload(ctx, session, request.Download.String())
 	if err != nil {
 		return nil, err
 	}
@@ -328,16 +397,45 @@ func (s *Server) GetDownloadFile(ctx context.Context, request GetDownloadFileReq
 }
 
 // readableDownload is a request its requester or one of its approvers may read.
-func (s *Server) readableDownload(ctx context.Context, userID, id string) (downloads.Request, bool, error) {
+func (s *Server) readableDownload(ctx context.Context, session identity.Session, id string) (downloads.Request, bool, error) {
 	req, err := s.downloads.Get(ctx, id)
 	if _, missing := downloadRefusal(err); missing {
 		return req, false, nil
 	}
-	if err != nil || req.RequesterID == userID {
+	if err != nil || req.RequesterID == session.UserID {
 		return req, err == nil, err
 	}
-	may, err := s.downloads.IsApprover(ctx, id, userID)
+	by, err := s.downloadApprover(ctx, session)
+	if err != nil {
+		return req, false, err
+	}
+	may, err := s.downloads.IsApprover(ctx, req, by)
 	return req, may, err
+}
+
+// downloadApprover is the session as someone deciding download requests. An
+// approver a policy names needs no permission; downloads.approve_any reaches
+// the people in its scope and, like every permission, counts only with
+// Microsoft.
+func (s *Server) downloadApprover(ctx context.Context, session identity.Session) (downloads.Approver, error) {
+	by := downloads.Approver{UserID: session.UserID}
+	if s.roles == nil || !session.Admin() {
+		return by, nil
+	}
+	held, err := s.roles.Effective(ctx, session.UserID, true)
+	if err != nil {
+		return by, err
+	}
+	if slices.Contains(held.Names(), "downloads.approve_any") {
+		by.Any = func(ctx context.Context, requester string) (bool, error) {
+			if stop, err := s.barrierBetween(ctx, session, requester); err != nil || stop != nil {
+				return false, err
+			}
+			on, err := s.roles.ResourceOf(ctx, requester)
+			return err == nil && held.Authorize("downloads.approve_any", on).Allowed, err
+		}
+	}
+	return by, nil
 }
 
 // GetDownloadReport reports requests per group for the groups the caller's
@@ -401,6 +499,18 @@ var downloadStatuses = map[string]int{"not_found": http.StatusNotFound, "downloa
 	"invalid": http.StatusUnprocessableEntity, "blocked": http.StatusUnprocessableEntity, "no_approvers": http.StatusConflict,
 	"decided": http.StatusConflict, "self_approval": http.StatusConflict, "link_spent": http.StatusGone, "unstaged": http.StatusGone}
 
+// downloadRefused is downloadRefusal for someone asking to take files (paths,
+// or a site's name) out of igloo: a blocked attempt is worth an audit line.
+func (s *Server) downloadRefused(ctx context.Context, err error, igloo string, files any) (refused, bool) {
+	r, ok := downloadRefusal(err)
+	if ok && r.body.Error == "blocked" {
+		blocked, _ := r.details["blocked"].([]downloads.Blocked)
+		details := map[string]any{"paths": files, "blocked": blocked[:min(len(blocked), agentapi.MaxStagedFiles)]}
+		s.record(ctx, audit.Event{Action: "download.blocked", TargetType: "igloo", TargetID: igloo, Outcome: audit.Denied, Details: details})
+	}
+	return r, ok
+}
+
 func downloadRefusal(err error) (refused, bool) {
 	p, ok := errors.AsType[*downloads.Problem](err)
 	if !ok {
@@ -419,22 +529,39 @@ func downloadRefusal(err error) (refused, bool) {
 	return r, true
 }
 
-// downloadEvent records a request's metadata, never its contents (spec §16.2 step 8).
+// downloadEvent records a request's metadata, never its contents (spec §16.2
+// step 8). A site's thousands of files are its first 20, their count and one
+// hash over the list the request keeps.
 func downloadEvent(action string, r downloads.Request) audit.Event {
-	files := make([]map[string]any, len(r.Files))
-	for i, f := range r.Files {
+	files := make([]map[string]any, min(len(r.Files), agentapi.MaxStagedFiles))
+	for i := range files {
+		f := r.Files[i]
 		files[i] = map[string]any{"path": f.Path, "size": f.Size, "sha256": f.SHA256, "mime": f.MIME}
 	}
-	return audit.Event{Action: action, TargetType: "download", TargetID: r.ID, Outcome: audit.Success,
+	e := audit.Event{Action: action, TargetType: "download", TargetID: r.ID, Outcome: audit.Success,
 		Details: map[string]any{"igloo": r.IglooID, "igloo_name": r.IglooName, "requester": r.RequesterID, "files": files,
 			"total_bytes": r.TotalBytes, "findings": len(r.Checks.Findings), "status": r.Status}}
+	if r.SiteID != "" {
+		list, _ := json.Marshal(r.Files) // plain strings and numbers
+		sum := sha256.Sum256(list)
+		e.Details["site"], e.Details["site_name"] = r.SiteID, r.SiteName
+		e.Details["file_count"], e.Details["files_sha256"] = r.FileCount, hex.EncodeToString(sum[:])
+	}
+	return e
 }
 
 func downloadRow(r downloads.Request) DownloadRequest {
 	out := DownloadRequest{Id: mustUUID(r.ID), IglooId: mustUUID(r.IglooID), IglooName: r.IglooName, RequesterId: mustUUID(r.RequesterID),
 		RequesterName: r.RequesterName, Justification: r.Justification, Status: DownloadRequestStatus(r.Status), Files: make([]DownloadFile, len(r.Files)),
-		TotalBytes: r.TotalBytes, Findings: make([]DownloadFinding, len(r.Checks.Findings)), ApprovalsNeeded: r.ApprovalsNeeded,
+		FileCount: r.FileCount, TotalBytes: r.TotalBytes, Findings: make([]DownloadFinding, len(r.Checks.Findings)), ApprovalsNeeded: r.ApprovalsNeeded,
 		AutoApproved: r.AutoApproved, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, DecidedAt: r.DecidedAt, LinkExpiresAt: r.LinkExpiresAt, UsesLeft: r.UsesLeft}
+	if r.SiteID != "" {
+		out.Site = &struct {
+			Id      openapi_types.UUID `json:"id"`
+			Name    string             `json:"name"`
+			Summary *string            `json:"summary,omitempty"`
+		}{Id: mustUUID(r.SiteID), Name: r.SiteName}
+	}
 	for i, f := range r.Files {
 		out.Files[i] = DownloadFile{Path: f.Path, Size: f.Size, Sha256: f.SHA256, Mime: f.MIME}
 	}
@@ -444,6 +571,7 @@ func downloadRow(r downloads.Request) DownloadRequest {
 	return out
 }
 
+func (r refused) VisitPublishSiteResponse(w http.ResponseWriter) error           { return r.write(w) }
 func (r refused) VisitListDownloadFilesResponse(w http.ResponseWriter) error     { return r.write(w) }
 func (r refused) VisitCreateDownloadRequestResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitGetDownloadRequestResponse(w http.ResponseWriter) error    { return r.write(w) }

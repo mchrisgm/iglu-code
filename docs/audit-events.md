@@ -12,7 +12,8 @@ else, and a renamed action keeps its old name working in filters.
 - The actor's name, IP address and browser are sealed with the actor's own data key.
   `details_json` names people by user ID only and never holds tokens, secret values,
   prompts, command text or file contents.
-- Events from one request are written in one transaction with the change they record.
+- An event is written straight after the change it records. If Iglu stops between the two,
+  the event is lost ([#113](https://github.com/mchrisgm/iglu-code/issues/113)).
 - An action taken from a page an editor's deep link opened (spec §12.20) carries
   `source: editor` in its details, unless the event names a `source` of its own.
 
@@ -31,6 +32,8 @@ changes nothing and records nothing, except a refused sign-in.
 | `break_glass.disable` | user | `iglu-admin breakglass disable` switches it off. No actor. | `host` |
 | `identity.link` | user | Someone links another sign-in account. | `provider` |
 | `identity.unlink` | user | Someone unlinks one. | `provider` |
+| `identity.ado_push_link` | user | Someone lets Iglu push to Azure DevOps for them (`success`), or the account they chose is refused (`denied`). | `reason` when refused |
+| `identity.ado_push_unlink` | user | Someone takes that back. | |
 | `user.suspend` | user | An admin suspends a person by hand. | |
 | `user.reinstate` | user | An admin lets them back in. | |
 | `user.merge` | user | An admin merges this person into another ([When someone leaves](admin/offboarding.md#merging-two-records-of-one-person)). | `into`, `renamed_igloos` (`old → new`) |
@@ -40,6 +43,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `role.assignment.create`, `role.assignment.delete` | role_assignment | A role is given or taken away. | `role`, `principal_type`, `principal_id`, `scope`, `eligible` |
 | `role.activate` | role_assignment | Someone switches on an eligible role. | `role`, `scope`, `until`, `reason` |
 | `group.create`, `group.change`, `group.delete` | group | A group is made, changed or deleted. | `name`, `cost_centre`, `version` |
+| `group.members_export` | group | Someone downloads a group's members as CSV (spec §13.4). | `rows`, `sha256` |
 | `group.members.add` | group | People are added by hand or by import. | `users` (IDs), `expires_at`, `import` (`list` or `csv`) |
 | `group.members.remove` | group | A hand-added member is removed. | `users` |
 | `group.owners.change` | group | A group's owners are replaced. | `owners` (IDs), `version` |
@@ -48,16 +52,18 @@ changes nothing and records nothing, except a refused sign-in.
 | `policy.create`, `policy.change` | policy | A policy is made or replaced. | `name`, `kind`, `version`, `fields` (the whole policy) |
 | `policy.delete` | policy | A policy is deleted. | |
 | `barrier.create`, `barrier.change` | barrier | An information barrier is made or changed, switched off included (spec §5.9). | `name`, `mode`, `enabled`, `owner`, `side_a`, `side_b` (group IDs), `version` |
-| `barrier.blocked` | barrier | An information barrier stopped someone reaching a person or their igloo (spec §5.9); outcome `denied`. Hiding people from a search or list is not recorded. | `other` (user ID), `purpose` (`inspect` or `membership`), `mode`; `group` for a membership |
-| `barrier.report` | barrier | A barrier is created or changed while enabled and people are on both sides (spec §5.9). | `both_sides` (user IDs) |
+| `barrier.blocked` | barrier | An information barrier stopped someone reaching a person or their igloo (spec §5.9); outcome `denied`. Hiding people from a search or list is not recorded. | `other` (user ID), `purpose` (`inspect`, `membership`, `site_view` or `site_share`), `mode`; `group` for a membership |
+| `barrier.report` | barrier | Iglu newly finds people on both sides of a barrier in force, or something shared before that it now cuts off (spec §5.9). | `both_sides` (user IDs), or `suspended` (`kind`, `id` and `people` of each) |
 | `barrier.override` | group | A `barriers.manage` holder adds people to a group although it puts them on both sides of a barrier (spec §5.9). | `conflicts` (each `user`, `barrier`, `barrier_id`), `reason` |
-| `barrier.crossing_request` | barrier_crossing | Someone asks to cross a barrier, for themselves or, with `barriers.manage`, for someone else (spec §5.9). | `barrier`, `user`, `counterpart` (IDs), `reason`, `days`, `status` |
+| `barrier.crossing_request` | barrier_crossing | Someone asks to cross a barrier, for themselves or, with `barriers.manage`, for someone else (spec §5.9). | `barrier`, `user`, `counterpart` (IDs), `reason`, `days`, `status`; for a crossing to one igloo, site or project, `resource_kind` and `resource` too |
 | `barrier.crossing_approve`, `barrier.crossing_reject`, `barrier.crossing_revoke` | barrier_crossing | A `barriers.cross_approve` holder decides or ends a crossing. | as `barrier.crossing_request`, plus `note` |
 | `barrier.crossings_export` | barrier | Someone downloads the crossings register as CSV. | `rows` |
 | `policy.attach`, `policy.detach` | group | A policy is put on, or taken off, a group. | `policy` |
 | `policy.group_value.set` | policy | A per-group value is set from Settings. | as `policy.change`, plus `group`, `key` |
 | `override.set`, `override.delete` | user | A person's override is set or removed. | `fields`, `reason`, `expires_at`, `version` |
 | `change_request.propose` | change_request | A governed change waits for a second person (spec §13.1). The change itself is recorded under its own action when it applies. | `kind`, `target`, `operation`, `mode` |
+| `change_request.apply` | change_request | A governed change applies at once with no second person: approval is switched off, or bootstrap mode. The change itself is recorded under its own action. | `kind`, `target`, `operation`, `mode` |
+| `change_approval.off` | setting | The server started with change approval switched off (`REQUIRE_FOUR_EYES=false` or the setting); no actor. | |
 | `change_request.approve` | change_request | An approver approves it; it applies in the same transaction, recorded under its own action with its author as the actor. | `kind`, `target`, `operation`, `mode` |
 | `change_request.reject` | change_request | An approver rejects it. | `kind`, `target`, `operation`, `mode` |
 | `change_request.emergency` | change_request | An admin applies a change at once as an emergency, with a reason; the change itself is recorded under its own action. | `kind`, `target`, `operation`, `mode` |
@@ -76,24 +82,60 @@ changes nothing and records nothing, except a refused sign-in.
 | `audit.checkpoint` | | Iglu archived and purged expired events (retention). Verification starts here. | `last_id`, `last_hash`, `count`, `archive`, `archive_sha256`, `signature` |
 | `privacy.erase.request` | user | A privacy officer asks for a person's erasure; their igloos are being deleted. | |
 | `privacy.erase` | user | *Iglu* erased a person: the certificate of erasure. | `user_id`, `requested_by`, `requested_at`, `erased_at`, `deleted`, `retained`, `data_key` |
-| `privacy.export` | user | A privacy officer downloads everything Iglu holds about a person (subject access), or a person downloads their own from My data. | `audit_events` (how many the bundle holds); `self` for a person's own |
+| `privacy.export` | user | A privacy officer exports everything Iglu holds about a person (subject access), or a person their own from My data. The file waits in the staging store. | `export`, `audit_events` (how many the bundle holds); `self` for a person's own |
+| `privacy.export.download` | user | Whoever asked for an export downloads it, which they can do once. | `export` |
 | `privacy.purge` | privacy | The nightly privacy purge job's report (target id is the UTC day). | `counts` per data type; `skipped` with the reason per type it left alone |
 | `audit.verify` | | The nightly check of the chain. `failure` means it found a break. | `checked`, or `broken_at` |
 | `config.export` | | Someone downloads a configuration bundle (spec §13.4). | `selection`, `format`, `counts`, `sha256` of the bundle, `key_id` that signed it |
-| `config.export_object` | | Someone downloads one object or settings category as YAML ("Export as YAML", spec §13.4). | `kind`, `id`, `format`, `group_members`, `entitlements` |
+| `config.export_object` | | Someone downloads one object or settings category as YAML ("Export as YAML", spec §13.4). | `kind`, `id`, `format`, `group_members`, `entitlements`, `sha256` |
 | `config.import` | | A configuration import applied (spec §13.4). | `summary` (objects per action), `strategy`, `mirror`, `mappings` chosen, `signature`, `redacted_filled` |
 | `config.import_validate` | | An admin checks a configuration bundle before importing it (spec §13.4). | `import_id`, `signature` (status and key), `schema_version`, `counts`, the number of `problems` and `mappings` |
+| `config.backup` | | Iglu writes the nightly configuration backup (spec §13.4); it has no actor. | `selection`, `counts`, `sha256` of the bundle, `key_id` that signed it, `path` |
 | `config.export_personal` | | Someone downloads their own igloo configurations and presets (spec §13.4). | `format`, `counts`, `sha256` of the bundle, `key_id` that signed it |
-| `igloo.export_settings` | | Someone downloads an igloo's configuration (spec §13.4). | `igloo_id`, `format` |
+| `project.repo_create` | | Iglu creates a project's repository, or fails to. | `provider`, `location`, `name`, `template`, `visibility` |
+| `project.create` | project | Someone makes a project (spec §10.1). | `name`, `slug`, `group`, `repos` |
+| `project.archive` | project | A project's owner archives it. | `name` |
+| `project.members_change` | project | A project's collaborators change. | `before`, `after` (user IDs) |
+| `project.repo_add`, `project.repo_remove` | project | A repository is linked to a project, or unlinked. | `provider`, `repo` |
+| `project.team_add` | project | Iglu gives the location's GitHub team access to a repository it made; `failure` when GitHub refused. | `team`, `repo`, `error` |
+| `project.starter_download` | project | An igloo fetches the starter files a new repository begins with. | `igloo_id`, `template_id`, `repo` |
+| `project.initial_commit` | project | The first igloo pushes the starter's commit; `failure` when it could not. | `igloo_id`, `template_id`, `repo`, `problem` |
+| `naming_rule.create`, `naming_rule.change`, `naming_rule.delete` | naming_rule | A naming rule is made, changed or deleted. | `name`, `version`, `applies_to`, `template`, `allowed_pattern`, `user_editable`; none on a deletion |
+| `repo_location.create`, `repo_location.change`, `repo_location.delete` | repo_location | A place where people may make repositories is added, changed or deleted. | `name`, `version`, `provider`, `org`, `ado_project`, `github_team_slug`, `allowed_visibilities`, `enabled`; none on a deletion |
+| `repo_template.create`, `repo_template.change`, `repo_template.delete` | repo_template | A repository starter is added, changed or deleted. | `name`, `version`, `source`, `ref`, `enabled`; none on a deletion |
+| `repo_template.archive_upload` | none | An admin uploads a starter's files. | `ref` (their hash), `bytes`, `files` |
+| `project.export_settings` | | Someone downloads a project's settings as a file (spec §10.1). | `name`, `sha256` |
+| `project.import` | | An approved configuration import writes a project (spec §13.4). | `name`, `owner` |
+| `igloo.export_settings` | | Someone downloads an igloo's configuration (spec §13.4). | `igloo_id`, `format`, `sha256` |
 | `igloo_definition.save` | igloo_definition | Someone saves an igloo settings file as a saved definition (spec §13.4). An import's definitions are in its `config.import` event. | `name`, `owner`, `template_id` |
-| `igloo_definition.provision` | igloo_definition | Someone makes an igloo from a saved definition, which is then deleted; the igloo's own `igloo.create` follows. | `name`, `owner`, `template_id` |
+| `igloo_definition.provision` | igloo_definition | Someone makes an igloo from a saved definition of theirs, or an admin does for them (the actor is then not the `owner`); the definition is then deleted and the igloo's own `igloo.create` comes with it. | `name`, `owner`, `template_id` |
 | `igloo_definition.delete` | igloo_definition | Someone deletes one of their saved definitions. | `name`, `owner`, `template_id` |
 | `audit.export` | | Someone downloads the audit log. | `format` and the filters used (`actor_upn` only as `given`) |
 | `igloo.recover` | igloo | The startup recovery pass puts an igloo in error because its container is missing, or it or the reconcile loop finds the igloo stuck in a transitional state for over 15 minutes. No actor (Iglu itself). | `from`, `to` (`error`), `reason` (`container_missing` or `stuck`) |
 | `igloo.secret_detected` | igloo | A commit or push in the igloo matched a secret-scanning rule (spec §12.12): `denied` when block mode stopped it, `success` when warn mode let it through. The actor is the igloo's owner. Never the secret. | `hook` (`pre-commit` or `pre-push`), `outcome` (`blocked` or `warned`), `repo`, `rule`, `file`, `line`, `commit` (pushes), `at` |
+| `igloo.git_credential` | igloo | An igloo asks for a git credential (spec §12.10); `denied` when the repository, the provider or pushing is not allowed. | `host`, `provider`, `repo`, and whether it may push or why it was refused |
+| `secret.fetch` | igloo | Iglu reads a catalogue secret from Key Vault for an igloo, or a registry's sign-in; `failure` when it could not. | `owner`, `secret` and `env_var`, or `registry`; `keyvault_secret_name` |
+| `personal_secret.create`, `personal_secret.change`, `personal_secret.rotate` | user | Someone adds a personal secret, changes where it goes, or gives it a new value. Never the value. | `secret` (its name), `delivery`, `igloos`, `expires` |
+| `personal_secret.delete` | user | Someone deletes one, or *Iglu* does when they have been suspended too long. | `secret`, `reason` |
+| `personal_secret.inject` | igloo | Iglu puts a personal secret into its owner's igloo; `failure` when it could not. | `owner`, `secret`, `delivery` |
+| `secret_catalog.create`, `secret_catalog.change`, `secret_catalog.delete` | secret | An entry of the secrets catalogue is made, changed or deleted. | `name`, `keyvault_secret_name`, `env_var`, `classification`, `owner`, `version`; none on a deletion |
+| `egress.deny` | igloo, or network when no igloo has the address | The egress proxy refuses a connection. | `user_id`, `host`, `port`, `reason` |
+| `egress_set.create`, `egress_set.change`, `egress_set.delete` | egress_set | An egress set is made, changed or deleted. | `name`, `version`, `domains`, `owner`, `review_due`; none on a deletion |
+| `package_registry.create`, `package_registry.change`, `package_registry.delete` | package_registry | A package registry is added, changed or deleted. | `name`, `version`, `ecosystem`, `url`, `auth`, `secret_name`, `ca_bundle`, `trusted_host`, `public_upstream`, `enabled`; none on a deletion |
+| `package_registry.test` | package_registry | An admin tests one; `failure` when it did not answer well. | `url`, `status`, `error` |
+| `package_profile.create`, `package_profile.change`, `package_profile.delete` | package_profile | A registry profile is made, changed or deleted. | `name`, `version`, `entries`, `options`; none on a deletion |
+| `ca_bundle.create`, `ca_bundle.change`, `ca_bundle.delete` | ca_bundle | A CA bundle is added, changed or deleted. | `name`, `version`, `fingerprints`; none on a deletion |
+| `code_quality_profile.create`, `code_quality_profile.change` | code_quality_profile | A code-quality profile is made or changed. | `name`, `version`, `hooks`, `max_file_kb` |
+| `dlp_pattern.create`, `dlp_pattern.change` | dlp_pattern | A pattern the download check looks for is made or changed. | `name`, `version`, `regex` |
+| `download.request` | download | Someone asks to take files out of an igloo (spec §16.2), or to publish them as a site (§24.2). | `igloo`, `igloo_name`, `requester`, `files` (paths, sizes, hashes), `total_bytes`, `findings` (how many), `status`; for a site also `site`, `site_name`, `file_count` and `files_sha256` over the whole list, with only the first 20 in `files` |
+| `download.blocked` | igloo | The checks refuse a request, to download or to publish; outcome `denied`. | `paths`, `blocked` |
+| `download.approve`, `download.reject` | download | An approver decides one. | as `download.request`, plus `comment` |
+| `download.cancel` | download | Iglu ends a suspended person's waiting request or unused link and deletes its files. No actor. | `igloo`, `igloo_name`, `requester`, `reason` |
+| `download.direct` | igloo | With downloads on, an app of the igloo (JupyterLab, RStudio, VS Code) sends its owner's browser a file: when it is saved, or shown and looks like it holds a secret; `denied` when it is a blocked type or too large. | `app`, `file`, `bytes`, `findings` (how many), or `reason` |
+| `download.file` | download | The requester uses the link; `failure` when the file did not arrive whole. | as `download.request`, plus `uses_left`, `sent` |
 | `igloo.enrol` | igloo | An igloo's agent enrols (`success`) or its enrolment is refused (`denied`). The actor is the agent's address. | `source`, `build_id`, `reason` on a refusal |
 | `igloo.reconcile` | igloo | The reconcile loop fixes drift: settings lowered to the owner's entitlements, the agent configuration pushed, or the firewall put back; or it finds that smaller processors, memory or docker wait for a restart and tells the owner (once for each change). No actor. | `what` (`settings`, `agent_config`, `firewall` or `restart_needed`), `changes` |
-| `igloo.create` | igloo | Someone makes an igloo from the new-igloo dialog, or by moving an igloo to a newer template version; it is queued, or waits for capacity. | `name`, `template`, `version`, `repos` (how many), `moved_from` (the old igloo, for a move), `restored_from` (the backup, for a restore as a new igloo), `waiting` (the reason, when it waits) |
+| `igloo.create` | igloo | Someone makes an igloo from the new-igloo dialog, or by moving an igloo to a newer template version; it is queued, or waits for capacity. | `name`, `owner`, `template`, `version`, `repos` (how many), `moved_from` (the old igloo, for a move), `restored_from` (the backup, for a restore as a new igloo), `waiting` (the reason, when it waits) |
 | `igloo.wait` | igloo | A start or resume does not fit a pooled quota and waits (§5.8). | `owner`, `action`, `reason` |
 | `igloo.admit` | igloo | A waiting new igloo fits now and joins the provision queue. No actor. A waiting start or resume that gets in is recorded as `igloo.start` or `igloo.restore` with `admitted_after_wait`. | `owner`, `action` |
 | `igloo.wait_cancel` | igloo | Someone stops an igloo waiting; a waiting new igloo is deleted. An admin with `ops.queue.manage` may do it for the owner. | `owner`, `by_admin` when an admin did it |
@@ -153,12 +195,14 @@ changes nothing and records nothing, except a refused sign-in.
 | `status.incident_create` | status_incident | Someone with `status.manage` posts an incident or schedules maintenance on the status page, or an admin posts one with `iglu-admin status post` while the database answers (no actor; `host` names the machine). | `kind`, `title`, `components`, `impact`, `host` |
 | `status.incident_change` | status_incident | They edit a post, add an update or resolve it. | `changed` (field names), `update` (whether one was added), `resolved` |
 | `data_source.delete` | data_source | Someone with `catalog.data.manage` deletes a data source (creating and changing one go through change approval). | |
+| `data_source.create`, `data_source.change` | data_source | A data source is added or changed (spec §8.1). | the whole entry: `name`, `version`, `type`, `environment`, `classification`, `owners`, `steward`, `config`, `auth_modes`, `secrets` (names in Key Vault), `discoverable`, `barrier_side`, `owner_can_grant`, `enabled` |
 | `data_source.test` | data_source | Someone runs Test connection on a source (`success` when every target answered, else `failure`). | `results`: target, ok, step, latency |
 | `data_request.create` | data_access_request | Someone asks for access to a data source. | `source`, `mode`, `days`, `approval`, `rule`, `justification` |
 | `data_request.decide` | data_access_request | An owner or the requester's manager approves or rejects a request. | `status`, `source`, `mode`, `days`, `note`; `grant_id` and `grant_expires_at` once approved |
 | `data_request.withdraw` | data_access_request | The requester withdraws a pending request. | |
 | `data_grant.create` | data_access_grant | A source owner grants access directly. | `source`, `user_id`, `mode`, `auth_mode`, `subpaths`, `expires_at`, `reason` |
 | `data_grant.revoke` | data_access_grant | A source owner revokes a grant. | `source`, `user_id`, `mode` |
+| `data.test` | igloo | The owner tries an attached data source from inside the igloo. | `source`, `check` |
 | `data.attach` | igloo | Someone attaches a data source to an igloo. | `source`, `mode`, `auth_mode`, and `grant_id` or `rule` |
 | `data.detach` | igloo | Someone detaches a data source from an igloo. | `source` |
 | `data_credential.store` | data_source | Someone stores their own sign-in for a source (Profile → Data credentials). Never the user name or password. | `source`, `remember` |
@@ -172,6 +216,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `setup.web_zone_test` | | The setup wizard tests the web zone's DNS and TLS; failure when it does not pass (spec §29.3, §24.4). | `zone`, `message` |
 | `tutorial.image_upload` | tutorial_image | Someone with `learning.manage` uploads a picture for a tutorial step, or an import stores one (spec §29.3). | `content_type`, `bytes`, `import` |
 | `tutorial.workspace_step` | tutorial_step | The igloo's agent reports a step of an in-workspace tutorial done (VS Code walkthrough, `~/tutorials` notebook or R Markdown file); recorded as the igloo's owner, target `walkthrough/step` (spec §29.3). | `igloo` |
+| `tutorial.preview_as` | user | An author previews a tutorial with someone else's access. | `tutorial` |
 | `tutorial.create`, `tutorial.change`, `tutorial.delete` | tutorial | Someone with `learning.manage` publishes, changes or deletes a custom tutorial (spec §29.3). | `version`, `title` |
 | `ops.freeze` | freeze | Someone with `ops.freeze` freezes creates, starts and resumes, now or from a later time (§15.1). | `scope`, `targets`, `message`, `starts_at`, `eta`, `reason` |
 | `ops.freeze_lift` | freeze | They lift a freeze, or cancel one that has not started. | |
@@ -181,7 +226,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `site.rename` | site | The owner renames it; the old name redirects for 30 days. | each changed field's `before` and `after` |
 | `site.change` | site | The owner changes its target, audience, end or options, or an admin narrows it, or *Iglu (site lifecycle)* narrows it to fit its owner's shrunken policies (with `reason`). | each changed field's `before` and `after` |
 | `site.pause` / `site.resume` | site | The owner takes it offline or puts it back. | `name`, `igloo`, `owner` |
-| `site.publish` | site | The owner copies a snapshot site's folder into a new live version (§24.2). | `version`, `files`, `bytes` |
+| `site.publish` | site | The owner copies a snapshot site's folder into a new live version (§24.2), at once or when an approver agrees. | `version`, `files`, `bytes`, and `request` (the approved download request) |
 | `site.rollback` | site | The owner serves an earlier version again. | `version`, `from` |
 | `site.inspect` | site | Someone with `hosting.inspect` opens a site as an administrator (§24.8). The owner is told unless it is a security investigation. | `reason`, `security_investigation` |
 | `site.suspend` / `site.unsuspend` | site | Someone with `hosting.revoke_any` holds it offline or lifts that; or *Iglu (site lifecycle)* does, while its igloo is quarantined or its owner's policies no longer allow it. | `reason` |

@@ -64,8 +64,14 @@ func (s *Service) Restart(ctx context.Context, id string, by audit.Event) (Igloo
 	return s.act(ctx, id, by, &action{
 		name: "restart", from: []string{"running"}, to: "stopping", detail: "Restarting",
 		work: func(ctx context.Context, ig Igloo, _ string) error {
-			if err := s.stopWork(ctx, ig); err != nil {
+			// Its container may be down already, such as after a failed start
+			// on the node Proxmox HA moved it to.
+			if up, err := s.containerRuns(ctx, ig); err != nil {
 				return err
+			} else if up {
+				if err := s.stopWork(ctx, ig); err != nil {
+					return err
+				}
 			}
 			return s.startWork(ctx, ig)
 		},
@@ -301,6 +307,18 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 			return Igloo{}, err
 		}
 	}
+	// Starting or resuming takes from the team's pools and the cluster, and
+	// so does a restore that starts an igloo that was not running.
+	starts := a.done == "running" || a.done == "starting" && was != "running"
+	// A failed node's recovery brings back what was running; it is not a new
+	// start. Practice igloos never count (§29.3).
+	most := int64(-1)
+	if starts && a.name != "recover" && !ig.Practice {
+		// Read before the transaction: it takes its own connections.
+		if most, err = s.runningLimit(ctx, ig.OwnerID.String()); err != nil {
+			return Igloo{}, err
+		}
+	}
 	waited := false
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
@@ -312,9 +330,12 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 		} else if err != nil {
 			return err
 		}
-		// Starting or resuming takes from the team's pools and the cluster, and
-		// so does a restore that starts an igloo that was not running.
-		if a.done == "running" || a.done == "starting" && was != "running" {
+		if starts {
+			if most >= 0 {
+				if err := ownerRoom(ctx, q, ig, most); err != nil {
+					return err
+				}
+			}
 			size := needOf(ig.SettingsJson, ig.GpuJson, false)
 			size.practice = ig.Practice
 			if size.spot, err = spotOf(ctx, q, ig.ID, ig.TemplateID, ig.TemplateVersion, ig.Node); err != nil {
@@ -391,6 +412,47 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 	a.started = true
 	go s.finish(context.WithoutCancel(ctx), ig, was, a)
 	return ig, nil
+}
+
+// runningLimit is an owner's igloos.max_running_igloos, or -1 with no limit.
+func (s *Service) runningLimit(ctx context.Context, owner string) (int64, error) {
+	if s.Entitlements == nil {
+		return -1, nil
+	}
+	ents, err := s.Entitlements.For(ctx, owner)
+	if err != nil {
+		return 0, err
+	}
+	limit, ok := ents["igloos.max_running_igloos"]
+	if !ok {
+		return -1, nil
+	}
+	var most int64
+	if err := json.Unmarshal(limit.Value, &most); err != nil {
+		return 0, fmt.Errorf("igloos.max_running_igloos: %w", err)
+	}
+	return most, nil
+}
+
+// ownerRoom refuses to start an igloo when its owner already runs most. It
+// holds the owner's lock for the rest of q's transaction, so two starts at
+// once cannot both take the last place (spec §12.9). A request already
+// waiting was counted when it joined the queue.
+func ownerRoom(ctx context.Context, q *store.Queries, ig Igloo, most int64) error {
+	if err := q.LockOwnerIgloos(ctx, ig.OwnerID.String()); err != nil {
+		return err
+	}
+	if now, err := q.IglooByID(ctx, ig.ID); err != nil || now.WaitAction.Valid {
+		return err
+	}
+	count, err := q.CountIgloosOf(ctx, ig.OwnerID)
+	if err != nil {
+		return err
+	}
+	if count.Running >= most {
+		return &Refusal{Code: "running_limit", Message: "The owner has as many running igloos as they may. Stop one first."}
+	}
+	return nil
 }
 
 // finish does an action's work and moves the igloo on. A harmless failure

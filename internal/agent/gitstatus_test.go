@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,7 +15,7 @@ import (
 )
 
 // localGit runs git as the test's own user.
-func localGit(ctx context.Context, argv, env []string) ([]byte, error) {
+func localGit(ctx context.Context, argv, env []string, _ io.Writer) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // test commands
 	cmd.Env = env
 	return cmd.CombinedOutput()

@@ -36,6 +36,11 @@ func TestAnOwnerReviewsTheirGroupThroughTheAPI(t *testing.T) {
 		"start_at":"2027-01-01T00:00:00Z","due_at":"2027-01-02T00:00:00Z","auto_action_on_no_response":"keep"}`, frank); rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("a named review with nobody named = %d %s", rec.Code, rec.Body)
 	}
+	// What the group gives beyond Everyone's is on the item (spec §13.3).
+	if rec := send(s, http.MethodPost, "/api/admin/settings/igloos.max_running_igloos/group-values",
+		fmt.Sprintf(`{"group":%q,"value":7}`, group), frank); rec.Code != http.StatusOK {
+		t.Fatalf("group value = %d %s", rec.Code, rec.Body)
+	}
 	rec := send(s, http.MethodPost, "/api/admin/access-reviews", body, frank)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create = %d %s", rec.Code, rec.Body)
@@ -46,8 +51,14 @@ func TestAnOwnerReviewsTheirGroupThroughTheAPI(t *testing.T) {
 	}
 
 	mine := decode[ListMyReviews200JSONResponse](t, call(s, http.MethodGet, "/api/reviews/mine", dave))
+	if mine.RemovesAtOnce {
+		t.Fatal("removals wait for the close by default")
+	}
 	if len(mine.Items) != 1 || mine.Items[0].UserName == nil || *mine.Items[0].UserName != "Nina Nash" {
 		t.Fatalf("Dave's reviews = %+v", mine.Items)
+	}
+	if gives := mine.Items[0].GroupEntitlements; gives == nil || len(*gives) != 1 || (*gives)[0].Key != "igloos.max_running_igloos" || (*gives)[0].Value != 7.0 {
+		t.Fatalf("what the group gives = %+v", gives)
 	}
 	if own := decode[ListMyReviews200JSONResponse](t, call(s, http.MethodGet, "/api/reviews/mine", nina)); len(own.Items) != 0 {
 		t.Fatalf("Nina sees her own access: %+v", own.Items)

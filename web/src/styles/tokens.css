@@ -27,6 +27,10 @@
   --ember-500: #c97405;
   --ember-800: #542d00;
 
+  /* Green (found, confirmed), hue 150 */
+  --green-100: #e8f7ec;
+  --green-800: #0e4a23;
+
   /* Red (danger, PROD and alerts only), hue 25 */
   --red-100: #fef0ee;
   --red-600: #c9222b;
@@ -69,6 +73,9 @@
   --color-running-subtle: var(--ember-100);
   --color-running-text: var(--ember-800);
   --color-running-mark: var(--ember-500);
+
+  --color-success-subtle: var(--green-100);
+  --color-success-subtle-text: var(--green-800);
 
   --color-neutral-subtle: var(--slate-100);
   --color-neutral-subtle-text: var(--slate-800);

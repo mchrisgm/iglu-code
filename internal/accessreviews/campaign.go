@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"math"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -90,7 +91,7 @@ func (s *Service) Start(ctx context.Context, id string) error {
 		if err != nil || c.Status != "scheduled" {
 			return err
 		}
-		b, err := build(ctx, q, c)
+		b, err := build(ctx, q, c, s.now())
 		if err != nil {
 			return err
 		}
@@ -123,8 +124,9 @@ func (s *Service) Start(ctx context.Context, id string) error {
 // build lists a campaign's items: the direct members of the groups it
 // reviews (and, for information, those a linked group makes members), and
 // for a campaign over everything, overrides, temporary grants, role
-// assignments and wall crossings in force too (D-211, D-233).
-func build(ctx context.Context, q *store.Queries, c store.AccessReviewCampaign) (*items, error) {
+// assignments, data grants, firm-wide sites older than 30 days and wall
+// crossings in force too (D-211, D-233).
+func build(ctx context.Context, q *store.Queries, c store.AccessReviewCampaign, now time.Time) (*items, error) {
 	ch := &chooser{rule: c.ReviewerRule, owners: map[string][]string{}, managers: map[string]string{}, turn: map[string]int{}}
 	for _, u := range c.ReviewerIds {
 		ch.named = append(ch.named, u.String())
@@ -208,10 +210,40 @@ func build(ctx context.Context, q *store.Queries, c store.AccessReviewCampaign) 
 		case "iglu_group":
 			group = uuidOf(a.PrincipalID)
 		}
-		// shortcut: a role given to a group is left to every admin, members of
-		// that group included; the group's own members are not excluded until
-		// reviews read effective membership (issue #227).
 		b.add("role_assignment", a.ID.String(), group, user, "", PoolAdmins)
+	}
+	// Roles pre-assigned on invitations (spec §4.2): "<invitation>:" with no
+	// group, one item however many roles.
+	invitedRoles, err := q.ReviewPendingRoles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range invitedRoles {
+		b.add("pending_member", id.String()+":", pgtype.UUID{}, pgtype.UUID{}, "", PoolAdmins)
+	}
+	dataGrants, err := q.ReviewDataGrants(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, g := range dataGrants {
+		// The source's owners review it, whatever the campaign's rule.
+		var candidates []string
+		for _, o := range g.OwnerUserIds {
+			candidates = append(candidates, o.String())
+		}
+		r, pool := ch.pick(candidates, "d:"+g.SourceID.String(), g.UserID.String()), ""
+		if r == "" {
+			pool = PoolAdmins
+		}
+		b.add("data_grant", g.ID.String(), pgtype.UUID{}, g.UserID, r, pool)
+	}
+	sites, err := q.ReviewFirmSites(ctx, pgtype.Timestamptz{Time: now.AddDate(0, 0, -30), Valid: true})
+	if err != nil {
+		return nil, err
+	}
+	for _, site := range sites {
+		r := ch.reviewer("", site.OwnerID.String())
+		b.add("site", site.ID.String(), pgtype.UUID{}, site.OwnerID, r, poolFor(r))
 	}
 	crossings, err := q.ReviewCrossings(ctx)
 	if err != nil {
@@ -298,7 +330,11 @@ func (s *Service) apply(ctx context.Context, item store.AccessReviewItem, fallba
 	case "pending_member":
 		pendingID, _, _ := strings.Cut(item.SubjectID, ":")
 		var n int64
-		n, err = q.RemovePendingMembership(ctx, store.RemovePendingMembershipParams{PendingUserID: uuidOf(pendingID), GroupID: item.GroupID})
+		if item.GroupID.Valid {
+			n, err = q.RemovePendingMembership(ctx, store.RemovePendingMembershipParams{PendingUserID: uuidOf(pendingID), GroupID: item.GroupID})
+		} else {
+			n, err = q.RemovePendingRolesReviewed(ctx, uuidOf(pendingID))
+		}
 		if err == nil && n == 0 {
 			err = errors.New("the invitation is no longer open: they signed in, or it was revoked or expired")
 		}
@@ -306,6 +342,23 @@ func (s *Service) apply(ctx context.Context, item store.AccessReviewItem, fallba
 		_, err = q.RemoveReviewedOverride(ctx, item.UserID)
 	case "grant":
 		_, err = q.EndReviewedGrant(ctx, uuidOf(item.SubjectID))
+	case "data_grant":
+		// The reconcile loop takes the source off their igloos.
+		_, err = q.RevokeReviewedDataGrant(ctx, store.RevokeReviewedDataGrantParams{RevokedBy: item.DecidedBy, ID: item.SubjectID})
+	case "site":
+		actor := idOf(item.DecidedBy)
+		if actor == "" {
+			actor = fallback
+		}
+		reason := item.Reason
+		if reason == "" {
+			reason = "Removed in an access review."
+		}
+		if s.NarrowSite == nil {
+			err = errors.New("hosted sites cannot be narrowed here")
+		} else {
+			err = s.NarrowSite(ctx, actor, item.SubjectID, reason)
+		}
 	case "barrier_crossing":
 		_, err = q.RevokeReviewedCrossing(ctx, item.SubjectID)
 	case "role_assignment":

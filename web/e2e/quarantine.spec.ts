@@ -25,7 +25,7 @@ const held = {
 test('security reads the quarantined igloos and releases one', async ({ page }, testInfo) => {
   const sent: string[] = []
   let igloos = [held]
-  await page.route('**/api/admin/quarantine', (route) => route.fulfill({ json: { igloos } }))
+  await page.route('**/api/admin/quarantine', (route) => route.fulfill({ json: { igloos, stop_by_default: false } }))
   await page.route(`**/api/admin/igloos/${id}/release`, (route) => {
     sent.push(route.request().postData() ?? '')
     igloos = []

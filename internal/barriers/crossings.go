@@ -15,12 +15,15 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
-// Crossing is a time-boxed crossing of a barrier between two people (spec
-// §5.9). Status is pending, approved, rejected, revoked or expired.
+// Crossing is a time-boxed crossing of a barrier between two people, or by
+// one to a resource of the other's (spec §5.9). Status is pending, approved,
+// rejected, revoked or expired.
 type Crossing struct {
 	ID, BarrierID, Barrier       string
-	User, UserName               string // who asked to cross
-	Counterpart, CounterpartName string // the person on the other side
+	User, UserName               string   // who asked to cross
+	Counterpart, CounterpartName string   // the person on the other side
+	Resource                     Resource // the one thing of theirs it opens; zero for a crossing between the two
+	ResourceName                 string   // "" once the resource is gone
 	Reason, Status, Note         string
 	Days                         int
 	CreatedAt                    time.Time
@@ -33,15 +36,20 @@ const MaxDays = 30
 
 var errCrossingNotFound = &Problem{Code: "not_found", Message: "There is no crossing with that id."}
 
+// counterpart is counterpart_json: {"type":"user","id"} or
+// {"type":"resource","kind","id","owner"}.
 type counterpart struct {
-	Type string `json:"type"`
-	ID   string `json:"id"`
+	Type  string `json:"type"`
+	Kind  string `json:"kind,omitempty"`
+	ID    string `json:"id"`
+	Owner string `json:"owner,omitempty"`
 }
 
 // Request asks for user to cross the barrier between them and other for
-// days, for reason. The barrier is the first between them that no crossing
-// in force opens; it must allow crossings.
-func (s *Service) Request(ctx context.Context, user, other, reason string, days int) (Crossing, error) {
+// days, for reason; with on, only to reach that resource of other's. The
+// barrier is the first between them that no crossing in force opens; it
+// must allow crossings.
+func (s *Service) Request(ctx context.Context, user, other, reason string, days int, on ...Resource) (Crossing, error) {
 	reason = strings.TrimSpace(reason)
 	if n := utf8.RuneCountInString(reason); n < 10 || n > 1000 {
 		return Crossing{}, invalid("reason", "Say why the crossing is needed, in 10 to 1,000 characters.")
@@ -53,11 +61,11 @@ func (s *Service) Request(ctx context.Context, user, other, reason string, days 
 	if u.Scan(user) != nil || o.Scan(other) != nil || user == other {
 		return Crossing{}, invalid("counterpart", "Choose the person on the other side.")
 	}
-	stop, err := s.between(ctx, user, other, true)
+	stop, err := s.between(ctx, user, other, true, on)
 	if err == nil && stop == nil {
 		// Either nothing is between them, or crossings open all of it.
 		var crossed *Stop
-		if crossed, err = s.between(ctx, user, other, false); crossed != nil {
+		if crossed, err = s.between(ctx, user, other, false, nil); crossed != nil {
 			return Crossing{}, &Problem{Code: "duplicate", Message: "A crossing between you is already in force."}
 		}
 	}
@@ -76,14 +84,18 @@ func (s *Service) Request(ctx context.Context, user, other, reason string, days 
 	q := store.New(s.pool)
 	var barrier pgtype.UUID
 	_ = barrier.Scan(stop.BarrierID)
-	open, err := q.OpenCrossing(ctx, store.OpenCrossingParams{BarrierID: barrier, A: user, B: other})
+	target, resource := counterpart{Type: "user", ID: other}, ""
+	if len(on) > 0 {
+		target, resource = counterpart{Type: "resource", Kind: on[0].Kind, ID: on[0].ID, Owner: other}, on[0].key()
+	}
+	open, err := q.OpenCrossing(ctx, store.OpenCrossingParams{BarrierID: barrier, A: user, B: other, Resource: resource})
 	if err != nil {
 		return Crossing{}, fmt.Errorf("barriers: crossing: %w", err)
 	}
 	if open {
 		return Crossing{}, &Problem{Code: "duplicate", Message: "A crossing between you is already waiting or in force."}
 	}
-	who, _ := json.Marshal(counterpart{Type: "user", ID: other}) // always marshals
+	who, _ := json.Marshal(target) // always marshals
 	id, err := q.InsertBarrierCrossing(ctx, store.InsertBarrierCrossingParams{BarrierID: barrier, UserID: u, CounterpartJson: who,
 		Reason: reason, Days: int32(days)}) //nolint:gosec // G115: 1 to 30
 	if err != nil {
@@ -131,6 +143,9 @@ func (s *Service) crossings(ctx context.Context, arg store.BarrierCrossingsParam
 		c := Crossing{ID: r.ID.String(), BarrierID: r.BarrierID.String(), Barrier: r.BarrierName, User: r.UserID.String(), UserName: r.UserName,
 			Counterpart: who.ID, CounterpartName: r.CounterpartName, Reason: r.Reason, Status: r.Status, Note: r.DecisionNote,
 			Days: int(r.Days), CreatedAt: r.CreatedAt.Time, DecidedByName: r.ApprovedByName}
+		if who.Type == "resource" {
+			c.Counterpart, c.Resource, c.ResourceName = who.Owner, Resource{who.Kind, who.ID}, r.ResourceName
+		}
 		if r.ApprovedBy.Valid {
 			c.DecidedBy = r.ApprovedBy.String()
 		}
@@ -220,15 +235,15 @@ func (s *Service) FindPerson(ctx context.Context, login string) (string, error) 
 }
 
 // Between returns the crossing in force between a and b, whichever of them
-// asked for it, or nil: what the badge on an object a crossing touches
-// shows (spec §5.9).
-func (s *Service) Between(ctx context.Context, a, b string) (*Crossing, error) {
+// asked for it, or to on, or nil: what the badge on an object a crossing
+// touches shows (spec §5.9).
+func (s *Service) Between(ctx context.Context, a, b string, on Resource) (*Crossing, error) {
 	all, err := s.Crossings(ctx, a)
 	if err != nil {
 		return nil, err
 	}
 	for _, c := range all {
-		if c.Status == "approved" && (c.User == b || c.Counterpart == b) {
+		if c.Status == "approved" && (c.User == b || c.Counterpart == b) && (c.Resource == Resource{} || c.Resource == on) {
 			return &c, nil
 		}
 	}

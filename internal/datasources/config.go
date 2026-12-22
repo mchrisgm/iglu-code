@@ -4,6 +4,7 @@ package datasources
 
 import (
 	"fmt"
+	"maps"
 	"net"
 	"net/netip"
 	"net/url"
@@ -109,6 +110,21 @@ var (
 	// mount options and shells care about.
 	shareSeg  = regexp.MustCompile(`^[^\\/:*?"<>|,\s\x00-\x1f]{1,80}$`)
 	nfsExport = regexp.MustCompile(`^(/[A-Za-z0-9._-]+)+/?$`)
+)
+
+// DSN keys each ODBC driver may be given (spec §8.1), in lower case. None of
+// them carries a credential or runs a statement.
+var (
+	mssqlKeys    = []string{"server", "database", "encrypt", "trustservercertificate", "hostnameincertificate", "applicationintent", "multisubnetfailover", "app"}
+	postgresKeys = []string{"servername", "port", "database", "sslmode", "protocol", "readonly", "usedeclarefetch", "fetch"}
+	mariadbKeys  = []string{"server", "port", "database", "charset", "sslca", "sslverify", "forcetls", "tlsversion", "tcpip"}
+	driverKeys   = map[string][]string{
+		"ODBC Driver 18 for SQL Server": mssqlKeys,
+		"PostgreSQL Unicode":            postgresKeys,
+		"PostgreSQL ANSI":               postgresKeys,
+		"MariaDB Unicode":               mariadbKeys,
+		"Oracle 23 ODBC driver":         {"dbq", "servername", "fetchbuffersize"},
+	}
 )
 
 // nfsOptions is §8.1's allowlist.
@@ -305,8 +321,9 @@ func check(typ string, c *Config) ([]Target, *Problem) {
 		if c.Port == 0 {
 			return bad("port", "Give the port the driver connects to.")
 		}
-		if c.Driver == "" || len(c.Driver) > 100 || strings.ContainsAny(c.Driver, "[]{}=;\n") {
-			return bad("driver", "Name the installed ODBC driver.")
+		keys, known := driverKeys[c.Driver]
+		if !known {
+			return bad("driver", "Use one of these drivers: %s.", strings.Join(slices.Sorted(maps.Keys(driverKeys)), ", "))
 		}
 		for k, v := range c.DSN {
 			if !dsnKey.MatchString(k) || strings.ContainsAny(v, "{};\n\x00") || len(v) > 500 {
@@ -314,6 +331,9 @@ func check(typ string, c *Config) ([]Target, *Problem) {
 			}
 			if l := strings.ToLower(k); l == "pwd" || l == "password" || l == "uid" || l == "user" {
 				return bad("dsn", "Leave credentials out: Iglu's broker supplies them.")
+			}
+			if !slices.Contains(keys, strings.ToLower(k)) {
+				return bad("dsn", "%s is not a setting of this driver. Use %s.", k, strings.Join(keys, ", "))
 			}
 		}
 		return []Target{{Host: c.Host, Port: c.Port}}, nil
@@ -427,11 +447,14 @@ func urlTarget(u *url.URL) (Target, *Problem) {
 	return Target{Host: u.Hostname(), Port: port}, nil
 }
 
+// HostName reports whether h is a plain DNS name.
+func HostName(h string) bool { return len(h) <= 253 && hostname.MatchString(h) }
+
 func validHost(h string) bool {
 	if _, err := netip.ParseAddr(h); err == nil {
 		return true
 	}
-	return len(h) <= 253 && hostname.MatchString(h)
+	return HostName(h)
 }
 
 func badSegment(s string) bool { return s == ".." || s == "." || !shareSeg.MatchString(s) }

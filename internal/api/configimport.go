@@ -1,12 +1,14 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
@@ -87,7 +89,7 @@ func (s *Server) ImportConfig(ctx context.Context, request ImportConfigRequestOb
 	if err != nil {
 		return nil, err
 	}
-	im := &importer{s: s, ctx: ctx, rp: replay{session: session, trial: rp.trial}, strategy: string(p.Strategy), mirror: p.Mirror != nil && *p.Mirror,
+	im := &importer{s: s, ctx: ctx, rp: replay{session: session, trial: rp.trial, later: rp.later}, strategy: string(p.Strategy), mirror: p.Mirror != nil && *p.Mirror,
 		actions: map[string]string{}, values: map[string]any{}, ids: ids, renamed: map[string]map[string]string{},
 		people: map[string]string{}, links: map[string]string{}, members: v.Manifest.Selection.GroupMembers}
 	if p.Values != nil {
@@ -106,6 +108,9 @@ func (s *Server) ImportConfig(ctx context.Context, request ImportConfigRequestOb
 		}
 	}
 	for _, m := range v.Mappings {
+		if slices.Contains(configio.NamesOnly, m.Type) {
+			continue // kept as written unless replaced
+		}
 		_, person := im.people[strings.ToLower(m.Ref)]
 		_, link := im.links[m.Type+"\x00"+m.Ref]
 		if m.Type == "user" && !person || m.Type != "user" && !link {
@@ -122,6 +127,9 @@ func (s *Server) ImportConfig(ctx context.Context, request ImportConfigRequestOb
 			chosen[path] = true
 		}
 		im.chosen = func(path string) bool { return chosen[path] }
+	}
+	for _, o := range objects {
+		configio.MapNames(o.Value, func(kind, name string) string { return cmp.Or(im.links[kind+"\x00"+name], name) })
 	}
 	var refusal *stepRefused
 	if err := im.run(objects); errors.As(err, &refusal) {

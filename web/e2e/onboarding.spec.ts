@@ -29,8 +29,8 @@ test('a newcomer is welcomed, finds help and gets started', async ({ page }, tes
   await checked(page)
   await shoot(page, 'welcome', project, false)
   // The persona question shows until answered once (a rerun finds it answered).
-  const persona = welcome.getByRole('group', { name: /What kind of work do you do/ })
-  if (await persona.isVisible()) await persona.getByLabel(/I work with data/).check()
+  const persona = welcome.getByRole('group', { name: /What will you mostly do/ })
+  if (await persona.isVisible()) await persona.getByLabel('Analyse data').check()
   await welcome.getByRole('button', { name: 'Skip for now' }).click()
   await expect(welcome).toBeHidden()
   await expect(persona).toHaveCount(0)
@@ -55,10 +55,15 @@ test('a newcomer is welcomed, finds help and gets started', async ({ page }, tes
   await expect(help).toBeHidden()
   await page.getByRole('button', { name: 'Help' }).click()
   await expect(help.getByRole('heading', { name: /Your dashboard/ })).toBeVisible()
-  await expect(help.getByText('This page')).toBeVisible()
+  await expect(help.getByText('This page', { exact: true })).toBeVisible()
   await help.getByText('Keyboard shortcuts').click()
   await checked(page)
   await shoot(page, 'help-panel', project, false)
+  // An editor's Help link opens the panel and leaves the address clean (spec §12.20).
+  await page.keyboard.press('Escape')
+  await page.goto('/?help=1&source=editor')
+  await expect(help).toBeVisible()
+  await expect(page).toHaveURL(/\/$/)
   await help.getByRole('button', { name: 'Show the welcome again' }).click()
   await expect(help).toBeHidden()
   await expect(welcome).toBeVisible()
@@ -202,7 +207,7 @@ test('an admin duplicates a built-in tutorial, changes it and publishes it', asy
 
   // The copy opens under a free id, with the built-in's steps (spec §29.3 authoring).
   await expect(page.getByRole('heading', { name: 'New tutorial', level: 1 })).toBeVisible()
-  const id = page.getByLabel('ID')
+  const id = page.getByLabel('ID', { exact: true })
   await expect(id).toHaveValue(/^find-anything-copy/)
   await id.fill(tutorialId)
   await page.getByRole('region', { name: 'About' }).getByLabel('Title').fill(`Find anything, the firm way (${project})`)

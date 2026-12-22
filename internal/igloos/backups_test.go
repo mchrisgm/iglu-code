@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
 
@@ -51,7 +52,7 @@ func TestBackupJobsFollowThePolicyAndABackupRestoresInPlaceOrAsNew(t *testing.T)
 	if err := f.SyncBackupJobs(ctx); err != nil {
 		t.Fatal(err)
 	}
-	job, ok := f.fake.Job("iglu-daily-0") // 20000 % 2 hours
+	job, ok := f.fake.Job("iglu-daily-0-7-0-3") // 20000 % 2 hours
 	if !ok || job.Get("vmid") != "20000" || job.Get("schedule") != "01:00" || job.Get("storage") != "pbs" ||
 		job.Get("prune-backups") != "keep-daily=7,keep-monthly=3" || job.Get("mode") != "snapshot" ||
 		!slices.Equal(job["exclude-path"], []string{"/var/lib/iglu", "/run/iglu"}) {
@@ -126,6 +127,37 @@ func TestBackupJobsFollowThePolicyAndABackupRestoresInPlaceOrAsNew(t *testing.T)
 	}
 	if jobs, _ := f.fake.BackupJobs(ctx); len(jobs) != 0 {
 		t.Errorf("jobs after backups were turned off: %+v", jobs)
+	}
+}
+
+// perOwner is each owner's own entitlements.
+type perOwner map[string]ents
+
+func (p perOwner) For(ctx context.Context, user string) (map[string]entitlements.Field, error) {
+	return p[user].For(ctx, user)
+}
+
+func TestEachOwnersBackupsAreKeptByTheirOwnRetention(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	var other string
+	if err := f.pool.QueryRow(ctx, "INSERT INTO users (display_name) VALUES ('Sam Short') RETURNING id::text").Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	// The same hour of the window: both even container ids in a two-hour one.
+	f.exec(t, `INSERT INTO igloos (owner_id, name, status, vmid, node) VALUES ($1, 'long', 'stopped', 20000, 'pve-mock'), ($2, 'short', 'stopped', 20002, 'pve-mock')`, f.owner, other)
+	f.Entitlements = perOwner{
+		f.owner: {"backup.schedule": `"daily"`, "backup.retention": `{"keep_daily": 30}`},
+		other:   {"backup.schedule": `"daily"`, "backup.retention": `{"keep_daily": 3}`},
+	}
+	f.Settings = settingsMap{"backup.window": "01:00-03:00", "backup.storage": "pbs"}
+	if err := f.SyncBackupJobs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string][2]string{"iglu-daily-0-30-0-0": {"20000", "keep-daily=30"}, "iglu-daily-0-3-0-0": {"20002", "keep-daily=3"}} {
+		if job, ok := f.fake.Job(id); !ok || job.Get("vmid") != want[0] || job.Get("prune-backups") != want[1] {
+			t.Errorf("job %s = %v (%t)", id, job, ok)
+		}
 	}
 }
 
@@ -360,5 +392,46 @@ func TestAnIglooIsKeptWhileAnotherWaitsToBeRestoredFromItsBackup(t *testing.T) {
 	f.actions.Wait()
 	if f.exists(t, id) {
 		t.Error("the igloo is still there")
+	}
+}
+
+func TestBackupCoverageFlagsIgloosWithNoRecentBackup(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	f.Settings = settingsMap{"backup.storage": "pbs"}
+	f.Entitlements = ents{"backup.schedule": `"daily"`}
+	for name, vmid := range map[string]int{"fresh": 20000, "stale": 20001, "never": 20002} {
+		f.container(t, vmid, "")
+		f.exec(t, `INSERT INTO igloos (owner_id, name, status, vmid, node, created_at) VALUES ($1, $2, 'stopped', $3, 'pve-mock', now() - interval '30 days')`, f.owner, name, vmid)
+	}
+	f.fake.BackUp(20000, "pbs", f.Now().Add(-time.Hour))
+	f.fake.BackUp(20001, "pbs", f.Now().Add(-72*time.Hour))
+
+	got, err := f.BackupCoverage(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing := map[string]bool{}
+	for _, c := range got.Igloos {
+		missing[c.Name] = c.Missing
+	}
+	if len(got.Igloos) != 3 || missing["fresh"] || !missing["stale"] || !missing["never"] || got.Size != 4<<30 || len(got.Unreachable) != 0 {
+		t.Errorf("coverage = %+v", got)
+	}
+
+	// /metrics says since when the worst of them has gone without a backup:
+	// "never" since it was made (spec §19.2).
+	if !f.OldestBackup().IsZero() {
+		t.Error("a backup age before it was measured")
+	}
+	if err := f.MeasureBackups(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if age := f.Now().Sub(f.OldestBackup()); age < 29*24*time.Hour || age > 31*24*time.Hour {
+		t.Errorf("the oldest backup's age = %s, want about 30 days", age)
+	}
+	f.Entitlements = ents{"backup.schedule": `"off"`}
+	if err := f.MeasureBackups(ctx); err != nil || !f.OldestBackup().IsZero() {
+		t.Errorf("with backups off: %v %v, want none", f.OldestBackup(), err)
 	}
 }

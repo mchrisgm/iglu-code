@@ -28,7 +28,7 @@ func (s *Server) exportObject(ctx context.Context, kind, slug string, o configio
 	}
 	s.record(ctx, audit.Event{Action: "config.export_object", Outcome: audit.Success, Details: map[string]any{
 		"kind": kind, "slug": slug, "format": o.Format, "group_members": o.GroupMembers, "entitlements": o.Entitlements,
-		"scoped": o.Within != nil}})
+		"scoped": o.Within != nil, "sha256": hashOf(body)}})
 	return exportAnswer{objectFile{format: o.Format, name: name, body: body}}, nil
 }
 
@@ -175,5 +175,50 @@ func (s *Server) ExportAccessReview(ctx context.Context, r ExportAccessReviewReq
 }
 
 func (a exportAnswer) VisitExportAccessReviewResponse(w http.ResponseWriter) error {
+	return a.answer.write(w)
+}
+
+// ExportNamingRule exports a naming rule as YAML.
+func (s *Server) ExportNamingRule(ctx context.Context, r ExportNamingRuleRequestObject) (ExportNamingRuleResponseObject, error) {
+	return s.exportObject(ctx, "naming_rules", r.Slug, configio.ObjectOptions{Format: formatOf(r.Params.Format)})
+}
+
+func (a exportAnswer) VisitExportNamingRuleResponse(w http.ResponseWriter) error {
+	return a.answer.write(w)
+}
+
+// ExportRepoLocation exports a repository location as YAML.
+func (s *Server) ExportRepoLocation(ctx context.Context, r ExportRepoLocationRequestObject) (ExportRepoLocationResponseObject, error) {
+	return s.exportObject(ctx, "repo_locations", r.Slug, configio.ObjectOptions{Format: formatOf(r.Params.Format)})
+}
+
+func (a exportAnswer) VisitExportRepoLocationResponse(w http.ResponseWriter) error {
+	return a.answer.write(w)
+}
+
+// ExportRepoTemplate exports a repository template as YAML.
+func (s *Server) ExportRepoTemplate(ctx context.Context, r ExportRepoTemplateRequestObject) (ExportRepoTemplateResponseObject, error) {
+	return s.exportObject(ctx, "repo_templates", r.Slug, configio.ObjectOptions{Format: formatOf(r.Params.Format)})
+}
+
+func (a exportAnswer) VisitExportRepoTemplateResponse(w http.ResponseWriter) error {
+	return a.answer.write(w)
+}
+
+// ExportTutorial exports a custom tutorial as YAML.
+func (s *Server) ExportTutorial(ctx context.Context, r ExportTutorialRequestObject) (ExportTutorialResponseObject, error) {
+	return s.exportObject(ctx, "tutorials", r.Slug, configio.ObjectOptions{Format: formatOf(r.Params.Format)})
+}
+
+func (a exportAnswer) VisitExportTutorialResponse(w http.ResponseWriter) error {
+	return a.answer.write(w)
+}
+
+// ExportPendingUser exports an invitation as YAML.
+func (s *Server) ExportPendingUser(ctx context.Context, r ExportPendingUserRequestObject) (ExportPendingUserResponseObject, error) {
+	return s.exportObject(ctx, "pending_users", r.Slug, configio.ObjectOptions{Format: formatOf(r.Params.Format)})
+}
+
+func (a exportAnswer) VisitExportPendingUserResponse(w http.ResponseWriter) error {
 	return a.answer.write(w)
 }

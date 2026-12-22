@@ -1,15 +1,16 @@
 import { useId, useState } from 'react'
-import { ApiError, sendJSON, type GroupDetail, type GroupImport, type GroupImportRow, type GroupMember } from '../api/client'
-import { Button, Dialog, TextField } from '../components'
-import { endOfDay } from './assignmentView'
-import { importAdds, importOutcome, memberSources } from './groupView'
+import { ApiError, sendJSON, type GroupDetail, type GroupImport, type GroupImportRow, type GroupMember, type PendingMember } from '../api/client'
+import { Button, Dialog, Select, TextField } from '../components'
+import { importAdds, importOutcome, memberSources, reasonOK } from './groupView'
+import { personaText } from './pendingView'
 import { StepUp } from './StepUp'
+import { endOfDay } from '../time'
 
 // shortcut: after signing in again the person types the list again; keep the
 // draft across the step-up (as Give role does) if people find that a chore.
 
 /** Adding people from a pasted list or a CSV file: preview first, then add (spec §5.1). */
-export function AddPeople({ group, onClose, onAdded }: { group: GroupDetail; onClose: () => void; onAdded: (added: number) => void }) {
+export function AddPeople({ group, canOverride, onClose, onAdded }: { group: GroupDetail; canOverride: boolean; onClose: () => void; onAdded: (added: number, invited: number) => void }) {
   const [text, setText] = useState('')
   const [format, setFormat] = useState<'list' | 'csv'>('list')
   const [ends, setEnds] = useState('')
@@ -17,6 +18,9 @@ export function AddPeople({ group, onClose, onAdded }: { group: GroupDetail; onC
   const [asked, setAsked] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<string>()
+  // Adding was refused by an information barrier (spec §5.9).
+  const [blocked, setBlocked] = useState(false)
+  const [reason, setReason] = useState('')
   const [askSignIn, setAskSignIn] = useState(false)
   const textId = useId()
   const empty = text.trim() === ''
@@ -27,6 +31,7 @@ export function AddPeople({ group, onClose, onAdded }: { group: GroupDetail; onC
     if (next.ends !== undefined) setEnds(next.ends)
     setPreview(undefined)
     setFailed(undefined)
+    setBlocked(false)
   }
 
   const send = (apply: boolean) => {
@@ -34,22 +39,27 @@ export function AddPeople({ group, onClose, onAdded }: { group: GroupDetail; onC
     if (empty) return
     setBusy(true)
     setFailed(undefined)
-    sendJSON<GroupImport>('POST', `/api/admin/groups/${group.id}/members/import`, { format, text, expires_at: endOfDay(ends), apply }).then(
+    const override = apply && blocked && canOverride ? reason.trim() : undefined
+    sendJSON<GroupImport>('POST', `/api/admin/groups/${group.id}/members/import`, { format, text, expires_at: endOfDay(ends), apply, barrier_override_reason: override }).then(
       (answer) => {
         setBusy(false)
-        if (apply) onAdded(answer.added)
+        if (apply) onAdded(answer.added, answer.invited)
         else setPreview(answer.rows)
       },
       (error: unknown) => {
         setBusy(false)
         const { code, detail } = error instanceof ApiError ? error : new ApiError(0)
         if (code === 'step_up_required') setAskSignIn(true)
-        else setFailed(detail || 'Unable to reach Iglu. Check your connection and try again.')
+        else {
+          if (code === 'barrier_conflict') setBlocked(true)
+          setFailed(detail || 'Unable to reach Iglu. Check your connection and try again.')
+        }
       },
     )
   }
 
   if (askSignIn) return <StepUp open onClose={onClose} />
+  const overriding = blocked && canOverride
   const adds = preview ? importAdds(preview) : 0
   return (
     <Dialog
@@ -60,8 +70,8 @@ export function AddPeople({ group, onClose, onAdded }: { group: GroupDetail; onC
         <>
           <Button onClick={onClose}>Cancel</Button>
           {preview ? (
-            <Button variant="primary" loading={busy} disabled={adds === 0} onClick={() => send(true)}>
-              {adds === 1 ? 'Add 1 person' : `Add ${adds} people`}
+            <Button variant="primary" loading={busy} disabled={adds === 0 || (overriding && !reasonOK(reason))} onClick={() => send(true)}>
+              {overriding ? 'Override and add' : adds === 1 ? 'Add 1 person' : `Add ${adds} people`}
             </Button>
           ) : (
             <Button variant="primary" loading={busy} onClick={() => send(false)}>
@@ -94,7 +104,7 @@ export function AddPeople({ group, onClose, onAdded }: { group: GroupDetail; onC
           </p>
         ) : (
           <p id={`${textId}-note`} className="field__help">
-            Sign-in names, email addresses or GitHub logins, one per line or separated by commas. Only people who have signed in to Iglu can be added.
+            Sign-in names, email addresses or GitHub logins, one per line or separated by commas. An email address nobody has signed in with is invited, and joins at their first sign-in.
           </p>
         )}
       </div>
@@ -134,6 +144,16 @@ export function AddPeople({ group, onClose, onAdded }: { group: GroupDetail; onC
         <p className="notice notice--error" role="alert">
           {failed}
         </p>
+      )}
+      {overriding && (
+        <TextField
+          label="Reason for overriding the barrier"
+          help="10 to 500 characters. It is audited, and these people can then share with neither side."
+          value={reason}
+          maxLength={500}
+          onChange={(e) => setReason(e.target.value)}
+          data-tour="group-barrier-reason"
+        />
       )}
     </Dialog>
   )
@@ -186,11 +206,56 @@ export function RemoveMember({ group, member, onClose, onRemoved }: { group: Gro
   )
 }
 
+/** Taking someone who has not signed in yet out of the group (spec §4.2). */
+export function RemovePending({ group, person, onClose, onRemoved }: { group: GroupDetail; person: PendingMember; onClose: () => void; onRemoved: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState<string>()
+  const [askSignIn, setAskSignIn] = useState(false)
+
+  const remove = () => {
+    setBusy(true)
+    setFailed(undefined)
+    sendJSON<void>('DELETE', `/api/groups/${group.id}/pending-members/${person.id}`).then(onRemoved, (error: unknown) => {
+      setBusy(false)
+      const { code, detail } = error instanceof ApiError ? error : new ApiError(0)
+      if (code === 'step_up_required') setAskSignIn(true)
+      else setFailed(detail || 'Unable to remove them. Check your connection and try again.')
+    })
+  }
+
+  if (askSignIn) return <StepUp open onClose={onClose} />
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Remove ${person.display_name || person.email} from ${group.name}?`}
+      footer={
+        <>
+          <Button onClick={onClose}>Keep them</Button>
+          <Button variant="danger" loading={busy} onClick={remove}>
+            Remove member
+          </Button>
+        </>
+      }
+    >
+      <p>They will not join this group when they first sign in. If their invitation then gives nothing else, it is revoked.</p>
+      {failed && (
+        <p className="notice notice--error" role="alert">
+          {failed}
+        </p>
+      )}
+    </Dialog>
+  )
+}
+
 /** Inviting someone into the group by email before their first sign-in (spec §4.2). */
 export function InviteByEmail({ group, onClose, onInvited }: { group: GroupDetail; onClose: () => void; onInvited: (email: string) => void }) {
   const [email, setEmail] = useState('')
   const [starts, setStarts] = useState('')
   const [ends, setEnds] = useState('')
+  const [persona, setPersona] = useState('')
+  const [welcome, setWelcome] = useState('')
+  const [login, setLogin] = useState('')
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<{ field: string; detail: string }>()
   const [askSignIn, setAskSignIn] = useState(false)
@@ -198,7 +263,14 @@ export function InviteByEmail({ group, onClose, onInvited }: { group: GroupDetai
   const send = () => {
     setBusy(true)
     setFailed(undefined)
-    sendJSON<unknown>('POST', `/api/groups/${group.id}/pending-members`, { email: email.trim(), active_from: starts || undefined, expires_at: endOfDay(ends) }).then(
+    sendJSON<unknown>('POST', `/api/groups/${group.id}/pending-members`, {
+      email: email.trim(),
+      active_from: starts || undefined,
+      expires_at: endOfDay(ends),
+      persona: persona || undefined,
+      welcome_note: welcome || undefined,
+      github_login: login.trim() || undefined,
+    }).then(
       () => onInvited(email.trim()),
       (error: unknown) => {
         setBusy(false)
@@ -211,7 +283,7 @@ export function InviteByEmail({ group, onClose, onInvited }: { group: GroupDetai
   }
 
   if (askSignIn) return <StepUp open onClose={onClose} />
-  const on = (field: string) => (failed && (failed.field === field || (field === 'email' && !['active_from', 'expires_at'].includes(failed.field))) ? failed.detail : undefined)
+  const on = (field: string) => (failed && (failed.field === field || (field === 'email' && !['active_from', 'expires_at', 'persona', 'welcome_note', 'github_login'].includes(failed.field))) ? failed.detail : undefined)
   return (
     <Dialog
       open
@@ -226,10 +298,20 @@ export function InviteByEmail({ group, onClose, onInvited }: { group: GroupDetai
         </>
       }
     >
-      <p className="page__hint">For someone who has not signed in to Iglu yet. They join the group at their first sign-in.</p>
+      <p className="page__hint">
+        For someone who has not signed in to Iglu yet. They join the group at their first sign-in. If they are already invited, the group is added and the rest of their invitation stays as it is.
+      </p>
       <TextField label="Email" type="email" value={email} maxLength={254} autoComplete="off" onChange={(e) => setEmail(e.target.value)} error={on('email')} required />
       <TextField label="Access starts on" type="date" value={starts} help="Optional." onChange={(e) => setStarts(e.target.value)} error={on('active_from')} />
       <TextField label="Membership ends on" type="date" value={ends} help="Optional." onChange={(e) => setEnds(e.target.value)} error={on('expires_at')} />
+      <Select label="What they will mostly do" value={persona} help="Skips that question on their first sign-in." onChange={(e) => setPersona(e.target.value)} error={on('persona')}>
+        <option value="">Let them choose</option>
+        <option value="developer">{personaText.developer}</option>
+        <option value="analyst">{personaText.analyst}</option>
+        <option value="other">{personaText.other}</option>
+      </Select>
+      <TextField label="Welcome note" value={welcome} maxLength={1000} help="Optional. Shown to them on their first day." onChange={(e) => setWelcome(e.target.value)} error={on('welcome_note')} />
+      <TextField label="GitHub login" value={login} maxLength={39} spellCheck={false} help="Only for people who sign in with GitHub, such as contractors." onChange={(e) => setLogin(e.target.value)} error={on('github_login')} />
     </Dialog>
   )
 }

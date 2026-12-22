@@ -1,5 +1,5 @@
 id: retention-purge
-version: 1
+version: 2
 title: Configure retention and read the purge report
 summary: Decide how long Iglu keeps records, and check what was removed.
 audience: [privacy_officer, compliance]
@@ -10,5 +10,6 @@ steps:
     target: settings-search
     where: the search box on the Settings page
     route: /admin/settings
+    complete_when: { event: setting.changed }
   - title: The purge report
     body: "After each purge, the report lists what was removed and why."

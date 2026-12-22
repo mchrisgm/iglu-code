@@ -8,6 +8,21 @@ export function clientAddress(name: string): string {
   return `10.${a}.${b}.${c}`
 }
 
+const skipOnboarding = (page: Page) =>
+  page.route('**/api/me/onboarding', (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({ json: { welcome: 'done', tour_mandatory: false, checklist_dismissed: true, steps: [], whats_new: [], persona: 'developer', group_welcomes: [], welcome_note: '', path: [], required: [], nudges: false, nudges_off: false, nudges_dismissed: [] } })
+      : route.continue(),
+  )
+
+const skipSetup = (page: Page) =>
+  page.route('**/api/admin/setup', (route) =>
+    route.request().method() === 'GET' ? route.fulfill({ json: { steps: [], done: 8, total: 8, finished: true, started: true } }) : route.continue(),
+  )
+
+/** Keeps the welcome and the first-run setup away, for a page a test opens itself. */
+export const skipFirstRun = (page: Page) => Promise.all([skipOnboarding(page), skipSetup(page)])
+
 /**
  * `test` with every browser arriving from its own client address, the way
  * separate people would through the firm's reverse proxy. The server limits
@@ -25,18 +40,8 @@ export const test = base.extend<{ onboarding: boolean; setup: boolean }>({
   onboarding: [false, { option: true }],
   setup: [false, { option: true }],
   page: async ({ page, onboarding, setup }, use) => {
-    if (!onboarding) {
-      await page.route('**/api/me/onboarding', (route) =>
-        route.request().method() === 'GET'
-          ? route.fulfill({ json: { welcome: 'done', tour_mandatory: false, checklist_dismissed: true, steps: [], whats_new: [], persona: 'developer', group_welcomes: [], welcome_note: '', path: [], required: [], nudges: false, nudges_off: false, nudges_dismissed: [] } })
-          : route.continue(),
-      )
-    }
-    if (!setup) {
-      await page.route('**/api/admin/setup', (route) =>
-        route.request().method() === 'GET' ? route.fulfill({ json: { steps: [], done: 8, total: 8, finished: true, started: true } }) : route.continue(),
-      )
-    }
+    if (!onboarding) await skipOnboarding(page)
+    if (!setup) await skipSetup(page)
     await use(page)
   },
 })
@@ -46,20 +51,15 @@ export { expect }
 export const scan = (page: Page) => new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()
 export const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 
-// Waits for fonts and the entrance animation, so scans and screenshots see the settled page.
+// Loads the fonts and moves the entrance animation to its end, so scans and
+// screenshots see the settled page. Waiting for the fonts and for `finished`
+// without a limit hung about once in 300 runs, for a reason never pinned down.
 export async function settled(page: Page) {
-  await page.evaluate(() => document.fonts.ready)
-  // Endless animations (spinners, skeletons) never finish, so they are left out.
-  // An animation that is cancelled (its element went away, or another took its
-  // place) rejects `finished` with an AbortError; it is over all the same.
-  await page.evaluate(() =>
-    Promise.all(
-      document
-        .getAnimations()
-        .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
-        .map((a) => a.finished.catch(() => undefined)),
-    ),
-  )
+  await page.evaluate(() => Promise.race([document.fonts.ready.then(() => undefined), new Promise((done) => setTimeout(done, 10_000))]))
+  await page.evaluate(() => {
+    // Endless animations (spinners, skeletons) have no end to move to.
+    for (const a of document.getAnimations()) if (a.effect?.getComputedTiming().endTime !== Infinity) a.finish()
+  })
 }
 
 export async function signInAs(page: Page, provider: 'Microsoft' | 'GitHub', person: string) {

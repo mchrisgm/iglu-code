@@ -36,9 +36,11 @@ var (
 	approval = def("features.download_approval", registry.TypeObject, registry.MergeFieldwise, map[string]any{"min_approvals": 1, "approvers": []string{"owner"}},
 		func(d *registry.Definition) {
 			d.Fields = []registry.Definition{
-				{Key: "min_approvals", Type: registry.TypeInt, Merge: registry.MergeMax},
+				{Key: "min_approvals", Type: registry.TypeInt, Merge: registry.MergeStrictest},
 				{Key: "approvers", Type: registry.TypeList, Merge: registry.MergeUnion},
 				{Key: "dlp_scan", Type: registry.TypeEnum, Merge: registry.MergeStrictest, Allowed: []string{"off", "secrets"}},
+				{Key: "blocked_extensions", Type: registry.TypeList, Merge: registry.MergeStrictest},
+				{Key: "justification_required", Type: registry.TypeBool, Merge: registry.MergeStrictest},
 			}
 		})
 	runtimes = def("runtimes.allowed", registry.TypeObject, registry.MergeFieldwise, map[string]any{}, func(d *registry.Definition) {
@@ -194,8 +196,20 @@ func TestObjectsMergePartByPart(t *testing.T) {
 		},
 		Restricts: []Source{src("R", "R", 1, `{"features.download_approval":{"min_approvals":1},"runtimes.allowed":{"python":["3.12","3.11"],"r":["4.4"]}}`)},
 	})
-	want(t, got, "features.download_approval", `{"approvers":["owner","manager"],"dlp_scan":"secrets","min_approvals":1}`)
+	want(t, got, "features.download_approval", `{"approvers":["owner","manager"],"dlp_scan":"secrets","min_approvals":2}`)
 	want(t, got, "runtimes.allowed", `{"python":["3.12"],"r":["4.4"]}`)
+
+	// The parts that ask for more, such as blocked types, are requirements: a
+	// restrict policy adds to them and never relaxes one (spec §16.1).
+	got = compute(t, Input{
+		Grants: []Source{src("A", "A", 0, `{"features.download_approval":{"min_approvals":1,"blocked_extensions":[".pem"],"justification_required":false}}`)},
+		Restricts: []Source{
+			src("R", "R", 1, `{"features.download_approval":{"min_approvals":2,"blocked_extensions":[".zip"],"justification_required":true,"dlp_scan":"secrets"}}`),
+			src("S", "S", 2, `{"features.download_approval":{"min_approvals":1,"blocked_extensions":[],"justification_required":false,"dlp_scan":"off"}}`),
+		},
+	})
+	want(t, got, "features.download_approval",
+		`{"approvers":["owner"],"blocked_extensions":[".pem",".zip"],"dlp_scan":"secrets","justification_required":true,"min_approvals":2}`)
 
 	// A part no grant sets keeps the global or default value, and a cap
 	// never adds a part the grants left out.

@@ -11,7 +11,9 @@ import (
 
 // CSVColumns are the columns an invitation import may have (spec §4.2);
 // email is required. Groups and roles are names, separated by semicolons.
-var CSVColumns = []string{"email", "groups", "roles", "persona", "active_from", "expires_at", "github_login", "welcome_note", "note"}
+// note is the welcome note the person reads (welcome_note says the same);
+// admin_note is for admins only.
+var CSVColumns = []string{"email", "groups", "roles", "persona", "active_from", "expires_at", "github_login", "note", "admin_note"}
 
 // MaxCSVRows bounds one import: each row is looked up in the directory.
 const MaxCSVRows = 500
@@ -40,6 +42,9 @@ func ParseCSV(text string) ([]CSVRow, error) {
 	at := map[string]int{}
 	for i, h := range header {
 		h = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(h, "\ufeff")))
+		if h == "welcome_note" {
+			h = "note"
+		}
 		if !slices.Contains(CSVColumns, h) {
 			return nil, invalid("csv", fmt.Sprintf("%q is not a column. Use %s.", h, strings.Join(CSVColumns, ", ")))
 		}
@@ -71,7 +76,7 @@ func ParseCSV(text string) ([]CSVRow, error) {
 			return ""
 		}
 		rows = append(rows, CSVRow{Line: line, Email: get("email"), Persona: get("persona"), ActiveFrom: get("active_from"),
-			ExpiresAt: get("expires_at"), GitHubLogin: get("github_login"), WelcomeNote: get("welcome_note"), Note: get("note"),
+			ExpiresAt: get("expires_at"), GitHubLogin: get("github_login"), WelcomeNote: get("note"), Note: get("admin_note"),
 			Groups: names(get("groups")), Roles: names(get("roles"))})
 	}
 	if len(rows) == 0 {

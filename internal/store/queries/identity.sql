@@ -220,11 +220,11 @@ WHERE user_id = ANY(@user_ids::uuid[])
 ORDER BY linked_at, provider;
 
 -- name: SetADOPushLink :exec
-INSERT INTO ado_push_links (user_id, subject, refresh_token) VALUES ($1, $2, $3)
-ON CONFLICT (user_id) DO UPDATE SET subject = EXCLUDED.subject, refresh_token = EXCLUDED.refresh_token, linked_at = now();
+INSERT INTO ado_push_links (user_id, subject, refresh_token, manage) VALUES ($1, $2, $3, $4)
+ON CONFLICT (user_id) DO UPDATE SET subject = EXCLUDED.subject, refresh_token = EXCLUDED.refresh_token, manage = EXCLUDED.manage, linked_at = now();
 
 -- name: GetADOPushLink :one
-SELECT user_id, subject, refresh_token, linked_at FROM ado_push_links WHERE user_id = $1;
+SELECT user_id, subject, refresh_token, linked_at, manage FROM ado_push_links WHERE user_id = $1;
 
 -- name: SetADOPushToken :exec
 UPDATE ado_push_links SET refresh_token = $2 WHERE user_id = $1;

@@ -8,12 +8,14 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/metrics/metricstest"
 	"github.com/mchrisgm/iglu-code/internal/network"
+	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -129,6 +131,7 @@ func TestAQueuedIglooIsBuiltIsolatedAndStarted(t *testing.T) {
 		"description": "Iglu igloo " + id.String() + " owner olga@firm.example",
 		"tags":        "iglu;iglu-" + short + ";owner-" + strings.ReplaceAll(f.owner, "-", "")[:8],
 		"net0":        "name=eth0,bridge=vmbr1,hwaddr=" + strings.ToUpper(network.MAC(id).String()) + ",ip=10.77.0.3/24,gw=10.77.0.1,firewall=1",
+		"nameserver":  "10.77.0.1",
 	}
 	for k, v := range want {
 		if got := ct.Config.Get(k); got != v {
@@ -156,6 +159,34 @@ func TestAQueuedIglooIsBuiltIsolatedAndStarted(t *testing.T) {
 	}
 	if took, err := p.Next(ctx); err != nil || took {
 		t.Errorf("an empty queue gave %v, %v", took, err)
+	}
+}
+
+// §7.1: a full subnet tells the admins once an hour, not only the owner.
+func TestAFullSubnetAlertsTheAdminsOnceAnHour(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	p := f.provisioning(t)
+	p.network.Subnet = netip.MustParsePrefix("10.77.0.0/30") // the gateway, Iglu and the broadcast: nothing left
+	var admin string
+	if err := f.pool.QueryRow(ctx, `INSERT INTO users (display_name) VALUES ('Ada') RETURNING id::text`).Scan(&admin); err != nil {
+		t.Fatal(err)
+	}
+	f.Notices = notify.New(f.pool)
+	f.Admins = func(context.Context) ([]string, error) { return []string{admin}, nil }
+	f.Now = func() time.Time { return time.Date(2026, 3, 2, 9, 30, 0, 0, time.UTC) }
+	for _, name := range []string{"one", "two"} {
+		id := f.queue(t, name, "2026.12.1", size(1, 2048, 10, false))
+		if _, err := p.Next(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if status, reason := f.statusOf(t, id); status != "error" || !strings.Contains(reason, "no free addresses") {
+			t.Fatalf("status %s (%s)", status, reason)
+		}
+	}
+	var got int
+	if err := f.pool.QueryRow(ctx, "SELECT count(*) FROM notifications WHERE user_id = $1 AND kind = $2", admin, notify.AddressPoolFull).Scan(&got); err != nil || got != 1 {
+		t.Errorf("admin alerts %d, %v", got, err)
 	}
 }
 
@@ -305,5 +336,19 @@ func TestACheckedInIglooIsFinishedBeforeTheNextOneIsBuilt(t *testing.T) {
 	}
 	if status, _ := f.statusOf(t, queued); status != "queued" {
 		t.Errorf("the queued igloo is %s, want it to wait", status)
+	}
+}
+
+// A practice igloo is tagged so an emergency stop's tag scope can drill on
+// practice igloos alone (spec §29.3).
+func TestAPracticeIglooIsTagged(t *testing.T) {
+	ip := netip.MustParseAddr("10.77.0.3")
+	plan := store.ProvisionPlanRow{OwnerID: pgtype.UUID{Valid: true}, ShortID: pgtype.Text{String: "abc", Valid: true}, Ip: &ip}
+	for practice, want := range map[bool]bool{true: true, false: false} {
+		plan.Practice = practice
+		tags := containerConfig(testNetwork, plan, sizes{}, nil).Get("tags")
+		if strings.Contains(tags, ";iglu-practice") != want {
+			t.Errorf("practice %v: tags %q", practice, tags)
+		}
 	}
 }

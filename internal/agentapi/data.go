@@ -3,9 +3,12 @@ package agentapi
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // Data is POST /apply-data: the data sources attached to the igloo now
@@ -83,9 +86,53 @@ func (s DataSource) Problem() string {
 	return ""
 }
 
+// Vars are the source's IGLU_DATA_<SLUG>_<name> shell variables, as name and
+// value: what the agent exports and editors may name (§12.20). None is a
+// secret.
+func (s DataSource) Vars() [][2]string {
+	all := [][2]string{{"TYPE", s.Type}, {"MODE", s.Mode}, {"AUTH", s.AuthMode}, {"HOST", s.Host}}
+	if s.Port != 0 {
+		all = append(all, [2]string{"PORT", strconv.Itoa(s.Port)})
+	}
+	all = append(all, [2]string{"DATABASE", s.Database})
+	switch s.Type {
+	case "mssql", "postgres", "mysql", "odbc_generic":
+		all = append(all, [2]string{"DSN", "IGLU_" + strings.ToUpper(strings.ReplaceAll(s.Slug, "-", "_"))})
+	case "s3":
+		all = append(all, [2]string{"BUCKET", s.Settings["bucket"]}, [2]string{"PREFIX", s.Settings["prefix"]}, [2]string{"PROFILE", "iglu-" + s.Slug})
+	case "snowflake", "databricks", "azure_blob", "adls":
+		all = append(all, [2]string{"CONFIG", "/home/dev/.iglu/data/" + s.Slug + ".json"})
+	case "http_api":
+		if len(s.URLs) > 0 {
+			all = append(all, [2]string{"URL", s.URLs[0]})
+		}
+		all = append(all, [2]string{"HEADER", s.Settings["header"]})
+	}
+	return slices.DeleteFunc(all, func(v [2]string) bool { return v[1] == "" })
+}
+
 // ApplyData implements POST /apply-data.
 func (c *Client) ApplyData(ctx context.Context, d Data) error {
 	return c.do(ctx, http.MethodPost, "/apply-data", d, nil)
+}
+
+// DataTest is GET /data/test?source=: one try of an attached source from
+// inside the igloo, with the delivered files and the owner's credential
+// (spec §8.4).
+type DataTest struct {
+	OK        bool   `json:"ok"`
+	Check     string `json:"check"`  // what was tried, such as SELECT 1
+	Detail    string `json:"detail"` // why it failed
+	LatencyMS int64  `json:"latency_ms"`
+}
+
+// TestData implements GET /data/test.
+func (c *Client) TestData(ctx context.Context, slug string) (DataTest, error) {
+	slow := *c.hc
+	slow.Timeout = 90 * time.Second // longer than the broker and a driver's own timeouts
+	var out DataTest
+	err := c.call(ctx, &slow, http.MethodGet, "/data/test?source="+url.QueryEscape(slug), nil, &out)
+	return out, err
 }
 
 // DataCredentialRequest is POST /v1/data-credential on the agent's socket,

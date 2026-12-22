@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 )
 
@@ -12,7 +13,10 @@ func TestAPrivacyOfficerExportsAPersonsData(t *testing.T) {
 	carol := signIn(t, s, "microsoft", "carol") // an admin, who is not a privacy officer
 	dave := signIn(t, s, "microsoft", "dave")
 	daveID := userID(t, pool, "Dave Diaz")
-	if rec := call(s, http.MethodGet, "/api/admin/users/"+daveID+"/personal-data", carol); rec.Code != http.StatusForbidden {
+	export := func(who *http.Cookie) *httptest.ResponseRecorder {
+		return send(s, http.MethodPost, "/api/admin/users/"+daveID+"/personal-data", "", who)
+	}
+	if rec := export(carol); rec.Code != http.StatusForbidden {
 		t.Errorf("an admin without privacy.manage = %d", rec.Code)
 	}
 	if _, err := pool.Exec(t.Context(), `
@@ -21,16 +25,40 @@ func TestAPrivacyOfficerExportsAPersonsData(t *testing.T) {
 		t.Fatal(err)
 	}
 	carol = signIn(t, s, "microsoft", "carol")
-	rec := call(s, http.MethodGet, "/api/admin/users/"+daveID+"/personal-data", carol)
-	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/zip" {
+	rec := export(carol)
+	if rec.Code != http.StatusCreated {
 		t.Fatalf("export = %d %s", rec.Code, rec.Body)
+	}
+	file := decode[PersonalDataExport](t, rec).File
+	if rec := call(s, http.MethodGet, file, dave); rec.Code != http.StatusNotFound {
+		t.Errorf("someone else's export = %d", rec.Code)
+	}
+	rec = call(s, http.MethodGet, file, carol)
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/zip" {
+		t.Fatalf("download = %d %s", rec.Code, rec.Body)
+	}
+	if again := call(s, http.MethodGet, file, carol); again.Code != http.StatusNotFound {
+		t.Errorf("a second download = %d", again.Code)
 	}
 	if z, err := zip.NewReader(bytes.NewReader(rec.Body.Bytes()), int64(rec.Body.Len())); err != nil || len(z.File) != 2 {
 		t.Fatalf("zip: %v", err)
 	}
 	var n int
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'privacy.export' AND target_id = $1`, daveID).Scan(&n); err != nil || n != 1 {
-		t.Errorf("privacy.export events = %d, %v", n, err)
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action IN ('privacy.export', 'privacy.export.download') AND target_id = $1`, daveID).Scan(&n); err != nil || n != 2 {
+		t.Errorf("export and download events = %d, %v", n, err)
+	}
+	// An officer who loses the role before downloading loses the file too.
+	file = decode[PersonalDataExport](t, export(carol)).File
+	if _, err := pool.Exec(t.Context(), `DELETE FROM role_assignments WHERE role_id = (SELECT id FROM roles WHERE name = 'privacy_officer')`); err != nil {
+		t.Fatal(err)
+	}
+	if rec := call(s, http.MethodGet, file, carol); rec.Code != http.StatusNotFound {
+		t.Errorf("without the role any more = %d", rec.Code)
+	}
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO role_assignments (role_id, principal_type, principal_id)
+		SELECT r.id, 'user', u.id::text FROM roles r, users u WHERE r.name = 'privacy_officer' AND u.display_name = 'Carol Clark'`); err != nil {
+		t.Fatal(err)
 	}
 	if runs := decode[struct {
 		Runs      []PurgeRun
@@ -38,10 +66,10 @@ func TestAPrivacyOfficerExportsAPersonsData(t *testing.T) {
 	}](t, call(s, http.MethodGet, "/api/admin/privacy/purges", carol)); len(runs.Retention) != 10 || runs.Runs == nil {
 		t.Errorf("purge runs = %+v", runs)
 	}
-	if rec := call(s, http.MethodGet, "/api/admin/users/00000000-0000-0000-0000-000000000009/personal-data", carol); rec.Code != http.StatusNotFound {
+	if rec := send(s, http.MethodPost, "/api/admin/users/00000000-0000-0000-0000-000000000009/personal-data", "", carol); rec.Code != http.StatusNotFound {
 		t.Errorf("unknown person = %d", rec.Code)
 	}
-	if rec := call(s, http.MethodGet, "/api/admin/users/"+daveID+"/personal-data", dave); rec.Code != http.StatusForbidden {
+	if rec := export(dave); rec.Code != http.StatusForbidden {
 		t.Errorf("without privacy.manage = %d", rec.Code)
 	}
 }
@@ -93,9 +121,12 @@ func TestAPersonSeesAndDownloadsTheirOwnData(t *testing.T) {
 	if mine.Holds["profile"] != 1 || mine.Holds["identities"] != 1 || len(mine.Retention) == 0 {
 		t.Errorf("my data = %+v", mine)
 	}
-	rec := call(s, http.MethodGet, "/api/me/data/export", dave)
-	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/zip" {
+	rec := send(s, http.MethodPost, "/api/me/data/export", "", dave)
+	if rec.Code != http.StatusCreated {
 		t.Fatalf("my export = %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(s, http.MethodGet, decode[PersonalDataExport](t, rec).File, dave); rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/zip" {
+		t.Fatalf("my download = %d %s", rec.Code, rec.Body)
 	}
 	var n int
 	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'privacy.export' AND details_json->>'self' = 'true'`).Scan(&n); err != nil || n != 1 {

@@ -1,18 +1,19 @@
 import { useState, type FormEvent } from 'react'
 import { ApiError, sendJSON } from '../api/client'
 import type { components } from '../api/schema'
-import { Button, Checkbox, StatusBadge, TextField } from '../components'
+import { Button, Checkbox, StatusBadge, TextField, Time } from '../components'
 import { FileViewer } from './FileViewer'
 import { PersonPicker } from './PersonPicker'
+import { dateFormat } from '../time'
 
 export type Quarantined = components['schemas']['QuarantinedIgloo']
 type Bundle = components['schemas']['ForensicBundle']
 
-const shortTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
+const shortTime = dateFormat({ dateStyle: 'medium', timeStyle: 'short' }).format
 const failure = (e: unknown) => (e instanceof ApiError && e.detail) || 'That did not work. Check your connection and try again.'
 
 /** Admin → Operations: quarantined igloos and their release, hold, quota and destroy controls (spec §15.2). */
-export function QuarantineSection({ igloos, permissions, reload }: { igloos: Quarantined[]; permissions: string[]; reload: () => void }) {
+export function QuarantineSection({ igloos, permissions, stopByDefault, reload }: { igloos: Quarantined[]; permissions: string[]; stopByDefault: boolean; reload: () => void }) {
   const security = permissions.includes('igloos.quarantine')
   return (
     <>
@@ -31,15 +32,15 @@ export function QuarantineSection({ igloos, permissions, reload }: { igloos: Qua
       </section>
       <section aria-labelledby="ops-quarantine-person">
         <h2 id="ops-quarantine-person">Quarantine a person’s igloos</h2>
-        <QuarantinePerson done={reload} />
+        <QuarantinePerson stopByDefault={stopByDefault} done={reload} />
       </section>
     </>
   )
 }
 
-type Doing = 'release' | 'destroy' | 'hold' | 'export' | 'retry' | undefined
+type Doing = 'release' | 'destroy' | 'hold' | 'export' | 'retry' | 'stop' | undefined
 
-const doingText = { release: 'Release', destroy: 'Destroy', hold: 'Put on legal hold', export: 'Write the forensic bundle', retry: 'Try the failed steps again' }
+const doingText = { release: 'Release', destroy: 'Destroy', hold: 'Put on legal hold', export: 'Write the forensic bundle', retry: 'Try the failed steps again', stop: 'Stop its container' }
 
 function QuarantinedRow({ q, security, legal, forensics, reload }: { q: Quarantined; security: boolean; legal: boolean; forensics: boolean; reload: () => void }) {
   const [doing, setDoing] = useState<Doing>()
@@ -66,8 +67,9 @@ function QuarantinedRow({ q, security, legal, forensics, reload }: { q: Quaranti
     if (doing === 'destroy') send('POST', 'destroy', { reason: reason.trim(), confirm: confirm.trim() })
     if (doing === 'hold') send('PUT', 'legal-hold', { reason: reason.trim() })
     // Quarantining it again runs the steps that failed.
-    if (doing === 'retry')
-      sendJSON('POST', `/api/admin/igloos/${q.igloo_id}/quarantine`, { reason: reason.trim() }).then(() => {
+    // With stop it also stops a container left running.
+    if (doing === 'retry' || doing === 'stop')
+      sendJSON('POST', `/api/admin/igloos/${q.igloo_id}/quarantine`, { reason: reason.trim(), stop: doing === 'stop' }).then(() => {
         setDoing(undefined)
         reload()
       }, (e) => setError(failure(e)))
@@ -89,7 +91,7 @@ function QuarantinedRow({ q, security, legal, forensics, reload }: { q: Quaranti
         </div>
         <div className="rows__meta">
           <span>
-            Since <time dateTime={q.at}>{shortTime(new Date(q.at))}</time>
+            Since <Time at={q.at}>{shortTime(new Date(q.at))}</Time>
           </span>
           <span>Reason: {q.reason}</span>
           <span>{q.snapshots.length ? `Forensic save points: ${q.snapshots.join(', ')}` : 'No forensic save point'}</span>
@@ -109,6 +111,7 @@ function QuarantinedRow({ q, security, legal, forensics, reload }: { q: Quaranti
                   release: `${q.name} becomes saved, never running, and gets a new agent token. Its forensic save points are kept.`,
                   destroy: `${q.name} and its disk are deleted for good. Type its name to confirm.`,
                   hold: `${q.name} can’t be deleted, and its save points are kept, until a second admin approves removing the hold.`,
+                  stop: `${q.name}’s container shuts down and a second forensic save point is taken. What is only in memory is lost. It stays quarantined.`,
                   retry: `Iglu cuts ${q.name}’s network, revokes its agent token and removes its secrets again, whichever of these failed.`,
                   export: `A signed bundle of ${q.name}’s settings, save points, events, audit events and egress is written on the Iglu host, not downloaded. The export is audited.`,
                 }[doing]
@@ -142,6 +145,11 @@ function QuarantinedRow({ q, security, legal, forensics, reload }: { q: Quaranti
           {security && (q.problems ?? []).length > 0 && (
             <Button onClick={() => open('retry')} data-tour="ops-quarantine-retry">
               Try again
+            </Button>
+          )}
+          {security && q.was === 'running' && !q.snapshots.some((n) => n.endsWith('-stopped')) && (
+            <Button onClick={() => open('stop')} data-tour="ops-quarantine-stop">
+              Stop container
             </Button>
           )}
           {security && (
@@ -186,10 +194,10 @@ function QuarantinedRow({ q, security, legal, forensics, reload }: { q: Quaranti
   )
 }
 
-function QuarantinePerson({ done }: { done: () => void }) {
+function QuarantinePerson({ stopByDefault, done }: { stopByDefault: boolean; done: () => void }) {
   const [person, setPerson] = useState({ id: '', name: '' })
   const [reason, setReason] = useState('')
-  const [stop, setStop] = useState(false)
+  const [stop, setStop] = useState(stopByDefault)
   const [error, setError] = useState('')
   const [result, setResult] = useState('')
   const submit = (e: FormEvent) => {

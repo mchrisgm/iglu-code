@@ -43,6 +43,9 @@ type Repo struct {
 type Provider interface {
 	Repos(ctx context.Context, token string) ([]Repo, error)
 	Branches(ctx context.Context, token string, repo Repo) ([]string, error)
+	PullRequests(ctx context.Context, token string, repo Repo) ([]PullRequest, error)
+	// ReadFile is the file at path on a ref; ErrNoFile when there is none.
+	ReadFile(ctx context.Context, token string, repo Repo, ref, path string) ([]byte, error)
 }
 
 // Tokens gives an access token that acts as the person at a provider.
@@ -76,7 +79,10 @@ type Service struct {
 	// from the push app (D-169, 5c); ErrSignIn when they have not linked
 	// it. Nil when the push app is not configured.
 	PushTokens Tokens
-	Now        func() time.Time
+	// ManageTokens gives a token that can create Azure DevOps repositories
+	// as the person, or ErrSignIn when their link does not carry that.
+	ManageTokens Tokens
+	Now          func() time.Time
 
 	mu    sync.Mutex
 	cache map[string]cached
@@ -200,6 +206,28 @@ func (s *Service) list(ctx context.Context, userID, name string, p Provider, fre
 	s.mu.Lock()
 	s.cache[key] = cached{repos: repos, at: s.Now()}
 	s.mu.Unlock()
+	return repos, nil
+}
+
+// Cached is Repos from the lists already read for the person: it asks no
+// provider, so an old or missing list adds nothing.
+func (s *Service) Cached(ctx context.Context, userID string) ([]Repo, error) {
+	r, err := s.rules(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	var repos []Repo
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, name := range r.providers {
+		if c, ok := s.cache[userID+"/"+name]; ok && s.Now().Sub(c.at) < CacheFor {
+			for _, repo := range c.repos {
+				if r.allowed(repo) {
+					repos = append(repos, repo)
+				}
+			}
+		}
+	}
 	return repos, nil
 }
 

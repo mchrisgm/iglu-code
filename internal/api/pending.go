@@ -465,22 +465,28 @@ func (s *Server) InvitePendingMember(ctx context.Context, request InvitePendingM
 	return InvitePendingMember201JSONResponse(pendingRow(p)), nil
 }
 
-func (s *Server) inviteInto(ctx context.Context, user string, held roles.Permissions, d pending.Draft) (pending.Person, error) {
+// checkInto is every refusal inviteInto would give for d, without changing
+// anything, and the open invitation d would join, if there is one.
+func (s *Server) checkInto(ctx context.Context, user string, held roles.Permissions, d pending.Draft) (pending.Person, bool, error) {
 	email, _ := pending.NormaliseEmail(d.Email)
 	was, open, err := s.pending.OpenFor(ctx, email)
-	if err != nil || !open {
-		if err != nil {
-			return was, err
-		}
-		return s.invite(ctx, user, held, d)
+	if err != nil {
+		return was, open, err
 	}
 	// Already invited: this group joins the invitation, checked on its own
 	// and, for barriers, with the groups it already holds.
 	if refusal, err := s.checkInvite(ctx, user, held, pending.Draft{Email: email, Groups: d.Groups}); err != nil || refusal != nil {
 		if refusal != nil {
-			return was, refusal
+			return was, open, refusal
 		}
-		return was, err
+		return was, open, err
+	}
+	if !open {
+		taken, err := s.pending.UserWithEmail(ctx, email)
+		if err == nil && taken {
+			err = pending.ErrSignedIn
+		}
+		return was, open, err
 	}
 	ids := []string{d.Groups[0].GroupID}
 	for _, m := range was.Groups {
@@ -489,11 +495,22 @@ func (s *Server) inviteInto(ctx context.Context, user string, held roles.Permiss
 	if s.barriers != nil {
 		split, err := s.barriers.Splits(ctx, ids)
 		if err != nil {
-			return was, err
+			return was, open, err
 		}
 		if len(split) > 0 {
-			return was, &pending.Problem{Code: "barrier", Message: "With the groups they are already invited into, this would put the person on both sides of the information barrier " + strings.Join(split, ", ") + ".", Field: "groups"}
+			return was, open, &pending.Problem{Code: "barrier", Message: "With the groups they are already invited into, this would put the person on both sides of the information barrier " + strings.Join(split, ", ") + ".", Field: "groups"}
 		}
+	}
+	return was, open, nil
+}
+
+func (s *Server) inviteInto(ctx context.Context, user string, held roles.Permissions, d pending.Draft) (pending.Person, error) {
+	was, open, err := s.checkInto(ctx, user, held, d)
+	if err != nil {
+		return was, err
+	}
+	if !open {
+		return s.invite(ctx, user, held, d)
 	}
 	p, err := s.pending.AddGroup(ctx, was.ID, d.Groups[0].GroupID, d.Groups[0].ExpiresAt)
 	if err != nil {
@@ -501,6 +518,41 @@ func (s *Server) inviteInto(ctx context.Context, user string, held roles.Permiss
 	}
 	s.record(ctx, pendingEvent("pending_user.change", p))
 	return p, nil
+}
+
+func (r refused) VisitRemovePendingMemberResponse(w http.ResponseWriter) error { return r.write(w) }
+
+// RemovePendingMember takes someone who has not signed in yet out of one
+// group: the owner's way back from InvitePendingMember (spec §4.2). Only an
+// invitation that then gives nothing is revoked; the rest of it stays.
+func (s *Server) RemovePendingMember(ctx context.Context, request RemovePendingMemberRequestObject) (RemovePendingMemberResponseObject, error) {
+	group := request.Group.String()
+	p, err := s.pending.Get(ctx, request.Pending.String())
+	if err == nil && (p.Status != pending.Pending || !slices.ContainsFunc(p.Groups, func(m pending.Membership) bool { return m.GroupID == group })) {
+		err = pending.ErrNotFound
+	}
+	if err == nil {
+		err = s.pending.RemoveGroup(ctx, p.ID, group)
+	}
+	if err == nil {
+		p, err = s.pending.Get(ctx, p.ID)
+	}
+	// Only once the group is off is it known that nothing is left: another
+	// admin may have added one meanwhile.
+	action := "pending_user.change"
+	if err == nil && len(p.Groups) == 0 && len(p.Roles) == 0 {
+		action, err = "pending_user.revoke", s.pending.Revoke(ctx, p.ID)
+	}
+	if r, ok := pendingRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	e := pendingEvent(action, p)
+	e.Details["removed_from"] = group
+	s.record(ctx, e)
+	return RemovePendingMember204Response{}, nil
 }
 
 func (r refused) VisitImportPendingUsersResponse(w http.ResponseWriter) error { return r.write(w) }
@@ -526,6 +578,9 @@ func (s *Server) ImportPendingUsers(ctx context.Context, request ImportPendingUs
 	}
 	out := ImportPendingUsers200JSONResponse{Rows: rows}
 	if !deref(request.Body.Apply) {
+		if err := s.lookUpRows(ctx, session.UserID, drafts, out.Rows); err != nil {
+			return nil, err
+		}
 		return out, nil
 	}
 	for _, row := range rows {
@@ -550,6 +605,32 @@ func (s *Server) ImportPendingUsers(ctx context.Context, request ImportPendingUs
 		out.Invited++
 	}
 	return out, nil
+}
+
+// lookUpRows asks the directory about each row of a preview that passed, so
+// it shows who resolved and who is new (spec §4.2). Someone who turns out to
+// use Iglu already, or to be invited under another address, is a conflict.
+func (s *Server) lookUpRows(ctx context.Context, user string, drafts []pending.Draft, rows []PendingImportRow) error {
+	for i, d := range drafts {
+		if rows[i].Status != PendingImportRowStatusOk {
+			continue
+		}
+		email, _ := pending.NormaliseEmail(d.Email)
+		found, result, err := s.pending.Look(ctx, s.directory, "", user, email)
+		if problem, ok := pendingRefusal(err); ok {
+			field := "email"
+			rows[i].Status, rows[i].Field, rows[i].Message = PendingImportRowStatusError, &field, &problem.body.Message
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		rows[i].Lookup = &result
+		if result == pending.LookupFound {
+			rows[i].DisplayName, rows[i].Department = &found.Name, &found.Department
+		}
+	}
+	return nil
 }
 
 // importRows turns parsed rows into invitations, naming groups and roles
@@ -634,7 +715,8 @@ func (s *Server) importRows(ctx context.Context, user string, held roles.Permiss
 	return drafts, rows, nil
 }
 
-// importCheck is every check invite makes but the directory lookup, plus
+// importCheck is every check invite makes but the directory lookup
+// (lookUpRows), plus
 // the file's own duplicates. A Problem with code "internal" is a failure.
 func (s *Server) importCheck(ctx context.Context, user string, held roles.Permissions, d pending.Draft, seen map[string]int, line int) *pending.Problem {
 	internal := func(err error) *pending.Problem { return &pending.Problem{Code: "internal", Message: err.Error()} }

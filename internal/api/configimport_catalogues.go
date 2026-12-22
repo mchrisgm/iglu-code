@@ -6,14 +6,23 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"path"
+	"reflect"
+	"slices"
 	"strings"
 	"time"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/overrides"
+	"github.com/mchrisgm/iglu-code/internal/projects"
+	"github.com/mchrisgm/iglu-code/internal/quotas"
+	"github.com/mchrisgm/iglu-code/internal/runtimes"
 )
 
 // catalogueRoutes are where each catalogue kind is created and changed, and
@@ -268,6 +277,53 @@ func (im *importer) templates(objects []configio.Object) error {
 	return nil
 }
 
+// runtimes adds the catalogue versions Iglu lacks, unpublished and without
+// their artifacts; a version already here keeps what it has (spec §13.4).
+func (im *importer) runtimes(objects []configio.Object) error {
+	for _, o := range objects {
+		action := im.decide(o.Path)
+		if action == "" {
+			continue
+		}
+		if im.s.runtimes == nil {
+			im.note(o.Path, ImportResultAppliedActionSkip)
+			continue
+		}
+		f := o.Value.(*configio.RuntimesFile)
+		have, err := im.s.runtimes.List(im.ctx)
+		if err != nil {
+			return err
+		}
+		added := false
+		for _, v := range f.Versions {
+			if slices.ContainsFunc(have, func(r runtimes.Runtime) bool { return r.Lang == f.Lang && r.Version == v.Version }) {
+				continue
+			}
+			body := AddRuntimeMetadataJSONRequestBody{Lang: f.Lang, Version: v.Version, Sha256: v.Sha256}
+			if v.Notes != "" {
+				body.Notes = &v.Notes
+			}
+			if v.EOLDate != "" {
+				at, err := time.Parse(time.DateOnly, v.EOLDate)
+				if err != nil {
+					return &stepRefused{o.Path, "Version " + v.Version + " has an end-of-life date that is not YYYY-MM-DD."}
+				}
+				body.EolDate = &openapi_types.Date{Time: at}
+			}
+			if _, err := im.call(o.Path, "AddRuntimeMetadata", http.MethodPost, "/api/admin/runtimes", body); err != nil {
+				return err
+			}
+			added = true
+		}
+		if !added {
+			im.note(o.Path, ImportResultAppliedActionSkip)
+			continue
+		}
+		im.note(o.Path, ImportResultAppliedActionCreate)
+	}
+	return nil
+}
+
 // accessReviews creates the review definitions Iglu lacks. A review is a
 // record once created: Iglu has no route to change or delete one, so an
 // import passes over a review it already holds.
@@ -346,7 +402,7 @@ func (im *importer) igloos(objects []configio.Object) error {
 			return err
 		}
 		d := igloos.Definition{Owner: owner, Name: f.Name, Description: f.Description, Template: f.Template, Settings: settings,
-			Data: definitionData(f)}
+			Data: definitionData(f), Sites: definitionSites(f)}
 		if action == ImportResultAppliedActionKeepBoth {
 			d.Name = strings.TrimRight(trimmed(f.Name, 64-len("-imported")), "-") + "-imported"
 		}
@@ -469,4 +525,235 @@ func (im *importer) pendingUsers(objects []configio.Object) error {
 		im.note(o.Path, ImportResultAppliedActionCreate)
 	}
 	return nil
+}
+
+// projects restores project records (spec §13.4). No route makes a project
+// for another person, so this writes them directly, inside an approved import.
+func (im *importer) projects(objects []configio.Object) error {
+	for _, o := range objects {
+		action := im.decide(o.Path)
+		if action == "" {
+			continue
+		}
+		f := o.Value.(*configio.ProjectFile)
+		owner, ok := im.person(f.Owner)
+		if !ok {
+			im.note(o.Path, ImportResultAppliedActionSkip)
+			continue
+		}
+		r := projects.Record{Slug: f.Slug, OwnerID: owner, Draft: projects.Draft{Name: f.Name, Description: f.Description, GroupID: im.id("groups", f.Group)}}
+		for _, upn := range f.Collaborators {
+			id, ok := im.person(upn)
+			if !ok {
+				continue
+			}
+			if im.s.barriers != nil {
+				stop, err := im.s.barriers.Check(im.ctx, owner, id)
+				if err != nil {
+					return err
+				}
+				if stop != nil {
+					return &stepRefused{o.Path, "An information barrier (" + stop.Name + ") keeps " + upn + " from the project."}
+				}
+			}
+			r.Members = append(r.Members, id)
+		}
+		for _, x := range f.Repos {
+			r.Repos = append(r.Repos, projects.Repo{Provider: x.Provider, FullName: x.FullName, WebURL: x.WebURL, CloneURL: x.CloneURL, Created: x.Created})
+		}
+		id, err := im.s.projects.Restore(im.ctx, r, action == ImportResultAppliedActionKeepBoth, im.rp.session.UserID)
+		var p *projects.Problem
+		if errors.As(err, &p) {
+			return &stepRefused{o.Path, p.Message}
+		}
+		if err != nil {
+			return err
+		}
+		im.s.record(im.ctx, audit.Event{Action: "project.import", TargetType: "project", TargetID: id, Outcome: audit.Success,
+			Details: map[string]any{"name": f.Name, "owner": f.Owner}})
+		im.note(o.Path, action)
+	}
+	return nil
+}
+
+// statusOverrides sets the status page's overrides through their route. One
+// whose end has passed is left out.
+func (im *importer) statusOverrides(objects []configio.Object) error {
+	for _, o := range objects {
+		action := im.decide(o.Path)
+		if action == "" {
+			continue
+		}
+		f := o.Value.(*configio.StatusFile)
+		if f.ExpiresAt != nil && !f.ExpiresAt.After(time.Now()) {
+			im.note(o.Path, ImportResultAppliedActionSkip)
+			continue
+		}
+		if action == ImportResultAppliedActionKeepBoth {
+			action = ImportResultAppliedActionUpdate // a component has one state
+		}
+		body := SetStatusOverrideJSONRequestBody{State: StatusState(f.State), Message: &f.Message, ExpiresAt: f.ExpiresAt}
+		if _, err := im.call(o.Path, "SetStatusOverride", http.MethodPut, "/api/admin/status/components/"+url.PathEscape(f.Component)+"/override", body); err != nil {
+			return err
+		}
+		im.note(o.Path, action)
+	}
+	return nil
+}
+
+// starterPacks stores the uploaded starters' archives, before the templates
+// that name them, each checked as an upload is.
+func (im *importer) starterPacks(objects []configio.Object) error {
+	for _, o := range objects {
+		action := im.decide(o.Path)
+		if action == "" {
+			continue
+		}
+		ref := path.Base(o.Path)
+		archive, err := o.Value.(*configio.StarterPackFile).Archive(ref)
+		if err != nil {
+			return &stepRefused{o.Path, err.Error()}
+		}
+		if im.s.repoTemplates.Archives == nil {
+			return &stepRefused{o.Path, "Uploaded starters are not available."}
+		}
+		got, err := im.s.repoTemplates.Archives.Save(im.ctx, archive, im.rp.session.UserID)
+		var p *projects.Problem
+		if errors.As(err, &p) {
+			return &stepRefused{o.Path, p.Message}
+		}
+		if err != nil {
+			return err
+		}
+		im.s.record(im.ctx, audit.Event{Action: "repo_template.archive_upload", Outcome: audit.Success,
+			Details: map[string]any{"ref": got.Ref, "bytes": got.Bytes, "files": got.Files}})
+		im.note(o.Path, action)
+	}
+	return nil
+}
+
+// groupQuotas sets a group's pooled quotas as its file has them. A file
+// from before they travelled, or a merge that brings none, leaves them.
+func (im *importer) groupQuotas(path, id string, f *configio.GroupFile, replace bool) error {
+	if f.Quotas == nil || im.s.quotas == nil {
+		return nil
+	}
+	now, err := im.s.quotas.Get(im.ctx, id)
+	if err != nil {
+		return err
+	}
+	want := quotas.Limits(*f.Quotas)
+	if reflect.DeepEqual(now.Limits, want) || (!replace && reflect.DeepEqual(want, quotas.Limits{})) {
+		return nil
+	}
+	_, err = im.call(path, "PutGroupQuotas", http.MethodPut, "/api/admin/groups/"+id+"/quotas", PutGroupQuotasJSONBody{
+		RunningCores: want.RunningCores, RunningMemoryGb: want.RunningMemoryGB, RunningIgloos: want.RunningIgloos,
+		TotalDiskGb: want.TotalDiskGB, Gpus: want.GPUs, TeamTemplates: want.TeamTemplates, Sites: want.Sites, Version: now.Version})
+	return err
+}
+
+// barriers creates each barrier, or changes the one of the same name.
+func (im *importer) barriers(objects []configio.Object) error {
+	for _, o := range objects {
+		action := im.decide(o.Path)
+		if action == "" {
+			continue
+		}
+		if im.s.barriers == nil {
+			return &stepRefused{o.Path, "Information barriers are not available."}
+		}
+		f := o.Value.(*configio.BarrierFile)
+		owner, ok := im.person(f.Owner)
+		if !ok {
+			owner = im.rp.session.UserID // a barrier needs someone to decide its crossings
+		}
+		sides := func(slugs []string) []openapi_types.UUID {
+			var ids []string
+			for _, slug := range slugs {
+				if id := im.id("groups", slug); id != "" {
+					ids = append(ids, id)
+				}
+			}
+			return *uuidsOf(ids)
+		}
+		d := BarrierDraft{Name: f.Name, Description: &f.Description, Mode: BarrierDraftMode(f.Mode), Owner: uuidOf(owner),
+			Enabled: f.Enabled, SideA: sides(f.SideA), SideB: sides(f.SideB)}
+		have, err := im.s.barriers.List(im.ctx)
+		if err != nil {
+			return err
+		}
+		i := slices.IndexFunc(have, func(b barriers.Barrier) bool { return strings.EqualFold(b.Name, f.Name) })
+		if i < 0 {
+			if _, err := im.call(o.Path, "CreateBarrier", http.MethodPost, "/api/admin/barriers", d); err != nil {
+				return err
+			}
+		} else {
+			raw, _ := json.Marshal(d) // our own type
+			body := map[string]any{}
+			_ = json.Unmarshal(raw, &body)
+			body["version"] = have[i].Version
+			if _, err := im.call(o.Path, "ChangeBarrier", http.MethodPatch, "/api/admin/barriers/"+have[i].ID, body); err != nil {
+				return err
+			}
+			action = ImportResultAppliedActionUpdate // two barriers cannot share a name
+		}
+		im.note(o.Path, action)
+	}
+	return nil
+}
+
+// overrides puts each person's override through its route. One that has
+// ended is passed over, as is one whose person the mapping leaves out.
+func (im *importer) overrides(objects []configio.Object) error {
+	for _, o := range objects {
+		action := im.decide(o.Path)
+		if action == "" {
+			continue
+		}
+		f := o.Value.(*configio.OverrideFile)
+		user, ok := im.person(f.User)
+		if !ok || im.s.overrides == nil || (f.ExpiresAt != nil && !f.ExpiresAt.After(time.Now())) {
+			im.note(o.Path, ImportResultAppliedActionSkip)
+			continue
+		}
+		version := 0
+		now, err := im.s.overrides.Get(im.ctx, user)
+		var p *overrides.Problem
+		switch {
+		case err == nil:
+			version = now.Version
+			action = ImportResultAppliedActionUpdate // a person has one
+		case !errors.As(err, &p) || p.Code != "not_found":
+			return err
+		}
+		fields := map[string]any{}
+		for key, v := range f.Fields {
+			if v == configio.Redacted {
+				if v = im.values[key]; v == nil {
+					continue
+				}
+			}
+			fields[key] = v
+		}
+		if _, err := im.call(o.Path, "PutOverride", http.MethodPut, "/api/admin/overrides/"+user,
+			PutOverrideJSONRequestBody{Fields: fields, Reason: f.Reason, ExpiresAt: f.ExpiresAt, Version: version}); err != nil {
+			return err
+		}
+		im.note(o.Path, action)
+	}
+	return nil
+}
+
+// overrideHeld is the person whose override a bundle would name slug.
+func (im *importer) overrideHeld(slug string) (string, error) {
+	list, err := im.s.overrides.List(im.ctx)
+	if err != nil {
+		return "", err
+	}
+	for upn, id := range im.ids["user"] {
+		if configio.Slug(upn) == slug && slices.ContainsFunc(list, func(o overrides.Override) bool { return o.UserID == id }) {
+			return id, nil
+		}
+	}
+	return "", &stepRefused{"overrides/" + slug, "This override is no longer here."}
 }

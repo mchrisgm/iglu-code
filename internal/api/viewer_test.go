@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
+	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
@@ -64,11 +66,34 @@ func TestSecurityReadsAQuarantinedIglooThroughTheViewerAndEachFileIsAudited(t *t
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM audit_events WHERE action = 'igloo.file_view' AND target_id = $1 AND details_json::text LIKE '%bash_history%'", id).Scan(&n); err != nil || n != 1 {
 		t.Errorf("%d igloo.file_view records, %v", n, err)
 	}
+	// Drives are refused unless the owner's policy allows them (§8.5).
+	for _, p := range []string{"/files?path=@drives", "/file?path=@drives/research/q3.csv"} {
+		if rec := call(s, http.MethodGet, base+p, harry); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "drives") {
+			t.Errorf("%s without the policy = %d %s", p, rec.Code, rec.Body)
+		}
+	}
+	if _, err := pool.Exec(ctx, `WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Drive downloads', 'grant',
+		'{"data.download_from_drives": true}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone'`); err != nil {
+		t.Fatal(err)
+	}
+	if rec := call(s, http.MethodGet, base+"/file?path=@drives/research/q3.csv", harry); rec.Code == http.StatusBadRequest {
+		t.Errorf("a drive's file with the policy = %d %s", rec.Code, rec.Body)
+	}
 	// Without an answering agent (a quarantine that stopped it) the viewer says why.
 	if _, err := pool.Exec(ctx, "UPDATE igloos SET ip = NULL WHERE id = $1", id); err != nil {
 		t.Fatal(err)
 	}
 	if rec := call(s, http.MethodGet, base+"/files", harry); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "unreachable") {
 		t.Errorf("no agent = %d %s", rec.Code, rec.Body)
+	}
+	// With iglu-hostd on its node, a stopped igloo's disk is read instead.
+	s.igloos.Drives = &datasources.Drives{Hosts: hostapi.NewFake().Hosts()}
+	if _, err := pool.Exec(ctx, "UPDATE igloos SET vmid = 20001, node = $2 WHERE id = $1", id, proxmox.FakeNode); err != nil {
+		t.Fatal(err)
+	}
+	stopped := decode[IglooFile](t, call(s, http.MethodGet, base+"/file?path=.bash_history", harry))
+	if !strings.Contains(stopped.Text, "stopped disk") {
+		t.Errorf("from the disk %+v", stopped)
 	}
 }

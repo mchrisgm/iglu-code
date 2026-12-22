@@ -75,6 +75,19 @@ func (s *Service) prepareDrives(ctx context.Context, id, owner pgtype.UUID, temp
 	return nil
 }
 
+// reachDrives has node mount the igloo's drives before a move takes it there.
+func (s *Service) reachDrives(ctx context.Context, ig Igloo, node string) error {
+	if s.Drives == nil {
+		return nil
+	}
+	var stored map[string]json.RawMessage
+	if err := json.Unmarshal(ig.SettingsJson, &stored); err != nil {
+		return err
+	}
+	return s.Drives.Reach(ctx, datasources.DriveTarget{IglooID: ig.ID.String(), Owner: ig.OwnerID.String(), Template: ig.TemplateID,
+		Settings: stored, Node: node, VMID: int(ig.Vmid.Int32)})
+}
+
 // releaseDrives unmounts the igloo's own drive mounts once it has stopped.
 // A failure is logged: the mounts are only reachable through the stopped
 // container, and the next start mounts again.

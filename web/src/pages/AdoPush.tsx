@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { ApiError, getJSON, postJSON, sendJSON, type AdoPushLink } from '../api/client'
-import { Button, Dialog, ErrorState, Skeleton } from '../components'
+import { Button, Dialog, ErrorState, Skeleton, Time } from '../components'
 import { useLoad } from './useLoad'
+import { dateFormat } from '../time'
 
-const dateOnly = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
+const dateOnly = dateFormat({ dateStyle: 'medium' })
 
 type Notice = { tone: 'ok' | 'error'; text: string }
 
@@ -45,6 +46,13 @@ export function AdoPush({ notice }: { notice?: Notice }) {
       <p className="page__hint">
         Igloos clone and fetch from Azure DevOps as you. To push from them too, allow Iglu’s push app at Microsoft once. You can stop it here at any time.
       </p>
+      {link.status === 'ready' && link.data.available && link.data.manage_wanted && !link.data.manage && (
+        <p className="page__hint">
+          {link.data.linked
+            ? 'To make new Azure DevOps repositories from Iglu, link it again.'
+            : 'Allowing it also lets Iglu make new Azure DevOps repositories as you.'}
+        </p>
+      )}
       {notice && (
         <p className={notice.tone === 'error' ? 'notice notice--error' : 'notice'} role={notice.tone === 'error' ? 'alert' : 'status'}>
           {notice.text}
@@ -69,7 +77,7 @@ export function AdoPush({ notice }: { notice?: Notice }) {
               <div className="rows__meta">
                 {link.data.linked && link.data.linked_at ? (
                   <span>
-                    Pushing allowed since <time dateTime={link.data.linked_at}>{dateOnly.format(new Date(link.data.linked_at))}</time>
+                    Pushing allowed since <Time at={link.data.linked_at}>{dateOnly.format(new Date(link.data.linked_at))}</Time>
                   </span>
                 ) : (
                   <span>Igloos can clone and fetch, but not push.</span>
@@ -77,9 +85,16 @@ export function AdoPush({ notice }: { notice?: Notice }) {
               </div>
             </div>
             {link.data.linked ? (
-              <Button onClick={() => setUnlinking(true)} data-tour="ado-push-stop-button">
-                Stop pushing
-              </Button>
+              <div className="save-point__actions">
+                {link.data.manage_wanted && !link.data.manage && (
+                  <Button onClick={start} loading={starting} data-tour="ado-push-allow-button">
+                    Link again
+                  </Button>
+                )}
+                <Button onClick={() => setUnlinking(true)} data-tour="ado-push-stop-button">
+                  Stop pushing
+                </Button>
+              </div>
             ) : (
               link.data.allowed && (
                 <Button onClick={start} loading={starting} data-tour="ado-push-allow-button">

@@ -1,14 +1,15 @@
 import { getJSON } from '../api/client'
 import type { components } from '../api/schema'
-import { ErrorState, Skeleton, StatusBadge } from '../components'
+import { ErrorState, Skeleton, StatusBadge, Time } from '../components'
 import { checkName, workerName } from './systemView'
 import './shell.css'
 import { useLoad } from './useLoad'
+import { dateFormat } from '../time'
 
 type Status = components['schemas']['SystemStatus']
 
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' })
-const when = (at?: string) => (at ? <time dateTime={at}>{dateTime.format(new Date(at))}</time> : 'never')
+const dateTime = dateFormat({ dateStyle: 'medium', timeStyle: 'medium' })
+const when = (at?: string) => (at ? <Time at={at}>{dateTime.format(new Date(at))}</Time> : 'never')
 
 /** Admin → System status: what /readyz checks, with causes, the versions in use and each background worker (spec §19.1). */
 export function SystemStatus() {

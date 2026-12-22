@@ -11,11 +11,14 @@ import (
 	"log/slog"
 	"net/netip"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/aiproviders"
+	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/packages"
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -28,10 +31,12 @@ type Agent interface {
 	// Sync flushes the igloo's disks, before a stop or a snapshot.
 	Sync(ctx context.Context) error
 	Clone(ctx context.Context, req agentapi.CloneRequest) (agentapi.Cloned, error)
+	CloneProgress(ctx context.Context, dir string) (int, error)
 	InitRepo(ctx context.Context, req agentapi.InitRepoRequest) error
 	ApplySecrets(ctx context.Context, s agentapi.Secrets) error
 	// ApplyData writes the attached data sources' connection files (spec §8.6).
 	ApplyData(ctx context.Context, d agentapi.Data) error
+	TestData(ctx context.Context, slug string) (agentapi.DataTest, error)
 	DiskUsage(ctx context.Context) (agentapi.DiskUsage, error)
 	LogStream(ctx context.Context, unit string, since time.Time, follow bool, fn func(agentapi.LogLine) error) error
 	// Patch runs the security upgrade (spec §12.7).
@@ -228,7 +233,7 @@ func (s *Service) applyRuntimes(ctx context.Context, id pgtype.UUID, agent Agent
 // applyConfig pushes the configuration the igloo's settings call for to its
 // agent and records its hash, which the reconcile loop compares.
 func (s *Service) applyConfig(ctx context.Context, id, owner pgtype.UUID, agent Agent, settings []byte) error {
-	cfg, err := s.agentConfig(ctx, owner, settings)
+	cfg, err := s.agentConfig(ctx, id, owner, settings)
 	if err != nil {
 		return err
 	}
@@ -244,23 +249,28 @@ func (s *Service) applyConfig(ctx context.Context, id, owner pgtype.UUID, agent 
 // through the egress proxy on Iglu's igloo-facing address (§7.5). Whether
 // package settings are locked and public registries allowed are the
 // owner's entitlements, not igloo settings.
-func (s *Service) agentConfig(ctx context.Context, owner pgtype.UUID, settings []byte) (agentapi.Config, error) {
+func (s *Service) agentConfig(ctx context.Context, id, owner pgtype.UUID, settings []byte) (agentapi.Config, error) {
 	var v struct {
 		Download string   `json:"features.file_download"`
 		Upload   string   `json:"features.file_upload"`
 		Sudo     bool     `json:"features.sudo"`
 		Profiles []string `json:"packages.package_profiles"`
+		// Which editor extensions may be installed (§12.11).
+		Extensions string   `json:"features.extensions"`
+		Allowlist  []string `json:"features.extension_allowlist"`
+		AI         []string `json:"ai.ai_providers"`
 	}
 	if err := json.Unmarshal(settings, &v); err != nil {
 		return agentapi.Config{}, fmt.Errorf("the igloo's settings cannot be read: %w", err)
 	}
 	var locked, public bool
+	var entitledAI []string
 	if s.Entitlements != nil {
 		ents, err := s.Entitlements.For(ctx, owner.String())
 		if err != nil {
 			return agentapi.Config{}, err
 		}
-		for key, into := range map[string]*bool{"packages.package_config_locked": &locked, "packages.allow_public_registries": &public} {
+		for key, into := range map[string]any{"packages.package_config_locked": &locked, "packages.allow_public_registries": &public, "ai.ai_providers": &entitledAI} {
 			if f, ok := ents[key]; ok {
 				if err := json.Unmarshal(f.Value, into); err != nil {
 					return agentapi.Config{}, fmt.Errorf("%s: %w", key, err)
@@ -268,7 +278,15 @@ func (s *Service) agentConfig(ctx context.Context, owner pgtype.UUID, settings [
 			}
 		}
 	}
-	cfg := agentapi.Config{FileDownloads: v.Download == "on", FileUploads: v.Upload == "on", Sudo: v.Sudo, Packages: []agentapi.PackageFile{}, PackagesLocked: locked}
+	// code-server's own download goes over its WebSocket, where Iglu cannot hold
+	// a file to the size, type and scan rules that apply even when downloads are
+	// on (spec §16.1). So FileDownloads stays off and the Downloads panel serves
+	// every level.
+	cfg := agentapi.Config{FileUploads: v.Upload == "on", Sudo: v.Sudo, Packages: []agentapi.PackageFile{}, PackagesLocked: locked}
+	var err error
+	if cfg.ExtensionsAllowed, err = s.extensionsAllowed(ctx, v.Extensions, v.Allowlist, v.AI, entitledAI); err != nil {
+		return cfg, err
+	}
 	if len(v.Profiles) > 0 {
 		files, err := s.packageFiles(ctx, v.Profiles)
 		if err != nil {
@@ -279,12 +297,82 @@ func (s *Service) agentConfig(ctx context.Context, owner pgtype.UUID, settings [
 			cfg.AptDefaultsOff = cfg.AptDefaultsOff || (f.Path == "/etc/apt/sources.list.d/iglu.sources" && !public)
 		}
 	}
+	if s.Data != nil {
+		if err := s.addDataCAs(ctx, id.String(), &cfg); err != nil {
+			return cfg, err
+		}
+	}
 	if s.Internal.IsValid() {
 		cfg.Proxy = "http://" + netip.AddrPortFrom(s.Internal, 3128).String()
-		// shortcut: only Iglu itself is reached directly; attached data sources (§8) join this list.
-		cfg.NoProxy = "localhost,127.0.0.1,::1," + s.Internal.String()
+		direct := []string{"localhost", "127.0.0.1", "::1", s.Internal.String()}
+		if s.Data != nil {
+			hosts, err := s.Data.Checker.Direct(ctx, id.String())
+			if err != nil {
+				return cfg, err
+			}
+			direct = append(direct, hosts...)
+		}
+		cfg.NoProxy = strings.Join(direct, ",")
 	}
 	return cfg, nil
+}
+
+// extensionsAllowed is the igloo's extensions.allowed (spec §12.11): mode is
+// features.extensions, allowlist the policy's ids. The AI providers the igloo
+// reaches add their extensions to the allowlist; every other provider's stay
+// out, even where any extension may be installed. nil means no limit.
+func (s *Service) extensionsAllowed(ctx context.Context, mode string, allowlist, chosen, entitled []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	if mode != "allowlist" && mode != "marketplace" {
+		return out, nil // none: only what the template came with
+	}
+	all, err := aiproviders.New(s.pool).List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	only := false
+	if s.Settings != nil {
+		if only, err = egress.GatewayOnly(s.Settings); err != nil {
+			return nil, err
+		}
+	}
+	if mode == "allowlist" {
+		for _, id := range allowlist {
+			out[strings.ToLower(strings.TrimSpace(id))] = true
+		}
+	}
+	for _, id := range aiproviders.Extensions(all) {
+		out[id] = false
+	}
+	for _, id := range aiproviders.Extensions(aiproviders.Reachable(all, chosen, entitled, only)) {
+		out[id] = true
+	}
+	if mode == "marketplace" {
+		if len(out) == 0 {
+			return nil, nil
+		}
+		out["*"] = true
+	}
+	return out, nil
+}
+
+// addDataCAs adds the CA certificates of the attached data sources that no
+// package profile already brings.
+func (s *Service) addDataCAs(ctx context.Context, iglooID string, cfg *agentapi.Config) error {
+	ids, err := s.Data.Checker.CABundles(ctx, iglooID)
+	if err != nil || len(ids) == 0 {
+		return err
+	}
+	bundles, err := packages.NewCABundles(s.pool).List(ctx)
+	if err != nil {
+		return err
+	}
+	for _, f := range packages.CertificateFiles(ids, bundles) {
+		if !slices.ContainsFunc(cfg.Packages, func(p agentapi.PackageFile) bool { return p.Path == f.Path }) {
+			cfg.Packages = append(cfg.Packages, agentapi.PackageFile{Path: f.Path, Content: f.Content})
+		}
+	}
+	return nil
 }
 
 // packageFiles are the files the named profiles write (spec §9.3).

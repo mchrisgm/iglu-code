@@ -1,7 +1,16 @@
+import type { components } from '../api/schema'
 import type { SettingDefinition, SettingValue } from '../api/client'
 
-/** What a setting's control holds while it is being edited. */
-export type Input = string | boolean | string[]
+/** One part of an object value, declared as a setting is (spec §5.3, §5.7). */
+export type Part = components['schemas']['SettingPart'] & { default?: unknown; sensitive?: boolean }
+/** What a setting's control holds while it is being edited: text, a switch, ticked choices, or an object's own controls. */
+export type Input = string | boolean | string[] | Parts | Items | Entries
+/** An object with fixed parts. A part left out is not set. */
+export type Parts = { parts: Record<string, Input> }
+/** A list of objects. */
+export type Items = { items: Input[] }
+/** An object with free names, such as versions by language. */
+export type Entries = { entries: { name: string; input: Input }[] }
 /** One change as `PATCH /api/admin/settings` takes it; with `ceiling`, to the setting's ceiling. */
 export type Change = ({ key: string; value: unknown } | { key: string; reset: true }) & { ceiling?: true }
 /** The changes not saved yet, by draftKey. */
@@ -10,20 +19,32 @@ export type Draft = Record<string, Change>
 /** Where a change sits in the draft: a ceiling change apart from a value change to the same setting. */
 export const draftKey = (change: Change) => (change.ceiling ? `${change.key}#ceiling` : change.key)
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
-const choices = (def: SettingDefinition) => def.type === 'list' && !!def.allowed?.length
-// shortcut: objects are edited as JSON text here; part-by-part forms come with the policy editor (#88).
-const asJSON = (def: SettingDefinition) => def.type === 'object' || def.elem === 'object'
+// An object says the same whatever order its parts come in.
+const inOrder = (_: string, v: unknown) => (typeof v === 'object' && v !== null && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v)
+const same = (a: unknown, b: unknown) => JSON.stringify(a, inOrder) === JSON.stringify(b, inOrder)
+const choices = (def: Part) => def.type === 'list' && !!def.allowed?.length
+const objectOf = (value: unknown) => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {})
 
-/** A value as its control holds it: a switch, ticked choices, or text. */
-export function toInput(def: SettingDefinition, value: unknown): Input {
+/** A value as its control holds it. With no value, the default, or a control still to be filled in. */
+export function toInput(def: Part, value: unknown): Input {
   if (def.type === 'bool') return value === true
-  if (asJSON(def)) return JSON.stringify(value ?? def.default)
+  if (def.type === 'object') {
+    const given = objectOf(value ?? def.default)
+    if (def.values) return { entries: Object.entries(given).map(([name, v]) => ({ name, input: toInput(def.values!, v) })) }
+    const shown = (def.fields ?? []).filter((part) => part.required || part.key in given)
+    return { parts: Object.fromEntries(shown.map((part) => [part.key, toInput(part, given[part.key])])) }
+  }
+  if (def.item) {
+    const given = value ?? def.default
+    return { items: (Array.isArray(given) ? given : []).map((v) => toInput(def.item!, v)) }
+  }
   if (Array.isArray(value)) return choices(def) ? value.map(String) : value.join(', ')
+  if (choices(def)) return []
+  if (def.type === 'enum' && value == null) return def.allowed?.[0] ?? ''
   return value == null ? '' : String(value)
 }
 
-const range = (def: SettingDefinition, noun: string) =>
+const range = (def: Part, noun: string) =>
   def.min != null && def.max != null
     ? `${noun} from ${def.min} to ${def.max}`
     : def.min != null
@@ -32,36 +53,50 @@ const range = (def: SettingDefinition, noun: string) =>
         ? `${noun} of at most ${def.max}`
         : noun
 
+/** Said of an object when one of its parts is wrong; the part says what. */
+export const partProblem = 'Correct the parts marked below.'
+
 /**
  * What the control holds as the value to send, or what is wrong with it.
- * Only numbers are judged here; the server judges everything, and its words
- * are shown when it refuses.
+ * Only numbers, and what must be filled in, are judged here; the server judges
+ * everything, and its words are shown when it refuses.
  */
-export function parse(def: SettingDefinition, input: Input): { value: unknown } | { problem: string } {
-  if (typeof input !== 'string') return { value: input }
+export function parse(def: Part, input: Input): { value: unknown } | { problem: string } {
+  if (typeof input === 'boolean' || Array.isArray(input)) return { value: input }
+  if (typeof input === 'object') return parseObject(def, input)
   const text = input.trim()
-  if (asJSON(def)) {
-    const example = def.type === 'object' ? '{"keep_daily": 7}' : '[{"id": "firm-data"}]'
-    try {
-      const value: unknown = JSON.parse(text)
-      const fits = def.type === 'object' ? typeof value === 'object' && value !== null && !Array.isArray(value) : Array.isArray(value)
-      if (fits) return { value }
-    } catch {
-      // falls through to the problem below
-    }
-    return { problem: `Enter the value as JSON, such as ${example}.` }
-  }
   if (def.type === 'int' || def.type === 'number') {
     const n = Number(text)
     const fits = text !== '' && Number.isFinite(n) && (def.type === 'number' || Number.isInteger(n)) && (def.min == null || n >= def.min) && (def.max == null || n <= def.max)
     return fits ? { value: n } : { problem: `Enter ${range(def, def.type === 'int' ? 'a whole number' : 'a number')}.` }
   }
   if (def.type === 'list') return { value: text.split(',').map((item) => item.trim()).filter(Boolean) }
+  if (def.required && !text) return { problem: 'Fill this in.' }
   return { value: text }
 }
 
+function parseObject(def: Part, input: Parts | Items | Entries): { value: unknown } | { problem: string } {
+  const read: [string, ReturnType<typeof parse>][] =
+    'items' in input
+      ? input.items.map((item, i) => [String(i), parse(def.item!, item)])
+      : 'entries' in input
+        ? input.entries.map((e) => [e.name.trim(), parse(def.values!, e.input)])
+        : (def.fields ?? []).flatMap((part) => (part.key in input.parts ? [[part.key, parse(part, input.parts[part.key])]] : []))
+  const names = read.map(([name]) => name)
+  if (read.some(([, r]) => 'problem' in r) || ('entries' in input && (names.includes('') || new Set(names).size < names.length))) return { problem: partProblem }
+  const values = read.map(([name, r]) => [name, 'value' in r ? r.value : undefined])
+  return { value: 'items' in input ? values.map(([, v]) => v) : Object.fromEntries(values) }
+}
+
+/** What is wrong with a free name: missing, or used by an earlier entry. */
+export function nameProblem(entries: Entries['entries'], at: number): string {
+  const name = entries[at].name.trim()
+  if (!name) return 'Fill this in.'
+  return entries.slice(0, at).some((e) => e.name.trim() === name) ? 'This is listed twice.' : ''
+}
+
 /** What a value must look like, said before the person types. */
-export function hint(def: SettingDefinition): string {
+export function hint(def: Part): string {
   switch (def.type) {
     case 'int':
       return `${range(def, 'A whole number')}.`
@@ -69,11 +104,8 @@ export function hint(def: SettingDefinition): string {
       return `${range(def, 'A number')}.`
     case 'duration':
       return 'A length of time such as 30m or 2h.'
-    case 'object':
-      return 'Write the value as JSON. The settings reference lists its parts.'
     case 'list':
-      if (asJSON(def)) return 'Write the list as JSON. The settings reference lists the parts of each item.'
-      return choices(def) ? '' : 'Separate items with commas. Leave empty for none.'
+      return choices(def) ? '' : `Separate items with commas. Leave empty for ${def.empty_means_all ? 'all' : 'none'}.`
     case 'regex':
       return 'A regular expression.'
     case 'cidr':
@@ -119,4 +151,15 @@ export function restored(kept: unknown, registry: SettingDefinition[]): Draft {
     else if ('value' in change) draft[at] = { key, value: change.value, ...ceiling }
   }
   return draft
+}
+
+/** An approver rule of download approval in words: `role:security` is "Everyone with the role security". */
+export function approverName(rule: string, groups: { id: string; name: string }[]): string {
+  if (rule === 'group_owners') return 'The owners of the person’s groups'
+  if (rule === 'line_manager') return 'The person’s line manager'
+  const [kind, ...rest] = rule.split(':')
+  const value = rest.join(':')
+  if (kind === 'group') return `Everyone in ${groups.find((g) => g.id === value)?.name ?? `group ${value}`}`
+  if (kind === 'role') return `Everyone with the role ${value.replaceAll('_', ' ')}`
+  return value || rule
 }

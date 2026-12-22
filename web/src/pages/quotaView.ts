@@ -10,7 +10,7 @@ export type LimitKey = keyof QuotaLimits
 
 type Limit = { key: LimitKey; label: string; unit: string; used?: (u: QuotaUsage) => number }
 
-/** Every pooled limit (spec §5.8), in the order the group page shows them. Team templates and sites are not counted yet. */
+/** Every pooled limit (spec §5.8), in the order the group page shows them. Team templates are not counted yet. */
 export const limits: Limit[] = [
   { key: 'running_cores', label: 'Running cores', unit: 'cores', used: (u) => u.running_cores },
   { key: 'running_memory_gb', label: 'Running memory', unit: 'GB', used: (u) => u.running_memory_gb },
@@ -18,7 +18,7 @@ export const limits: Limit[] = [
   { key: 'total_disk_gb', label: 'Disk', unit: 'GB', used: (u) => u.total_disk_gb },
   { key: 'gpus', label: 'GPUs', unit: 'GPUs', used: (u) => u.gpus },
   { key: 'team_templates', label: 'Team templates', unit: 'templates' },
-  { key: 'sites', label: 'Hosted sites', unit: 'sites' },
+  { key: 'sites', label: 'Hosted sites', unit: 'sites', used: (u) => u.sites },
 ]
 
 const num = (n: number) => Number(n.toFixed(1)).toLocaleString('en-GB')

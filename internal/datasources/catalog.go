@@ -140,6 +140,21 @@ func (c *Catalog) Get(ctx context.Context, slugName string) (Source, error) {
 	return sourceOf(r)
 }
 
+// Affected are the people to tell when src stops being available: its owners
+// and everyone with an igloo it is attached to (spec §8.1).
+func (c *Catalog) Affected(ctx context.Context, src Source) ([]string, error) {
+	ids, err := store.New(c.pool).DataAttachedPeople(ctx, src.Slug)
+	if err != nil {
+		return nil, fmt.Errorf("datasources: who has it attached: %w", err)
+	}
+	out := slices.Clone(src.Owners)
+	for _, id := range ids {
+		out = append(out, id.String())
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
 // Create stores a new source under slugName.
 func (c *Catalog) Create(ctx context.Context, slugName string, d Draft) (Source, error) {
 	if !slug.MatchString(slugName) {
@@ -269,7 +284,15 @@ func (c *Catalog) check(ctx context.Context, d Draft) (store.InsertDataSourcePar
 	case !tokenScope.MatchString(cfg.TokenScope):
 		return p, invalid("config.token_scope", "Give the Entra scope to ask for, such as api://1d2c.../session:scope:analyst or https://api.firm.example/.default.")
 	}
-	if p.ConfigJson, err = json.Marshal(keep(p.Type, cfg)); err != nil {
+	cfg = keep(p.Type, cfg)
+	if cfg.CABundle != "" {
+		if _, err := store.New(c.pool).CABundle(ctx, cfg.CABundle); errors.Is(err, pgx.ErrNoRows) {
+			return p, invalid("config.ca_bundle", "There is no CA bundle with that id.")
+		} else if err != nil {
+			return p, fmt.Errorf("datasources: ca bundle: %w", err)
+		}
+	}
+	if p.ConfigJson, err = json.Marshal(cfg); err != nil {
 		return p, err
 	}
 	if len(p.AuthModesAllowed) == 0 {

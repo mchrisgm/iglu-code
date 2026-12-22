@@ -25,6 +25,9 @@ type Backup struct {
 	Time  time.Time
 	Size  int64
 	Notes string
+	// Verification is what a Proxmox Backup Server verify job last found:
+	// "ok", "failed", or empty when none has looked (and on other storage).
+	Verification string
 }
 
 // RestoreRequest restores a container backup onto VMID (spec §15.3). With
@@ -69,14 +72,22 @@ func (c *Client) Backups(ctx context.Context, node, storage string, vmid int) ([
 		Ctime int64  `json:"ctime"`
 		Size  int64  `json:"size"`
 		Notes string `json:"notes"`
+		// Only Proxmox Backup Server storage sends it.
+		Verification struct {
+			State string `json:"state"`
+		} `json:"verification"`
 	}
 	path := "/nodes/" + url.PathEscape(node) + "/storage/" + url.PathEscape(storage) + "/content"
-	if err := c.call(ctx, http.MethodGet, path, url.Values{"content": {"backup"}, "vmid": {strconv.Itoa(vmid)}}, &listed); err != nil {
+	query := url.Values{"content": {"backup"}}
+	if vmid != 0 { // 0 asks for every guest's
+		query.Set("vmid", strconv.Itoa(vmid))
+	}
+	if err := c.call(ctx, http.MethodGet, path, query, &listed); err != nil {
 		return nil, err
 	}
 	out := make([]Backup, 0, len(listed))
 	for _, l := range listed {
-		out = append(out, Backup{Volid: l.Volid, VMID: l.VMID, Time: time.Unix(l.Ctime, 0).UTC(), Size: l.Size, Notes: l.Notes})
+		out = append(out, Backup{Volid: l.Volid, VMID: l.VMID, Time: time.Unix(l.Ctime, 0).UTC(), Size: l.Size, Notes: l.Notes, Verification: l.Verification.State})
 	}
 	return out, nil
 }

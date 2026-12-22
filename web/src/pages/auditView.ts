@@ -1,4 +1,5 @@
 import type { AuditEvent } from '../api/client'
+import { fromWall } from '../time'
 
 /** The filters the audit screen keeps in its address, so a search can be shared or reloaded. */
 export const filterNames = ['action', 'actor_upn', 'target_type', 'target_id', 'outcome', 'from', 'to', 'q'] as const
@@ -17,13 +18,13 @@ export function filterFrom(params: URLSearchParams): AuditFilter {
   return f
 }
 
-/** Local midnight at the start of a day, `after` days later. */
+/** Midnight at the start of a day on the firm's clock, `after` days later. */
 const midnight = (value: string, after = 0) => {
   const [y, m, d] = value.split('-').map(Number)
-  return new Date(y, m - 1, d + after).toISOString()
+  return fromWall(new Date(Date.UTC(y, m - 1, d + after)).toISOString().slice(0, 19)) ?? ''
 }
 
-/** The request for a page of events or an export. Days are local; the last day counts in full. */
+/** The request for a page of events or an export. Days are the firm's; the last day counts in full. */
 export function auditPath(base: string, f: AuditFilter, extra: { before?: number; format?: 'csv' | 'json' } = {}): string {
   const params = new URLSearchParams()
   for (const name of filterNames) {

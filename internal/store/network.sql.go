@@ -40,7 +40,7 @@ func (q *Queries) BusyIPs(ctx context.Context, coolDownSeconds float64) ([]netip
 }
 
 const egressIgloo = `-- name: EgressIgloo :one
-SELECT i.id, i.owner_id, i.settings_json
+SELECT i.id, i.owner_id, i.settings_json, i.scm_providers
 FROM ip_allocations a JOIN igloos i ON i.id = a.igloo_id
 WHERE a.ip = $1 AND a.released_at IS NULL AND i.status IN ('configuring', 'cloning', 'running') AND i.network_cut_at IS NULL
 `
@@ -49,6 +49,7 @@ type EgressIglooRow struct {
 	ID           pgtype.UUID
 	OwnerID      pgtype.UUID
 	SettingsJson []byte
+	ScmProviders []string
 }
 
 // The igloo an egress request comes from, by its active address. A
@@ -56,7 +57,12 @@ type EgressIglooRow struct {
 func (q *Queries) EgressIgloo(ctx context.Context, ip netip.Addr) (EgressIglooRow, error) {
 	row := q.db.QueryRow(ctx, egressIgloo, ip)
 	var i EgressIglooRow
-	err := row.Scan(&i.ID, &i.OwnerID, &i.SettingsJson)
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.SettingsJson,
+		&i.ScmProviders,
+	)
 	return i, err
 }
 

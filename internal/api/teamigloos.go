@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/quotas"
@@ -27,6 +28,18 @@ func (s *Server) teamStop() (allowed bool, after int) {
 
 func idleMinutes(t quotas.TeamIgloo) int { return int(time.Since(t.ActiveAt).Minutes()) }
 
+// teamRunning is a group's running igloos, less those of owners a barrier
+// keeps the caller from (spec §5.9).
+func (s *Server) teamRunning(ctx context.Context, group string) ([]quotas.TeamIgloo, error) {
+	session, _ := currentSession(ctx)
+	barred, err := s.barredThings(ctx, session)
+	if err != nil {
+		return nil, err
+	}
+	running, err := s.quotas.Running(ctx, group)
+	return slices.DeleteFunc(running, func(t quotas.TeamIgloo) bool { return barred(t.Owner, barriers.Igloo, t.ID) }), err
+}
+
 // ListGroupIgloos is the group owners' view of a team's running igloos.
 func (s *Server) ListGroupIgloos(ctx context.Context, request ListGroupIgloosRequestObject) (ListGroupIgloosResponseObject, error) {
 	g, err := s.groups.Get(ctx, request.Group.String())
@@ -36,7 +49,7 @@ func (s *Server) ListGroupIgloos(ctx context.Context, request ListGroupIgloosReq
 	if err != nil {
 		return nil, err
 	}
-	running, err := s.quotas.Running(ctx, g.ID)
+	running, err := s.teamRunning(ctx, g.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -63,7 +76,7 @@ func (s *Server) teamIgloo(ctx context.Context, group, id string) (quotas.TeamIg
 	if err != nil {
 		return quotas.TeamIgloo{}, "", nil, err
 	}
-	running, err := s.quotas.Running(ctx, g.ID)
+	running, err := s.teamRunning(ctx, g.ID)
 	if err != nil {
 		return quotas.TeamIgloo{}, "", nil, err
 	}

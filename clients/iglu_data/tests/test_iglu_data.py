@@ -28,6 +28,10 @@ export IGLU_DATA_REFDATA_DATABASE='reference'
 export IGLU_DATA_LAKE_TYPE='s3'
 export IGLU_DATA_LAKE_BUCKET='research'
 export IGLU_DATA_LAKE_PROFILE='iglu-lake'
+export IGLU_DATA_PRICES_TYPE='http_api'
+export IGLU_DATA_PRICES_URL='https://prices.firm.example'
+export IGLU_DATA_PRICES_HEADER='X-Api-Key'
+export IGLU_DATA_SHARE_TYPE='smb'
 """
 
 CREDENTIALS = {
@@ -35,6 +39,7 @@ CREDENTIALS = {
     "risk": {"IGLU_DATA_RISK_TOKEN": "eyJ0"},
     "refdata": {"IGLU_DATA_REFDATA_USER": "svc_refdata", "IGLU_DATA_REFDATA_PASSWORD": "pw"},
     "lake": {"AWS_ACCESS_KEY_ID": "ASIA1"},
+    "prices": {"IGLU_DATA_PRICES_TOKEN": "k3y"},
 }
 
 
@@ -42,6 +47,8 @@ class IgluDataTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
         iglu_data.PROFILE = os.path.join(self.dir, "iglu-data.sh")
+        real = iglu_data._request, iglu_data.DRIVES
+        self.addCleanup(lambda: (setattr(iglu_data, "_request", real[0]), setattr(iglu_data, "DRIVES", real[1])))
         with open(iglu_data.PROFILE, "w") as f:
             f.write(PROFILE)
         # A stand-in for the iglu-data helper: answers from CREDENTIALS.
@@ -114,6 +121,70 @@ class IgluDataTest(unittest.TestCase):
         sys.modules["pyodbc"] = None
         with self.assertRaisesRegex(iglu_data.Error, "Install pyodbc"):
             iglu_data.connect("trades-uat")
+
+    def database(self, error=None):
+        ran = []
+
+        class Cursor:
+            def execute(self, q):
+                ran.append(q)
+
+            def fetchone(self):
+                return (1,)
+
+        def connect(conn, **kw):
+            if error:
+                raise RuntimeError(error)
+            return types.SimpleNamespace(cursor=Cursor, close=lambda: None)
+
+        self.fake("pyodbc", connect=connect)
+        return ran
+
+    def test_from_the_igloo_runs_select_1(self):
+        ran = self.database()
+        self.assertEqual(iglu_data.test("trades-uat"), {"ok": True, "check": "SELECT 1", "detail": ""})
+        self.assertEqual(ran, ["SELECT 1"])
+
+    def test_from_the_igloo_never_repeats_a_secret(self):
+        self.database("Login failed; PWD=p}w:/ is wrong")
+        got = iglu_data.test("trades-uat")
+        self.assertFalse(got["ok"])
+        self.assertEqual(got["detail"], "Login failed; PWD=*** is wrong")
+
+    def test_a_redirect_is_not_followed_with_the_credential(self):
+        import http.server
+        import threading
+
+        seen = []
+
+        class Moved(http.server.BaseHTTPRequestHandler):
+            def do_HEAD(self):
+                seen.append(self.path)
+                self.send_response(302)
+                self.send_header("Location", "/elsewhere")
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Moved)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        status = iglu_data._request("http://127.0.0.1:%d/api" % server.server_port, "HEAD", {"Authorization": "Bearer s"})
+        self.assertEqual((status, seen), (302, ["/api"]))
+
+    def test_from_the_igloo_sends_a_head_request(self):
+        asked = []
+        iglu_data._request = lambda url, method, headers: asked.append((url, method, headers)) or 405
+        self.assertTrue(iglu_data.test("prices")["ok"])
+        self.assertEqual(asked, [("https://prices.firm.example", "HEAD", {"X-Api-Key": "k3y"})])
+        iglu_data._request = lambda url, method, headers: 401
+        self.assertIn("401", iglu_data.test("prices")["detail"])
+
+    def test_from_the_igloo_lists_a_mounted_drive_only(self):
+        iglu_data.DRIVES = self.dir
+        self.assertIn("not mounted", iglu_data.test("share")["detail"])
 
 
 if __name__ == "__main__":

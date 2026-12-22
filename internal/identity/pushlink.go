@@ -30,7 +30,7 @@ func pushContext(subject string) []byte { return []byte("ado_push_links.refresh_
 // LinkPush keeps the push app's refresh token for the person (spec §10,
 // D-169 5c). The consenting account (oid) must be their own linked
 // Microsoft account, so nobody pushes as someone else.
-func (s *Service) LinkPush(ctx context.Context, userID, subject, refreshToken string) error {
+func (s *Service) LinkPush(ctx context.Context, userID, subject, refreshToken string, manage bool) error {
 	id, err := userUUID(userID)
 	if err != nil {
 		return err
@@ -52,21 +52,35 @@ func (s *Service) LinkPush(ctx context.Context, userID, subject, refreshToken st
 			return err
 		}
 		s.forgetAccess(userID, adoPush)
-		return q.SetADOPushLink(ctx, store.SetADOPushLinkParams{UserID: id, Subject: subject, RefreshToken: sealed})
+		return q.SetADOPushLink(ctx, store.SetADOPushLinkParams{UserID: id, Subject: subject, RefreshToken: sealed, Manage: manage})
 	})
 }
 
-// PushLinked says when the person linked the push app; ok false if never.
-func (s *Service) PushLinked(ctx context.Context, userID string) (at time.Time, ok bool, err error) {
+// PushLinked says when the person linked the push app, and whether that
+// consent may also create repositories; ok false if never.
+func (s *Service) PushLinked(ctx context.Context, userID string) (at time.Time, manage, ok bool, err error) {
 	id, err := userUUID(userID)
 	if err != nil {
-		return time.Time{}, false, err
+		return time.Time{}, false, false, err
 	}
 	row, err := store.New(s.pool).GetADOPushLink(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return time.Time{}, false, nil
+		return time.Time{}, false, false, nil
 	}
-	return row.LinkedAt.Time, err == nil, err
+	return row.LinkedAt.Time, row.Manage, err == nil, err
+}
+
+// ManageToken is PushToken for creating a repository. A link without
+// vso.code_manage is ErrNoToken, so no request is sent that must fail.
+func (s *Service) ManageToken(ctx context.Context, app PushApp, userID string) (string, error) {
+	_, manage, _, err := s.PushLinked(ctx, userID)
+	if err != nil {
+		return "", err
+	}
+	if !manage {
+		return "", ErrNoToken
+	}
+	return s.PushToken(ctx, app, userID)
 }
 
 // UnlinkPush forgets the push app's token. Pushing to Azure DevOps stops;

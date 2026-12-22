@@ -25,6 +25,14 @@ WHERE @every::boolean OR p.owner_id = @user_id
    OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = @user_id)
 ORDER BY p.archived_at IS NOT NULL, lower(p.name);
 
+-- name: RestoreProject :one
+-- Makes or updates the project with this slug, for a configuration import.
+INSERT INTO projects (name, slug, description, owner_id, group_id)
+VALUES (@name, @slug, @description, @owner_id, @group_id)
+ON CONFLICT (slug) DO UPDATE SET name = excluded.name, description = excluded.description,
+    owner_id = excluded.owner_id, group_id = excluded.group_id
+RETURNING id;
+
 -- name: ArchiveProject :execrows
 UPDATE projects SET archived_at = now() WHERE id = @id AND archived_at IS NULL;
 
@@ -32,6 +40,10 @@ UPDATE projects SET archived_at = now() WHERE id = @id AND archived_at IS NULL;
 INSERT INTO project_repos (project_id, provider, full_name, web_url, clone_url, created, added_by)
 VALUES (@project_id, @provider, @full_name, @web_url, @clone_url, @created, @added_by)
 ON CONFLICT DO NOTHING;
+
+-- name: RepoNameUsed :one
+-- Whether Iglu has linked or made a repository by this name anywhere.
+SELECT EXISTS (SELECT 1 FROM project_repos WHERE lower(regexp_replace(full_name, '^.*/', '')) = lower(@name::text));
 
 -- name: ProjectRepos :many
 SELECT * FROM project_repos WHERE project_id = @project_id ORDER BY added_at, full_name;

@@ -7,8 +7,9 @@ import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 import './hosting.css'
 import './igloo-page.css'
+import { dateFormat, fromWall } from '../time'
 
-const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
+const day = dateFormat({ dateStyle: 'medium' }).format
 
 const filters = [
   { id: '', label: 'All' },
@@ -16,6 +17,7 @@ const filters = [
   { id: 'expiring', label: 'Expiring' },
   { id: 'down', label: 'Down' },
   { id: 'keep_awake', label: 'Kept awake' },
+  { id: 'sensitive_data', label: 'Sensitive data' },
 ]
 
 /** Admin → Hosting (spec §24.8): every site, with the actions that only ever narrow, and the held names. */
@@ -83,9 +85,11 @@ function AllSites({ me, filter, setFilter }: { me: Me; filter: string; setFilter
                     {s.keep_awake && <StatusBadge tone="info">Kept awake</StatusBadge>}
                   </div>
                   <span className="rows__meta">
-                    {s.owner_name} · {s.igloo_name} · {typeNames[s.type]} · {exposureNames[s.effective_exposure]} · {s.viewers_7d} {s.viewers_7d === 1 ? 'viewer' : 'viewers'} in 7 days
+                    {s.owner_name} · {s.igloo_name}{s.project_name && ` · project ${s.project_name}`} · {typeNames[s.type]} · {exposureNames[s.effective_exposure]} · {s.viewers_7d} {s.viewers_7d === 1 ? 'viewer' : 'viewers'} in 7 days
+                    {` · created ${day(new Date(s.created_at))}`}
                     {s.expires_at && ` · ends ${day(new Date(s.expires_at))}`}
                   </span>
+                  <span className="rows__meta">{s.address}</span>
                   {s.exposure_why && <span className="rows__meta">{s.exposure_why}</span>}
                 </div>
                 <div className="page__actions">
@@ -153,7 +157,7 @@ export function ActionDialog({ action, onClose, onDone }: { action: Action; onCl
     try {
       const base = `/api/admin/sites/${site.id}`
       if (kind === 'narrow') {
-        await sendJSON('PATCH', base, { reason, ...(exposure !== site.exposure && { exposure }), ...(end && { expires_at: new Date(`${end}T23:59:00`).toISOString() }) })
+        await sendJSON('PATCH', base, { reason, ...(exposure !== site.exposure && { exposure }), ...(end && { expires_at: fromWall(`${end}T23:59:00`) }) })
       } else if (kind === 'inspect') {
         const { url } = await sendJSON<{ url: string }>('POST', `${base}/inspect`, { reason, security_investigation: secret })
         window.open(url, '_blank', 'noopener')

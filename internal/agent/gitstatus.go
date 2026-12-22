@@ -43,7 +43,7 @@ func (g Git) status(ctx context.Context) []agentapi.RepoStatus {
 		if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
 			continue
 		}
-		out, err := g.Run(ctx, []string{"git", "-C", dir, "status", "--porcelain=v2", "--branch"}, env)
+		out, err := g.Run(ctx, []string{"git", "-C", dir, "status", "--porcelain=v2", "--branch"}, env, nil)
 		if err != nil {
 			slog.Warn("git status failed", "dir", e.Name(), "error", err.Error())
 			continue
@@ -51,7 +51,7 @@ func (g Git) status(ctx context.Context) []agentapi.RepoStatus {
 		r := parseStatus(e.Name(), out)
 		if !r.Upstream {
 			// Commits that are on no remote at all; an empty repository has none.
-			if out, err := g.Run(ctx, []string{"git", "-C", dir, "rev-list", "--count", "HEAD", "--not", "--remotes"}, env); err == nil {
+			if out, err := g.Run(ctx, []string{"git", "-C", dir, "rev-list", "--count", "HEAD", "--not", "--remotes"}, env, nil); err == nil {
 				r.Unpushed, _ = strconv.Atoi(strings.TrimSpace(string(out)))
 			}
 		}

@@ -40,6 +40,15 @@ describe('tutorial player', () => {
     ])
   })
 
+  it('links only to https addresses and pages of Iglu', () => {
+    expect(inline('See [the guide](https://wiki.firm.example/a) or [Learn](/learn).')).toEqual([
+      { text: 'See ' }, { text: 'the guide', href: 'https://wiki.firm.example/a' }, { text: ' or ' }, { text: 'Learn', href: '/learn' }, { text: '.' },
+    ])
+    for (const bad of ['[x](javascript:alert(1))', '[x](//evil.example)', '[x](/\\evil.example)', '[x](http://a.example)', '[x](data:text/html,a)']) {
+      expect(inline(bad).some((p) => p.href)).toBe(false)
+    }
+  })
+
   it('says where a person is in a tutorial', () => {
     const s: TutorialSummary = { ...tutorial }
     const p = { version: 2, status: 'completed' as const, step: 3, answers: {}, started_at: '', updated_at: '', score: 50 }

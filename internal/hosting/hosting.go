@@ -18,7 +18,9 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -46,12 +48,25 @@ type Service struct {
 	Groups func(ctx context.Context, userID string) ([]GroupRef, error)
 	// Barred says whether an information barrier stands between a site's
 	// owner and a viewer (spec §5.9); nil means there are no barriers.
-	Barred func(ctx context.Context, owner, viewer string) (bool, error)
+	// A crossing to one of sites opens it.
+	Barred func(ctx context.Context, owner, viewer string, sites ...string) (bool, error)
+	// Blocked records an attempt a barrier stopped: actor tried to reach
+	// other through a site (spec §5.9). Nil records nothing.
+	Blocked func(ctx context.Context, actor, other, purpose string)
 	// DataCap is the widest ig's sites may be shared under the rules of the
 	// data sources attached to it, and the source that says so; "" is no cap
 	// (spec §8.3). Nil means there is no data.
 	DataCap func(ctx context.Context, ig store.Igloo) (exposure, source string, err error)
-	Audit   *audit.Log
+	// DLP is owner's warn-only scan of files being published (spec §24.2);
+	// nil, or a nil scan, checks nothing.
+	DLP func(ctx context.Context, owner string) (func(name string, body []byte) []downloads.Finding, error)
+	// Ask sends files to be published to the download approvers, for an igloo
+	// whose downloads need approval; nil refuses them.
+	Ask func(ctx context.Context, ask downloads.Ask, stage downloads.Stage) (downloads.Request, error)
+	// Passed lists the tutorials a person has passed, for
+	// hosting.require_tutorials; nil passes none.
+	Passed func(ctx context.Context, userID string) ([]string, error)
+	Audit  *audit.Log
 	// Notify tells users something; nil tells nobody.
 	Notify  func(ctx context.Context, users []string, n Notice)
 	Now     func() time.Time
@@ -122,6 +137,11 @@ type Draft struct {
 	PassIdentity  bool
 	AllowEmbed    bool
 	CSPSources    []string
+	// IncludeCollaborators opens a private site to the igloo's project too.
+	IncludeCollaborators bool
+	// IndexFile and NoFallback are a static site's (spec §24.2); "" is index.html.
+	IndexFile  string
+	NoFallback bool
 }
 
 // Site is a hosted site with its address and its igloo's limits.
@@ -133,6 +153,8 @@ type Site struct {
 	Audience  Audience
 	Process   *Process
 	CSP       []string
+	// Warnings are the DLP matches of the publish that made this answer.
+	Warnings []downloads.Finding
 }
 
 // sitesLock is the first key of the advisory lock taken per owner.
@@ -213,6 +235,9 @@ func (s *Service) Create(ctx context.Context, by audit.Actor, iglooID pgtype.UUI
 		if l.MaxSites <= l.Sites {
 			return refuse("max_sites", "You have %d of the %d sites your policies allow. End one to host another.", l.Sites, l.MaxSites)
 		}
+		if err := teamRoom(ctx, q, ig.BillingGroupID); err != nil {
+			return err
+		}
 		row, err := s.check(ctx, q, ig, l, store.Site{}, d)
 		if err != nil {
 			return err
@@ -222,7 +247,7 @@ func (s *Service) Create(ctx context.Context, by audit.Actor, iglooID pgtype.UUI
 			IglooID: ig.ID, OwnerID: ig.OwnerID, Name: row.Name, Type: row.Type, Port: row.Port, Folder: row.Folder, RelayPort: row.RelayPort,
 			StaticPort: row.StaticPort, ProcessJson: row.ProcessJson, Exposure: row.Exposure, AudienceJson: row.AudienceJson, ExpiresAt: row.ExpiresAt,
 			KeepAwake: row.KeepAwake, WakeOnRequest: row.WakeOnRequest, HealthPath: row.HealthPath, PassIdentity: row.PassIdentity,
-			AllowEmbed: row.AllowEmbed, CspSources: row.CspSources, State: row.State,
+			AllowEmbed: row.AllowEmbed, CspSources: row.CspSources, State: row.State, IncludeCollaborators: row.IncludeCollaborators, IndexFile: row.IndexFile, SpaFallback: row.SpaFallback,
 		})
 		if err != nil {
 			return err
@@ -238,6 +263,32 @@ func (s *Service) Create(ctx context.Context, by audit.Actor, iglooID pgtype.UUI
 		s.bump()
 	}
 	return out, err
+}
+
+// teamRoom refuses a new site when a pooled sites limit up the billing
+// group's chain is full (spec §5.8). The quotas stay locked for the rest of
+// q's transaction, so two sites cannot both take the last place.
+func teamRoom(ctx context.Context, q *store.Queries, group pgtype.UUID) error {
+	if !group.Valid {
+		return nil
+	}
+	chain, err := q.QuotaChain(ctx, group)
+	if err != nil {
+		return err
+	}
+	for _, c := range chain {
+		if !c.GroupQuota.Sites.Valid {
+			continue
+		}
+		used, err := q.GroupQuotaUsage(ctx, c.GroupQuota.GroupID)
+		if err != nil {
+			return err
+		}
+		if used.Sites >= c.GroupQuota.Sites.Int32 {
+			return refuse("team_sites", "%s is using %d of its %d pooled hosted sites. End one to host another.", c.GroupName, used.Sites, c.GroupQuota.Sites.Int32)
+		}
+	}
+	return nil
 }
 
 // initialState is a new site's state: a snapshot waits for its first
@@ -269,7 +320,8 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, id string, d Draft
 			ID: old.ID, Name: row.Name, Port: row.Port, Folder: row.Folder, RelayPort: row.RelayPort, StaticPort: row.StaticPort,
 			ProcessJson: row.ProcessJson, Exposure: row.Exposure, AudienceJson: row.AudienceJson, ExpiresAt: row.ExpiresAt, KeepAwake: row.KeepAwake,
 			WakeOnRequest: row.WakeOnRequest, HealthPath: row.HealthPath, PassIdentity: row.PassIdentity, AllowEmbed: row.AllowEmbed,
-			CspSources: row.CspSources, WarnedAt: warned,
+			CspSources: row.CspSources, WarnedAt: warned, IncludeCollaborators: row.IncludeCollaborators,
+			IndexFile: row.IndexFile, SpaFallback: row.SpaFallback,
 		})
 		if err != nil {
 			return err
@@ -357,8 +409,12 @@ func (s *Service) end(ctx context.Context, q *store.Queries, tx pgx.Tx, by audit
 		return err
 	}
 	if days > 0 {
-		if err := q.PutSiteName(ctx, store.PutSiteNameParams{Name: old.Name, Kind: "cooldown", SiteID: old.ID,
-			Reason: "the site ended", Until: at(s.Now().AddDate(0, 0, days))}); err != nil {
+		// No site_id: the row must survive its igloo's deletion, which cascades to the site.
+		until := at(s.Now().AddDate(0, 0, days))
+		if err := q.PutSiteName(ctx, store.PutSiteNameParams{Name: old.Name, Kind: "cooldown", Reason: "the site ended", Until: until}); err != nil {
+			return err
+		}
+		if err := q.CoolSiteRedirects(ctx, store.CoolSiteRedirectsParams{SiteID: old.ID, Until: until}); err != nil {
 			return err
 		}
 	}
@@ -405,7 +461,7 @@ func (s *Service) check(ctx context.Context, q *store.Queries, ig store.Igloo, l
 		return store.Site{}, refuse("igloo_unavailable", "This igloo cannot host sites while it is %s.", ig.Status)
 	}
 	row := store.Site{Name: d.Name, Type: d.Type, Exposure: d.Exposure, KeepAwake: d.KeepAwake, WakeOnRequest: d.WakeOnRequest,
-		HealthPath: d.HealthPath, PassIdentity: d.PassIdentity, AllowEmbed: d.AllowEmbed}
+		HealthPath: d.HealthPath, PassIdentity: d.PassIdentity, AllowEmbed: d.AllowEmbed, IndexFile: "index.html", SpaFallback: true}
 	if old.ID.Valid {
 		row.Type = old.Type // the type is chosen once
 	}
@@ -464,6 +520,13 @@ func (s *Service) check(ctx context.Context, q *store.Queries, ig store.Igloo, l
 			return store.Site{}, refuse("folder", "Host a folder inside %s.", workRoot)
 		}
 		row.Folder = pgtype.Text{String: folder, Valid: true}
+		if d.IndexFile != "" {
+			if !agentapi.IndexName.MatchString(d.IndexFile) {
+				return store.Site{}, refuse("index_file", "The index file is a file name such as index.html, not a path.")
+			}
+			row.IndexFile = d.IndexFile
+		}
+		row.SpaFallback = !d.NoFallback
 		if row.Type == "static_live" {
 			row.StaticPort = old.StaticPort
 			if !row.StaticPort.Valid {
@@ -485,6 +548,7 @@ func (s *Service) check(ctx context.Context, q *store.Queries, ig store.Igloo, l
 		return store.Site{}, err
 	}
 	row.AudienceJson, _ = json.Marshal(aud)
+	row.IncludeCollaborators = d.IncludeCollaborators && row.Exposure == "private" && ig.ProjectID.Valid
 	now := s.Now()
 	latest := l.latestEnd(row.Exposure, now)
 	switch {
@@ -592,9 +656,16 @@ func changes(a, b store.Site) map[string]any {
 	diff("health_path", a.HealthPath, b.HealthPath)
 	diff("pass_identity", a.PassIdentity, b.PassIdentity)
 	diff("allow_embed", a.AllowEmbed, b.AllowEmbed)
+	diff("index_file", a.IndexFile, b.IndexFile)
+	diff("spa_fallback", a.SpaFallback, b.SpaFallback)
+	diff("include_collaborators", a.IncludeCollaborators, b.IncludeCollaborators)
 	diff("csp_sources", string(a.CspSources), string(b.CspSources))
 	return out
 }
+
+// Touch has the edge check every viewer again at its next request, for a
+// change that alters no site row: a group, a policy, a sign-out (spec §24.6).
+func (s *Service) Touch() { s.generation.Add(1) }
 
 // bump tells the edge its routes are out of date.
 func (s *Service) bump() {

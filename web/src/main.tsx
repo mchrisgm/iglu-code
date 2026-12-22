@@ -1,4 +1,6 @@
 import { UpdateToast } from './components'
+import { ReposPage } from './pages/ReposPage'
+import { SharedPage } from './pages/SharedPage'
 import '@fontsource-variable/ibm-plex-sans'
 import './styles/tokens.css'
 import './styles/base.css'
@@ -72,6 +74,7 @@ const RuntimeReport = page(() => import('./pages/RuntimeReport'), 'RuntimeReport
 const CodeQualityReport = page(() => import('./pages/CodeQualityReport'), 'CodeQualityReport')
 const AdminDownloads = page(() => import('./pages/AdminDownloads'), 'AdminDownloads')
 const DLPPatternPage = page(() => import('./pages/AdminDownloads'), 'DLPPatternPage')
+const Approvals = page(() => import('./pages/Approvals'), 'Approvals')
 const DownloadApprovalPage = page(() => import('./pages/Downloads'), 'DownloadApprovalPage')
 const DownloadApprovals = page(() => import('./pages/Downloads'), 'DownloadApprovals')
 const MyDownloads = page(() => import('./pages/Downloads'), 'MyDownloads')
@@ -85,6 +88,7 @@ const Audit = page(() => import('./pages/Audit'), 'Audit')
 const Live = page(() => import('./pages/Live'), 'Live')
 const Capacity = page(() => import('./pages/Capacity'), 'Capacity')
 const Cluster = page(() => import('./pages/Cluster'), 'Cluster')
+const AdminBackups = page(() => import('./pages/AdminBackups'), 'AdminBackups')
 const SystemStatus = page(() => import('./pages/SystemStatus'), 'SystemStatus')
 const Settings = page(() => import('./pages/Settings'), 'Settings')
 const IglooPage = page(() => import('./pages/IglooPage'), 'IglooPage')
@@ -115,16 +119,20 @@ createRoot(document.getElementById('root')!).render(
           <Route path="igloos/:id" element={<IglooPage />} />
           <Route path="sites/:id" element={<SitePage />} />
           <Route path="projects" element={<Projects />} />
+          <Route path="repos" element={<ReposPage />} />
+          <Route path="shared" element={<SharedPage />} />
           <Route path="projects/new" element={<NewProject />} />
           <Route path="projects/:id" element={<ProjectPage />} />
           <Route path="profile" element={<Profile />} />
           <Route path="learn" element={<Learn />} />
+          <Route path="learn/:id" element={<Learn />} />
           <Route path="search" element={<SearchPage />} />
           <Route path="my-data" element={<MyData />} />
           <Route path="admin/privacy" element={<AdminPrivacy />} />
           <Route path="requests" element={<Decide />} />
           <Route path="reviews" element={<Reviews />} />
           <Route path="downloads" element={<MyDownloads />} />
+          <Route path="approvals" element={<Approvals />} />
           <Route path="approvals/downloads" element={<DownloadApprovals />} />
           <Route path="approvals/downloads/:id" element={<DownloadApprovalPage />} />
           <Route path="notifications" element={<Notifications />} />
@@ -134,6 +142,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/roles/:id/history" element={<HistoryPage kind="role" />} />
           <Route path="admin/roles/:id/edit" element={<RoleEditorPage />} />
           <Route path="admin/assignments" element={<Assignments />} />
+          <Route path="admin/assignments/:id/history" element={<HistoryPage kind="role_assignment" />} />
           <Route path="admin/admins" element={<Admins />} />
           <Route path="admin/check-access" element={<CheckAccess />} />
           <Route path="admin/users" element={<Users />} />
@@ -145,6 +154,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/groups/:id/history" element={<HistoryPage kind="group" />} />
           <Route path="admin/groups/:id/quotas" element={<GroupQuotasPage />} />
           <Route path="admin/groups/:id/quotas/changes" element={<HistoryPage kind="group_quota" />} />
+          <Route path="admin/groups/:id/policies/history" element={<HistoryPage kind="group_policies" />} />
           <Route path="admin/policies" element={<Policies />} />
           <Route path="admin/policies/:id" element={<PolicyPage />} />
           <Route path="admin/policies/:id/history" element={<HistoryPage kind="policy" />} />
@@ -172,16 +182,20 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/package-registries/:id/history" element={<HistoryPage kind="package_registry" />} />
           <Route path="admin/ca-bundles" element={<CABundles />} />
           <Route path="admin/status" element={<StatusAdmin />} />
+          <Route path="admin/status/:id/history" element={<HistoryPage kind="status_component" />} />
           <Route path="admin/operations" element={<Operations />} />
           <Route path="admin/ca-bundles/:id" element={<CABundlePage />} />
           <Route path="admin/secrets" element={<Secrets />} />
           <Route path="admin/secrets/:id" element={<SecretPage />} />
+          <Route path="admin/secrets/:id/history" element={<HistoryPage kind="secret" />} />
           <Route path="admin/ca-bundles/:id/history" element={<HistoryPage kind="ca_bundle" />} />
           <Route path="admin/package-profiles" element={<PackageProfiles />} />
           <Route path="admin/package-profiles/:id" element={<PackageProfilePage />} />
           <Route path="admin/package-profiles/:id/history" element={<HistoryPage kind="package_profile" />} />
           <Route path="admin/templates" element={<Templates />} />
+          <Route path="admin/templates/:id/history" element={<HistoryPage kind="template_version" />} />
           <Route path="admin/runtimes" element={<Runtimes />} />
+          <Route path="admin/runtimes/:id/history" element={<HistoryPage kind="runtime_version" />} />
           <Route path="admin/code-quality" element={<CodeQualityProfiles />} />
           <Route path="admin/code-quality/report" element={<CodeQualityReport />} />
           <Route path="admin/code-quality/:id" element={<CodeQualityProfilePage />} />
@@ -211,6 +225,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/live" element={<Live />} />
           <Route path="admin/capacity" element={<Capacity />} />
           <Route path="admin/cluster" element={<Cluster />} />
+          <Route path="admin/backups" element={<AdminBackups />} />
           <Route path="admin/hosting" element={<AdminHosting />} />
           <Route path="admin/setup" element={<SetupWizard />} />
           <Route path="admin/settings" element={<Settings />} />

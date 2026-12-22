@@ -11,12 +11,20 @@ import (
 )
 
 // conntrackArgs checks a flush and builds conntrack's arguments: one igloo
-// address and one target address, of the same family, and optionally one
-// protocol and port.
+// address, one target address of the same family and optionally one protocol
+// and port; or the igloo's address alone, for every flow it started.
 func conntrackArgs(f hostapi.Flows) ([]string, error) {
 	igloo, err := netip.ParseAddr(f.Igloo)
 	if err != nil || igloo.IsUnspecified() {
 		return nil, errors.New("igloo_ip must be the igloo's address")
+	}
+	family := "ipv6"
+	if igloo.Is4() {
+		family = "ipv4"
+	}
+	args := []string{"-D", "-f", family, "-s", igloo.String()}
+	if f.Target == "" && f.Protocol == "" && f.Port == 0 {
+		return args, nil
 	}
 	target, err := netip.ParseAddr(f.Target)
 	if err != nil || target.IsUnspecified() {
@@ -25,11 +33,7 @@ func conntrackArgs(f hostapi.Flows) ([]string, error) {
 	if igloo.Is4() != target.Is4() {
 		return nil, errors.New("igloo_ip and target_ip must both be IPv4 or both IPv6")
 	}
-	family := "ipv6"
-	if igloo.Is4() {
-		family = "ipv4"
-	}
-	args := []string{"-D", "-f", family, "-s", igloo.String(), "-d", target.String()}
+	args = append(args, "-d", target.String())
 	switch {
 	case f.Protocol == "" && f.Port == 0:
 		return args, nil

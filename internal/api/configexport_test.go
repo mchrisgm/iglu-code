@@ -1,6 +1,11 @@
 package api
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"image"
+	"image/png"
 	"net/http"
 	"strings"
 	"testing"
@@ -81,7 +86,7 @@ func TestAnAuditorExportsOneObjectAsYAML(t *testing.T) {
 		t.Fatalf("a missing object = %d", rec.Code)
 	}
 	var n int
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'config.export_object'`).Scan(&n); err != nil || n != 2 {
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'config.export_object' AND length(details_json->>'sha256') = 64`).Scan(&n); err != nil || n != 2 {
 		t.Fatalf("audited exports = %d, %v", n, err)
 	}
 }
@@ -143,6 +148,11 @@ func TestAPersonExportsTheirOwnIglooSettings(t *testing.T) {
 		!strings.Contains(rec.Body.String(), "version: 1") || !strings.Contains(rec.Body.String(), "cores: 2") {
 		t.Fatalf("own igloo = %d %v %s", rec.Code, rec.Header(), rec.Body)
 	}
+	var hash string
+	sum := sha256.Sum256(rec.Body.Bytes())
+	if err := pool.QueryRow(t.Context(), `SELECT details_json->>'sha256' FROM audit_events WHERE action = 'igloo.export_settings'`).Scan(&hash); err != nil || hash != hex.EncodeToString(sum[:]) {
+		t.Fatalf("the audited hash = %q, %v", hash, err)
+	}
 	if rec := call(s, http.MethodGet, path, nina); rec.Code != http.StatusNotFound {
 		t.Fatalf("someone else's igloo = %d", rec.Code)
 	}
@@ -153,5 +163,37 @@ func TestAPersonExportsTheirOwnIglooSettings(t *testing.T) {
 	}
 	if rec := call(s, http.MethodGet, "/api/me/export"); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("signed out = %d", rec.Code)
+	}
+}
+
+func TestCataloguesTutorialsAndInvitationsExportOneAtATime(t *testing.T) {
+	s, _ := changeServer(t)
+	carol := signIn(t, s, "microsoft", "carol") // the only approver: bootstrap mode applies at once
+	var pic bytes.Buffer
+	if err := png.Encode(&pic, image.NewRGBA(image.Rect(0, 0, 3, 3))); err != nil {
+		t.Fatal(err)
+	}
+	img := decode[UploadTutorialImage201JSONResponse](t, sendImage(s, pic.Bytes(), carol)).Id
+	for _, c := range []struct{ path, body string }{
+		{"/api/admin/naming-rules", `{"id":"quant-repos","name":"Quant","applies_to":"repo","template":"quant-{project|kebab}","user_editable":"editable_within_rules"}`},
+		{"/api/admin/repo-locations", `{"id":"quant","name":"Quant Research","provider":"azure_devops","org":"firm","ado_project":"QuantResearch"}`},
+		{"/api/admin/repo-templates", `{"id":"firm-starter","name":"Firm starter","source":"template_repo","ref":"firm/starter"}`},
+		{"/api/admin/tutorials", `{"document":{"id":"desk-basics","version":1,"title":"Desk basics","audience":["everyone"],"duration_min":2,"steps":[{"title":"Look","image":"` + img + `","image_alt":"The desk"}]}}`},
+	} {
+		if rec := send(s, http.MethodPost, c.path, c.body, carol); rec.Code != http.StatusCreated {
+			t.Fatalf("%s = %d %s", c.path, rec.Code, rec.Body)
+		}
+	}
+	invite := decode[PendingUser](t, send(s, http.MethodPost, "/api/admin/pending-users", `{"email":"sam@firm.example","persona":"developer"}`, carol))
+	for path, want := range map[string]string{
+		"/api/admin/naming-rules/quant-repos/export":                 "id: quant-repos",
+		"/api/admin/repo-locations/quant/export":                     "id: quant",
+		"/api/admin/repo-templates/firm-starter/export":              "id: firm-starter",
+		"/api/admin/tutorials/desk-basics/export":                    "title: Desk basics",
+		"/api/admin/pending-users/" + invite.Id.String() + "/export": "sam@firm.example",
+	} {
+		if rec := call(s, http.MethodGet, path, carol); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("%s = %d %s", path, rec.Code, rec.Body)
+		}
 	}
 }

@@ -45,6 +45,7 @@ test('an igloo shows as a card that can be stopped, started and deleted', async 
   await shot(page, 'dashboard-igloo', project)
 
   // A secret was chosen, so Refresh secrets fetches it again from the vault (spec §12.10).
+  await card.getByText('More', { exact: true }).click()
   await card.getByRole('button', { name: 'Refresh secrets' }).click()
   await expect(card.getByText('Secrets refreshed. New terminals get the new values.')).toHaveRole('status')
   await shot(page, 'dashboard-refresh-secrets', project)
@@ -88,6 +89,7 @@ test('an igloo shows as a card that can be stopped, started and deleted', async 
   await expect(card).toContainText('Running', { timeout: 20_000 })
 
   // Patch now installs the security updates and tells the owner what changed (spec §12.7).
+  await card.getByText('More', { exact: true }).click()
   await card.getByRole('button', { name: 'Patch now' }).click()
   await expect(card).toContainText('Running', { timeout: 20_000 })
   await expect
@@ -139,6 +141,7 @@ test('an igloo shows as a card that can be stopped, started and deleted', async 
   await expect(confirmResume).toBeHidden()
   await expect(card).toContainText('Running', { timeout: 20_000 })
 
+  await card.getByText('More', { exact: true }).click()
   await card.getByRole('button', { name: 'Delete' }).click()
   const dialog = page.getByRole('dialog', { name: 'Delete risk-model?' })
   const confirm = dialog.getByRole('button', { name: 'Delete igloo' })

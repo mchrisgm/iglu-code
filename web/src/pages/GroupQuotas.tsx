@@ -20,6 +20,7 @@ import {
 } from './quotaView'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
+import { timeZone } from '../time'
 
 type Loaded = [GroupDetail, GroupQuota, { points: QuotaUsagePoint[] }, TeamIgloos]
 
@@ -152,7 +153,7 @@ function QuotaBars({ quota }: { quota: GroupQuota }) {
   )
 }
 
-const day = (t: Date) => t.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+const day = (t: Date) => t.toLocaleString('en-GB', { timeZone: timeZone(), day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 function QuotaHistory({ quota, points }: { quota: GroupQuota; points: QuotaUsagePoint[] }) {
   const charted = limits.filter((l) => l.used && quota[l.key] !== null && quota[l.key] !== undefined)

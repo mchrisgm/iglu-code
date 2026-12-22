@@ -52,7 +52,7 @@ export function Palette({ me }: { me: Me }) {
       case 'help':
         return window.dispatchEvent(new CustomEvent(helpEvent, { detail: a.section }))
       case 'new-igloo':
-        return navigate('/', { state: { newIgloo: true } })
+        return navigate('/', { state: { newIgloo: true, repo: a.repo } })
       case 'copy':
         return navigator.clipboard.writeText(a.text).then(
           () => setSaid(`Copied ${a.text}.`),

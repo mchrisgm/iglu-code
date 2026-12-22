@@ -1,4 +1,5 @@
 import type { components } from '../api/schema'
+import { timeZone } from '../time'
 
 export type MyData = components['schemas']['MyData']
 export type RetentionPeriod = components['schemas']['RetentionPeriod']
@@ -52,7 +53,7 @@ export function purgeSummary(report: Record<string, unknown>): string {
 
 /** Where an erasure stands, in words. */
 export function erasureText(e: Erasure): string {
-  if (e.finished_at) return `Erased ${new Date(e.finished_at).toLocaleString('en-GB')}`
+  if (e.finished_at) return `Erased ${new Date(e.finished_at).toLocaleString('en-GB', { timeZone: timeZone() })}`
   if (e.igloos_left > 0) return `Deleting ${e.igloos_left} igloo${e.igloos_left === 1 ? '' : 's'}; Iglu finishes on its own within minutes`
   return 'Finishing'
 }

@@ -311,3 +311,38 @@ func TestGroupOwnersSeeTheTeamsRunningIgloosAndStopIdleOnes(t *testing.T) {
 		t.Errorf("audit = %q, %v", actions, err)
 	}
 }
+
+// An igloo whose cores no group grants still counts against one of its
+// owner's teams (spec §5.8), a pooled one first.
+func TestAnIglooWithNoGrantingGroupBillsToTheOwnersPooledTeam(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	dave := signIn(t, s, "microsoft", "dave")
+	daveID := userID(t, pool, "Dave Diaz")
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	var desk string
+	if err := pool.QueryRow(ctx, `WITH a AS (INSERT INTO groups (name) VALUES ('Analysts') RETURNING id),
+		d AS (INSERT INTO groups (name) VALUES ('Desk') RETURNING id),
+		m AS (INSERT INTO group_members (group_id, user_id) SELECT id, $1::uuid FROM a UNION ALL SELECT id, $1::uuid FROM d),
+		q AS (INSERT INTO group_quotas (group_id, running_cores) SELECT id, 6 FROM d)
+		SELECT id::text FROM d`, daveID).Scan(&desk); err != nil {
+		t.Fatal(err)
+	}
+	// No policy says how many cores, so no group's grant does.
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO templates (id, version, name, flavour, status, vmid) VALUES ('base', '1', 'Base', 'base', 'current', 9000);
+		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('All', 'grant',
+			'{"igloos.max_igloos": 5, "igloos.max_running_igloos": 5, "igloos.allowed_templates": ["base"]}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone';`); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := sendJSONKeyed(s, "/api/igloos", "", `{"name":"one","template_id":"base","settings":{}}`, dave)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("create = %d %s", rec.Code, rec.Body)
+	}
+	var billed string
+	if err := pool.QueryRow(ctx, `SELECT coalesce(billing_group_id::text, '') FROM igloos WHERE name = 'one'`).Scan(&billed); err != nil || billed != desk {
+		t.Errorf("billed to %q (%v), want Desk", billed, err)
+	}
+}

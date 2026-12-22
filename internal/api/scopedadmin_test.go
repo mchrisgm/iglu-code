@@ -43,6 +43,7 @@ func TestARoleForACostCentreReachesItsOwnIgloosAndSites(t *testing.T) {
 	}{
 		{http.MethodGet, igloo + "/live", "", http.StatusOK},
 		{http.MethodGet, igloo + "/processes", "", http.StatusConflict},
+		{http.MethodGet, igloo + "/ports", "", http.StatusConflict},
 		{http.MethodPost, igloo + "/workspace-logs", `{"unit":"iglu-agent","reason":"helping with a fault"}`, http.StatusConflict},
 		{http.MethodPost, igloo + "/message", `{"text":"hello"}`, http.StatusOK},
 		{http.MethodPost, site + "/inspect", `{"reason":"checking a report"}`, http.StatusOK},

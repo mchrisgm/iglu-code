@@ -45,8 +45,8 @@ For what the server writes to its log, see [Logs](logs.md).
 Iglu ships both, ready to load:
 
 - `deploy/grafana/iglu-dashboard.json`: a Grafana dashboard with capacity,
-  provisioning and the queue, egress, errors from external systems, sign-ins and the
-  background workers. Import it (Dashboards, New, Import) and pick your Prometheus
+  provisioning and the queue, egress, errors from external systems, sign-ins, hosted
+  sites, downloads, backups, compute nodes and the background workers. Import it (Dashboards, New, Import) and pick your Prometheus
   data source; the Instance list chooses one Iglu server or all of them.
 - `deploy/prometheus/alerts.yml`: alert rules, added to Prometheus with
   `rule_files: [/etc/prometheus/iglu-alerts.yml]`. They assume the scrape job is named
@@ -86,27 +86,35 @@ per person are in Iglu itself.
 | `iglu_igloos_by_template{template,version}` | gauge | Igloos made from each template version. |
 | `iglu_agent_versions{version}` | gauge | Igloos running each agent version. |
 | `iglu_queue_length` | gauge | Igloos waiting to be provisioned. |
-| `iglu_group_quota_used_ratio{group,resource}` | gauge | How much of each pooled limit a group uses (spec §5.8), from 0, and above 1 when over. Only groups with quotas get a series; `resource` is `running_cores`, `running_memory_gb`, `running_igloos`, `total_disk_gb` or `gpus`. |
+| `iglu_group_quota_used_ratio{group,resource}` | gauge | How much of each pooled limit a group uses (spec §5.8), from 0, and above 1 when over. Only groups with quotas get a series; `resource` is `running_cores`, `running_memory_gb`, `running_igloos`, `total_disk_gb`, `gpus` or `sites`. |
 | `iglu_capacity_committed_ratio{resource}` | gauge | How much of each admission limit igloos have committed (spec §12.9): `cpu` and `memory` against size times the overcommit ratio, `disk` against the disk ceiling, `igloos` against the global running cap when set. |
 | `iglu_host_usage_ratio{resource}` | gauge | How much of the cluster's `cpu`, `memory` and igloo storage (`disk`) is in use, from the capacity sampler's last minute. |
 | `iglu_worker_last_run_timestamp{worker}` | gauge | When each background worker last finished a pass without error, in Unix seconds; 0 if it never has. `time() - iglu_worker_last_run_timestamp` is how stale it is. |
 | `iglu_ready{check}` | gauge | Each check of `/readyz` (`database`, `migrations`, `proxmox`, `entra`, `workers`, as configured): 1 passing, 0 failing. The cause is in the server log. |
+| `iglu_change_requests{status}` | gauge | Configuration change requests in each status: `pending`, `approved`, `rejected`, `applied`, `expired`, `withdrawn`. |
+| `iglu_drive_mounts{state}` | gauge | Network drives attached to running igloos: `mounted`, `pending` (it is mounted when the igloo next starts), or why it is not: `error`, `blocked`, `outside_hours`, `expired`. |
+| `iglu_sites{exposure,state}` | gauge | Hosted sites that have not ended, by who may open them (`private`, `iglu_users`, `firm`) and state (`live`, `down`, `asleep` and so on). |
+| `iglu_node_state{node,state}` | gauge | Each compute node's state: 1 for the one it is in (`active`, `draining`, `maintenance` or `offline`), 0 for the others. |
+| `iglu_backup_age_seconds_max` | gauge | The longest any igloo whose policy asks for backups has gone without a new one, counted from when it was made until its first. Read from the backup storage every 10 minutes; no series before that, or when no igloo should have backups. |
+| `iglu_live_consoles` | gauge | Live operations consoles open on this Iglu server. Owners watching their own igloos are not counted. |
 | `iglu_queue_wait_seconds` | histogram | How long igloos waited in the provisioning queue before a worker took them. |
 | `iglu_provision_duration_seconds{step}` | histogram | How long each provisioning step took: `address`, `clone`, `configure`, `resize`, `firewall`, `start`, then `agent`, `settings` and `snapshot` once the igloo has checked in. |
 | `iglu_egress_requests_total{decision,reason}` | counter | Requests the egress proxy allowed (`decision="allow"`, no reason) and denied (`decision="deny"`, with the reason code that [Igloo network](network.md) lists). |
 | `iglu_egress_bytes_total{direction}` | counter | Bytes through the egress proxy: `out` from igloos to destinations, `in` back from them. |
 | `iglu_reconcile_corrections_total{kind}` | counter | What the reconcile loop put right: `firewall`, `settings`, `agent_config`, `restart_needed`. |
 | `iglu_reconcile_duration_seconds` | histogram | How long each reconcile pass over the running igloos took. |
-| `iglu_external_request_duration_seconds{system,op}` | histogram | How long requests to `entra`, `graph`, `github`, `ado` and `proxmox` took. `op` is the HTTP method in lower case. |
+| `iglu_external_request_duration_seconds{system,op}` | histogram | How long requests to `entra`, `graph`, `github`, `ado`, `proxmox` and `keyvault` took. `op` is the HTTP method in lower case. |
 | `iglu_external_errors_total{system}` | counter | Requests to those systems that got no answer or a 5xx answer. A 4xx is an answer and is not counted. |
 | `iglu_logins_total{provider,outcome}` | counter | Sign-in attempts. `provider` is `microsoft`, `github`, `breakglass` or `unknown`; `outcome` is `success`, `denied` or `failure`. |
 | `iglu_data_credentials_issued_total{type,auth_mode}` | counter | Credentials the data broker gave igloos, by source type and auth mode (`service`, `user_password`, `entra_token`, `anonymous`). |
+| `iglu_credential_issued_total{provider,mode}` | counter | Git credentials given to igloos. `provider` is `github` or `ado`; `mode` is `read`, or `write` when it may push. |
+| `iglu_secrets_fetched_total` | counter | Secret values read from the vault, for igloos and data sources. |
+| `iglu_downloads_total{outcome}` | counter | Download requests as they end: `auto_approved`, `approved`, `rejected`, `expired`, or `blocked` when a file may not leave at all; and `direct` for a file taken straight from an app while downloads are on. |
+| `iglu_site_requests_total{exposure,code_class}` | counter | Requests passed on to hosted sites. `code_class` is the answer's class, such as `2xx` or `5xx`. |
+| `iglu_search_latency_seconds` | histogram | How long global search took to answer. |
 | `go_*`, `process_*` | | The Go runtime and the server process: memory, goroutines, CPU, open files. |
 
 The gauges are read from the database when Prometheus asks. If the database cannot
 be read, the scrape fails rather than report zeros. Counters and histograms count
 from when this Iglu process started, as Prometheus expects; with more than one Iglu
 instance, scrape each and sum them.
-
-More metrics arrive with the features they measure; this table lists what the
-running version publishes.

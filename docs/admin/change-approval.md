@@ -3,8 +3,8 @@
 Iglu keeps a second pair of eyes on changes to its control plane (spec §13.1). A
 change to a policy, a role, a role assignment, a group's parents or external links,
 a person's override, a setting marked for it, or a catalogue (egress sets, package
-registries, their CA bundles and profiles, the secrets catalogue) or a template version's
-status does not apply when it is saved. It waits as a **change
+registries, their CA bundles and profiles, the secrets catalogue), a template or runtime
+version's status, or a component's state on the status page does not apply when it is saved. It waits as a **change
 request** until someone else who holds `changes.approve` (the `approver` and `admin`
 roles) approves it.
 
@@ -96,6 +96,10 @@ the whole set waits together.
   `admins.require_four_eyes`) makes every change apply at once, kept as a request
   marked `off`. Switching it off is itself a change that needs approval.
 
+A change that applies with no second person (bootstrap or `off`) is audited as
+`change_request.apply`, and a server that starts with approval off records
+`change_approval.off`.
+
 ## Emergency changes
 
 Someone with the `admin` role for the whole organisation can tick "Emergency, apply
@@ -120,10 +124,12 @@ them (`change_request_id`). A direct change, one that needed no approval, clears
 
 ## History and roll back
 
-Every applied change to a policy, egress set, package registry, CA bundle, package
-profile, role, group, user override or secrets catalogue entry keeps an immutable
-version of the object as the change left it: with or without a change request, and
-a deletion too. A
+Every applied change to a governed object keeps an immutable version of the object
+as the change left it: with or without a change request, and a deletion too. That
+covers policies, the list of policies on a group, roles and role assignments, groups
+and their quotas, user overrides, settings, the catalogues, template and runtime
+version statuses, tutorials and states set on the status page. Two kinds keep no
+version: a group's member list, which access reviews cover, and invitations. A
 version number follows the object's own, so "policy Dev-Standard v7" means the same
 thing on the policy, its history and an igloo's explanation.
 
@@ -132,7 +138,13 @@ thing on the policy, its history and an igloo's explanation.
 them needs `policies.read` and the right to see the object. Rolling back
 (`POST …/{version}/rollback`) sends the old content to the object's own change
 route, as you and with your reason, so it is checked and approved like the same
-edit made by hand. A deleted object cannot be rolled back: create it again.
+edit made by hand. A deleted object cannot be rolled back: create it again. A role
+assignment never changes, so its history is its making and its removal.
+
+Most objects have a **History** tab. For a group's policies, a role assignment, a
+template or runtime version and a component of the status page, the **History** link
+is beside the item in its list. In the API a template or runtime version is named
+`<template or language>@<version>`, such as `python@3.14.2`.
 
 On the page each of these objects has, the **History** tab lists its versions with
 who applied each and the change request behind it, compares any two versions field
@@ -154,14 +166,18 @@ them with `POST /api/admin/access-reviews`:
 
 - **Scope:** some groups, or everything. A review of groups lists their direct
   members; members through a linked Entra group or GitHub team are listed for
-  information, since only Entra or GitHub can remove them. A review of
-  everything also lists user overrides, temporary grants, role assignments and
-  wall crossings in force (§5.9).
+  information, since only Entra or GitHub can remove them; everyone with a member of the
+  group to review sees them. A review of
+  everything also lists user overrides, temporary grants, role assignments,
+  data access grants (reviewed by the source's owners), wall crossings in force
+  (§5.9) and hosted sites shared with the whole firm that are older than 30
+  days. Removing a site makes it private and tells its owner why.
 - **Reviewers:** the group's owners (who take turns), each person's manager, or
   named people. Nobody reviews their own access: such an item goes to another
   owner, or to the helpdesk (everyone holding `access_requests.decide`) when
   there is none. Role assignments go to admins (`roles.assign`) other than the
-  assignee, and wall crossings to compliance (`barriers.cross_approve`) other than
+  assignee (for a role given to a group, other than anyone who holds it through
+  that group), and wall crossings to compliance (`barriers.cross_approve`) other than
   the two people in them; removing a crossing revokes it.
 - **Cadence:** once, quarterly, every six months or yearly. A recurring review
   schedules its next run when it starts.
@@ -170,7 +186,8 @@ Admin → **Access reviews** lists every review with its progress, starts a new
 one, and shows each review's items with their reviewer and decision. Reviewers
 get a **Reviews** link in the top bar while they have items, which opens their
 list grouped by group: each person's last sign-in and last igloo use, what the
-group gives them, a filter for people inactive for 60 days or more, and Keep all
+group gives them (its policies, and the settings it changes from what everyone
+has), a filter for people inactive for 60 days or more, and Keep all
 or Remove all for the items they tick.
 
 Each reviewer finds their items with `GET /api/reviews/mine` and keeps, removes

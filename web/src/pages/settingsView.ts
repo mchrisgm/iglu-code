@@ -1,4 +1,5 @@
-import type { SettingCategory, SettingDefinition, SettingValue } from '../api/client'
+import type { Me, SettingCategory, SettingDefinition, SettingValue } from '../api/client'
+import { adminSections, opens } from './adminNav'
 
 /** What narrows the list: a category, or a search across all of them, and the two filters (spec §5.7). */
 export type Filter = { category: string; q: string; changed?: boolean; fourEyes?: boolean }
@@ -14,9 +15,9 @@ export function showValue(def: SettingDefinition, value: unknown): string {
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
-const parts = (o: Record<string, unknown>) =>
+const parts = (o: Record<string, unknown>): string =>
   Object.entries(o)
-    .map(([key, v]) => `${key.replaceAll('_', ' ')} ${Array.isArray(v) ? v.join(', ') : String(v)}`)
+    .map(([key, v]) => `${key.replaceAll('_', ' ')} ${Array.isArray(v) ? v.join(', ') || 'none' : isObject(v) ? `(${parts(v)})` : String(v)}`)
     .join(', ')
 
 /** The settings to list, in the registry's order. A search looks in every category. */
@@ -42,3 +43,12 @@ const scopeName: Record<string, string> = { policy: 'Set per group', user_overri
 
 /** Where else a setting can be given a value, beyond the one for everyone that this screen shows. */
 export const otherScopes = (def: SettingDefinition): string[] => def.scopes.flatMap((scope) => scopeName[scope] ?? [])
+
+// The catalogues the spec files under a settings category (§10.1, §12.21); their pages are Admin entries.
+const catalogues: Record<string, string[]> = {
+  projects_repositories: ['Naming rules', 'Repository locations', 'Repository templates'],
+  languages_tools_quality: ['Code quality'],
+}
+
+/** The catalogue pages to link from a settings category, for someone who may read them. */
+export const catalogueLinks = (category: string, me: Me) => adminSections.filter((s) => catalogues[category]?.includes(s.name) && opens(me, s))

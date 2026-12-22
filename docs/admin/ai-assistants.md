@@ -47,6 +47,13 @@ as `egress.deny` with reason `ai_provider_not_chosen`. A firm-wide blocklist ent
 wins. When a policy stops allowing a provider, or an admin turns it off, open connections
 to it end within 30 seconds.
 
+## Provider extensions
+
+A chosen provider's extensions join the igloo's extension allowlist; those of every other
+catalogue provider cannot be installed, even where a policy allows the whole marketplace.
+This half is advisory, unlike the domains: see [Which extensions may be
+installed](editor-integrations.md#which-extensions-may-be-installed).
+
 ## The firm's AI gateway
 
 Admin → Settings → AI assistants:

@@ -539,6 +539,18 @@ func (q *Queries) RemoveProjectRepo(ctx context.Context, arg RemoveProjectRepoPa
 	return result.RowsAffected(), nil
 }
 
+const repoNameUsed = `-- name: RepoNameUsed :one
+SELECT EXISTS (SELECT 1 FROM project_repos WHERE lower(regexp_replace(full_name, '^.*/', '')) = lower($1::text))
+`
+
+// Whether Iglu has linked or made a repository by this name anywhere.
+func (q *Queries) RepoNameUsed(ctx context.Context, name string) (bool, error) {
+	row := q.db.QueryRow(ctx, repoNameUsed, name)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const repoTemplateArchive = `-- name: RepoTemplateArchive :one
 SELECT sealed FROM repo_template_archives WHERE sha256 = $1
 `
@@ -559,6 +571,36 @@ func (q *Queries) RepoTemplateArchiveExists(ctx context.Context, sha256 string) 
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const restoreProject = `-- name: RestoreProject :one
+INSERT INTO projects (name, slug, description, owner_id, group_id)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (slug) DO UPDATE SET name = excluded.name, description = excluded.description,
+    owner_id = excluded.owner_id, group_id = excluded.group_id
+RETURNING id
+`
+
+type RestoreProjectParams struct {
+	Name        string
+	Slug        string
+	Description string
+	OwnerID     pgtype.UUID
+	GroupID     pgtype.UUID
+}
+
+// Makes or updates the project with this slug, for a configuration import.
+func (q *Queries) RestoreProject(ctx context.Context, arg RestoreProjectParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, restoreProject,
+		arg.Name,
+		arg.Slug,
+		arg.Description,
+		arg.OwnerID,
+		arg.GroupID,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const setProjectCommitStep = `-- name: SetProjectCommitStep :exec

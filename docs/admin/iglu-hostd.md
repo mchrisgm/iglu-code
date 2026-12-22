@@ -6,10 +6,6 @@ for Iglu under `/srv/iglu/drives/`; Proxmox then bind-mounts them into igloos (s
 §8.5). It serves a fixed list of actions to Iglu alone, over mutual TLS, on the
 node's management address, and logs every action to journald.
 
-> Status: the daemon, its certificates, credentials, mounting, drive mount
-> points, health checks and conntrack are built, and Iglu uses them.
-> Suspending mounts for data hours windows arrives in a later slice of P1.
-
 ## Certificates
 
 `iglu-hostd` has its own certificate authority. Only certificates it signed for
@@ -81,15 +77,21 @@ connections are not ended when access goes. Mock mode uses an in-memory helper.
 | `suspend_mount` | Closes one drive folder of a running container outside its hours window: through `pct exec`, as the container's own unprivileged root, it mounts an empty read-only tmpfs (`iglu-suspended`, mode 000) over `/mnt/drives/<name>`. A folder already closed is left as it is. |
 | `resume_mount` | Opens it again by unmounting that tmpfs, and only that: if the folder's top mount is not `iglu-suspended`, nothing is unmounted. |
 | `flow_counts` | Reads the igloo gateway's counted sets (`nft -j list set inet iglu_gateway data_up`, `data_down`, `data_new`) and returns, per igloo address, service address and port, the bytes each way and the connections so far. A node without the `iglu_gateway` table answers `gateway: false` and no counts. |
-| `conntrack_flush` | Ends the established flows from one igloo address to one target address, optionally only one TCP or UDP port, after Iglu removes the firewall rule that allowed them (§8.6). Nothing to end is fine. |
+| `save_point_sizes` | Reads what each container's snapshots take on the node's ZFS storage (`zfs list -H -p -t filesystem,volume -o name,usedbysnapshots`) and returns the bytes per container id. A node without ZFS answers none. |
+| `conntrack_flush` | Ends the established flows from one igloo address to one target address, optionally only one TCP or UDP port, after Iglu removes the firewall rule that allowed them (§8.6). With no target, ends every flow the igloo started, for a network cut or a quarantine (§15.1). Nothing to end is fine. |
+| `set_services` | Replaces the elements of the igloo gateway's `iglu_services` set (spec §7.2) with the IPv4 addresses and networks Iglu sends, in one nft transaction. Each element is parsed first; anything else, a network shorter than /8, loopback, link-local or multicast refuses the whole call. A node without the `iglu_gateway` table answers `gateway: false` and changes nothing. |
+| `view_files` | Security's read-only file viewer of a stopped igloo (spec §15.2): `pct mount` of the container, one folder listing or the first 128 KiB of one file under `/home/dev` (opened so that no path or link can leave it), then `pct unmount`. Iglu asks only when the agent does not answer and Proxmox says the container is stopped. |
 | `adopt_guest` | Takes over a container from a failed node (spec §15.3): moves `/etc/pve/nodes/<from>/lxc/<vmid>.conf` to this node's folder, Proxmox's manual recovery. Refused unless `/etc/pve/.members` shows this node's partition quorate and `<from>` a member that is offline; one already here is fine. Iglu asks only after an admin confirms the failed node is powered off. |
 
 SMB mounts use `vers=` (3.1.1 unless the source allows an older SMB 3), `seal` when
-asked, `ro` or `rw`, the credentials file, `uid=101000,gid=101000` (the igloo's dev
-user through the unprivileged offset), `file_mode=0640,dir_mode=0750` (`0660` and
-`0770` for rw) and `nosuid,nodev,noexec`. NFS mounts use `ro` or `rw` with
+asked and `sign` otherwise, `nodfs` unless the source follows DFS referrals, `ro` or
+`rw`, the credentials file, `uid=101000,gid=101000` (the igloo's dev user through the
+unprivileged offset), `file_mode=0640,dir_mode=0750` (`0660` and `0770` for rw) and
+`nosuid,nodev,noexec`. NFS mounts use the source's `vers=` (4.1 or 4.2) and `sec=`
+(`sys` or `krb5`, when set), `ro` or `rw`, and
 `nosuid,nodev,noexec`. The credentials file is dropped as soon as the mount has been
-tried, whether it worked or not. The node needs `cifs-utils`, `nfs-common` and `conntrack`.
+tried, whether it worked or not. iglu-hostd refuses request fields it does not know,
+so upgrade it on every node before the server. The node needs `cifs-utils`, `nfs-common` and `conntrack`.
 
 Every action is `POST /<action>` with a JSON body; unknown actions and unknown
 fields are refused. Read what it did with `journalctl -u iglu-hostd`.

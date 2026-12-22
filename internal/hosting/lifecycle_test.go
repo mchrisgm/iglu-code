@@ -230,3 +230,101 @@ func TestServersShareOneHealthCheckPerInterval(t *testing.T) {
 		t.Errorf("after three intervals: %d probes, %d failures, %s", probes, got.HealthFailures, got.State)
 	}
 }
+
+// Spec §24.4, §24.6: names stay held after the igloo's row, and so its
+// sites', are gone, the old names of a renamed site included.
+func TestADeletedIglooKeepsItsSitesNamesHeld(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	a, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "old-name", Type: "live_port", Port: 8501})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Update(ctx, alice, a.ID.String(), Draft{Name: "new-name", Port: 8501}); err != nil {
+		t.Fatal(err)
+	}
+	b, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "revoked-earlier", Type: "live_port", Port: 8502})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.Revoke(ctx, alice, b.ID.String(), "done"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.EndIgloo(ctx, f.igloo); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `DELETE FROM igloos WHERE id = $1`, f.igloo); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"new-name", "old-name", "revoked-earlier"} {
+		if n, err := f.svc.CheckName(ctx, f.other, "", name); err != nil || n.Available {
+			t.Errorf("%s is free at once after its igloo was deleted (%v)", name, err)
+		}
+	}
+}
+
+// Spec §24.6: an emergency stop suspends the sites of every igloo it covers,
+// published snapshots included, until its freeze is lifted.
+func TestAnEmergencyStopSuspendsSitesUntilItIsLifted(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	site, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "ops-docs", Type: "static_snapshot", Folder: "docs"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE sites SET state = 'live', live_version = 1`); err != nil {
+		t.Fatal(err)
+	}
+	stop := f.row(t, `INSERT INTO ops_stops (scope, mode, reason) VALUES ('all', 'network_cut', 'incident') RETURNING id::text`)
+	f.row(t, `INSERT INTO ops_stop_items (stop_id, igloo_id) VALUES ($1, $2) RETURNING igloo_id::text`, stop, f.igloo)
+	f.row(t, `INSERT INTO ops_freezes (scope, message, starts_at, reason, stop_id) VALUES ('all', 'paused', now(), 'incident', $1) RETURNING id::text`, stop)
+	if err := f.svc.Tend(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if s := mustSite(t, f, site.ID.String()); s.State != "suspended" {
+		t.Errorf("under an emergency stop: %s", s.State)
+	}
+	if err := f.svc.Suspend(ctx, alice, site.ID.String(), "", false); code(err) != "held" {
+		t.Errorf("an admin lifted it during the stop: %v", err)
+	}
+	f.row(t, `UPDATE ops_freezes SET lifted_at = now() RETURNING id::text`)
+	if err := f.svc.Tend(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if s := mustSite(t, f, site.ID.String()); s.State != "live" {
+		t.Errorf("after the stop is lifted: %s", s.State)
+	}
+}
+
+// Spec §24.8: Admin → Hosting can list the sites of igloos that hold
+// confidential or restricted data, and shows each site's project.
+func TestAdminListsSitesBySensitiveDataWithTheirProject(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	if _, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "myapp", Type: "live_port", Port: 8501}); err != nil {
+		t.Fatal(err)
+	}
+	list := func(filter string) []AdminSite {
+		t.Helper()
+		got, err := f.svc.All(ctx, filter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	source := f.row(t, `INSERT INTO data_sources (slug, name, type, environment, classification, auth_modes_allowed, discoverable)
+		VALUES ('trades', 'Trades', 'postgres', 'uat', 'internal', '{anonymous}', true) RETURNING id::text`)
+	f.row(t, `INSERT INTO data_attachments (igloo_id, source_id, mode, auth_mode) VALUES ($1, $2, 'read', 'anonymous') RETURNING igloo_id::text`, f.igloo, source)
+	if n := len(list("sensitive_data")); n != 0 {
+		t.Errorf("internal data counted as sensitive: %d", n)
+	}
+	project := f.row(t, `INSERT INTO projects (name, slug, owner_id) VALUES ('Risk models', 'rm', $1) RETURNING id::text`, f.owner)
+	f.row(t, `UPDATE igloos SET project_id = $1 RETURNING id::text`, project)
+	if got := list(""); got[0].ProjectName != "Risk models" || got[0].CreatedAt.Time.IsZero() {
+		t.Errorf("project %q, created %v", got[0].ProjectName, got[0].CreatedAt.Time)
+	}
+	f.row(t, `UPDATE data_sources SET classification = 'restricted' RETURNING id::text`)
+	if n := len(list("sensitive_data")); n != 1 {
+		t.Errorf("sites with restricted data: %d", n)
+	}
+}

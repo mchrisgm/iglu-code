@@ -28,9 +28,12 @@ import (
 // folders maps a bundle's folders to the kind of object each file holds.
 var folders = map[string]string{"settings": "settings", "policies": "policies", "groups": "groups", "roles": "roles",
 	"role-assignments": "role_assignments", "egress-sets": "egress_sets", "package-registries": "package_registries",
-	"package-profiles": "package_profiles", "ca-bundles": "ca_bundles", "secrets": "secrets", "data-sources": "data_sources", "code-quality-profiles": "code_quality_profiles", "dlp-patterns": "dlp_patterns", "naming-rules": "naming_rules", "repo-locations": "repo_locations", "repo-templates": "repo_templates", "ai-providers": "ai_providers", "templates": "templates",
+	"package-profiles": "package_profiles", "ca-bundles": "ca_bundles", "secrets": "secrets", "data-sources": "data_sources", "code-quality-profiles": "code_quality_profiles", "dlp-patterns": "dlp_patterns", "naming-rules": "naming_rules", "repo-locations": "repo_locations", "repo-templates": "repo_templates", "ai-providers": "ai_providers", "templates": "templates", "runtimes": "runtimes",
 	"access-reviews": "access_reviews", "pending-users": "pending_users", "igloos": "igloos", "presets": "presets",
-	"tutorials": "tutorials", "tutorial-images": "tutorial_images"}
+	"tutorials": "tutorials", "tutorial-images": "tutorial_images", "projects": "projects",
+	"status-components":      "status_components",
+	"repo-template-archives": "repo_template_archives",
+	"barriers":               "barriers", "overrides": "overrides"}
 
 // kept are the kinds mirror mode never deletes (a tutorial image is named
 // by its hash and harmless to keep): settings always have a
@@ -38,7 +41,7 @@ var folders = map[string]string{"settings": "settings", "policies": "policies", 
 // created, an invitation is revoked only by hand, and igloos carry disks
 // (spec §13.4: imports never touch igloo disks). Repository templates hold
 // the built-in starters, which cannot be removed.
-var kept = []string{"settings", "code_quality_profiles", "repo_templates", "ai_providers", "dlp_patterns", "templates", "access_reviews", "pending_users", "igloos", "presets", "tutorial_images"}
+var kept = []string{"settings", "code_quality_profiles", "repo_templates", "ai_providers", "dlp_patterns", "templates", "runtimes", "access_reviews", "pending_users", "igloos", "presets", "tutorial_images", "projects", "repo_template_archives", "barriers"}
 
 // Signature says whether a bundle can be trusted: "trusted" is signed by one
 // of Iglu's own keys, "foreign" by a key Iglu does not hold, and "unsigned"
@@ -58,8 +61,10 @@ type ObjectDiff struct {
 }
 
 // Mapping is an external reference Iglu cannot find: a person by UPN, an
-// Entra group ("microsoft") or a GitHub team ("github"). The admin chooses a
-// replacement on import.
+// Entra group ("microsoft") or a GitHub team ("github"), for which the admin
+// chooses a replacement on import; or a Key Vault secret ("key_vault") or
+// Proxmox storage ("storage") name nothing here uses yet, which is kept as
+// written unless the admin replaces it.
 type Mapping struct {
 	Type   string   `json:"type"`
 	Ref    string   `json:"ref"`
@@ -268,6 +273,9 @@ type IglooData = iglooData
 // TemplateFile is a bundle's templateFile.
 type TemplateFile = templateFile
 
+// RuntimesFile is a bundle's runtimesFile.
+type RuntimesFile = runtimesFile
+
 // AccessReviewFile is a bundle's accessReviewFile.
 type AccessReviewFile = accessReviewFile
 
@@ -341,6 +349,8 @@ func newObject(kind string) any {
 		return &dataSourceFile{}
 	case "templates":
 		return &templateFile{}
+	case "runtimes":
+		return &runtimesFile{}
 	case "access_reviews":
 		return &accessReviewFile{}
 	case "pending_users":
@@ -351,6 +361,16 @@ func newObject(kind string) any {
 		return &presetFile{}
 	case "tutorials":
 		return &tutorialFile{}
+	case "projects":
+		return &projectFile{}
+	case "status_components":
+		return &statusFile{}
+	case "barriers":
+		return &barrierFile{}
+	case "overrides":
+		return &overrideFile{}
+	case "repo_template_archives":
+		return &starterPackFile{}
 	case "tutorial_images":
 		return &tutorialImageFile{}
 	}
@@ -408,6 +428,8 @@ func selected(sel Selection, kind string) bool {
 		kind = "igloos"
 	case "tutorial_images":
 		kind = "tutorials"
+	case "repo_template_archives":
+		kind = "repo_templates"
 	}
 	return slices.Contains(sel.Kinds, kind)
 }
@@ -487,6 +509,16 @@ func references(o object) []reference {
 		for _, d := range f.Data {
 			add("data_sources", d.Source)
 		}
+	case *barrierFile:
+		add("user", f.Owner)
+		add("groups", f.SideA...)
+		add("groups", f.SideB...)
+	case *overrideFile:
+		add("user", f.User)
+	case *projectFile:
+		add("user", f.Owner)
+		add("user", f.Collaborators...)
+		add("groups", f.Group)
 	case *presetFile:
 		add("user", f.Owner)
 		add("templates", f.Template)
@@ -496,6 +528,61 @@ func references(o object) []reference {
 		add("tutorial_images", t.Images()...)
 	}
 	return out
+}
+
+// NamesOnly are the mapping types that need no choice: the name is kept as
+// written when none is made.
+var NamesOnly = []string{"key_vault", "storage"}
+
+// storageSettings hold the name of a Proxmox storage.
+var storageSettings = []string{"cluster.pve_storage", "backup.storage"}
+
+// MapNames gives every Key Vault secret and Proxmox storage name an
+// object's file holds to replace, and writes back what it answers.
+func MapNames(value any, replace func(kind, name string) string) {
+	secret := func(name *string) {
+		if *name != "" {
+			*name = replace("key_vault", *name)
+		}
+	}
+	switch f := value.(type) {
+	case *registryFile:
+		secret(&f.SecretName)
+	case *secretFile:
+		secret(&f.VaultName)
+	case *dataSourceFile:
+		secret(&f.Secrets.Read)
+		secret(&f.Secrets.ReadWrite)
+	case *settingsFile:
+		for _, key := range slices.Sorted(maps.Keys(f.Settings)) {
+			name, _ := f.Settings[key].(string)
+			def, _ := registry.Lookup(key)
+			switch {
+			case name == "" || name == Redacted:
+			case def.Type == registry.TypeSecretRef:
+				f.Settings[key] = replace("key_vault", name)
+			case slices.Contains(storageSettings, key):
+				f.Settings[key] = replace("storage", name)
+			}
+		}
+	}
+}
+
+// namesHere are the Key Vault and storage names this Iglu's configuration
+// uses now.
+func (e *Exporter) namesHere(ctx context.Context) (map[reference]bool, error) {
+	files, err := e.files(ctx, Selection{Settings: []string{"all"}, Kinds: []string{"secrets", "package_registries", "data_sources"}}, "", nil)
+	if err != nil {
+		return nil, err
+	}
+	names := map[reference]bool{}
+	for _, f := range files {
+		MapNames(f.object, func(kind, name string) string {
+			names[reference{kind, name}] = true
+			return name
+		})
+	}
+	return names, nil
 }
 
 // slugOf is the slug or id a file names its object by: the last part of its path.
@@ -541,8 +628,23 @@ func (e *Exporter) check(ctx context.Context, v *Validation, objects []object) e
 	for _, g := range seen {
 		external[reference{g.Provider, g.Ref}] = true
 	}
+	known, err := e.namesHere(ctx)
+	if err != nil {
+		return err
+	}
 	mappings := map[reference]*Mapping{}
 	var order []reference
+	use := func(key reference, as, path string) {
+		mp := mappings[key]
+		if mp == nil {
+			mp = &Mapping{Type: key.kind, Ref: as}
+			mappings[key] = mp
+			order = append(order, key)
+		}
+		if !slices.Contains(mp.UsedBy, path) {
+			mp.UsedBy = append(mp.UsedBy, path)
+		}
+	}
 	var built map[string]bool // template + "\x00" + version Iglu has built
 	for _, o := range objects {
 		for _, ref := range references(o) {
@@ -557,15 +659,7 @@ func (e *Exporter) check(ctx context.Context, v *Validation, objects []object) e
 				} else if external[ref] {
 					continue
 				}
-				mp := mappings[key]
-				if mp == nil {
-					mp = &Mapping{Type: ref.kind, Ref: ref.ref}
-					mappings[key] = mp
-					order = append(order, key)
-				}
-				if !slices.Contains(mp.UsedBy, o.path) {
-					mp.UsedBy = append(mp.UsedBy, o.path)
-				}
+				use(key, ref.ref, o.path)
 			default:
 				if !have[ref.kind][ref.ref] {
 					v.Problems = append(v.Problems, fmt.Sprintf("%s refers to %s %q, which is neither in the bundle nor in this Iglu.",
@@ -573,8 +667,19 @@ func (e *Exporter) check(ctx context.Context, v *Validation, objects []object) e
 				}
 			}
 		}
+		MapNames(o.value, func(kind, name string) string {
+			if key := (reference{kind, name}); !known[key] {
+				use(key, name, o.path)
+			}
+			return name
+		})
 		switch f := o.value.(type) {
 		case *settingsFile:
+			for _, key := range slices.Sorted(maps.Keys(f.Ceilings)) {
+				if def, ok := registry.Lookup(key); !ok || !def.HasCeiling() {
+					v.Problems = append(v.Problems, fmt.Sprintf("%s holds a ceiling for %s, which this Iglu cannot cap.", o.path, key))
+				}
+			}
 			for _, key := range slices.Sorted(maps.Keys(f.Settings)) {
 				def, ok := registry.Lookup(key)
 				switch {
@@ -602,6 +707,8 @@ func (e *Exporter) check(ctx context.Context, v *Validation, objects []object) e
 					v.Warnings = append(v.Warnings, fmt.Sprintf("%s: version %s is not built in this Iglu, so an import leaves its status alone.", o.path, tv.Version))
 				}
 			}
+		case *runtimesFile:
+			v.Warnings = append(v.Warnings, fmt.Sprintf("%s: an import adds only missing versions, unpublished and without their artifacts, and changes no status.", o.path))
 		case *tutorialFile:
 			if _, err := f.Tutorial(); err != nil {
 				v.Problems = append(v.Problems, fmt.Sprintf("%s is not a tutorial this Iglu can publish: %v", o.path, err))
@@ -676,6 +783,14 @@ func (e *Exporter) diff(ctx context.Context, v *Validation, m Manifest, objects 
 		d := ObjectDiff{Path: o.path, Kind: o.kind, Name: nameOf(o), Action: "create"}
 		if h, ok := here[o.path]; ok {
 			d.Action = "update"
+			// A bundle made before ceilings travelled says nothing about them.
+			if m, ok := o.generic.(map[string]any); ok && o.kind == "settings" && m["ceilings"] == nil {
+				delete(h.generic.(map[string]any), "ceilings")
+			}
+			// Nor one made before quotas travelled about a group's.
+			if m, ok := o.generic.(map[string]any); ok && o.kind == "groups" && m["quotas"] == nil {
+				delete(h.generic.(map[string]any), "quotas")
+			}
 			if same(o.kind, o.generic, h.generic) {
 				d.Action = "unchanged"
 			}

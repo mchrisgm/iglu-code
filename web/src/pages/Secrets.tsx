@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'rea
 import { ApiError, getJSON, sendJSON, type CatalogSecret, type Me } from '../api/client'
 import { Button, Dialog, EmptyState, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { idFrom } from './egressSetView'
+import { ObjectTabs } from './History'
 import { PersonPicker } from './PersonPicker'
 import { stepUp } from './roleDraft'
 import { bodyOf, classifications, draftOf, envVarFrom, keptSecret, type SecretDraft } from './secretView'
@@ -173,6 +174,7 @@ function SecretEditor({ secret, onSaved }: { secret?: CatalogSecret; onSaved: ()
           </div>
         )}
       </div>
+      {secret && <ObjectTabs kind="secret" id={secret.id} current="details" />}
       {kept && <p className="notice" role="status">You’re signed in again. Your changes are back: check them and save.</p>}
       {draft ? (
         <div className="page__form" data-tour="secret-form">

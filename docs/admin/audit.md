@@ -53,6 +53,10 @@ is prefixed with `'`. Each export is itself recorded as `audit.export`.
 `{"ok": true, "checked": n}`, or `ok: false` with `broken_at`, the first event that
 was changed, removed or reordered. Everything from there on can no longer be trusted.
 
+`iglu-admin verify-audit` does the same from the host, for when Iglu is down or you do not want
+to rely on it: after restoring a backup, or when you suspect the server itself. It exits with 1
+when the chain is broken.
+
 ## The nightly check
 
 At about 03:00 UTC Iglu checks the whole chain, as `/verify` does, and records the

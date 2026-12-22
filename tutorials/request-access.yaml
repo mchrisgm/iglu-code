@@ -1,5 +1,5 @@
 id: request-access
-version: 1
+version: 2
 title: Request access to something locked
 summary: Ask for a locked option and follow your request.
 audience: [everyone]
@@ -11,6 +11,7 @@ steps:
     target: new-igloo
     where: the New igloo button, where many locked options appear
     route: /
+    complete_when: { event: access_request.submitted }
   - title: Follow your requests
     body: "Your requests and their answers are on your **Profile**, under Access requests."
     target: profile-access-requests

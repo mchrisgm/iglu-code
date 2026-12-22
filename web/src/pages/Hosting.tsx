@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError, getJSON, sendJSON } from '../api/client'
 import { Button, ButtonLink, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
@@ -9,6 +9,7 @@ import {
   formOf,
   latestEnd,
   stateOf,
+  linkTarget,
   suggestName,
   summary,
   typeNames,
@@ -16,19 +17,35 @@ import {
   type DetectedPort,
   type Form,
   type HostingLimits,
+  type HostingLink,
   type Site,
   type SiteNameCheck,
 } from './hostingView'
 import { useLoad } from './useLoad'
 import './hosting.css'
+import { Locked } from './Locked'
 import { Nudge } from './Nudge'
 
 type Sites = { sites: Site[]; limits: HostingLimits }
 
 /** The igloo page's Hosting tab (spec §24.6): detected servers, hosting a folder, and the igloo's sites. */
-export function HostingTab({ iglooId, running }: { iglooId: string; running: boolean }) {
+export function HostingTab({ iglooId, running, open, onOpened }: { iglooId: string; running: boolean; open?: HostingLink; onOpened?: () => void }) {
   const loaded = useLoad(() => getJSON<Sites>(`/api/igloos/${iglooId}/sites`))
-  const [dialog, setDialog] = useState<Partial<Form>>()
+  const [dialog, setDialog] = useState<{ start?: Partial<Form>; site?: Site }>()
+  const [refused, setRefused] = useState('')
+  // An editor's deep link (spec §12.20): name a port, or change a site. A port already hosted opens its site.
+  useEffect(() => {
+    if (!open || loaded.status !== 'ready') return
+    const target = linkTarget(open, loaded.data.sites, loaded.data.limits)
+    if (typeof target === 'string') {
+      setRefused(target)
+      onOpened?.()
+    } else setDialog(target)
+  }, [open, loaded.status])
+  const close = () => {
+    setDialog(undefined)
+    onOpened?.()
+  }
   if (loaded.status === 'loading') return <Skeleton label="Loading the igloo’s sites" lines={6} />
   if (loaded.status === 'error') {
     return (
@@ -46,13 +63,18 @@ export function HostingTab({ iglooId, running }: { iglooId: string; running: boo
   return (
     <div className="hosting" data-tour="igloo-hosting">
       <Nudge feature="hosting" tutorial="host-web-app" />
+      {refused && (
+        <p className="notice notice--error" role="alert">
+          {refused}
+        </p>
+      )}
       {!limits.zone && <p className="notice">Hosting has no web zone yet, so sites can’t get an address. An admin sets one in Settings → Hosting & web names.</p>}
-      {limits.types.includes('live_port') && <Detected iglooId={iglooId} running={running} sites={sites} full={full} onName={(p) => setDialog({ type: 'live_port', port: String(p.port), name: suggestName(p) })} />}
+      {limits.types.includes('live_port') && <Detected key={String(running)} iglooId={iglooId} running={running} sites={sites} full={full} onName={(p) => setDialog({ start: { type: 'live_port', port: String(p.port), name: suggestName(p) } })} />}
       <section aria-labelledby="sites-title" className="hosting__section" data-tour="hosting-sites">
         <div className="igloo-page__section-head">
           <h2 id="sites-title">Sites</h2>
           {folderType && (
-            <Button onClick={() => setDialog({ type: folderType })} disabled={full} data-tour="hosting-folder">
+            <Button onClick={() => setDialog({ start: { type: folderType } })} disabled={full} data-tour="hosting-folder">
               Host a folder
             </Button>
           )}
@@ -61,6 +83,7 @@ export function HostingTab({ iglooId, running }: { iglooId: string; running: boo
           {limits.sites} of {limits.max_sites} sites you may have. Sites here follow this igloo’s rules: shown to {exposureNames[limits.max_exposure].replace(/^\w/, (c) => c.toLowerCase())} at most.
           {limits.exposure_why && ` ${limits.exposure_why}`}
         </p>
+        <Locked tutorials={limits.locked_tutorials ?? []} />
         {sites.length === 0 ? (
           <EmptyState title="No sites yet">Name a server running in the igloo, or host a folder, to share it on the firm network under a web name.</EmptyState>
         ) : (
@@ -85,8 +108,8 @@ export function HostingTab({ iglooId, running }: { iglooId: string; running: boo
           </ul>
         )}
       </section>
-      {dialog && <HostDialog iglooId={iglooId} limits={limits} start={dialog} onClose={() => setDialog(undefined)} onSaved={() => {
-            setDialog(undefined)
+      {dialog && <HostDialog iglooId={iglooId} limits={limits} start={dialog.start} site={dialog.site} onClose={close} onSaved={() => {
+            close()
             loaded.retry()
           }} />}
     </div>
@@ -161,6 +184,7 @@ const fieldOf: Record<string, keyof Form> = {
   audience: 'users',
   expiry: 'expires',
   health_path: 'healthPath',
+  index_file: 'indexFile',
 }
 
 /** The host dialog (spec §24.6): a new site from start, or a change to site. */
@@ -172,6 +196,7 @@ export function HostDialog({ iglooId, limits, start = {}, site, onClose, onSaved
   const [groupNames, setGroupNames] = useState<string[]>([])
   const [failure, setFailure] = useState<ApiError>()
   const [saving, setSaving] = useState(false)
+  const envId = useId()
   const set = (patch: Partial<Form>) => setF((old) => ({ ...old, ...patch }))
   const check = useNameCheck(f.name, site?.id)
   const latest = latestEnd(limits, f.exposure)
@@ -182,7 +207,7 @@ export function HostDialog({ iglooId, limits, start = {}, site, onClose, onSaved
     setSaving(true)
     setFailure(undefined)
     try {
-      const saved = await sendJSON<Site>(site ? 'PATCH' : 'POST', site ? `/api/sites/${site.id}` : `/api/igloos/${iglooId}/sites`, draftOf(f, site))
+      const saved = await sendJSON<Site>(site ? 'PATCH' : 'POST', site ? `/api/sites/${site.id}` : `/api/igloos/${iglooId}/sites`, draftOf(f))
       onSaved(saved)
     } catch (e) {
       setFailure(e instanceof ApiError ? e : new ApiError(0))
@@ -226,8 +251,23 @@ export function HostDialog({ iglooId, limits, start = {}, site, onClose, onSaved
                 help="Iglu keeps it running and restarts it if it stops, such as streamlit run app.py. Leave it empty if you start the app yourself."
               />
             )}
+            {limits.managed_processes && f.command.trim() !== '' && (
+              <>
+                <TextField label="Working folder (optional)" value={f.workdir} onChange={(e) => set({ workdir: e.target.value })} help="A full path inside /home/dev/work." />
+                <div className="field">
+                  <label className="field__label" htmlFor={envId}>
+                    Environment variables (optional)
+                  </label>
+                  <textarea id={envId} className="field__input field__input--area" rows={3} spellCheck={false} value={f.env} aria-describedby={`${envId}-note`} onChange={(e) => set({ env: e.target.value })} />
+                  <p id={`${envId}-note`} className="field__help">
+                    One NAME=value on each line. Don’t put secrets here.
+                  </p>
+                </div>
+              </>
+            )}
           </>
         ) : (
+          <>
           <TextField
             label="Folder"
             value={f.folder}
@@ -235,6 +275,9 @@ export function HostDialog({ iglooId, limits, start = {}, site, onClose, onSaved
             error={errorAt('folder')}
             help={f.type === 'static_snapshot' ? 'Inside /home/dev/work. Publish copies it; the copy stays online while the igloo sleeps.' : 'Inside /home/dev/work, served as it changes.'}
           />
+          <TextField label="Index file" value={f.indexFile} onChange={(e) => set({ indexFile: e.target.value })} error={errorAt('indexFile')} help="Answers for a folder." />
+          <Checkbox label="Single-page app" checked={f.spaFallback} onChange={(e) => set({ spaFallback: e.target.checked })} note="A missing page answers with the index file instead of “not found”." />
+          </>
         )}
         <TextField
           label="Name"
@@ -253,6 +296,9 @@ export function HostDialog({ iglooId, limits, start = {}, site, onClose, onSaved
             </option>
           ))}
         </Select>
+        {f.exposure === 'private' && limits.in_project && (
+          <Checkbox label="Include project collaborators" checked={f.collaborators} onChange={(e) => set({ collaborators: e.target.checked })} note="People in this igloo’s project can open it too." />
+        )}
         {f.exposure === 'iglu_users' && (
           <AudiencePicker iglooId={iglooId} users={f.users} groups={f.groups} error={errorAt('users')} onChange={(users, groups) => set({ users, groups })} onGroupNames={setGroupNames} />
         )}
@@ -282,7 +328,16 @@ export function HostDialog({ iglooId, limits, start = {}, site, onClose, onSaved
             onChange={(e) => set({ passIdentity: e.target.checked })}
             note="Sends an X-Iglu-Viewer header with the viewer’s sign-in name and display name."
           />
+          <Checkbox label="Allow embedding in Iglu pages" checked={f.allowEmbed} onChange={(e) => set({ allowEmbed: e.target.checked })} note="Otherwise no page may put this site in a frame." />
         </fieldset>
+        {!(f.type === 'live_port') && limits.csp_sources.length > 0 && (
+          <fieldset className="host-form__options">
+            <legend>Other places the pages may load from</legend>
+            {limits.csp_sources.map((s) => (
+              <Checkbox key={s} label={s} checked={f.csp.includes(s)} onChange={(e) => set({ csp: e.target.checked ? [...f.csp, s] : f.csp.filter((x) => x !== s) })} />
+            ))}
+          </fieldset>
+        )}
         <p className="host-form__summary" aria-live="polite" data-tour="host-summary">
           {summary(f, groupNames)}
         </p>

@@ -2,6 +2,8 @@ package learning
 
 import (
 	"encoding/json"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -74,6 +76,24 @@ func TestHelpMapsPagesToSections(t *testing.T) {
 	for route, want := range map[string]string{"/": "your-dashboard", "/igloos/abc/data": "igloos", "/igloo-list": "igloos", "/learn": "", "/igloosx": ""} {
 		if got := HelpFor(help, route); got != want {
 			t.Errorf("%s: %q, want %q", route, got, want)
+		}
+	}
+}
+
+// Every page a signed-in person can open has a section in the user guide, so
+// the help panel never opens on the wrong one (spec §29.1, §32 item 3).
+func TestEveryPageHasHelp(t *testing.T) {
+	src, err := os.ReadFile("../../web/src/main.tsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes := regexp.MustCompile(`<Route path="([a-z][^"]*)"`).FindAllSubmatch(src, -1)
+	if len(routes) < 50 {
+		t.Fatalf("found only %d routes: has main.tsx changed?", len(routes))
+	}
+	for _, m := range routes {
+		if route := "/" + strings.ReplaceAll(string(m[1]), ":", ""); HelpFor(Help(), route) == "" {
+			t.Errorf("no section of docs/user-guide.md names %s", route)
 		}
 	}
 }

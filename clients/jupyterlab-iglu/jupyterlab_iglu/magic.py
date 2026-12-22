@@ -12,6 +12,8 @@ def describe(info: dict | None, now: datetime | None = None) -> str:
     now = now or datetime.now(timezone.utc)
     lines = [f"{info['name']}: {info['template']} {info['template_version']}, {info['cores']} cores, "
              f"{round(info['memory_mb'] / 1024)} GB memory, {info['disk_gb']} GB disk"]
+    if info.get("status"):
+        lines.append(f"State: {'under review' if info['status'] == 'quarantined' else info['status']}.")
     if info.get("idle_stop_at"):
         stop = datetime.fromisoformat(info["idle_stop_at"].replace("Z", "+00:00"))
         mins = max(0, -(-int((stop - now).total_seconds()) // 60))

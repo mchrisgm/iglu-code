@@ -12,7 +12,8 @@ create, change and delete needs a recent sign-in, goes through
 [change approval](change-approval.md) and keeps a version in the object's history
 (`/api/admin/history/data_source/{slug}`). Changes are audited as
 `data_source.create`, `.change` and `.delete`. To disable a source, change it with
-`enabled: false`.
+`enabled: false`: its owners and everyone with an igloo it is attached to are
+told, and every igloo loses it within a minute, bound drives included.
 A source with an attachment, a live grant or a pending request cannot be deleted
 (`in_use`): disable it instead.
 
@@ -34,7 +35,7 @@ read answers carry `people`, the names of the owners and steward by id.
 | `config` | The type's own settings, below. Fields of other types are dropped. |
 | `auth_modes` | How connections authenticate: `service`, `user_password`, `entra_token` or `anonymous`, as the type allows. |
 | `secrets` | With `service`: the Key Vault secret names for read and, optionally, read-write. Iglu never stores the credentials. |
-| `discoverable` | Whether everyone sees it listed. Defaults to no for restricted sources and yes for the rest. |
+| `discoverable` | Whether everyone sees it listed. Defaults to no for restricted sources and yes for the rest. A listed source that no rule gives a person can still be asked for: an owner decides (and the manager, if a restrict entry says so), under every restrict entry and firm guardrail. |
 | `barrier_side` | Optionally, a group: the source is on that group's side of the [information barriers](barriers.md#data-sources), and people on the other side are never given access. |
 | `tags`, `docs_url`, `review_due` | For search, documentation and review reminders. |
 | `owner_can_grant` | Owners may grant access directly, without a policy change. |
@@ -50,12 +51,16 @@ read answers carry `people`, the names of the owners and steward by id.
 | `postgres` | `host`, `port` (5432), `database`, `sslmode` (verify-full), `target_session_attrs`, `ca_bundle` |
 | `mysql` | `host`, `port` (3306), `database`, `tls_mode` (VERIFY_IDENTITY), `ca_bundle` |
 | `oracle` | `host`, `port` (1521), `service_name`, `ca_bundle` |
-| `odbc_generic` | `host`, `port`, `driver`, `dsn` (no credentials in it) |
+| `odbc_generic` | `host`, `port`, `driver` (`ODBC Driver 18 for SQL Server`, `PostgreSQL Unicode` or `ANSI`, `MariaDB Unicode`, `Oracle 23 ODBC driver`), `dsn` (only the driver's known connection keys, such as `Server`; no credentials) |
 | `snowflake` | `account`, `warehouse`, `database`, `schema`, `token_scope` (with `entra_token`) |
 | `databricks` | `host`, `http_path`, `catalog`, `schema` |
 | `azure_blob`, `adls` | `account`, `container`, `prefix` |
 | `s3` | `endpoint` (https), `bucket`, `region`, `prefix`, `role_arn` |
 | `http_api` | `base_urls` (https), `auth_style` (bearer, header or none), `header`, `token_scope` (with `entra_token`) |
+
+`ca_bundle` names a CA bundle from the package registries' catalogue. It must exist
+when the source is saved, and its certificates go into the trust store of every
+igloo with the source attached.
 
 ### The data networks
 
@@ -113,6 +118,11 @@ with a reason that goes in the audit log. Owners cannot grant themselves access.
 Owners and data catalogue admins revoke grants with
 `DELETE /api/data-sources/{slug}/grants/{id}`.
 
+An [access review](../user-guide.md) over everything also lists every data access
+grant in force, for another of the source's owners to keep or remove (the admins
+when the only owner holds it). Removing one revokes the grant. A review limited to
+groups does not list them.
+
 ## Test connection
 
 `POST /api/admin/data-sources/{slug}/test` connects to each of the source's
@@ -139,6 +149,13 @@ download, command audit, hours, how many igloos) must all be met. The Data secti
 shows each attachment as attached, blocked (with the reason), outside its hours,
 or expired. Hours windows are read in the **Display time zone** setting
 (`IGLU_DISPLAY_TZ`).
+
+For a drive it also shows the folder, `/mnt/drives/<slug>`, and the space left
+on it as the node sees it (an upgraded `iglu-hostd`). On a running igloo its owner can press **Test** beside an attached source. The
+igloo then tries it as the person would, with the delivered files and their
+credential from the broker: `SELECT 1`, a directory listing or a HEAD request.
+It is audited as `data.test`; the credential's issue is audited as usual. It
+needs a template built from this version.
 
 When a window ends, the reconcile loop removes the source's firewall rules, the
 igloo drops its cached credentials, and the broker issues none until the window
@@ -227,8 +244,9 @@ Sources reached over HTTPS (Snowflake, Databricks, Azure storage, HTTPS
 APIs) open no firewall rule: the igloo's egress proxy allows their hosts in
 every network mode, and lets them answer with an internal address only inside
 the data networks. Iglu also keeps its own entries of the cluster IPSet
-`iglu_services`, which the igloo gateway forwards to: create the IPSet once
-(see the network guide) and leave entries marked `iglu:data` to Iglu.
+`iglu_services`, which the igloo gateway forwards to: give its token the rights
+([`IGLU_DATA=1 scripts/create-proxmox-role.sh`](proxmox.md#create-the-api-token)) and leave
+entries marked `iglu:data` to Iglu.
 
 Within a minute of an attach or detach, and after a reset or restore puts an
 older disk back, the igloo's agent also rewrites its
@@ -260,8 +278,8 @@ for metering and the data access report.
 By default the gateway gives every igloo one address towards your services
 (`IGLU_EGRESS_SNAT_IP`), so a database sees one client. To let DBAs match their
 own audit logs (SQL Server Audit, pgaudit) to Iglu's broker log by address and
-time, route the igloo subnet in your network instead of translating it, and every
-igloo shows its own address. Either way, turn on the database's own auditing for
+time, turn `network.snat_per_igloo` off and route the igloo subnet in your network
+([network](network.md)); every igloo then shows its own address. Either way, turn on the database's own auditing for
 confidential and restricted sources: Iglu sees bytes, not queries.
 
 ## Network drives
@@ -301,6 +319,8 @@ drive is starting on that node; the next start mounts it again.
 Files copied from a drive into the igloo leave it through the download
 workflow and its checks like any other file: the download level is the control
 for that path. The policy field **Download from drives**
-(`data.download_from_drives`) is for Iglu's own file viewer, download panel and
-site snapshots, which refuse `/mnt/drives` unless it is on; they arrive with
-download approval (row 15) and site hosting.
+(`data.download_from_drives`) is for Iglu's own file viewer and download panel.
+Without it they refuse drives. With it they show a **Network drives** folder, and
+a file taken from there goes through the same download approval and checks.
+Published sites are built from the work folder only, so they never include a
+drive.

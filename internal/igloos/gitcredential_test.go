@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/source"
 )
 
@@ -48,6 +49,7 @@ func TestTheBrokerGivesARunningIglooAShortLivedCredentialForAnAllowedRepo(t *tes
 	f.Now = func() time.Time { return now }
 	f.withGitToken(t)
 
+	issued := metrics.Sum(metrics.CredentialsIssued, "provider", "github", "mode", "write")
 	got, err := f.GitCredential(ctx, gitAsk("github.com", "firm/app.git"))
 	if err != nil {
 		t.Fatal(err)
@@ -62,11 +64,30 @@ func TestTheBrokerGivesARunningIglooAShortLivedCredentialForAnAllowedRepo(t *tes
 	if f.audits(t, "igloo.git_credential", "success") != 1 {
 		t.Error("the issuance is not audited")
 	}
+	if n := metrics.Sum(metrics.CredentialsIssued, "provider", "github", "mode", "write") - issued; n != 1 {
+		t.Errorf("iglu_credential_issued_total went up by %v, want 1", n)
+	}
 
 	// Without source.git_push the credential only reads.
 	f.Entitlements = ents{}
 	if got, err := f.GitCredential(ctx, gitAsk("github.com", "firm/app")); err != nil || got.Write || got.Password != "read-token" {
 		t.Errorf("read-only = %+v, %v", got, err)
+	}
+}
+
+// Azure DevOps never says who may push, so the policy decides and Azure
+// DevOps itself refuses the rest.
+func TestTheBrokerAsksForAnAzureDevOpsPushTokenByPolicy(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	f.Repos = repos{}
+	f.withGitToken(t)
+	for push, want := range map[string]string{"true": "write-token", "false": "read-token"} {
+		f.Entitlements = ents{"source.git_push": push}
+		got, err := f.GitCredential(ctx, gitAsk("dev.azure.com", "firm/proj/_git/models"))
+		if err != nil || got.Password != want || got.Write != (push == "true") {
+			t.Errorf("git_push=%s: %+v, %v", push, got, err)
+		}
 	}
 }
 

@@ -1,23 +1,30 @@
-import type { PendingUser } from '../api/client'
+import type { AssignmentScope, PendingImportRow, PendingUser } from '../api/client'
+import { costCentres } from './assignmentView'
 
 /** A YYYY-MM-DD date as people read it, without a time zone shifting the day. */
 export function dayText(date: string): string {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
 }
 
-/** What the directory said about an invitation, as a badge (spec §4.2). */
 /** The badge on an invitation open 60 days or more (spec §4.2). */
 export const flaggedText = 'Not signed in after 60 days'
 
-export function directoryBadge(p: Pick<PendingUser, 'lookup' | 'display_name' | 'department'>): { tone: 'info' | 'neutral' | 'danger'; text: string } {
+/** What the directory said about an invitation, as a badge (spec §4.2). */
+export function directoryBadge(p: Pick<PendingUser, 'lookup' | 'display_name' | 'department'>): { tone: 'success' | 'running' | 'danger'; text: string } {
   switch (p.lookup) {
     case 'found':
-      return { tone: 'info', text: `Found in directory: ${[p.display_name, p.department].filter(Boolean).join(', ')}` }
+      return { tone: 'success', text: `Found in directory: ${[p.display_name, p.department].filter(Boolean).join(', ')}` }
     case 'failed':
       return { tone: 'danger', text: 'Lookup failed, tried again daily' }
     default:
-      return { tone: 'neutral', text: 'Not found yet' }
+      return { tone: 'running', text: 'Not found yet' }
   }
+}
+
+/** A row of an invitation import: conflicting, or what the directory said (spec §4.2). */
+export function importBadge(row: Pick<PendingImportRow, 'status' | 'lookup' | 'display_name' | 'department'>): ReturnType<typeof directoryBadge> {
+  if (row.status === 'error') return { tone: 'danger', text: 'Conflict' }
+  return directoryBadge({ lookup: (row.lookup ?? '') as PendingUser['lookup'], display_name: row.display_name ?? '', department: row.department ?? '' })
 }
 
 export const statusText: Record<PendingUser['status'], string> = {
@@ -48,8 +55,10 @@ export type InviteDraft = {
   note: string
   activeFrom: string
   expiresOn: string
-  groups: string[]
-  roles: string[]
+  /** Each ticked group with its membership's end, kept as stored until changed. */
+  groups: { group_id: string; expires_at?: string }[]
+  /** Each ticked role with its scope, and the cost centres as typed. */
+  roles: { role_id: string; scope: AssignmentScope; centres?: string }[]
 }
 
 export function inviteDraftOf(p?: PendingUser): InviteDraft {
@@ -61,16 +70,12 @@ export function inviteDraftOf(p?: PendingUser): InviteDraft {
     note: p?.note ?? '',
     activeFrom: p?.active_from ?? '',
     expiresOn: p?.expires_at ? p.expires_at.slice(0, 10) : '',
-    groups: p?.groups.map((g) => g.group_id) ?? [],
-    roles: p?.roles.map((r) => r.role_id) ?? [],
+    groups: p?.groups.map((g) => ({ group_id: g.group_id, expires_at: g.expires_at })) ?? [],
+    roles: p?.roles.map((r) => ({ role_id: r.role_id, scope: r.scope })) ?? [],
   }
 }
 
-/**
- * The request body for a draft. Roles from the form hold for the whole
- * organisation; a scoped role is given through the API.
- */
-// shortcut: the form gives roles only for the whole organisation; add a scope picker if admins invite scoped helpdesk staff often.
+/** The request body for a draft. */
 export function inviteBodyOf(d: InviteDraft) {
   return {
     email: d.email.trim(),
@@ -81,16 +86,16 @@ export function inviteBodyOf(d: InviteDraft) {
     active_from: d.activeFrom || undefined,
     // The end of the chosen day, UTC: the person keeps access all that day.
     expires_at: d.expiresOn ? `${d.expiresOn}T23:59:59Z` : undefined,
-    groups: d.groups.map((group_id) => ({ group_id })),
-    roles: d.roles.map((role_id) => ({ role_id, scope: { type: 'global' as const } })),
+    groups: d.groups.map((g) => ({ group_id: g.group_id, expires_at: g.expires_at })),
+    roles: d.roles.map((r) => ({ role_id: r.role_id, scope: r.centres === undefined ? r.scope : { ...r.scope, values: costCentres(r.centres) } })),
   }
 }
 
 /** What each persona means, in the words the welcome flow asks with (spec §29.1). */
 export const personaText: Record<'developer' | 'analyst' | 'other', string> = {
-  developer: 'Develop software',
+  developer: 'Write code',
   analyst: 'Analyse data',
-  other: 'Something else',
+  other: 'Just look around',
 }
 
 /** Tutorial ids typed as a comma-separated list, trimmed, without blanks or repeats. */

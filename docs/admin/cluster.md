@@ -22,6 +22,12 @@ approval: labels say where igloos may run, and give nobody access.
 `shortcut:` the GPU count is entered by hand until GPU pass-through reads the cluster's
 PCI mappings (`/cluster/mapping/pci`).
 
+## Storage and network
+
+The [README](../../README.md#storage-options) compares Ceph RBD, NFS and local ZFS. For
+a subnet that reaches every node and a gateway that survives losing one, see [More than
+one node](network.md#more-than-one-node).
+
 ## Draining a node
 
 Before patching or repairing a host, an admin with `cluster.manage` presses **Drain** on
@@ -36,12 +42,18 @@ is recorded as `cluster.node.drain`.
   muted). 10 minutes later each running igloo stops, moves and starts again on another
   node, so its agent comes back with fresh secrets as at any start. **Move running
   igloos now** skips the 10 minutes, for a host that is failing.
+- Before an igloo with a network drive moves, the new node's `iglu-hostd` mounts the
+  drive. If it cannot, another node is tried. If none can, the igloo stays where it is,
+  the row shows why, and the drain tries again.
 - Each igloo shows as **Moving** while it goes, and its timeline says where it went.
 - The row shows how many igloos are left, when running ones start moving, and, if the
   next one cannot go anywhere (no other node has room or the labels it needs), why.
   The page refreshes every 5 seconds while a node drains.
-- Once nothing is left to move the node is in **Maintenance**. Igloos in error or
-  quarantine stay where they are: their containers are not running.
+- A quarantined igloo whose container is still running holds the drain, and the row says
+  so: security presses **Stop container** on it in Operations → Quarantine. A stopped one
+  moves like any other and stays quarantined, with its network cut and save points.
+- Once nothing is left to move the node is in **Maintenance**. Igloos in error stay where
+  they are: their containers are not running.
 
 **Return to service** (also step-up, recorded as `cluster.node.return`) makes a draining
 or maintenance node active again. Igloos already moved stay where they are.
@@ -79,7 +91,12 @@ the cluster sees the failed node offline.
 
 An igloo recovered from a backup is started. One that was not running (stopped, saved or
 in error) is recovered that way only while there is capacity for it; until then it is
-refused, and **Recover all** tries it again.
+refused, and **Recover all** tries it again. A freeze, a suspended owner or a blocked
+template refuses a recovery that would start the igloo, as it refuses a start.
+
+A quarantined igloo is recovered from shared storage only, is not started, and stays
+quarantined. On the node's own storage it waits for the node, so no backup replaces the
+evidence.
 
 - **Shared storage:** the disk is as it was when the node failed. A running igloo starts
   again; a stopped or saved one stays so.
@@ -100,11 +117,17 @@ few minutes; Iglu notices where they went and the timeline says "moved by Proxmo
 Manual Recover is refused for these igloos. Igloos on a node's own storage still need
 manual Recover.
 
+Proxmox picks the node without knowing Iglu's placement rules. Iglu checks its choice
+within 30 seconds: an igloo with network drives is started again once iglu-hostd has
+mounted them on the new node, and the admins get a notice when the node cannot mount them,
+or lacks a label, a GPU or the room Iglu would have asked for. Correct the node, or stop
+the igloo and start it again, and Iglu picks its node.
+
 Before turning it on:
 
 1. Set up Proxmox HA: a cluster of three or more nodes and working fencing (the hardware
    watchdog). See the Proxmox VE "High Availability" chapter.
-2. Give the API token the HA privileges: run `IGLU_HA=1 scripts/create-pve-token.sh` with
+2. Give the API token the HA privileges: run `IGLU_HA=1 scripts/create-proxmox-role.sh` with
    your usual arguments. This adds `Sys.Audit` and `Sys.Console` on `/`, not propagated,
    which lets the token put any guest under HA.
 

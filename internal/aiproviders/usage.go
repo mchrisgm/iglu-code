@@ -39,7 +39,8 @@ func (p *Providers) Usage(ctx context.Context, since time.Time, reach Reach) ([]
 	if err != nil {
 		return nil, err
 	}
-	params := store.AIEgressByDayParams{Since: pgtype.Timestamptz{Time: since, Valid: true}, Hosts: []string{}, Suffixes: []string{},
+	hosts, suffixes := names(all)
+	params := store.AIEgressByDayParams{Since: pgtype.Timestamptz{Time: since, Valid: true}, Hosts: hosts, Suffixes: suffixes,
 		Everywhere: reach.Everywhere, CostCentres: reach.CostCentres, Groups: make([]pgtype.UUID, 0, len(reach.Groups))}
 	if params.CostCentres == nil {
 		params.CostCentres = []string{}
@@ -51,15 +52,6 @@ func (p *Providers) Usage(ctx context.Context, since time.Time, reach Reach) ([]
 		}
 		params.Groups = append(params.Groups, id)
 	}
-	for _, pr := range all {
-		for _, d := range pr.EgressDomains {
-			if rest, ok := strings.CutPrefix(hostOf(d), "*"); ok {
-				params.Suffixes = append(params.Suffixes, rest)
-			} else {
-				params.Hosts = append(params.Hosts, hostOf(d))
-			}
-		}
-	}
 	if len(params.Hosts)+len(params.Suffixes) == 0 {
 		return []Use{}, nil
 	}
@@ -68,6 +60,31 @@ func (p *Providers) Usage(ctx context.Context, since time.Time, reach Reach) ([]
 		return nil, fmt.Errorf("aiproviders: usage: %w", err)
 	}
 	return attribute(all, rows), nil
+}
+
+// Hosts are the names and the wildcard suffixes (".example.com") of every
+// provider's domains, by which its traffic is known.
+func (p *Providers) Hosts(ctx context.Context) (hosts, suffixes []string, err error) {
+	all, err := p.List(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	hosts, suffixes = names(all)
+	return hosts, suffixes, nil
+}
+
+func names(all []Provider) (hosts, suffixes []string) {
+	hosts, suffixes = []string{}, []string{}
+	for _, pr := range all {
+		for _, d := range pr.EgressDomains {
+			if rest, ok := strings.CutPrefix(hostOf(d), "*"); ok {
+				suffixes = append(suffixes, rest)
+			} else {
+				hosts = append(hosts, hostOf(d))
+			}
+		}
+	}
+	return hosts, suffixes
 }
 
 // attribute sums rows (newest day first) per provider, igloo and day, in

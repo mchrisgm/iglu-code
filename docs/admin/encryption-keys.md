@@ -23,6 +23,14 @@ back the stored tokens, so people would have to sign in again, nor the internal 
 key, so every template would need the new CA and a rebuild, nor the agent control
 tokens, so Iglu could no longer reach the agent in any existing igloo.
 
+## The backup encryption key
+
+Igloo backups are encrypted by Proxmox before they leave the node, with the key of the
+Proxmox Backup Server storage (`/etc/pve/priv/storage/<storage>.enc` on the cluster).
+Iglu never sees it. Keep a copy outside the cluster, such as in the firm's vault or
+printed in a safe: a cluster that is lost takes its own copy with it, and no backup can be
+read without the key. See [Igloo backups](backups.md).
+
 ## Rotating a key
 
 Rotate on your own schedule, and at once if a key may have leaked.

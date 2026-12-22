@@ -1,8 +1,8 @@
 -- name: InsertSite :one
 INSERT INTO sites (igloo_id, owner_id, name, type, port, folder, relay_port, static_port, process_json, exposure, audience_json,
-    expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state)
+    expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state, include_collaborators, index_file, spa_fallback)
 VALUES (@igloo_id, @owner_id, @name, @type, @port, @folder, @relay_port, @static_port, @process_json, @exposure, @audience_json,
-    @expires_at, @keep_awake, @wake_on_request, @health_path, @pass_identity, @allow_embed, @csp_sources, @state)
+    @expires_at, @keep_awake, @wake_on_request, @health_path, @pass_identity, @allow_embed, @csp_sources, @state, @include_collaborators, @index_file, @spa_fallback)
 RETURNING *;
 
 -- name: SiteByID :one
@@ -29,7 +29,9 @@ SELECT relay_port, static_port FROM sites WHERE igloo_id = @igloo_id AND ended_a
 UPDATE sites SET name = @name, port = @port, folder = @folder, relay_port = @relay_port, static_port = @static_port,
     process_json = @process_json, exposure = @exposure, audience_json = @audience_json, expires_at = @expires_at,
     keep_awake = @keep_awake, wake_on_request = @wake_on_request, health_path = @health_path, pass_identity = @pass_identity,
-    allow_embed = @allow_embed, csp_sources = @csp_sources, warned_at = @warned_at, updated_at = now()
+    allow_embed = @allow_embed, csp_sources = @csp_sources, warned_at = @warned_at,
+    include_collaborators = @include_collaborators,
+    index_file = @index_file, spa_fallback = @spa_fallback, updated_at = now()
 WHERE id = @id AND ended_at IS NULL
 RETURNING *;
 
@@ -59,6 +61,11 @@ DELETE FROM site_names WHERE name = @name;
 -- name: DeleteSiteRedirect :exec
 -- A name taken into use stops redirecting. An admin's reservation stays.
 DELETE FROM site_names WHERE name = @name AND kind = 'redirect';
+
+-- name: CoolSiteRedirects :exec
+-- An ending site's old names are held like its own, and outlive its row.
+UPDATE site_names SET kind = 'cooldown', site_id = NULL, until = GREATEST(until, @until::timestamptz), reason = 'the site ended'
+WHERE site_id = @site_id AND kind = 'redirect';
 
 -- name: DeleteEndedSiteNames :exec
 -- Redirects and cooldowns past their end free the name.
@@ -159,9 +166,20 @@ SELECT count(*) FROM users WHERE id = ANY(@ids::uuid[]) AND status = 'active';
 SELECT count(*) FROM groups WHERE id = ANY(@ids::uuid[]);
 
 -- name: AdminSites :many
-SELECT sqlc.embed(s), u.display_name AS owner_name, i.name AS igloo_name
-FROM sites s JOIN users u ON u.id = s.owner_id JOIN igloos i ON i.id = s.igloo_id
+SELECT sqlc.embed(s), u.display_name AS owner_name, i.name AS igloo_name,
+    EXISTS (SELECT 1 FROM data_attachments a JOIN data_sources d ON d.id = a.source_id
+        WHERE a.igloo_id = i.id AND d.classification IN ('confidential', 'restricted'))::boolean AS sensitive_data,
+    coalesce(p.name, '')::text AS project_name
+FROM sites s JOIN users u ON u.id = s.owner_id JOIN igloos i ON i.id = s.igloo_id LEFT JOIN projects p ON p.id = i.project_id
 WHERE s.ended_at IS NULL ORDER BY s.name;
+
+-- name: IglooUnderStop :one
+-- Whether an emergency stop that is not yet lifted covered the igloo (spec §24.6).
+SELECT EXISTS (SELECT 1 FROM ops_stop_items i JOIN ops_freezes f ON f.stop_id = i.stop_id
+    WHERE i.igloo_id = @igloo_id AND f.lifted_at IS NULL)::boolean;
+
+-- name: IsProjectMember :one
+SELECT EXISTS (SELECT 1 FROM project_members WHERE project_id = @project_id AND user_id = @user_id)::boolean;
 
 -- name: SiteViewer :one
 -- A viewer's name, status and Microsoft sign-in name (spec §24.3, §24.6).
@@ -207,9 +225,21 @@ DELETE FROM site_health_checks WHERE site_id = @site_id;
 -- The health checker's verdict, unless the site was paused, suspended or
 -- ended meanwhile.
 UPDATE sites SET state = @state, health_failures = @health_failures, updated_at = now()
-WHERE id = @id AND ended_at IS NULL AND state IN ('starting', 'live', 'down', 'asleep') AND (state <> @state OR health_failures <> @health_failures);
+WHERE id = @id AND ended_at IS NULL AND state IN ('starting', 'live', 'down', 'asleep', 'waking') AND (state <> @state OR health_failures <> @health_failures);
 
 -- name: IglooKeptAwake :one
 -- Whether a shared site keeps its igloo from its idle stop (spec §24.5).
 SELECT EXISTS (SELECT 1 FROM sites WHERE igloo_id = @igloo_id AND ended_at IS NULL AND keep_awake
-    AND exposure <> 'private' AND state NOT IN ('paused', 'suspended'))::boolean;
+    AND (exposure <> 'private' OR include_collaborators) AND state NOT IN ('paused', 'suspended'))::boolean;
+
+
+-- name: SharedSiteCandidates :many
+-- Sites of others whose own exposure and audience reach this person (the
+-- "Shared with me" page). The limits and barriers on top are MayView's.
+SELECT sqlc.embed(sites), u.display_name AS owner_name
+FROM sites JOIN users u ON u.id = sites.owner_id JOIN igloos ig ON ig.id = sites.igloo_id
+WHERE sites.ended_at IS NULL AND sites.owner_id <> @viewer
+  AND (sites.exposure = 'firm'
+       OR sites.include_collaborators AND EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = ig.project_id AND m.user_id = @viewer)
+       OR sites.exposure = 'iglu_users' AND (jsonb_exists(sites.audience_json->'users', @viewer_id::text) OR jsonb_exists_any(sites.audience_json->'groups', @groups::text[])))
+ORDER BY sites.name;

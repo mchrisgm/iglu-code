@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Entitlement, SettingDefinition } from '../api/client'
-import { changedSettings, chipFor, control, progress, sections, suggestName, summary, withShippedApps } from './newIglooView'
+import { changedSettings, chipFor, control, progress, sections, ruledName, startOfProject, suggestName, summary, withShippedApps, cloneProgress, startTemplate, rstudioWithoutR, quickStart } from './newIglooView'
 
 const def = (over: Partial<SettingDefinition>): SettingDefinition => ({
   key: 'x.y',
@@ -205,4 +205,54 @@ describe('withShippedApps', () => {
     expect(withShippedApps(s, undefined)).toBe(s)
     expect(withShippedApps({ x: 1 }, ['vscode'])).toEqual({ x: 1 })
   })
+})
+
+describe('ruledName', () => {
+  it('previews the rule with the repository as {name}', () => {
+    expect(ruledName('ig', 'firm/Risk_Models')).toEqual({ rule: 'ig', name: 'risk-models', project: 'risk-models' })
+    expect(ruledName('ig', '', 'Risk Lab')).toEqual({ rule: 'ig', name: 'workspace', project: 'Risk Lab' })
+  })
+})
+
+describe('startOfProject', () => {
+  it('clones the new project’s repositories, or starts blank', () => {
+    expect(startOfProject([{ provider: 'github', full_name: 'firm/lab' }], 10)).toEqual({ from: 'clone', rows: [{ id: 0, provider: 'github', repo: 'firm/lab' }] })
+    expect(startOfProject([], 10)).toEqual({ from: 'blank', rows: [] })
+  })
+})
+
+describe('cloneProgress', () => {
+  it('reads the count only from a clone detail', () => {
+    expect(cloneProgress('Cloning firm/app (42%)')).toBe(42)
+    expect(cloneProgress('Cloning firm/app (999%)')).toBe(100)
+    expect(cloneProgress('Cloning firm/app')).toBeUndefined()
+    expect(cloneProgress('Copying the template (42%)')).toBeUndefined()
+    expect(cloneProgress(undefined)).toBeUndefined()
+  })
+})
+
+describe('startTemplate', () => {
+  it('takes the suggestion only when it may be used', () => {
+    const usable = [{ id: 'base' }, { id: 'data-science' }]
+    expect(startTemplate(usable, 'data-science')).toBe('data-science')
+    expect(startTemplate(usable, 'gpu')).toBe('base')
+    expect(startTemplate(usable)).toBe('base')
+    expect(startTemplate([], 'base')).toBe('')
+  })
+})
+
+describe('rstudioWithoutR', () => {
+  it('warns only when RStudio is picked, shipped and no R is offered', () => {
+    expect(rstudioWithoutR(['rstudio'], ['vscode', 'rstudio'], [{ lang: 'python' }])).toBe(true)
+    expect(rstudioWithoutR(['rstudio'], ['rstudio'], [{ lang: 'r' }])).toBe(false)
+    expect(rstudioWithoutR(['rstudio'], ['vscode'], [])).toBe(false)
+    expect(rstudioWithoutR(['vscode'], undefined, [])).toBe(false)
+  })
+})
+
+it('a quick start picks its template and app', () => {
+  const templates = [{ id: 'base', for_analysts: false }, { id: 'python-data', for_analysts: true }]
+  expect(quickStart('notebook', templates, ['vscode', 'jupyterlab'])).toEqual({ template: 'python-data', app: 'jupyterlab' })
+  expect(quickStart('code', templates, ['jupyterlab'])).toEqual({ template: 'base', app: undefined })
+  expect(quickStart(undefined, templates, [])).toEqual({})
 })

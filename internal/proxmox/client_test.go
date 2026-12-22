@@ -331,8 +331,11 @@ func TestIPSetEntriesRoundTrip(t *testing.T) {
 	if err := c.DeleteFromIPSet(ctx, "iglu_services", "10.20.1.5"); err != nil {
 		t.Fatal(err)
 	}
+	if err := c.CreateIPSet(ctx, "iglu_infra"); err != nil || posted.Get("name") != "iglu_infra" {
+		t.Errorf("create posted %v, %v", posted, err)
+	}
 	want := []string{"GET /api2/json/cluster/firewall/ipset/iglu_services", "POST /api2/json/cluster/firewall/ipset/iglu_services",
-		"DELETE /api2/json/cluster/firewall/ipset/iglu_services/10.20.1.5"}
+		"DELETE /api2/json/cluster/firewall/ipset/iglu_services/10.20.1.5", "POST /api2/json/cluster/firewall/ipset"}
 	if !slices.Equal(paths, want) {
 		t.Errorf("paths %q", paths)
 	}
@@ -437,5 +440,15 @@ func TestDeleteBackupNamesTheVolumeAndTakesATaskOrNone(t *testing.T) {
 		if method != http.MethodDelete || path != "/api2/json/nodes/pve1/storage/pbs/content/pbs:backup%2Fct%2F20000%2F2026-12-17T02:14:00Z" || query != "" {
 			t.Errorf("%s %s ?%s", method, path, query)
 		}
+	}
+}
+
+func TestBackupsCarryWhatAVerifyJobFound(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"data":[{"volid":"pbs:backup/ct/1/a","vmid":1,"ctime":2,"verification":{"state":"failed","upid":"UPID:x"}},{"volid":"pbs:backup/ct/1/b","vmid":1,"ctime":1}]}`)
+	})
+	got, err := c.Backups(context.Background(), "pve1", "pbs", 1)
+	if err != nil || len(got) != 2 || got[0].Verification != "failed" || got[1].Verification != "" {
+		t.Errorf("backups = %+v, %v", got, err)
 	}
 }

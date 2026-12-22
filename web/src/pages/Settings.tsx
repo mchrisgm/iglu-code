@@ -1,12 +1,12 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type EnvironmentSetting, type Me, type SettingCategory, type SettingDefinition, type SettingValue } from '../api/client'
-import { Button, Checkbox, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { Button, Checkbox, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField, Time } from '../components'
 import { stepUp } from './roleDraft'
 import { GroupValues } from './GroupValues'
 import { ceilingOf, counted, EditSetting, newValue, ReviewChanges } from './SettingsEdit'
 import { draftKey, restored, withCeiling, withChange, type Change, type Draft } from './settingsEdit'
-import { found, otherScopes, settingsHome, showValue } from './settingsView'
+import { catalogueLinks, found, otherScopes, settingsHome, showValue } from './settingsView'
 import { historyPath } from './historyView'
 import { ExportLinks } from './History'
 import { TeamQuotas } from './GroupQuotas'
@@ -15,8 +15,9 @@ import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 import { Nudge } from './Nudge'
+import { dateFormat } from '../time'
 
-const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
+const date = dateFormat({ dateStyle: 'medium' })
 const restart = { igloo: 'Applies when an igloo restarts', server: 'Applies when the server restarts' }
 
 type Loaded = { categories: SettingCategory[]; registry: SettingDefinition[]; values: SettingValue[]; environment: EnvironmentSetting[] }
@@ -151,7 +152,18 @@ export function Settings() {
             <h2>{search ? `Settings matching “${search}”` : current.name}</h2>
             {!search && me.permissions.includes('config.export') && <ExportLinks kind="settings" id={current.id} />}
           </div>
-          {!search && current.id === 'config_export_import' && <ConfigTransfer me={me} />}
+          {!search && catalogueLinks(current.id, me).length > 0 && (
+            <p className="settings__help" data-tour="settings-catalogues">
+              Catalogues:{' '}
+              {catalogueLinks(current.id, me).map((s, i) => (
+                <Fragment key={s.to}>
+                  {i > 0 && ', '}
+                  <Link to={s.to}>{s.name}</Link>
+                </Fragment>
+              ))}
+            </p>
+          )}
+          {!search && current.id === 'config_export_import' && <ConfigTransfer me={me} categories={categories} />}
           {!search && !narrowed && current.id === 'igloos_resources' && me.permissions.includes('groups.read') && <TeamQuotas />}
           {shown.length === 0 ? (
             search ? (
@@ -266,7 +278,7 @@ export function Settings() {
                       {v?.updated_at && (
                         <span>
                           {v.updated_by ? `Changed by ${v.updated_by} on ` : 'Set at first start on '}
-                          <time dateTime={v.updated_at}>{date.format(new Date(v.updated_at))}</time>
+                          <Time at={v.updated_at}>{date.format(new Date(v.updated_at))}</Time>
                         </span>
                       )}
                     </div>

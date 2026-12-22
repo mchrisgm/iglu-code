@@ -11,7 +11,10 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/egress"
+	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/live"
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
@@ -92,12 +95,103 @@ func TestLogPagesNeedTheirPermission(t *testing.T) {
 		t.Errorf("egress before 2000 = %+v", got)
 	}
 
-	audit := decode[logPage](t, call(s, http.MethodGet, "/api/admin/logs/audit?limit=1", erin))
-	if len(audit.Lines) != 1 || audit.NextBefore == nil || audit.Lines[0].Event == nil || !strings.HasPrefix(*audit.Lines[0].Event, "auth.") {
-		t.Errorf("audit page = %+v", audit)
+	events := decode[logPage](t, call(s, http.MethodGet, "/api/admin/logs/audit?limit=1", erin))
+	if len(events.Lines) != 1 || events.NextBefore == nil || events.Lines[0].Event == nil || !strings.HasPrefix(*events.Lines[0].Event, "auth.") {
+		t.Errorf("audit page = %+v", events)
 	}
-	if _, has := audit.Lines[0].Line["ip"]; has {
+	if _, has := events.Lines[0].Line["ip"]; has {
 		t.Error("an audit line carries the address")
+	}
+}
+
+// Spec §19.5: the drawer reads one igloo's lines, for whoever's role reaches
+// its owner; everyone's lines need the whole organisation.
+func TestOneIgloosLogsNeedItsOwnerInReach(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	carol := signIn(t, s, "microsoft", "carol") // admin
+	erin := signIn(t, s, "microsoft", "erin")   // auditor: audit.read
+	jane := signIn(t, s, "microsoft", "jane")   // helpdesk: no logs, but may see igloos
+	bob := signIn(t, s, "microsoft", "bob")     // the igloo's owner
+	signIn(t, s, "microsoft", "nina")
+	made(t, s, carol, `{"name":"desk_watch","permissions":["ops.live.view","ops.logs.read"]}`)
+	if _, err := pool.Exec(ctx, `
+		UPDATE users SET cost_centre = 'CC-1' WHERE display_name = 'Bob Brown';
+		INSERT INTO igloos (owner_id, name, status) SELECT id, lower(split_part(display_name, ' ', 1)) || 's', 'stopped' FROM users WHERE display_name IN ('Bob Brown', 'Nina Nash');
+		INSERT INTO role_assignments (role_id, principal_type, principal_id, scope_json)
+			SELECT r.id, 'user', u.id::text, '{"type":"cost_centres","values":["CC-1"]}'::jsonb FROM roles r, users u WHERE r.name = 'desk_watch' AND u.display_name = 'Nina Nash'`); err != nil {
+		t.Fatal(err)
+	}
+	nina := signIn(t, s, "microsoft", "nina")
+	bobs, ninas := iglooID(t, pool, "bobs"), iglooID(t, pool, "ninas")
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	ring := platformlog.New(100)
+	s.platformLogs = platformlog.NewArchive(ring, pool)
+	s.egressLogs, s.dataLogs, s.edgeLogs = platformlog.New(100), platformlog.New(100), platformlog.New(100)
+	for _, r := range []*platformlog.Ring{ring, s.egressLogs, s.dataLogs, s.edgeLogs} {
+		for _, id := range []string{bobs, ninas, ""} {
+			NewLogger(r).Info("about "+id, "event", "test.line", "igloo_id", id)
+		}
+	}
+	if err := s.platformLogs.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s.record(ctx, audit.Event{Action: "igloo.stop", TargetType: "igloo", TargetID: bobs, Outcome: audit.Success})
+	s.record(ctx, audit.Event{Action: "igloo.stop", TargetType: "igloo", TargetID: ninas, Outcome: audit.Success})
+
+	read := func(path string, who *http.Cookie, want string) {
+		t.Helper()
+		rec := call(s, http.MethodGet, path, who)
+		if want == "" {
+			if rec.Code != http.StatusForbidden {
+				t.Errorf("%s = %d %s, want 403", path, rec.Code, rec.Body)
+			}
+			return
+		}
+		if got := decode[logPage](t, rec); rec.Code != http.StatusOK || len(got.Lines) != 1 || !strings.Contains(got.Lines[0].Msg, want) {
+			t.Errorf("%s = %d %s, want one line about %s", path, rec.Code, rec.Body, want)
+		}
+	}
+	until := "&until=" + time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+	for _, source := range []string{"platform", "egress", "data", "edge"} {
+		path := "/api/admin/logs/" + source
+		read(path+"?igloo="+bobs, nina, bobs)
+		read(path+"?igloo="+bobs+until, nina, bobs) // the platform log's from the table
+		read(path+"?igloo="+bobs, carol, bobs)
+		read(path, nina, "")                 // everyone's
+		read(path+"?igloo="+ninas, nina, "") // her own, but outside what she looks after
+		read(path+"?igloo="+bobs, jane, "")
+		read(path+"?igloo="+bobs, bob, "")
+		read(path+"?igloo=00000000-0000-4000-8000-000000000000", nina, "")
+	}
+	read("/api/admin/logs/audit?igloo="+bobs, erin, bobs)
+	read("/api/admin/logs/audit?igloo="+bobs, nina, "")
+
+	// The same rules on the console's topics.
+	watch := func(name string, topic string) live.LogSource {
+		t.Helper()
+		var id string
+		if err := pool.QueryRow(ctx, `SELECT id::text FROM users WHERE display_name = $1`, name).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		src, err := s.liveLog(ctx, identity.Session{UserID: id, AuthProvider: identity.Microsoft}, topic)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return src
+	}
+	if watch("Nina Nash", "logs:edge") != nil || watch("Nina Nash", "logs:edge:"+ninas) != nil || watch("Nina Nash", "logs:audit:"+bobs) != nil {
+		t.Error("a scoped reader follows more than the igloos in reach")
+	}
+	src := watch("Nina Nash", "logs:edge:"+bobs)
+	if src == nil {
+		t.Fatal("an igloo in reach is refused")
+	}
+	if lines, _, _, err := src.Since(ctx, 0, 10); err != nil || len(lines) != 1 || lines[0].Igloo != bobs {
+		t.Errorf("one igloo's lines = %+v, %v", lines, err)
+	}
+	if lines, _, _, err := watch("Erin Evans", "logs:audit:"+bobs).Since(ctx, 0, 10); err != nil || len(lines) != 1 {
+		t.Errorf("one igloo's audit events = %+v, %v", lines, err)
 	}
 }
 

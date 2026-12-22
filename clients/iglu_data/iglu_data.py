@@ -15,15 +15,20 @@ PyMySQL, SQLAlchemy, boto3, the Snowflake and Databricks connectors when
 they are installed.
 """
 
+import base64
 import importlib
 import json
+import os
 import re
 import shlex
 import struct
 import subprocess
+import urllib.error
+import urllib.request
 from urllib.parse import quote
 
-__all__ = ["credential", "settings", "url", "connect", "engine", "read"]
+__all__ = ["credential", "settings", "url", "connect", "engine", "read", "test"]
+DRIVES = "/mnt/drives"
 
 HELPER = "/usr/local/bin/iglu-data"
 PROFILE = "/etc/profile.d/iglu-data.sh"
@@ -168,3 +173,88 @@ def read(source, query, **kwargs):
     """Run a query and return a pandas DataFrame."""
     pandas = _module("pandas")
     return pandas.read_sql(query, engine(source), **kwargs)
+
+
+class _Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None  # following would send the credential to another host
+
+
+def _request(url, method, headers):
+    """The status an HTTP server answers; its refusals are answers too."""
+    try:
+        with urllib.request.build_opener(_Stay).open(urllib.request.Request(url, method=method, headers=headers), timeout=30) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+
+
+def _check(source):
+    """Try the source once; returns what was tried, or raises."""
+    s = settings(source)
+    kind = s.get("type", "")
+    if kind in ("smb", "nfs"):
+        path = os.path.join(DRIVES, source)
+        if not os.path.ismount(path):
+            raise Error("The drive is not mounted yet. Restart the igloo to mount it.")
+        with os.scandir(path) as entries:
+            next(entries, None)
+        return "Directory listing of " + path
+    if kind == "s3":
+        connect(source).list_objects_v2(Bucket=s.get("bucket", ""), Prefix=s.get("prefix", ""), MaxKeys=1)
+        return "Listing of the bucket"
+    if kind in ("azure_blob", "adls"):
+        user, password, token, _ = _secret(source)
+        with open(s["config"], encoding="utf-8") as f:
+            conf = json.load(f)
+        base = conf.get("endpoint") or "https://%s.blob.core.windows.net" % conf.get("account", "")
+        where = "%s/%s?restype=container&comp=list&maxresults=1" % (base.rstrip("/"), quote(conf.get("container", ""), safe=""))
+        headers, secret = {"x-ms-version": "2021-08-06"}, token or password
+        if s.get("auth") == "entra_token":
+            headers["Authorization"] = "Bearer " + secret
+        elif "sig=" in secret:
+            where += "&" + secret.lstrip("?")
+        elif s.get("auth") != "anonymous":
+            raise Error("Iglu can test this source with a SAS token or your Microsoft sign-in only. Try it with your own client.")
+        status = _request(where, "GET", headers)
+        if status >= 300:
+            raise Error("The storage account answered HTTP %d." % status)
+        return "Listing of the container"
+    if kind == "http_api":
+        user, password, token, _ = _secret(source)
+        headers = {}
+        if token:
+            name = s.get("header")
+            headers[name or "Authorization"] = token if name else "Bearer " + token
+        elif user:
+            headers["Authorization"] = "Basic " + base64.b64encode(("%s:%s" % (user, password)).encode()).decode()
+        status = _request(s.get("url", ""), "HEAD", headers)
+        if status in (401, 403, 407) or status >= 500:
+            raise Error("The API answered HTTP %d." % status)
+        return "HEAD request (HTTP %d)" % status
+    if kind == "oracle":
+        user, password, _, _ = _secret(source)
+        conn, query = _module("oracledb").connect(user=user, password=password, dsn="IGLU_" + _name(source)), "SELECT 1 FROM DUAL"
+    else:
+        conn, query = connect(source), "SELECT 1"
+    try:
+        cursor = conn.cursor()
+        cursor.execute(query)
+        cursor.fetchone()
+    finally:
+        conn.close()
+    return query
+
+
+def test(source):
+    """Test from the igloo: {"ok", "check", "detail"}, never holding a secret."""
+    secrets = []
+    try:
+        if settings(source).get("type") not in ("smb", "nfs"):
+            secrets = [v for k, v in credential(source).items() if not k.endswith(("_EXPIRES", "_USER")) and v]
+        return {"ok": True, "check": _check(source), "detail": ""}
+    except Exception as e:  # every driver raises its own
+        said = str(e) or type(e).__name__
+        for v in secrets:
+            said = said.replace(v, "***")
+        return {"ok": False, "check": "", "detail": said[:500]}

@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { applyDelta, columns, csvField, durationText, eventText, filterIgloos, flags, groups, historyLength, noFilters, parseViews, sessionText, sortIgloos, sparkline, toCSV, windowed, withView, type LiveIgloo, type Snapshot } from './liveView'
+import { applyDelta, columns, csvField, durationText, eventLink, eventText, filterIgloos, flags, groups, haltText, historyLength, nodeBadge, noFilters, parseViews, sessionText, sortIgloos, sparkline, toCSV, windowed, withView, type LiveIgloo, type Snapshot } from './liveView'
 
 const igloo = (over: Partial<LiveIgloo>): LiveIgloo => ({
   id: 'a', name: 'alpha', status: 'running', kind: 'lxc', owner: 'Alice Adams', ownerId: 'u1', groups: [], template: 'python', version: '1',
   node: 'pve1', ip: '10.0.0.2', uptime: 60, idle: 0, cpu: 0.1, memory: 100, memoryMax: 400, netIn: null, netOut: null, disk: 0.2,
-  apps: [], gpus: 0, dataSources: [], sites: [], sessions: [], updateAvailable: false, templateBlocked: false, setupFailed: false,
+  apps: [], gpus: 0, dataSources: [], sites: [], sessions: [], updateAvailable: false, templateBlocked: false, setupFailed: false, practice: false,
   quarantined: false, legalHold: false, ...over,
 })
 
 const snap = (igloos: LiveIgloo[]): Snapshot => ({
   sampledAt: '2026-12-20T10:00:00Z',
-  header: { nodes: [], queue: 0, workers: [], egressDeniesPerMinute: 0, loginsLastHour: 0 },
+  header: { nodes: [], queue: 0, workers: [], egressDeniesPerMinute: 0, loginsLastHour: 0, running: 0, runningCap: 0, browserSessions: 0, sitesUp: 0, sitesDown: 0, halts: [] },
   igloos,
   history: Object.fromEntries(igloos.map((ig) => [ig.id, { cpu: [0.1], memory: [100] }])),
 })
@@ -109,9 +109,9 @@ describe('CSV', () => {
     const shown = columns.filter((c) => ['name', 'owner', 'cpu'].includes(c.key))
     const csv = toCSV([igloo({ cpu: 0.256, groups: [{ id: 'g1', name: 'Rates' }, { id: 'g2', name: 'Quants' }] }), igloo({ id: 'b', name: 'beta', status: 'stopped', cpu: null })], shown)
     expect(csv.split('\r\n')).toEqual([
-      'Name,Quarantined,Legal hold,Update available,Blocked template,Setup failed,Owner,Primary group,Groups,CPU (%)',
-      'alpha,no,no,no,no,no,Alice Adams,Rates,Rates; Quants,25.6',
-      'beta,no,no,no,no,no,Alice Adams,,,',
+      'Name,Quarantined,Legal hold,Update available,Blocked template,Setup failed,Practice,Owner,Primary group,Groups,CPU (%)',
+      'alpha,no,no,no,no,no,no,Alice Adams,Rates,Rates; Quants,25.6',
+      'beta,no,no,no,no,no,no,Alice Adams,,,',
       '',
     ])
   })
@@ -158,4 +158,41 @@ describe('sessions, sites and flags', () => {
     expect(flags(igloo({ updateAvailable: true, quarantined: true, setupFailed: true })).map((f) => f.label)).toEqual(['Quarantined', 'Setup failed', 'Update available'])
     expect(parseViews(JSON.stringify([{ name: 'firm', filters: { firm: true } }]))[0].filters.firm).toBe(true)
   })
+})
+
+describe('the header strip', () => {
+  it('names what Iglu does with a node that is online', () => {
+    expect(nodeBadge({ status: 'online', state: 'active', toMove: 0 })).toEqual({ label: 'Online', tone: 'info' })
+    expect(nodeBadge({ status: 'online', state: 'draining', toMove: 3 }).label).toBe('Draining, 3 to move')
+    expect(nodeBadge({ status: 'offline', state: 'draining', toMove: 3 })).toEqual({ label: 'offline', tone: 'danger' })
+  })
+  it('says what is halted, and for whom', () => {
+    const halt = { kind: 'freeze', scope: 'all', targets: 0, message: 'Upgrading Proxmox.', finished: 0, total: 0 } as const
+    expect(haltText(halt)).toBe('Freeze on every igloo: none can be created, started or resumed. “Upgrading Proxmox.”')
+    expect(haltText({ ...halt, scope: 'users', targets: 2, message: '' })).toBe('Freeze on the igloos of 2 people: none can be created, started or resumed.')
+    expect(haltText({ ...halt, kind: 'emergency_stop', scope: 'groups', targets: 1, finished: 5, total: 12 })).toBe('Emergency stop of the igloos of 1 group: 5 of 12 igloos done.')
+  })
+})
+
+describe('the events feed', () => {
+  const action = (action: string, target: string, detail?: string) => ({ at: '', name: 'alpha', kind: 'action', action, target, id: '7', detail })
+  it('puts each kind of event in words, linked to its object', () => {
+    for (const [event, text, link] of [
+      [{ at: '', igloo: 'a', name: 'riskapp', kind: 'site', from: 'live', to: 'down' }, 'The site riskapp went from Live to Down', '/admin/hosting'],
+      [{ at: '', igloo: 'a', name: 'alpha', kind: 'status', from: 'running', to: 'stopping' }, 'alpha went from Running to Stopping', '/igloos/a'],
+      [action('igloo.quarantine', 'igloo'), 'alpha was quarantined', '/igloos/7'],
+      [action('igloo.legal_hold', 'igloo', 'false'), 'The legal hold on alpha was lifted', '/igloos/7'],
+      [action('download.approve', 'download', 'pending'), 'A download from alpha was approved once, and waits for another approver', '/approvals/downloads/7'],
+      [action('access_request.decide', 'access_request', 'denied'), 'An access request was refused', '/requests'],
+      [action('change_request.propose', 'change_request', 'changePolicy'), 'Change proposed: change a policy', '/admin/changes/7'],
+      [action('ops.freeze', 'freeze', 'groups'), 'A freeze on some groups was set', '/admin/operations'],
+    ] as const) {
+      expect(eventText(event)).toBe(text)
+      expect(eventLink(event)).toBe(link)
+    }
+  })
+})
+
+it('labels a practice igloo', () => {
+  expect(flags(igloo({ practice: true })).map((f) => f.label)).toEqual(['Practice'])
 })

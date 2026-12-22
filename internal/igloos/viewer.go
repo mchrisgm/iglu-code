@@ -1,32 +1,74 @@
 package igloos
 
 import (
+	"cmp"
 	"context"
+	"errors"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/hostapi"
 )
 
 // ViewFiles lists a folder of an igloo's home for security's read-only
 // viewer (spec §15.2). Listing is not audited; each file opened is.
 func (s *Service) ViewFiles(ctx context.Context, ig Igloo, path string) (agentapi.Listing, error) {
 	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
-	if err != nil {
-		return agentapi.Listing{}, err
+	var l agentapi.Listing
+	if err == nil {
+		l, err = agent.Files(ctx, path)
 	}
-	return agent.Files(ctx, path)
+	if err != nil {
+		v, err := s.viewDisk(ctx, ig, hostapi.View{Path: path}, err)
+		if v.Listing != nil {
+			l = *v.Listing
+		}
+		return l, err
+	}
+	return l, nil
+}
+
+// viewDisk reads a stopped igloo's disk through its node's iglu-hostd when
+// the agent did not answer (spec §15.2). It returns the agent's own error
+// when the agent did answer, the container runs, or there is no helper.
+func (s *Service) viewDisk(ctx context.Context, ig Igloo, v hostapi.View, agentErr error) (hostapi.Viewed, error) {
+	if _, refused := errors.AsType[*agentapi.Refused](agentErr); refused || s.Drives == nil || !ig.Vmid.Valid || ig.Node == "" {
+		return hostapi.Viewed{}, agentErr
+	}
+	host, err := s.Drives.Hosts.For(ig.Node)
+	if err != nil {
+		return hostapi.Viewed{}, agentErr
+	}
+	// Mounting a running container's disk would read it under its own kernel.
+	if runs, err := s.containerRuns(ctx, ig); err != nil || runs {
+		return hostapi.Viewed{}, errors.Join(agentErr, err)
+	}
+	v.VMID = int(ig.Vmid.Int32)
+	viewed, err := host.ViewFiles(ctx, v)
+	if e, ok := errors.AsType[*hostapi.Error](err); ok && (e.Status == 400 || e.Status == 403) {
+		return viewed, &agentapi.Refused{Status: e.Status, Message: e.Message}
+	} else if ok && e.Status == 404 && e.Message == "there is no such file or folder" {
+		return viewed, &agentapi.Refused{Status: e.Status, Message: e.Message}
+	} else if err != nil {
+		return viewed, errors.Join(agentErr, err)
+	}
+	return viewed, nil
 }
 
 // ViewFile reads the start of one file of an igloo's home for the viewer and
 // records igloo.file_view.
 func (s *Service) ViewFile(ctx context.Context, ig Igloo, path string, by audit.Event) (agentapi.FileContent, error) {
 	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
-	if err != nil {
-		return agentapi.FileContent{}, err
+	var f agentapi.FileContent
+	if err == nil {
+		f, err = agent.File(ctx, path)
 	}
-	f, err := agent.File(ctx, path)
 	if err != nil {
-		return f, err
+		v, derr := s.viewDisk(ctx, ig, hostapi.View{Path: path, Read: true}, err)
+		if derr != nil || v.File == nil {
+			return f, cmp.Or(derr, err)
+		}
+		f = *v.File
 	}
 	by.Action, by.TargetType, by.TargetID, by.Outcome = "igloo.file_view", "igloo", ig.ID.String(), audit.Success
 	by.Details = map[string]any{"owner": ig.OwnerID.String(), "path": f.Path, "bytes": f.Size}

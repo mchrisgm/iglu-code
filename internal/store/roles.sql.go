@@ -841,7 +841,7 @@ func (q *Queries) PersonForAccess(ctx context.Context, id pgtype.UUID) (PersonFo
 }
 
 const roleHolders = `-- name: RoleHolders :many
-SELECT u.id, i.login
+SELECT u.id, i.login, a.scope_json
 FROM role_assignments a
 JOIN users u ON u.status = 'active'
 JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
@@ -867,8 +867,9 @@ type RoleHoldersParams struct {
 }
 
 type RoleHoldersRow struct {
-	ID    pgtype.UUID
-	Login string
+	ID        pgtype.UUID
+	Login     string
+	ScopeJson []byte
 }
 
 // The active people who can use one of the roles right now, for the whole
@@ -890,7 +891,7 @@ func (q *Queries) RoleHolders(ctx context.Context, arg RoleHoldersParams) ([]Rol
 	var items []RoleHoldersRow
 	for rows.Next() {
 		var i RoleHoldersRow
-		if err := rows.Scan(&i.ID, &i.Login); err != nil {
+		if err := rows.Scan(&i.ID, &i.Login, &i.ScopeJson); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

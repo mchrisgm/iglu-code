@@ -19,7 +19,7 @@ export const statusTone = (s: DownloadRequest['status']) => (s === 'approved' ? 
 
 /** Whether an approved request's link still works now. */
 export const linkReady = (r: DownloadRequest, now: Date) =>
-  r.status === 'approved' && (r.uses_left ?? 0) > 0 && r.link_expires_at !== undefined && new Date(r.link_expires_at) > now
+  r.status === 'approved' && !r.site && (r.uses_left ?? 0) > 0 && r.link_expires_at !== undefined && new Date(r.link_expires_at) > now
 
 /** "45 min", "3 h 20 min", "2 d 4 h": a span of time to the nearest minute. */
 export function durationText(seconds: number): string {
@@ -40,10 +40,11 @@ export function toggled(chosen: string[], path: string, on: boolean): string[] {
 /** A path inside the work folder: "." is the folder itself. */
 export const within = (folder: string, name: string) => (folder === '.' ? name : `${folder}/${name}`)
 
-/** What a request's files are, in a few words: "notes.md" or "notes.md and 2 more". */
+/** What a request is for, in a few words: "notes.md", "notes.md and 2 more" or "Publish ops-docs (12 files)". */
 export function filesText(r: DownloadRequest): string {
+  if (r.site) return `Publish ${r.site.name} (${r.file_count === 1 ? '1 file' : `${r.file_count} files`})`
   const first = r.files[0]?.path.split('/').pop() ?? ''
-  return r.files.length > 1 ? `${first} and ${r.files.length - 1} more` : first
+  return r.file_count > 1 ? `${first} and ${r.file_count - 1} more` : first
 }
 
 /** "62%": an approval rate; a dash when nothing was decided. */

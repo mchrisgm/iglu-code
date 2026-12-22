@@ -12,6 +12,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/forensics"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -75,20 +76,39 @@ func quarantineProblem(err error) (status int, body Error, ok bool) {
 	return 0, Error{}, false
 }
 
+// stopByDefault is quarantine.stop_by_default: what an omitted "stop" means,
+// and how the box starts.
+func (s *Server) stopByDefault() (on bool, err error) {
+	err = s.settings.Decode("quarantine.stop_by_default", &on)
+	return on, err
+}
+
 // ListQuarantined lists the quarantined igloos (spec §15.2).
 func (s *Server) ListQuarantined(ctx context.Context, _ ListQuarantinedRequestObject) (ListQuarantinedResponseObject, error) {
+	stop, err := s.stopByDefault()
+	if err != nil {
+		return nil, err
+	}
 	if s.igloos == nil {
-		return ListQuarantined200JSONResponse{Igloos: []QuarantinedIgloo{}}, nil
+		return ListQuarantined200JSONResponse{Igloos: []QuarantinedIgloo{}, StopByDefault: stop}, nil
 	}
 	all, err := s.igloos.QuarantinedIgloos(ctx)
+	if err != nil {
+		return nil, err
+	}
+	session, _ := currentSession(ctx)
+	barred, err := s.barredThings(ctx, session)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]QuarantinedIgloo, len(all))
 	for i, r := range all {
 		out[i] = quarantinedOf(r)
+		if barred(r.OwnerID.String(), barriers.Igloo, r.ID.String()) {
+			out[i].Name, out[i].OwnerName, out[i].Reason = barrierHidden, barrierHidden, barrierHidden
+		}
 	}
-	return ListQuarantined200JSONResponse{Igloos: out}, nil
+	return ListQuarantined200JSONResponse{Igloos: out, StopByDefault: stop}, nil
 }
 
 // QuarantineIgloo quarantines one igloo.
@@ -100,7 +120,14 @@ func (s *Server) QuarantineIgloo(ctx context.Context, request QuarantineIglooReq
 	if reason == "" {
 		return QuarantineIgloo400JSONResponse{badReason()}, nil
 	}
-	ig, err := s.igloos.Quarantine(context.WithoutCancel(ctx), request.Igloo.String(), reason, request.Body.Stop != nil && *request.Body.Stop, s.adminEvent(ctx))
+	stop, err := s.stopByDefault()
+	if err != nil {
+		return nil, err
+	}
+	if request.Body.Stop != nil {
+		stop = *request.Body.Stop
+	}
+	ig, err := s.igloos.Quarantine(context.WithoutCancel(ctx), request.Igloo.String(), reason, stop, s.adminEvent(ctx))
 	if status, body, ok := quarantineProblem(err); ok {
 		if status == 404 {
 			return QuarantineIgloo404JSONResponse(body), nil
@@ -136,7 +163,14 @@ func (s *Server) QuarantineUserIgloos(ctx context.Context, request QuarantineUse
 		IglooId openapi_types.UUID `json:"igloo_id"`
 		Name    string             `json:"name"`
 	}{}
-	by, stop := s.adminEvent(ctx), request.Body.Stop != nil && *request.Body.Stop
+	stop, err := s.stopByDefault()
+	if err != nil {
+		return nil, err
+	}
+	if request.Body.Stop != nil {
+		stop = *request.Body.Stop
+	}
+	by := s.adminEvent(ctx)
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, 10)
@@ -343,6 +377,16 @@ func (s *Server) viewable(ctx context.Context, id string) (igloos.Igloo, *Error,
 	return ig, nil, 0, nil
 }
 
+// viewableDrive refuses a path on a drive unless the owner's policy allows
+// files on drives to be seen (spec §8.5); drives says whether it does.
+func (s *Server) viewableDrive(ctx context.Context, ig igloos.Igloo, p string) (*Error, int, bool, error) {
+	drives, err := s.drivesAllowed(ctx, ig.OwnerID.String())
+	if _, on := agentapi.DrivePath(p); err == nil && on && !drives {
+		return &Error{Error: "invalid", Message: "The owner's policy does not allow files on network drives to be read."}, 400, false, nil
+	}
+	return nil, 0, drives, err
+}
+
 // viewerProblem maps an agent's refusal or silence.
 func viewerProblem(err error) (*Error, int) {
 	if refused, ok := errors.AsType[*agentapi.Refused](err); ok {
@@ -351,9 +395,7 @@ func viewerProblem(err error) (*Error, int) {
 		}
 		return &Error{Error: "invalid", Message: "That path can't be read: " + refused.Message + "."}, 400
 	}
-	// shortcut: the viewer reads through the agent, so a quarantine that stopped the
-	// igloo has no viewer; its files are in the forensic save points (a host-side reader would lift this).
-	return &Error{Error: "unreachable", Message: "The igloo's agent did not answer. A stopped igloo can't be viewed; its forensic save points hold its files."}, 409
+	return &Error{Error: "unreachable", Message: "The igloo's agent did not answer, and its disk could not be read from the node (a stopped igloo needs iglu-hostd there). Its forensic save points hold its files."}, 409
 }
 
 func pathOf(p *string) string {
@@ -372,6 +414,12 @@ func (s *Server) ListIglooFiles(ctx context.Context, request ListIglooFilesReque
 	if err != nil {
 		return nil, err
 	}
+	var drives bool
+	if problem == nil {
+		if problem, status, drives, err = s.viewableDrive(ctx, ig, pathOf(request.Params.Path)); err != nil {
+			return nil, err
+		}
+	}
 	if problem == nil {
 		l, err := s.igloos.ViewFiles(ctx, ig, pathOf(request.Params.Path))
 		if err == nil {
@@ -383,6 +431,14 @@ func (s *Server) ListIglooFiles(ctx context.Context, request ListIglooFilesReque
 			}, len(l.Entries))}
 			for i, e := range l.Entries {
 				out.Entries[i].Kind, out.Entries[i].Modified, out.Entries[i].Name, out.Entries[i].Size = e.Kind, e.Modified, e.Name, e.Size
+			}
+			if drives && l.Path == "." {
+				out.Entries = append(out.Entries, struct {
+					Kind     string    `json:"kind"`
+					Modified time.Time `json:"modified"`
+					Name     string    `json:"name"`
+					Size     int64     `json:"size"`
+				}{Kind: "dir", Name: agentapi.DriveFolder})
 			}
 			return out, nil
 		}
@@ -406,6 +462,11 @@ func (s *Server) ReadIglooFile(ctx context.Context, request ReadIglooFileRequest
 	ig, problem, status, err := s.viewable(ctx, request.Igloo.String())
 	if err != nil {
 		return nil, err
+	}
+	if problem == nil {
+		if problem, status, _, err = s.viewableDrive(ctx, ig, pathOf(request.Params.Path)); err != nil {
+			return nil, err
+		}
 	}
 	if problem == nil {
 		f, err := s.igloos.ViewFile(ctx, ig, pathOf(request.Params.Path), s.adminEvent(ctx))

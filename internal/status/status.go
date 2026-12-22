@@ -115,23 +115,36 @@ type rule struct {
 }
 
 // components is the fixed list of spec §19.6, in page order. Every one needs
-// the database. Data access and backups have no worker of their own yet;
-// their workers join here when those features land.
+// the database. Workers are named as cmd/iglu-server registers them, which a
+// test there checks: a name nobody registers would never degrade anything.
 var components = []rule{
 	{id: "sign-in", name: "Sign-in", outage: []string{"entra"}, degraded: []string{"sessions", "entitlements"}, systems: []string{"entra", "graph"}},
 	{id: "workspaces", name: "Workspaces", outage: []string{"proxmox"}, degraded: []string{"provisioner", "reconciler"}, systems: []string{"proxmox"}, nodes: true},
-	{id: "hosting", name: "Hosting", outage: []string{"proxmox"}, degraded: []string{"reconciler"}, systems: []string{"proxmox"}, nodes: true},
-	{id: "data-access", name: "Data access"},
+	{id: "hosting", name: "Hosting", outage: []string{"proxmox"}, degraded: []string{"reconciler", "site-lifecycle", "site-health"}, systems: []string{"proxmox"}, nodes: true},
+	// The reconciler checks and delivers each igloo's data sources.
+	{id: "data-access", name: "Data access", degraded: []string{"reconciler"}, systems: []string{"keyvault"}},
 	{id: "git-access", name: "Git access", degraded: []string{"token-refresh"}, systems: []string{"github", "ado"}},
 	{id: "packages", name: "Package downloads", degraded: []string{"egress-recheck"}},
 	{id: "egress", name: "Egress", degraded: []string{"egress-recheck", "egress-usage"}},
-	{id: "backups", name: "Backups", degraded: []string{"backups"}},
+	{id: "backups", name: "Backups", degraded: []string{"backup-jobs"}, systems: []string{"proxmox"}},
 }
 
 // workerOutage are workers whose silence takes components down, not just
 // slows them: the egress proxy is a listener, and package downloads go
 // through it (spec §7, §9).
 var workerOutage = map[string][]string{"egress": {"egress", "packages"}}
+
+// WatchedWorkers names every worker whose health the page reads.
+func WatchedWorkers() []string {
+	var out []string
+	for _, c := range components {
+		out = append(out, c.degraded...)
+	}
+	for w := range workerOutage {
+		out = append(out, w)
+	}
+	return out
+}
 
 // Error rates are measured over this window; a system degrades its
 // components when at least errorFloor requests failed and errorShare of them.

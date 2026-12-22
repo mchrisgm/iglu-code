@@ -41,6 +41,10 @@ func (l *limits) take(igloo string, most int, bytesPerSecond float64) (*rate.Lim
 			il.rate = rate.NewLimiter(rate.Limit(bytesPerSecond), max(int(bytesPerSecond), minBurst))
 		}
 		l.igloos[igloo] = il
+	} else if il.rate != nil && bytesPerSecond > 0 && il.rate.Limit() != rate.Limit(bytesPerSecond) {
+		// A changed cap applies to the connections already open too.
+		il.rate.SetLimit(rate.Limit(bytesPerSecond))
+		il.rate.SetBurst(max(int(bytesPerSecond), minBurst))
 	}
 	if most > 0 && il.open >= most {
 		return nil, nil, false

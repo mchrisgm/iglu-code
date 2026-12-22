@@ -77,7 +77,7 @@ func TestTheArchiveSavesAndReads(t *testing.T) {
 	if err := a.Flush(ctx); err != nil {
 		t.Fatal(err)
 	}
-	_, _ = fmt.Fprintf(r, `{"ts":%q,"level":"ERROR","msg":"later"}`+"\n", now.Format(time.RFC3339))
+	_, _ = fmt.Fprintf(r, `{"ts":%q,"level":"ERROR","msg":"later","igloo_id":"ig1"}`+"\n", now.Format(time.RFC3339))
 	if err := a.Flush(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -94,6 +94,12 @@ func TestTheArchiveSavesAndReads(t *testing.T) {
 	}
 	if got, _ := a.Before(ctx, now.Add(time.Second), Filter{Event: "disk."}, 10); len(got) != 1 || got[0].Event != "disk.low" {
 		t.Errorf("by event = %+v", got)
+	}
+	if got, _ := a.Before(ctx, now.Add(time.Second), Filter{Igloo: "ig1"}, 10); len(got) != 1 || got[0].Msg != "later" {
+		t.Errorf("by igloo = %+v", got)
+	}
+	if got := r.Before(0, 10, Filter{Igloo: "ig1"}.Keep()); len(got) != 1 || got[0].Msg != "later" {
+		t.Errorf("by igloo in memory = %+v", got)
 	}
 }
 

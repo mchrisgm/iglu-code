@@ -15,9 +15,11 @@ const activeCrossing = `-- name: ActiveCrossing :one
 SELECT EXISTS (
   SELECT 1 FROM barrier_crossings c
   WHERE c.barrier_id = $1 AND c.status = 'approved' AND c.expires_at > now()
-    AND c.counterpart_json->>'type' = 'user'
-    AND ((c.user_id::text = $2::text AND c.counterpart_json->>'id' = $3::text)
-      OR (c.user_id::text = $3::text AND c.counterpart_json->>'id' = $2::text))
+    AND ((c.counterpart_json->>'type' = 'user'
+        AND ((c.user_id::text = $2::text AND c.counterpart_json->>'id' = $3::text)
+          OR (c.user_id::text = $3::text AND c.counterpart_json->>'id' = $2::text)))
+      OR (c.counterpart_json->>'type' = 'resource' AND c.user_id::text IN ($2::text, $3::text)
+        AND (c.counterpart_json->>'kind') || ':' || (c.counterpart_json->>'id') = ANY($4::text[])))
 )
 `
 
@@ -25,12 +27,19 @@ type ActiveCrossingParams struct {
 	BarrierID pgtype.UUID
 	A         string
 	B         string
+	Resources []string
 }
 
 // Whether an approved crossing of the barrier between the two people is in
-// force, whichever of them asked for it.
+// force, whichever of them asked for it: one between them, or one of the
+// resources of one of them being reached (kind:id), which opens only that.
 func (q *Queries) ActiveCrossing(ctx context.Context, arg ActiveCrossingParams) (bool, error) {
-	row := q.db.QueryRow(ctx, activeCrossing, arg.BarrierID, arg.A, arg.B)
+	row := q.db.QueryRow(ctx, activeCrossing,
+		arg.BarrierID,
+		arg.A,
+		arg.B,
+		arg.Resources,
+	)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -75,14 +84,19 @@ func (q *Queries) Barrier(ctx context.Context, id pgtype.UUID) (BarrierRow, erro
 const barrierCrossings = `-- name: BarrierCrossings :many
 SELECT c.id, c.barrier_id, b.name AS barrier_name, c.user_id, u.display_name AS user_name,
     c.counterpart_json, coalesce(o.display_name, '')::text AS counterpart_name,
+    coalesce(ig.name, si.name, pr.name, '')::text AS resource_name,
     c.reason, c.status, c.days, c.created_at, c.approved_by, coalesce(a.display_name, '')::text AS approved_by_name,
     c.decided_at, c.decision_note, c.expires_at
 FROM barrier_crossings c
 JOIN barriers b ON b.id = c.barrier_id
 JOIN users u ON u.id = c.user_id
-LEFT JOIN users o ON o.id::text = c.counterpart_json->>'id'
+LEFT JOIN users o ON o.id::text = coalesce(c.counterpart_json->>'owner', c.counterpart_json->>'id')
+LEFT JOIN igloos ig ON c.counterpart_json->>'kind' = 'igloo' AND ig.id::text = c.counterpart_json->>'id'
+LEFT JOIN sites si ON c.counterpart_json->>'kind' = 'site' AND si.id::text = c.counterpart_json->>'id'
+LEFT JOIN projects pr ON c.counterpart_json->>'kind' = 'project' AND pr.id::text = c.counterpart_json->>'id'
 LEFT JOIN users a ON a.id = c.approved_by
-WHERE ($1::uuid IS NULL OR c.user_id = $1::uuid OR c.counterpart_json->>'id' = $1::uuid::text)
+WHERE ($1::uuid IS NULL OR c.user_id = $1::uuid
+    OR coalesce(c.counterpart_json->>'owner', c.counterpart_json->>'id') = $1::uuid::text)
   AND ($2::uuid IS NULL OR c.id = $2::uuid)
 ORDER BY c.created_at DESC
 LIMIT 500
@@ -101,6 +115,7 @@ type BarrierCrossingsRow struct {
 	UserName        string
 	CounterpartJson []byte
 	CounterpartName string
+	ResourceName    string
 	Reason          string
 	Status          string
 	Days            int32
@@ -112,7 +127,8 @@ type BarrierCrossingsRow struct {
 	ExpiresAt       pgtype.Timestamptz
 }
 
-// Crossings, newest first: all of them, or those one person is in.
+// Crossings, newest first: all of them, or those one person is in. The
+// counterpart of a crossing to a resource is the resource's owner.
 func (q *Queries) BarrierCrossings(ctx context.Context, arg BarrierCrossingsParams) ([]BarrierCrossingsRow, error) {
 	rows, err := q.db.Query(ctx, barrierCrossings, arg.Person, arg.ID)
 	if err != nil {
@@ -130,6 +146,7 @@ func (q *Queries) BarrierCrossings(ctx context.Context, arg BarrierCrossingsPara
 			&i.UserName,
 			&i.CounterpartJson,
 			&i.CounterpartName,
+			&i.ResourceName,
 			&i.Reason,
 			&i.Status,
 			&i.Days,
@@ -249,6 +266,54 @@ func (q *Queries) BarrierSides(ctx context.Context, barriers []pgtype.UUID) ([]B
 	return items, nil
 }
 
+const barrierSuspensions = `-- name: BarrierSuspensions :many
+SELECT s.kind, s.object_id, s.name, s.owners, s.people, s.found_at,
+    ARRAY(SELECT u.display_name FROM users u WHERE u.id = ANY(s.owners) ORDER BY lower(u.display_name))::text[] AS owner_names,
+    ARRAY(SELECT u.display_name FROM users u WHERE u.id = ANY(s.people) ORDER BY lower(u.display_name))::text[] AS people_names
+FROM barrier_suspensions s WHERE s.barrier_id = $1 ORDER BY s.found_at DESC, lower(s.name), s.object_id
+`
+
+type BarrierSuspensionsRow struct {
+	Kind        string
+	ObjectID    pgtype.UUID
+	Name        string
+	Owners      []pgtype.UUID
+	People      []pgtype.UUID
+	FoundAt     pgtype.Timestamptz
+	OwnerNames  []string
+	PeopleNames []string
+}
+
+// What a barrier suspends, newest first, with the names of the people.
+func (q *Queries) BarrierSuspensions(ctx context.Context, barrierID pgtype.UUID) ([]BarrierSuspensionsRow, error) {
+	rows, err := q.db.Query(ctx, barrierSuspensions, barrierID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BarrierSuspensionsRow
+	for rows.Next() {
+		var i BarrierSuspensionsRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.ObjectID,
+			&i.Name,
+			&i.Owners,
+			&i.People,
+			&i.FoundAt,
+			&i.OwnerNames,
+			&i.PeopleNames,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const barriers = `-- name: Barriers :many
 SELECT b.id, b.name, b.description, b.mode, b.owner_id, b.enabled, b.version, b.created_at, b.updated_at, coalesce(u.display_name, '')::text AS owner_name
 FROM barriers b LEFT JOIN users u ON u.id = b.owner_id ORDER BY lower(b.name)
@@ -315,6 +380,35 @@ func (q *Queries) CountBarrierEventsBy(ctx context.Context, arg CountBarrierEven
 	return count, err
 }
 
+const crossingsInForce = `-- name: CrossingsInForce :many
+SELECT user_id, counterpart_json FROM barrier_crossings WHERE barrier_id = $1 AND status = 'approved' AND expires_at > now()
+`
+
+type CrossingsInForceRow struct {
+	UserID          pgtype.UUID
+	CounterpartJson []byte
+}
+
+func (q *Queries) CrossingsInForce(ctx context.Context, barrierID pgtype.UUID) ([]CrossingsInForceRow, error) {
+	rows, err := q.db.Query(ctx, crossingsInForce, barrierID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CrossingsInForceRow
+	for rows.Next() {
+		var i CrossingsInForceRow
+		if err := rows.Scan(&i.UserID, &i.CounterpartJson); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const decideBarrierCrossing = `-- name: DecideBarrierCrossing :execrows
 UPDATE barrier_crossings SET status = $1, approved_by = $2, decided_at = now(), decision_note = $3,
     expires_at = CASE WHEN $1::text = 'approved' THEN now() + make_interval(days => days) END
@@ -348,6 +442,21 @@ DELETE FROM barrier_sides WHERE barrier_id = $1
 
 func (q *Queries) DeleteBarrierSides(ctx context.Context, barrierID pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, deleteBarrierSides, barrierID)
+	return err
+}
+
+const deleteBarrierSuspensions = `-- name: DeleteBarrierSuspensions :exec
+DELETE FROM barrier_suspensions WHERE barrier_id = $1 AND NOT (kind || ':' || object_id::text = ANY($2::text[]))
+`
+
+type DeleteBarrierSuspensionsParams struct {
+	BarrierID pgtype.UUID
+	Keep      []string
+}
+
+// Drops what no longer crosses the barrier; keep holds kind:id.
+func (q *Queries) DeleteBarrierSuspensions(ctx context.Context, arg DeleteBarrierSuspensionsParams) error {
+	_, err := q.db.Exec(ctx, deleteBarrierSuspensions, arg.BarrierID, arg.Keep)
 	return err
 }
 
@@ -485,28 +594,143 @@ func (q *Queries) InsertBarrierSides(ctx context.Context, arg InsertBarrierSides
 	return err
 }
 
+const lockBarrier = `-- name: LockBarrier :one
+SELECT enabled FROM barriers WHERE id = $1 FOR UPDATE
+`
+
+// Holds a barrier while what it suspends is worked out, so two scans at
+// once do not both report the same.
+func (q *Queries) LockBarrier(ctx context.Context, id pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, lockBarrier, id)
+	var enabled bool
+	err := row.Scan(&enabled)
+	return enabled, err
+}
+
 const openCrossing = `-- name: OpenCrossing :one
 SELECT EXISTS (
   SELECT 1 FROM barrier_crossings c
   WHERE c.barrier_id = $1 AND (c.status = 'pending' OR (c.status = 'approved' AND c.expires_at > now()))
-    AND c.counterpart_json->>'type' = 'user'
-    AND ((c.user_id::text = $2::text AND c.counterpart_json->>'id' = $3::text)
-      OR (c.user_id::text = $3::text AND c.counterpart_json->>'id' = $2::text))
+    AND (($2::text = '' AND c.counterpart_json->>'type' = 'user'
+        AND ((c.user_id::text = $3::text AND c.counterpart_json->>'id' = $4::text)
+          OR (c.user_id::text = $4::text AND c.counterpart_json->>'id' = $3::text)))
+      OR (c.counterpart_json->>'type' = 'resource' AND c.user_id::text = $3::text
+        AND (c.counterpart_json->>'kind') || ':' || (c.counterpart_json->>'id') = $2::text))
 )
 `
 
 type OpenCrossingParams struct {
 	BarrierID pgtype.UUID
+	Resource  string
 	A         string
 	B         string
 }
 
-// Whether the two already have a crossing of the barrier waiting or in force.
+// Whether the two already have a crossing of the barrier waiting or in
+// force: between them, or to the same resource when one is named (kind:id).
 func (q *Queries) OpenCrossing(ctx context.Context, arg OpenCrossingParams) (bool, error) {
-	row := q.db.QueryRow(ctx, openCrossing, arg.BarrierID, arg.A, arg.B)
+	row := q.db.QueryRow(ctx, openCrossing,
+		arg.BarrierID,
+		arg.Resource,
+		arg.A,
+		arg.B,
+	)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const openedResources = `-- name: OpenedResources :many
+SELECT ((c.counterpart_json->>'kind') || ':' || (c.counterpart_json->>'id'))::text AS resource
+FROM barrier_crossings c
+WHERE c.user_id = $1 AND c.status = 'approved' AND c.expires_at > now() AND c.counterpart_json->>'type' = 'resource'
+`
+
+// The resources (kind:id) approved crossings in force open to a person.
+func (q *Queries) OpenedResources(ctx context.Context, userID pgtype.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, openedResources, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var resource string
+		if err := rows.Scan(&resource); err != nil {
+			return nil, err
+		}
+		items = append(items, resource)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const projectsSharedBy = `-- name: ProjectsSharedBy :many
+SELECT p.id, p.name, p.owner_id, array_agg(m.user_id)::uuid[] AS members
+FROM projects p JOIN project_members m ON m.project_id = p.id
+WHERE p.archived_at IS NULL AND p.owner_id = ANY($1::uuid[]) GROUP BY p.id ORDER BY p.id
+`
+
+type ProjectsSharedByRow struct {
+	ID      pgtype.UUID
+	Name    string
+	OwnerID pgtype.UUID
+	Members []pgtype.UUID
+}
+
+// The projects these people own, with their collaborators.
+func (q *Queries) ProjectsSharedBy(ctx context.Context, owners []pgtype.UUID) ([]ProjectsSharedByRow, error) {
+	rows, err := q.db.Query(ctx, projectsSharedBy, owners)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ProjectsSharedByRow
+	for rows.Next() {
+		var i ProjectsSharedByRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.OwnerID,
+			&i.Members,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const putBarrierSuspension = `-- name: PutBarrierSuspension :exec
+INSERT INTO barrier_suspensions (barrier_id, kind, object_id, name, owners, people)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (barrier_id, kind, object_id) DO UPDATE SET name = excluded.name, owners = excluded.owners, people = excluded.people
+`
+
+type PutBarrierSuspensionParams struct {
+	BarrierID pgtype.UUID
+	Kind      string
+	ObjectID  pgtype.UUID
+	Name      string
+	Owners    []pgtype.UUID
+	People    []pgtype.UUID
+}
+
+func (q *Queries) PutBarrierSuspension(ctx context.Context, arg PutBarrierSuspensionParams) error {
+	_, err := q.db.Exec(ctx, putBarrierSuspension,
+		arg.BarrierID,
+		arg.Kind,
+		arg.ObjectID,
+		arg.Name,
+		arg.Owners,
+		arg.People,
+	)
+	return err
 }
 
 const revokeBarrierCrossing = `-- name: RevokeBarrierCrossing :execrows
@@ -526,6 +750,91 @@ func (q *Queries) RevokeBarrierCrossing(ctx context.Context, arg RevokeBarrierCr
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const sidedDataSources = `-- name: SidedDataSources :many
+SELECT s.id, s.name, s.barrier_side, s.owner_user_ids, ARRAY(
+    SELECT g.user_id FROM data_access_grants g WHERE g.source_id = s.id AND g.revoked_at IS NULL AND g.expires_at > now()
+    UNION
+    SELECT i.owner_id FROM data_attachments a JOIN igloos i ON i.id = a.igloo_id WHERE a.source_id = s.id
+  )::uuid[] AS people
+FROM data_sources s WHERE s.barrier_side <> '' ORDER BY s.id
+`
+
+type SidedDataSourcesRow struct {
+	ID           pgtype.UUID
+	Name         string
+	BarrierSide  string
+	OwnerUserIds []pgtype.UUID
+	People       []pgtype.UUID
+}
+
+// The data sources on a side of a barrier, with everyone who holds a grant
+// in force or has the source attached to an igloo.
+func (q *Queries) SidedDataSources(ctx context.Context) ([]SidedDataSourcesRow, error) {
+	rows, err := q.db.Query(ctx, sidedDataSources)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SidedDataSourcesRow
+	for rows.Next() {
+		var i SidedDataSourcesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.BarrierSide,
+			&i.OwnerUserIds,
+			&i.People,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const sitesSharedBy = `-- name: SitesSharedBy :many
+SELECT id, name, owner_id, exposure, audience_json FROM sites
+WHERE ended_at IS NULL AND exposure <> 'private' AND owner_id = ANY($1::uuid[]) ORDER BY id
+`
+
+type SitesSharedByRow struct {
+	ID           pgtype.UUID
+	Name         string
+	OwnerID      pgtype.UUID
+	Exposure     string
+	AudienceJson []byte
+}
+
+// The hosted sites these people share with anyone.
+func (q *Queries) SitesSharedBy(ctx context.Context, owners []pgtype.UUID) ([]SitesSharedByRow, error) {
+	rows, err := q.db.Query(ctx, sitesSharedBy, owners)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SitesSharedByRow
+	for rows.Next() {
+		var i SitesSharedByRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.OwnerID,
+			&i.Exposure,
+			&i.AudienceJson,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateBarrier = `-- name: UpdateBarrier :one

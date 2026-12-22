@@ -242,6 +242,17 @@ func TestADriveOutsideItsHoursIsBoundClosedAndOpensWithItsWindow(t *testing.T) {
 	if changed := pass(); len(changed) != 1 || changed[0].To != "outside_hours" || len(node.Suspended(vmid)) != 1 {
 		t.Errorf("at the window's end: %+v, closed %v", changed, node.Suspended(vmid))
 	}
+	// Disabling the source closes its bound drive at the next pass (§8.1).
+	at = time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)
+	if pass(); len(node.Suspended(vmid)) != 0 {
+		t.Fatalf("the next morning: closed %v", node.Suspended(vmid))
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE data_sources SET enabled = false WHERE slug = 'research'`); err != nil {
+		t.Fatal(err)
+	}
+	if changed := pass(); len(changed) != 1 || changed[0].To != "expired" || len(node.Suspended(vmid)) != 1 {
+		t.Errorf("disabled: %+v, closed %v", changed, node.Suspended(vmid))
+	}
 }
 
 // Another Iglu instance's start is known only from the database.

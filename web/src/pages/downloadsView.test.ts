@@ -10,6 +10,7 @@ const request = (patch: Partial<DownloadRequest>): DownloadRequest => ({
   justification: '',
   status: 'pending',
   files: [{ path: 'results/summary.csv', size: 65, sha256: 'ab', mime: 'text/plain' }],
+  file_count: 1,
   total_bytes: 65,
   findings: [],
   approvals_needed: 1,
@@ -46,7 +47,11 @@ describe('download requests', () => {
   })
   it('names the files of a request briefly', () => {
     expect(filesText(request({}))).toBe('summary.csv')
-    expect(filesText(request({ files: [...request({}).files, { path: 'notes.md', size: 1, sha256: '', mime: '' }] }))).toBe('summary.csv and 1 more')
+    expect(filesText(request({ files: [...request({}).files, { path: 'notes.md', size: 1, sha256: '', mime: '' }], file_count: 2 }))).toBe('summary.csv and 1 more')
+    // A site's request names the site, and never offers a download.
+    const site = request({ site: { id: 's', name: 'ops-docs' }, file_count: 3200, status: 'approved', uses_left: 1, link_expires_at: '2026-12-22T09:00:00Z' })
+    expect(filesText(site)).toBe('Publish ops-docs (3200 files)')
+    expect(linkReady(site, new Date('2026-12-21T10:00:00Z'))).toBe(false)
   })
 })
 

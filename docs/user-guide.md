@@ -4,14 +4,31 @@ This guide is what the help panel (the **?** in the top bar) shows. Each section
 pages it is about in a `routes` comment, so the panel opens at the section for the page you
 are on. Keep sections short and in plain words: they are read in a narrow panel.
 
+Dates and times show in your firm's display time zone. One within a week of now shows how
+far off it is ("in 3 hours"); point at it for the full date and time.
+
 ## Your dashboard
 <!-- routes: / -->
+
+**Quick start** opens New igloo already filled in: **Python notebook** for data work, **Code
+workspace** for writing code. Your answer to "What will you mostly do?" decides which comes first,
+and, if your firm has not set one, whether your igloos open in JupyterLab or VS Code.
 
 The Dashboard lists your igloos. An igloo is your own workspace: a small computer with your
 tools, your repositories and the data you may use.
 
+- Cards are sorted under **Running**, **Saved**, **Archived** and **Quarantined**. Above them,
+  Iglu says what waits for you: approvals to decide and your next access review.
+- A card shows its sites, the data attached to it, when it would stop for being idle, and a red
+  dot with the count when its template has critical or high vulnerabilities.
+- **More** holds **Patch now**, **Refresh secrets**, **Reset** (back to how the igloo was first
+  set up, after you confirm) and **Delete**.
 - **New igloo** makes one. Pick a template, give it a name, and choose its size within
-  what your access allows.
+  what your access allows. It can start from repositories you clone, a blank workspace, or
+  a new project (with a new repository named by your firm's rules, or repositories you
+  already have), which it makes first and then carries on with. For a repository you can
+  also give a ref (a commit, a tag, or for example `refs/pull/12/head`) to check out; a
+  large clone shows how far it has got.
 - **Open** takes you into a running igloo in your browser: VS Code, JupyterLab, RStudio or
   the terminal, as your access allows.
 - **Finish** saves your files and installed tools and stops the igloo, so it costs nothing
@@ -22,6 +39,9 @@ tools, your repositories and the data you may use.
 ## An igloo's page
 <!-- routes: /igloos/* -->
 
+While your igloo is running, **Clone a repository** on its page copies another repository
+into it, with your own access.
+
 Each igloo has its own page with tabs: its live use of CPU, memory and disk, its apps,
 settings, save points and backups, attached data, hosted sites and its events.
 Deleting an igloo deletes its save points and backups too.
@@ -30,9 +50,102 @@ Deleting an igloo deletes its save points and backups too.
 - **Data** attaches the data sources you may use. Iglu connects for you, so no password goes
   in your code.
 - **Hosting** shares a dashboard or app from the igloo with exactly the people you choose.
+- **Downloads** takes files out of the igloo, if your access allows it.
+
+To share something you run in the igloo:
+
+1. Start your app, then open **Hosting**. Iglu lists what is running: choose **Name it** beside
+   your app, or **Host a folder** for files.
+2. Give it a short name. That becomes its web address.
+3. Under **Who can open it**, choose the people or groups. Nobody else can tell that it exists.
+   For a private site of an igloo in a project, tick **Include project collaborators** to let them open it too.
+4. **Host it**, then copy the address from the site's page. It works on the firm's network
+   only.
+
+VS Code and JupyterLab in your igloo have an **Iglu** panel with the same things: your data
+sources with ready snippets and **Test connection**, the ports your apps listen on, your
+sites, your required tutorials and Help. Anything that changes something, such as naming a
+port or asking for data, opens this site so you confirm it here.
+
+## A site's page
+<!-- routes: /sites/* -->
+
+A site is an app or a folder from one of your igloos, under a web address of its own. Its page
+shows the address, who may open it, who did, and the latest requests.
+
+- **Pause** takes it offline without giving up its name, and **Resume** brings it back.
+- **Publish** copies a folder's current files. The copy stays online while your igloo sleeps,
+  and you can go back to an earlier version. If your downloads need approval, the button says
+  **Ask to publish…**: give a reason, and the copy goes online once an approver agrees.
+- **Revoke** ends it for good.
+
+A site that runs from your igloo needs the igloo to be running.
+
+## Repos
+<!-- routes: /repos -->
+
+**Repos** lists what you may clone, with a tab for **Azure DevOps** and one for **GitHub**.
+
+- Search by name, or show only the ones you can push to.
+- **Branches** shows a repository's branches.
+- **Open in new igloo** starts the New igloo dialog with that repository (and branch) chosen.
+- **Clone into…** clones it into one of your running igloos.
+- If a tab says to sign in, link that account on your profile. **Refresh** asks the providers
+  again; otherwise the list is kept for five minutes.
+
+## Shared with me
+<!-- routes: /shared -->
+
+**Shared with me** lists the sites other people host that you may open, with who owns each.
+A site is there while its owner shares it with you; search finds it too. Shared files are not
+part of Iglu yet.
+
+## Projects
+<!-- routes: /projects /projects/* -->
+
+A project keeps the repositories, igloos and sites of one piece of work together, and says who
+works on it.
+
+- **New project** can make a new repository for you, named by your firm's rules and with
+  starter files, or use repositories you already have.
+- **Guided samples.** Choose **Analyst sample** or **Developer sample** as the starter to learn by
+  doing: open the new repository in an igloo and follow its README. It is the "Run a sample" step
+  of Getting started.
+- **Collaborators** see the project and can make igloos for it. Each repository still decides
+  for itself who may open it, so ask its owner if a colleague cannot.
+- **Archive project** takes it off your list. Its repositories and igloos stay as they are.
+
+## Downloads
+<!-- routes: /downloads -->
+
+Files leave an igloo only where your access allows it. Where they need approval:
+
+1. Open the igloo's **Downloads** tab, choose up to 20 files and say why you need them.
+2. Iglu checks them for passwords, for data your firm looks for, and for file types that may
+   not leave. If something is found, it tells you what.
+3. Someone at your firm looks at the request. You get a notice when they have decided.
+4. Download the files from this page. The link works for a short time and a set number of
+   times, and only while you are signed in.
+
+Ask for the smallest set of files that does the job: it is quicker to approve.
+
+## My approvals
+<!-- routes: /approvals -->
+
+**Approvals** appears at the top when something waits for you: a request for more access, for
+a data source, to take files out of an igloo, a change to your firm's settings, or two people
+asking to work across an information barrier. The oldest is first. Open one to decide it.
+
+## Approving downloads
+<!-- routes: /approvals/downloads /approvals/downloads/* -->
+
+People ask to take files out of their igloos. Open a request to see the files, the
+reason, what the checks found and a preview, then **Approve** or **Reject**. Say why when you
+reject. Think about where the files are going as well as what is in them. You cannot decide
+your own request, and some need two people.
 
 ## Learn
-<!-- routes: /learn -->
+<!-- routes: /learn /learn/* -->
 
 Learn lists the tutorials offered to you. Each one walks you through Iglu itself in a panel
 beside the real page, and moves on when you actually do each step. Your place is saved, so
@@ -55,8 +168,24 @@ in the editor.
 <!-- routes: /profile -->
 
 Your profile shows who Iglu knows you as, the accounts you have linked, your groups and,
-for each setting, what you may choose and why. A lock means a setting is beyond your access:
-**Request access** asks the people who can grant it.
+for each setting, what you may choose and why. A lock means a setting is beyond your access.
+
+To ask for something that is locked:
+
+1. Choose **Request access** beside the lock, here or in the new-igloo dialog.
+2. Say why you need it and for how many days.
+3. The people who can grant it get your request. You are told when they decide, and can see it
+   under **Your access requests**, or withdraw it there.
+
+What you are given ends by itself on its last day. For a data source, ask in the igloo's
+**Data** tab or the new-igloo dialog; its owner decides.
+
+## My data
+<!-- routes: /my-data -->
+
+My data shows what Iglu holds about you, what is recorded on your igloos, and how long each
+thing is kept. You can download all of it. For anything else, such as having it corrected or
+removed, ask whoever handles privacy at your firm.
 
 ## Requests and reviews
 <!-- routes: /requests /reviews -->
@@ -88,6 +217,10 @@ are an admin, settings and the things you manage. Results only ever include what
 keys and **Enter** to open a result or run an action such as **New igloo**. Before you
 type, your pinned and recent results are listed. **Show all results** opens the search
 page, where you can filter by kind and pin up to 20 results.
+
+Search also finds the repositories you can clone, once Iglu has read your list from GitHub or
+Azure DevOps in the last few minutes (opening New igloo does that). Choosing one opens New igloo
+with it filled in.
 
 ## Keyboard shortcuts
 <!-- routes: -->

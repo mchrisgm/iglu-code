@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -127,6 +128,110 @@ func (s *Service) Create(ctx context.Context, ownerID string, d Draft, max int) 
 	return s.Get(ctx, idOf(id))
 }
 
+// Record is a project as a configuration bundle holds it (spec §13.4). Its
+// repositories are links only: nothing is made at the provider.
+type Record struct {
+	Slug, OwnerID string
+	Draft
+	Members []string // user ids
+	Repos   []Repo
+}
+
+var slugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$`)
+
+// Restore makes the project with r's slug as r says, or a second one under
+// a free slug when beside is set, and returns its id. It applies no owner
+// limit: a restore brings back what there was.
+func (s *Service) Restore(ctx context.Context, r Record, beside bool, by string) (string, error) {
+	if err := checkName(r.Name, r.Description); err != nil {
+		return "", err
+	}
+	if !slugPattern.MatchString(r.Slug) {
+		return "", invalid("slug", "A project's slug is lower-case letters, digits and dashes.")
+	}
+	for _, p := range r.Repos {
+		if (p.Provider != "github" && p.Provider != "azure_devops") || len(p.FullName) < 3 || len(p.FullName) > 300 ||
+			!strings.HasPrefix(p.WebURL, "https://") || !strings.HasPrefix(p.CloneURL, "https://") {
+			return "", invalid("repos", "A linked repository needs its provider, full name and https addresses.")
+		}
+	}
+	owner, ok := pgUUID(r.OwnerID)
+	if !ok {
+		return "", invalid("owner", "The owner must be an active user of Iglu.")
+	}
+	var members []pgtype.UUID
+	for _, u := range r.Members {
+		id, ok := pgUUID(u)
+		if !ok {
+			return "", invalid("members", "Name each collaborator by their user id.")
+		}
+		if u != r.OwnerID && !slices.Contains(members, id) {
+			members = append(members, id)
+		}
+	}
+	if len(members) > 100 {
+		return "", invalid("members", "A project has at most 100 collaborators.")
+	}
+	var group pgtype.UUID
+	if r.GroupID != "" {
+		if group, ok = pgUUID(r.GroupID); !ok {
+			return "", invalid("group", "Choose a group of this Iglu.")
+		}
+	}
+	byID, _ := pgUUID(by)
+	var id pgtype.UUID
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		people := append([]pgtype.UUID{owner}, members...)
+		active, err := q.ActiveUsersByID(ctx, people)
+		if err != nil {
+			return err
+		}
+		if len(active) != len(people) {
+			return invalid("members", "The owner and every collaborator must be active users of Iglu.")
+		}
+		slug := r.Slug
+		if beside {
+			if slug, err = freeSlug(ctx, q, r.Name); err != nil {
+				return err
+			}
+		}
+		id, err = q.RestoreProject(ctx, store.RestoreProjectParams{Name: r.Name, Slug: slug, Description: r.Description, OwnerID: owner, GroupID: group})
+		if err != nil {
+			return err
+		}
+		if err := q.SetProjectMembers(ctx, store.SetProjectMembersParams{ProjectID: id, UserIds: members, AddedBy: byID}); err != nil {
+			return err
+		}
+		had, err := q.ProjectRepos(ctx, id)
+		if err != nil {
+			return err
+		}
+		for _, h := range had {
+			if !slices.ContainsFunc(r.Repos, func(p Repo) bool { return p.Provider == h.Provider && p.FullName == h.FullName }) {
+				if _, err := q.RemoveProjectRepo(ctx, store.RemoveProjectRepoParams{ProjectID: id, Provider: h.Provider, FullName: h.FullName}); err != nil {
+					return err
+				}
+			}
+		}
+		for _, p := range r.Repos {
+			if _, err := q.AddProjectRepo(ctx, store.AddProjectRepoParams{ProjectID: id, Provider: p.Provider, FullName: p.FullName,
+				WebUrl: p.WebURL, CloneUrl: p.CloneURL, Created: p.Created, AddedBy: byID}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		var p *Problem
+		if errors.As(err, &p) {
+			return "", err
+		}
+		return "", fmt.Errorf("projects: restore: %w", err)
+	}
+	return idOf(id), nil
+}
+
 // freeSlug is the name as lower-case words joined by dashes, with -2, -3
 // and so on when another project has it.
 func freeSlug(ctx context.Context, q *store.Queries, name string) (string, error) {
@@ -217,6 +322,16 @@ func (s *Service) Repos(ctx context.Context, id string) ([]Repo, error) {
 		out[i] = Repo{Provider: r.Provider, FullName: r.FullName, WebURL: r.WebUrl, CloneURL: r.CloneUrl, Created: r.Created, AddedAt: r.AddedAt.Time}
 	}
 	return out, nil
+}
+
+// RepoNameUsed says whether any project has a repository by this name, for
+// rules whose names are unique across Iglu (spec §10.1).
+func (s *Service) RepoNameUsed(ctx context.Context, name string) (bool, error) {
+	used, err := store.New(s.pool).RepoNameUsed(ctx, name)
+	if err != nil {
+		return false, fmt.Errorf("projects: repository name: %w", err)
+	}
+	return used, nil
 }
 
 // AddRepo links a repository; false when it was linked already.

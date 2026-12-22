@@ -15,8 +15,8 @@ var errNoPerson = &Problem{"not_found", "There is no such person."}
 
 // Suspend suspends a person by hand on behalf of actorID and ends their
 // sessions (spec §4). It refuses to take away one of the last admins.
-// shortcut: suspension only keeps them out; their jobs, shares and igloos
-// are dealt with when those features exist (D-035).
+// Their igloos and download requests are dealt with by the passes that see
+// them suspended, whoever suspended them (D-035).
 func (s *Service) Suspend(ctx context.Context, actorID, userID string) error {
 	var id pgtype.UUID
 	if id.Scan(userID) != nil {
@@ -154,4 +154,21 @@ func wasMerged(ctx context.Context, q *store.Queries, id pgtype.UUID) error {
 		return &Problem{"conflict", "They were merged into someone else, who is the one to suspend or reinstate."}
 	}
 	return errNoPerson
+}
+
+// MicrosoftAccount reports whether a person can sign in with Microsoft,
+// without which no session of theirs holds a role.
+func (s *Service) MicrosoftAccount(ctx context.Context, userID string) (bool, error) {
+	var id pgtype.UUID
+	if id.Scan(userID) != nil {
+		return false, &Problem{"not_found", "There is no such person."}
+	}
+	person, err := store.New(s.pool).PersonForAccess(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, &Problem{"not_found", "There is no such person."}
+	}
+	if err != nil {
+		return false, fmt.Errorf("roles: person: %w", err)
+	}
+	return person.Microsoft, nil
 }

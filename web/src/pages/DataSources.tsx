@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'rea
 import { ApiError, getJSON, sendJSON, type CABundle, type Me } from '../api/client'
 import { Button, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import {
+  anonymousWarning,
   authModeNames,
   authModesFor,
   bodyOf,
@@ -28,11 +29,12 @@ import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 import { Nudge } from './Nudge'
+import { dateFormat, dayText } from '../time'
 
 const manage = 'catalog.data.manage'
 const environments = ['dev', 'test', 'uat', 'prod']
 const classifications = ['public', 'internal', 'confidential', 'restricted']
-const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
+const day = dateFormat({ dateStyle: 'medium' }).format
 const back = (
   <Link to="/admin/data-sources" className="page__back">
     All data sources
@@ -365,6 +367,11 @@ export function DataSourceForm({ draft, isNew, edit, failed, slugTouched, touchS
         ))}
       </fieldset>
       {failed('auth_modes') && <p className="field__error">{failed('auth_modes')}</p>}
+      {anonymousWarning(draft.auth_modes) && (
+        <p className="notice" role="status">
+          {anonymousWarning(draft.auth_modes)}
+        </p>
+      )}
       {draft.auth_modes.includes('service') && (
         <>
           <TextField
@@ -607,7 +614,7 @@ function DataSourceDetails({ source: s, canEdit }: { source: DataSource; canEdit
         {s.review_due && (
           <>
             <dt>Review by</dt>
-            <dd>{day(new Date(s.review_due))}</dd>
+            <dd>{dayText(s.review_due)}</dd>
           </>
         )}
         {s.tags.length > 0 && (

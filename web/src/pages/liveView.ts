@@ -1,4 +1,6 @@
 import type { components } from '../api/schema'
+import { changeTitle } from './changeView'
+import { stateOf } from './hostingView'
 import { bytesText, percentText, rateText } from './iglooPageView'
 import { statusLabel, type IglooStatus } from './iglooView'
 
@@ -15,8 +17,20 @@ export type Delta = {
   header?: Partial<Header>
 }
 
-/** An igloo changing status, for the events feed. */
-export type LiveEvent = { at: string; igloo: string; name: string; kind: string; from?: string; to?: string }
+/** Something that happened, for the events feed: an igloo (status) or a site (site) changing state, or an audited action. */
+export type LiveEvent = {
+  at: string
+  igloo?: string
+  name: string
+  kind: string
+  from?: string
+  to?: string
+  /** An audited action on the object of type target; detail is the word that completes it, such as approved. */
+  action?: string
+  detail?: string
+  target?: string
+  id?: string
+}
 
 /** Samples kept per igloo for the sparklines: ten minutes at five seconds. */
 export const historyLength = 120
@@ -133,11 +147,11 @@ export function sessionText(ig: LiveIgloo): string {
   return [...apps].map(([user, list]) => `${user} in ${list.join(', ')}`).join('; ')
 }
 
-const flagNames = { quarantined: 'Quarantined', legalHold: 'Legal hold', updateAvailable: 'Update available', templateBlocked: 'Blocked template', setupFailed: 'Setup failed' } as const
+const flagNames = { quarantined: 'Quarantined', legalHold: 'Legal hold', updateAvailable: 'Update available', templateBlocked: 'Blocked template', setupFailed: 'Setup failed', practice: 'Practice' } as const
 
 /** The flags a row shows beside its name, worst first (spec §19.5). */
 export function flags(ig: LiveIgloo): { label: string; tone: 'danger' | 'neutral' | 'info' }[] {
-  const tones = { quarantined: 'danger', templateBlocked: 'danger', setupFailed: 'danger', legalHold: 'neutral', updateAvailable: 'info' } as const
+  const tones = { quarantined: 'danger', templateBlocked: 'danger', setupFailed: 'danger', legalHold: 'neutral', updateAvailable: 'info', practice: 'info' } as const
   return (Object.keys(tones) as (keyof typeof tones)[]).filter((k) => ig[k]).map((k) => ({ label: flagNames[k], tone: tones[k] }))
 }
 
@@ -156,12 +170,83 @@ export function windowed(count: number, scrollTop: number, viewport: number, row
   return { first, last }
 }
 
+/** A node's badge: Proxmox's word for one that is not online, else what Iglu does with it and how far a drain is. */
+export function nodeBadge(n: Pick<components['schemas']['LiveNode'], 'status' | 'state' | 'toMove'>): { label: string; tone: 'info' | 'neutral' | 'danger' } {
+  if (n.status !== 'online') return { label: n.status, tone: 'danger' }
+  if (n.state === 'draining') return { label: `Draining, ${n.toMove} to move`, tone: 'neutral' }
+  if (n.state === 'maintenance') return { label: 'Maintenance', tone: 'neutral' }
+  return { label: 'Online', tone: 'info' }
+}
+
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+/** Whom a freeze or an emergency stop covers. */
+const haltScope = (scope: string, targets: number) =>
+  scope === 'all' ? 'every igloo' : scope === 'users' ? `the igloos of ${count(targets, 'person', 'people')}` : scope === 'tag' ? 'the igloos with a tag' : `the igloos of ${count(targets, scope.replace(/s$/, ''))}`
+
+/** A freeze in force or an emergency stop under way, in a sentence (spec §15.1). */
+export function haltText(h: components['schemas']['LiveHalt']): string {
+  if (h.kind === 'emergency_stop') return `Emergency stop of ${haltScope(h.scope, h.targets)}: ${h.finished} of ${count(h.total, 'igloo')} done.`
+  return `Freeze on ${haltScope(h.scope, h.targets)}: none can be created, started or resumed.${h.message ? ` “${h.message}”` : ''}`
+}
+
 /** What a worker's dot says. */
 export const workerStateText = { ok: 'Working', failing: 'Last run failed', silent: 'No heartbeat' } as const
 
+const decided = (detail?: string) => (detail === 'approved' ? 'approved' : detail === 'pending' ? 'approved once, and waits for another approver' : 'refused')
+
+/** The audited actions of the feed in words (internal/live/feed.go). */
+const actionText: Record<string, (e: LiveEvent) => string> = {
+  'igloo.create': (e) => `${e.name} was created`,
+  'igloo.quarantine': (e) => `${e.name} was quarantined`,
+  'igloo.release': (e) => `${e.name} was released from quarantine`,
+  'igloo.legal_hold': (e) => (e.detail === 'true' ? `${e.name} was put on legal hold` : `The legal hold on ${e.name} was lifted`),
+  'access_request.decide': (e) => `An access request was ${decided(e.detail)}`,
+  'data_request.decide': (e) => `A request for a data source was ${decided(e.detail)}`,
+  'download.approve': (e) => `A download from ${e.name} was ${decided(e.detail)}`,
+  'download.reject': (e) => `A download from ${e.name} was refused`,
+  'change_request.propose': (e) => `Change proposed: ${change(e)}`,
+  'change_request.approve': (e) => `Change approved: ${change(e)}`,
+  'change_request.reject': (e) => `Change refused: ${change(e)}`,
+  'change_request.withdraw': (e) => `Change withdrawn: ${change(e)}`,
+  'change_request.emergency': (e) => `Emergency change made: ${change(e)}`,
+  'change_request.review': (e) => `Emergency change reviewed: ${change(e)}`,
+  'ops.freeze': (e) => (e.detail === 'all' ? 'A freeze on every igloo was set' : `A freeze on some ${e.detail} was set`),
+  'ops.freeze_lift': () => 'A freeze was lifted',
+  'ops.emergency_stop': (e) => (e.detail === 'all' ? 'An emergency stop of every igloo began' : `An emergency stop by ${e.detail} began`),
+  'ops.emergency_stop_restore': () => 'The networks an emergency stop cut were restored',
+  'site.create': (e) => `The site ${e.name} was created`,
+  'site.revoke': (e) => `The site ${e.name} was taken offline for good`,
+  'site.expire': (e) => `The site ${e.name} expired`,
+}
+
+const change = (e: LiveEvent) => changeTitle({ operation: e.detail ?? '' }).toLowerCase()
+
 /** An event in words. */
-export const eventText = (e: LiveEvent) =>
-  e.kind === 'status' ? `${e.name} went from ${liveStatus(e.from ?? '')} to ${liveStatus(e.to ?? '')}` : e.name
+export function eventText(e: LiveEvent): string {
+  if (e.kind === 'status') return `${e.name} went from ${liveStatus(e.from ?? '')} to ${liveStatus(e.to ?? '')}`
+  if (e.kind === 'site') return `The site ${e.name} went from ${stateOf(e.from ?? '').label} to ${stateOf(e.to ?? '').label}`
+  return actionText[e.action ?? '']?.(e) ?? e.name
+}
+
+/** The page of the object an event is about (spec §19.5). */
+export function eventLink(e: LiveEvent): string {
+  if (e.kind === 'site' || e.target === 'site') return '/admin/hosting'
+  if (e.kind === 'status') return `/igloos/${e.igloo}`
+  switch (e.target) {
+    case 'igloo':
+      return `/igloos/${e.id}`
+    case 'change_request':
+      return `/admin/changes/${e.id}`
+    case 'download':
+      return `/approvals/downloads/${e.id}`
+    case 'freeze':
+    case 'emergency_stop':
+      return '/admin/operations'
+    default: // access and data requests
+      return '/requests'
+  }
+}
 
 /** A status in words; one this page does not know yet is shown as it is. */
 export const liveStatus = (s: string) => statusLabel(s as IglooStatus) ?? s
@@ -177,7 +262,7 @@ const share = (v: number | null | undefined) => (v == null ? null : Math.round(v
 
 export const columns: Column[] = [
   { key: 'status', label: 'Status', width: '8rem', min: 8, csv: [['Status', (ig) => liveStatus(ig.status)]] },
-  { key: 'name', label: 'Name', width: 'minmax(16rem, 1.6fr)', min: 16, csv: [['Name', (ig) => ig.name], ...(['quarantined', 'legalHold', 'updateAvailable', 'templateBlocked', 'setupFailed'] as const).map((k): CSVField => [flagNames[k], (ig) => (ig[k] ? 'yes' : 'no')])] },
+  { key: 'name', label: 'Name', width: 'minmax(16rem, 1.6fr)', min: 16, csv: [['Name', (ig) => ig.name], ...(['quarantined', 'legalHold', 'updateAvailable', 'templateBlocked', 'setupFailed', 'practice'] as const).map((k): CSVField => [flagNames[k], (ig) => (ig[k] ? 'yes' : 'no')])] },
   { key: 'owner', label: 'Owner', width: 'minmax(9rem, 1fr)', min: 9, csv: [['Owner', (ig) => ig.owner], ['Primary group', primaryGroup], ['Groups', (ig) => ig.groups.map((g) => g.name).join('; ')]] },
   { key: 'kind', label: 'Kind', width: '6rem', min: 6, csv: [['Kind', (ig) => kindText(ig.kind)]] },
   { key: 'apps', label: 'Apps', width: 'minmax(7rem, 1fr)', min: 7, csv: [['Apps', (ig) => ig.apps.join('; ')]] },

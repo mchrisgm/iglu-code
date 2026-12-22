@@ -1,24 +1,27 @@
 package agent
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
-	"io"
 	"io/fs"
 	"net/http"
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
-	"unicode/utf8"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/hostapi"
 )
 
 // home is the dev user's home, the root of the read-only viewer: the work
 // folder's parent, so dotfiles are in reach for an investigation.
 func (s *Server) home() string { return filepath.Dir(s.Git.WorkDir) }
+
+// openDrives opens the attached drives' folder, which confines a path to the
+// drives as openBelow confines it to the home.
+func (s *Server) openDrives() (*os.Root, error) {
+	return os.OpenRoot(filepath.Join(s.Files.Root, hostapi.DriveMount))
+}
 
 // openHome opens the home as an os.Root, which refuses any path that leaves
 // it, through ".." or a symbolic link (spec §15.2: read-only, nothing else).
@@ -26,6 +29,14 @@ func (s *Server) openHome(w http.ResponseWriter, r *http.Request) (*os.Root, str
 	rel := path.Clean("/" + r.URL.Query().Get("path"))[1:]
 	if rel == "" {
 		rel = "."
+	}
+	if drive, ok := agentapi.DrivePath(rel); ok {
+		root, err := s.openDrives()
+		if err != nil {
+			http.Error(w, "no drive is attached", http.StatusNotFound)
+			return nil, "", false
+		}
+		return root, drive, true
 	}
 	home := s.home()
 	base := home
@@ -40,86 +51,44 @@ func (s *Server) openHome(w http.ResponseWriter, r *http.Request) (*os.Root, str
 	return root, rel, true
 }
 
-// files is GET /files: one folder, symbolic links listed and not followed.
+// files is GET /files: one folder.
 func (s *Server) files(w http.ResponseWriter, r *http.Request) {
 	root, rel, ok := s.openHome(w, r)
 	if !ok {
 		return
 	}
 	defer func() { _ = root.Close() }()
-	dir, err := root.Open(rel)
-	if err != nil {
-		refuseFile(w, err)
-		return
-	}
-	defer func() { _ = dir.Close() }()
-	entries, err := dir.ReadDir(agentapi.MaxEntries + 1)
-	if err != nil && !errors.Is(err, io.EOF) {
-		refuseFile(w, err)
-		return
-	}
-	out := agentapi.Listing{Path: rel, Entries: []agentapi.FileEntry{}}
-	if len(entries) > agentapi.MaxEntries {
-		entries, out.Truncated = entries[:agentapi.MaxEntries], true
-	}
-	for _, e := range entries {
-		f := agentapi.FileEntry{Name: e.Name(), Kind: "other"}
-		switch t := e.Type(); {
-		case t.IsDir():
-			f.Kind = "dir"
-		case t&fs.ModeSymlink != 0:
-			f.Kind = "link"
-		case t.IsRegular():
-			f.Kind = "file"
-		}
-		if info, err := e.Info(); err == nil {
-			f.Size, f.Modified = info.Size(), info.ModTime().UTC()
-		}
-		out.Entries = append(out.Entries, f)
-	}
-	slices.SortFunc(out.Entries, func(a, b agentapi.FileEntry) int { return cmp.Compare(a.Name, b.Name) })
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(out)
+	out, err := agentapi.ViewDir(root, rel)
+	out.Path = named(r, out.Path)
+	answerView(w, out, err)
 }
 
-// file is GET /file: the first MaxFileBytes of a regular file, as text when
-// it is UTF-8 without NUL bytes, otherwise only that it is binary.
+// file is GET /file: the start of one regular file.
 func (s *Server) file(w http.ResponseWriter, r *http.Request) {
 	root, rel, ok := s.openHome(w, r)
 	if !ok {
 		return
 	}
 	defer func() { _ = root.Close() }()
-	info, err := root.Lstat(rel)
-	if err != nil {
-		refuseFile(w, err)
-		return
-	}
-	if !info.Mode().IsRegular() {
-		http.Error(w, "only regular files can be read", http.StatusBadRequest)
-		return
-	}
-	f, err := root.Open(rel)
-	if err != nil {
-		refuseFile(w, err)
-		return
-	}
-	defer func() { _ = f.Close() }()
-	data, err := io.ReadAll(io.LimitReader(f, agentapi.MaxFileBytes))
-	if err != nil {
-		refuseFile(w, err)
-		return
-	}
-	out := agentapi.FileContent{Path: rel, Size: info.Size(), Modified: info.ModTime().UTC(), Truncated: info.Size() > int64(len(data))}
-	if out.Truncated { // a cut may split a character
-		for i := 1; i < utf8.UTFMax && len(data) > 0 && !utf8.Valid(data); i++ {
-			data = data[:len(data)-1]
+	out, err := agentapi.ViewFile(root, rel)
+	out.Path = named(r, out.Path)
+	answerView(w, out, err)
+}
+
+// named gives a drive's answer back the path it was asked by.
+func named(r *http.Request, rel string) string {
+	if asked := path.Clean("/" + r.URL.Query().Get("path"))[1:]; asked != "" {
+		if _, ok := agentapi.DrivePath(asked); ok {
+			return asked
 		}
 	}
-	if utf8.Valid(data) && !slices.Contains(data, 0) {
-		out.Text = string(data)
-	} else {
-		out.Binary = true
+	return rel
+}
+
+func answerView(w http.ResponseWriter, out any, err error) {
+	if refused, ok := errors.AsType[*agentapi.Refused](err); ok {
+		http.Error(w, refused.Message, refused.Status)
+		return
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)

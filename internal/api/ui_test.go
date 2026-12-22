@@ -119,3 +119,11 @@ func TestTheManifestAndServiceWorkerAreServedForInstalling(t *testing.T) {
 		t.Errorf("sw.js = %d %q %q", rec.Code, rec.Header().Get("Content-Type"), rec.Header().Get("Cache-Control"))
 	}
 }
+
+// Spec §24.6: a viewer outside a site's audience ends on a page answered 404.
+func TestUIAnswersTheSiteNotFoundPageWith404(t *testing.T) {
+	rec := browse(t, http.MethodGet, "/sites/not-found")
+	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "<title>Iglu</title>") {
+		t.Errorf("GET /sites/not-found = %d %q, want the app page with 404", rec.Code, rec.Body.String())
+	}
+}

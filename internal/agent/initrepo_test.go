@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/tls"
+	"io"
 	"net/http/httptest"
 	"net/netip"
 	"os"
@@ -80,7 +81,7 @@ func serveInit(t *testing.T, archive *[]byte) (*agentapi.Client, string, string)
 	swapStarter = nil
 	s := &Server{Iglu: mustLoopback(), ControlHash: agentapi.Hash(control), Now: time.Now,
 		Git: Git{WorkDir: work, Owner: func() (int, int, error) { return os.Getuid(), os.Getgid(), nil },
-			Run: func(ctx context.Context, argv, env []string) ([]byte, error) {
+			Run: func(ctx context.Context, argv, env []string, _ io.Writer) ([]byte, error) {
 				cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // the agent's own argv
 				cmd.Env = append(env, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
 				return cmd.CombinedOutput()

@@ -145,6 +145,12 @@ func (f Files) apply(cfg agentapi.Config) (agentapi.Applied, error) {
 	if err != nil {
 		return applied, err
 	}
+	// code-server watches the file, so nothing restarts for it. The file is
+	// in dev's own folders and the allowlist is advisory (spec §5.2), so what
+	// dev made of them never stops the igloo.
+	if err := f.extensions(cfg.ExtensionsAllowed); err != nil {
+		slog.Warn("the editor extension allowlist was not set", "error", err.Error())
+	}
 	if changed || envChanged || pkgEnvChanged {
 		if err := f.Restart(f.CodeServerUnit); err != nil {
 			return applied, fmt.Errorf("%s did not restart: %w", f.CodeServerUnit, err)

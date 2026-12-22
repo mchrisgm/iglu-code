@@ -193,6 +193,20 @@ func (p plan) certificates(bundles []CABundle) []File {
 			}
 		}
 	}
+	return certificateFiles(used, bundles)
+}
+
+// CertificateFiles are the trust store files of the bundles with these ids,
+// for what needs a CA without using a registry: a data source (§8.1).
+func CertificateFiles(ids []string, bundles []CABundle) []File {
+	used := map[string]bool{}
+	for _, id := range ids {
+		used[id] = true
+	}
+	return certificateFiles(used, bundles)
+}
+
+func certificateFiles(used map[string]bool, bundles []CABundle) []File {
 	var files []File
 	for _, b := range bundles {
 		if !used[b.ID] {

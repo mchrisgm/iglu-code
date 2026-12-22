@@ -63,9 +63,41 @@ var (
 	}, []string{"provider", "outcome"})
 )
 
+// Counted by the features of spec §10, §12.10, §16, §24, §29.1 and §19.5.
+var (
+	// CredentialsIssued counts the git credential broker's tokens by provider
+	// and whether they may push: read or write.
+	CredentialsIssued = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "iglu_credential_issued_total", Help: "Git credentials Iglu gave igloos, by provider and mode (read, write).",
+	}, []string{"provider", "mode"})
+	// SecretsFetched counts the values read from Key Vault.
+	SecretsFetched = prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "iglu_secrets_fetched_total", Help: "Secret values read from the vault for igloos and data sources.",
+	})
+	// Downloads counts how download requests ended.
+	Downloads = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "iglu_downloads_total", Help: "Downloads by outcome: auto_approved, approved, rejected, expired or blocked requests, and direct ones from an app.",
+	}, []string{"outcome"})
+	// SiteRequests counts what the edge passed on to hosted sites, by the
+	// site's exposure and the answer's class: 2xx, 4xx and so on.
+	SiteRequests = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "iglu_site_requests_total", Help: "Requests to hosted sites, by exposure and class of answer.",
+	}, []string{"exposure", "code_class"})
+	// SearchLatency is how long global search took to answer.
+	SearchLatency = prometheus.NewHistogram(prometheus.HistogramOpts{
+		Name: "iglu_search_latency_seconds", Help: "How long global search took to answer.",
+		Buckets: prometheus.DefBuckets,
+	})
+	// LiveConsoles is how many operations consoles are open on this server.
+	LiveConsoles = prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "iglu_live_consoles", Help: "Live operations consoles open on this Iglu server.",
+	})
+)
+
 func events() []prometheus.Collector {
 	return []prometheus.Collector{ProvisionDuration, QueueWait, EgressRequests, egressBytes, ReconcileCorrections,
-		ReconcileDuration, externalDuration, externalErrors, Logins, DataCredentialsIssued}
+		ReconcileDuration, externalDuration, externalErrors, Logins, DataCredentialsIssued,
+		CredentialsIssued, SecretsFetched, Downloads, SiteRequests, SearchLatency, LiveConsoles}
 }
 
 // The external systems of spec §19.2.
@@ -75,6 +107,7 @@ const (
 	GitHub      = "github"
 	AzureDevOps = "ado"
 	Proxmox     = "proxmox"
+	KeyVault    = "keyvault"
 )
 
 // Transport times every request an HTTP client sends to an external system
@@ -140,7 +173,7 @@ series:
 // error rates out from it (spec §19.6).
 func External() (errors, requests map[string]float64) {
 	errors, requests = map[string]float64{}, map[string]float64{}
-	for _, system := range []string{Entra, Graph, GitHub, AzureDevOps, Proxmox} {
+	for _, system := range []string{Entra, Graph, GitHub, AzureDevOps, Proxmox, KeyVault} {
 		errors[system] = Sum(externalErrors, "system", system)
 		requests[system] = Sum(externalDuration, "system", system)
 	}

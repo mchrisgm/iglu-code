@@ -92,7 +92,7 @@ func TestOwnActionsBecomeTutorialEvents(t *testing.T) {
 		{Actor: audit.Actor{UserID: me}, Action: "igloo.finish", TargetType: "igloo", TargetID: "ig1", Outcome: audit.Success},
 		{Actor: audit.Actor{UserID: other}, Action: "igloo.finish", TargetType: "igloo", TargetID: "ig2", Outcome: audit.Success},
 		{Actor: audit.Actor{UserID: me}, Action: "igloo.start", TargetType: "igloo", TargetID: "ig1", Outcome: audit.Failure},
-		{Actor: audit.Actor{UserID: me}, Action: "settings.change", Outcome: audit.Success},
+		{Actor: audit.Actor{UserID: me}, Action: "igloo.delete", Outcome: audit.Success},
 		{Actor: audit.Actor{UserID: me}, Action: "igloo.start", TargetType: "igloo", TargetID: "ig1", Outcome: audit.Success},
 	} {
 		s.record(ctx, e)

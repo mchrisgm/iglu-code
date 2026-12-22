@@ -63,6 +63,9 @@ func (s *Server) ListIgloos(ctx context.Context, _ ListIgloosRequestObject) (Lis
 	}
 	for _, ig := range got {
 		o := noted(igloo(ig), note)
+		if err := s.onCard(ctx, ig, note(ig.TemplateID, ig.TemplateVersion), &o); err != nil {
+			return nil, err
+		}
 		if down[ig.Node] {
 			o.HostUnavailable = new(true)
 		}
@@ -134,7 +137,7 @@ func (s *Server) GetIgloo(ctx context.Context, request GetIglooRequestObject) (G
 	}
 	out = one[0]
 	if s.barriers != nil && ig.OwnerID.String() != session.UserID {
-		c, err := s.barriers.Between(ctx, session.UserID, ig.OwnerID.String())
+		c, err := s.barriers.Between(ctx, session.UserID, ig.OwnerID.String(), barriers.Resource{Kind: barriers.Igloo, ID: ig.ID.String()})
 		if err != nil {
 			return nil, err
 		}
@@ -151,6 +154,9 @@ func noted(out Igloo, note func(template, version string) igloos.TemplateNote) I
 	n := note(out.TemplateId, out.TemplateVersion)
 	if n.Update != "" {
 		out.TemplateUpdate = &n.Update
+	}
+	if n.Deprecated {
+		out.TemplateDeprecated = &n.Deprecated
 	}
 	if !n.BlockedUntil.IsZero() {
 		out.TemplateBlockedUntil = &n.BlockedUntil
@@ -232,7 +238,7 @@ func (s *Server) moveIgloo(ctx context.Context, session identity.Session, id, na
 	case err != nil:
 		return answer{}, err
 	}
-	n := igloos.NewIgloo{Owner: session.UserID, Name: name, Description: old.Description, Template: old.TemplateID, MovedFrom: id}
+	n := igloos.NewIgloo{Owner: session.UserID, Name: name, Description: old.Description, Template: old.TemplateID, MovedFrom: id, Providers: old.ScmProviders}
 	// Both columns are written by Iglu as JSON of these shapes.
 	_ = json.Unmarshal(old.RepoRefsJson, &n.Repos)
 	settings := map[string]any{}
@@ -269,7 +275,7 @@ func (s *Server) RefreshIglooSecrets(ctx context.Context, request RefreshIglooSe
 // the owner's own provider access (spec §10).
 func (s *Server) CloneIntoIgloo(ctx context.Context, request CloneIntoIglooRequestObject) (CloneIntoIglooResponseObject, error) {
 	b := request.Body
-	if b == nil || !b.Provider.Valid() || b.Repo == "" || len(b.Repo) > 400 || (b.Branch != nil && len(*b.Branch) > 250) {
+	if b == nil || !b.Provider.Valid() || b.Repo == "" || len(b.Repo) > 400 || (b.Branch != nil && len(*b.Branch) > 250) || (b.Ref != nil && len(*b.Ref) > 250) {
 		return refusedAnswer(refused{status: http.StatusBadRequest, body: Error{Error: "bad_request",
 			Message: "Send the provider and the repository's full name, as the repository list gives them."}})
 	}
@@ -279,6 +285,9 @@ func (s *Server) CloneIntoIgloo(ctx context.Context, request CloneIntoIglooReque
 	}
 	if b.Shallow != nil {
 		ref.Shallow = *b.Shallow
+	}
+	if b.Ref != nil {
+		ref.Ref = *b.Ref
 	}
 	return s.iglooAction(ctx, request.Id.String(), request.Params.IdempotencyKey, "clone", func(ctx context.Context, id string, by audit.Event) (igloos.Igloo, error) {
 		// Iglu clones as the owner, so no one else may ask it to.
@@ -514,8 +523,12 @@ func (s *Server) startIgloo(ctx context.Context, id string, by audit.Event) (igl
 }
 
 // roomToRun refuses to start or resume an igloo when its owner already runs
-// as many as igloos.max_running_igloos allows.
+// as many as igloos.max_running_igloos allows. Admission checks it again
+// under the owner's lock, for two requests at once.
 func (s *Server) roomToRun(ctx context.Context, ig igloos.Igloo) error {
+	if ig.Practice { // never counts (§29.3)
+		return nil
+	}
 	owner := ig.OwnerID.String()
 	ents, err := s.entitlements.For(ctx, owner)
 	if err != nil {
@@ -525,7 +538,6 @@ func (s *Server) roomToRun(ctx context.Context, ig igloos.Igloo) error {
 	if err != nil {
 		return err
 	}
-	// shortcut: two starts at once can both pass; the reconcile loop does not stop the extra one yet.
 	if count.Running >= int64(entitled[int](ents, "igloos.max_running_igloos")) {
 		return &igloos.Refusal{Code: "running_limit", Message: "The owner has as many running igloos as they may. Stop one first."}
 	}
@@ -669,7 +681,7 @@ func (s *Server) iglooFor(ctx context.Context, session identity.Session, id, per
 	if see {
 		// Admin inspection across an information barrier needs a crossing
 		// (spec §5.9); the igloo is then not there for them.
-		stop, err := s.barrierStop(ctx, session, ig.OwnerID.String(), barriers.Inspect)
+		stop, err := s.barrierStop(ctx, session, ig.OwnerID.String(), barriers.Inspect, barriers.Resource{Kind: barriers.Igloo, ID: ig.ID.String()})
 		if err != nil {
 			return ig, false, false, err
 		}
@@ -771,4 +783,46 @@ func iglooApps(ig igloos.Igloo) []IglooApp {
 		out = append(out, a)
 	}
 	return out
+}
+
+// onCard fills in what only the Dashboard's cards show (spec §29).
+// shortcut: a few queries an igloo; a person has a handful.
+func (s *Server) onCard(ctx context.Context, ig igloos.Igloo, note igloos.TemplateNote, out *Igloo) error {
+	if end, ok := igloos.IdleStopAt(ig); ok {
+		out.IdleStopAt = &end
+	}
+	if note.Scan != nil {
+		if c := severityCounts(note.Scan.Counts); c.Critical+c.High > 0 {
+			out.TemplateVulnerabilities = &c
+		}
+	}
+	if s.dataAccess != nil {
+		attached, err := s.dataAccess.Attachments(ctx, ig.ID.String())
+		if err != nil {
+			return err
+		}
+		if len(attached) > 0 {
+			slugs := make([]string, len(attached))
+			for i, at := range attached {
+				slugs[i] = at.Source
+			}
+			out.Data = &slugs
+		}
+	}
+	if s.hosting == nil {
+		return nil
+	}
+	sites, _, err := s.hosting.Of(ctx, ig.ID)
+	if err != nil {
+		return err
+	}
+	if len(sites) == 0 {
+		return nil
+	}
+	chips := make([]IglooSiteChip, len(sites))
+	for i, v := range sites {
+		chips[i] = IglooSiteChip{Id: v.ID.Bytes, Name: v.Name, Address: v.Address, Exposure: v.Effective, IncludeCollaborators: v.IncludeCollaborators, State: v.State}
+	}
+	out.Sites = &chips
+	return nil
 }

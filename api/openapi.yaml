@@ -594,6 +594,38 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/projects/{project}/export:
+    get:
+      operationId: exportProject
+      summary: Download a project's settings as a YAML file.
+      description: |
+        The project's repositories, collaborators, igloos and sites, for
+        whoever may open the project page (spec §10.1). It is a record to
+        keep: projects are not part of configuration import.
+      tags: [projects]
+      parameters:
+        - name: project
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The project's file, to save.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/yaml:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/projects/{project}/archive:
     post:
       operationId: archiveProject
@@ -1353,6 +1385,33 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
         "404":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/data/{source}/test:
+    post:
+      operationId: testIglooData
+      summary: Try an attached source from inside the igloo.
+      description: |
+        Only the igloo's owner, while it runs: the agent uses the delivered
+        files and the owner's credential, from the data broker, to run
+        SELECT 1, a directory listing or a HEAD request (spec §8.4). `ok` is
+        false with the reason when the source refuses. Audited as `data.test`.
+      tags: [data]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: source, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: What the igloo saw.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/IglooDataTest"}
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
           $ref: "#/components/responses/Error"
   /api/igloos/{id}:
     get:
@@ -2328,6 +2387,55 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/runtimes:
+    put:
+      operationId: setIglooRuntimes
+      summary: Change the languages of a running igloo.
+      description: |
+        `runtimes` (language to version) becomes the igloo's languages (spec
+        §12.22). A new one must be allowed by the igloo's `runtimes.allowed`,
+        else 409 `not_entitled`; one the igloo has may stay as it is. A
+        language left out is removed, unless a repository pinned it, and a
+        changed version keeps the old one installed. 409 `r_needed` when the
+        igloo runs RStudio and R is left out. 202 with the igloo in `saving`,
+        then `running`. Only a running igloo. Audited as `igloo.runtime.set`.
+        Who may, and `Idempotency-Key`, as for start.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [runtimes]
+              properties:
+                runtimes:
+                  type: object
+                  additionalProperties:
+                    type: string
+      responses:
+        "202":
+          description: The igloo as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/languages/{lang}/upgrade:
     post:
       operationId: upgradeIglooLanguage
@@ -2369,6 +2477,40 @@ paths:
                 upgrade_anyway:
                   type: boolean
                   description: Upgrade although repositories hold unpushed work.
+      responses:
+        "202":
+          description: The igloo as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/languages/refresh:
+    post:
+      operationId: refreshIglooLanguages
+      summary: Check a running igloo's repository pins again.
+      description: |
+        "Check repository pins" (spec §12.22): reads the version pins of the
+        repositories in the igloo and installs the allowed versions, as at a
+        start, for a pin changed or a repository cloned since. Answers 202
+        with the igloo once done; 409 for one that is not running or whose
+        pins cannot be read. Audited as `igloo.refresh_languages`. Who may,
+        and `Idempotency-Key`, as for start.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
       responses:
         "202":
           description: The igloo as it is now.
@@ -2595,14 +2737,43 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
   /api/me/data/export:
-    get:
+    post:
       operationId: exportMyData
-      summary: Download everything Iglu holds about me.
+      summary: Export everything Iglu holds about me.
       description: |
         The same zip a privacy officer's export gives (`export.json` and
         `summary.html`), never with command logs or recordings (spec §21.1).
-        Audited as `privacy.export` with `self`.
+        It waits in the download staging store: `file` downloads it once,
+        within 24 hours, with the caller's session. Audited as
+        `privacy.export` with `self`. 503 while no staging store is set up.
       tags: [me]
+      responses:
+        "201":
+          description: The bundle is ready to download.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonalDataExport"
+        "401":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/privacy-exports/{export}/file:
+    get:
+      operationId: getPersonalDataExport
+      summary: Download a personal data export.
+      description: |
+        Only for whoever asked for the export, once, within 24 hours (spec
+        §21.1); an export of someone else still needs `privacy.manage`. The
+        file is deleted after it. Audited as `privacy.export.download`.
+      tags: [me]
+      parameters:
+        - name: export
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
           description: The bundle, as a file to save.
@@ -2617,14 +2788,17 @@ paths:
                 format: binary
         "401":
           $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/me/export:
     get:
       operationId: exportMyConfiguration
-      summary: Export my igloo configurations and presets as a signed bundle.
+      summary: Export my igloo configurations, presets and projects as a signed bundle.
       description: |
         Spec §13.4: a zip like an admin's configuration bundle, holding only
         the caller's igloo configurations (`igloos/<owner>/<name>.yaml`) and
-        new-igloo presets (`presets/<owner>/<name>.yaml`), with a signed
+        new-igloo presets (`presets/<owner>/<name>.yaml`) and the projects they
+        own (`projects/<slug>.yaml`), with a signed
         manifest whose selection names the owner.
       tags: [me]
       parameters:
@@ -3493,6 +3667,43 @@ paths:
           $ref: "#/components/responses/Error"
         "502":
           $ref: "#/components/responses/Error"
+  /api/admin/igloos/{id}/ports:
+    get:
+      operationId: getIglooPorts
+      summary: The ports a running igloo listens on.
+      description: |
+        The live console drawer's listening ports (spec §19.5), from the
+        agent's `GET /ps`, each with the name of the process that holds it and
+        nothing else of it. Needs `ops.live.view` for the owner's part of the
+        organisation. 409 when the igloo is not running, 502 when its agent
+        does not answer.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "200":
+          description: The ports, lowest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [ports]
+                properties:
+                  ports:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/IglooPort"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
   /api/admin/igloos/{id}/live:
     get:
       operationId: getIglooLiveDetail
@@ -3955,6 +4166,50 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/tutorials/preview:
+    post:
+      operationId: previewTutorial
+      summary: A draft tutorial as one person would take it.
+      description: |
+        Live preview as a person (spec §29.3): whether they are offered it, and
+        its steps with those that do not apply left out and variables filled
+        from their access. Nothing is saved. Needs `learning.manage`; for
+        anyone but yourself, `roles.read` over them too.
+      tags: [learning]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [document]
+              properties:
+                document: {$ref: "#/components/schemas/TutorialDocument"}
+                user:
+                  type: string
+                  format: uuid
+                  description: Whose access to use; yourself when left out.
+      responses:
+        "200":
+          description: What they would see.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [offered, steps]
+                properties:
+                  offered:
+                    type: boolean
+                    description: Whether `requires` holds for them.
+                  steps:
+                    type: array
+                    items: {$ref: "#/components/schemas/TutorialStep"}
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/tutorials/{tutorial}:
     get:
       operationId: getAdminTutorial
@@ -4067,9 +4322,12 @@ paths:
         sends `{"type":"activity","data":{"event","target_type","target_id"}}`
         for the person's own actions that complete tutorial steps (spec
         §29.3), such as `igloo.saved`. The client sends
-        `{"type":"subscribe","topics":[...]}` (topics `igloos`, `host`,
-        `events`, `activity`; alerts and logs arrive with their features) and
-        `{"type":"visibility","hidden":true|false}`. At most 10 consoles per
+        `{"type":"subscribe","topics":[...]}` and
+        `{"type":"visibility","hidden":true|false}`. Topics are `igloos`,
+        `host`, `events`, `activity`, and `logs:platform`, `logs:provisioning`,
+        `logs:egress`, `logs:data`, `logs:edge` and `logs:audit`, each also
+        for one igloo as `logs:<source>:<igloo id>`; a log topic the person
+        may not read is answered with `error` naming it. At most 10 consoles per
         person and 100 in all. The server rechecks the session and the
         permission every minute and closes with 1008 when either is gone.
       tags: [admin]
@@ -4090,20 +4348,16 @@ paths:
       summary: Iglu's own log lines, newest first.
       description: |
         The live console's Platform log source (spec §19.5). Needs
-        `ops.logs.read` for the whole organisation, as lines name anyone.
-        Without `until` the newest lines come from memory (the last 50,000);
-        with it, lines older than that time from `platform_logs` (7 days).
-        `next_until` asks for the page before. New lines arrive on the
-        console's `logs:platform` topic. `event` keeps lines whose event
-        starts with it: `provision.` is the Provisioning source, whose new
-        lines arrive on `logs:provisioning`.
+        `ops.logs.read` for the whole organisation, as lines name anyone, or
+        with `igloo` for that igloo's owner. Without `until` the newest lines
+        come from memory (the last 50,000); with it, lines older than that
+        time from `platform_logs` (7 days). `next_until` asks for the page
+        before. New lines arrive on the console's `logs:platform` topic.
+        `event` keeps lines whose event starts with it: `provision.` is the
+        Provisioning source, whose new lines arrive on `logs:provisioning`.
       tags: [admin]
       parameters:
-        - name: until
-          in: query
-          schema:
-            type: string
-            format: date-time
+        - $ref: "#/components/parameters/LogUntil"
         - name: event
           in: query
           description: The start of the lines' event, such as `provision.`.
@@ -4111,25 +4365,10 @@ paths:
             type: string
             maxLength: 64
             pattern: '^[a-z0-9_.]*$'
-        - name: level
-          in: query
-          description: The lowest level shown.
-          schema:
-            type: string
-            enum: [DEBUG, INFO, WARN, ERROR]
-        - name: q
-          in: query
-          description: Text found anywhere in the line, any case.
-          schema:
-            type: string
-            maxLength: 200
-        - name: limit
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 1000
-            default: 200
+        - $ref: "#/components/parameters/LogLevel"
+        - $ref: "#/components/parameters/LogText"
+        - $ref: "#/components/parameters/LogIgloo"
+        - $ref: "#/components/parameters/LogLimit"
       responses:
         "200":
           description: A page of lines.
@@ -4159,60 +4398,89 @@ paths:
       summary: Egress proxy decisions, newest first.
       description: |
         The live console's Egress log source (spec §19.5): allow and deny
-        decisions, sampled at no more than 200 lines a second and kept in
-        memory (the last 10,000 lines). Needs `ops.logs.read` for the whole
-        organisation. `before` is a line number from `next_before`; `until`
-        a time to jump to. New lines arrive on the console's `logs:egress`
-        topic.
+        decisions; refusals are WARN. New lines arrive on `logs:egress`.
+        Kept in memory only (the last 10,000 lines, at most 200 a second).
+        Needs `ops.logs.read` for the whole organisation, or with `igloo` for
+        that igloo's owner.
       tags: [admin]
       parameters:
-        - name: before
-          in: query
-          schema:
-            type: integer
-            format: int64
-            minimum: 1
-        - name: until
-          in: query
-          schema:
-            type: string
-            format: date-time
-        - name: level
-          in: query
-          description: The lowest level shown (refusals are WARN).
-          schema:
-            type: string
-            enum: [DEBUG, INFO, WARN, ERROR]
-        - name: q
-          in: query
-          description: Text found anywhere in the line, any case.
-          schema:
-            type: string
-            maxLength: 200
-        - name: limit
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 1000
-            default: 200
+        - $ref: "#/components/parameters/LogBefore"
+        - $ref: "#/components/parameters/LogUntil"
+        - $ref: "#/components/parameters/LogLevel"
+        - $ref: "#/components/parameters/LogText"
+        - $ref: "#/components/parameters/LogIgloo"
+        - $ref: "#/components/parameters/LogLimit"
       responses:
         "200":
           description: A page of lines.
           content:
             application/json:
               schema:
-                type: object
-                additionalProperties: false
-                required: [lines]
-                properties:
-                  lines:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/LogLine"
-                  next_before:
-                    type: integer
-                    format: int64
+                $ref: "#/components/schemas/LogPage"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/logs/data:
+    get:
+      operationId: listDataLogs
+      summary: Data credentials and connections, newest first.
+      description: |
+        The live console's Data log source (spec §19.5): each credential the
+        broker issued or refused (WARN), and connections to attached data
+        sources, never a credential's value. New lines arrive on `logs:data`.
+        Kept in memory only (the last 10,000 lines, at most 200 a second).
+        Needs `ops.logs.read` for the whole organisation, or with `igloo` for
+        that igloo's owner.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/LogBefore"
+        - $ref: "#/components/parameters/LogUntil"
+        - $ref: "#/components/parameters/LogLevel"
+        - $ref: "#/components/parameters/LogText"
+        - $ref: "#/components/parameters/LogIgloo"
+        - $ref: "#/components/parameters/LogLimit"
+      responses:
+        "200":
+          description: A page of lines.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogPage"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/logs/edge:
+    get:
+      operationId: listEdgeLogs
+      summary: Requests to hosted sites, newest first.
+      description: |
+        The live console's Edge log source (spec §19.5): each request a site
+        answered, its path without the query; answers of 500 and above are
+        WARN. New lines arrive on `logs:edge`.
+        Kept in memory only (the last 10,000 lines, at most 200 a second).
+        Needs `ops.logs.read` for the whole organisation, or with `igloo` for
+        that igloo's owner.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/LogBefore"
+        - $ref: "#/components/parameters/LogUntil"
+        - $ref: "#/components/parameters/LogLevel"
+        - $ref: "#/components/parameters/LogText"
+        - $ref: "#/components/parameters/LogIgloo"
+        - $ref: "#/components/parameters/LogLimit"
+      responses:
+        "200":
+          description: A page of lines.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogPage"
         "400":
           $ref: "#/components/responses/Error"
         "401":
@@ -4225,51 +4493,22 @@ paths:
       summary: Audit events as log lines, newest first.
       description: |
         The live console's Audit log source (spec §19.5). Needs `audit.read`.
-        `before` is an event number from `next_before`; `until` a time to
-        jump to. New events arrive on the console's `logs:audit` topic.
+        With `igloo`, the events done to that igloo. New events arrive on the
+        console's `logs:audit` topic.
       tags: [admin]
       parameters:
-        - name: before
-          in: query
-          schema:
-            type: integer
-            format: int64
-            minimum: 1
-        - name: until
-          in: query
-          schema:
-            type: string
-            format: date-time
-        - name: q
-          in: query
-          description: Text found in the details, any case.
-          schema:
-            type: string
-            maxLength: 200
-        - name: limit
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 1000
-            default: 200
+        - $ref: "#/components/parameters/LogBefore"
+        - $ref: "#/components/parameters/LogUntil"
+        - $ref: "#/components/parameters/LogText"
+        - $ref: "#/components/parameters/LogIgloo"
+        - $ref: "#/components/parameters/LogLimit"
       responses:
         "200":
           description: A page of lines.
           content:
             application/json:
               schema:
-                type: object
-                additionalProperties: false
-                required: [lines]
-                properties:
-                  lines:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/LogLine"
-                  next_before:
-                    type: integer
-                    format: int64
+                $ref: "#/components/schemas/LogPage"
         "400":
           $ref: "#/components/responses/Error"
         "401":
@@ -4292,7 +4531,7 @@ paths:
           description: Comma-separated topics; igloos, host and events when left out.
           schema:
             type: string
-            maxLength: 200
+            maxLength: 1000
         - name: hidden
           in: query
           description: Send deltas every 15 seconds instead of every 2.
@@ -5157,6 +5396,116 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/naming-rules/{slug}/export:
+    get:
+      operationId: exportNamingRule
+      summary: Export a naming rule as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/repo-locations/{slug}/export:
+    get:
+      operationId: exportRepoLocation
+      summary: Export a repository location as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/repo-templates/{slug}/export:
+    get:
+      operationId: exportRepoTemplate
+      summary: Export a repository template as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/tutorials/{slug}/export:
+    get:
+      operationId: exportTutorial
+      summary: Export a custom tutorial as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/pending-users/{slug}/export:
+    get:
+      operationId: exportPendingUser
+      summary: Export an invitation as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/ai-providers/{slug}/export:
     get:
       operationId: exportAIProvider
@@ -5368,6 +5717,45 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
         "422":
+          $ref: "#/components/responses/Error"
+  /api/groups/{group}/pending-members/{pending}:
+    delete:
+      operationId: removePendingMember
+      summary: Take someone who has not signed in yet out of a group.
+      description: |
+        For group owners (spec §4.2): owning the group, or `users.preprovision`
+        for its part of the organisation, and a sign-in from the last few
+        minutes. The group leaves the invitation; an invitation left with no
+        group and no role is revoked. 404 when no open invitation with that id
+        is into the group.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: pending
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "204":
+          description: Removed.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
           $ref: "#/components/responses/Error"
   /api/admin/pending-users:
     get:
@@ -5884,6 +6272,37 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/backups:
+    get:
+      operationId: getBackupCoverage
+      summary: Which igloos have a recent backup, and what backups take.
+      description: |
+        Every igloo a backup job may name, with its newest backup on the backup
+        storage; `missing` marks one with none in the last 48 hours (spec §15.3).
+        Needs `backups.manage`.
+      tags: [admin]
+      responses:
+        "200":
+          description: The coverage. An empty `storage` means backups are off.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [storage, igloos, total_bytes, unreachable_nodes]
+                properties:
+                  storage: {type: string}
+                  igloos:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/BackupCoverageIgloo"
+                  total_bytes: {type: integer, format: int64}
+                  unreachable_nodes:
+                    type: array
+                    items: {type: string}
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
           $ref: "#/components/responses/Error"
   /api/admin/cluster:
     get:
@@ -6544,7 +6963,13 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/GroupLink"
+              allOf:
+                - $ref: "#/components/schemas/GroupLink"
+                - type: object
+                  properties:
+                    barrier_override_reason:
+                      type: string
+                      description: For barriers.manage holders, when the link crosses a barrier.
       responses:
         "204":
           description: Linked.
@@ -6619,10 +7044,25 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: format
+          in: query
+          description: "`csv` downloads name, UPN, membership (direct, derived or invited) and expiry."
+          schema:
+            type: string
+            enum: [json, csv]
+            default: json
       responses:
         "200":
           description: The members.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
           content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
             application/json:
               schema:
                 type: object
@@ -6872,6 +7312,49 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/Policy"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: setGroupPolicies
+      summary: Make a group's policies exactly these.
+      description: |
+        Needs `policies.propose` for the group and a sign-in from the last few
+        minutes. Attaches the policies named that are not on the group and
+        takes off the others, all or none. 404 when a policy no longer exists.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [policies]
+              properties:
+                policies:
+                  type: array
+                  maxItems: 200
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        "204":
+          description: The group has these policies.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -8564,6 +9047,42 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/admin/barriers/{id}/suspended:
+    get:
+      operationId: listBarrierSuspensions
+      summary: What a barrier suspends that was shared before it stood in the way.
+      description: |
+        Needs `barriers.manage` (spec §5.9). The hosted sites, projects and
+        data sources whose audience, collaborators or users the barrier now
+        cuts, newest first. Worked out when a barrier is saved and every 15
+        minutes; an entry goes once nothing of it crosses the barrier.
+      tags: [admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: What is suspended.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [suspended]
+                properties:
+                  suspended:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/BarrierSuspension"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/data-access-report:
     get:
       operationId: getDataAccessReport
@@ -9797,7 +10316,7 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
   /api/admin/users/{user}/personal-data:
-    get:
+    post:
       operationId: exportPersonalData
       summary: Export everything Iglu holds about a person.
       description: |
@@ -9805,8 +10324,10 @@ paths:
         of `export.json`, every section of the person's records and the
         audit events where they acted or were the target, and
         `summary.html`, the same as readable tables. Command events and
-        session recordings are not stored yet; the bundle says so. Each
-        export is audited (`privacy.export`).
+        session recordings are not stored yet; the bundle says so. The
+        zip waits in the download staging store: `file` downloads it once,
+        within 24 hours, with the caller's session. Each export is audited
+        (`privacy.export`). 503 while no staging store is set up.
       tags: [admin]
       parameters:
         - name: user
@@ -9816,22 +10337,19 @@ paths:
             type: string
             format: uuid
       responses:
-        "200":
-          description: The bundle, as a file to save.
-          headers:
-            Content-Disposition:
-              schema:
-                type: string
+        "201":
+          description: The bundle is ready to download.
           content:
-            application/zip:
+            application/json:
               schema:
-                type: string
-                format: binary
+                $ref: "#/components/schemas/PersonalDataExport"
         "401":
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
         "404":
+          $ref: "#/components/responses/Error"
+        "503":
           $ref: "#/components/responses/Error"
   /api/admin/users/{user}/erasure:
     get:
@@ -9901,6 +10419,86 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/users/{user}/igloo-definitions:
+    get:
+      operationId: listUserIglooDefinitions
+      summary: A person's saved igloo definitions, by name.
+      description: |
+        Needs `igloos.control` for the person's part of the organisation.
+        Igloo configurations imported and not built yet (spec §13.4).
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The definitions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [definitions]
+                properties:
+                  definitions:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/IglooDefinition"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/users/{user}/igloo-definitions/{id}/provision:
+    post:
+      operationId: provisionUserIglooDefinition
+      summary: Make an igloo for a person from one of their saved definitions.
+      description: |
+        Needs `igloos.control` for the person's part of the organisation, and
+        a recent sign-in. Works and answers as
+        `POST /api/me/igloo-definitions/{id}/provision` does for the person:
+        their entitlements, limits and naming rule decide, not yours. The
+        igloo is theirs, they get a notice, and the audit log names you. 409
+        `suspended` when the person is suspended.
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "202":
+          description: The igloo, queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProvisionedIgloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "503":
           $ref: "#/components/responses/Error"
   /api/admin/users/{user}/suspend:
     post:
@@ -10758,10 +11356,12 @@ paths:
           $ref: "#/components/responses/Error"
     post:
       operationId: requestBarrierCrossing
-      summary: Ask to cross an information barrier to work with someone.
+      summary: Ask to cross an information barrier to work with someone, or to reach one thing of theirs.
       description: |
         Spec §5.9. `counterpart` is the other person's email address, UPN or
-        sign-in name, since people across a barrier are hidden from pickers.
+        sign-in name, since people across a barrier are hidden from pickers;
+        or the link to one igloo, hosted site or project of theirs, and the
+        crossing then opens only that.
         The crossing waits for a `barriers.cross_approve` holder. 409
         `not_needed`, `not_crossable` or `duplicate` as for the admin route;
         422 `invalid` names the field.
@@ -10776,7 +11376,7 @@ paths:
               properties:
                 counterpart:
                   type: string
-                  maxLength: 320
+                  maxLength: 2000
                 reason:
                   type: string
                   maxLength: 1000
@@ -11102,8 +11702,9 @@ paths:
         person, so it is checked against their entitlements now and answered
         as that route answers (422 `settings_not_allowed`, 409 `name_taken`,
         `igloo_limit`, `template_blocked` …). Once the igloo is queued the
-        definition is deleted. 404 `not_found` when the person has no
-        definition with that id.
+        definition is deleted, and its sites are hosted through the site
+        route; any it refuses are listed in `sites_not_hosted`. 404
+        `not_found` when the person has no definition with that id.
       tags: [me]
       parameters:
         - name: id
@@ -11118,7 +11719,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Igloo"
+                $ref: "#/components/schemas/ProvisionedIgloo"
         "400":
           $ref: "#/components/responses/Error"
         "401":
@@ -11224,8 +11825,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [items]
+                required: [items, removes_at_once]
                 properties:
+                  removes_at_once:
+                    type: boolean
+                    description: A removal takes effect when it is decided (`admins.review_remove_immediately`), not when the review closes.
                   items:
                     type: array
                     items:
@@ -11462,6 +12066,36 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: addRuntimeMetadata
+      summary: Record a runtime version without its artifact.
+      description: |
+        Needs `settings.manage`. A configuration import uses it (spec §13.4):
+        the version is added unpublished, with no artifact and no scan, so it
+        cannot be published or installed until an admin imports its artifact.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lang, version, sha256]
+              properties:
+                lang: { type: string }
+                version: { type: string }
+                sha256: { type: string, maxLength: 64 }
+                eol_date: { type: string, format: date }
+                notes: { type: string, maxLength: 1000 }
+      responses:
+        "204":
+          description: Recorded.
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
   /api/admin/runtimes/import:
     post:
@@ -11718,10 +12352,11 @@ paths:
         is audited as `runtime.block` and starts its grace period, counted
         from the first time it was blocked (spec §12.22). Publishing needs
         the import's vulnerability scan, with no fixable finding at or above
-        `templates.vuln_block_severity` (409 `not_scanned` or `vulnerable`). Until change
-        approval (spec §13.1) exists the change applies at once.
+        `templates.vuln_block_severity` (409 `not_scanned` or `vulnerable`).
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: lang
           in: path
           required: true
@@ -11750,6 +12385,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/RuntimeVersion"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -12566,8 +13203,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [stops]
+                required: [stops, default_mode]
                 properties:
+                  default_mode:
+                    type: string
+                    description: The mode the form starts on (ops.stop_default_mode).
+                    enum: [save_and_stop, hard_stop, network_cut]
                   stops:
                     type: array
                     items:
@@ -12732,8 +13373,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [igloos]
+                required: [igloos, stop_by_default]
                 properties:
+                  stop_by_default:
+                    type: boolean
+                    description: Whether a quarantine stops the igloo unless told not to (quarantine.stop_by_default).
                   igloos:
                     type: array
                     items:
@@ -12753,7 +13397,9 @@ paths:
         the igloo's secrets, takes a live `forensic-<time>` snapshot (and,
         with `stop`, stops it and takes a second), sets legal hold and the
         status `quarantined`. A step that fails is listed in `problems` and
-        the rest still apply. 409 `busy` while another action runs. Audited as
+        the rest still apply. An igloo busy with another action is cut off at
+        once and waited for, up to ten minutes; 409 `busy` if it has not
+        settled by then, with the network cut left on. Audited as
         `igloo.quarantine`.
       tags: [admin]
       parameters:
@@ -12792,8 +13438,9 @@ paths:
       summary: Quarantine every igloo a person has.
       description: |
         As quarantining one igloo, for each of the person's igloos with a
-        container that is not moving. Igloos busy with another action are
-        listed in `failed` to try again.
+        container. An igloo busy with another action is cut off at once and
+        waited for; one that does not settle is listed in `failed` to try
+        again.
       tags: [admin]
       parameters:
         - name: user
@@ -13242,6 +13889,8 @@ paths:
         Audited as `status.override_set`.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - $ref: "#/components/parameters/StatusComponentId"
       requestBody:
         required: true
@@ -13252,6 +13901,8 @@ paths:
       responses:
         "204":
           description: The override is in force.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "400":
           $ref: "#/components/responses/Error"
         "401":
@@ -13268,10 +13919,14 @@ paths:
         Audited as `status.override_cleared`. 404 when no override is set.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - $ref: "#/components/parameters/StatusComponentId"
       responses:
         "204":
           description: The override is gone.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -13403,6 +14058,31 @@ paths:
         "422":
           $ref: "#/components/responses/Error"
         "502":
+          $ref: "#/components/responses/Error"
+  /api/approvals:
+    get:
+      operationId: listApprovals
+      summary: My approvals.
+      description: |
+        Everything that waits for the caller's decision, oldest first (spec
+        §16.2, §28): requests for more access, data sources and downloads,
+        change requests, and crossings of information barriers. `link` opens
+        the page that decides it.
+      tags: [me]
+      responses:
+        "200":
+          description: What waits.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [approvals]
+                properties:
+                  approvals:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Approval"
+        "401":
           $ref: "#/components/responses/Error"
   /api/approvals/downloads:
     get:
@@ -13714,6 +14394,36 @@ paths:
                 $ref: "#/components/schemas/SiteNameCheck"
         "401":
           $ref: "#/components/responses/Error"
+  /api/sites/shared:
+    get:
+      operationId: listSharedSites
+      summary: The sites others have shared with the signed-in person.
+      description: |
+        "Shared with me" (spec §29): others' sites the person may open now,
+        by the site's audience, its igloo's limits and information barriers.
+      tags: [hosting]
+      responses:
+        "200":
+          description: The sites, by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sites]
+                properties:
+                  sites:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, owner, exposure, address]
+                      properties:
+                        id: {type: string, format: uuid}
+                        name: {type: string}
+                        owner: {type: string}
+                        exposure: {type: string, enum: [private, iglu_users, firm]}
+                        address: {type: string}
+        "401":
+          $ref: "#/components/responses/Error"
   /api/sites/{site}:
     get:
       operationId: getSite
@@ -13844,12 +14554,30 @@ paths:
         encrypted site storage, and the edge serves that version even while
         the igloo is stopped. Publishing copies data out of the igloo, so it
         follows the igloo's `features.file_download` level: 409
-        `download_off` when it is off, `download_approval` when it needs
-        approval. Other 409 codes: `type`, `suspended`, `folder`,
-        `igloo_unavailable`. Audited as `site.publish`.
+        `download_off` when it is off. When it needs approval, the files wait
+        as a download request (202) for the same approvers, checks and rules
+        as a download, except that allowed file types do not apply and no
+        request approves itself. Approving it makes them the live version; a
+        newer request to publish the site replaces a waiting one. 422
+        `blocked` and `invalid`, and 409 `no_approvers` and `unavailable`, as
+        for `POST /api/igloos/{id}/downloads`. Other 409 codes: `type`,
+        `suspended`, `folder`, `igloo_unavailable`. Audited as `site.publish`,
+        and as `download.request` when it waits.
       tags: [hosting]
       parameters:
         - $ref: "#/components/parameters/SiteId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                justification:
+                  type: string
+                  maxLength: 2000
+                  description: Why the files need to leave the igloo, for the approvers.
       responses:
         "200":
           description: The site, serving the new version.
@@ -13857,11 +14585,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Site"
+        "202":
+          description: The files wait for approval; the site is as it was.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DownloadRequest"
         "401":
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
         "502":
           $ref: "#/components/responses/Error"
@@ -13920,7 +14656,8 @@ paths:
       description: |
         Needs `hosting.read_all` (spec §24.8). `filter` narrows the list:
         `firm` (shown to the whole firm), `expiring` (ends within 7 days),
-        `down`, `keep_awake`, or empty for all. Viewers count the people who
+        `down`, `keep_awake`, `sensitive_data` (the igloo has confidential or restricted
+        data attached), or empty for all. Viewers count the people who
         opened each site in the last 7 days.
       tags: [admin]
       parameters:
@@ -14227,6 +14964,49 @@ components:
         The server-side session (spec §4). Requests that change something must
         also carry an `Origin` header naming this server, and JSON bodies.
   parameters:
+    LogBefore:
+      name: before
+      in: query
+      description: A line number from `next_before`, for the page before it.
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    LogUntil:
+      name: until
+      in: query
+      description: A time to jump to; only older lines.
+      schema:
+        type: string
+        format: date-time
+    LogLevel:
+      name: level
+      in: query
+      description: The lowest level shown.
+      schema:
+        $ref: "#/components/schemas/LogSeverity"
+    LogText:
+      name: q
+      in: query
+      description: Text found anywhere in the line (in an audit event, in its details), any case.
+      schema:
+        type: string
+        maxLength: 200
+    LogIgloo:
+      name: igloo
+      in: query
+      description: Only the lines about this igloo. New ones arrive on the console's `logs:<source>:<igloo id>` topic.
+      schema:
+        type: string
+        format: uuid
+    LogLimit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 1000
+        default: 200
     TutorialID:
       name: id
       in: path
@@ -14310,12 +15090,15 @@ components:
       required: true
       schema:
         type: string
-        enum: [policy, egress_set, naming_rule, repo_location, repo_template, package_registry, ca_bundle, package_profile, code_quality_profile, ai_provider, role, group, override, secret, data_source, setting, barrier, dlp_pattern]
+        enum: [policy, egress_set, naming_rule, repo_location, repo_template, package_registry, ca_bundle, package_profile, code_quality_profile, ai_provider, role, group, override, secret, data_source, setting, barrier, dlp_pattern, tutorial, group_quota, group_policies, role_assignment, template_version, runtime_version, status_component]
     VersionedObject:
       name: object
       in: path
       required: true
-      description: The object's id (for an override, the person's; for a setting, its key).
+      description: |
+        The object's id. For an override it is the person's, for a setting its
+        key, for a group's policies or quotas the group's, and for a template
+        or runtime version `<template or language>@<version>`.
       schema:
         type: string
         minLength: 1
@@ -14521,6 +15304,12 @@ components:
         image_alt:
           type: string
           description: What the image shows, in words.
+        video:
+          type: string
+          description: An https address of a video, on one of learning.video_hosts.
+        video_caption:
+          type: string
+          description: The video in words.
         complete_when:
           type: object
           description: The event that completes the step and the values it must carry; absent means the step completes on Next.
@@ -14669,7 +15458,7 @@ components:
       properties:
         id:
           type: string
-          enum: [create, open, finish, site, data]
+          enum: [create, open, sample, finish, site, data]
         done:
           type: boolean
         done_at:
@@ -14903,6 +15692,17 @@ components:
               type: integer
             removed:
               type: integer
+    GroupEntitlement:
+      type: object
+      required: [key, label, value]
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        unit:
+          type: string
+        value: {}
     AccessReviewItem:
       type: object
       required: [id, review_id, review_name, due_at, subject_type, subject_id]
@@ -14920,14 +15720,25 @@ components:
           format: date-time
         subject_type:
           type: string
-          enum: [membership, external_member, override, grant, role_assignment, barrier_crossing, pending_member]
+          enum: [membership, external_member, override, grant, role_assignment, barrier_crossing, pending_member, data_grant, site]
           description: How the person has the access. `external_member` is for information only. `pending_member` is someone invited into the group who never signed in; `user_name` is then their email.
         subject_id:
           type: string
-          description: The group of a membership, the person of an override, or the grant, role assignment or wall crossing. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`.
+          description: The group of a membership, the person of an override, or the grant, role assignment, wall crossing, data access grant or hosted site. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`; with no group, the item is the roles the invitation pre-assigns.
         crossing_detail:
           type: string
           description: For a wall crossing (spec §5.9), with whom and across which barrier.
+        data_detail:
+          type: string
+          description: For a data access grant (spec §8.1), the source and the access.
+        group_entitlements:
+          type: array
+          description: On a reviewer's membership items, the settings the group changes from what everyone has (spec §13.3).
+          items:
+            $ref: "#/components/schemas/GroupEntitlement"
+        site_detail:
+          type: string
+          description: For a hosted site shared firm-wide (spec §24), its name.
         group_id:
           type: string
           format: uuid
@@ -15090,6 +15901,14 @@ components:
           type: string
           maxLength: 300
           description: What the image shows, in words; needed with an image.
+        video:
+          type: string
+          maxLength: 500
+          description: An https address of a video, on one of learning.video_hosts.
+        video_caption:
+          type: string
+          maxLength: 5000
+          description: The video in words; needed with a video.
     WorkspaceTutorial:
       type: object
       required: [id, title, app, steps]
@@ -15301,6 +16120,18 @@ components:
           type: number
         disk_write:
           type: number
+    IglooPort:
+      type: object
+      additionalProperties: false
+      required: [port, address, process]
+      properties:
+        port:
+          type: integer
+        address:
+          type: string
+        process:
+          type: string
+          description: The process's name, or empty when the agent could not tell.
     IglooProcesses:
       type: object
       additionalProperties: false
@@ -15354,6 +16185,22 @@ components:
           description: The process's name, or empty when the agent could not tell.
         bound_to_localhost:
           type: boolean
+    LogSeverity:
+      type: string
+      enum: [DEBUG, INFO, WARN, ERROR]
+    LogPage:
+      type: object
+      additionalProperties: false
+      required: [lines]
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/LogLine"
+        next_before:
+          type: integer
+          format: int64
+          description: Ask for the page before with `before`; absent on the last one.
     LogLine:
       type: object
       additionalProperties: false
@@ -15401,7 +16248,7 @@ components:
     LiveHeader:
       type: object
       additionalProperties: false
-      required: [nodes, queue, workers, egressDeniesPerMinute, loginsLastHour]
+      required: [nodes, queue, workers, egressDeniesPerMinute, loginsLastHour, running, runningCap, browserSessions, sitesUp, sitesDown, halts]
       properties:
         nodes:
           type: array
@@ -15421,10 +16268,52 @@ components:
           format: double
         loginsLastHour:
           type: integer
+        running:
+          type: integer
+          description: Igloos that count against the running limit, on every node.
+        runningCap:
+          type: integer
+          description: capacity.max_running_igloos_global; 0 is no limit.
+        browserSessions:
+          type: integer
+          description: Open workspace tabs and editors.
+        sitesUp:
+          type: integer
+          description: Hosted sites that answer.
+        sitesDown:
+          type: integer
+          description: Hosted sites whose igloo or port does not answer.
+        halts:
+          type: array
+          description: Emergency stops still running, then the freezes in force.
+          items:
+            $ref: "#/components/schemas/LiveHalt"
+    LiveHalt:
+      type: object
+      additionalProperties: false
+      required: [kind, scope, targets, message, finished, total]
+      properties:
+        kind:
+          type: string
+          enum: [freeze, emergency_stop]
+        scope:
+          type: string
+          enum: [all, groups, templates, users, tag]
+        targets:
+          type: integer
+          description: How many groups, templates, people or tags it covers; 0 for all.
+        message:
+          type: string
+          description: A freeze's message; empty for one on named people.
+        finished:
+          type: integer
+          description: The igloos an emergency stop is done with.
+        total:
+          type: integer
     LiveNode:
       type: object
       additionalProperties: false
-      required: [name, status, cpu, cores, memory, memoryMax, disk, diskMax, running]
+      required: [name, status, cpu, cores, memory, memoryMax, disk, diskMax, running, state, toMove]
       properties:
         name:
           type: string
@@ -15453,6 +16342,14 @@ components:
         running:
           type: integer
           description: Igloos running on the node.
+        state:
+          type: string
+          description: |
+            What Iglu does with the node: active, draining, maintenance or
+            offline; empty for one it has not sampled yet.
+        toMove:
+          type: integer
+          description: Igloos a draining node still has to move.
     LiveWorker:
       type: object
       additionalProperties: false
@@ -15484,7 +16381,7 @@ components:
       type: object
       additionalProperties: false
       description: One row of the console's igloos table. Usage is null while the container is not running.
-      required: [id, name, status, kind, owner, ownerId, groups, template, version, node, ip, uptime, idle, cpu, memory, memoryMax, netIn, netOut, disk, apps, gpus, dataSources, sites, sessions, quarantined, legalHold, updateAvailable, templateBlocked, setupFailed]
+      required: [id, name, status, kind, owner, ownerId, groups, template, version, node, ip, uptime, idle, cpu, memory, memoryMax, netIn, netOut, disk, apps, gpus, dataSources, sites, sessions, quarantined, legalHold, updateAvailable, templateBlocked, setupFailed, practice]
       properties:
         id:
           type: string
@@ -15603,6 +16500,9 @@ components:
         setupFailed:
           type: boolean
           description: Its latest repository clone failed.
+        practice:
+          type: boolean
+          description: A tutorial's practice igloo (spec §29.3).
     LiveIglooDetail:
       type: object
       required: [data, sites]
@@ -15627,11 +16527,17 @@ components:
           type: boolean
         mode:
           type: string
-          description: read or write.
+          description: read or read_write.
         connections:
           type: integer
           format: int64
           description: Connections counted this hour.
+        open:
+          type: integer
+          description: |
+            Connections open now through the egress proxy. Left out for a
+            source igloos reach directly, whose open connections only the
+            gateway sees.
     LiveIglooSite:
       type: object
       required: [id, name, exposure, state, address, requests, errors]
@@ -15771,6 +16677,12 @@ components:
           type: string
           maxLength: 250
           description: The branch to check out; the repository's default when left out.
+        ref:
+          type: string
+          maxLength: 250
+          description: |
+            A commit, tag or ref such as `refs/pull/12/head`, checked out
+            after the clone. It cannot start with `-`.
         shallow:
           type: boolean
           description: Clone only the latest commit (`--depth 1`), for large repositories.
@@ -15937,6 +16849,10 @@ components:
         published_by:
           type: string
           format: uuid
+        change_request_id:
+          type: string
+          format: uuid
+          description: The change request that published it, when change approval was on.
         artifact_ref:
           type: string
           description: Where the artifact is in the runtime store.
@@ -16132,7 +17048,7 @@ components:
     IglooDefinition:
       type: object
       description: An igloo configuration in the "saved definition" state (spec §13.4).
-      required: [id, name, description, template_id, settings, data, created_at]
+      required: [id, name, description, template_id, settings, data, sites, created_at]
       properties:
         id:
           type: string
@@ -16155,9 +17071,28 @@ components:
             any new igloo (spec §8.4, §13.4).
           items:
             $ref: "#/components/schemas/IglooDataChoice"
+        sites:
+          type: array
+          description: Sites hosted again once it is provisioned, checked then (spec §24).
+          items:
+            $ref: "#/components/schemas/IglooDefinitionSite"
         created_at:
           type: string
           format: date-time
+    IglooDefinitionSite:
+      type: object
+      required: [name, type, exposure]
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+        port:
+          type: integer
+        folder:
+          type: string
+        exposure:
+          type: string
     IglooPreset:
       type: object
       required: [id, name, template_id, settings, updated_at]
@@ -16197,6 +17132,8 @@ components:
       type: object
       required: [categories, fields, templates, egress_sets, package_profiles, languages, secrets, ai_providers, ai_ack_text, counts]
       properties:
+        naming_rule:
+          $ref: "#/components/schemas/NamingRule"
         ai_providers:
           type: array
           description: |
@@ -16578,6 +17515,9 @@ components:
           type: string
         template:
           type: string
+        igloo_template:
+          type: string
+          description: The igloo template the starter suggests (spec §10.1).
         provider:
           $ref: "#/components/schemas/SourceProvider"
         full_name:
@@ -16609,6 +17549,17 @@ components:
         - type: object
           required: [repos, igloos, sites, members, activity, can_manage, can_share]
           properties:
+            crossing:
+              $ref: "#/components/schemas/BarrierCrossing"
+              description: The wall crossing that lets the caller see someone else's project (spec §5.9).
+            access_warnings:
+              type: array
+              description: |
+                Each collaborator and repository where the provider would not
+                let the collaborator clone, for those who may change the
+                project (spec §10.1); empty for anyone else.
+              items:
+                $ref: "#/components/schemas/ProjectAccessWarning"
             setup:
               $ref: "#/components/schemas/ProjectSetup"
             repos:
@@ -16773,6 +17724,28 @@ components:
           description: The backup's volume id on the backup storage, which a restore names.
         taken_at: {type: string, format: date-time}
         size_bytes: {type: integer, format: int64}
+        verification:
+          type: string
+          description: What a Proxmox Backup Server verify job last found; absent when none has looked.
+          enum: [ok, failed]
+    BackupCoverageIgloo:
+      type: object
+      required: [igloo_id, name, owner_name, schedule, backups, size_bytes, missing]
+      properties:
+        igloo_id: {type: string, format: uuid}
+        name: {type: string}
+        owner_name: {type: string}
+        schedule: {type: string, description: The owner's backup.schedule (off, weekly or daily).}
+        backups: {type: integer}
+        size_bytes: {type: integer, format: int64}
+        newest_at: {type: string, format: date-time}
+        missing:
+          type: boolean
+          description: No backup in the last 48 hours.
+        verification:
+          type: string
+          description: What a verify job last found of the newest backup.
+          enum: [ok, failed]
     SavePoint:
       type: object
       required: [name, note, kind]
@@ -16824,6 +17797,20 @@ components:
           format: date-time
           description: When it gives up (capacity.queue_timeout_minutes).
 
+    IglooSiteChip:
+      type: object
+      required: [id, name, address, exposure, include_collaborators, state]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        address: {type: string}
+        exposure:
+          type: string
+          description: The narrower of the site's own and what its igloo allows.
+        include_collaborators:
+          description: Whether the igloo's project may open it too.
+          type: boolean
+        state: {type: string}
     Igloo:
       type: object
       required: [id, owner_id, name, description, status, status_detail, error, template_id, template_version, created_at, status_at, repos, settings, policy_versions, apps]
@@ -16900,9 +17887,29 @@ components:
           type: string
         template_version:
           type: string
+        sites:
+          type: array
+          description: The igloo's hosted sites, in `GET /api/igloos` only.
+          items: {$ref: "#/components/schemas/IglooSiteChip"}
+        data:
+          type: array
+          description: The data sources attached to the igloo, in `GET /api/igloos` only.
+          items: {type: string}
+        template_vulnerabilities:
+          description: |
+            The newest scan of the igloo's template version, when it found
+            critical or high ones; in `GET /api/igloos` only.
+          $ref: "#/components/schemas/SeverityCounts"
+        idle_stop_at:
+          type: string
+          format: date-time
+          description: When a running igloo is stopped unless used; in `GET /api/igloos` only.
         template_update:
           type: string
           description: A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none.
+        template_deprecated:
+          type: boolean
+          description: Its template version is deprecated, so the Dashboard says so (spec §12.7); absent unless deprecated.
         template_blocked_until:
           type: string
           format: date-time
@@ -17025,14 +18032,16 @@ components:
             properties:
               type:
                 type: string
-                enum: [user, microsoft, github]
+                enum: [user, microsoft, github, key_vault, storage]
               ref:
                 type: string
                 maxLength: 300
               replacement:
                 type: string
                 maxLength: 300
-                description: A person's UPN or a group's id to use instead; empty leaves the reference out.
+                description: |
+                  A person's UPN or a group's id to use instead; empty leaves the reference out. For a Key Vault
+                  secret (`key_vault`) or a Proxmox storage (`storage`), the name here; empty keeps it as written.
         values:
           type: object
           description: Values for redacted settings, by key. A redacted setting left out keeps its value here.
@@ -17104,14 +18113,17 @@ components:
                 enum: [create, update, unchanged, delete]
         mappings:
           type: array
-          description: People (`user`), Entra groups (`microsoft`) and GitHub teams (`github`) this Iglu cannot find.
+          description: |
+            People (`user`), Entra groups (`microsoft`) and GitHub teams (`github`) this Iglu cannot find, which need a
+            choice; and the names of Key Vault secrets (`key_vault`) and Proxmox storages (`storage`) nothing here uses
+            yet, which are kept as written unless replaced.
           items:
             type: object
             required: [type, ref, used_by]
             properties:
               type:
                 type: string
-                enum: [user, microsoft, github]
+                enum: [user, microsoft, github, key_vault, storage]
               ref:
                 type: string
               used_by:
@@ -17180,14 +18192,17 @@ components:
             maxLength: 50
         kinds:
           type: array
-          maxItems: 20
+          maxItems: 40
           description: Object types to include.
           items:
             type: string
-            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, dlp_patterns, naming_rules, repo_locations, repo_templates, ai_providers, templates, access_reviews, pending_users, igloos, tutorials]
+            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, dlp_patterns, naming_rules, repo_locations, repo_templates, ai_providers, templates, runtimes, access_reviews, pending_users, igloos, tutorials, projects, status_components, barriers, overrides]
         group_members:
           type: boolean
           description: With `groups`, add each group's members added by hand.
+        starter_packs:
+          type: boolean
+          description: With `repo_templates`, add each uploaded starter's archive.
         policy_versions:
           type: string
           enum: [current, all]
@@ -17198,7 +18213,7 @@ components:
           default: yaml
     Me:
       type: object
-      required: [id, display_name, auth_provider, identities, permissions, owns_groups, emergency_changes, review_items, download_approvals]
+      required: [id, display_name, auth_provider, identities, permissions, owns_groups, emergency_changes, review_items, approvals]
       properties:
         id:
           type: string
@@ -17235,6 +18250,9 @@ components:
             Whether this session may make an emergency change (spec §13.1):
             the built-in `admin` role for the whole organisation. For showing
             the choice only: the server checks again.
+        display_tz:
+          type: string
+          description: The IANA zone to show dates and times in (`system.display_tz`).
         access_starts_on:
           type: string
           format: date
@@ -17255,11 +18273,38 @@ components:
           description: |
             How many open data requests (spec §8.4) wait for this person's
             decision or are theirs, which opens the Requests page.
-        download_approvals:
+        approvals:
           type: integer
           description: |
-            How many waiting download requests (spec §16.2) this person may
-            still decide, which shows the Approvals link.
+            How many requests of every kind wait for this person's decision
+            (`GET /api/approvals`), which shows the Approvals link.
+    Approval:
+      type: object
+      required: [kind, id, requester, subject, reason, created_at, link]
+      properties:
+        kind:
+          type: string
+          enum: [access, data, download, publish, change, crossing]
+        id:
+          type: string
+          format: uuid
+        requester:
+          type: string
+          description: Who asks.
+        subject:
+          type: string
+          description: |
+            What it is about: the setting's label, the data source, how many
+            files from which igloo, the site to publish, the change's
+            operation, or the barrier.
+        reason:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        link:
+          type: string
+          description: The page that decides it.
     Identity:
       type: object
       required: [provider, login, linked_at, active]
@@ -17381,7 +18426,14 @@ components:
             type: string
         lookup:
           type: string
-          description: After `apply`, what the directory said (found, not_found, failed).
+          description: |
+            What the directory said (found, not_found, failed), before and
+            after `apply`; absent on a row that needs fixing.
+        display_name:
+          type: string
+          description: From the directory, when found.
+        department:
+          type: string
     PendingMember:
       type: object
       required: [id, email, display_name]
@@ -17510,14 +18562,34 @@ components:
           type: string
     FirstDayStep:
       type: object
-      required: [id, included, reason]
+      required: [id, title, included, reason, steps]
       properties:
         id:
           type: string
+        title:
+          type: string
+          description: The id again when the library holds no such tutorial.
         included:
           type: boolean
         reason:
           type: string
+        due_days:
+          type: integer
+          description: For required training, the days after the first sign-in it is due in.
+        steps:
+          type: array
+          description: The tutorial's steps, each as this person would get it.
+          items:
+            type: object
+            required: [title, included, reason]
+            properties:
+              title:
+                type: string
+              included:
+                type: boolean
+              reason:
+                type: string
+                description: Why it is left out; empty when included.
     PendingUser:
       type: object
       required: [id, email, github_login, display_name, department, persona, welcome_note, note, invited_by_name, status, match_method, lookup, flagged, version, created_at, groups, roles]
@@ -17961,9 +19033,24 @@ components:
           type: string
         user_agent:
           type: string
+    ProvisionedIgloo:
+      allOf:
+        - $ref: "#/components/schemas/Igloo"
+        - type: object
+          properties:
+            sites_not_hosted:
+              type: array
+              items:
+                type: object
+                required: [name, message]
+                properties:
+                  name:
+                    type: string
+                  message:
+                    type: string
     AdminUser:
       type: object
-      required: [id, name, status, accounts, can_suspend, can_merge]
+      required: [id, name, status, accounts, can_suspend, can_merge, saved_definitions]
       properties:
         id:
           type: string
@@ -18006,6 +19093,11 @@ components:
           description: |
             Whether you may merge this person into someone else. For showing
             the button only: the route checks again, for both people.
+        saved_definitions:
+          type: integer
+          description: |
+            How many saved igloo definitions of theirs you may build for them;
+            0 when you may not.
     SystemStatus:
       type: object
       required: [version, checks, workers, agents, templates]
@@ -18217,6 +19309,63 @@ components:
           description: |
             The setting may have a global ceiling that caps what any policy
             gives: numbers and enums set in policies, and objects of them.
+        fields:
+          type: array
+          description: For an object with fixed parts, each part.
+          items:
+            $ref: "#/components/schemas/SettingPart"
+        values:
+          $ref: "#/components/schemas/SettingPart"
+        key_label:
+          type: string
+          description: For an object with free names, what a name is, such as a language name.
+        item:
+          $ref: "#/components/schemas/SettingPart"
+    SettingPart:
+      type: object
+      description: |
+        One part of a setting whose value is an object or a list of objects,
+        described as a setting is: `fields` are an object's fixed parts,
+        `values` what each free name holds, `item` one entry of a list.
+      required: [key, label, type]
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        type:
+          type: string
+          enum: [bool, int, number, duration, enum, list, object, string, regex, cidr, domain, cron, naming_template, secret_ref]
+        elem:
+          type: string
+        min:
+          type: number
+          format: double
+        max:
+          type: number
+          format: double
+        allowed:
+          type: array
+          items:
+            type: string
+        unit:
+          type: string
+        required:
+          type: boolean
+          description: Only when true; the part must be given.
+        empty_means_all:
+          type: boolean
+          description: Only when true; an empty list allows everything.
+        fields:
+          type: array
+          items:
+            $ref: "#/components/schemas/SettingPart"
+        values:
+          $ref: "#/components/schemas/SettingPart"
+        key_label:
+          type: string
+        item:
+          $ref: "#/components/schemas/SettingPart"
     SettingChange:
       type: object
       description: |
@@ -18797,8 +19946,10 @@ components:
       description: |
         What a group and every group below it use now. Cores, memory, igloos
         and GPUs count igloos holding host resources; disk counts every igloo
-        that still has a disk, at its allocated size.
-      required: [running_cores, running_memory_gb, running_igloos, total_disk_gb, gpus]
+        that still has a disk, at its allocated size plus what its save points
+        take; sites counts the hosted sites of those igloos that have not
+        ended.
+      required: [running_cores, running_memory_gb, running_igloos, total_disk_gb, gpus, sites]
       properties:
         running_cores:
           type: integer
@@ -18809,6 +19960,8 @@ components:
         total_disk_gb:
           type: integer
         gpus:
+          type: integer
+        sites:
           type: integer
     GroupQuota:
       allOf:
@@ -19169,6 +20322,14 @@ components:
             $ref: "#/components/schemas/NamedRef"
         onboarding:
           $ref: "#/components/schemas/GroupOnboarding"
+        member_count:
+          type: integer
+          description: |
+            On the groups list only, and not for a built-in group: how many
+            the member list holds, pending members included (spec §4.2).
+        pending_count:
+          type: integer
+          description: How many of `member_count` have not signed in yet.
     GroupOnboarding:
       type: object
       description: How the group shapes its new members' first day (spec §4.2, §29.1).
@@ -19224,6 +20385,9 @@ components:
       type: object
       required: [version]
       properties:
+        barrier_override_reason:
+          type: string
+          description: For barriers.manage holders, when a new parent crosses a barrier.
         version:
           type: integer
           description: The group's version when it was read.
@@ -19251,11 +20415,14 @@ components:
           $ref: "#/components/schemas/GroupOnboarding"
     GroupImport:
       type: object
-      required: [rows, added]
+      required: [rows, added, invited]
       properties:
         added:
           type: integer
           description: How many people were added or given the new end; 0 for a preview.
+        invited:
+          type: integer
+          description: How many people who have not signed in yet became pending members; 0 for a preview.
         rows:
           type: array
           items:
@@ -19272,9 +20439,16 @@ components:
           description: |
             `ok` will be added; `already_member` is a member by hand already
             and gets the new end; `duplicate` names someone an earlier entry
-            names; `not_found` matches nobody who has signed in to Iglu;
+            names; `will_invite` is an email nobody has signed in with, which
+            becomes a pending member (spec §4.2); `cannot_invite` is one that
+            may not be invited, for the reason in `message`; `not_found`
+            matches nobody who has signed in to Iglu and is not invited (not an
+            email, or the caller may not pre-provision into the group);
             `ambiguous` matches more than one person.
-          enum: [ok, already_member, duplicate, not_found, ambiguous]
+          enum: [ok, already_member, duplicate, not_found, ambiguous, will_invite, cannot_invite]
+        message:
+          type: string
+          description: Why an email cannot be invited.
         user:
           $ref: "#/components/schemas/NamedRef"
     GroupLink:
@@ -19559,7 +20733,7 @@ components:
         mode: {type: string, enum: [read, read_write]}
     IglooDataAttachment:
       type: object
-      required: [source, name, type, environment, mode, auth_mode, via, status, reason, attached_at]
+      required: [source, name, type, environment, mode, auth_mode, via, status, reason, attached_at, snippets]
       properties:
         source: {type: string}
         name: {type: string}
@@ -19573,6 +20747,25 @@ components:
         status: {type: string, enum: [attached, blocked, outside_hours, expired, error]}
         reason: {type: string, description: Why it is not attached, in words.}
         attached_at: {type: string, format: date-time}
+        free_bytes: {type: integer, format: int64, description: "A drive's free space, when its node has it mounted and it answers."}
+        snippets:
+          type: array
+          description: Ways to use the source, ready to paste; none holds a secret.
+          items: {$ref: "#/components/schemas/IglooDataSnippet"}
+    IglooDataSnippet:
+      type: object
+      required: [label, code]
+      properties:
+        label: {type: string}
+        code: {type: string}
+    IglooDataTest:
+      type: object
+      required: [ok, check, detail, latency_ms]
+      properties:
+        ok: {type: boolean}
+        check: {type: string, description: "What was tried, such as SELECT 1."}
+        detail: {type: string, description: Why it failed.}
+        latency_ms: {type: integer, format: int64}
     DataSourceProbe:
       type: object
       required: [target, ok, check, detail, latency_ms]
@@ -19681,6 +20874,28 @@ components:
         decided_at: {type: string, format: date-time}
         note: {type: string}
         created_at: {type: string, format: date-time}
+        context: {$ref: "#/components/schemas/DataRequestContext"}
+    DataRequestContext:
+      type: object
+      description: What approvers weigh a request by (spec §8.4). Only on requests waiting for the reader.
+      required: [groups, igloos, conditions]
+      properties:
+        groups: {type: array, items: {type: string}, description: The requester's groups.}
+        igloos:
+          type: array
+          description: The igloos the source is to be attached to.
+          items:
+            type: object
+            required: [name, network_mode, file_download, command_audit]
+            properties:
+              name: {type: string}
+              network_mode: {type: string}
+              file_download: {type: string}
+              command_audit: {type: boolean}
+        conditions:
+          type: array
+          description: The conditions that will apply; all must hold. Empty when the rule is gone.
+          items: {$ref: "#/components/schemas/DataConditions"}
     CodeQualityProfile:
       type: object
       description: The firm's ruff and prettier configs and the checks igloos run on commit (spec §12.21).
@@ -19834,7 +21049,7 @@ components:
           description: The matched text with all but its first and last characters hidden.
     DownloadRequest:
       type: object
-      required: [id, igloo_id, igloo_name, requester_id, requester_name, justification, status, files, total_bytes, findings, approvals_needed,
+      required: [id, igloo_id, igloo_name, requester_id, requester_name, justification, status, files, file_count, total_bytes, findings, approvals_needed,
         auto_approved, created_at, expires_at]
       properties:
         id:
@@ -19859,6 +21074,24 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DownloadFile"
+          description: Every file; in a list of requests, the first 20.
+        file_count:
+          type: integer
+        site:
+          type: object
+          description: |
+            Set for a request to publish a snapshot site (spec §24.2):
+            approving it puts the files on this site, and gives no link.
+          required: [id, name]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            summary:
+              type: string
+              description: Who can open the site now, while it exists; only when one request is read.
         total_bytes:
           type: integer
           format: int64
@@ -20341,13 +21574,13 @@ components:
           $ref: "#/components/schemas/NamedRef"
         purpose:
           type: string
-          enum: [inspect, approve, find, membership]
+          enum: [inspect, approve, find, membership, site_view, site_share]
         at:
           type: string
           format: date-time
     BarrierCrossing:
       type: object
-      description: A time-boxed crossing of an information barrier between two people (spec §5.9).
+      description: A time-boxed crossing of an information barrier between two people, or by one to a resource of the other's (spec §5.9).
       required: [id, barrier, user, counterpart, reason, status, days, created_at, note]
       properties:
         id:
@@ -20358,7 +21591,23 @@ components:
         user:
           $ref: "#/components/schemas/NamedRef"
         counterpart:
-          $ref: "#/components/schemas/NamedRef"
+          description: The person on the other side; for a crossing to a resource, its owner.
+          allOf:
+            - $ref: "#/components/schemas/NamedRef"
+        resource:
+          type: object
+          description: The one igloo, hosted site or project the crossing opens. Left out for a crossing between the two people.
+          required: [kind, id, name]
+          properties:
+            kind:
+              type: string
+              enum: [igloo, site, project]
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+              description: Empty once the resource is gone.
         reason:
           type: string
         status:
@@ -20412,6 +21661,33 @@ components:
         updated_at:
           type: string
           format: date-time
+    BarrierSuspension:
+      type: object
+      description: Something shared before a barrier stood in the way, and the people it now keeps out (spec §5.9).
+      required: [kind, id, name, owners, people, since]
+      properties:
+        kind:
+          type: string
+          enum: [site, project, data_source]
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        owners:
+          type: array
+          description: Names of the people it belongs to.
+          items:
+            type: string
+        people:
+          type: array
+          description: Names of the people the barrier keeps from it.
+          items:
+            type: string
+        since:
+          type: string
+          format: date-time
+          description: When Iglu first found it crossing the barrier.
     BarrierDraft:
       type: object
       required: [name, mode, owner, enabled, side_a, side_b]
@@ -20818,7 +22094,7 @@ components:
           description: The repository's path; git sends it when credential.useHttpPath is set.
     AdoPushLink:
       type: object
-      required: [available, allowed, linked]
+      required: [available, allowed, linked, manage_wanted, manage]
       properties:
         available:
           type: boolean
@@ -20826,6 +22102,12 @@ components:
           type: boolean
         linked:
           type: boolean
+        manage_wanted:
+          type: boolean
+          description: Their policies let them create Azure DevOps repositories, which the link must also allow.
+        manage:
+          type: boolean
+          description: The link allows creating Azure DevOps repositories.
         linked_at:
           type: string
           format: date-time
@@ -20936,6 +22218,21 @@ components:
         log_reads:
           type: integer
           description: How many times an admin opened this igloo's workspace logs.
+    PersonalDataExport:
+      type: object
+      required: [id, file, file_name, expires_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        file:
+          type: string
+          description: Where to download it, once.
+        file_name:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
     MyData:
       type: object
       required: [holds, igloos, retention, locations, notice_url]
@@ -21543,6 +22840,16 @@ components:
         pass_identity:
           type: boolean
           description: Send the viewer's UPN and name to the app as X-Iglu-Viewer.
+        include_collaborators:
+          type: boolean
+          description: A private site of an igloo in a project also opens for the project's collaborators.
+        index_file:
+          type: string
+          maxLength: 128
+          description: Static types; the file a folder answers with. Empty means index.html.
+        spa_fallback:
+          type: boolean
+          description: Static types; a missing path without an extension answers with the root index file. On unless false.
         allow_embed:
           type: boolean
           description: Let Iglu's own pages frame the site.
@@ -21631,6 +22938,12 @@ components:
           type: boolean
         allow_embed:
           type: boolean
+        include_collaborators:
+          type: boolean
+        index_file:
+          type: string
+        spa_fallback:
+          type: boolean
         csp_sources:
           type: array
           items:
@@ -21648,11 +22961,21 @@ components:
         summary:
           type: string
           description: Who can open it, in plain words.
+        dlp_warnings:
+          type: array
+          description: |
+            Only in the answer to publish: DLP matches in the files just published, under
+            the owner's download rules. They only warn (spec §24.2).
+          items:
+            $ref: "#/components/schemas/DownloadFinding"
     HostingLimits:
       type: object
       required: [enabled, types, managed_processes, max_exposure, audience, audience_groups, ports, max_sites, sites, max_days, keep_awake,
-        wake_on_request, default_exposure, csp_sources, zone]
+        wake_on_request, default_exposure, csp_sources, zone, in_project]
       properties:
+        in_project:
+          type: boolean
+          description: The igloo is in a project, so a private site may include its collaborators.
         enabled:
           type: boolean
         types:
@@ -21661,6 +22984,13 @@ components:
             type: string
         managed_processes:
           type: boolean
+        locked_tutorials:
+          type: array
+          description: |
+            Tutorials still to pass before sites may be shown to the whole firm
+            (`hosting.require_tutorials`, spec §29.3).
+          items:
+            $ref: "#/components/schemas/GateTutorial"
         max_exposure:
           type: string
         exposure_why:
@@ -21760,6 +23090,29 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SiteVersion"
+        publish_level:
+          type: string
+          enum: ["off", approval, "on"]
+          description: |
+            For a published snapshot, the igloo's download level, which
+            publishing follows.
+        waiting:
+          type: object
+          description: A publish that waits for approval, if there is one.
+          required: [id, files, created_at, expires_at]
+          properties:
+            id:
+              type: string
+              format: uuid
+              description: The download request.
+            files:
+              type: integer
+            created_at:
+              type: string
+              format: date-time
+            expires_at:
+              type: string
+              format: date-time
     SiteRequest:
       type: object
       required: [at, method, path, status, ms, viewer]
@@ -21807,12 +23160,15 @@ components:
       allOf:
         - $ref: "#/components/schemas/Site"
         - type: object
-          required: [owner_name, igloo_name, viewers_7d, exposure_why]
+          required: [owner_name, igloo_name, project_name, viewers_7d, exposure_why]
           properties:
             owner_name:
               type: string
             igloo_name:
               type: string
+            project_name:
+              type: string
+              description: The igloo's project, or empty.
             viewers_7d:
               type: integer
             exposure_why:

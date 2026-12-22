@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useOutletContext } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Admin, type Me } from '../api/client'
-import { Button, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge } from '../components'
+import { Button, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, Time } from '../components'
 import { adminSessions, expiry, heldThrough, scopeText } from './assignmentView'
 import { providerName } from './profileCopy'
 import { RolesTabs } from './Roles'
@@ -9,12 +9,13 @@ import './shell.css'
 import { StepUp } from './StepUp'
 import { useGroups } from './useGroups'
 import { useLoad } from './useLoad'
+import { dateFormat } from '../time'
 
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const dateTime = dateFormat({ dateStyle: 'medium', timeStyle: 'short' })
 const list = new Intl.ListFormat(undefined, { type: 'conjunction' })
 
 function When({ at }: { at: string }) {
-  return <time dateTime={at}>{dateTime.format(new Date(at))}</time>
+  return <Time at={at}>{dateTime.format(new Date(at))}</Time>
 }
 
 /** Admin → Roles & admins → Admins: everyone who holds a role, how, and their admin sessions (spec §4.1). */

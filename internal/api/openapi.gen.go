@@ -210,18 +210,22 @@ func (e AccessReviewItemDecision) Valid() bool {
 // Defines values for AccessReviewItemSubjectType.
 const (
 	AccessReviewItemSubjectTypeBarrierCrossing AccessReviewItemSubjectType = "barrier_crossing"
+	AccessReviewItemSubjectTypeDataGrant       AccessReviewItemSubjectType = "data_grant"
 	AccessReviewItemSubjectTypeExternalMember  AccessReviewItemSubjectType = "external_member"
 	AccessReviewItemSubjectTypeGrant           AccessReviewItemSubjectType = "grant"
 	AccessReviewItemSubjectTypeMembership      AccessReviewItemSubjectType = "membership"
 	AccessReviewItemSubjectTypeOverride        AccessReviewItemSubjectType = "override"
 	AccessReviewItemSubjectTypePendingMember   AccessReviewItemSubjectType = "pending_member"
 	AccessReviewItemSubjectTypeRoleAssignment  AccessReviewItemSubjectType = "role_assignment"
+	AccessReviewItemSubjectTypeSite            AccessReviewItemSubjectType = "site"
 )
 
 // Valid indicates whether the value is a known member of the AccessReviewItemSubjectType enum.
 func (e AccessReviewItemSubjectType) Valid() bool {
 	switch e {
 	case AccessReviewItemSubjectTypeBarrierCrossing:
+		return true
+	case AccessReviewItemSubjectTypeDataGrant:
 		return true
 	case AccessReviewItemSubjectTypeExternalMember:
 		return true
@@ -234,6 +238,8 @@ func (e AccessReviewItemSubjectType) Valid() bool {
 	case AccessReviewItemSubjectTypePendingMember:
 		return true
 	case AccessReviewItemSubjectTypeRoleAssignment:
+		return true
+	case AccessReviewItemSubjectTypeSite:
 		return true
 	default:
 		return false
@@ -306,6 +312,36 @@ func (e AdminWarningCode) Valid() bool {
 	}
 }
 
+// Defines values for ApprovalKind.
+const (
+	ApprovalKindAccess   ApprovalKind = "access"
+	ApprovalKindChange   ApprovalKind = "change"
+	ApprovalKindCrossing ApprovalKind = "crossing"
+	ApprovalKindData     ApprovalKind = "data"
+	ApprovalKindDownload ApprovalKind = "download"
+	ApprovalKindPublish  ApprovalKind = "publish"
+)
+
+// Valid indicates whether the value is a known member of the ApprovalKind enum.
+func (e ApprovalKind) Valid() bool {
+	switch e {
+	case ApprovalKindAccess:
+		return true
+	case ApprovalKindChange:
+		return true
+	case ApprovalKindCrossing:
+		return true
+	case ApprovalKindData:
+		return true
+	case ApprovalKindDownload:
+		return true
+	case ApprovalKindPublish:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AssignmentScopeType.
 const (
 	AssignmentScopeTypeCostCentres AssignmentScopeType = "cost_centres"
@@ -366,6 +402,24 @@ func (e AuditEventOutcome) Valid() bool {
 	}
 }
 
+// Defines values for BackupCoverageIglooVerification.
+const (
+	BackupCoverageIglooVerificationFailed BackupCoverageIglooVerification = "failed"
+	BackupCoverageIglooVerificationOk     BackupCoverageIglooVerification = "ok"
+)
+
+// Valid indicates whether the value is a known member of the BackupCoverageIglooVerification enum.
+func (e BackupCoverageIglooVerification) Valid() bool {
+	switch e {
+	case BackupCoverageIglooVerificationFailed:
+		return true
+	case BackupCoverageIglooVerificationOk:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BarrierMode.
 const (
 	BarrierModeBlock            BarrierMode = "block"
@@ -378,6 +432,27 @@ func (e BarrierMode) Valid() bool {
 	case BarrierModeBlock:
 		return true
 	case BarrierModeCrossingRequired:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BarrierCrossingResourceKind.
+const (
+	BarrierCrossingResourceKindIgloo   BarrierCrossingResourceKind = "igloo"
+	BarrierCrossingResourceKindProject BarrierCrossingResourceKind = "project"
+	BarrierCrossingResourceKindSite    BarrierCrossingResourceKind = "site"
+)
+
+// Valid indicates whether the value is a known member of the BarrierCrossingResourceKind enum.
+func (e BarrierCrossingResourceKind) Valid() bool {
+	switch e {
+	case BarrierCrossingResourceKindIgloo:
+		return true
+	case BarrierCrossingResourceKindProject:
+		return true
+	case BarrierCrossingResourceKindSite:
 		return true
 	default:
 		return false
@@ -435,6 +510,8 @@ const (
 	BarrierEventPurposeFind       BarrierEventPurpose = "find"
 	BarrierEventPurposeInspect    BarrierEventPurpose = "inspect"
 	BarrierEventPurposeMembership BarrierEventPurpose = "membership"
+	BarrierEventPurposeSiteShare  BarrierEventPurpose = "site_share"
+	BarrierEventPurposeSiteView   BarrierEventPurpose = "site_view"
 )
 
 // Valid indicates whether the value is a known member of the BarrierEventPurpose enum.
@@ -447,6 +524,31 @@ func (e BarrierEventPurpose) Valid() bool {
 	case BarrierEventPurposeInspect:
 		return true
 	case BarrierEventPurposeMembership:
+		return true
+	case BarrierEventPurposeSiteShare:
+		return true
+	case BarrierEventPurposeSiteView:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BarrierSuspensionKind.
+const (
+	BarrierSuspensionKindDataSource BarrierSuspensionKind = "data_source"
+	BarrierSuspensionKindProject    BarrierSuspensionKind = "project"
+	BarrierSuspensionKindSite       BarrierSuspensionKind = "site"
+)
+
+// Valid indicates whether the value is a known member of the BarrierSuspensionKind enum.
+func (e BarrierSuspensionKind) Valid() bool {
+	switch e {
+	case BarrierSuspensionKindDataSource:
+		return true
+	case BarrierSuspensionKindProject:
+		return true
+	case BarrierSuspensionKindSite:
 		return true
 	default:
 		return false
@@ -1348,6 +1450,7 @@ func (e ExportSelectionFormat) Valid() bool {
 const (
 	ExportSelectionKindsAccessReviews       ExportSelectionKinds = "access_reviews"
 	ExportSelectionKindsAiProviders         ExportSelectionKinds = "ai_providers"
+	ExportSelectionKindsBarriers            ExportSelectionKinds = "barriers"
 	ExportSelectionKindsCaBundles           ExportSelectionKinds = "ca_bundles"
 	ExportSelectionKindsCodeQualityProfiles ExportSelectionKinds = "code_quality_profiles"
 	ExportSelectionKindsDataSources         ExportSelectionKinds = "data_sources"
@@ -1356,15 +1459,19 @@ const (
 	ExportSelectionKindsGroups              ExportSelectionKinds = "groups"
 	ExportSelectionKindsIgloos              ExportSelectionKinds = "igloos"
 	ExportSelectionKindsNamingRules         ExportSelectionKinds = "naming_rules"
+	ExportSelectionKindsOverrides           ExportSelectionKinds = "overrides"
 	ExportSelectionKindsPackageProfiles     ExportSelectionKinds = "package_profiles"
 	ExportSelectionKindsPackageRegistries   ExportSelectionKinds = "package_registries"
 	ExportSelectionKindsPendingUsers        ExportSelectionKinds = "pending_users"
 	ExportSelectionKindsPolicies            ExportSelectionKinds = "policies"
+	ExportSelectionKindsProjects            ExportSelectionKinds = "projects"
 	ExportSelectionKindsRepoLocations       ExportSelectionKinds = "repo_locations"
 	ExportSelectionKindsRepoTemplates       ExportSelectionKinds = "repo_templates"
 	ExportSelectionKindsRoleAssignments     ExportSelectionKinds = "role_assignments"
 	ExportSelectionKindsRoles               ExportSelectionKinds = "roles"
+	ExportSelectionKindsRuntimes            ExportSelectionKinds = "runtimes"
 	ExportSelectionKindsSecrets             ExportSelectionKinds = "secrets"
+	ExportSelectionKindsStatusComponents    ExportSelectionKinds = "status_components"
 	ExportSelectionKindsTemplates           ExportSelectionKinds = "templates"
 	ExportSelectionKindsTutorials           ExportSelectionKinds = "tutorials"
 )
@@ -1375,6 +1482,8 @@ func (e ExportSelectionKinds) Valid() bool {
 	case ExportSelectionKindsAccessReviews:
 		return true
 	case ExportSelectionKindsAiProviders:
+		return true
+	case ExportSelectionKindsBarriers:
 		return true
 	case ExportSelectionKindsCaBundles:
 		return true
@@ -1392,6 +1501,8 @@ func (e ExportSelectionKinds) Valid() bool {
 		return true
 	case ExportSelectionKindsNamingRules:
 		return true
+	case ExportSelectionKindsOverrides:
+		return true
 	case ExportSelectionKindsPackageProfiles:
 		return true
 	case ExportSelectionKindsPackageRegistries:
@@ -1399,6 +1510,8 @@ func (e ExportSelectionKinds) Valid() bool {
 	case ExportSelectionKindsPendingUsers:
 		return true
 	case ExportSelectionKindsPolicies:
+		return true
+	case ExportSelectionKindsProjects:
 		return true
 	case ExportSelectionKindsRepoLocations:
 		return true
@@ -1408,7 +1521,11 @@ func (e ExportSelectionKinds) Valid() bool {
 		return true
 	case ExportSelectionKindsRoles:
 		return true
+	case ExportSelectionKindsRuntimes:
+		return true
 	case ExportSelectionKindsSecrets:
+		return true
+	case ExportSelectionKindsStatusComponents:
 		return true
 	case ExportSelectionKindsTemplates:
 		return true
@@ -1510,9 +1627,11 @@ func (e FreezeDraftScope) Valid() bool {
 const (
 	GroupImportRowStatusAlreadyMember GroupImportRowStatus = "already_member"
 	GroupImportRowStatusAmbiguous     GroupImportRowStatus = "ambiguous"
+	GroupImportRowStatusCannotInvite  GroupImportRowStatus = "cannot_invite"
 	GroupImportRowStatusDuplicate     GroupImportRowStatus = "duplicate"
 	GroupImportRowStatusNotFound      GroupImportRowStatus = "not_found"
 	GroupImportRowStatusOk            GroupImportRowStatus = "ok"
+	GroupImportRowStatusWillInvite    GroupImportRowStatus = "will_invite"
 )
 
 // Valid indicates whether the value is a known member of the GroupImportRowStatus enum.
@@ -1522,11 +1641,15 @@ func (e GroupImportRowStatus) Valid() bool {
 		return true
 	case GroupImportRowStatusAmbiguous:
 		return true
+	case GroupImportRowStatusCannotInvite:
+		return true
 	case GroupImportRowStatusDuplicate:
 		return true
 	case GroupImportRowStatusNotFound:
 		return true
 	case GroupImportRowStatusOk:
+		return true
+	case GroupImportRowStatusWillInvite:
 		return true
 	default:
 		return false
@@ -1674,6 +1797,24 @@ func (e IglooAppState) Valid() bool {
 	case IglooAppStateNotReported:
 		return true
 	case IglooAppStateRunning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IglooBackupVerification.
+const (
+	IglooBackupVerificationFailed IglooBackupVerification = "failed"
+	IglooBackupVerificationOk     IglooBackupVerification = "ok"
+)
+
+// Valid indicates whether the value is a known member of the IglooBackupVerification enum.
+func (e IglooBackupVerification) Valid() bool {
+	switch e {
+	case IglooBackupVerificationFailed:
+		return true
+	case IglooBackupVerificationOk:
 		return true
 	default:
 		return false
@@ -1830,7 +1971,9 @@ func (e IglooWaitAction) Valid() bool {
 // Defines values for ImportRequestMappingsType.
 const (
 	ImportRequestMappingsTypeGithub    ImportRequestMappingsType = "github"
+	ImportRequestMappingsTypeKeyVault  ImportRequestMappingsType = "key_vault"
 	ImportRequestMappingsTypeMicrosoft ImportRequestMappingsType = "microsoft"
+	ImportRequestMappingsTypeStorage   ImportRequestMappingsType = "storage"
 	ImportRequestMappingsTypeUser      ImportRequestMappingsType = "user"
 )
 
@@ -1839,7 +1982,11 @@ func (e ImportRequestMappingsType) Valid() bool {
 	switch e {
 	case ImportRequestMappingsTypeGithub:
 		return true
+	case ImportRequestMappingsTypeKeyVault:
+		return true
 	case ImportRequestMappingsTypeMicrosoft:
+		return true
+	case ImportRequestMappingsTypeStorage:
 		return true
 	case ImportRequestMappingsTypeUser:
 		return true
@@ -1899,7 +2046,9 @@ func (e ImportResultAppliedAction) Valid() bool {
 // Defines values for ImportValidationMappingsType.
 const (
 	ImportValidationMappingsTypeGithub    ImportValidationMappingsType = "github"
+	ImportValidationMappingsTypeKeyVault  ImportValidationMappingsType = "key_vault"
 	ImportValidationMappingsTypeMicrosoft ImportValidationMappingsType = "microsoft"
+	ImportValidationMappingsTypeStorage   ImportValidationMappingsType = "storage"
 	ImportValidationMappingsTypeUser      ImportValidationMappingsType = "user"
 )
 
@@ -1908,7 +2057,11 @@ func (e ImportValidationMappingsType) Valid() bool {
 	switch e {
 	case ImportValidationMappingsTypeGithub:
 		return true
+	case ImportValidationMappingsTypeKeyVault:
+		return true
 	case ImportValidationMappingsTypeMicrosoft:
+		return true
+	case ImportValidationMappingsTypeStorage:
 		return true
 	case ImportValidationMappingsTypeUser:
 		return true
@@ -1956,6 +2109,51 @@ func (e ImportValidationSignatureStatus) Valid() bool {
 	case Trusted:
 		return true
 	case Unsigned:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LiveHaltKind.
+const (
+	LiveHaltKindEmergencyStop LiveHaltKind = "emergency_stop"
+	LiveHaltKindFreeze        LiveHaltKind = "freeze"
+)
+
+// Valid indicates whether the value is a known member of the LiveHaltKind enum.
+func (e LiveHaltKind) Valid() bool {
+	switch e {
+	case LiveHaltKindEmergencyStop:
+		return true
+	case LiveHaltKindFreeze:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LiveHaltScope.
+const (
+	LiveHaltScopeAll       LiveHaltScope = "all"
+	LiveHaltScopeGroups    LiveHaltScope = "groups"
+	LiveHaltScopeTag       LiveHaltScope = "tag"
+	LiveHaltScopeTemplates LiveHaltScope = "templates"
+	LiveHaltScopeUsers     LiveHaltScope = "users"
+)
+
+// Valid indicates whether the value is a known member of the LiveHaltScope enum.
+func (e LiveHaltScope) Valid() bool {
+	switch e {
+	case LiveHaltScopeAll:
+		return true
+	case LiveHaltScopeGroups:
+		return true
+	case LiveHaltScopeTag:
+		return true
+	case LiveHaltScopeTemplates:
+		return true
+	case LiveHaltScopeUsers:
 		return true
 	default:
 		return false
@@ -2034,6 +2232,30 @@ func (e LiveWorkerState) Valid() bool {
 	case LiveWorkerStateOk:
 		return true
 	case LiveWorkerStateSilent:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LogSeverity.
+const (
+	DEBUG LogSeverity = "DEBUG"
+	ERROR LogSeverity = "ERROR"
+	INFO  LogSeverity = "INFO"
+	WARN  LogSeverity = "WARN"
+)
+
+// Valid indicates whether the value is a known member of the LogSeverity enum.
+func (e LogSeverity) Valid() bool {
+	switch e {
+	case DEBUG:
+		return true
+	case ERROR:
+		return true
+	case INFO:
+		return true
+	case WARN:
 		return true
 	default:
 		return false
@@ -2388,6 +2610,7 @@ const (
 	OnboardingStepIdData   OnboardingStepId = "data"
 	OnboardingStepIdFinish OnboardingStepId = "finish"
 	OnboardingStepIdOpen   OnboardingStepId = "open"
+	OnboardingStepIdSample OnboardingStepId = "sample"
 	OnboardingStepIdSite   OnboardingStepId = "site"
 )
 
@@ -2401,6 +2624,8 @@ func (e OnboardingStepId) Valid() bool {
 	case OnboardingStepIdFinish:
 		return true
 	case OnboardingStepIdOpen:
+		return true
+	case OnboardingStepIdSample:
 		return true
 	case OnboardingStepIdSite:
 		return true
@@ -2673,6 +2898,69 @@ func (e ProviderID) Valid() bool {
 	case ProviderIDGithub:
 		return true
 	case ProviderIDMicrosoft:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProvisionedIglooStatus.
+const (
+	ProvisionedIglooStatusArchived    ProvisionedIglooStatus = "archived"
+	ProvisionedIglooStatusCloning     ProvisionedIglooStatus = "cloning"
+	ProvisionedIglooStatusConfiguring ProvisionedIglooStatus = "configuring"
+	ProvisionedIglooStatusCreating    ProvisionedIglooStatus = "creating"
+	ProvisionedIglooStatusDeleting    ProvisionedIglooStatus = "deleting"
+	ProvisionedIglooStatusError       ProvisionedIglooStatus = "error"
+	ProvisionedIglooStatusMoving      ProvisionedIglooStatus = "moving"
+	ProvisionedIglooStatusQuarantined ProvisionedIglooStatus = "quarantined"
+	ProvisionedIglooStatusQueued      ProvisionedIglooStatus = "queued"
+	ProvisionedIglooStatusRestoring   ProvisionedIglooStatus = "restoring"
+	ProvisionedIglooStatusRunning     ProvisionedIglooStatus = "running"
+	ProvisionedIglooStatusSaved       ProvisionedIglooStatus = "saved"
+	ProvisionedIglooStatusSaving      ProvisionedIglooStatus = "saving"
+	ProvisionedIglooStatusStarting    ProvisionedIglooStatus = "starting"
+	ProvisionedIglooStatusStopped     ProvisionedIglooStatus = "stopped"
+	ProvisionedIglooStatusStopping    ProvisionedIglooStatus = "stopping"
+	ProvisionedIglooStatusWaiting     ProvisionedIglooStatus = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the ProvisionedIglooStatus enum.
+func (e ProvisionedIglooStatus) Valid() bool {
+	switch e {
+	case ProvisionedIglooStatusArchived:
+		return true
+	case ProvisionedIglooStatusCloning:
+		return true
+	case ProvisionedIglooStatusConfiguring:
+		return true
+	case ProvisionedIglooStatusCreating:
+		return true
+	case ProvisionedIglooStatusDeleting:
+		return true
+	case ProvisionedIglooStatusError:
+		return true
+	case ProvisionedIglooStatusMoving:
+		return true
+	case ProvisionedIglooStatusQuarantined:
+		return true
+	case ProvisionedIglooStatusQueued:
+		return true
+	case ProvisionedIglooStatusRestoring:
+		return true
+	case ProvisionedIglooStatusRunning:
+		return true
+	case ProvisionedIglooStatusSaved:
+		return true
+	case ProvisionedIglooStatusSaving:
+		return true
+	case ProvisionedIglooStatusStarting:
+		return true
+	case ProvisionedIglooStatusStopped:
+		return true
+	case ProvisionedIglooStatusStopping:
+		return true
+	case ProvisionedIglooStatusWaiting:
 		return true
 	default:
 		return false
@@ -3216,6 +3504,60 @@ func (e SettingDefinitionType) Valid() bool {
 	}
 }
 
+// Defines values for SettingPartType.
+const (
+	SettingPartTypeBool           SettingPartType = "bool"
+	SettingPartTypeCidr           SettingPartType = "cidr"
+	SettingPartTypeCron           SettingPartType = "cron"
+	SettingPartTypeDomain         SettingPartType = "domain"
+	SettingPartTypeDuration       SettingPartType = "duration"
+	SettingPartTypeEnum           SettingPartType = "enum"
+	SettingPartTypeInt            SettingPartType = "int"
+	SettingPartTypeList           SettingPartType = "list"
+	SettingPartTypeNamingTemplate SettingPartType = "naming_template"
+	SettingPartTypeNumber         SettingPartType = "number"
+	SettingPartTypeObject         SettingPartType = "object"
+	SettingPartTypeRegex          SettingPartType = "regex"
+	SettingPartTypeSecretRef      SettingPartType = "secret_ref"
+	SettingPartTypeString         SettingPartType = "string"
+)
+
+// Valid indicates whether the value is a known member of the SettingPartType enum.
+func (e SettingPartType) Valid() bool {
+	switch e {
+	case SettingPartTypeBool:
+		return true
+	case SettingPartTypeCidr:
+		return true
+	case SettingPartTypeCron:
+		return true
+	case SettingPartTypeDomain:
+		return true
+	case SettingPartTypeDuration:
+		return true
+	case SettingPartTypeEnum:
+		return true
+	case SettingPartTypeInt:
+		return true
+	case SettingPartTypeList:
+		return true
+	case SettingPartTypeNamingTemplate:
+		return true
+	case SettingPartTypeNumber:
+		return true
+	case SettingPartTypeObject:
+		return true
+	case SettingPartTypeRegex:
+		return true
+	case SettingPartTypeSecretRef:
+		return true
+	case SettingPartTypeString:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SettingViolationCode.
 const (
 	Invalid     SettingViolationCode = "invalid"
@@ -3312,6 +3654,27 @@ func (e SetupWizardStepState) Valid() bool {
 	case SetupWizardStepStateSkipped:
 		return true
 	case SetupWizardStepStateTodo:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SiteDetailPublishLevel.
+const (
+	SiteDetailPublishLevelApproval SiteDetailPublishLevel = "approval"
+	SiteDetailPublishLevelOff      SiteDetailPublishLevel = "off"
+	SiteDetailPublishLevelOn       SiteDetailPublishLevel = "on"
+)
+
+// Valid indicates whether the value is a known member of the SiteDetailPublishLevel enum.
+func (e SiteDetailPublishLevel) Valid() bool {
+	switch e {
+	case SiteDetailPublishLevelApproval:
+		return true
+	case SiteDetailPublishLevelOff:
+		return true
+	case SiteDetailPublishLevelOn:
 		return true
 	default:
 		return false
@@ -3709,6 +4072,8 @@ const (
 	VersionedKindDlpPattern         VersionedKind = "dlp_pattern"
 	VersionedKindEgressSet          VersionedKind = "egress_set"
 	VersionedKindGroup              VersionedKind = "group"
+	VersionedKindGroupPolicies      VersionedKind = "group_policies"
+	VersionedKindGroupQuota         VersionedKind = "group_quota"
 	VersionedKindNamingRule         VersionedKind = "naming_rule"
 	VersionedKindOverride           VersionedKind = "override"
 	VersionedKindPackageProfile     VersionedKind = "package_profile"
@@ -3717,8 +4082,13 @@ const (
 	VersionedKindRepoLocation       VersionedKind = "repo_location"
 	VersionedKindRepoTemplate       VersionedKind = "repo_template"
 	VersionedKindRole               VersionedKind = "role"
+	VersionedKindRoleAssignment     VersionedKind = "role_assignment"
+	VersionedKindRuntimeVersion     VersionedKind = "runtime_version"
 	VersionedKindSecret             VersionedKind = "secret"
 	VersionedKindSetting            VersionedKind = "setting"
+	VersionedKindStatusComponent    VersionedKind = "status_component"
+	VersionedKindTemplateVersion    VersionedKind = "template_version"
+	VersionedKindTutorial           VersionedKind = "tutorial"
 )
 
 // Valid indicates whether the value is a known member of the VersionedKind enum.
@@ -3740,6 +4110,10 @@ func (e VersionedKind) Valid() bool {
 		return true
 	case VersionedKindGroup:
 		return true
+	case VersionedKindGroupPolicies:
+		return true
+	case VersionedKindGroupQuota:
+		return true
 	case VersionedKindNamingRule:
 		return true
 	case VersionedKindOverride:
@@ -3756,9 +4130,19 @@ func (e VersionedKind) Valid() bool {
 		return true
 	case VersionedKindRole:
 		return true
+	case VersionedKindRoleAssignment:
+		return true
+	case VersionedKindRuntimeVersion:
+		return true
 	case VersionedKindSecret:
 		return true
 	case VersionedKindSetting:
+		return true
+	case VersionedKindStatusComponent:
+		return true
+	case VersionedKindTemplateVersion:
+		return true
+	case VersionedKindTutorial:
 		return true
 	default:
 		return false
@@ -4167,6 +4551,45 @@ func (e ExportEgressSetParamsFormat) Valid() bool {
 	}
 }
 
+// Defines values for ListEmergencyStops200JSONResponseBodyDefaultMode.
+const (
+	ListEmergencyStops200JSONResponseBodyDefaultModeHardStop    ListEmergencyStops200JSONResponseBodyDefaultMode = "hard_stop"
+	ListEmergencyStops200JSONResponseBodyDefaultModeNetworkCut  ListEmergencyStops200JSONResponseBodyDefaultMode = "network_cut"
+	ListEmergencyStops200JSONResponseBodyDefaultModeSaveAndStop ListEmergencyStops200JSONResponseBodyDefaultMode = "save_and_stop"
+)
+
+// Valid indicates whether the value is a known member of the ListEmergencyStops200JSONResponseBodyDefaultMode enum.
+func (e ListEmergencyStops200JSONResponseBodyDefaultMode) Valid() bool {
+	switch e {
+	case ListEmergencyStops200JSONResponseBodyDefaultModeHardStop:
+		return true
+	case ListEmergencyStops200JSONResponseBodyDefaultModeNetworkCut:
+		return true
+	case ListEmergencyStops200JSONResponseBodyDefaultModeSaveAndStop:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListGroupMembersParamsFormat.
+const (
+	ListGroupMembersParamsFormatCsv  ListGroupMembersParamsFormat = "csv"
+	ListGroupMembersParamsFormatJson ListGroupMembersParamsFormat = "json"
+)
+
+// Valid indicates whether the value is a known member of the ListGroupMembersParamsFormat enum.
+func (e ListGroupMembersParamsFormat) Valid() bool {
+	switch e {
+	case ListGroupMembersParamsFormatCsv:
+		return true
+	case ListGroupMembersParamsFormatJson:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ImportGroupMembersJSONBodyFormat.
 const (
 	ImportGroupMembersJSONBodyFormatCsv  ImportGroupMembersJSONBodyFormat = "csv"
@@ -4213,6 +4636,8 @@ const (
 	ListObjectVersionsParamsKindDlpPattern         ListObjectVersionsParamsKind = "dlp_pattern"
 	ListObjectVersionsParamsKindEgressSet          ListObjectVersionsParamsKind = "egress_set"
 	ListObjectVersionsParamsKindGroup              ListObjectVersionsParamsKind = "group"
+	ListObjectVersionsParamsKindGroupPolicies      ListObjectVersionsParamsKind = "group_policies"
+	ListObjectVersionsParamsKindGroupQuota         ListObjectVersionsParamsKind = "group_quota"
 	ListObjectVersionsParamsKindNamingRule         ListObjectVersionsParamsKind = "naming_rule"
 	ListObjectVersionsParamsKindOverride           ListObjectVersionsParamsKind = "override"
 	ListObjectVersionsParamsKindPackageProfile     ListObjectVersionsParamsKind = "package_profile"
@@ -4221,8 +4646,13 @@ const (
 	ListObjectVersionsParamsKindRepoLocation       ListObjectVersionsParamsKind = "repo_location"
 	ListObjectVersionsParamsKindRepoTemplate       ListObjectVersionsParamsKind = "repo_template"
 	ListObjectVersionsParamsKindRole               ListObjectVersionsParamsKind = "role"
+	ListObjectVersionsParamsKindRoleAssignment     ListObjectVersionsParamsKind = "role_assignment"
+	ListObjectVersionsParamsKindRuntimeVersion     ListObjectVersionsParamsKind = "runtime_version"
 	ListObjectVersionsParamsKindSecret             ListObjectVersionsParamsKind = "secret"
 	ListObjectVersionsParamsKindSetting            ListObjectVersionsParamsKind = "setting"
+	ListObjectVersionsParamsKindStatusComponent    ListObjectVersionsParamsKind = "status_component"
+	ListObjectVersionsParamsKindTemplateVersion    ListObjectVersionsParamsKind = "template_version"
+	ListObjectVersionsParamsKindTutorial           ListObjectVersionsParamsKind = "tutorial"
 )
 
 // Valid indicates whether the value is a known member of the ListObjectVersionsParamsKind enum.
@@ -4244,6 +4674,10 @@ func (e ListObjectVersionsParamsKind) Valid() bool {
 		return true
 	case ListObjectVersionsParamsKindGroup:
 		return true
+	case ListObjectVersionsParamsKindGroupPolicies:
+		return true
+	case ListObjectVersionsParamsKindGroupQuota:
+		return true
 	case ListObjectVersionsParamsKindNamingRule:
 		return true
 	case ListObjectVersionsParamsKindOverride:
@@ -4260,9 +4694,19 @@ func (e ListObjectVersionsParamsKind) Valid() bool {
 		return true
 	case ListObjectVersionsParamsKindRole:
 		return true
+	case ListObjectVersionsParamsKindRoleAssignment:
+		return true
+	case ListObjectVersionsParamsKindRuntimeVersion:
+		return true
 	case ListObjectVersionsParamsKindSecret:
 		return true
 	case ListObjectVersionsParamsKindSetting:
+		return true
+	case ListObjectVersionsParamsKindStatusComponent:
+		return true
+	case ListObjectVersionsParamsKindTemplateVersion:
+		return true
+	case ListObjectVersionsParamsKindTutorial:
 		return true
 	default:
 		return false
@@ -4279,6 +4723,8 @@ const (
 	GetObjectVersionParamsKindDlpPattern         GetObjectVersionParamsKind = "dlp_pattern"
 	GetObjectVersionParamsKindEgressSet          GetObjectVersionParamsKind = "egress_set"
 	GetObjectVersionParamsKindGroup              GetObjectVersionParamsKind = "group"
+	GetObjectVersionParamsKindGroupPolicies      GetObjectVersionParamsKind = "group_policies"
+	GetObjectVersionParamsKindGroupQuota         GetObjectVersionParamsKind = "group_quota"
 	GetObjectVersionParamsKindNamingRule         GetObjectVersionParamsKind = "naming_rule"
 	GetObjectVersionParamsKindOverride           GetObjectVersionParamsKind = "override"
 	GetObjectVersionParamsKindPackageProfile     GetObjectVersionParamsKind = "package_profile"
@@ -4287,8 +4733,13 @@ const (
 	GetObjectVersionParamsKindRepoLocation       GetObjectVersionParamsKind = "repo_location"
 	GetObjectVersionParamsKindRepoTemplate       GetObjectVersionParamsKind = "repo_template"
 	GetObjectVersionParamsKindRole               GetObjectVersionParamsKind = "role"
+	GetObjectVersionParamsKindRoleAssignment     GetObjectVersionParamsKind = "role_assignment"
+	GetObjectVersionParamsKindRuntimeVersion     GetObjectVersionParamsKind = "runtime_version"
 	GetObjectVersionParamsKindSecret             GetObjectVersionParamsKind = "secret"
 	GetObjectVersionParamsKindSetting            GetObjectVersionParamsKind = "setting"
+	GetObjectVersionParamsKindStatusComponent    GetObjectVersionParamsKind = "status_component"
+	GetObjectVersionParamsKindTemplateVersion    GetObjectVersionParamsKind = "template_version"
+	GetObjectVersionParamsKindTutorial           GetObjectVersionParamsKind = "tutorial"
 )
 
 // Valid indicates whether the value is a known member of the GetObjectVersionParamsKind enum.
@@ -4310,6 +4761,10 @@ func (e GetObjectVersionParamsKind) Valid() bool {
 		return true
 	case GetObjectVersionParamsKindGroup:
 		return true
+	case GetObjectVersionParamsKindGroupPolicies:
+		return true
+	case GetObjectVersionParamsKindGroupQuota:
+		return true
 	case GetObjectVersionParamsKindNamingRule:
 		return true
 	case GetObjectVersionParamsKindOverride:
@@ -4326,9 +4781,19 @@ func (e GetObjectVersionParamsKind) Valid() bool {
 		return true
 	case GetObjectVersionParamsKindRole:
 		return true
+	case GetObjectVersionParamsKindRoleAssignment:
+		return true
+	case GetObjectVersionParamsKindRuntimeVersion:
+		return true
 	case GetObjectVersionParamsKindSecret:
 		return true
 	case GetObjectVersionParamsKindSetting:
+		return true
+	case GetObjectVersionParamsKindStatusComponent:
+		return true
+	case GetObjectVersionParamsKindTemplateVersion:
+		return true
+	case GetObjectVersionParamsKindTutorial:
 		return true
 	default:
 		return false
@@ -4345,6 +4810,8 @@ const (
 	RollBackObjectVersionParamsKindDlpPattern         RollBackObjectVersionParamsKind = "dlp_pattern"
 	RollBackObjectVersionParamsKindEgressSet          RollBackObjectVersionParamsKind = "egress_set"
 	RollBackObjectVersionParamsKindGroup              RollBackObjectVersionParamsKind = "group"
+	RollBackObjectVersionParamsKindGroupPolicies      RollBackObjectVersionParamsKind = "group_policies"
+	RollBackObjectVersionParamsKindGroupQuota         RollBackObjectVersionParamsKind = "group_quota"
 	RollBackObjectVersionParamsKindNamingRule         RollBackObjectVersionParamsKind = "naming_rule"
 	RollBackObjectVersionParamsKindOverride           RollBackObjectVersionParamsKind = "override"
 	RollBackObjectVersionParamsKindPackageProfile     RollBackObjectVersionParamsKind = "package_profile"
@@ -4353,8 +4820,13 @@ const (
 	RollBackObjectVersionParamsKindRepoLocation       RollBackObjectVersionParamsKind = "repo_location"
 	RollBackObjectVersionParamsKindRepoTemplate       RollBackObjectVersionParamsKind = "repo_template"
 	RollBackObjectVersionParamsKindRole               RollBackObjectVersionParamsKind = "role"
+	RollBackObjectVersionParamsKindRoleAssignment     RollBackObjectVersionParamsKind = "role_assignment"
+	RollBackObjectVersionParamsKindRuntimeVersion     RollBackObjectVersionParamsKind = "runtime_version"
 	RollBackObjectVersionParamsKindSecret             RollBackObjectVersionParamsKind = "secret"
 	RollBackObjectVersionParamsKindSetting            RollBackObjectVersionParamsKind = "setting"
+	RollBackObjectVersionParamsKindStatusComponent    RollBackObjectVersionParamsKind = "status_component"
+	RollBackObjectVersionParamsKindTemplateVersion    RollBackObjectVersionParamsKind = "template_version"
+	RollBackObjectVersionParamsKindTutorial           RollBackObjectVersionParamsKind = "tutorial"
 )
 
 // Valid indicates whether the value is a known member of the RollBackObjectVersionParamsKind enum.
@@ -4376,6 +4848,10 @@ func (e RollBackObjectVersionParamsKind) Valid() bool {
 		return true
 	case RollBackObjectVersionParamsKindGroup:
 		return true
+	case RollBackObjectVersionParamsKindGroupPolicies:
+		return true
+	case RollBackObjectVersionParamsKindGroupQuota:
+		return true
 	case RollBackObjectVersionParamsKindNamingRule:
 		return true
 	case RollBackObjectVersionParamsKindOverride:
@@ -4392,9 +4868,19 @@ func (e RollBackObjectVersionParamsKind) Valid() bool {
 		return true
 	case RollBackObjectVersionParamsKindRole:
 		return true
+	case RollBackObjectVersionParamsKindRoleAssignment:
+		return true
+	case RollBackObjectVersionParamsKindRuntimeVersion:
+		return true
 	case RollBackObjectVersionParamsKindSecret:
 		return true
 	case RollBackObjectVersionParamsKindSetting:
+		return true
+	case RollBackObjectVersionParamsKindStatusComponent:
+		return true
+	case RollBackObjectVersionParamsKindTemplateVersion:
+		return true
+	case RollBackObjectVersionParamsKindTutorial:
 		return true
 	default:
 		return false
@@ -4413,54 +4899,6 @@ func (e GetLearningReportParamsFormat) Valid() bool {
 	case GetLearningReportParamsFormatCsv:
 		return true
 	case GetLearningReportParamsFormatJson:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListEgressLogsParamsLevel.
-const (
-	ListEgressLogsParamsLevelDEBUG ListEgressLogsParamsLevel = "DEBUG"
-	ListEgressLogsParamsLevelERROR ListEgressLogsParamsLevel = "ERROR"
-	ListEgressLogsParamsLevelINFO  ListEgressLogsParamsLevel = "INFO"
-	ListEgressLogsParamsLevelWARN  ListEgressLogsParamsLevel = "WARN"
-)
-
-// Valid indicates whether the value is a known member of the ListEgressLogsParamsLevel enum.
-func (e ListEgressLogsParamsLevel) Valid() bool {
-	switch e {
-	case ListEgressLogsParamsLevelDEBUG:
-		return true
-	case ListEgressLogsParamsLevelERROR:
-		return true
-	case ListEgressLogsParamsLevelINFO:
-		return true
-	case ListEgressLogsParamsLevelWARN:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListPlatformLogsParamsLevel.
-const (
-	ListPlatformLogsParamsLevelDEBUG ListPlatformLogsParamsLevel = "DEBUG"
-	ListPlatformLogsParamsLevelERROR ListPlatformLogsParamsLevel = "ERROR"
-	ListPlatformLogsParamsLevelINFO  ListPlatformLogsParamsLevel = "INFO"
-	ListPlatformLogsParamsLevelWARN  ListPlatformLogsParamsLevel = "WARN"
-)
-
-// Valid indicates whether the value is a known member of the ListPlatformLogsParamsLevel enum.
-func (e ListPlatformLogsParamsLevel) Valid() bool {
-	switch e {
-	case ListPlatformLogsParamsLevelDEBUG:
-		return true
-	case ListPlatformLogsParamsLevelERROR:
-		return true
-	case ListPlatformLogsParamsLevelINFO:
-		return true
-	case ListPlatformLogsParamsLevelWARN:
 		return true
 	default:
 		return false
@@ -4671,6 +5109,24 @@ func (e ChangeNamingRuleJSONBodyUserEditable) Valid() bool {
 	}
 }
 
+// Defines values for ExportNamingRuleParamsFormat.
+const (
+	ExportNamingRuleParamsFormatJson ExportNamingRuleParamsFormat = "json"
+	ExportNamingRuleParamsFormatYaml ExportNamingRuleParamsFormat = "yaml"
+)
+
+// Valid indicates whether the value is a known member of the ExportNamingRuleParamsFormat enum.
+func (e ExportNamingRuleParamsFormat) Valid() bool {
+	switch e {
+	case ExportNamingRuleParamsFormatJson:
+		return true
+	case ExportNamingRuleParamsFormatYaml:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExportPackageProfileParamsFormat.
 const (
 	ExportPackageProfileParamsFormatJson ExportPackageProfileParamsFormat = "json"
@@ -4722,6 +5178,24 @@ func (e ChangePendingUserJSONBodyPersona) Valid() bool {
 	case ChangePendingUserJSONBodyPersonaDeveloper:
 		return true
 	case ChangePendingUserJSONBodyPersonaOther:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportPendingUserParamsFormat.
+const (
+	ExportPendingUserParamsFormatJson ExportPendingUserParamsFormat = "json"
+	ExportPendingUserParamsFormatYaml ExportPendingUserParamsFormat = "yaml"
+)
+
+// Valid indicates whether the value is a known member of the ExportPendingUserParamsFormat enum.
+func (e ExportPendingUserParamsFormat) Valid() bool {
+	switch e {
+	case ExportPendingUserParamsFormatJson:
+		return true
+	case ExportPendingUserParamsFormatYaml:
 		return true
 	default:
 		return false
@@ -4872,6 +5346,24 @@ func (e ChangeRepoLocationJSONBodyProvider) Valid() bool {
 	}
 }
 
+// Defines values for ExportRepoLocationParamsFormat.
+const (
+	ExportRepoLocationParamsFormatJson ExportRepoLocationParamsFormat = "json"
+	ExportRepoLocationParamsFormatYaml ExportRepoLocationParamsFormat = "yaml"
+)
+
+// Valid indicates whether the value is a known member of the ExportRepoLocationParamsFormat enum.
+func (e ExportRepoLocationParamsFormat) Valid() bool {
+	switch e {
+	case ExportRepoLocationParamsFormatJson:
+		return true
+	case ExportRepoLocationParamsFormatYaml:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateRepoTemplateJSONBodySource.
 const (
 	CreateRepoTemplateJSONBodySourceBuiltin      CreateRepoTemplateJSONBodySource = "builtin"
@@ -4887,6 +5379,24 @@ func (e CreateRepoTemplateJSONBodySource) Valid() bool {
 	case CreateRepoTemplateJSONBodySourceTemplateRepo:
 		return true
 	case CreateRepoTemplateJSONBodySourceUpload:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportRepoTemplateParamsFormat.
+const (
+	ExportRepoTemplateParamsFormatJson ExportRepoTemplateParamsFormat = "json"
+	ExportRepoTemplateParamsFormatYaml ExportRepoTemplateParamsFormat = "yaml"
+)
+
+// Valid indicates whether the value is a known member of the ExportRepoTemplateParamsFormat enum.
+func (e ExportRepoTemplateParamsFormat) Valid() bool {
+	switch e {
+	case ExportRepoTemplateParamsFormatJson:
+		return true
+	case ExportRepoTemplateParamsFormatYaml:
 		return true
 	default:
 		return false
@@ -5019,6 +5529,24 @@ func (e ExportTemplateParamsFormat) Valid() bool {
 	case ExportTemplateParamsFormatJson:
 		return true
 	case ExportTemplateParamsFormatYaml:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportTutorialParamsFormat.
+const (
+	ExportTutorialParamsFormatJson ExportTutorialParamsFormat = "json"
+	ExportTutorialParamsFormatYaml ExportTutorialParamsFormat = "yaml"
+)
+
+// Valid indicates whether the value is a known member of the ExportTutorialParamsFormat enum.
+func (e ExportTutorialParamsFormat) Valid() bool {
+	switch e {
+	case ExportTutorialParamsFormatJson:
+		return true
+	case ExportTutorialParamsFormatYaml:
 		return true
 	default:
 		return false
@@ -5199,6 +5727,27 @@ func (e DecideReviewItemJSONBodyDecision) Valid() bool {
 	case DecideReviewItemJSONBodyDecisionKeep:
 		return true
 	case DecideReviewItemJSONBodyDecisionRemove:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListSharedSites200JSONResponseBodySitesExposure.
+const (
+	ListSharedSites200JSONResponseBodySitesExposureFirm      ListSharedSites200JSONResponseBodySitesExposure = "firm"
+	ListSharedSites200JSONResponseBodySitesExposureIgluUsers ListSharedSites200JSONResponseBodySitesExposure = "iglu_users"
+	ListSharedSites200JSONResponseBodySitesExposurePrivate   ListSharedSites200JSONResponseBodySitesExposure = "private"
+)
+
+// Valid indicates whether the value is a known member of the ListSharedSites200JSONResponseBodySitesExposure enum.
+func (e ListSharedSites200JSONResponseBodySitesExposure) Valid() bool {
+	switch e {
+	case ListSharedSites200JSONResponseBodySitesExposureFirm:
+		return true
+	case ListSharedSites200JSONResponseBodySitesExposureIgluUsers:
+		return true
+	case ListSharedSites200JSONResponseBodySitesExposurePrivate:
 		return true
 	default:
 		return false
@@ -5397,16 +5946,22 @@ type AccessReviewItem struct {
 	ApplyError *string `json:"apply_error,omitempty"`
 
 	// CrossingDetail For a wall crossing (spec §5.9), with whom and across which barrier.
-	CrossingDetail *string    `json:"crossing_detail,omitempty"`
-	DecidedAt      *time.Time `json:"decided_at,omitempty"`
+	CrossingDetail *string `json:"crossing_detail,omitempty"`
+
+	// DataDetail For a data access grant (spec §8.1), the source and the access.
+	DataDetail *string    `json:"data_detail,omitempty"`
+	DecidedAt  *time.Time `json:"decided_at,omitempty"`
 
 	// DecidedBy Left out for a decision the review's rule made when nobody answered.
 	DecidedBy   *openapi_types.UUID       `json:"decided_by,omitempty"`
 	DeciderName *string                   `json:"decider_name,omitempty"`
 	Decision    *AccessReviewItemDecision `json:"decision,omitempty"`
 	DueAt       time.Time                 `json:"due_at"`
-	GroupId     *openapi_types.UUID       `json:"group_id,omitempty"`
-	GroupName   *string                   `json:"group_name,omitempty"`
+
+	// GroupEntitlements On a reviewer's membership items, the settings the group changes from what everyone has (spec §13.3).
+	GroupEntitlements *[]GroupEntitlement `json:"group_entitlements,omitempty"`
+	GroupId           *openapi_types.UUID `json:"group_id,omitempty"`
+	GroupName         *string             `json:"group_name,omitempty"`
 
 	// GroupPolicies The policies the item's group carries, at their current versions; what this membership gives.
 	GroupPolicies *[]PolicyVersionRef `json:"group_policies,omitempty"`
@@ -5424,7 +5979,10 @@ type AccessReviewItem struct {
 	// ReviewerPool The permission an item with no reviewer of its own is left to.
 	ReviewerPool *string `json:"reviewer_pool,omitempty"`
 
-	// SubjectId The group of a membership, the person of an override, or the grant, role assignment or wall crossing. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`.
+	// SiteDetail For a hosted site shared firm-wide (spec §24), its name.
+	SiteDetail *string `json:"site_detail,omitempty"`
+
+	// SubjectId The group of a membership, the person of an override, or the grant, role assignment, wall crossing, data access grant or hosted site. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`; with no group, the item is the roles the invitation pre-assigns.
 	SubjectId string `json:"subject_id"`
 
 	// SubjectType How the person has the access. `external_member` is for information only. `pending_member` is someone invited into the group who never signed in; `user_name` is then their email.
@@ -5500,26 +6058,36 @@ type AdminSite struct {
 	CreatedAt  time.Time    `json:"created_at"`
 	CspSources []string     `json:"csp_sources"`
 
+	// DlpWarnings Only in the answer to publish: DLP matches in the files just published, under
+	// the owner's download rules. They only warn (spec §24.2).
+	DlpWarnings *[]DownloadFinding `json:"dlp_warnings,omitempty"`
+
 	// EffectiveExposure The narrower of the site's own exposure and what its igloo allows now.
-	EffectiveExposure string             `json:"effective_exposure"`
-	ExpiresAt         *time.Time         `json:"expires_at,omitempty"`
-	Exposure          string             `json:"exposure"`
-	ExposureWhy       string             `json:"exposure_why"`
-	Folder            *string            `json:"folder,omitempty"`
-	HealthPath        string             `json:"health_path"`
-	Id                openapi_types.UUID `json:"id"`
-	IglooId           openapi_types.UUID `json:"igloo_id"`
-	IglooName         string             `json:"igloo_name"`
-	KeepAwake         bool               `json:"keep_awake"`
-	LiveVersion       *int               `json:"live_version,omitempty"`
-	Name              string             `json:"name"`
-	OwnerId           openapi_types.UUID `json:"owner_id"`
-	OwnerName         string             `json:"owner_name"`
-	PassIdentity      bool               `json:"pass_identity"`
-	Port              *int               `json:"port,omitempty"`
+	EffectiveExposure    string             `json:"effective_exposure"`
+	ExpiresAt            *time.Time         `json:"expires_at,omitempty"`
+	Exposure             string             `json:"exposure"`
+	ExposureWhy          string             `json:"exposure_why"`
+	Folder               *string            `json:"folder,omitempty"`
+	HealthPath           string             `json:"health_path"`
+	Id                   openapi_types.UUID `json:"id"`
+	IglooId              openapi_types.UUID `json:"igloo_id"`
+	IglooName            string             `json:"igloo_name"`
+	IncludeCollaborators *bool              `json:"include_collaborators,omitempty"`
+	IndexFile            *string            `json:"index_file,omitempty"`
+	KeepAwake            bool               `json:"keep_awake"`
+	LiveVersion          *int               `json:"live_version,omitempty"`
+	Name                 string             `json:"name"`
+	OwnerId              openapi_types.UUID `json:"owner_id"`
+	OwnerName            string             `json:"owner_name"`
+	PassIdentity         bool               `json:"pass_identity"`
+	Port                 *int               `json:"port,omitempty"`
 
 	// Process A start command Iglu keeps running as iglu-site-<id>.
 	Process *SiteProcess `json:"process,omitempty"`
+
+	// ProjectName The igloo's project, or empty.
+	ProjectName string `json:"project_name"`
+	SpaFallback *bool  `json:"spa_fallback,omitempty"`
 
 	// State live, starting, down, asleep, waking, paused, expired, revoked or suspended.
 	State       string `json:"state"`
@@ -5577,9 +6145,13 @@ type AdminUser struct {
 	LastLoginAt *time.Time         `json:"last_login_at,omitempty"`
 
 	// MergedInto For someone merged, the name of the person they were merged into.
-	MergedInto *string         `json:"merged_into,omitempty"`
-	Name       string          `json:"name"`
-	Status     AdminUserStatus `json:"status"`
+	MergedInto *string `json:"merged_into,omitempty"`
+	Name       string  `json:"name"`
+
+	// SavedDefinitions How many saved igloo definitions of theirs you may build for them;
+	// 0 when you may not.
+	SavedDefinitions int             `json:"saved_definitions"`
+	Status           AdminUserStatus `json:"status"`
 
 	// SuspendedBy For someone suspended: `person` when it was done by hand,
 	// `provider` when a sign-in provider stopped vouching for them,
@@ -5612,6 +6184,12 @@ type AdoPushLink struct {
 	Available bool       `json:"available"`
 	Linked    bool       `json:"linked"`
 	LinkedAt  *time.Time `json:"linked_at,omitempty"`
+
+	// Manage The link allows creating Azure DevOps repositories.
+	Manage bool `json:"manage"`
+
+	// ManageWanted Their policies let them create Azure DevOps repositories, which the link must also allow.
+	ManageWanted bool `json:"manage_wanted"`
 }
 
 // AgentVersion defines model for AgentVersion.
@@ -5620,6 +6198,28 @@ type AgentVersion struct {
 	Igloos  int    `json:"igloos"`
 	Version string `json:"version"`
 }
+
+// Approval defines model for Approval.
+type Approval struct {
+	CreatedAt time.Time          `json:"created_at"`
+	Id        openapi_types.UUID `json:"id"`
+	Kind      ApprovalKind       `json:"kind"`
+
+	// Link The page that decides it.
+	Link   string `json:"link"`
+	Reason string `json:"reason"`
+
+	// Requester Who asks.
+	Requester string `json:"requester"`
+
+	// Subject What it is about: the setting's label, the data source, how many
+	// files from which igloo, the site to publish, the change's
+	// operation, or the barrier.
+	Subject string `json:"subject"`
+}
+
+// ApprovalKind defines model for Approval.Kind.
+type ApprovalKind string
 
 // AssignmentScope The part of the organisation an assignment covers.
 type AssignmentScope struct {
@@ -5714,6 +6314,28 @@ type AvailableRuntime struct {
 	Version      string  `json:"version"`
 }
 
+// BackupCoverageIgloo defines model for BackupCoverageIgloo.
+type BackupCoverageIgloo struct {
+	Backups int                `json:"backups"`
+	IglooId openapi_types.UUID `json:"igloo_id"`
+
+	// Missing No backup in the last 48 hours.
+	Missing   bool       `json:"missing"`
+	Name      string     `json:"name"`
+	NewestAt  *time.Time `json:"newest_at,omitempty"`
+	OwnerName string     `json:"owner_name"`
+
+	// Schedule The owner's backup.schedule (off
+	Schedule  string `json:"schedule"`
+	SizeBytes int64  `json:"size_bytes"`
+
+	// Verification What a verify job last found of the newest backup.
+	Verification *BackupCoverageIglooVerification `json:"verification,omitempty"`
+}
+
+// BackupCoverageIglooVerification What a verify job last found of the newest backup.
+type BackupCoverageIglooVerification string
+
 // Barrier An information barrier (spec §5.9) keeping two sides of groups apart.
 type Barrier struct {
 	Description string             `json:"description"`
@@ -5735,28 +6357,40 @@ type Barrier struct {
 // BarrierMode block denies outright; crossing_required denies unless an approved crossing is active.
 type BarrierMode string
 
-// BarrierCrossing A time-boxed crossing of an information barrier between two people (spec §5.9).
+// BarrierCrossing A time-boxed crossing of an information barrier between two people, or by one to a resource of the other's (spec §5.9).
 type BarrierCrossing struct {
 	// Barrier A group or a person, by id and name.
 	Barrier NamedRef `json:"barrier"`
 
-	// Counterpart A group or a person, by id and name.
+	// Counterpart The person on the other side; for a crossing to a resource, its owner.
 	Counterpart NamedRef   `json:"counterpart"`
 	CreatedAt   time.Time  `json:"created_at"`
 	Days        int        `json:"days"`
 	DecidedAt   *time.Time `json:"decided_at,omitempty"`
 
 	// DecidedBy A group or a person, by id and name.
-	DecidedBy *NamedRef             `json:"decided_by,omitempty"`
-	ExpiresAt *time.Time            `json:"expires_at,omitempty"`
-	Id        openapi_types.UUID    `json:"id"`
-	Note      string                `json:"note"`
-	Reason    string                `json:"reason"`
-	Status    BarrierCrossingStatus `json:"status"`
+	DecidedBy *NamedRef          `json:"decided_by,omitempty"`
+	ExpiresAt *time.Time         `json:"expires_at,omitempty"`
+	Id        openapi_types.UUID `json:"id"`
+	Note      string             `json:"note"`
+	Reason    string             `json:"reason"`
+
+	// Resource The one igloo, hosted site or project the crossing opens. Left out for a crossing between the two people.
+	Resource *struct {
+		Id   openapi_types.UUID          `json:"id"`
+		Kind BarrierCrossingResourceKind `json:"kind"`
+
+		// Name Empty once the resource is gone.
+		Name string `json:"name"`
+	} `json:"resource,omitempty"`
+	Status BarrierCrossingStatus `json:"status"`
 
 	// User A group or a person, by id and name.
 	User NamedRef `json:"user"`
 }
+
+// BarrierCrossingResourceKind defines model for BarrierCrossing.Resource.Kind.
+type BarrierCrossingResourceKind string
 
 // BarrierCrossingStatus defines model for BarrierCrossing.Status.
 type BarrierCrossingStatus string
@@ -5796,6 +6430,25 @@ type BarrierEvent struct {
 
 // BarrierEventPurpose defines model for BarrierEvent.Purpose.
 type BarrierEventPurpose string
+
+// BarrierSuspension Something shared before a barrier stood in the way, and the people it now keeps out (spec §5.9).
+type BarrierSuspension struct {
+	Id   openapi_types.UUID    `json:"id"`
+	Kind BarrierSuspensionKind `json:"kind"`
+	Name string                `json:"name"`
+
+	// Owners Names of the people it belongs to.
+	Owners []string `json:"owners"`
+
+	// People Names of the people the barrier keeps from it.
+	People []string `json:"people"`
+
+	// Since When Iglu first found it crossing the barrier.
+	Since time.Time `json:"since"`
+}
+
+// BarrierSuspensionKind defines model for BarrierSuspension.Kind.
+type BarrierSuspensionKind string
 
 // BreakGlassSignIn defines model for BreakGlassSignIn.
 type BreakGlassSignIn struct {
@@ -6154,6 +6807,10 @@ type CloneRequest struct {
 	Branch   *string        `json:"branch,omitempty"`
 	Provider SourceProvider `json:"provider"`
 
+	// Ref A commit, tag or ref such as `refs/pull/12/head`, checked out
+	// after the clone. It cannot start with `-`.
+	Ref *string `json:"ref,omitempty"`
+
 	// Repo The repository's full name, as `GET /api/repos` gives it.
 	Repo string `json:"repo"`
 
@@ -6349,7 +7006,10 @@ type DataAccessRequest struct {
 	Approval DataAccessRequestApproval `json:"approval"`
 
 	// AuthMode How a source's connections authenticate (spec §8.2). Kerberos is not offered.
-	AuthMode         DataAuthMode          `json:"auth_mode"`
+	AuthMode DataAuthMode `json:"auth_mode"`
+
+	// Context What approvers weigh a request by (spec §8.4). Only on requests waiting for the reader.
+	Context          *DataRequestContext   `json:"context,omitempty"`
 	CreatedAt        time.Time             `json:"created_at"`
 	Days             int                   `json:"days"`
 	DecidedAt        *time.Time            `json:"decided_at,omitempty"`
@@ -6546,6 +7206,23 @@ type DataOwnerGrantDraft struct {
 
 // DataOwnerGrantDraftMode defines model for DataOwnerGrantDraft.Mode.
 type DataOwnerGrantDraftMode string
+
+// DataRequestContext What approvers weigh a request by (spec §8.4). Only on requests waiting for the reader.
+type DataRequestContext struct {
+	// Conditions The conditions that will apply; all must hold. Empty when the rule is gone.
+	Conditions []DataConditions `json:"conditions"`
+
+	// Groups The requester's groups.
+	Groups []string `json:"groups"`
+
+	// Igloos The igloos the source is to be attached to.
+	Igloos []struct {
+		CommandAudit bool   `json:"command_audit"`
+		FileDownload string `json:"file_download"`
+		Name         string `json:"name"`
+		NetworkMode  string `json:"network_mode"`
+	} `json:"igloos"`
+}
 
 // DataRuleOrigin The policy a rule came from.
 type DataRuleOrigin struct {
@@ -6857,7 +7534,10 @@ type DownloadRequest struct {
 	Decisions *[]DownloadDecision `json:"decisions,omitempty"`
 
 	// ExpiresAt When a pending request expires without a decision.
-	ExpiresAt     time.Time          `json:"expires_at"`
+	ExpiresAt time.Time `json:"expires_at"`
+	FileCount int       `json:"file_count"`
+
+	// Files Every file; in a list of requests, the first 20.
 	Files         []DownloadFile     `json:"files"`
 	Findings      []DownloadFinding  `json:"findings"`
 	Id            openapi_types.UUID `json:"id"`
@@ -6866,11 +7546,21 @@ type DownloadRequest struct {
 	Justification string             `json:"justification"`
 
 	// LinkExpiresAt Once approved, until when the download link works.
-	LinkExpiresAt *time.Time            `json:"link_expires_at,omitempty"`
-	RequesterId   openapi_types.UUID    `json:"requester_id"`
-	RequesterName string                `json:"requester_name"`
-	Status        DownloadRequestStatus `json:"status"`
-	TotalBytes    int64                 `json:"total_bytes"`
+	LinkExpiresAt *time.Time         `json:"link_expires_at,omitempty"`
+	RequesterId   openapi_types.UUID `json:"requester_id"`
+	RequesterName string             `json:"requester_name"`
+
+	// Site Set for a request to publish a snapshot site (spec §24.2):
+	// approving it puts the files on this site, and gives no link.
+	Site *struct {
+		Id   openapi_types.UUID `json:"id"`
+		Name string             `json:"name"`
+
+		// Summary Who can open the site now, while it exists; only when one request is read.
+		Summary *string `json:"summary,omitempty"`
+	} `json:"site,omitempty"`
+	Status     DownloadRequestStatus `json:"status"`
+	TotalBytes int64                 `json:"total_bytes"`
 
 	// UsesLeft Once approved, how many more times the link works.
 	UsesLeft *int `json:"uses_left,omitempty"`
@@ -7138,6 +7828,9 @@ type ExportSelection struct {
 
 	// Settings Settings categories to include, by id, or `all`.
 	Settings *[]string `json:"settings,omitempty"`
+
+	// StarterPacks With `repo_templates`, add each uploaded starter's archive.
+	StarterPacks *bool `json:"starter_packs,omitempty"`
 }
 
 // ExportSelectionFormat defines model for ExportSelection.Format.
@@ -7179,9 +7872,23 @@ type FirstDayPersona string
 
 // FirstDayStep defines model for FirstDayStep.
 type FirstDayStep struct {
+	// DueDays For required training, the days after the first sign-in it is due in.
+	DueDays  *int   `json:"due_days,omitempty"`
 	Id       string `json:"id"`
 	Included bool   `json:"included"`
 	Reason   string `json:"reason"`
+
+	// Steps The tutorial's steps, each as this person would get it.
+	Steps []struct {
+		Included bool `json:"included"`
+
+		// Reason Why it is left out; empty when included.
+		Reason string `json:"reason"`
+		Title  string `json:"title"`
+	} `json:"steps"`
+
+	// Title The id again when the library holds no such tutorial.
+	Title string `json:"title"`
 }
 
 // FirstDayWelcome defines model for FirstDayWelcome.
@@ -7336,7 +8043,11 @@ type Group struct {
 	CostCentre  string             `json:"cost_centre"`
 	Description string             `json:"description"`
 	Id          openapi_types.UUID `json:"id"`
-	Name        string             `json:"name"`
+
+	// MemberCount On the groups list only, and not for a built-in group: how many
+	// the member list holds, pending members included (spec §4.2).
+	MemberCount *int   `json:"member_count,omitempty"`
+	Name        string `json:"name"`
 
 	// Onboarding How the group shapes its new members' first day (spec §4.2, §29.1).
 	Onboarding GroupOnboarding `json:"onboarding"`
@@ -7345,15 +8056,20 @@ type Group struct {
 	// Parents The groups this one is nested under.
 	Parents []NamedRef `json:"parents"`
 
+	// PendingCount How many of `member_count` have not signed in yet.
+	PendingCount *int `json:"pending_count,omitempty"`
+
 	// Version Goes up with every change; a change names the version it read.
 	Version int `json:"version"`
 }
 
 // GroupChange defines model for GroupChange.
 type GroupChange struct {
-	CostCentre  *string `json:"cost_centre,omitempty"`
-	Description *string `json:"description,omitempty"`
-	Name        *string `json:"name,omitempty"`
+	// BarrierOverrideReason For barriers.manage holders, when a new parent crosses a barrier.
+	BarrierOverrideReason *string `json:"barrier_override_reason,omitempty"`
+	CostCentre            *string `json:"cost_centre,omitempty"`
+	Description           *string `json:"description,omitempty"`
+	Name                  *string `json:"name,omitempty"`
 
 	// Onboarding How the group shapes its new members' first day (spec §4.2, §29.1).
 	Onboarding *GroupOnboarding `json:"onboarding,omitempty"`
@@ -7386,7 +8102,11 @@ type GroupDetail struct {
 	Description string             `json:"description"`
 	Id          openapi_types.UUID `json:"id"`
 	Links       []GroupLink        `json:"links"`
-	Name        string             `json:"name"`
+
+	// MemberCount On the groups list only, and not for a built-in group: how many
+	// the member list holds, pending members included (spec §4.2).
+	MemberCount *int   `json:"member_count,omitempty"`
+	Name        string `json:"name"`
 
 	// Onboarding How the group shapes its new members' first day (spec §4.2, §29.1).
 	Onboarding GroupOnboarding `json:"onboarding"`
@@ -7394,6 +8114,9 @@ type GroupDetail struct {
 
 	// Parents The groups this one is nested under.
 	Parents []NamedRef `json:"parents"`
+
+	// PendingCount How many of `member_count` have not signed in yet.
+	PendingCount *int `json:"pending_count,omitempty"`
 
 	// Version Goes up with every change; a change names the version it read.
 	Version int `json:"version"`
@@ -7417,11 +8140,22 @@ type GroupDraft struct {
 	Parents *[]openapi_types.UUID `json:"parents,omitempty"`
 }
 
+// GroupEntitlement defines model for GroupEntitlement.
+type GroupEntitlement struct {
+	Key   string  `json:"key"`
+	Label string  `json:"label"`
+	Unit  *string `json:"unit,omitempty"`
+	Value any     `json:"value"`
+}
+
 // GroupImport defines model for GroupImport.
 type GroupImport struct {
 	// Added How many people were added or given the new end; 0 for a preview.
-	Added int              `json:"added"`
-	Rows  []GroupImportRow `json:"rows"`
+	Added int `json:"added"`
+
+	// Invited How many people who have not signed in yet became pending members; 0 for a preview.
+	Invited int              `json:"invited"`
+	Rows    []GroupImportRow `json:"rows"`
 }
 
 // GroupImportRow defines model for GroupImportRow.
@@ -7429,9 +8163,16 @@ type GroupImportRow struct {
 	// Input The entry as it was given.
 	Input string `json:"input"`
 
+	// Message Why an email cannot be invited.
+	Message *string `json:"message,omitempty"`
+
 	// Status `ok` will be added; `already_member` is a member by hand already
 	// and gets the new end; `duplicate` names someone an earlier entry
-	// names; `not_found` matches nobody who has signed in to Iglu;
+	// names; `will_invite` is an email nobody has signed in with, which
+	// becomes a pending member (spec §4.2); `cannot_invite` is one that
+	// may not be invited, for the reason in `message`; `not_found`
+	// matches nobody who has signed in to Iglu and is not invited (not an
+	// email, or the caller may not pre-provision into the group);
 	// `ambiguous` matches more than one person.
 	Status GroupImportRowStatus `json:"status"`
 
@@ -7441,7 +8182,11 @@ type GroupImportRow struct {
 
 // GroupImportRowStatus `ok` will be added; `already_member` is a member by hand already
 // and gets the new end; `duplicate` names someone an earlier entry
-// names; `not_found` matches nobody who has signed in to Iglu;
+// names; `will_invite` is an email nobody has signed in with, which
+// becomes a pending member (spec §4.2); `cannot_invite` is one that
+// may not be invited, for the reason in `message`; `not_found`
+// matches nobody who has signed in to Iglu and is not invited (not an
+// email, or the caller may not pre-provision into the group);
 // `ambiguous` matches more than one person.
 type GroupImportRowStatus string
 
@@ -7516,7 +8261,9 @@ type GroupQuota struct {
 
 	// Usage What a group and every group below it use now. Cores, memory, igloos
 	// and GPUs count igloos holding host resources; disk counts every igloo
-	// that still has a disk, at its allocated size.
+	// that still has a disk, at its allocated size plus what its save points
+	// take; sites counts the hosted sites of those igloos that have not
+	// ended.
 	Usage QuotaUsage `json:"usage"`
 
 	// Version 0 while the group has no quotas.
@@ -7606,18 +8353,25 @@ type HelpSection struct {
 // HostingLimits defines model for HostingLimits.
 type HostingLimits struct {
 	// Audience same_group, groups or any_user.
-	Audience         string         `json:"audience"`
-	AudienceGroups   []string       `json:"audience_groups"`
-	CspSources       []string       `json:"csp_sources"`
-	DefaultExposure  string         `json:"default_exposure"`
-	Enabled          bool           `json:"enabled"`
-	ExposureWhy      *string        `json:"exposure_why,omitempty"`
-	KeepAwake        string         `json:"keep_awake"`
-	ManagedProcesses bool           `json:"managed_processes"`
-	MaxDays          map[string]int `json:"max_days"`
-	MaxExposure      string         `json:"max_exposure"`
-	MaxSites         int            `json:"max_sites"`
-	Ports            []string       `json:"ports"`
+	Audience        string   `json:"audience"`
+	AudienceGroups  []string `json:"audience_groups"`
+	CspSources      []string `json:"csp_sources"`
+	DefaultExposure string   `json:"default_exposure"`
+	Enabled         bool     `json:"enabled"`
+	ExposureWhy     *string  `json:"exposure_why,omitempty"`
+
+	// InProject The igloo is in a project, so a private site may include its collaborators.
+	InProject bool   `json:"in_project"`
+	KeepAwake string `json:"keep_awake"`
+
+	// LockedTutorials Tutorials still to pass before sites may be shown to the whole firm
+	// (`hosting.require_tutorials`, spec §29.3).
+	LockedTutorials  *[]GateTutorial `json:"locked_tutorials,omitempty"`
+	ManagedProcesses bool            `json:"managed_processes"`
+	MaxDays          map[string]int  `json:"max_days"`
+	MaxExposure      string          `json:"max_exposure"`
+	MaxSites         int             `json:"max_sites"`
+	Ports            []string        `json:"ports"`
 
 	// Sites How many sites the owner has now.
 	Sites         int      `json:"sites"`
@@ -7649,8 +8403,11 @@ type Igloo struct {
 	// Crossing On one igloo read by someone other than its owner: the wall crossing
 	// (spec §5.9) that lets them reach it across an information barrier,
 	// shown as a badge.
-	Crossing    *BarrierCrossing `json:"crossing,omitempty"`
-	Description string           `json:"description"`
+	Crossing *BarrierCrossing `json:"crossing,omitempty"`
+
+	// Data The data sources attached to the igloo, in `GET /api/igloos` only.
+	Data        *[]string `json:"data,omitempty"`
+	Description string    `json:"description"`
 
 	// Error Why the igloo is in error; empty otherwise.
 	Error string `json:"error"`
@@ -7660,6 +8417,9 @@ type Igloo struct {
 	// the last one Iglu knew.
 	HostUnavailable *bool              `json:"host_unavailable,omitempty"`
 	Id              openapi_types.UUID `json:"id"`
+
+	// IdleStopAt When a running igloo is stopped unless used; in `GET /api/igloos` only.
+	IdleStopAt *time.Time `json:"idle_stop_at,omitempty"`
 
 	// MovedFrom The igloo whose work folder was copied into this one by "Move to new template" (spec §12.7), while that igloo still exists and once the copy is done; the Dashboard offers to delete it.
 	MovedFrom *openapi_types.UUID `json:"moved_from,omitempty"`
@@ -7687,6 +8447,9 @@ type Igloo struct {
 	// Settings Its igloo settings, as stored (key → value).
 	Settings map[string]any `json:"settings"`
 
+	// Sites The igloo's hosted sites, in `GET /api/igloos` only.
+	Sites *[]IglooSiteChip `json:"sites,omitempty"`
+
 	// Status `waiting` is a new igloo waiting for capacity (see `waiting`).
 	Status IglooStatus `json:"status"`
 
@@ -7698,11 +8461,15 @@ type Igloo struct {
 
 	// TemplateBlockedUntil Its template version is blocked; when the grace period ends and it is saved and stopped (spec §12.7). Absent unless blocked.
 	TemplateBlockedUntil *time.Time `json:"template_blocked_until,omitempty"`
-	TemplateId           string     `json:"template_id"`
+
+	// TemplateDeprecated Its template version is deprecated, so the Dashboard says so (spec §12.7); absent unless deprecated.
+	TemplateDeprecated *bool  `json:"template_deprecated,omitempty"`
+	TemplateId         string `json:"template_id"`
 
 	// TemplateUpdate A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none.
-	TemplateUpdate  *string `json:"template_update,omitempty"`
-	TemplateVersion string  `json:"template_version"`
+	TemplateUpdate          *string         `json:"template_update,omitempty"`
+	TemplateVersion         string          `json:"template_version"`
+	TemplateVulnerabilities *SeverityCounts `json:"template_vulnerabilities,omitempty"`
 
 	// Waiting A create, start or resume waiting for capacity (spec §5.8, §12.9); absent when it does not wait.
 	Waiting *IglooWait `json:"waiting,omitempty"`
@@ -7731,9 +8498,15 @@ type IglooBackup struct {
 	SizeBytes int64     `json:"size_bytes"`
 	TakenAt   time.Time `json:"taken_at"`
 
+	// Verification What a Proxmox Backup Server verify job last found; absent when none has looked.
+	Verification *IglooBackupVerification `json:"verification,omitempty"`
+
 	// Volid The backup's volume id on the backup storage, which a restore names.
 	Volid string `json:"volid"`
 }
+
+// IglooBackupVerification What a Proxmox Backup Server verify job last found; absent when none has looked.
+type IglooBackupVerification string
 
 // IglooChoices defines model for IglooChoices.
 type IglooChoices struct {
@@ -7761,7 +8534,8 @@ type IglooChoices struct {
 	Fields []SettingDefinition `json:"fields"`
 
 	// Languages The languages and versions the person may give an igloo (spec §12.22), in catalogue order.
-	Languages []LanguageChoice `json:"languages"`
+	Languages  []LanguageChoice `json:"languages"`
+	NamingRule *NamingRule      `json:"naming_rule,omitempty"`
 
 	// PackageProfiles The registry profiles the person may give an igloo, by name (spec §9.2).
 	PackageProfiles []PackageProfileChoice `json:"package_profiles"`
@@ -7792,7 +8566,10 @@ type IglooDataAttachment struct {
 	Environment string       `json:"environment"`
 
 	// ExpiresAt When the grant it stands on ends.
-	ExpiresAt *time.Time              `json:"expires_at,omitempty"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+
+	// FreeBytes A drive's free space, when its node has it mounted and it answers.
+	FreeBytes *int64                  `json:"free_bytes,omitempty"`
 	Mode      IglooDataAttachmentMode `json:"mode"`
 	Name      string                  `json:"name"`
 
@@ -7800,11 +8577,14 @@ type IglooDataAttachment struct {
 	Reason string `json:"reason"`
 
 	// Rule The policy a rule came from.
-	Rule   *DataRuleOrigin           `json:"rule,omitempty"`
-	Source string                    `json:"source"`
-	Status IglooDataAttachmentStatus `json:"status"`
-	Type   DataSourceType            `json:"type"`
-	Via    IglooDataAttachmentVia    `json:"via"`
+	Rule *DataRuleOrigin `json:"rule,omitempty"`
+
+	// Snippets Ways to use the source, ready to paste; none holds a secret.
+	Snippets []IglooDataSnippet        `json:"snippets"`
+	Source   string                    `json:"source"`
+	Status   IglooDataAttachmentStatus `json:"status"`
+	Type     DataSourceType            `json:"type"`
+	Via      IglooDataAttachmentVia    `json:"via"`
 }
 
 // IglooDataAttachmentMode defines model for IglooDataAttachment.Mode.
@@ -7827,6 +8607,23 @@ type IglooDataChoice struct {
 // IglooDataChoiceMode defines model for IglooDataChoice.Mode.
 type IglooDataChoiceMode string
 
+// IglooDataSnippet defines model for IglooDataSnippet.
+type IglooDataSnippet struct {
+	Code  string `json:"code"`
+	Label string `json:"label"`
+}
+
+// IglooDataTest defines model for IglooDataTest.
+type IglooDataTest struct {
+	// Check What was tried, such as SELECT 1.
+	Check string `json:"check"`
+
+	// Detail Why it failed.
+	Detail    string `json:"detail"`
+	LatencyMs int64  `json:"latency_ms"`
+	Ok        bool   `json:"ok"`
+}
+
 // IglooDefinition An igloo configuration in the "saved definition" state (spec §13.4).
 type IglooDefinition struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -7841,8 +8638,20 @@ type IglooDefinition struct {
 	// Settings Igloo setting key → value, as imported.
 	Settings map[string]any `json:"settings"`
 
+	// Sites Sites hosted again once it is provisioned, checked then (spec §24).
+	Sites []IglooDefinitionSite `json:"sites"`
+
 	// TemplateId Empty when the definition names no template.
 	TemplateId string `json:"template_id"`
+}
+
+// IglooDefinitionSite defines model for IglooDefinitionSite.
+type IglooDefinitionSite struct {
+	Exposure string  `json:"exposure"`
+	Folder   *string `json:"folder,omitempty"`
+	Name     string  `json:"name"`
+	Port     *int    `json:"port,omitempty"`
+	Type     string  `json:"type"`
 }
 
 // IglooFile defines model for IglooFile.
@@ -7921,6 +8730,15 @@ type IglooOrphan struct {
 	Vmid int    `json:"vmid"`
 }
 
+// IglooPort defines model for IglooPort.
+type IglooPort struct {
+	Address string `json:"address"`
+	Port    int    `json:"port"`
+
+	// Process The process's name, or empty when the agent could not tell.
+	Process string `json:"process"`
+}
+
 // IglooPreset defines model for IglooPreset.
 type IglooPreset struct {
 	Id   openapi_types.UUID `json:"id"`
@@ -7952,6 +8770,20 @@ type IglooProcesses struct {
 		Pid    int     `json:"pid"`
 		User   string  `json:"user"`
 	} `json:"processes"`
+}
+
+// IglooSiteChip defines model for IglooSiteChip.
+type IglooSiteChip struct {
+	Address string `json:"address"`
+
+	// Exposure The narrower of the site's own and what its igloo allows.
+	Exposure string             `json:"exposure"`
+	Id       openapi_types.UUID `json:"id"`
+
+	// IncludeCollaborators Whether the igloo's project may open it too.
+	IncludeCollaborators bool   `json:"include_collaborators"`
+	Name                 string `json:"name"`
+	State                string `json:"state"`
 }
 
 // IglooStatsSample An igloo's use over the last 5 seconds, from its agent (spec §19.5).
@@ -8013,7 +8845,8 @@ type ImportRequest struct {
 	Mappings        *[]struct {
 		Ref string `json:"ref"`
 
-		// Replacement A person's UPN or a group's id to use instead; empty leaves the reference out.
+		// Replacement A person's UPN or a group's id to use instead; empty leaves the reference out. For a Key Vault
+		// secret (`key_vault`) or a Proxmox storage (`storage`), the name here; empty keeps it as written.
 		Replacement string                    `json:"replacement"`
 		Type        ImportRequestMappingsType `json:"type"`
 	} `json:"mappings,omitempty"`
@@ -8057,7 +8890,9 @@ type ImportValidation struct {
 	// Manifest A bundle's manifest, as it was signed.
 	Manifest BundleManifest `json:"manifest"`
 
-	// Mappings People (`user`), Entra groups (`microsoft`) and GitHub teams (`github`) this Iglu cannot find.
+	// Mappings People (`user`), Entra groups (`microsoft`) and GitHub teams (`github`) this Iglu cannot find, which need a
+	// choice; and the names of Key Vault secrets (`key_vault`) and Proxmox storages (`storage`) nothing here uses
+	// yet, which are kept as written unless replaced.
 	Mappings []struct {
 		Ref    string                       `json:"ref"`
 		Type   ImportValidationMappingsType `json:"type"`
@@ -8130,14 +8965,52 @@ type LearningReportRow struct {
 	TutorialTitle string `json:"tutorial_title"`
 }
 
+// LiveHalt defines model for LiveHalt.
+type LiveHalt struct {
+	// Finished The igloos an emergency stop is done with.
+	Finished int          `json:"finished"`
+	Kind     LiveHaltKind `json:"kind"`
+
+	// Message A freeze's message; empty for one on named people.
+	Message string        `json:"message"`
+	Scope   LiveHaltScope `json:"scope"`
+
+	// Targets How many groups, templates, people or tags it covers; 0 for all.
+	Targets int `json:"targets"`
+	Total   int `json:"total"`
+}
+
+// LiveHaltKind defines model for LiveHalt.Kind.
+type LiveHaltKind string
+
+// LiveHaltScope defines model for LiveHalt.Scope.
+type LiveHaltScope string
+
 // LiveHeader defines model for LiveHeader.
 type LiveHeader struct {
-	EgressDeniesPerMinute float64     `json:"egressDeniesPerMinute"`
-	LoginsLastHour        int         `json:"loginsLastHour"`
-	Nodes                 *[]LiveNode `json:"nodes"`
+	// BrowserSessions Open workspace tabs and editors.
+	BrowserSessions       int     `json:"browserSessions"`
+	EgressDeniesPerMinute float64 `json:"egressDeniesPerMinute"`
+
+	// Halts Emergency stops still running, then the freezes in force.
+	Halts          []LiveHalt  `json:"halts"`
+	LoginsLastHour int         `json:"loginsLastHour"`
+	Nodes          *[]LiveNode `json:"nodes"`
 
 	// Queue Igloos waiting in the provisioning queue.
-	Queue   int           `json:"queue"`
+	Queue int `json:"queue"`
+
+	// Running Igloos that count against the running limit, on every node.
+	Running int `json:"running"`
+
+	// RunningCap capacity.max_running_igloos_global; 0 is no limit.
+	RunningCap int `json:"runningCap"`
+
+	// SitesDown Hosted sites whose igloo or port does not answer.
+	SitesDown int `json:"sitesDown"`
+
+	// SitesUp Hosted sites that answer.
+	SitesUp int           `json:"sitesUp"`
 	Workers *[]LiveWorker `json:"workers"`
 }
 
@@ -8188,11 +9061,14 @@ type LiveIgloo struct {
 	NetIn *float64 `json:"netIn"`
 
 	// NetOut Bytes a second sent, since the last sample.
-	NetOut      *float64           `json:"netOut"`
-	Node        string             `json:"node"`
-	Owner       string             `json:"owner"`
-	OwnerId     openapi_types.UUID `json:"ownerId"`
-	Quarantined bool               `json:"quarantined"`
+	NetOut  *float64           `json:"netOut"`
+	Node    string             `json:"node"`
+	Owner   string             `json:"owner"`
+	OwnerId openapi_types.UUID `json:"ownerId"`
+
+	// Practice A tutorial's practice igloo (spec §29.3).
+	Practice    bool `json:"practice"`
+	Quarantined bool `json:"quarantined"`
 
 	// Sessions The people using it now. Only browser sessions exist until the SSH
 	// gateway, CLI tunnels, desktops and collaboration are built.
@@ -8222,9 +9098,14 @@ type LiveIglooData struct {
 	// Connections Connections counted this hour.
 	Connections int64 `json:"connections"`
 
-	// Mode read or write.
+	// Mode read or read_write.
 	Mode string `json:"mode"`
 	Name string `json:"name"`
+
+	// Open Connections open now through the egress proxy. Left out for a
+	// source igloos reach directly, whose open connections only the
+	// gateway sees.
+	Open *int   `json:"open,omitempty"`
 	Prod bool   `json:"prod"`
 	Slug string `json:"slug"`
 }
@@ -8271,8 +9152,15 @@ type LiveNode struct {
 	// Running Igloos running on the node.
 	Running int `json:"running"`
 
+	// State What Iglu does with the node: active, draining, maintenance or
+	// offline; empty for one it has not sampled yet.
+	State string `json:"state"`
+
 	// Status Proxmox's node status, such as online or offline.
 	Status string `json:"status"`
+
+	// ToMove Igloos a draining node still has to move.
+	ToMove int `json:"toMove"`
 }
 
 // LiveSession Someone using an igloo now.
@@ -8336,12 +9224,27 @@ type LogLine struct {
 	Ts  time.Time `json:"ts"`
 }
 
+// LogPage defines model for LogPage.
+type LogPage struct {
+	Lines []LogLine `json:"lines"`
+
+	// NextBefore Ask for the page before with `before`; absent on the last one.
+	NextBefore *int64 `json:"next_before,omitempty"`
+}
+
+// LogSeverity defines model for LogSeverity.
+type LogSeverity string
+
 // Me defines model for Me.
 type Me struct {
 	// AccessStartsOn For someone set up before their first sign-in who signed in before
 	// their start date (spec §4.2): the day their groups and roles start.
 	// Absent for everyone else.
 	AccessStartsOn *openapi_types.Date `json:"access_starts_on,omitempty"`
+
+	// Approvals How many requests of every kind wait for this person's decision
+	// (`GET /api/approvals`), which shows the Approvals link.
+	Approvals int `json:"approvals"`
 
 	// AuthProvider How the session signed in. `breakglass` is the break-glass account (spec §4).
 	AuthProvider SessionProvider `json:"auth_provider"`
@@ -8351,10 +9254,9 @@ type Me struct {
 	DataRequests *int   `json:"data_requests,omitempty"`
 	DisplayName  string `json:"display_name"`
 
-	// DownloadApprovals How many waiting download requests (spec §16.2) this person may
-	// still decide, which shows the Approvals link.
-	DownloadApprovals int     `json:"download_approvals"`
-	Email             *string `json:"email,omitempty"`
+	// DisplayTz The IANA zone to show dates and times in (`system.display_tz`).
+	DisplayTz *string `json:"display_tz,omitempty"`
+	Email     *string `json:"email,omitempty"`
 
 	// EmergencyChanges Whether this session may make an emergency change (spec §13.1):
 	// the built-in `admin` role for the whole organisation. For showing
@@ -8988,14 +9890,19 @@ type PendingAccessRequest struct {
 
 // PendingImportRow defines model for PendingImportRow.
 type PendingImportRow struct {
-	Email string `json:"email"`
+	Department *string `json:"department,omitempty"`
+
+	// DisplayName From the directory, when found.
+	DisplayName *string `json:"display_name,omitempty"`
+	Email       string  `json:"email"`
 
 	// Field The column at fault, when one is.
 	Field  *string  `json:"field,omitempty"`
 	Groups []string `json:"groups"`
 	Line   int      `json:"line"`
 
-	// Lookup After `apply`, what the directory said (found, not_found, failed).
+	// Lookup What the directory said (found, not_found, failed), before and
+	// after `apply`; absent on a row that needs fixing.
 	Lookup *string `json:"lookup,omitempty"`
 
 	// Message Why the row cannot be invited.
@@ -9127,6 +10034,16 @@ type PersonRef struct {
 	Name string             `json:"name"`
 }
 
+// PersonalDataExport defines model for PersonalDataExport.
+type PersonalDataExport struct {
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// File Where to download it, once.
+	File     string             `json:"file"`
+	FileName string             `json:"file_name"`
+	Id       openapi_types.UUID `json:"id"`
+}
+
 // PersonalSecret defines model for PersonalSecret.
 type PersonalSecret struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -9242,6 +10159,11 @@ type ProjectAccessWarning struct {
 
 // ProjectDetail defines model for ProjectDetail.
 type ProjectDetail struct {
+	// AccessWarnings Each collaborator and repository where the provider would not
+	// let the collaborator clone, for those who may change the
+	// project (spec §10.1); empty for anyone else.
+	AccessWarnings *[]ProjectAccessWarning `json:"access_warnings,omitempty"`
+
 	// Activity The 20 latest audited changes to the project.
 	Activity []struct {
 		Action string `json:"action"`
@@ -9253,10 +10175,13 @@ type ProjectDetail struct {
 	ArchivedAt *time.Time `json:"archived_at,omitempty"`
 
 	// CanManage The person may link repositories, archive and (with can_share) set collaborators.
-	CanManage   bool      `json:"can_manage"`
-	CanShare    bool      `json:"can_share"`
-	CreatedAt   time.Time `json:"created_at"`
-	Description string    `json:"description"`
+	CanManage bool      `json:"can_manage"`
+	CanShare  bool      `json:"can_share"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Crossing A time-boxed crossing of an information barrier between two people, or by one to a resource of the other's (spec §5.9).
+	Crossing    *BarrierCrossing `json:"crossing,omitempty"`
+	Description string           `json:"description"`
 
 	// Group A group or a person, by id and name.
 	Group      *NamedRef          `json:"group,omitempty"`
@@ -9311,7 +10236,10 @@ type ProjectSetup struct {
 	CommitStep    SetupStep `json:"commit_step"`
 	DefaultBranch string    `json:"default_branch"`
 	FullName      string    `json:"full_name"`
-	Location      string    `json:"location"`
+
+	// IglooTemplate The igloo template the starter suggests (spec §10.1).
+	IglooTemplate *string `json:"igloo_template,omitempty"`
+	Location      string  `json:"location"`
 
 	// Problem What went wrong with the last failed step.
 	Problem  string         `json:"problem"`
@@ -9332,6 +10260,97 @@ type ProjectSetupVisibility string
 
 // ProviderID defines model for ProviderID.
 type ProviderID string
+
+// ProvisionedIgloo defines model for ProvisionedIgloo.
+type ProvisionedIgloo struct {
+	// Apps The workspace apps the igloo runs, its default first (spec
+	// §12.15), as its agent was last asked: code-server before the
+	// first push. `state` is what systemd last reported in the igloo:
+	// `not_reported` until the agent answers.
+	Apps      []IglooApp `json:"apps"`
+	CreatedAt time.Time  `json:"created_at"`
+
+	// Crossing On one igloo read by someone other than its owner: the wall crossing
+	// (spec §5.9) that lets them reach it across an information barrier,
+	// shown as a badge.
+	Crossing *BarrierCrossing `json:"crossing,omitempty"`
+
+	// Data The data sources attached to the igloo, in `GET /api/igloos` only.
+	Data        *[]string `json:"data,omitempty"`
+	Description string    `json:"description"`
+
+	// Error Why the igloo is in error; empty otherwise.
+	Error string `json:"error"`
+
+	// HostUnavailable On the igloo lists and pages: its Proxmox node has not been seen
+	// online for 2 minutes (spec §15.3 "Host unavailable"). Its status is
+	// the last one Iglu knew.
+	HostUnavailable *bool              `json:"host_unavailable,omitempty"`
+	Id              openapi_types.UUID `json:"id"`
+
+	// IdleStopAt When a running igloo is stopped unless used; in `GET /api/igloos` only.
+	IdleStopAt *time.Time `json:"idle_stop_at,omitempty"`
+
+	// MovedFrom The igloo whose work folder was copied into this one by "Move to new template" (spec §12.7), while that igloo still exists and once the copy is done; the Dashboard offers to delete it.
+	MovedFrom *openapi_types.UUID `json:"moved_from,omitempty"`
+	Name      string              `json:"name"`
+	OwnerId   openapi_types.UUID  `json:"owner_id"`
+
+	// PolicyVersions The policy versions that shaped its owner's entitlements at the
+	// igloo's last reconcile (spec §13.2), sorted by name. Empty until a
+	// running igloo is first reconciled.
+	PolicyVersions []PolicyVersionRef `json:"policy_versions"`
+
+	// Practice Only on a practice igloo (spec §29.3): the tutorial it was made
+	// for and when it is deleted. Shown as a "Practice" label.
+	Practice *struct {
+		DeletesAt  time.Time `json:"deletes_at"`
+		TutorialId string    `json:"tutorial_id"`
+	} `json:"practice,omitempty"`
+
+	// ProjectId The project the igloo was made for, if any (spec §10.1).
+	ProjectId *openapi_types.UUID `json:"project_id,omitempty"`
+
+	// Repos The repositories it was made with, cloned at its first start.
+	Repos []CloneRequest `json:"repos"`
+
+	// Settings Its igloo settings, as stored (key → value).
+	Settings map[string]any `json:"settings"`
+
+	// Sites The igloo's hosted sites, in `GET /api/igloos` only.
+	Sites          *[]IglooSiteChip `json:"sites,omitempty"`
+	SitesNotHosted *[]struct {
+		Message string `json:"message"`
+		Name    string `json:"name"`
+	} `json:"sites_not_hosted,omitempty"`
+
+	// Status `waiting` is a new igloo waiting for capacity (see `waiting`).
+	Status ProvisionedIglooStatus `json:"status"`
+
+	// StatusAt When the status last changed.
+	StatusAt time.Time `json:"status_at"`
+
+	// StatusDetail What the igloo is doing within its status; empty when nothing.
+	StatusDetail string `json:"status_detail"`
+
+	// TemplateBlockedUntil Its template version is blocked; when the grace period ends and it is saved and stopped (spec §12.7). Absent unless blocked.
+	TemplateBlockedUntil *time.Time `json:"template_blocked_until,omitempty"`
+
+	// TemplateDeprecated Its template version is deprecated, so the Dashboard says so (spec §12.7); absent unless deprecated.
+	TemplateDeprecated *bool  `json:"template_deprecated,omitempty"`
+	TemplateId         string `json:"template_id"`
+
+	// TemplateUpdate A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none.
+	TemplateUpdate          *string         `json:"template_update,omitempty"`
+	TemplateVersion         string          `json:"template_version"`
+	TemplateVulnerabilities *SeverityCounts `json:"template_vulnerabilities,omitempty"`
+
+	// Waiting A create, start or resume waiting for capacity (spec §5.8, §12.9); absent when it does not wait.
+	Waiting *IglooWait `json:"waiting,omitempty"`
+}
+
+// ProvisionedIglooStatus `waiting` is a new igloo waiting for capacity (see `waiting`).
+type ProvisionedIglooStatus string
 
 // PurgeRun defines model for PurgeRun.
 type PurgeRun struct {
@@ -9387,12 +10406,15 @@ type QuotaLimits struct {
 
 // QuotaUsage What a group and every group below it use now. Cores, memory, igloos
 // and GPUs count igloos holding host resources; disk counts every igloo
-// that still has a disk, at its allocated size.
+// that still has a disk, at its allocated size plus what its save points
+// take; sites counts the hosted sites of those igloos that have not
+// ended.
 type QuotaUsage struct {
 	Gpus            int     `json:"gpus"`
 	RunningCores    int     `json:"running_cores"`
 	RunningIgloos   int     `json:"running_igloos"`
 	RunningMemoryGb float32 `json:"running_memory_gb"`
+	Sites           int     `json:"sites"`
 	TotalDiskGb     int     `json:"total_disk_gb"`
 }
 
@@ -9403,7 +10425,9 @@ type QuotaUsagePoint struct {
 
 	// Usage What a group and every group below it use now. Cores, memory, igloos
 	// and GPUs count igloos holding host resources; disk counts every igloo
-	// that still has a disk, at its allocated size.
+	// that still has a disk, at its allocated size plus what its save points
+	// take; sites counts the hosted sites of those igloos that have not
+	// ended.
 	Usage QuotaUsage `json:"usage"`
 }
 
@@ -9792,6 +10816,9 @@ type RuntimeVersion struct {
 	// BlockedAt When it was first blocked; its grace period counts from here. Absent unless blocked.
 	BlockedAt *time.Time `json:"blocked_at,omitempty"`
 
+	// ChangeRequestId The change request that published it, when change approval was on.
+	ChangeRequestId *openapi_types.UUID `json:"change_request_id,omitempty"`
+
 	// EolDate Upstream's end-of-life date, when known.
 	EolDate *openapi_types.Date `json:"eol_date,omitempty"`
 
@@ -9960,6 +10987,9 @@ type SettingDefinition struct {
 	// EnvSeed The environment variable that sets the value at first start only.
 	EnvSeed *string `json:"env_seed,omitempty"`
 
+	// Fields For an object with fixed parts, each part.
+	Fields *[]SettingPart `json:"fields,omitempty"`
+
 	// FourEyes A change needs a second person's approval.
 	FourEyes bool `json:"four_eyes"`
 
@@ -9968,10 +10998,18 @@ type SettingDefinition struct {
 	HasCeiling bool   `json:"has_ceiling"`
 	Help       string `json:"help"`
 
+	// Item One part of a setting whose value is an object or a list of objects,
+	// described as a setting is: `fields` are an object's fixed parts,
+	// `values` what each free name holds, `item` one entry of a list.
+	Item *SettingPart `json:"item,omitempty"`
+
 	// Key For example `admins.min_admins`.
-	Key   string   `json:"key"`
-	Label string   `json:"label"`
-	Max   *float64 `json:"max,omitempty"`
+	Key string `json:"key"`
+
+	// KeyLabel For an object with free names, what a name is, such as a language name.
+	KeyLabel *string  `json:"key_label,omitempty"`
+	Label    string   `json:"label"`
+	Max      *float64 `json:"max,omitempty"`
 
 	// Merge How values from several policies combine.
 	Merge *string `json:"merge,omitempty"`
@@ -9992,6 +11030,11 @@ type SettingDefinition struct {
 	Subcategory string                `json:"subcategory"`
 	Type        SettingDefinitionType `json:"type"`
 	Unit        *string               `json:"unit,omitempty"`
+
+	// Values One part of a setting whose value is an object or a list of objects,
+	// described as a setting is: `fields` are an object's fixed parts,
+	// `values` what each free name holds, `item` one entry of a list.
+	Values *SettingPart `json:"values,omitempty"`
 
 	// ZeroIsUnlimited Only when true; a number of 0 means no limit.
 	ZeroIsUnlimited *bool `json:"zero_is_unlimited,omitempty"`
@@ -10026,6 +11069,41 @@ type SettingGroupValue struct {
 	Value   any `json:"value"`
 	Version int `json:"version"`
 }
+
+// SettingPart One part of a setting whose value is an object or a list of objects,
+// described as a setting is: `fields` are an object's fixed parts,
+// `values` what each free name holds, `item` one entry of a list.
+type SettingPart struct {
+	Allowed *[]string `json:"allowed,omitempty"`
+	Elem    *string   `json:"elem,omitempty"`
+
+	// EmptyMeansAll Only when true; an empty list allows everything.
+	EmptyMeansAll *bool          `json:"empty_means_all,omitempty"`
+	Fields        *[]SettingPart `json:"fields,omitempty"`
+
+	// Item One part of a setting whose value is an object or a list of objects,
+	// described as a setting is: `fields` are an object's fixed parts,
+	// `values` what each free name holds, `item` one entry of a list.
+	Item     *SettingPart `json:"item,omitempty"`
+	Key      string       `json:"key"`
+	KeyLabel *string      `json:"key_label,omitempty"`
+	Label    string       `json:"label"`
+	Max      *float64     `json:"max,omitempty"`
+	Min      *float64     `json:"min,omitempty"`
+
+	// Required Only when true; the part must be given.
+	Required *bool           `json:"required,omitempty"`
+	Type     SettingPartType `json:"type"`
+	Unit     *string         `json:"unit,omitempty"`
+
+	// Values One part of a setting whose value is an object or a list of objects,
+	// described as a setting is: `fields` are an object's fixed parts,
+	// `values` what each free name holds, `item` one entry of a list.
+	Values *SettingPart `json:"values,omitempty"`
+}
+
+// SettingPartType defines model for SettingPart.Type.
+type SettingPartType string
 
 // SettingValue defines model for SettingValue.
 type SettingValue struct {
@@ -10146,23 +11224,30 @@ type Site struct {
 	CreatedAt  time.Time    `json:"created_at"`
 	CspSources []string     `json:"csp_sources"`
 
+	// DlpWarnings Only in the answer to publish: DLP matches in the files just published, under
+	// the owner's download rules. They only warn (spec §24.2).
+	DlpWarnings *[]DownloadFinding `json:"dlp_warnings,omitempty"`
+
 	// EffectiveExposure The narrower of the site's own exposure and what its igloo allows now.
-	EffectiveExposure string             `json:"effective_exposure"`
-	ExpiresAt         *time.Time         `json:"expires_at,omitempty"`
-	Exposure          string             `json:"exposure"`
-	Folder            *string            `json:"folder,omitempty"`
-	HealthPath        string             `json:"health_path"`
-	Id                openapi_types.UUID `json:"id"`
-	IglooId           openapi_types.UUID `json:"igloo_id"`
-	KeepAwake         bool               `json:"keep_awake"`
-	LiveVersion       *int               `json:"live_version,omitempty"`
-	Name              string             `json:"name"`
-	OwnerId           openapi_types.UUID `json:"owner_id"`
-	PassIdentity      bool               `json:"pass_identity"`
-	Port              *int               `json:"port,omitempty"`
+	EffectiveExposure    string             `json:"effective_exposure"`
+	ExpiresAt            *time.Time         `json:"expires_at,omitempty"`
+	Exposure             string             `json:"exposure"`
+	Folder               *string            `json:"folder,omitempty"`
+	HealthPath           string             `json:"health_path"`
+	Id                   openapi_types.UUID `json:"id"`
+	IglooId              openapi_types.UUID `json:"igloo_id"`
+	IncludeCollaborators *bool              `json:"include_collaborators,omitempty"`
+	IndexFile            *string            `json:"index_file,omitempty"`
+	KeepAwake            bool               `json:"keep_awake"`
+	LiveVersion          *int               `json:"live_version,omitempty"`
+	Name                 string             `json:"name"`
+	OwnerId              openapi_types.UUID `json:"owner_id"`
+	PassIdentity         bool               `json:"pass_identity"`
+	Port                 *int               `json:"port,omitempty"`
 
 	// Process A start command Iglu keeps running as iglu-site-<id>.
-	Process *SiteProcess `json:"process,omitempty"`
+	Process     *SiteProcess `json:"process,omitempty"`
+	SpaFallback *bool        `json:"spa_fallback,omitempty"`
 
 	// State live, starting, down, asleep, waking, paused, expired, revoked or suspended.
 	State       string `json:"state"`
@@ -10189,6 +11274,10 @@ type SiteDetail struct {
 		Requests int64     `json:"requests"`
 	} `json:"hours"`
 
+	// PublishLevel For a published snapshot, the igloo's download level, which
+	// publishing follows.
+	PublishLevel *SiteDetailPublishLevel `json:"publish_level,omitempty"`
+
 	// Requests The last requests, newest first.
 	Requests []SiteRequest `json:"requests"`
 	Site     Site          `json:"site"`
@@ -10200,7 +11289,21 @@ type SiteDetail struct {
 		Requests  int64              `json:"requests"`
 		UserId    openapi_types.UUID `json:"user_id"`
 	} `json:"viewers"`
+
+	// Waiting A publish that waits for approval, if there is one.
+	Waiting *struct {
+		CreatedAt time.Time `json:"created_at"`
+		ExpiresAt time.Time `json:"expires_at"`
+		Files     int       `json:"files"`
+
+		// Id The download request.
+		Id openapi_types.UUID `json:"id"`
+	} `json:"waiting,omitempty"`
 }
+
+// SiteDetailPublishLevel For a published snapshot, the igloo's download level, which
+// publishing follows.
+type SiteDetailPublishLevel string
 
 // SiteDraft A site as its owner wants it (spec §24.6).
 type SiteDraft struct {
@@ -10218,8 +11321,14 @@ type SiteDraft struct {
 	// Folder The static types only; inside /home/dev/work, absolute or relative to it.
 	Folder     *string `json:"folder,omitempty"`
 	HealthPath *string `json:"health_path,omitempty"`
-	KeepAwake  *bool   `json:"keep_awake,omitempty"`
-	Name       string  `json:"name"`
+
+	// IncludeCollaborators A private site of an igloo in a project also opens for the project's collaborators.
+	IncludeCollaborators *bool `json:"include_collaborators,omitempty"`
+
+	// IndexFile Static types; the file a folder answers with. Empty means index.html.
+	IndexFile *string `json:"index_file,omitempty"`
+	KeepAwake *bool   `json:"keep_awake,omitempty"`
+	Name      string  `json:"name"`
 
 	// PassIdentity Send the viewer's UPN and name to the app as X-Iglu-Viewer.
 	PassIdentity *bool `json:"pass_identity,omitempty"`
@@ -10229,6 +11338,9 @@ type SiteDraft struct {
 
 	// Process A start command Iglu keeps running as iglu-site-<id>.
 	Process *SiteProcess `json:"process,omitempty"`
+
+	// SpaFallback Static types; a missing path without an extension answers with the root index file. On unless false.
+	SpaFallback *bool `json:"spa_fallback,omitempty"`
 
 	// Type live_port, static_live or static_snapshot. Fixed once the site exists.
 	Type          string `json:"type"`
@@ -10651,7 +11763,13 @@ type TutorialDocumentStep struct {
 	// Target The data-tour id of the element to point at.
 	Target *string `json:"target,omitempty"`
 	Title  string  `json:"title"`
-	When   *string `json:"when,omitempty"`
+
+	// Video An https address of a video, on one of learning.video_hosts.
+	Video *string `json:"video,omitempty"`
+
+	// VideoCaption The video in words; needed with a video.
+	VideoCaption *string `json:"video_caption,omitempty"`
+	When         *string `json:"when,omitempty"`
 
 	// Where The target named in words; needed with a target.
 	Where *string `json:"where,omitempty"`
@@ -10715,6 +11833,12 @@ type TutorialStep struct {
 	// Target The data-tour id of the element to spotlight.
 	Target *string `json:"target,omitempty"`
 	Title  string  `json:"title"`
+
+	// Video An https address of a video, on one of learning.video_hosts.
+	Video *string `json:"video,omitempty"`
+
+	// VideoCaption The video in words.
+	VideoCaption *string `json:"video_caption,omitempty"`
 
 	// Where The target named in words.
 	Where *string `json:"where,omitempty"`
@@ -10830,6 +11954,24 @@ type IdempotencyKey = string
 
 // IglooId defines model for IglooId.
 type IglooId = openapi_types.UUID
+
+// LogBefore defines model for LogBefore.
+type LogBefore = int64
+
+// LogIgloo defines model for LogIgloo.
+type LogIgloo = openapi_types.UUID
+
+// LogLevel defines model for LogLevel.
+type LogLevel = LogSeverity
+
+// LogLimit defines model for LogLimit.
+type LogLimit = int
+
+// LogText defines model for LogText.
+type LogText = string
+
+// LogUntil defines model for LogUntil.
+type LogUntil = time.Time
 
 // NodeName defines model for NodeName.
 type NodeName = string
@@ -11654,6 +12796,9 @@ type ExportEgressSetParams struct {
 // ExportEgressSetParamsFormat defines parameters for ExportEgressSet.
 type ExportEgressSetParamsFormat string
 
+// ListEmergencyStops200JSONResponseBodyDefaultMode defines model for ListEmergencyStops200JSONResponseBody.DefaultMode.
+type ListEmergencyStops200JSONResponseBodyDefaultMode string
+
 // RestoreEmergencyStopNetworkJSONBody defines body for RestoreEmergencyStopNetwork for application/json ContentType.
 type RestoreEmergencyStopNetworkJSONBody struct {
 	Reason string `json:"reason"`
@@ -11707,6 +12852,19 @@ type ChangeGroupParams struct {
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
 }
 
+// AddGroupLinkJSONBody defines body for AddGroupLink for application/json ContentType.
+type AddGroupLinkJSONBody struct {
+	// BarrierOverrideReason For barriers.manage holders, when the link crosses a barrier.
+	BarrierOverrideReason *string `json:"barrier_override_reason,omitempty"`
+
+	// Name For display. Empty when none was given.
+	Name     string     `json:"name"`
+	Provider ProviderID `json:"provider"`
+
+	// Ref The Entra group's object ID or the GitHub team's numeric ID.
+	Ref string `json:"ref"`
+}
+
 // AddGroupLinkParams defines parameters for AddGroupLink.
 type AddGroupLinkParams struct {
 	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
@@ -11743,6 +12901,15 @@ type RemoveGroupLinkParams struct {
 type AskToFinishGroupIglooJSONBody struct {
 	Note *string `json:"note,omitempty"`
 }
+
+// ListGroupMembersParams defines parameters for ListGroupMembers.
+type ListGroupMembersParams struct {
+	// Format `csv` downloads name, UPN, membership (direct, derived or invited) and expiry.
+	Format *ListGroupMembersParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ListGroupMembersParamsFormat defines parameters for ListGroupMembers.
+type ListGroupMembersParamsFormat string
 
 // AddGroupMembersJSONBody defines body for AddGroupMembers for application/json ContentType.
 type AddGroupMembersJSONBody struct {
@@ -11838,6 +13005,27 @@ type AttachGroupPolicyJSONBody struct {
 
 // AttachGroupPolicyParams defines parameters for AttachGroupPolicy.
 type AttachGroupPolicyParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// SetGroupPoliciesJSONBody defines body for SetGroupPolicies for application/json ContentType.
+type SetGroupPoliciesJSONBody struct {
+	Policies []openapi_types.UUID `json:"policies"`
+}
+
+// SetGroupPoliciesParams defines parameters for SetGroupPolicies.
+type SetGroupPoliciesParams struct {
 	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
 	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
 	// when the change will wait for approval: without it the answer is 422
@@ -12009,47 +13197,95 @@ type GetLiveStreamParams struct {
 
 // ListAuditLogLinesParams defines parameters for ListAuditLogLines.
 type ListAuditLogLinesParams struct {
-	Before *int64     `form:"before,omitempty" json:"before,omitempty"`
-	Until  *time.Time `form:"until,omitempty" json:"until,omitempty"`
+	// Before A line number from `next_before`, for the page before it.
+	Before *LogBefore `form:"before,omitempty" json:"before,omitempty"`
 
-	// Q Text found in the details, any case.
-	Q     *string `form:"q,omitempty" json:"q,omitempty"`
-	Limit *int    `form:"limit,omitempty" json:"limit,omitempty"`
+	// Until A time to jump to; only older lines.
+	Until *LogUntil `form:"until,omitempty" json:"until,omitempty"`
+
+	// Q Text found anywhere in the line (in an audit event, in its details), any case.
+	Q *LogText `form:"q,omitempty" json:"q,omitempty"`
+
+	// Igloo Only the lines about this igloo. New ones arrive on the console's `logs:<source>:<igloo id>` topic.
+	Igloo *LogIgloo `form:"igloo,omitempty" json:"igloo,omitempty"`
+	Limit *LogLimit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListDataLogsParams defines parameters for ListDataLogs.
+type ListDataLogsParams struct {
+	// Before A line number from `next_before`, for the page before it.
+	Before *LogBefore `form:"before,omitempty" json:"before,omitempty"`
+
+	// Until A time to jump to; only older lines.
+	Until *LogUntil `form:"until,omitempty" json:"until,omitempty"`
+
+	// Level The lowest level shown.
+	Level *LogLevel `form:"level,omitempty" json:"level,omitempty"`
+
+	// Q Text found anywhere in the line (in an audit event, in its details), any case.
+	Q *LogText `form:"q,omitempty" json:"q,omitempty"`
+
+	// Igloo Only the lines about this igloo. New ones arrive on the console's `logs:<source>:<igloo id>` topic.
+	Igloo *LogIgloo `form:"igloo,omitempty" json:"igloo,omitempty"`
+	Limit *LogLimit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListEdgeLogsParams defines parameters for ListEdgeLogs.
+type ListEdgeLogsParams struct {
+	// Before A line number from `next_before`, for the page before it.
+	Before *LogBefore `form:"before,omitempty" json:"before,omitempty"`
+
+	// Until A time to jump to; only older lines.
+	Until *LogUntil `form:"until,omitempty" json:"until,omitempty"`
+
+	// Level The lowest level shown.
+	Level *LogLevel `form:"level,omitempty" json:"level,omitempty"`
+
+	// Q Text found anywhere in the line (in an audit event, in its details), any case.
+	Q *LogText `form:"q,omitempty" json:"q,omitempty"`
+
+	// Igloo Only the lines about this igloo. New ones arrive on the console's `logs:<source>:<igloo id>` topic.
+	Igloo *LogIgloo `form:"igloo,omitempty" json:"igloo,omitempty"`
+	Limit *LogLimit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // ListEgressLogsParams defines parameters for ListEgressLogs.
 type ListEgressLogsParams struct {
-	Before *int64     `form:"before,omitempty" json:"before,omitempty"`
-	Until  *time.Time `form:"until,omitempty" json:"until,omitempty"`
+	// Before A line number from `next_before`, for the page before it.
+	Before *LogBefore `form:"before,omitempty" json:"before,omitempty"`
 
-	// Level The lowest level shown (refusals are WARN).
-	Level *ListEgressLogsParamsLevel `form:"level,omitempty" json:"level,omitempty"`
+	// Until A time to jump to; only older lines.
+	Until *LogUntil `form:"until,omitempty" json:"until,omitempty"`
 
-	// Q Text found anywhere in the line, any case.
-	Q     *string `form:"q,omitempty" json:"q,omitempty"`
-	Limit *int    `form:"limit,omitempty" json:"limit,omitempty"`
+	// Level The lowest level shown.
+	Level *LogLevel `form:"level,omitempty" json:"level,omitempty"`
+
+	// Q Text found anywhere in the line (in an audit event, in its details), any case.
+	Q *LogText `form:"q,omitempty" json:"q,omitempty"`
+
+	// Igloo Only the lines about this igloo. New ones arrive on the console's `logs:<source>:<igloo id>` topic.
+	Igloo *LogIgloo `form:"igloo,omitempty" json:"igloo,omitempty"`
+	Limit *LogLimit `form:"limit,omitempty" json:"limit,omitempty"`
 }
-
-// ListEgressLogsParamsLevel defines parameters for ListEgressLogs.
-type ListEgressLogsParamsLevel string
 
 // ListPlatformLogsParams defines parameters for ListPlatformLogs.
 type ListPlatformLogsParams struct {
-	Until *time.Time `form:"until,omitempty" json:"until,omitempty"`
+	// Until A time to jump to; only older lines.
+	Until *LogUntil `form:"until,omitempty" json:"until,omitempty"`
 
 	// Event The start of the lines' event, such as `provision.`.
 	Event *string `form:"event,omitempty" json:"event,omitempty"`
 
 	// Level The lowest level shown.
-	Level *ListPlatformLogsParamsLevel `form:"level,omitempty" json:"level,omitempty"`
+	Level *LogLevel `form:"level,omitempty" json:"level,omitempty"`
 
-	// Q Text found anywhere in the line, any case.
-	Q     *string `form:"q,omitempty" json:"q,omitempty"`
-	Limit *int    `form:"limit,omitempty" json:"limit,omitempty"`
+	// Q Text found anywhere in the line (in an audit event, in its details), any case.
+	Q *LogText `form:"q,omitempty" json:"q,omitempty"`
+
+	// Igloo Only the lines about this igloo. New ones arrive on the console's `logs:<source>:<igloo id>` topic.
+	Igloo *LogIgloo `form:"igloo,omitempty" json:"igloo,omitempty"`
+	Limit *LogLimit `form:"limit,omitempty" json:"limit,omitempty"`
 }
-
-// ListPlatformLogsParamsLevel defines parameters for ListPlatformLogs.
-type ListPlatformLogsParamsLevel string
 
 // CreateNamingRuleJSONBody defines body for CreateNamingRule for application/json ContentType.
 type CreateNamingRuleJSONBody struct {
@@ -12184,6 +13420,14 @@ type ChangeNamingRuleJSONBodyUniqueness string
 
 // ChangeNamingRuleJSONBodyUserEditable defines model for ChangeNamingRuleJSONBody.UserEditable.
 type ChangeNamingRuleJSONBodyUserEditable string
+
+// ExportNamingRuleParams defines parameters for ExportNamingRule.
+type ExportNamingRuleParams struct {
+	Format *ExportNamingRuleParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ExportNamingRuleParamsFormat defines parameters for ExportNamingRule.
+type ExportNamingRuleParamsFormat string
 
 // DeleteOverrideParams defines parameters for DeleteOverride.
 type DeleteOverrideParams struct {
@@ -12516,6 +13760,14 @@ type ChangePendingUserParams struct {
 // ChangePendingUserJSONBodyPersona defines model for ChangePendingUserJSONBody.Persona.
 type ChangePendingUserJSONBodyPersona string
 
+// ExportPendingUserParams defines parameters for ExportPendingUser.
+type ExportPendingUserParams struct {
+	Format *ExportPendingUserParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ExportPendingUserParamsFormat defines parameters for ExportPendingUser.
+type ExportPendingUserParamsFormat string
+
 // CreatePolicyParams defines parameters for CreatePolicy.
 type CreatePolicyParams struct {
 	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
@@ -12700,6 +13952,14 @@ type ChangeRepoLocationJSONBodyDefaultVisibility string
 // ChangeRepoLocationJSONBodyProvider defines model for ChangeRepoLocationJSONBody.Provider.
 type ChangeRepoLocationJSONBodyProvider string
 
+// ExportRepoLocationParams defines parameters for ExportRepoLocation.
+type ExportRepoLocationParams struct {
+	Format *ExportRepoLocationParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ExportRepoLocationParamsFormat defines parameters for ExportRepoLocation.
+type ExportRepoLocationParamsFormat string
+
 // CreateRepoTemplateJSONBody defines body for CreateRepoTemplate for application/json ContentType.
 type CreateRepoTemplateJSONBody struct {
 	Description *string `json:"description,omitempty"`
@@ -12738,6 +13998,14 @@ type CreateRepoTemplateParams struct {
 
 // CreateRepoTemplateJSONBodySource defines model for CreateRepoTemplateJSONBody.Source.
 type CreateRepoTemplateJSONBodySource string
+
+// ExportRepoTemplateParams defines parameters for ExportRepoTemplate.
+type ExportRepoTemplateParams struct {
+	Format *ExportRepoTemplateParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ExportRepoTemplateParamsFormat defines parameters for ExportRepoTemplate.
+type ExportRepoTemplateParamsFormat string
 
 // DeleteRepoTemplateParams defines parameters for DeleteRepoTemplate.
 type DeleteRepoTemplateParams struct {
@@ -12901,6 +14169,15 @@ type ExportRoleParams struct {
 // ExportRoleParamsFormat defines parameters for ExportRole.
 type ExportRoleParamsFormat string
 
+// AddRuntimeMetadataJSONBody defines body for AddRuntimeMetadata for application/json ContentType.
+type AddRuntimeMetadataJSONBody struct {
+	EolDate *openapi_types.Date `json:"eol_date,omitempty"`
+	Lang    string              `json:"lang"`
+	Notes   *string             `json:"notes,omitempty"`
+	Sha256  string              `json:"sha256"`
+	Version string              `json:"version"`
+}
+
 // ImportRuntimeJSONBody defines body for ImportRuntime for application/json ContentType.
 type ImportRuntimeJSONBody struct {
 	EolDate *openapi_types.Date `json:"eol_date,omitempty"`
@@ -12936,6 +14213,22 @@ type PauseRuntimeRolloutJSONBody struct {
 // SetRuntimeStatusJSONBody defines body for SetRuntimeStatus for application/json ContentType.
 type SetRuntimeStatusJSONBody struct {
 	Status RuntimeStatus `json:"status"`
+}
+
+// SetRuntimeStatusParams defines parameters for SetRuntimeStatus.
+type SetRuntimeStatusParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
 }
 
 // CreateCatalogSecretJSONBody defines body for CreateCatalogSecret for application/json ContentType.
@@ -13136,6 +14429,38 @@ type InspectSiteJSONBody struct {
 	SecurityInvestigation *bool  `json:"security_investigation,omitempty"`
 }
 
+// ClearStatusOverrideParams defines parameters for ClearStatusOverride.
+type ClearStatusOverrideParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// SetStatusOverrideParams defines parameters for SetStatusOverride.
+type SetStatusOverrideParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
 // ExportTemplateParams defines parameters for ExportTemplate.
 type ExportTemplateParams struct {
 	Format *ExportTemplateParamsFormat `form:"format,omitempty" json:"format,omitempty"`
@@ -13187,6 +14512,24 @@ type CreateTutorialParams struct {
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
 }
+
+// PreviewTutorialJSONBody defines body for PreviewTutorial for application/json ContentType.
+type PreviewTutorialJSONBody struct {
+	// Document A tutorial in the built-in YAML format (spec §29.3), as JSON. CEL in
+	// `requires` and a step's `when` is checked on save.
+	Document TutorialDocument `json:"document"`
+
+	// User Whose access to use; yourself when left out.
+	User *openapi_types.UUID `json:"user,omitempty"`
+}
+
+// ExportTutorialParams defines parameters for ExportTutorial.
+type ExportTutorialParams struct {
+	Format *ExportTutorialParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ExportTutorialParamsFormat defines parameters for ExportTutorial.
+type ExportTutorialParamsFormat string
 
 // DeleteTutorialParams defines parameters for DeleteTutorial.
 type DeleteTutorialParams struct {
@@ -13290,6 +14633,22 @@ type InvitePendingMemberParams struct {
 
 // InvitePendingMemberJSONBodyPersona defines model for InvitePendingMemberJSONBody.Persona.
 type InvitePendingMemberJSONBodyPersona string
+
+// RemovePendingMemberParams defines parameters for RemovePendingMember.
+type RemovePendingMemberParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
 
 // GetHelpParams defines parameters for GetHelp.
 type GetHelpParams struct {
@@ -13420,6 +14779,14 @@ type GetIglooGraphsParams struct {
 // GetIglooGraphsParamsTimeframe defines parameters for GetIglooGraphs.
 type GetIglooGraphsParamsTimeframe string
 
+// RefreshIglooLanguagesParams defines parameters for RefreshIglooLanguages.
+type RefreshIglooLanguagesParams struct {
+	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
+	// the person means. For 24 hours, the same key from the same person
+	// returns the first answer instead of acting again (spec §12.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
 // UpgradeIglooLanguageJSONBody defines body for UpgradeIglooLanguage for application/json ContentType.
 type UpgradeIglooLanguageJSONBody struct {
 	// UpgradeAnyway Upgrade although repositories hold unpushed work.
@@ -13503,6 +14870,19 @@ type RestoreIglooJSONBody struct {
 
 // RestoreIglooParams defines parameters for RestoreIgloo.
 type RestoreIglooParams struct {
+	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
+	// the person means. For 24 hours, the same key from the same person
+	// returns the first answer instead of acting again (spec §12.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// SetIglooRuntimesJSONBody defines body for SetIglooRuntimes for application/json ContentType.
+type SetIglooRuntimesJSONBody struct {
+	Runtimes map[string]string `json:"runtimes"`
+}
+
+// SetIglooRuntimesParams defines parameters for SetIglooRuntimes.
+type SetIglooRuntimesParams struct {
 	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
 	// the person means. For 24 hours, the same key from the same person
 	// returns the first answer instead of acting again (spec §12.1).
@@ -13696,6 +15076,15 @@ type CheckSiteNameParams struct {
 	Site *openapi_types.UUID `form:"site,omitempty" json:"site,omitempty"`
 }
 
+// ListSharedSites200JSONResponseBodySitesExposure defines model for ListSharedSites200JSONResponseBody.Sites.Exposure.
+type ListSharedSites200JSONResponseBodySitesExposure string
+
+// PublishSiteJSONBody defines body for PublishSite for application/json ContentType.
+type PublishSiteJSONBody struct {
+	// Justification Why the files need to leave the igloo, for the approvers.
+	Justification *string `json:"justification,omitempty"`
+}
+
 // FinishAdoPushParams defines parameters for FinishAdoPush.
 type FinishAdoPushParams struct {
 	Code  *string `form:"code,omitempty" json:"code,omitempty"`
@@ -13831,7 +15220,7 @@ type CreateGroupJSONRequestBody = GroupDraft
 type ChangeGroupJSONRequestBody = GroupChange
 
 // AddGroupLinkJSONRequestBody defines body for AddGroupLink for application/json ContentType.
-type AddGroupLinkJSONRequestBody = GroupLink
+type AddGroupLinkJSONRequestBody AddGroupLinkJSONBody
 
 // AskToFinishGroupIglooJSONRequestBody defines body for AskToFinishGroupIgloo for application/json ContentType.
 type AskToFinishGroupIglooJSONRequestBody AskToFinishGroupIglooJSONBody
@@ -13847,6 +15236,9 @@ type SetGroupOwnersJSONRequestBody SetGroupOwnersJSONBody
 
 // AttachGroupPolicyJSONRequestBody defines body for AttachGroupPolicy for application/json ContentType.
 type AttachGroupPolicyJSONRequestBody AttachGroupPolicyJSONBody
+
+// SetGroupPoliciesJSONRequestBody defines body for SetGroupPolicies for application/json ContentType.
+type SetGroupPoliciesJSONRequestBody SetGroupPoliciesJSONBody
 
 // PutGroupQuotasJSONRequestBody defines body for PutGroupQuotas for application/json ContentType.
 type PutGroupQuotasJSONRequestBody PutGroupQuotasJSONBody
@@ -13938,6 +15330,9 @@ type CreateRoleJSONRequestBody = RoleDraft
 // ChangeRoleJSONRequestBody defines body for ChangeRole for application/json ContentType.
 type ChangeRoleJSONRequestBody = RoleChange
 
+// AddRuntimeMetadataJSONRequestBody defines body for AddRuntimeMetadata for application/json ContentType.
+type AddRuntimeMetadataJSONRequestBody AddRuntimeMetadataJSONBody
+
 // ImportRuntimeJSONRequestBody defines body for ImportRuntime for application/json ContentType.
 type ImportRuntimeJSONRequestBody ImportRuntimeJSONBody
 
@@ -13991,6 +15386,9 @@ type SetTemplateStatusJSONRequestBody SetTemplateStatusJSONBody
 
 // CreateTutorialJSONRequestBody defines body for CreateTutorial for application/json ContentType.
 type CreateTutorialJSONRequestBody CreateTutorialJSONBody
+
+// PreviewTutorialJSONRequestBody defines body for PreviewTutorial for application/json ContentType.
+type PreviewTutorialJSONRequestBody PreviewTutorialJSONBody
 
 // ChangeTutorialJSONRequestBody defines body for ChangeTutorial for application/json ContentType.
 type ChangeTutorialJSONRequestBody ChangeTutorialJSONBody
@@ -14054,6 +15452,9 @@ type ResetIglooJSONRequestBody ResetIglooJSONBody
 
 // RestoreIglooJSONRequestBody defines body for RestoreIgloo for application/json ContentType.
 type RestoreIglooJSONRequestBody RestoreIglooJSONBody
+
+// SetIglooRuntimesJSONRequestBody defines body for SetIglooRuntimes for application/json ContentType.
+type SetIglooRuntimesJSONRequestBody SetIglooRuntimesJSONBody
 
 // CreateIglooSiteJSONRequestBody defines body for CreateIglooSite for application/json ContentType.
 type CreateIglooSiteJSONRequestBody = SiteDraft
@@ -14124,6 +15525,9 @@ type UseSearchResultJSONRequestBody = SearchRef
 // UpdateSiteJSONRequestBody defines body for UpdateSite for application/json ContentType.
 type UpdateSiteJSONRequestBody = SiteDraft
 
+// PublishSiteJSONRequestBody defines body for PublishSite for application/json ContentType.
+type PublishSiteJSONRequestBody PublishSiteJSONBody
+
 // SaveTutorialProgressJSONRequestBody defines body for SaveTutorialProgress for application/json ContentType.
 type SaveTutorialProgressJSONRequestBody = TutorialProgressUpdate
 
@@ -14186,6 +15590,9 @@ type ServerInterface interface {
 	// VerifyAuditChain Check the audit chain.
 	// (GET /api/admin/audit/verify)
 	VerifyAuditChain(w http.ResponseWriter, r *http.Request)
+	// GetBackupCoverage Which igloos have a recent backup, and what backups take.
+	// (GET /api/admin/backups)
+	GetBackupCoverage(w http.ResponseWriter, r *http.Request)
 	// ListBarrierCrossings The crossings register.
 	// (GET /api/admin/barrier-crossings)
 	ListBarrierCrossings(w http.ResponseWriter, r *http.Request)
@@ -14216,6 +15623,9 @@ type ServerInterface interface {
 	// GetBarrierMembers Who is on each side of a barrier.
 	// (GET /api/admin/barriers/{id}/members)
 	GetBarrierMembers(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// ListBarrierSuspensions What a barrier suspends that was shared before it stood in the way.
+	// (GET /api/admin/barriers/{id}/suspended)
+	ListBarrierSuspensions(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// ListCABundles List CA bundles.
 	// (GET /api/admin/ca-bundles)
 	ListCABundles(w http.ResponseWriter, r *http.Request)
@@ -14425,7 +15835,7 @@ type ServerInterface interface {
 	SaveStopGroupIgloo(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, id IglooId)
 	// ListGroupMembers The people in a group, and how each one belongs.
 	// (GET /api/admin/groups/{group}/members)
-	ListGroupMembers(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
+	ListGroupMembers(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params ListGroupMembersParams)
 	// AddGroupMembers Add people to a group by hand.
 	// (POST /api/admin/groups/{group}/members)
 	AddGroupMembers(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params AddGroupMembersParams)
@@ -14444,6 +15854,9 @@ type ServerInterface interface {
 	// AttachGroupPolicy Attach a policy to a group.
 	// (POST /api/admin/groups/{group}/policies)
 	AttachGroupPolicy(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params AttachGroupPolicyParams)
+	// SetGroupPolicies Make a group's policies exactly these.
+	// (PUT /api/admin/groups/{group}/policies)
+	SetGroupPolicies(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params SetGroupPoliciesParams)
 	// DetachGroupPolicy Take a policy off a group.
 	// (DELETE /api/admin/groups/{group}/policies/{policy})
 	DetachGroupPolicy(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, policy openapi_types.UUID, params DetachGroupPolicyParams)
@@ -14477,6 +15890,9 @@ type ServerInterface interface {
 	// SendIglooMessage Send an igloo's owner an in-app message.
 	// (POST /api/admin/igloos/{id}/message)
 	SendIglooMessage(w http.ResponseWriter, r *http.Request, id IglooId)
+	// GetIglooPorts The ports a running igloo listens on.
+	// (GET /api/admin/igloos/{id}/ports)
+	GetIglooPorts(w http.ResponseWriter, r *http.Request, id IglooId)
 	// GetIglooProcesses A running igloo's busiest processes and listening ports.
 	// (GET /api/admin/igloos/{id}/processes)
 	GetIglooProcesses(w http.ResponseWriter, r *http.Request, id IglooId)
@@ -14537,6 +15953,12 @@ type ServerInterface interface {
 	// ListAuditLogLines Audit events as log lines, newest first.
 	// (GET /api/admin/logs/audit)
 	ListAuditLogLines(w http.ResponseWriter, r *http.Request, params ListAuditLogLinesParams)
+	// ListDataLogs Data credentials and connections, newest first.
+	// (GET /api/admin/logs/data)
+	ListDataLogs(w http.ResponseWriter, r *http.Request, params ListDataLogsParams)
+	// ListEdgeLogs Requests to hosted sites, newest first.
+	// (GET /api/admin/logs/edge)
+	ListEdgeLogs(w http.ResponseWriter, r *http.Request, params ListEdgeLogsParams)
 	// ListEgressLogs Egress proxy decisions, newest first.
 	// (GET /api/admin/logs/egress)
 	ListEgressLogs(w http.ResponseWriter, r *http.Request, params ListEgressLogsParams)
@@ -14558,6 +15980,9 @@ type ServerInterface interface {
 	// ChangeNamingRule Replace a naming rule.
 	// (PUT /api/admin/naming-rules/{rule})
 	ChangeNamingRule(w http.ResponseWriter, r *http.Request, rule string, params ChangeNamingRuleParams)
+	// ExportNamingRule Export a naming rule as YAML.
+	// (GET /api/admin/naming-rules/{slug}/export)
+	ExportNamingRule(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportNamingRuleParams)
 	// ListOverrides Every user override.
 	// (GET /api/admin/overrides)
 	ListOverrides(w http.ResponseWriter, r *http.Request)
@@ -14636,6 +16061,9 @@ type ServerInterface interface {
 	// LookUpPendingUser Look an open invitation's email up in the directory again.
 	// (POST /api/admin/pending-users/{pending}/lookup)
 	LookUpPendingUser(w http.ResponseWriter, r *http.Request, pending PendingID)
+	// ExportPendingUser Export an invitation as YAML.
+	// (GET /api/admin/pending-users/{slug}/export)
+	ExportPendingUser(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportPendingUserParams)
 	// ListPermissions The permission catalogue, by category.
 	// (GET /api/admin/permissions)
 	ListPermissions(w http.ResponseWriter, r *http.Request)
@@ -14687,6 +16115,9 @@ type ServerInterface interface {
 	// ChangeRepoLocation Replace a repository location.
 	// (PUT /api/admin/repo-locations/{location})
 	ChangeRepoLocation(w http.ResponseWriter, r *http.Request, location string, params ChangeRepoLocationParams)
+	// ExportRepoLocation Export a repository location as YAML.
+	// (GET /api/admin/repo-locations/{slug}/export)
+	ExportRepoLocation(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportRepoLocationParams)
 	// ListRepoTemplates List repository templates.
 	// (GET /api/admin/repo-templates)
 	ListRepoTemplates(w http.ResponseWriter, r *http.Request)
@@ -14696,6 +16127,9 @@ type ServerInterface interface {
 	// UploadRepoTemplateArchive Upload a starter's files, for an upload template.
 	// (POST /api/admin/repo-templates/archives)
 	UploadRepoTemplateArchive(w http.ResponseWriter, r *http.Request)
+	// ExportRepoTemplate Export a repository template as YAML.
+	// (GET /api/admin/repo-templates/{slug}/export)
+	ExportRepoTemplate(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportRepoTemplateParams)
 	// DeleteRepoTemplate Delete a repository template.
 	// (DELETE /api/admin/repo-templates/{template})
 	DeleteRepoTemplate(w http.ResponseWriter, r *http.Request, template string, params DeleteRepoTemplateParams)
@@ -14747,6 +16181,9 @@ type ServerInterface interface {
 	// ListRuntimes List the runtime catalogue.
 	// (GET /api/admin/runtimes)
 	ListRuntimes(w http.ResponseWriter, r *http.Request)
+	// AddRuntimeMetadata Record a runtime version without its artifact.
+	// (POST /api/admin/runtimes)
+	AddRuntimeMetadata(w http.ResponseWriter, r *http.Request)
 	// ImportRuntime Import a runtime version into the runtime store.
 	// (POST /api/admin/runtimes/import)
 	ImportRuntime(w http.ResponseWriter, r *http.Request)
@@ -14767,7 +16204,7 @@ type ServerInterface interface {
 	CheckRuntimeUpdates(w http.ResponseWriter, r *http.Request)
 	// SetRuntimeStatus Publish, deprecate or block a runtime version.
 	// (PUT /api/admin/runtimes/{lang}/{version}/status)
-	SetRuntimeStatus(w http.ResponseWriter, r *http.Request, lang string, version string)
+	SetRuntimeStatus(w http.ResponseWriter, r *http.Request, lang string, version string, params SetRuntimeStatusParams)
 	// ListCatalogSecrets List the secrets catalogue.
 	// (GET /api/admin/secrets)
 	ListCatalogSecrets(w http.ResponseWriter, r *http.Request)
@@ -14848,10 +16285,10 @@ type ServerInterface interface {
 	UnsuspendSite(w http.ResponseWriter, r *http.Request, site SiteId)
 	// ClearStatusOverride Go back to the worked-out state for a component.
 	// (DELETE /api/admin/status/components/{component}/override)
-	ClearStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponentId)
+	ClearStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponentId, params ClearStatusOverrideParams)
 	// SetStatusOverride Set a component's state on the status page by hand.
 	// (PUT /api/admin/status/components/{component}/override)
-	SetStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponentId)
+	SetStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponentId, params SetStatusOverrideParams)
 	// ListStatusIncidents Incidents and scheduled maintenance, open, upcoming or from the last 90 days.
 	// (GET /api/admin/status/incidents)
 	ListStatusIncidents(w http.ResponseWriter, r *http.Request)
@@ -14885,6 +16322,12 @@ type ServerInterface interface {
 	// CreateTutorial Publish a new custom tutorial.
 	// (POST /api/admin/tutorials)
 	CreateTutorial(w http.ResponseWriter, r *http.Request, params CreateTutorialParams)
+	// PreviewTutorial A draft tutorial as one person would take it.
+	// (POST /api/admin/tutorials/preview)
+	PreviewTutorial(w http.ResponseWriter, r *http.Request)
+	// ExportTutorial Export a custom tutorial as YAML.
+	// (GET /api/admin/tutorials/{slug}/export)
+	ExportTutorial(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportTutorialParams)
 	// DeleteTutorial Delete a custom tutorial.
 	// (DELETE /api/admin/tutorials/{tutorial})
 	DeleteTutorial(w http.ResponseWriter, r *http.Request, tutorial string, params DeleteTutorialParams)
@@ -14906,11 +16349,17 @@ type ServerInterface interface {
 	// PreviewUserFirstDay Preview what a person's first day shows them.
 	// (GET /api/admin/users/{user}/first-day)
 	PreviewUserFirstDay(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
+	// ListUserIglooDefinitions A person's saved igloo definitions, by name.
+	// (GET /api/admin/users/{user}/igloo-definitions)
+	ListUserIglooDefinitions(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
+	// ProvisionUserIglooDefinition Make an igloo for a person from one of their saved definitions.
+	// (POST /api/admin/users/{user}/igloo-definitions/{id}/provision)
+	ProvisionUserIglooDefinition(w http.ResponseWriter, r *http.Request, user openapi_types.UUID, id openapi_types.UUID)
 	// MergeUser Merge a person into someone else.
 	// (POST /api/admin/users/{user}/merge)
 	MergeUser(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
 	// ExportPersonalData Export everything Iglu holds about a person.
-	// (GET /api/admin/users/{user}/personal-data)
+	// (POST /api/admin/users/{user}/personal-data)
 	ExportPersonalData(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
 	// QuarantineUserIgloos Quarantine every igloo a person has.
 	// (POST /api/admin/users/{user}/quarantine)
@@ -14927,6 +16376,9 @@ type ServerInterface interface {
 	// ListAdminWarnings What the admin area should warn about.
 	// (GET /api/admin/warnings)
 	ListAdminWarnings(w http.ResponseWriter, r *http.Request)
+	// ListApprovals My approvals.
+	// (GET /api/approvals)
+	ListApprovals(w http.ResponseWriter, r *http.Request)
 	// ListDownloadApprovals My approvals for downloads.
 	// (GET /api/approvals/downloads)
 	ListDownloadApprovals(w http.ResponseWriter, r *http.Request)
@@ -14981,6 +16433,9 @@ type ServerInterface interface {
 	// InvitePendingMember Invite someone into a group before their first sign-in.
 	// (POST /api/groups/{group}/pending-members)
 	InvitePendingMember(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params InvitePendingMemberParams)
+	// RemovePendingMember Take someone who has not signed in yet out of a group.
+	// (DELETE /api/groups/{group}/pending-members/{pending})
+	RemovePendingMember(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, pending openapi_types.UUID, params RemovePendingMemberParams)
 	// GetHelp The user guide, as the help panel shows it.
 	// (GET /api/help)
 	GetHelp(w http.ResponseWriter, r *http.Request, params GetHelpParams)
@@ -15032,6 +16487,9 @@ type ServerInterface interface {
 	// DetachIglooData Detach a data source from an igloo.
 	// (DELETE /api/igloos/{id}/data/{source})
 	DetachIglooData(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, source string)
+	// TestIglooData Try an attached source from inside the igloo.
+	// (POST /api/igloos/{id}/data/{source}/test)
+	TestIglooData(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, source string)
 	// GetIglooDiskUsage How much of a running igloo's disk its work folder's largest folders take.
 	// (GET /api/igloos/{id}/disk-usage)
 	GetIglooDiskUsage(w http.ResponseWriter, r *http.Request, id IglooId)
@@ -15053,6 +16511,9 @@ type ServerInterface interface {
 	// GetIglooLanguages The languages an igloo uses by default, and the upgrades it may take.
 	// (GET /api/igloos/{id}/languages)
 	GetIglooLanguages(w http.ResponseWriter, r *http.Request, id IglooId)
+	// RefreshIglooLanguages Check a running igloo's repository pins again.
+	// (POST /api/igloos/{id}/languages/refresh)
+	RefreshIglooLanguages(w http.ResponseWriter, r *http.Request, id IglooId, params RefreshIglooLanguagesParams)
 	// UpgradeIglooLanguage Upgrade a running igloo's default version of a language.
 	// (POST /api/igloos/{id}/languages/{lang}/upgrade)
 	UpgradeIglooLanguage(w http.ResponseWriter, r *http.Request, id IglooId, lang string, params UpgradeIglooLanguageParams)
@@ -15080,6 +16541,9 @@ type ServerInterface interface {
 	// RestoreIgloo Return an igloo's disk to a save point.
 	// (POST /api/igloos/{id}/restore)
 	RestoreIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params RestoreIglooParams)
+	// SetIglooRuntimes Change the languages of a running igloo.
+	// (PUT /api/igloos/{id}/runtimes)
+	SetIglooRuntimes(w http.ResponseWriter, r *http.Request, id IglooId, params SetIglooRuntimesParams)
 	// ListSavePoints An igloo's save points, oldest first.
 	// (GET /api/igloos/{id}/save-points)
 	ListSavePoints(w http.ResponseWriter, r *http.Request, id IglooId)
@@ -15143,7 +16607,7 @@ type ServerInterface interface {
 	// ListMyBarrierCrossings The crossings the signed-in person is part of.
 	// (GET /api/me/barrier-crossings)
 	ListMyBarrierCrossings(w http.ResponseWriter, r *http.Request)
-	// RequestBarrierCrossing Ask to cross an information barrier to work with someone.
+	// RequestBarrierCrossing Ask to cross an information barrier to work with someone, or to reach one thing of theirs.
 	// (POST /api/me/barrier-crossings)
 	RequestBarrierCrossing(w http.ResponseWriter, r *http.Request)
 	// GetMyData What Iglu holds about the signed-in person.
@@ -15161,10 +16625,10 @@ type ServerInterface interface {
 	// PutMyDataCredential Store the person's own credential for a source.
 	// (PUT /api/me/data-credentials/{source})
 	PutMyDataCredential(w http.ResponseWriter, r *http.Request, source string)
-	// ExportMyData Download everything Iglu holds about me.
-	// (GET /api/me/data/export)
+	// ExportMyData Export everything Iglu holds about me.
+	// (POST /api/me/data/export)
 	ExportMyData(w http.ResponseWriter, r *http.Request)
-	// ExportMyConfiguration Export my igloo configurations and presets as a signed bundle.
+	// ExportMyConfiguration Export my igloo configurations, presets and projects as a signed bundle.
 	// (GET /api/me/export)
 	ExportMyConfiguration(w http.ResponseWriter, r *http.Request, params ExportMyConfigurationParams)
 	// GetMyFirstDay What the signed-in person's first day shows them.
@@ -15251,6 +16715,9 @@ type ServerInterface interface {
 	// StartPracticeIgloo Make, or find, the signed-in person's practice igloo.
 	// (POST /api/practice-igloo)
 	StartPracticeIgloo(w http.ResponseWriter, r *http.Request)
+	// GetPersonalDataExport Download a personal data export.
+	// (GET /api/privacy-exports/{export}/file)
+	GetPersonalDataExport(w http.ResponseWriter, r *http.Request, export openapi_types.UUID)
 	// ListProjects My projects and those shared with me.
 	// (GET /api/projects)
 	ListProjects(w http.ResponseWriter, r *http.Request, params ListProjectsParams)
@@ -15269,6 +16736,9 @@ type ServerInterface interface {
 	// ArchiveProject Archive a project.
 	// (POST /api/projects/{project}/archive)
 	ArchiveProject(w http.ResponseWriter, r *http.Request, project openapi_types.UUID)
+	// ExportProject Download a project's settings as a YAML file.
+	// (GET /api/projects/{project}/export)
+	ExportProject(w http.ResponseWriter, r *http.Request, project openapi_types.UUID)
 	// SetProjectMembers Set a project's collaborators.
 	// (PUT /api/projects/{project}/members)
 	SetProjectMembers(w http.ResponseWriter, r *http.Request, project openapi_types.UUID)
@@ -15308,6 +16778,9 @@ type ServerInterface interface {
 	// CheckSiteName Whether the caller may give a site this name, and its address.
 	// (GET /api/site-names/{name})
 	CheckSiteName(w http.ResponseWriter, r *http.Request, name string, params CheckSiteNameParams)
+	// ListSharedSites The sites others have shared with the signed-in person.
+	// (GET /api/sites/shared)
+	ListSharedSites(w http.ResponseWriter, r *http.Request)
 	// RevokeSite End one of the caller's sites.
 	// (DELETE /api/sites/{site})
 	RevokeSite(w http.ResponseWriter, r *http.Request, site SiteId)
@@ -16183,6 +17656,20 @@ func (siw *ServerInterfaceWrapper) VerifyAuditChain(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// GetBackupCoverage operation middleware
+func (siw *ServerInterfaceWrapper) GetBackupCoverage(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBackupCoverage(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListBarrierCrossings operation middleware
 func (siw *ServerInterfaceWrapper) ListBarrierCrossings(w http.ResponseWriter, r *http.Request) {
 
@@ -16479,6 +17966,32 @@ func (siw *ServerInterfaceWrapper) GetBarrierMembers(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetBarrierMembers(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBarrierSuspensions operation middleware
+func (siw *ServerInterfaceWrapper) ListBarrierSuspensions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBarrierSuspensions(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -19002,8 +20515,24 @@ func (siw *ServerInterfaceWrapper) ListGroupMembers(w http.ResponseWriter, r *ht
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListGroupMembersParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListGroupMembers(w, r, group)
+		siw.Handler.ListGroupMembers(w, r, group, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -19341,6 +20870,75 @@ func (siw *ServerInterfaceWrapper) AttachGroupPolicy(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AttachGroupPolicy(w, r, group, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetGroupPolicies operation middleware
+func (siw *ServerInterfaceWrapper) SetGroupPolicies(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "group" -------------
+	var group openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &group, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetGroupPoliciesParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetGroupPolicies(w, r, group, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -19840,6 +21438,32 @@ func (siw *ServerInterfaceWrapper) SendIglooMessage(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SendIglooMessage(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetIglooPorts operation middleware
+func (siw *ServerInterfaceWrapper) GetIglooPorts(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIglooPorts(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -20445,6 +22069,19 @@ func (siw *ServerInterfaceWrapper) ListAuditLogLines(w http.ResponseWriter, r *h
 		return
 	}
 
+	// ------------- Optional query parameter "igloo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "igloo", r.URL.Query(), &params.Igloo, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "igloo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "igloo", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "limit" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
@@ -20460,6 +22097,202 @@ func (siw *ServerInterfaceWrapper) ListAuditLogLines(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListAuditLogLines(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListDataLogs operation middleware
+func (siw *ServerInterfaceWrapper) ListDataLogs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListDataLogsParams
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "until" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "until", r.URL.Query(), &params.Until, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "until"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "until", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "level" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "level", r.URL.Query(), &params.Level, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "level"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "level", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "igloo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "igloo", r.URL.Query(), &params.Igloo, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "igloo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "igloo", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDataLogs(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListEdgeLogs operation middleware
+func (siw *ServerInterfaceWrapper) ListEdgeLogs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListEdgeLogsParams
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "until" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "until", r.URL.Query(), &params.Until, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "until"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "until", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "level" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "level", r.URL.Query(), &params.Level, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "level"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "level", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "igloo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "igloo", r.URL.Query(), &params.Igloo, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "igloo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "igloo", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListEdgeLogs(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -20526,6 +22359,19 @@ func (siw *ServerInterfaceWrapper) ListEgressLogs(w http.ResponseWriter, r *http
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "igloo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "igloo", r.URL.Query(), &params.Igloo, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "igloo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "igloo", Err: err})
 		}
 		return
 	}
@@ -20611,6 +22457,19 @@ func (siw *ServerInterfaceWrapper) ListPlatformLogs(w http.ResponseWriter, r *ht
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "igloo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "igloo", r.URL.Query(), &params.Igloo, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "igloo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "igloo", Err: err})
 		}
 		return
 	}
@@ -20868,6 +22727,48 @@ func (siw *ServerInterfaceWrapper) ChangeNamingRule(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ChangeNamingRule(w, r, rule, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportNamingRule operation middleware
+func (siw *ServerInterfaceWrapper) ExportNamingRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug ExportSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportNamingRuleParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportNamingRule(w, r, slug, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -21974,6 +23875,48 @@ func (siw *ServerInterfaceWrapper) LookUpPendingUser(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// ExportPendingUser operation middleware
+func (siw *ServerInterfaceWrapper) ExportPendingUser(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug ExportSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportPendingUserParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportPendingUser(w, r, slug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListPermissions operation middleware
 func (siw *ServerInterfaceWrapper) ListPermissions(w http.ResponseWriter, r *http.Request) {
 
@@ -22589,6 +24532,48 @@ func (siw *ServerInterfaceWrapper) ChangeRepoLocation(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ExportRepoLocation operation middleware
+func (siw *ServerInterfaceWrapper) ExportRepoLocation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug ExportSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportRepoLocationParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportRepoLocation(w, r, slug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListRepoTemplates operation middleware
 func (siw *ServerInterfaceWrapper) ListRepoTemplates(w http.ResponseWriter, r *http.Request) {
 
@@ -22668,6 +24653,48 @@ func (siw *ServerInterfaceWrapper) UploadRepoTemplateArchive(w http.ResponseWrit
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UploadRepoTemplateArchive(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportRepoTemplate operation middleware
+func (siw *ServerInterfaceWrapper) ExportRepoTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug ExportSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportRepoTemplateParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportRepoTemplate(w, r, slug, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -23422,6 +25449,20 @@ func (siw *ServerInterfaceWrapper) ListRuntimes(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// AddRuntimeMetadata operation middleware
+func (siw *ServerInterfaceWrapper) AddRuntimeMetadata(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddRuntimeMetadata(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ImportRuntime operation middleware
 func (siw *ServerInterfaceWrapper) ImportRuntime(w http.ResponseWriter, r *http.Request) {
 
@@ -23572,8 +25613,51 @@ func (siw *ServerInterfaceWrapper) SetRuntimeStatus(w http.ResponseWriter, r *ht
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetRuntimeStatusParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.SetRuntimeStatus(w, r, lang, version)
+		siw.Handler.SetRuntimeStatus(w, r, lang, version, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -24421,8 +26505,51 @@ func (siw *ServerInterfaceWrapper) ClearStatusOverride(w http.ResponseWriter, r 
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ClearStatusOverrideParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ClearStatusOverride(w, r, component)
+		siw.Handler.ClearStatusOverride(w, r, component, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -24447,8 +26574,51 @@ func (siw *ServerInterfaceWrapper) SetStatusOverride(w http.ResponseWriter, r *h
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetStatusOverrideParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.SetStatusOverride(w, r, component)
+		siw.Handler.SetStatusOverride(w, r, component, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -24762,6 +26932,62 @@ func (siw *ServerInterfaceWrapper) CreateTutorial(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// PreviewTutorial operation middleware
+func (siw *ServerInterfaceWrapper) PreviewTutorial(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewTutorial(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportTutorial operation middleware
+func (siw *ServerInterfaceWrapper) ExportTutorial(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug ExportSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportTutorialParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportTutorial(w, r, slug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteTutorial operation middleware
 func (siw *ServerInterfaceWrapper) DeleteTutorial(w http.ResponseWriter, r *http.Request) {
 
@@ -25050,6 +27276,67 @@ func (siw *ServerInterfaceWrapper) PreviewUserFirstDay(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// ListUserIglooDefinitions operation middleware
+func (siw *ServerInterfaceWrapper) ListUserIglooDefinitions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user" -------------
+	var user openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user", r.PathValue("user"), &user, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListUserIglooDefinitions(w, r, user)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ProvisionUserIglooDefinition operation middleware
+func (siw *ServerInterfaceWrapper) ProvisionUserIglooDefinition(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user" -------------
+	var user openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user", r.PathValue("user"), &user, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ProvisionUserIglooDefinition(w, r, user, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // MergeUser operation middleware
 func (siw *ServerInterfaceWrapper) MergeUser(w http.ResponseWriter, r *http.Request) {
 
@@ -25211,6 +27498,20 @@ func (siw *ServerInterfaceWrapper) ListAdminWarnings(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListAdminWarnings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListApprovals operation middleware
+func (siw *ServerInterfaceWrapper) ListApprovals(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListApprovals(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -25689,6 +27990,84 @@ func (siw *ServerInterfaceWrapper) InvitePendingMember(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.InvitePendingMember(w, r, group, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemovePendingMember operation middleware
+func (siw *ServerInterfaceWrapper) RemovePendingMember(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "group" -------------
+	var group openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &group, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "pending" -------------
+	var pending openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pending", r.PathValue("pending"), &pending, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pending", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RemovePendingMemberParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemovePendingMember(w, r, group, pending, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -26256,6 +28635,41 @@ func (siw *ServerInterfaceWrapper) DetachIglooData(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// TestIglooData operation middleware
+func (siw *ServerInterfaceWrapper) TestIglooData(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "source" -------------
+	var source string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "source", r.PathValue("source"), &source, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestIglooData(w, r, id, source)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetIglooDiskUsage operation middleware
 func (siw *ServerInterfaceWrapper) GetIglooDiskUsage(w http.ResponseWriter, r *http.Request) {
 
@@ -26501,6 +28915,56 @@ func (siw *ServerInterfaceWrapper) GetIglooLanguages(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetIglooLanguages(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RefreshIglooLanguages operation middleware
+func (siw *ServerInterfaceWrapper) RefreshIglooLanguages(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RefreshIglooLanguagesParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RefreshIglooLanguages(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -26941,6 +29405,56 @@ func (siw *ServerInterfaceWrapper) RestoreIgloo(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RestoreIgloo(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetIglooRuntimes operation middleware
+func (siw *ServerInterfaceWrapper) SetIglooRuntimes(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetIglooRuntimesParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetIglooRuntimes(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -28221,6 +30735,32 @@ func (siw *ServerInterfaceWrapper) StartPracticeIgloo(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// GetPersonalDataExport operation middleware
+func (siw *ServerInterfaceWrapper) GetPersonalDataExport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "export" -------------
+	var export openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "export", r.PathValue("export"), &export, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "export", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPersonalDataExport(w, r, export)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListProjects operation middleware
 func (siw *ServerInterfaceWrapper) ListProjects(w http.ResponseWriter, r *http.Request) {
 
@@ -28358,6 +30898,32 @@ func (siw *ServerInterfaceWrapper) ArchiveProject(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ArchiveProject(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportProject operation middleware
+func (siw *ServerInterfaceWrapper) ExportProject(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportProject(w, r, project)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -28753,6 +31319,20 @@ func (siw *ServerInterfaceWrapper) CheckSiteName(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CheckSiteName(w, r, name, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListSharedSites operation middleware
+func (siw *ServerInterfaceWrapper) ListSharedSites(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSharedSites(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -29566,6 +32146,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/projects/choices", wrapper.GetProjectChoices)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/projects/{project}", wrapper.GetProject)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/projects/{project}/retry", wrapper.RetryProjectSetup)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/projects/{project}/export", wrapper.ExportProject)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/projects/{project}/archive", wrapper.ArchiveProject)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/projects/{project}/repos", wrapper.RemoveProjectRepo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/projects/{project}/repos", wrapper.AddProjectRepo)
@@ -29590,6 +32171,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/data", wrapper.ListIglooData)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/data", wrapper.AttachIglooData)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/igloos/{id}/data/{source}", wrapper.DetachIglooData)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/data/{source}/test", wrapper.TestIglooData)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/igloos/{id}", wrapper.DeleteIgloo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}", wrapper.GetIgloo)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/igloos/{id}", wrapper.EditIglooSettings)
@@ -29615,14 +32197,17 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/restart", wrapper.RestartIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/patch", wrapper.PatchIgloo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/languages", wrapper.GetIglooLanguages)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/igloos/{id}/runtimes", wrapper.SetIglooRuntimes)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/languages/{lang}/upgrade", wrapper.UpgradeIglooLanguage)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/languages/refresh", wrapper.RefreshIglooLanguages)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/refresh-secrets", wrapper.RefreshIglooSecrets)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/move", wrapper.MoveIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/clone", wrapper.CloneIntoIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/validate-settings", wrapper.ValidateSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/first-day", wrapper.GetMyFirstDay)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/data", wrapper.GetMyData)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/data/export", wrapper.ExportMyData)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/data/export", wrapper.ExportMyData)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/privacy-exports/{export}/file", wrapper.GetPersonalDataExport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/export", wrapper.ExportMyConfiguration)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/link/{provider}", wrapper.StartLink)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/azure-devops-push", wrapper.UnlinkAdoPush)
@@ -29649,6 +32234,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/igloos/{id}/message", wrapper.SendIglooMessage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/{id}/stats", wrapper.StreamIglooStats)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/{id}/processes", wrapper.GetIglooProcesses)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/{id}/ports", wrapper.GetIglooPorts)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/{id}/live", wrapper.GetIglooLiveDetail)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/igloos/{id}/workspace-logs", wrapper.StreamWorkspaceLogs)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/orphans", wrapper.ListIglooOrphans)
@@ -29658,12 +32244,15 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/tutorial-images/{image}", wrapper.GetTutorialImage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/tutorials", wrapper.ListAdminTutorials)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/tutorials", wrapper.CreateTutorial)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/tutorials/preview", wrapper.PreviewTutorial)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/tutorials/{tutorial}", wrapper.DeleteTutorial)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/tutorials/{tutorial}", wrapper.GetAdminTutorial)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/tutorials/{tutorial}", wrapper.ChangeTutorial)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/live", wrapper.GetLiveSocket)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/logs/platform", wrapper.ListPlatformLogs)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/logs/egress", wrapper.ListEgressLogs)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/logs/data", wrapper.ListDataLogs)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/logs/edge", wrapper.ListEdgeLogs)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/logs/audit", wrapper.ListAuditLogLines)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/live/stream", wrapper.GetLiveStream)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/live/snapshot", wrapper.GetLiveSnapshot)
@@ -29692,6 +32281,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-profiles/{slug}/export", wrapper.ExportPackageProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/code-quality-profiles/{slug}/export", wrapper.ExportCodeQualityProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/dlp-patterns/{slug}/export", wrapper.ExportDLPPattern)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/naming-rules/{slug}/export", wrapper.ExportNamingRule)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/repo-locations/{slug}/export", wrapper.ExportRepoLocation)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/repo-templates/{slug}/export", wrapper.ExportRepoTemplate)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/tutorials/{slug}/export", wrapper.ExportTutorial)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/pending-users/{slug}/export", wrapper.ExportPendingUser)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ai-providers/{slug}/export", wrapper.ExportAIProvider)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ca-bundles/{slug}/export", wrapper.ExportCABundle)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/secrets-catalog/{slug}/export", wrapper.ExportCatalogSecret)
@@ -29699,6 +32293,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/access-reviews/{slug}/export", wrapper.ExportAccessReview)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/audit/verify", wrapper.VerifyAuditChain)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/groups/{group}/pending-members", wrapper.InvitePendingMember)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/groups/{group}/pending-members/{pending}", wrapper.RemovePendingMember)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/pending-users", wrapper.ListPendingUsers)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/pending-users", wrapper.CreatePendingUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/pending-users/import", wrapper.ImportPendingUsers)
@@ -29715,6 +32310,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.DeleteGroup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.GetGroup)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.ChangeGroup)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/backups", wrapper.GetBackupCoverage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/cluster", wrapper.ListClusterNodes)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/cluster/nodes/{node}/drain", wrapper.DrainClusterNode)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/cluster/nodes/{node}/igloos", wrapper.ListClusterNodeIgloos)
@@ -29742,6 +32338,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}/effective-settings", wrapper.GetGroupEffectiveSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}/policies", wrapper.ListGroupPolicies)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/groups/{group}/policies", wrapper.AttachGroupPolicy)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/groups/{group}/policies", wrapper.SetGroupPolicies)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/groups/{group}/policies/{policy}", wrapper.DetachGroupPolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-profiles", wrapper.ListPackageProfiles)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/package-profiles", wrapper.CreatePackageProfile)
@@ -29790,6 +32387,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/barriers/{id}", wrapper.GetBarrier)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/barriers/{id}", wrapper.ChangeBarrier)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/barriers/{id}/members", wrapper.GetBarrierMembers)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/barriers/{id}/suspended", wrapper.ListBarrierSuspensions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/data-access-report", wrapper.GetDataAccessReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/data-sources", wrapper.ListDataSources)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/data-sources", wrapper.CreateDataSource)
@@ -29826,9 +32424,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/policies/{policy}", wrapper.GetPolicy)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/policies/{policy}", wrapper.ChangePolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/users/{user}/first-day", wrapper.PreviewUserFirstDay)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/users/{user}/personal-data", wrapper.ExportPersonalData)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/personal-data", wrapper.ExportPersonalData)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/users/{user}/erasure", wrapper.CheckErasure)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/erasure", wrapper.ErasePerson)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/users/{user}/igloo-definitions", wrapper.ListUserIglooDefinitions)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/igloo-definitions/{id}/provision", wrapper.ProvisionUserIglooDefinition)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/suspend", wrapper.SuspendUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/reinstate", wrapper.ReinstateUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/merge", wrapper.MergeUser)
@@ -29880,6 +32480,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/access-reviews/{id}/report", wrapper.GetAccessReviewReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/templates", wrapper.ListTemplates)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/runtimes", wrapper.ListRuntimes)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/runtimes", wrapper.AddRuntimeMetadata)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/runtimes/import", wrapper.ImportRuntime)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/runtimes/report", wrapper.GetRuntimeReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/runtimes/rollouts", wrapper.ListRuntimeRollouts)
@@ -29935,6 +32536,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/ports", wrapper.ListIglooPorts)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/downloads/files", wrapper.ListDownloadFiles)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/downloads", wrapper.CreateDownloadRequest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/approvals", wrapper.ListApprovals)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/approvals/downloads", wrapper.ListDownloadApprovals)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/downloads", wrapper.ListMyDownloads)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/downloads/{download}", wrapper.GetDownloadRequest)
@@ -29945,6 +32547,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/sites", wrapper.CreateIglooSite)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/sites/audience", wrapper.ListSiteAudienceCandidates)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/site-names/{name}", wrapper.CheckSiteName)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/sites/shared", wrapper.ListSharedSites)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/sites/{site}", wrapper.RevokeSite)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/sites/{site}", wrapper.GetSite)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/sites/{site}", wrapper.UpdateSite)
@@ -31360,6 +33963,60 @@ func (response VerifyAuditChain403JSONResponse) VisitVerifyAuditChainResponse(w 
 	return err
 }
 
+type GetBackupCoverageRequestObject struct {
+}
+
+type GetBackupCoverageResponseObject interface {
+	VisitGetBackupCoverageResponse(w http.ResponseWriter) error
+}
+
+type GetBackupCoverage200JSONResponse struct {
+	Igloos           []BackupCoverageIgloo `json:"igloos"`
+	Storage          string                `json:"storage"`
+	TotalBytes       int64                 `json:"total_bytes"`
+	UnreachableNodes []string              `json:"unreachable_nodes"`
+}
+
+func (response GetBackupCoverage200JSONResponse) VisitGetBackupCoverageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBackupCoverage401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetBackupCoverage401JSONResponse) VisitGetBackupCoverageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBackupCoverage403JSONResponse Error
+
+func (response GetBackupCoverage403JSONResponse) VisitGetBackupCoverageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListBarrierCrossingsRequestObject struct {
 }
 
@@ -32077,6 +34734,72 @@ func (response GetBarrierMembers403JSONResponse) VisitGetBarrierMembersResponse(
 type GetBarrierMembers404JSONResponse Error
 
 func (response GetBarrierMembers404JSONResponse) VisitGetBarrierMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBarrierSuspensionsRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type ListBarrierSuspensionsResponseObject interface {
+	VisitListBarrierSuspensionsResponse(w http.ResponseWriter) error
+}
+
+type ListBarrierSuspensions200JSONResponse struct {
+	Suspended []BarrierSuspension `json:"suspended"`
+}
+
+func (response ListBarrierSuspensions200JSONResponse) VisitListBarrierSuspensionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBarrierSuspensions401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListBarrierSuspensions401JSONResponse) VisitListBarrierSuspensionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBarrierSuspensions403JSONResponse Error
+
+func (response ListBarrierSuspensions403JSONResponse) VisitListBarrierSuspensionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBarrierSuspensions404JSONResponse Error
+
+func (response ListBarrierSuspensions404JSONResponse) VisitListBarrierSuspensionsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -36042,7 +38765,9 @@ type ListEmergencyStopsResponseObject interface {
 }
 
 type ListEmergencyStops200JSONResponse struct {
-	Stops []EmergencyStop `json:"stops"`
+	// DefaultMode The mode the form starts on (ops.stop_default_mode).
+	DefaultMode ListEmergencyStops200JSONResponseBodyDefaultMode `json:"default_mode"`
+	Stops       []EmergencyStop                                  `json:"stops"`
 }
 
 func (response ListEmergencyStops200JSONResponse) VisitListEmergencyStopsResponse(w http.ResponseWriter) error {
@@ -37520,30 +40245,77 @@ func (response SaveStopGroupIgloo409JSONResponse) VisitSaveStopGroupIglooRespons
 }
 
 type ListGroupMembersRequestObject struct {
-	Group openapi_types.UUID `json:"group"`
+	Group  openapi_types.UUID `json:"group"`
+	Params ListGroupMembersParams
 }
 
 type ListGroupMembersResponseObject interface {
 	VisitListGroupMembersResponse(w http.ResponseWriter) error
 }
 
-type ListGroupMembers200JSONResponse struct {
-	Members []GroupMember `json:"members"`
+type ListGroupMembers200ResponseHeaders struct {
+	ContentDisposition *string
+}
 
-	// Pending People invited into the group who have not signed in yet
-	// (spec §4.2), by email. They count as members but use nothing.
-	Pending []PendingMember `json:"pending"`
+type ListGroupMembers200JSONResponse struct {
+	Body struct {
+		Members []GroupMember `json:"members"`
+
+		// Pending People invited into the group who have not signed in yet
+		// (spec §4.2), by email. They count as members but use nothing.
+		Pending []PendingMember `json:"pending"`
+	}
+	Headers ListGroupMembers200ResponseHeaders
 }
 
 func (response ListGroupMembers200JSONResponse) VisitListGroupMembersResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
 	w.WriteHeader(200)
 	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGroupMembers200TextcsvResponse struct {
+	Body          io.Reader
+	Headers       ListGroupMembers200ResponseHeaders
+	ContentLength int64
+}
+
+func (response ListGroupMembers200TextcsvResponse) VisitListGroupMembersResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/csv")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
 	return err
 }
 
@@ -38109,6 +40881,80 @@ func (response AttachGroupPolicy403JSONResponse) VisitAttachGroupPolicyResponse(
 type AttachGroupPolicy404JSONResponse Error
 
 func (response AttachGroupPolicy404JSONResponse) VisitAttachGroupPolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetGroupPoliciesRequestObject struct {
+	Group  openapi_types.UUID `json:"group"`
+	Params SetGroupPoliciesParams
+	Body   *SetGroupPoliciesJSONRequestBody
+}
+
+type SetGroupPoliciesResponseObject interface {
+	VisitSetGroupPoliciesResponse(w http.ResponseWriter) error
+}
+
+type SetGroupPolicies202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response SetGroupPolicies202JSONResponse) VisitSetGroupPoliciesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetGroupPolicies204Response struct {
+}
+
+func (response SetGroupPolicies204Response) VisitSetGroupPoliciesResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SetGroupPolicies401JSONResponse struct{ ErrorJSONResponse }
+
+func (response SetGroupPolicies401JSONResponse) VisitSetGroupPoliciesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetGroupPolicies403JSONResponse Error
+
+func (response SetGroupPolicies403JSONResponse) VisitSetGroupPoliciesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetGroupPolicies404JSONResponse Error
+
+func (response SetGroupPolicies404JSONResponse) VisitSetGroupPoliciesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -38980,6 +41826,100 @@ func (response SendIglooMessage404JSONResponse) VisitSendIglooMessageResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooPortsRequestObject struct {
+	Id IglooId `json:"id"`
+}
+
+type GetIglooPortsResponseObject interface {
+	VisitGetIglooPortsResponse(w http.ResponseWriter) error
+}
+
+type GetIglooPorts200JSONResponse struct {
+	Ports []IglooPort `json:"ports"`
+}
+
+func (response GetIglooPorts200JSONResponse) VisitGetIglooPortsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooPorts401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetIglooPorts401JSONResponse) VisitGetIglooPortsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooPorts403JSONResponse Error
+
+func (response GetIglooPorts403JSONResponse) VisitGetIglooPortsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooPorts404JSONResponse Error
+
+func (response GetIglooPorts404JSONResponse) VisitGetIglooPortsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooPorts409JSONResponse Error
+
+func (response GetIglooPorts409JSONResponse) VisitGetIglooPortsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooPorts502JSONResponse Error
+
+func (response GetIglooPorts502JSONResponse) VisitGetIglooPortsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -40694,10 +43634,7 @@ type ListAuditLogLinesResponseObject interface {
 	VisitListAuditLogLinesResponse(w http.ResponseWriter) error
 }
 
-type ListAuditLogLines200JSONResponse struct {
-	Lines      []LogLine `json:"lines"`
-	NextBefore *int64    `json:"next_before,omitempty"`
-}
+type ListAuditLogLines200JSONResponse LogPage
 
 func (response ListAuditLogLines200JSONResponse) VisitListAuditLogLinesResponse(w http.ResponseWriter) error {
 
@@ -40753,6 +43690,134 @@ func (response ListAuditLogLines403JSONResponse) VisitListAuditLogLinesResponse(
 	return err
 }
 
+type ListDataLogsRequestObject struct {
+	Params ListDataLogsParams
+}
+
+type ListDataLogsResponseObject interface {
+	VisitListDataLogsResponse(w http.ResponseWriter) error
+}
+
+type ListDataLogs200JSONResponse LogPage
+
+func (response ListDataLogs200JSONResponse) VisitListDataLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDataLogs400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListDataLogs400JSONResponse) VisitListDataLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDataLogs401JSONResponse Error
+
+func (response ListDataLogs401JSONResponse) VisitListDataLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDataLogs403JSONResponse Error
+
+func (response ListDataLogs403JSONResponse) VisitListDataLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEdgeLogsRequestObject struct {
+	Params ListEdgeLogsParams
+}
+
+type ListEdgeLogsResponseObject interface {
+	VisitListEdgeLogsResponse(w http.ResponseWriter) error
+}
+
+type ListEdgeLogs200JSONResponse LogPage
+
+func (response ListEdgeLogs200JSONResponse) VisitListEdgeLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEdgeLogs400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListEdgeLogs400JSONResponse) VisitListEdgeLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEdgeLogs401JSONResponse Error
+
+func (response ListEdgeLogs401JSONResponse) VisitListEdgeLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEdgeLogs403JSONResponse Error
+
+func (response ListEdgeLogs403JSONResponse) VisitListEdgeLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListEgressLogsRequestObject struct {
 	Params ListEgressLogsParams
 }
@@ -40761,10 +43826,7 @@ type ListEgressLogsResponseObject interface {
 	VisitListEgressLogsResponse(w http.ResponseWriter) error
 }
 
-type ListEgressLogs200JSONResponse struct {
-	Lines      []LogLine `json:"lines"`
-	NextBefore *int64    `json:"next_before,omitempty"`
-}
+type ListEgressLogs200JSONResponse LogPage
 
 func (response ListEgressLogs200JSONResponse) VisitListEgressLogsResponse(w http.ResponseWriter) error {
 
@@ -41279,6 +44341,122 @@ func (response ChangeNamingRule409JSONResponse) VisitChangeNamingRuleResponse(w 
 type ChangeNamingRule422JSONResponse Error
 
 func (response ChangeNamingRule422JSONResponse) VisitChangeNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportNamingRuleRequestObject struct {
+	Slug   ExportSlug `json:"slug"`
+	Params ExportNamingRuleParams
+}
+
+type ExportNamingRuleResponseObject interface {
+	VisitExportNamingRuleResponse(w http.ResponseWriter) error
+}
+
+type ExportNamingRule200JSONResponse struct{ ExportedObjectJSONResponse }
+
+func (response ExportNamingRule200JSONResponse) VisitExportNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportNamingRule200ApplicationyamlResponse struct {
+	ExportedObjectApplicationyamlResponse
+}
+
+func (response ExportNamingRule200ApplicationyamlResponse) VisitExportNamingRuleResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/yaml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportNamingRule401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportNamingRule401JSONResponse) VisitExportNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportNamingRule403JSONResponse Error
+
+func (response ExportNamingRule403JSONResponse) VisitExportNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportNamingRule404JSONResponse Error
+
+func (response ExportNamingRule404JSONResponse) VisitExportNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportNamingRule422JSONResponse Error
+
+func (response ExportNamingRule422JSONResponse) VisitExportNamingRuleResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -43364,6 +46542,122 @@ func (response LookUpPendingUser409JSONResponse) VisitLookUpPendingUserResponse(
 	return err
 }
 
+type ExportPendingUserRequestObject struct {
+	Slug   ExportSlug `json:"slug"`
+	Params ExportPendingUserParams
+}
+
+type ExportPendingUserResponseObject interface {
+	VisitExportPendingUserResponse(w http.ResponseWriter) error
+}
+
+type ExportPendingUser200JSONResponse struct{ ExportedObjectJSONResponse }
+
+func (response ExportPendingUser200JSONResponse) VisitExportPendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportPendingUser200ApplicationyamlResponse struct {
+	ExportedObjectApplicationyamlResponse
+}
+
+func (response ExportPendingUser200ApplicationyamlResponse) VisitExportPendingUserResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/yaml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportPendingUser401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportPendingUser401JSONResponse) VisitExportPendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportPendingUser403JSONResponse Error
+
+func (response ExportPendingUser403JSONResponse) VisitExportPendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportPendingUser404JSONResponse Error
+
+func (response ExportPendingUser404JSONResponse) VisitExportPendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportPendingUser422JSONResponse Error
+
+func (response ExportPendingUser422JSONResponse) VisitExportPendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListPermissionsRequestObject struct {
 }
 
@@ -44095,6 +47389,9 @@ type ListQuarantinedResponseObject interface {
 
 type ListQuarantined200JSONResponse struct {
 	Igloos []QuarantinedIgloo `json:"igloos"`
+
+	// StopByDefault Whether a quarantine stops the igloo unless told not to (quarantine.stop_by_default).
+	StopByDefault bool `json:"stop_by_default"`
 }
 
 func (response ListQuarantined200JSONResponse) VisitListQuarantinedResponse(w http.ResponseWriter) error {
@@ -44591,6 +47888,122 @@ func (response ChangeRepoLocation422JSONResponse) VisitChangeRepoLocationRespons
 	return err
 }
 
+type ExportRepoLocationRequestObject struct {
+	Slug   ExportSlug `json:"slug"`
+	Params ExportRepoLocationParams
+}
+
+type ExportRepoLocationResponseObject interface {
+	VisitExportRepoLocationResponse(w http.ResponseWriter) error
+}
+
+type ExportRepoLocation200JSONResponse struct{ ExportedObjectJSONResponse }
+
+func (response ExportRepoLocation200JSONResponse) VisitExportRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportRepoLocation200ApplicationyamlResponse struct {
+	ExportedObjectApplicationyamlResponse
+}
+
+func (response ExportRepoLocation200ApplicationyamlResponse) VisitExportRepoLocationResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/yaml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportRepoLocation401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportRepoLocation401JSONResponse) VisitExportRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportRepoLocation403JSONResponse Error
+
+func (response ExportRepoLocation403JSONResponse) VisitExportRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportRepoLocation404JSONResponse Error
+
+func (response ExportRepoLocation404JSONResponse) VisitExportRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportRepoLocation422JSONResponse Error
+
+func (response ExportRepoLocation422JSONResponse) VisitExportRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListRepoTemplatesRequestObject struct {
 }
 
@@ -44808,6 +48221,122 @@ func (response UploadRepoTemplateArchive413JSONResponse) VisitUploadRepoTemplate
 type UploadRepoTemplateArchive422JSONResponse Error
 
 func (response UploadRepoTemplateArchive422JSONResponse) VisitUploadRepoTemplateArchiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportRepoTemplateRequestObject struct {
+	Slug   ExportSlug `json:"slug"`
+	Params ExportRepoTemplateParams
+}
+
+type ExportRepoTemplateResponseObject interface {
+	VisitExportRepoTemplateResponse(w http.ResponseWriter) error
+}
+
+type ExportRepoTemplate200JSONResponse struct{ ExportedObjectJSONResponse }
+
+func (response ExportRepoTemplate200JSONResponse) VisitExportRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportRepoTemplate200ApplicationyamlResponse struct {
+	ExportedObjectApplicationyamlResponse
+}
+
+func (response ExportRepoTemplate200ApplicationyamlResponse) VisitExportRepoTemplateResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/yaml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportRepoTemplate401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportRepoTemplate401JSONResponse) VisitExportRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportRepoTemplate403JSONResponse Error
+
+func (response ExportRepoTemplate403JSONResponse) VisitExportRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportRepoTemplate404JSONResponse Error
+
+func (response ExportRepoTemplate404JSONResponse) VisitExportRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportRepoTemplate422JSONResponse Error
+
+func (response ExportRepoTemplate422JSONResponse) VisitExportRepoTemplateResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -46177,6 +49706,64 @@ func (response ListRuntimes403JSONResponse) VisitListRuntimesResponse(w http.Res
 	return err
 }
 
+type AddRuntimeMetadataRequestObject struct {
+	Body *AddRuntimeMetadataJSONRequestBody
+}
+
+type AddRuntimeMetadataResponseObject interface {
+	VisitAddRuntimeMetadataResponse(w http.ResponseWriter) error
+}
+
+type AddRuntimeMetadata204Response struct {
+}
+
+func (response AddRuntimeMetadata204Response) VisitAddRuntimeMetadataResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type AddRuntimeMetadata403JSONResponse struct{ ErrorJSONResponse }
+
+func (response AddRuntimeMetadata403JSONResponse) VisitAddRuntimeMetadataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRuntimeMetadata409JSONResponse Error
+
+func (response AddRuntimeMetadata409JSONResponse) VisitAddRuntimeMetadataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRuntimeMetadata422JSONResponse Error
+
+func (response AddRuntimeMetadata422JSONResponse) VisitAddRuntimeMetadataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ImportRuntimeRequestObject struct {
 	Body *ImportRuntimeJSONRequestBody
 }
@@ -46603,6 +50190,7 @@ func (response CheckRuntimeUpdates404JSONResponse) VisitCheckRuntimeUpdatesRespo
 type SetRuntimeStatusRequestObject struct {
 	Lang    string `json:"lang"`
 	Version string `json:"version"`
+	Params  SetRuntimeStatusParams
 	Body    *SetRuntimeStatusJSONRequestBody
 }
 
@@ -46620,6 +50208,20 @@ func (response SetRuntimeStatus200JSONResponse) VisitSetRuntimeStatusResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRuntimeStatus202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response SetRuntimeStatus202JSONResponse) VisitSetRuntimeStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -48623,10 +52225,25 @@ func (response UnsuspendSite409JSONResponse) VisitUnsuspendSiteResponse(w http.R
 
 type ClearStatusOverrideRequestObject struct {
 	Component StatusComponentId `json:"component"`
+	Params    ClearStatusOverrideParams
 }
 
 type ClearStatusOverrideResponseObject interface {
 	VisitClearStatusOverrideResponse(w http.ResponseWriter) error
+}
+
+type ClearStatusOverride202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ClearStatusOverride202JSONResponse) VisitClearStatusOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type ClearStatusOverride204Response struct {
@@ -48681,11 +52298,26 @@ func (response ClearStatusOverride404JSONResponse) VisitClearStatusOverrideRespo
 
 type SetStatusOverrideRequestObject struct {
 	Component StatusComponentId `json:"component"`
+	Params    SetStatusOverrideParams
 	Body      *SetStatusOverrideJSONRequestBody
 }
 
 type SetStatusOverrideResponseObject interface {
 	VisitSetStatusOverrideResponse(w http.ResponseWriter) error
+}
+
+type SetStatusOverride202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response SetStatusOverride202JSONResponse) VisitSetStatusOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type SetStatusOverride204Response struct {
@@ -49559,6 +53191,190 @@ func (response CreateTutorial422JSONResponse) VisitCreateTutorialResponse(w http
 	return err
 }
 
+type PreviewTutorialRequestObject struct {
+	Body *PreviewTutorialJSONRequestBody
+}
+
+type PreviewTutorialResponseObject interface {
+	VisitPreviewTutorialResponse(w http.ResponseWriter) error
+}
+
+type PreviewTutorial200JSONResponse struct {
+	// Offered Whether `requires` holds for them.
+	Offered bool           `json:"offered"`
+	Steps   []TutorialStep `json:"steps"`
+}
+
+func (response PreviewTutorial200JSONResponse) VisitPreviewTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewTutorial401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PreviewTutorial401JSONResponse) VisitPreviewTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewTutorial403JSONResponse Error
+
+func (response PreviewTutorial403JSONResponse) VisitPreviewTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewTutorial404JSONResponse Error
+
+func (response PreviewTutorial404JSONResponse) VisitPreviewTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportTutorialRequestObject struct {
+	Slug   ExportSlug `json:"slug"`
+	Params ExportTutorialParams
+}
+
+type ExportTutorialResponseObject interface {
+	VisitExportTutorialResponse(w http.ResponseWriter) error
+}
+
+type ExportTutorial200JSONResponse struct{ ExportedObjectJSONResponse }
+
+func (response ExportTutorial200JSONResponse) VisitExportTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportTutorial200ApplicationyamlResponse struct {
+	ExportedObjectApplicationyamlResponse
+}
+
+func (response ExportTutorial200ApplicationyamlResponse) VisitExportTutorialResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/yaml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportTutorial401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportTutorial401JSONResponse) VisitExportTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportTutorial403JSONResponse Error
+
+func (response ExportTutorial403JSONResponse) VisitExportTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportTutorial404JSONResponse Error
+
+func (response ExportTutorial404JSONResponse) VisitExportTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportTutorial422JSONResponse Error
+
+func (response ExportTutorial422JSONResponse) VisitExportTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteTutorialRequestObject struct {
 	Tutorial string `json:"tutorial"`
 	Params   DeleteTutorialParams
@@ -50091,6 +53907,193 @@ func (response PreviewUserFirstDay404JSONResponse) VisitPreviewUserFirstDayRespo
 	return err
 }
 
+type ListUserIglooDefinitionsRequestObject struct {
+	User openapi_types.UUID `json:"user"`
+}
+
+type ListUserIglooDefinitionsResponseObject interface {
+	VisitListUserIglooDefinitionsResponse(w http.ResponseWriter) error
+}
+
+type ListUserIglooDefinitions200JSONResponse struct {
+	Definitions []IglooDefinition `json:"definitions"`
+}
+
+func (response ListUserIglooDefinitions200JSONResponse) VisitListUserIglooDefinitionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUserIglooDefinitions401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListUserIglooDefinitions401JSONResponse) VisitListUserIglooDefinitionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUserIglooDefinitions403JSONResponse Error
+
+func (response ListUserIglooDefinitions403JSONResponse) VisitListUserIglooDefinitionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUserIglooDefinitions404JSONResponse Error
+
+func (response ListUserIglooDefinitions404JSONResponse) VisitListUserIglooDefinitionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProvisionUserIglooDefinitionRequestObject struct {
+	User openapi_types.UUID `json:"user"`
+	Id   openapi_types.UUID `json:"id"`
+}
+
+type ProvisionUserIglooDefinitionResponseObject interface {
+	VisitProvisionUserIglooDefinitionResponse(w http.ResponseWriter) error
+}
+
+type ProvisionUserIglooDefinition202JSONResponse ProvisionedIgloo
+
+func (response ProvisionUserIglooDefinition202JSONResponse) VisitProvisionUserIglooDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProvisionUserIglooDefinition400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ProvisionUserIglooDefinition400JSONResponse) VisitProvisionUserIglooDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProvisionUserIglooDefinition401JSONResponse Error
+
+func (response ProvisionUserIglooDefinition401JSONResponse) VisitProvisionUserIglooDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProvisionUserIglooDefinition403JSONResponse Error
+
+func (response ProvisionUserIglooDefinition403JSONResponse) VisitProvisionUserIglooDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProvisionUserIglooDefinition404JSONResponse Error
+
+func (response ProvisionUserIglooDefinition404JSONResponse) VisitProvisionUserIglooDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProvisionUserIglooDefinition409JSONResponse Error
+
+func (response ProvisionUserIglooDefinition409JSONResponse) VisitProvisionUserIglooDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProvisionUserIglooDefinition422JSONResponse Error
+
+func (response ProvisionUserIglooDefinition422JSONResponse) VisitProvisionUserIglooDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProvisionUserIglooDefinition503JSONResponse Error
+
+func (response ProvisionUserIglooDefinition503JSONResponse) VisitProvisionUserIglooDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type MergeUserRequestObject struct {
 	User openapi_types.UUID `json:"user"`
 	Body *MergeUserJSONRequestBody
@@ -50192,37 +54195,17 @@ type ExportPersonalDataResponseObject interface {
 	VisitExportPersonalDataResponse(w http.ResponseWriter) error
 }
 
-type ExportPersonalData200ResponseHeaders struct {
-	ContentDisposition *string
-}
+type ExportPersonalData201JSONResponse PersonalDataExport
 
-type ExportPersonalData200ApplicationzipResponse struct {
-	Body          io.Reader
-	Headers       ExportPersonalData200ResponseHeaders
-	ContentLength int64
-}
+func (response ExportPersonalData201JSONResponse) VisitExportPersonalDataResponse(w http.ResponseWriter) error {
 
-func (response ExportPersonalData200ApplicationzipResponse) VisitExportPersonalDataResponse(w http.ResponseWriter) error {
-
-	w.Header().Set("Content-Type", "application/zip")
-	if response.ContentLength != 0 {
-		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
 	}
-	if response.Headers.ContentDisposition != nil {
-		{
-			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
-			}
-			w.Header().Set("Content-Disposition", v)
-		}
-	}
-	w.WriteHeader(200)
-
-	if closer, ok := response.Body.(io.ReadCloser); ok {
-		defer closer.Close()
-	}
-	_, err := io.Copy(w, response.Body)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
 	return err
 }
 
@@ -50264,6 +54247,20 @@ func (response ExportPersonalData404JSONResponse) VisitExportPersonalDataRespons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportPersonalData503JSONResponse Error
+
+func (response ExportPersonalData503JSONResponse) VisitExportPersonalDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -50589,6 +54586,43 @@ func (response ListAdminWarnings403JSONResponse) VisitListAdminWarningsResponse(
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListApprovalsRequestObject struct {
+}
+
+type ListApprovalsResponseObject interface {
+	VisitListApprovalsResponse(w http.ResponseWriter) error
+}
+
+type ListApprovals200JSONResponse struct {
+	Approvals []Approval `json:"approvals"`
+}
+
+func (response ListApprovals200JSONResponse) VisitListApprovalsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListApprovals401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListApprovals401JSONResponse) VisitListApprovalsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -51670,6 +55704,94 @@ func (response InvitePendingMember422JSONResponse) VisitInvitePendingMemberRespo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemovePendingMemberRequestObject struct {
+	Group   openapi_types.UUID `json:"group"`
+	Pending openapi_types.UUID `json:"pending"`
+	Params  RemovePendingMemberParams
+}
+
+type RemovePendingMemberResponseObject interface {
+	VisitRemovePendingMemberResponse(w http.ResponseWriter) error
+}
+
+type RemovePendingMember202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response RemovePendingMember202JSONResponse) VisitRemovePendingMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemovePendingMember204Response struct {
+}
+
+func (response RemovePendingMember204Response) VisitRemovePendingMemberResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemovePendingMember401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RemovePendingMember401JSONResponse) VisitRemovePendingMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemovePendingMember403JSONResponse Error
+
+func (response RemovePendingMember403JSONResponse) VisitRemovePendingMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemovePendingMember404JSONResponse Error
+
+func (response RemovePendingMember404JSONResponse) VisitRemovePendingMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemovePendingMember409JSONResponse Error
+
+func (response RemovePendingMember409JSONResponse) VisitRemovePendingMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -52935,6 +57057,85 @@ func (response DetachIglooData404JSONResponse) VisitDetachIglooDataResponse(w ht
 	return err
 }
 
+type TestIglooDataRequestObject struct {
+	Id     openapi_types.UUID `json:"id"`
+	Source string             `json:"source"`
+}
+
+type TestIglooDataResponseObject interface {
+	VisitTestIglooDataResponse(w http.ResponseWriter) error
+}
+
+type TestIglooData200JSONResponse IglooDataTest
+
+func (response TestIglooData200JSONResponse) VisitTestIglooDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestIglooData401JSONResponse struct{ ErrorJSONResponse }
+
+func (response TestIglooData401JSONResponse) VisitTestIglooDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestIglooData403JSONResponse Error
+
+func (response TestIglooData403JSONResponse) VisitTestIglooDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestIglooData404JSONResponse Error
+
+func (response TestIglooData404JSONResponse) VisitTestIglooDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestIglooData409JSONResponse Error
+
+func (response TestIglooData409JSONResponse) VisitTestIglooDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetIglooDiskUsageRequestObject struct {
 	Id IglooId `json:"id"`
 }
@@ -53517,6 +57718,113 @@ func (response GetIglooLanguages404JSONResponse) VisitGetIglooLanguagesResponse(
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshIglooLanguagesRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params RefreshIglooLanguagesParams
+}
+
+type RefreshIglooLanguagesResponseObject interface {
+	VisitRefreshIglooLanguagesResponse(w http.ResponseWriter) error
+}
+
+type RefreshIglooLanguages202JSONResponse Igloo
+
+func (response RefreshIglooLanguages202JSONResponse) VisitRefreshIglooLanguagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshIglooLanguages400JSONResponse struct{ ErrorJSONResponse }
+
+func (response RefreshIglooLanguages400JSONResponse) VisitRefreshIglooLanguagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshIglooLanguages401JSONResponse Error
+
+func (response RefreshIglooLanguages401JSONResponse) VisitRefreshIglooLanguagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshIglooLanguages403JSONResponse Error
+
+func (response RefreshIglooLanguages403JSONResponse) VisitRefreshIglooLanguagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshIglooLanguages404JSONResponse Error
+
+func (response RefreshIglooLanguages404JSONResponse) VisitRefreshIglooLanguagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshIglooLanguages409JSONResponse Error
+
+func (response RefreshIglooLanguages409JSONResponse) VisitRefreshIglooLanguagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshIglooLanguages422JSONResponse Error
+
+func (response RefreshIglooLanguages422JSONResponse) VisitRefreshIglooLanguagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -54417,6 +58725,114 @@ func (response RestoreIgloo409JSONResponse) VisitRestoreIglooResponse(w http.Res
 type RestoreIgloo422JSONResponse Error
 
 func (response RestoreIgloo422JSONResponse) VisitRestoreIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetIglooRuntimesRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params SetIglooRuntimesParams
+	Body   *SetIglooRuntimesJSONRequestBody
+}
+
+type SetIglooRuntimesResponseObject interface {
+	VisitSetIglooRuntimesResponse(w http.ResponseWriter) error
+}
+
+type SetIglooRuntimes202JSONResponse Igloo
+
+func (response SetIglooRuntimes202JSONResponse) VisitSetIglooRuntimesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetIglooRuntimes400JSONResponse struct{ ErrorJSONResponse }
+
+func (response SetIglooRuntimes400JSONResponse) VisitSetIglooRuntimesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetIglooRuntimes401JSONResponse Error
+
+func (response SetIglooRuntimes401JSONResponse) VisitSetIglooRuntimesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetIglooRuntimes403JSONResponse Error
+
+func (response SetIglooRuntimes403JSONResponse) VisitSetIglooRuntimesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetIglooRuntimes404JSONResponse Error
+
+func (response SetIglooRuntimes404JSONResponse) VisitSetIglooRuntimesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetIglooRuntimes409JSONResponse Error
+
+func (response SetIglooRuntimes409JSONResponse) VisitSetIglooRuntimesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetIglooRuntimes422JSONResponse Error
+
+func (response SetIglooRuntimes422JSONResponse) VisitSetIglooRuntimesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -56053,37 +60469,17 @@ type ExportMyDataResponseObject interface {
 	VisitExportMyDataResponse(w http.ResponseWriter) error
 }
 
-type ExportMyData200ResponseHeaders struct {
-	ContentDisposition *string
-}
+type ExportMyData201JSONResponse PersonalDataExport
 
-type ExportMyData200ApplicationzipResponse struct {
-	Body          io.Reader
-	Headers       ExportMyData200ResponseHeaders
-	ContentLength int64
-}
+func (response ExportMyData201JSONResponse) VisitExportMyDataResponse(w http.ResponseWriter) error {
 
-func (response ExportMyData200ApplicationzipResponse) VisitExportMyDataResponse(w http.ResponseWriter) error {
-
-	w.Header().Set("Content-Type", "application/zip")
-	if response.ContentLength != 0 {
-		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
 	}
-	if response.Headers.ContentDisposition != nil {
-		{
-			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
-			}
-			w.Header().Set("Content-Disposition", v)
-		}
-	}
-	w.WriteHeader(200)
-
-	if closer, ok := response.Body.(io.ReadCloser); ok {
-		defer closer.Close()
-	}
-	_, err := io.Copy(w, response.Body)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
 	return err
 }
 
@@ -56097,6 +60493,20 @@ func (response ExportMyData401JSONResponse) VisitExportMyDataResponse(w http.Res
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportMyData503JSONResponse Error
+
+func (response ExportMyData503JSONResponse) VisitExportMyDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -56433,7 +60843,7 @@ type ProvisionIglooDefinitionResponseObject interface {
 	VisitProvisionIglooDefinitionResponse(w http.ResponseWriter) error
 }
 
-type ProvisionIglooDefinition202JSONResponse Igloo
+type ProvisionIglooDefinition202JSONResponse ProvisionedIgloo
 
 func (response ProvisionIglooDefinition202JSONResponse) VisitProvisionIglooDefinitionResponse(w http.ResponseWriter) error {
 
@@ -57760,6 +62170,76 @@ func (response StartPracticeIgloo409JSONResponse) VisitStartPracticeIglooRespons
 	return err
 }
 
+type GetPersonalDataExportRequestObject struct {
+	Export openapi_types.UUID `json:"export"`
+}
+
+type GetPersonalDataExportResponseObject interface {
+	VisitGetPersonalDataExportResponse(w http.ResponseWriter) error
+}
+
+type GetPersonalDataExport200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type GetPersonalDataExport200ApplicationzipResponse struct {
+	Body          io.Reader
+	Headers       GetPersonalDataExport200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetPersonalDataExport200ApplicationzipResponse) VisitGetPersonalDataExportResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/zip")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetPersonalDataExport401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetPersonalDataExport401JSONResponse) VisitGetPersonalDataExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPersonalDataExport404JSONResponse Error
+
+func (response GetPersonalDataExport404JSONResponse) VisitGetPersonalDataExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListProjectsRequestObject struct {
 	Params ListProjectsParams
 }
@@ -58129,6 +62609,76 @@ func (response ArchiveProject409JSONResponse) VisitArchiveProjectResponse(w http
 	return err
 }
 
+type ExportProjectRequestObject struct {
+	Project openapi_types.UUID `json:"project"`
+}
+
+type ExportProjectResponseObject interface {
+	VisitExportProjectResponse(w http.ResponseWriter) error
+}
+
+type ExportProject200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type ExportProject200ApplicationyamlResponse struct {
+	Body          io.Reader
+	Headers       ExportProject200ResponseHeaders
+	ContentLength int64
+}
+
+func (response ExportProject200ApplicationyamlResponse) VisitExportProjectResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/yaml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportProject401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportProject401JSONResponse) VisitExportProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportProject404JSONResponse Error
+
+func (response ExportProject404JSONResponse) VisitExportProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SetProjectMembersRequestObject struct {
 	Project openapi_types.UUID `json:"project"`
 	Body    *SetProjectMembersJSONRequestBody
@@ -58139,6 +62689,11 @@ type SetProjectMembersResponseObject interface {
 }
 
 type SetProjectMembers200JSONResponse struct {
+	// AccessWarnings Each collaborator and repository where the provider would not
+	// let the collaborator clone, for those who may change the
+	// project (spec §10.1); empty for anyone else.
+	AccessWarnings *[]ProjectAccessWarning `json:"access_warnings,omitempty"`
+
 	// Activity The 20 latest audited changes to the project.
 	Activity []struct {
 		Action string `json:"action"`
@@ -58150,10 +62705,13 @@ type SetProjectMembers200JSONResponse struct {
 	ArchivedAt *time.Time `json:"archived_at,omitempty"`
 
 	// CanManage The person may link repositories, archive and (with can_share) set collaborators.
-	CanManage   bool      `json:"can_manage"`
-	CanShare    bool      `json:"can_share"`
-	CreatedAt   time.Time `json:"created_at"`
-	Description string    `json:"description"`
+	CanManage bool      `json:"can_manage"`
+	CanShare  bool      `json:"can_share"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Crossing A time-boxed crossing of an information barrier between two people, or by one to a resource of the other's (spec §5.9).
+	Crossing    *BarrierCrossing `json:"crossing,omitempty"`
+	Description string           `json:"description"`
 
 	// Group A group or a person, by id and name.
 	Group      *NamedRef          `json:"group,omitempty"`
@@ -58745,6 +63303,9 @@ type ListMyReviewsResponseObject interface {
 
 type ListMyReviews200JSONResponse struct {
 	Items []AccessReviewItem `json:"items"`
+
+	// RemovesAtOnce A removal takes effect when it is decided (`admins.review_remove_immediately`), not when the review closes.
+	RemovesAtOnce bool `json:"removes_at_once"`
 }
 
 func (response ListMyReviews200JSONResponse) VisitListMyReviewsResponse(w http.ResponseWriter) error {
@@ -58981,6 +63542,49 @@ func (response CheckSiteName200JSONResponse) VisitCheckSiteNameResponse(w http.R
 type CheckSiteName401JSONResponse struct{ ErrorJSONResponse }
 
 func (response CheckSiteName401JSONResponse) VisitCheckSiteNameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSharedSitesRequestObject struct {
+}
+
+type ListSharedSitesResponseObject interface {
+	VisitListSharedSitesResponse(w http.ResponseWriter) error
+}
+
+type ListSharedSites200JSONResponse struct {
+	Sites []struct {
+		Address  string                                          `json:"address"`
+		Exposure ListSharedSites200JSONResponseBodySitesExposure `json:"exposure"`
+		Id       openapi_types.UUID                              `json:"id"`
+		Name     string                                          `json:"name"`
+		Owner    string                                          `json:"owner"`
+	} `json:"sites"`
+}
+
+func (response ListSharedSites200JSONResponse) VisitListSharedSitesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSharedSites401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListSharedSites401JSONResponse) VisitListSharedSitesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
@@ -59324,6 +63928,7 @@ func (response PauseSite409JSONResponse) VisitPauseSiteResponse(w http.ResponseW
 
 type PublishSiteRequestObject struct {
 	Site SiteId `json:"site"`
+	Body *PublishSiteJSONRequestBody
 }
 
 type PublishSiteResponseObject interface {
@@ -59340,6 +63945,20 @@ func (response PublishSite200JSONResponse) VisitPublishSiteResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishSite202JSONResponse DownloadRequest
+
+func (response PublishSite202JSONResponse) VisitPublishSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -59382,6 +64001,20 @@ func (response PublishSite409JSONResponse) VisitPublishSiteResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishSite422JSONResponse Error
+
+func (response PublishSite422JSONResponse) VisitPublishSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -60282,6 +64915,9 @@ type StrictServerInterface interface {
 	// VerifyAuditChain Check the audit chain.
 	// (GET /api/admin/audit/verify)
 	VerifyAuditChain(ctx context.Context, request VerifyAuditChainRequestObject) (VerifyAuditChainResponseObject, error)
+	// GetBackupCoverage Which igloos have a recent backup, and what backups take.
+	// (GET /api/admin/backups)
+	GetBackupCoverage(ctx context.Context, request GetBackupCoverageRequestObject) (GetBackupCoverageResponseObject, error)
 	// ListBarrierCrossings The crossings register.
 	// (GET /api/admin/barrier-crossings)
 	ListBarrierCrossings(ctx context.Context, request ListBarrierCrossingsRequestObject) (ListBarrierCrossingsResponseObject, error)
@@ -60312,6 +64948,9 @@ type StrictServerInterface interface {
 	// GetBarrierMembers Who is on each side of a barrier.
 	// (GET /api/admin/barriers/{id}/members)
 	GetBarrierMembers(ctx context.Context, request GetBarrierMembersRequestObject) (GetBarrierMembersResponseObject, error)
+	// ListBarrierSuspensions What a barrier suspends that was shared before it stood in the way.
+	// (GET /api/admin/barriers/{id}/suspended)
+	ListBarrierSuspensions(ctx context.Context, request ListBarrierSuspensionsRequestObject) (ListBarrierSuspensionsResponseObject, error)
 	// ListCABundles List CA bundles.
 	// (GET /api/admin/ca-bundles)
 	ListCABundles(ctx context.Context, request ListCABundlesRequestObject) (ListCABundlesResponseObject, error)
@@ -60540,6 +65179,9 @@ type StrictServerInterface interface {
 	// AttachGroupPolicy Attach a policy to a group.
 	// (POST /api/admin/groups/{group}/policies)
 	AttachGroupPolicy(ctx context.Context, request AttachGroupPolicyRequestObject) (AttachGroupPolicyResponseObject, error)
+	// SetGroupPolicies Make a group's policies exactly these.
+	// (PUT /api/admin/groups/{group}/policies)
+	SetGroupPolicies(ctx context.Context, request SetGroupPoliciesRequestObject) (SetGroupPoliciesResponseObject, error)
 	// DetachGroupPolicy Take a policy off a group.
 	// (DELETE /api/admin/groups/{group}/policies/{policy})
 	DetachGroupPolicy(ctx context.Context, request DetachGroupPolicyRequestObject) (DetachGroupPolicyResponseObject, error)
@@ -60573,6 +65215,9 @@ type StrictServerInterface interface {
 	// SendIglooMessage Send an igloo's owner an in-app message.
 	// (POST /api/admin/igloos/{id}/message)
 	SendIglooMessage(ctx context.Context, request SendIglooMessageRequestObject) (SendIglooMessageResponseObject, error)
+	// GetIglooPorts The ports a running igloo listens on.
+	// (GET /api/admin/igloos/{id}/ports)
+	GetIglooPorts(ctx context.Context, request GetIglooPortsRequestObject) (GetIglooPortsResponseObject, error)
 	// GetIglooProcesses A running igloo's busiest processes and listening ports.
 	// (GET /api/admin/igloos/{id}/processes)
 	GetIglooProcesses(ctx context.Context, request GetIglooProcessesRequestObject) (GetIglooProcessesResponseObject, error)
@@ -60633,6 +65278,12 @@ type StrictServerInterface interface {
 	// ListAuditLogLines Audit events as log lines, newest first.
 	// (GET /api/admin/logs/audit)
 	ListAuditLogLines(ctx context.Context, request ListAuditLogLinesRequestObject) (ListAuditLogLinesResponseObject, error)
+	// ListDataLogs Data credentials and connections, newest first.
+	// (GET /api/admin/logs/data)
+	ListDataLogs(ctx context.Context, request ListDataLogsRequestObject) (ListDataLogsResponseObject, error)
+	// ListEdgeLogs Requests to hosted sites, newest first.
+	// (GET /api/admin/logs/edge)
+	ListEdgeLogs(ctx context.Context, request ListEdgeLogsRequestObject) (ListEdgeLogsResponseObject, error)
 	// ListEgressLogs Egress proxy decisions, newest first.
 	// (GET /api/admin/logs/egress)
 	ListEgressLogs(ctx context.Context, request ListEgressLogsRequestObject) (ListEgressLogsResponseObject, error)
@@ -60654,6 +65305,9 @@ type StrictServerInterface interface {
 	// ChangeNamingRule Replace a naming rule.
 	// (PUT /api/admin/naming-rules/{rule})
 	ChangeNamingRule(ctx context.Context, request ChangeNamingRuleRequestObject) (ChangeNamingRuleResponseObject, error)
+	// ExportNamingRule Export a naming rule as YAML.
+	// (GET /api/admin/naming-rules/{slug}/export)
+	ExportNamingRule(ctx context.Context, request ExportNamingRuleRequestObject) (ExportNamingRuleResponseObject, error)
 	// ListOverrides Every user override.
 	// (GET /api/admin/overrides)
 	ListOverrides(ctx context.Context, request ListOverridesRequestObject) (ListOverridesResponseObject, error)
@@ -60732,6 +65386,9 @@ type StrictServerInterface interface {
 	// LookUpPendingUser Look an open invitation's email up in the directory again.
 	// (POST /api/admin/pending-users/{pending}/lookup)
 	LookUpPendingUser(ctx context.Context, request LookUpPendingUserRequestObject) (LookUpPendingUserResponseObject, error)
+	// ExportPendingUser Export an invitation as YAML.
+	// (GET /api/admin/pending-users/{slug}/export)
+	ExportPendingUser(ctx context.Context, request ExportPendingUserRequestObject) (ExportPendingUserResponseObject, error)
 	// ListPermissions The permission catalogue, by category.
 	// (GET /api/admin/permissions)
 	ListPermissions(ctx context.Context, request ListPermissionsRequestObject) (ListPermissionsResponseObject, error)
@@ -60783,6 +65440,9 @@ type StrictServerInterface interface {
 	// ChangeRepoLocation Replace a repository location.
 	// (PUT /api/admin/repo-locations/{location})
 	ChangeRepoLocation(ctx context.Context, request ChangeRepoLocationRequestObject) (ChangeRepoLocationResponseObject, error)
+	// ExportRepoLocation Export a repository location as YAML.
+	// (GET /api/admin/repo-locations/{slug}/export)
+	ExportRepoLocation(ctx context.Context, request ExportRepoLocationRequestObject) (ExportRepoLocationResponseObject, error)
 	// ListRepoTemplates List repository templates.
 	// (GET /api/admin/repo-templates)
 	ListRepoTemplates(ctx context.Context, request ListRepoTemplatesRequestObject) (ListRepoTemplatesResponseObject, error)
@@ -60792,6 +65452,9 @@ type StrictServerInterface interface {
 	// UploadRepoTemplateArchive Upload a starter's files, for an upload template.
 	// (POST /api/admin/repo-templates/archives)
 	UploadRepoTemplateArchive(ctx context.Context, request UploadRepoTemplateArchiveRequestObject) (UploadRepoTemplateArchiveResponseObject, error)
+	// ExportRepoTemplate Export a repository template as YAML.
+	// (GET /api/admin/repo-templates/{slug}/export)
+	ExportRepoTemplate(ctx context.Context, request ExportRepoTemplateRequestObject) (ExportRepoTemplateResponseObject, error)
 	// DeleteRepoTemplate Delete a repository template.
 	// (DELETE /api/admin/repo-templates/{template})
 	DeleteRepoTemplate(ctx context.Context, request DeleteRepoTemplateRequestObject) (DeleteRepoTemplateResponseObject, error)
@@ -60843,6 +65506,9 @@ type StrictServerInterface interface {
 	// ListRuntimes List the runtime catalogue.
 	// (GET /api/admin/runtimes)
 	ListRuntimes(ctx context.Context, request ListRuntimesRequestObject) (ListRuntimesResponseObject, error)
+	// AddRuntimeMetadata Record a runtime version without its artifact.
+	// (POST /api/admin/runtimes)
+	AddRuntimeMetadata(ctx context.Context, request AddRuntimeMetadataRequestObject) (AddRuntimeMetadataResponseObject, error)
 	// ImportRuntime Import a runtime version into the runtime store.
 	// (POST /api/admin/runtimes/import)
 	ImportRuntime(ctx context.Context, request ImportRuntimeRequestObject) (ImportRuntimeResponseObject, error)
@@ -60981,6 +65647,12 @@ type StrictServerInterface interface {
 	// CreateTutorial Publish a new custom tutorial.
 	// (POST /api/admin/tutorials)
 	CreateTutorial(ctx context.Context, request CreateTutorialRequestObject) (CreateTutorialResponseObject, error)
+	// PreviewTutorial A draft tutorial as one person would take it.
+	// (POST /api/admin/tutorials/preview)
+	PreviewTutorial(ctx context.Context, request PreviewTutorialRequestObject) (PreviewTutorialResponseObject, error)
+	// ExportTutorial Export a custom tutorial as YAML.
+	// (GET /api/admin/tutorials/{slug}/export)
+	ExportTutorial(ctx context.Context, request ExportTutorialRequestObject) (ExportTutorialResponseObject, error)
 	// DeleteTutorial Delete a custom tutorial.
 	// (DELETE /api/admin/tutorials/{tutorial})
 	DeleteTutorial(ctx context.Context, request DeleteTutorialRequestObject) (DeleteTutorialResponseObject, error)
@@ -61002,11 +65674,17 @@ type StrictServerInterface interface {
 	// PreviewUserFirstDay Preview what a person's first day shows them.
 	// (GET /api/admin/users/{user}/first-day)
 	PreviewUserFirstDay(ctx context.Context, request PreviewUserFirstDayRequestObject) (PreviewUserFirstDayResponseObject, error)
+	// ListUserIglooDefinitions A person's saved igloo definitions, by name.
+	// (GET /api/admin/users/{user}/igloo-definitions)
+	ListUserIglooDefinitions(ctx context.Context, request ListUserIglooDefinitionsRequestObject) (ListUserIglooDefinitionsResponseObject, error)
+	// ProvisionUserIglooDefinition Make an igloo for a person from one of their saved definitions.
+	// (POST /api/admin/users/{user}/igloo-definitions/{id}/provision)
+	ProvisionUserIglooDefinition(ctx context.Context, request ProvisionUserIglooDefinitionRequestObject) (ProvisionUserIglooDefinitionResponseObject, error)
 	// MergeUser Merge a person into someone else.
 	// (POST /api/admin/users/{user}/merge)
 	MergeUser(ctx context.Context, request MergeUserRequestObject) (MergeUserResponseObject, error)
 	// ExportPersonalData Export everything Iglu holds about a person.
-	// (GET /api/admin/users/{user}/personal-data)
+	// (POST /api/admin/users/{user}/personal-data)
 	ExportPersonalData(ctx context.Context, request ExportPersonalDataRequestObject) (ExportPersonalDataResponseObject, error)
 	// QuarantineUserIgloos Quarantine every igloo a person has.
 	// (POST /api/admin/users/{user}/quarantine)
@@ -61023,6 +65701,9 @@ type StrictServerInterface interface {
 	// ListAdminWarnings What the admin area should warn about.
 	// (GET /api/admin/warnings)
 	ListAdminWarnings(ctx context.Context, request ListAdminWarningsRequestObject) (ListAdminWarningsResponseObject, error)
+	// ListApprovals My approvals.
+	// (GET /api/approvals)
+	ListApprovals(ctx context.Context, request ListApprovalsRequestObject) (ListApprovalsResponseObject, error)
 	// ListDownloadApprovals My approvals for downloads.
 	// (GET /api/approvals/downloads)
 	ListDownloadApprovals(ctx context.Context, request ListDownloadApprovalsRequestObject) (ListDownloadApprovalsResponseObject, error)
@@ -61077,6 +65758,9 @@ type StrictServerInterface interface {
 	// InvitePendingMember Invite someone into a group before their first sign-in.
 	// (POST /api/groups/{group}/pending-members)
 	InvitePendingMember(ctx context.Context, request InvitePendingMemberRequestObject) (InvitePendingMemberResponseObject, error)
+	// RemovePendingMember Take someone who has not signed in yet out of a group.
+	// (DELETE /api/groups/{group}/pending-members/{pending})
+	RemovePendingMember(ctx context.Context, request RemovePendingMemberRequestObject) (RemovePendingMemberResponseObject, error)
 	// GetHelp The user guide, as the help panel shows it.
 	// (GET /api/help)
 	GetHelp(ctx context.Context, request GetHelpRequestObject) (GetHelpResponseObject, error)
@@ -61128,6 +65812,9 @@ type StrictServerInterface interface {
 	// DetachIglooData Detach a data source from an igloo.
 	// (DELETE /api/igloos/{id}/data/{source})
 	DetachIglooData(ctx context.Context, request DetachIglooDataRequestObject) (DetachIglooDataResponseObject, error)
+	// TestIglooData Try an attached source from inside the igloo.
+	// (POST /api/igloos/{id}/data/{source}/test)
+	TestIglooData(ctx context.Context, request TestIglooDataRequestObject) (TestIglooDataResponseObject, error)
 	// GetIglooDiskUsage How much of a running igloo's disk its work folder's largest folders take.
 	// (GET /api/igloos/{id}/disk-usage)
 	GetIglooDiskUsage(ctx context.Context, request GetIglooDiskUsageRequestObject) (GetIglooDiskUsageResponseObject, error)
@@ -61149,6 +65836,9 @@ type StrictServerInterface interface {
 	// GetIglooLanguages The languages an igloo uses by default, and the upgrades it may take.
 	// (GET /api/igloos/{id}/languages)
 	GetIglooLanguages(ctx context.Context, request GetIglooLanguagesRequestObject) (GetIglooLanguagesResponseObject, error)
+	// RefreshIglooLanguages Check a running igloo's repository pins again.
+	// (POST /api/igloos/{id}/languages/refresh)
+	RefreshIglooLanguages(ctx context.Context, request RefreshIglooLanguagesRequestObject) (RefreshIglooLanguagesResponseObject, error)
 	// UpgradeIglooLanguage Upgrade a running igloo's default version of a language.
 	// (POST /api/igloos/{id}/languages/{lang}/upgrade)
 	UpgradeIglooLanguage(ctx context.Context, request UpgradeIglooLanguageRequestObject) (UpgradeIglooLanguageResponseObject, error)
@@ -61176,6 +65866,9 @@ type StrictServerInterface interface {
 	// RestoreIgloo Return an igloo's disk to a save point.
 	// (POST /api/igloos/{id}/restore)
 	RestoreIgloo(ctx context.Context, request RestoreIglooRequestObject) (RestoreIglooResponseObject, error)
+	// SetIglooRuntimes Change the languages of a running igloo.
+	// (PUT /api/igloos/{id}/runtimes)
+	SetIglooRuntimes(ctx context.Context, request SetIglooRuntimesRequestObject) (SetIglooRuntimesResponseObject, error)
 	// ListSavePoints An igloo's save points, oldest first.
 	// (GET /api/igloos/{id}/save-points)
 	ListSavePoints(ctx context.Context, request ListSavePointsRequestObject) (ListSavePointsResponseObject, error)
@@ -61239,7 +65932,7 @@ type StrictServerInterface interface {
 	// ListMyBarrierCrossings The crossings the signed-in person is part of.
 	// (GET /api/me/barrier-crossings)
 	ListMyBarrierCrossings(ctx context.Context, request ListMyBarrierCrossingsRequestObject) (ListMyBarrierCrossingsResponseObject, error)
-	// RequestBarrierCrossing Ask to cross an information barrier to work with someone.
+	// RequestBarrierCrossing Ask to cross an information barrier to work with someone, or to reach one thing of theirs.
 	// (POST /api/me/barrier-crossings)
 	RequestBarrierCrossing(ctx context.Context, request RequestBarrierCrossingRequestObject) (RequestBarrierCrossingResponseObject, error)
 	// GetMyData What Iglu holds about the signed-in person.
@@ -61257,10 +65950,10 @@ type StrictServerInterface interface {
 	// PutMyDataCredential Store the person's own credential for a source.
 	// (PUT /api/me/data-credentials/{source})
 	PutMyDataCredential(ctx context.Context, request PutMyDataCredentialRequestObject) (PutMyDataCredentialResponseObject, error)
-	// ExportMyData Download everything Iglu holds about me.
-	// (GET /api/me/data/export)
+	// ExportMyData Export everything Iglu holds about me.
+	// (POST /api/me/data/export)
 	ExportMyData(ctx context.Context, request ExportMyDataRequestObject) (ExportMyDataResponseObject, error)
-	// ExportMyConfiguration Export my igloo configurations and presets as a signed bundle.
+	// ExportMyConfiguration Export my igloo configurations, presets and projects as a signed bundle.
 	// (GET /api/me/export)
 	ExportMyConfiguration(ctx context.Context, request ExportMyConfigurationRequestObject) (ExportMyConfigurationResponseObject, error)
 	// GetMyFirstDay What the signed-in person's first day shows them.
@@ -61347,6 +66040,9 @@ type StrictServerInterface interface {
 	// StartPracticeIgloo Make, or find, the signed-in person's practice igloo.
 	// (POST /api/practice-igloo)
 	StartPracticeIgloo(ctx context.Context, request StartPracticeIglooRequestObject) (StartPracticeIglooResponseObject, error)
+	// GetPersonalDataExport Download a personal data export.
+	// (GET /api/privacy-exports/{export}/file)
+	GetPersonalDataExport(ctx context.Context, request GetPersonalDataExportRequestObject) (GetPersonalDataExportResponseObject, error)
 	// ListProjects My projects and those shared with me.
 	// (GET /api/projects)
 	ListProjects(ctx context.Context, request ListProjectsRequestObject) (ListProjectsResponseObject, error)
@@ -61365,6 +66061,9 @@ type StrictServerInterface interface {
 	// ArchiveProject Archive a project.
 	// (POST /api/projects/{project}/archive)
 	ArchiveProject(ctx context.Context, request ArchiveProjectRequestObject) (ArchiveProjectResponseObject, error)
+	// ExportProject Download a project's settings as a YAML file.
+	// (GET /api/projects/{project}/export)
+	ExportProject(ctx context.Context, request ExportProjectRequestObject) (ExportProjectResponseObject, error)
 	// SetProjectMembers Set a project's collaborators.
 	// (PUT /api/projects/{project}/members)
 	SetProjectMembers(ctx context.Context, request SetProjectMembersRequestObject) (SetProjectMembersResponseObject, error)
@@ -61404,6 +66103,9 @@ type StrictServerInterface interface {
 	// CheckSiteName Whether the caller may give a site this name, and its address.
 	// (GET /api/site-names/{name})
 	CheckSiteName(ctx context.Context, request CheckSiteNameRequestObject) (CheckSiteNameResponseObject, error)
+	// ListSharedSites The sites others have shared with the signed-in person.
+	// (GET /api/sites/shared)
+	ListSharedSites(ctx context.Context, request ListSharedSitesRequestObject) (ListSharedSitesResponseObject, error)
 	// RevokeSite End one of the caller's sites.
 	// (DELETE /api/sites/{site})
 	RevokeSite(ctx context.Context, request RevokeSiteRequestObject) (RevokeSiteResponseObject, error)
@@ -62011,6 +66713,30 @@ func (sh *strictHandler) VerifyAuditChain(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// GetBackupCoverage operation middleware
+func (sh *strictHandler) GetBackupCoverage(w http.ResponseWriter, r *http.Request) {
+	var request GetBackupCoverageRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetBackupCoverage(ctx, request.(GetBackupCoverageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBackupCoverage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetBackupCoverageResponseObject); ok {
+		if err := validResponse.VisitGetBackupCoverageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListBarrierCrossings operation middleware
 func (sh *strictHandler) ListBarrierCrossings(w http.ResponseWriter, r *http.Request) {
 	var request ListBarrierCrossingsRequestObject
@@ -62289,6 +67015,32 @@ func (sh *strictHandler) GetBarrierMembers(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetBarrierMembersResponseObject); ok {
 		if err := validResponse.VisitGetBarrierMembersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListBarrierSuspensions operation middleware
+func (sh *strictHandler) ListBarrierSuspensions(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request ListBarrierSuspensionsRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListBarrierSuspensions(ctx, request.(ListBarrierSuspensionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListBarrierSuspensions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListBarrierSuspensionsResponseObject); ok {
+		if err := validResponse.VisitListBarrierSuspensionsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -64279,10 +69031,11 @@ func (sh *strictHandler) SaveStopGroupIgloo(w http.ResponseWriter, r *http.Reque
 }
 
 // ListGroupMembers operation middleware
-func (sh *strictHandler) ListGroupMembers(w http.ResponseWriter, r *http.Request, group openapi_types.UUID) {
+func (sh *strictHandler) ListGroupMembers(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params ListGroupMembersParams) {
 	var request ListGroupMembersRequestObject
 
 	request.Group = group
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.ListGroupMembers(ctx, request.(ListGroupMembersRequestObject))
@@ -64486,6 +69239,40 @@ func (sh *strictHandler) AttachGroupPolicy(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AttachGroupPolicyResponseObject); ok {
 		if err := validResponse.VisitAttachGroupPolicyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetGroupPolicies operation middleware
+func (sh *strictHandler) SetGroupPolicies(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params SetGroupPoliciesParams) {
+	var request SetGroupPoliciesRequestObject
+
+	request.Group = group
+	request.Params = params
+
+	var body SetGroupPoliciesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetGroupPolicies(ctx, request.(SetGroupPoliciesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetGroupPolicies")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetGroupPoliciesResponseObject); ok {
+		if err := validResponse.VisitSetGroupPoliciesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -64794,6 +69581,32 @@ func (sh *strictHandler) SendIglooMessage(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SendIglooMessageResponseObject); ok {
 		if err := validResponse.VisitSendIglooMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetIglooPorts operation middleware
+func (sh *strictHandler) GetIglooPorts(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request GetIglooPortsRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetIglooPorts(ctx, request.(GetIglooPortsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetIglooPorts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetIglooPortsResponseObject); ok {
+		if err := validResponse.VisitGetIglooPortsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -65381,6 +70194,58 @@ func (sh *strictHandler) ListAuditLogLines(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// ListDataLogs operation middleware
+func (sh *strictHandler) ListDataLogs(w http.ResponseWriter, r *http.Request, params ListDataLogsParams) {
+	var request ListDataLogsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListDataLogs(ctx, request.(ListDataLogsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDataLogs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListDataLogsResponseObject); ok {
+		if err := validResponse.VisitListDataLogsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListEdgeLogs operation middleware
+func (sh *strictHandler) ListEdgeLogs(w http.ResponseWriter, r *http.Request, params ListEdgeLogsParams) {
+	var request ListEdgeLogsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListEdgeLogs(ctx, request.(ListEdgeLogsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListEdgeLogs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListEdgeLogsResponseObject); ok {
+		if err := validResponse.VisitListEdgeLogsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListEgressLogs operation middleware
 func (sh *strictHandler) ListEgressLogs(w http.ResponseWriter, r *http.Request, params ListEgressLogsParams) {
 	var request ListEgressLogsRequestObject
@@ -65570,6 +70435,33 @@ func (sh *strictHandler) ChangeNamingRule(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ChangeNamingRuleResponseObject); ok {
 		if err := validResponse.VisitChangeNamingRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportNamingRule operation middleware
+func (sh *strictHandler) ExportNamingRule(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportNamingRuleParams) {
+	var request ExportNamingRuleRequestObject
+
+	request.Slug = slug
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportNamingRule(ctx, request.(ExportNamingRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportNamingRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportNamingRuleResponseObject); ok {
+		if err := validResponse.VisitExportNamingRuleResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -66310,6 +71202,33 @@ func (sh *strictHandler) LookUpPendingUser(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// ExportPendingUser operation middleware
+func (sh *strictHandler) ExportPendingUser(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportPendingUserParams) {
+	var request ExportPendingUserRequestObject
+
+	request.Slug = slug
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportPendingUser(ctx, request.(ExportPendingUserRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportPendingUser")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportPendingUserResponseObject); ok {
+		if err := validResponse.VisitExportPendingUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListPermissions operation middleware
 func (sh *strictHandler) ListPermissions(w http.ResponseWriter, r *http.Request) {
 	var request ListPermissionsRequestObject
@@ -66769,6 +71688,33 @@ func (sh *strictHandler) ChangeRepoLocation(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+// ExportRepoLocation operation middleware
+func (sh *strictHandler) ExportRepoLocation(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportRepoLocationParams) {
+	var request ExportRepoLocationRequestObject
+
+	request.Slug = slug
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportRepoLocation(ctx, request.(ExportRepoLocationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportRepoLocation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportRepoLocationResponseObject); ok {
+		if err := validResponse.VisitExportRepoLocationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListRepoTemplates operation middleware
 func (sh *strictHandler) ListRepoTemplates(w http.ResponseWriter, r *http.Request) {
 	var request ListRepoTemplatesRequestObject
@@ -66845,6 +71791,33 @@ func (sh *strictHandler) UploadRepoTemplateArchive(w http.ResponseWriter, r *htt
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UploadRepoTemplateArchiveResponseObject); ok {
 		if err := validResponse.VisitUploadRepoTemplateArchiveResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportRepoTemplate operation middleware
+func (sh *strictHandler) ExportRepoTemplate(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportRepoTemplateParams) {
+	var request ExportRepoTemplateRequestObject
+
+	request.Slug = slug
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportRepoTemplate(ctx, request.(ExportRepoTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportRepoTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportRepoTemplateResponseObject); ok {
+		if err := validResponse.VisitExportRepoTemplateResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -67322,6 +72295,37 @@ func (sh *strictHandler) ListRuntimes(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// AddRuntimeMetadata operation middleware
+func (sh *strictHandler) AddRuntimeMetadata(w http.ResponseWriter, r *http.Request) {
+	var request AddRuntimeMetadataRequestObject
+
+	var body AddRuntimeMetadataJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AddRuntimeMetadata(ctx, request.(AddRuntimeMetadataRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddRuntimeMetadata")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddRuntimeMetadataResponseObject); ok {
+		if err := validResponse.VisitAddRuntimeMetadataResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ImportRuntime operation middleware
 func (sh *strictHandler) ImportRuntime(w http.ResponseWriter, r *http.Request) {
 	var request ImportRuntimeRequestObject
@@ -67487,11 +72491,12 @@ func (sh *strictHandler) CheckRuntimeUpdates(w http.ResponseWriter, r *http.Requ
 }
 
 // SetRuntimeStatus operation middleware
-func (sh *strictHandler) SetRuntimeStatus(w http.ResponseWriter, r *http.Request, lang string, version string) {
+func (sh *strictHandler) SetRuntimeStatus(w http.ResponseWriter, r *http.Request, lang string, version string, params SetRuntimeStatusParams) {
 	var request SetRuntimeStatusRequestObject
 
 	request.Lang = lang
 	request.Version = version
+	request.Params = params
 
 	var body SetRuntimeStatusJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -68256,10 +73261,11 @@ func (sh *strictHandler) UnsuspendSite(w http.ResponseWriter, r *http.Request, s
 }
 
 // ClearStatusOverride operation middleware
-func (sh *strictHandler) ClearStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponentId) {
+func (sh *strictHandler) ClearStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponentId, params ClearStatusOverrideParams) {
 	var request ClearStatusOverrideRequestObject
 
 	request.Component = component
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.ClearStatusOverride(ctx, request.(ClearStatusOverrideRequestObject))
@@ -68282,10 +73288,11 @@ func (sh *strictHandler) ClearStatusOverride(w http.ResponseWriter, r *http.Requ
 }
 
 // SetStatusOverride operation middleware
-func (sh *strictHandler) SetStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponentId) {
+func (sh *strictHandler) SetStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponentId, params SetStatusOverrideParams) {
 	var request SetStatusOverrideRequestObject
 
 	request.Component = component
+	request.Params = params
 
 	var body SetStatusOverrideJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -68619,6 +73626,64 @@ func (sh *strictHandler) CreateTutorial(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// PreviewTutorial operation middleware
+func (sh *strictHandler) PreviewTutorial(w http.ResponseWriter, r *http.Request) {
+	var request PreviewTutorialRequestObject
+
+	var body PreviewTutorialJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PreviewTutorial(ctx, request.(PreviewTutorialRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewTutorial")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewTutorialResponseObject); ok {
+		if err := validResponse.VisitPreviewTutorialResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportTutorial operation middleware
+func (sh *strictHandler) ExportTutorial(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportTutorialParams) {
+	var request ExportTutorialRequestObject
+
+	request.Slug = slug
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportTutorial(ctx, request.(ExportTutorialRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportTutorial")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportTutorialResponseObject); ok {
+		if err := validResponse.VisitExportTutorialResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // DeleteTutorial operation middleware
 func (sh *strictHandler) DeleteTutorial(w http.ResponseWriter, r *http.Request, tutorial string, params DeleteTutorialParams) {
 	var request DeleteTutorialRequestObject
@@ -68803,6 +73868,59 @@ func (sh *strictHandler) PreviewUserFirstDay(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PreviewUserFirstDayResponseObject); ok {
 		if err := validResponse.VisitPreviewUserFirstDayResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListUserIglooDefinitions operation middleware
+func (sh *strictHandler) ListUserIglooDefinitions(w http.ResponseWriter, r *http.Request, user openapi_types.UUID) {
+	var request ListUserIglooDefinitionsRequestObject
+
+	request.User = user
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListUserIglooDefinitions(ctx, request.(ListUserIglooDefinitionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListUserIglooDefinitions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListUserIglooDefinitionsResponseObject); ok {
+		if err := validResponse.VisitListUserIglooDefinitionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ProvisionUserIglooDefinition operation middleware
+func (sh *strictHandler) ProvisionUserIglooDefinition(w http.ResponseWriter, r *http.Request, user openapi_types.UUID, id openapi_types.UUID) {
+	var request ProvisionUserIglooDefinitionRequestObject
+
+	request.User = user
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ProvisionUserIglooDefinition(ctx, request.(ProvisionUserIglooDefinitionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ProvisionUserIglooDefinition")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ProvisionUserIglooDefinitionResponseObject); ok {
+		if err := validResponse.VisitProvisionUserIglooDefinitionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -68997,6 +74115,30 @@ func (sh *strictHandler) ListAdminWarnings(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListAdminWarningsResponseObject); ok {
 		if err := validResponse.VisitListAdminWarningsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListApprovals operation middleware
+func (sh *strictHandler) ListApprovals(w http.ResponseWriter, r *http.Request) {
+	var request ListApprovalsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListApprovals(ctx, request.(ListApprovalsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListApprovals")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListApprovalsResponseObject); ok {
+		if err := validResponse.VisitListApprovalsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -69496,6 +74638,34 @@ func (sh *strictHandler) InvitePendingMember(w http.ResponseWriter, r *http.Requ
 	}
 }
 
+// RemovePendingMember operation middleware
+func (sh *strictHandler) RemovePendingMember(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, pending openapi_types.UUID, params RemovePendingMemberParams) {
+	var request RemovePendingMemberRequestObject
+
+	request.Group = group
+	request.Pending = pending
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RemovePendingMember(ctx, request.(RemovePendingMemberRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemovePendingMember")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemovePendingMemberResponseObject); ok {
+		if err := validResponse.VisitRemovePendingMemberResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetHelp operation middleware
 func (sh *strictHandler) GetHelp(w http.ResponseWriter, r *http.Request, params GetHelpParams) {
 	var request GetHelpRequestObject
@@ -69987,6 +75157,33 @@ func (sh *strictHandler) DetachIglooData(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// TestIglooData operation middleware
+func (sh *strictHandler) TestIglooData(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, source string) {
+	var request TestIglooDataRequestObject
+
+	request.Id = id
+	request.Source = source
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.TestIglooData(ctx, request.(TestIglooDataRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TestIglooData")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TestIglooDataResponseObject); ok {
+		if err := validResponse.VisitTestIglooDataResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetIglooDiskUsage operation middleware
 func (sh *strictHandler) GetIglooDiskUsage(w http.ResponseWriter, r *http.Request, id IglooId) {
 	var request GetIglooDiskUsageRequestObject
@@ -70183,6 +75380,33 @@ func (sh *strictHandler) GetIglooLanguages(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetIglooLanguagesResponseObject); ok {
 		if err := validResponse.VisitGetIglooLanguagesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RefreshIglooLanguages operation middleware
+func (sh *strictHandler) RefreshIglooLanguages(w http.ResponseWriter, r *http.Request, id IglooId, params RefreshIglooLanguagesParams) {
+	var request RefreshIglooLanguagesRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RefreshIglooLanguages(ctx, request.(RefreshIglooLanguagesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RefreshIglooLanguages")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RefreshIglooLanguagesResponseObject); ok {
+		if err := validResponse.VisitRefreshIglooLanguagesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -70454,6 +75678,40 @@ func (sh *strictHandler) RestoreIgloo(w http.ResponseWriter, r *http.Request, id
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RestoreIglooResponseObject); ok {
 		if err := validResponse.VisitRestoreIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetIglooRuntimes operation middleware
+func (sh *strictHandler) SetIglooRuntimes(w http.ResponseWriter, r *http.Request, id IglooId, params SetIglooRuntimesParams) {
+	var request SetIglooRuntimesRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body SetIglooRuntimesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetIglooRuntimes(ctx, request.(SetIglooRuntimesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetIglooRuntimes")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetIglooRuntimesResponseObject); ok {
+		if err := validResponse.VisitSetIglooRuntimesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -71993,6 +77251,32 @@ func (sh *strictHandler) StartPracticeIgloo(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+// GetPersonalDataExport operation middleware
+func (sh *strictHandler) GetPersonalDataExport(w http.ResponseWriter, r *http.Request, export openapi_types.UUID) {
+	var request GetPersonalDataExportRequestObject
+
+	request.Export = export
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetPersonalDataExport(ctx, request.(GetPersonalDataExportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPersonalDataExport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPersonalDataExportResponseObject); ok {
+		if err := validResponse.VisitGetPersonalDataExportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListProjects operation middleware
 func (sh *strictHandler) ListProjects(w http.ResponseWriter, r *http.Request, params ListProjectsParams) {
 	var request ListProjectsRequestObject
@@ -72145,6 +77429,32 @@ func (sh *strictHandler) ArchiveProject(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ArchiveProjectResponseObject); ok {
 		if err := validResponse.VisitArchiveProjectResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportProject operation middleware
+func (sh *strictHandler) ExportProject(w http.ResponseWriter, r *http.Request, project openapi_types.UUID) {
+	var request ExportProjectRequestObject
+
+	request.Project = project
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportProject(ctx, request.(ExportProjectRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportProject")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportProjectResponseObject); ok {
+		if err := validResponse.VisitExportProjectResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -72526,6 +77836,30 @@ func (sh *strictHandler) CheckSiteName(w http.ResponseWriter, r *http.Request, n
 	}
 }
 
+// ListSharedSites operation middleware
+func (sh *strictHandler) ListSharedSites(w http.ResponseWriter, r *http.Request) {
+	var request ListSharedSitesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListSharedSites(ctx, request.(ListSharedSitesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSharedSites")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSharedSitesResponseObject); ok {
+		if err := validResponse.VisitListSharedSitesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // RevokeSite operation middleware
 func (sh *strictHandler) RevokeSite(w http.ResponseWriter, r *http.Request, site SiteId) {
 	var request RevokeSiteRequestObject
@@ -72668,6 +78002,16 @@ func (sh *strictHandler) PublishSite(w http.ResponseWriter, r *http.Request, sit
 	var request PublishSiteRequestObject
 
 	request.Site = site
+
+	var body PublishSiteJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.PublishSite(ctx, request.(PublishSiteRequestObject))

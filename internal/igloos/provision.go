@@ -190,6 +190,9 @@ func (b *build) fail(ctx context.Context, err error) {
 	if dbErr == nil && n > 0 {
 		dbErr = b.event(ctx, "provision.failed", map[string]any{"step": b.step, "error": reason})
 		b.p.svc.broke(ctx, b.id, reason)
+		if errors.Is(err, network.ErrNoAddress) {
+			b.p.svc.poolFull(ctx)
+		}
 	}
 	if dbErr != nil {
 		slog.Error("the igloo's failure was not recorded; recovery will catch it", "event", "provision.record_failed", "igloo_id", b.id.String(), "error", dbErr.Error())
@@ -402,10 +405,18 @@ func description(id pgtype.UUID, upn string) string {
 // containerConfig is everything step 2 of spec §12.2 sets on the container.
 func containerConfig(net network.Config, plan store.ProvisionPlanRow, size sizes, have map[string]string) url.Values {
 	owner := strings.ReplaceAll(plan.OwnerID.String(), "-", "")[:8]
+	tags := "iglu;iglu-" + plan.ShortID.String + ";owner-" + owner
+	if plan.Practice { // an emergency stop's tag scope can drill on these alone (spec §29.3)
+		tags += ";iglu-practice"
+	}
 	v := url.Values{
 		"net0":   {network.Net0(net, *plan.Ip, plan.Mac)},
 		"onboot": {"0"},
-		"tags":   {"iglu;iglu-" + plan.ShortID.String + ";owner-" + owner},
+		"tags":   {tags},
+	}
+	// §7.4: the firewall lets DNS out to the igloo resolver alone.
+	if net.DNS.IsValid() {
+		v.Set("nameserver", net.DNS.String())
 	}
 	maps.Copy(v, sizeConfig(size, have))
 	return v

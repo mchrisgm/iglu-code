@@ -38,7 +38,7 @@ var specPolicyFields = strings.Fields(`
 
 // specDefaults are the policy fields whose default the spec names, which may
 // then grant something.
-var specDefaults = map[string]bool{"collab.max_minutes": true, "runtimes.auto_patch": true, "learning.practice_igloos": true, "learning.nudges": true, "features.download_approval": true}
+var specDefaults = map[string]bool{"collab.max_minutes": true, "runtimes.auto_patch": true, "learning.practice_igloos": true, "learning.nudges": true, "learning.samples": true, "features.download_approval": true}
 
 func TestTheSpecsPlainPolicyFieldsAreDeclared(t *testing.T) {
 	for _, key := range specPolicyFields {
@@ -242,7 +242,7 @@ func TestDataAccessAndDownloadApprovalAreDeclared(t *testing.T) {
 		t.Errorf("data.data_access_restrict: scopes = %v, want policy only", d.Scopes)
 	}
 	approval, _ := Lookup("features.download_approval")
-	for part, merge := range map[string]Merge{"approvers": MergeUnion, "min_approvals": MergeMax, "self_approve_below_kb": MergeMin, "blocked_extensions": MergeUnion, "dlp_scan": MergeStrictest} {
+	for part, merge := range map[string]Merge{"approvers": MergeUnion, "min_approvals": MergeStrictest, "self_approve_below_kb": MergeMin, "blocked_extensions": MergeStrictest, "dlp_scan": MergeStrictest} {
 		i := slices.IndexFunc(approval.Fields, func(f Definition) bool { return f.Key == part })
 		if i < 0 || approval.Fields[i].Merge != merge {
 			t.Errorf("download_approval.%s: want merge %s", part, merge)

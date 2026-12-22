@@ -65,6 +65,7 @@ type AdoPushLink struct {
 	Subject      string
 	RefreshToken []byte
 	LinkedAt     pgtype.Timestamptz
+	Manage       bool
 }
 
 type AiPolicyAck struct {
@@ -149,6 +150,16 @@ type BarrierSide struct {
 	BarrierID pgtype.UUID
 	Side      string
 	GroupID   pgtype.UUID
+}
+
+type BarrierSuspension struct {
+	BarrierID pgtype.UUID
+	Kind      string
+	ObjectID  pgtype.UUID
+	Name      string
+	Owners    []pgtype.UUID
+	People    []pgtype.UUID
+	FoundAt   pgtype.Timestamptz
 }
 
 type BreakGlass struct {
@@ -462,6 +473,44 @@ type DownloadRequest struct {
 	LinkExpiresAt   pgtype.Timestamptz
 	UsesLeft        pgtype.Int4
 	Staged          bool
+	SiteID          pgtype.UUID
+	SiteName        string
+	FileCount       int32
+}
+
+type DownloadRequestsBrief struct {
+	ID              pgtype.UUID
+	IglooID         pgtype.UUID
+	IglooName       string
+	RequesterID     pgtype.UUID
+	Justification   string
+	Status          string
+	Files           []byte
+	TotalBytes      int64
+	Checks          []byte
+	Rules           []byte
+	GroupIds        []pgtype.UUID
+	ApprovalsNeeded int32
+	AutoApproved    bool
+	CreatedAt       pgtype.Timestamptz
+	ExpiresAt       pgtype.Timestamptz
+	DecidedAt       pgtype.Timestamptz
+	LinkExpiresAt   pgtype.Timestamptz
+	UsesLeft        pgtype.Int4
+	Staged          bool
+	SiteID          pgtype.UUID
+	SiteName        string
+	FileCount       int32
+}
+
+type EgressDecision struct {
+	IglooID pgtype.UUID
+	UserID  pgtype.UUID
+	Host    string
+	Port    int32
+	Reason  string
+	Minute  pgtype.Timestamptz
+	Count   int64
 }
 
 type EgressSet struct {
@@ -481,6 +530,16 @@ type EgressUsage struct {
 	UserID      pgtype.UUID
 	Host        string
 	Minute      pgtype.Timestamptz
+	Connections int64
+	BytesUp     int64
+	BytesDown   int64
+}
+
+type EgressUsageHour struct {
+	IglooID     pgtype.UUID
+	UserID      pgtype.UUID
+	Host        string
+	Hour        pgtype.Timestamptz
 	Connections int64
 	BytesUp     int64
 	BytesDown   int64
@@ -581,6 +640,7 @@ type GroupQuotaSample struct {
 	RunningIgloos   int32
 	TotalDiskGb     int32
 	Gpus            int32
+	Sites           int32
 }
 
 type IdempotencyKey struct {
@@ -657,6 +717,8 @@ type Igloo struct {
 	NetworkCutAt         pgtype.Timestamptz
 	MovedFrom            pgtype.UUID
 	RuntimesJson         []byte
+	ScmProviders         []string
+	SavePointsBytes      int64
 }
 
 type IglooDefinition struct {
@@ -669,6 +731,7 @@ type IglooDefinition struct {
 	CreatedBy    pgtype.UUID
 	CreatedAt    pgtype.Timestamptz
 	DataJson     []byte
+	SitesJson    []byte
 }
 
 type IglooEvent struct {
@@ -927,6 +990,15 @@ type PrivacyErasure struct {
 	Certificate []byte
 }
 
+type PrivacyExport struct {
+	ID          pgtype.UUID
+	SubjectID   pgtype.UUID
+	RequestedBy pgtype.UUID
+	FileName    string
+	CreatedAt   pgtype.Timestamptz
+	ExpiresAt   pgtype.Timestamptz
+}
+
 type PrivacyPurgeRun struct {
 	Day        pgtype.Date
 	StartedAt  pgtype.Timestamptz
@@ -1107,6 +1179,7 @@ type SearchIndex struct {
 	Keywords      string
 	Tsv           interface{}
 	UpdatedAt     pgtype.Timestamptz
+	Suspended     bool
 }
 
 type SearchPin struct {
@@ -1183,33 +1256,36 @@ type SetupProgress struct {
 }
 
 type Site struct {
-	ID             pgtype.UUID
-	IglooID        pgtype.UUID
-	OwnerID        pgtype.UUID
-	Name           string
-	Type           string
-	Port           pgtype.Int4
-	Folder         pgtype.Text
-	RelayPort      pgtype.Int4
-	StaticPort     pgtype.Int4
-	ProcessJson    []byte
-	Exposure       string
-	AudienceJson   []byte
-	ExpiresAt      pgtype.Timestamptz
-	KeepAwake      bool
-	WakeOnRequest  bool
-	HealthPath     string
-	PassIdentity   bool
-	AllowEmbed     bool
-	CspSources     []byte
-	State          string
-	StateReason    string
-	HealthFailures int32
-	LiveVersion    pgtype.Int4
-	WarnedAt       pgtype.Timestamptz
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	EndedAt        pgtype.Timestamptz
+	ID                   pgtype.UUID
+	IglooID              pgtype.UUID
+	OwnerID              pgtype.UUID
+	Name                 string
+	Type                 string
+	Port                 pgtype.Int4
+	Folder               pgtype.Text
+	RelayPort            pgtype.Int4
+	StaticPort           pgtype.Int4
+	ProcessJson          []byte
+	Exposure             string
+	AudienceJson         []byte
+	ExpiresAt            pgtype.Timestamptz
+	KeepAwake            bool
+	WakeOnRequest        bool
+	HealthPath           string
+	PassIdentity         bool
+	AllowEmbed           bool
+	CspSources           []byte
+	State                string
+	StateReason          string
+	HealthFailures       int32
+	LiveVersion          pgtype.Int4
+	WarnedAt             pgtype.Timestamptz
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	EndedAt              pgtype.Timestamptz
+	IncludeCollaborators bool
+	IndexFile            string
+	SpaFallback          bool
 }
 
 type SiteBlob struct {

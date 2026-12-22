@@ -64,6 +64,12 @@ type Service struct {
 	// Unstage deletes a download request's staged files, before an erased
 	// person's requests go; nil leaves files for the downloads sweep to miss.
 	Unstage func(ctx context.Context, requestID string) error
+	// Staging is the download staging store, where exports wait to be
+	// downloaded; empty refuses them.
+	Staging string
+	// AIHosts are the names and wildcard suffixes of the AI services, which
+	// old egress counts keep for the AI usage report; nil keeps none.
+	AIHosts func(context.Context) (hosts, suffixes []string, err error)
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 }
@@ -173,6 +179,10 @@ func (s *Service) Run(ctx context.Context) (Report, error) {
 			func(ctx context.Context, q *store.Queries, b pgtype.Timestamptz, m int32) (int64, error) {
 				return q.PurgeSiteViewers(ctx, store.PurgeSiteViewersParams{Before: b, MaxRows: m})
 			},
+			func(ctx context.Context, q *store.Queries, b pgtype.Timestamptz, m int32) (int64, error) {
+				return q.PurgeEgressDecisions(ctx, store.PurgeEgressDecisionsParams{Before: b, MaxRows: m})
+			},
+			s.rollUpEgress,
 		}},
 		{PlatformLogs, platform, []table{
 			func(ctx context.Context, q *store.Queries, b pgtype.Timestamptz, m int32) (int64, error) {
@@ -194,7 +204,7 @@ func (s *Service) Run(ctx context.Context) (Report, error) {
 		}},
 		{Usage, usageBefore, []table{
 			func(ctx context.Context, q *store.Queries, b pgtype.Timestamptz, m int32) (int64, error) {
-				return q.PurgeEgressUsage(ctx, store.PurgeEgressUsageParams{Before: b, MaxRows: m})
+				return q.PurgeEgressUsageHours(ctx, store.PurgeEgressUsageHoursParams{Before: b, MaxRows: m})
 			},
 			func(ctx context.Context, q *store.Queries, b pgtype.Timestamptz, m int32) (int64, error) {
 				return q.PurgeDataUsage(ctx, store.PurgeDataUsageParams{Before: b, MaxRows: m})
@@ -231,6 +241,19 @@ func (s *Service) Run(ctx context.Context) (Report, error) {
 		return r, fmt.Errorf("privacy: audit the purge report: %w", err)
 	}
 	return r, nil
+}
+
+// rollUpEgress replaces old per-minute counts of where igloos connected with
+// hourly ones that name only AI services.
+func (s *Service) rollUpEgress(ctx context.Context, q *store.Queries, before pgtype.Timestamptz, most int32) (int64, error) {
+	p := store.RollUpEgressUsageParams{Before: before, MaxRows: most, Hosts: []string{}, Suffixes: []string{}}
+	if s.AIHosts != nil {
+		var err error
+		if p.Hosts, p.Suffixes, err = s.AIHosts(ctx); err != nil {
+			return 0, err
+		}
+	}
+	return q.RollUpEgressUsage(ctx, p)
 }
 
 func batches(ctx context.Context, q *store.Queries, t table, before pgtype.Timestamptz) (int64, error) {
@@ -316,10 +339,13 @@ func (s *Service) unstage(ctx context.Context, id pgtype.UUID) error {
 // ErasePerson deletes a person's account in q's transaction. Their
 // identities, sessions, memberships, notifications and data key go with it
 // (the data key is what crypto-shreds their audit entries, which then show a
-// former user); role assignments, which name them by text, are deleted
-// here.
+// former user); role assignments, which name them by text, and the invitation
+// they came in with are deleted here.
 func ErasePerson(ctx context.Context, q *store.Queries, id pgtype.UUID) error {
 	if err := q.DeletePersonRoleAssignments(ctx, id.String()); err != nil {
+		return err
+	}
+	if err := q.DeletePersonInvitations(ctx, id); err != nil {
 		return err
 	}
 	n, err := q.DeletePerson(ctx, id)

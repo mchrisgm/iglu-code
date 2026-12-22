@@ -12,8 +12,10 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/google/uuid"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/registry"
@@ -27,6 +29,9 @@ type versionedKind struct {
 	// sends the old content to.
 	path   func(id string) string
 	method string
+	// change, if set, is the route a roll back sends to where path only
+	// shows the object among others.
+	change func(id string) string
 	// body makes that route's body from a version, as of the object's
 	// current view.
 	body func(old, current json.RawMessage, id string) ([]byte, error)
@@ -57,6 +62,24 @@ var versionedKinds = map[string]versionedKind{
 	"tutorial":             {path: under("/api/admin/tutorials/"), method: http.MethodPut, body: tutorialRollback},
 	"group_quota": {path: func(id string) string { return "/api/admin/groups/" + url.PathEscape(id) + "/quotas" }, method: http.MethodPut,
 		body: rollbackAs[PutGroupQuotasJSONRequestBody](), pick: withoutUsage},
+	// What a group gets is its list of policies; a roll back sets the list.
+	"group_policies": {path: func(id string) string { return "/api/admin/groups/" + url.PathEscape(id) + "/policies" }, method: http.MethodPut,
+		body: policiesRollback, pick: attachedPolicies},
+	// An assignment never changes, so it has a version for its making and one
+	// for its end; giving the role again is a new assignment.
+	"role_assignment": {path: func(string) string { return "/api/admin/role-assignments" },
+		body: func(json.RawMessage, json.RawMessage, string) ([]byte, error) { return nil, errNoRollBack },
+		pick: func(view []byte, id string) json.RawMessage { return inList(view, "assignments", id, "id") }},
+	// These two are named "<template or language>@<version>".
+	"template_version": {path: func(string) string { return "/api/admin/templates" }, method: http.MethodPut, body: statusRollback,
+		change: func(id string) string { return versionPath("/api/admin/templates/", "/versions/", id) },
+		pick:   func(view []byte, id string) json.RawMessage { return inList(view, "templates", id, "id", "version") }},
+	"runtime_version": {path: func(string) string { return "/api/admin/runtimes" }, method: http.MethodPut, body: statusRollback,
+		change: func(id string) string { return versionPath("/api/admin/runtimes/", "/", id) },
+		pick:   func(view []byte, id string) json.RawMessage { return inList(view, "runtimes", id, "lang", "version") }},
+	"status_component": {path: statusOverrides, method: http.MethodPut, body: rollbackAs[SetStatusOverrideJSONRequestBody](),
+		change: func(id string) string { return "/api/admin/status/components/" + url.PathEscape(id) + "/override" },
+		pick:   func(view []byte, id string) json.RawMessage { return inList(view, "overrides", id, "component") }},
 	// A setting's history is its value and ceiling (spec §5.7), kept per key
 	// from every settings change (D-210).
 	"setting": {path: func(string) string { return "/api/admin/settings" }, method: http.MethodPatch, body: settingRollback,
@@ -79,6 +102,39 @@ func tutorialRollback(old, current json.RawMessage, _ string) ([]byte, error) {
 		return nil, errors.New("tutorial: no revision to roll back over")
 	}
 	return json.Marshal(ChangeTutorialJSONRequestBody{Document: was.Document, Revision: *now.Revision})
+}
+
+// versionPath is the status route of "<name>@<version>".
+func versionPath(prefix, between, id string) string {
+	name, version, _ := strings.Cut(id, "@")
+	return prefix + url.PathEscape(name) + between + url.PathEscape(version) + "/status"
+}
+
+// statusRollback gives a template or runtime version its old status.
+func statusRollback(old, _ json.RawMessage, _ string) ([]byte, error) {
+	var was struct {
+		Status string `json:"status"`
+	}
+	if err := json.Unmarshal(old, &was); err != nil {
+		return nil, err
+	}
+	return json.Marshal(was)
+}
+
+func policiesRollback(old, _ json.RawMessage, _ string) ([]byte, error) {
+	var was struct {
+		Policies []struct {
+			ID openapi_types.UUID `json:"id"`
+		} `json:"policies"`
+	}
+	if err := json.Unmarshal(old, &was); err != nil {
+		return nil, err
+	}
+	body := SetGroupPoliciesJSONRequestBody{Policies: []openapi_types.UUID{}}
+	for _, p := range was.Policies {
+		body.Policies = append(body.Policies, p.ID)
+	}
+	return json.Marshal(body)
 }
 
 // settingsBody is a settings change naming only key, for settingsView.
@@ -167,6 +223,13 @@ func idsOf(v any) any {
 // object itself, each setting a settings change named, or the policy a
 // group's value was written to (its answer). Other kinds keep nothing.
 func (s *Server) keepVersion(ctx context.Context, kind, id string, after, answer json.RawMessage, changeRequest, by string) error {
+	// Their change's target is wider than the one version it changed.
+	switch kind {
+	case "template_version":
+		id = namedBy(after, "id", "version")
+	case "runtime_version":
+		id = namedBy(after, "lang", "version")
+	}
 	switch _, versioned := versionedKinds[kind]; {
 	case versioned && id != "":
 		_, err := s.changes.Keep(ctx, kind, id, after, changeRequest, by)
@@ -318,6 +381,9 @@ func (s *Server) RollBackObjectVersion(ctx context.Context, request RollBackObje
 	}
 	body, err := vk.body(v.JSON, rec.body.Bytes(), request.Object)
 	if errors.Is(err, errNoRollBack) {
+		if request.Kind == "role_assignment" {
+			return refused{status: http.StatusConflict, body: Error{Error: "unchanged", Message: "A role assignment never changes. Remove it, or give the role again."}}, nil
+		}
 		return refused{status: http.StatusConflict, body: Error{Error: "sensitive", Message: "Iglu never shows this setting's value, so it cannot put an old one back. Set it again."}}, nil
 	}
 	if err != nil {
@@ -327,7 +393,15 @@ func (s *Server) RollBackObjectVersion(ctx context.Context, request RollBackObje
 	// session, origin, reason and emergency headers.
 	x := ctx.Value(exchangeKey{}).(exchange)
 	r := x.r.Clone(x.r.Context())
-	r.Method, r.URL, r.RequestURI = vk.method, &url.URL{Path: vk.path(request.Object)}, ""
+	to := vk.path
+	if vk.change != nil {
+		to = vk.change
+	}
+	target, err := url.Parse(to(request.Object))
+	if err != nil {
+		return nil, err
+	}
+	r.Method, r.URL, r.RequestURI = vk.method, target, ""
 	r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(body)), int64(len(body))
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Content-Length", strconv.Itoa(len(body)))

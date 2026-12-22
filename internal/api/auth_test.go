@@ -94,6 +94,8 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 	invites := pending.New(pool)
 	invites.Settings = config
 	log := audit.New(pool, keys)
+	exports := privacy.New(pool, log, settings.New(pool))
+	exports.Staging = t.TempDir()
 	sessions.Claim = invites.ClaimHook(log)
 	return New(Config{
 		Identity:        sessions,
@@ -121,7 +123,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		Learning:        learning.NewProgress(pool),
 		Search:          search.New(pool),
 		Pending:         invites,
-		Privacy:         privacy.New(pool, log, settings.New(pool)),
+		Privacy:         exports,
 		Directory:       mock.Directory{},
 		DLPPatterns:     downloads.NewPatterns(pool),
 		Overrides:       overrides.New(pool),
@@ -131,7 +133,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 			Versions: changes.New(pool), Groups: groups.New(pool), Roles: roles.New(pool), Pool: pool, Version: "test", Now: time.Now,
 			EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool), Profiles: packages.NewProfiles(pool),
 			CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), Reviews: accessreviews.New(pool),
-			DataSources:  datasources.NewCatalog(pool, func() []netip.Prefix { return nil }),
+			DataSources: datasources.NewCatalog(pool, func() []netip.Prefix { return nil }), Audit: log,
 			Entitlements: entitlements.NewService(pool, settings.New(pool)), Pending: invites},
 		Entitlements: entitlements.NewService(pool, settings.New(pool)),
 		Audit:        log,

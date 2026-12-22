@@ -1,13 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { ApiError, getJSON, sendJSON, type AdminUser, type Group, type TemplateVersion } from '../api/client'
-import { Button, Checkbox, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { Button, Checkbox, ErrorState, Select, Skeleton, StatusBadge, TextField, Time } from '../components'
 import { emptyFreeze, emptyStop, freezeRequest, stopModes, stopProgress, stopRequest, type EmergencyStop, type Freeze, type FreezeForm, type StopForm } from './operationsView'
 import { QuarantineSection, type Quarantined } from './Quarantine'
 import './shell.css'
 import { useLoad } from './useLoad'
+import { dateFormat } from '../time'
 
-const shortTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
-const when = (at: string) => <time dateTime={at}>{shortTime(new Date(at))}</time>
+const shortTime = dateFormat({ dateStyle: 'medium', timeStyle: 'short' }).format
+const when = (at: string) => <Time at={at}>{shortTime(new Date(at))}</Time>
 const failure = (e: unknown) => (e instanceof ApiError && e.detail) || 'That did not work. Check your connection and try again.'
 
 /** What a scope can name; either list is empty when this admin may not read it. */
@@ -33,9 +34,9 @@ export function Operations() {
   const loaded = useLoad(() =>
     Promise.all([
       unlessDenied(getJSON<{ freezes: Freeze[] }>('/api/admin/freeze')),
-      unlessDenied(getJSON<{ stops: EmergencyStop[] }>('/api/admin/emergency-stop')),
+      unlessDenied(getJSON<{ stops: EmergencyStop[]; default_mode: StopForm['mode'] }>('/api/admin/emergency-stop')),
       choices(),
-      unlessDenied(getJSON<{ igloos: Quarantined[] }>('/api/admin/quarantine')),
+      unlessDenied(getJSON<{ igloos: Quarantined[]; stop_by_default: boolean }>('/api/admin/quarantine')),
       getJSON<{ permissions: string[] }>('/api/me'),
     ]),
   )
@@ -54,8 +55,8 @@ export function Operations() {
         </ErrorState>
       )}
       {loaded.status === 'ready' && loaded.data[0] && <Freezes freezes={loaded.data[0].freezes} choices={loaded.data[2]} reload={loaded.retry} />}
-      {loaded.status === 'ready' && loaded.data[1] && <EmergencyStops stops={loaded.data[1].stops} choices={loaded.data[2]} reload={loaded.retry} />}
-      {loaded.status === 'ready' && loaded.data[3] && <QuarantineSection igloos={loaded.data[3].igloos} permissions={loaded.data[4].permissions} reload={loaded.retry} />}
+      {loaded.status === 'ready' && loaded.data[1] && <EmergencyStops stops={loaded.data[1].stops} defaultMode={loaded.data[1].default_mode} choices={loaded.data[2]} reload={loaded.retry} />}
+      {loaded.status === 'ready' && loaded.data[3] && <QuarantineSection igloos={loaded.data[3].igloos} permissions={loaded.data[4].permissions} stopByDefault={loaded.data[3].stop_by_default} reload={loaded.retry} />}
     </main>
   )
 }
@@ -178,7 +179,7 @@ type Preview = { igloos: number; owners: number; confirm: string }
 const scopeWords = (s: EmergencyStop, names: Record<string, string>) =>
   s.scope === 'all' ? 'Every igloo' : s.scope === 'tag' ? `Tag ${s.targets[0]}` : s.targets.map((t) => names[t] ?? t).join(', ')
 
-function EmergencyStops({ stops, choices, reload }: { stops: EmergencyStop[]; choices: Choices; reload: () => void }) {
+function EmergencyStops({ stops, defaultMode, choices, reload }: { stops: EmergencyStop[]; defaultMode: StopForm['mode']; choices: Choices; reload: () => void }) {
   const [people, setPeople] = useState<Record<string, string>>({})
   const names = { ...Object.fromEntries([...choices.groups, ...choices.templates].map((c) => [c.id, c.name])), ...people }
   const running = stops.filter((s) => !s.finished_at)
@@ -217,7 +218,7 @@ function EmergencyStops({ stops, choices, reload }: { stops: EmergencyStop[]; ch
       </section>
       <section aria-labelledby="ops-new-stop">
         <h2 id="ops-new-stop">Emergency stop</h2>
-        <NewStop choices={choices} people={people} setPeople={setPeople} done={reload} />
+        <NewStop defaultMode={defaultMode} choices={choices} people={people} setPeople={setPeople} done={reload} />
       </section>
     </>
   )
@@ -290,8 +291,9 @@ function RestoreNetwork({ stop, done }: { stop: EmergencyStop; done: () => void 
   )
 }
 
-function NewStop({ choices, people, setPeople, done }: { choices: Choices; people: Record<string, string>; setPeople: (p: Record<string, string>) => void; done: () => void }) {
-  const [form, setForm] = useState<StopForm>(emptyStop)
+function NewStop({ defaultMode, choices, people, setPeople, done }: { defaultMode: StopForm['mode']; choices: Choices; people: Record<string, string>; setPeople: (p: Record<string, string>) => void; done: () => void }) {
+  const blank: StopForm = { ...emptyStop, mode: defaultMode }
+  const [form, setForm] = useState<StopForm>(blank)
   const [preview, setPreview] = useState<Preview>()
   const [confirm, setConfirm] = useState('')
   const [error, setError] = useState<{ field?: string; text: string }>()
@@ -310,7 +312,7 @@ function NewStop({ choices, people, setPeople, done }: { choices: Choices; peopl
   const stop = () => {
     setError(undefined)
     sendJSON('POST', '/api/admin/emergency-stop', stopRequest(form, confirm)).then(() => {
-      setForm(emptyStop)
+      setForm(blank)
       setPreview(undefined)
       setConfirm('')
       done()

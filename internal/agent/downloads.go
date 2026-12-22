@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
 	"path"
 	"path/filepath"
 
@@ -30,6 +31,13 @@ func (s *Server) stage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = root.Close() }()
+	var drives *os.Root // opened for the first file on a drive
+	defer func() {
+		if drives != nil {
+			_ = drives.Close()
+		}
+	}()
+	roots, names := make([]*os.Root, len(req.Paths)), make([]string, len(req.Paths))
 	sizes := make([]int64, len(req.Paths))
 	var total int64
 	seen := map[string]bool{}
@@ -40,7 +48,17 @@ func (s *Server) stage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		seen[name], req.Paths[i] = true, name
-		info, err := root.Lstat(name)
+		roots[i], names[i] = root, name
+		if drive, ok := agentapi.DrivePath(name); ok {
+			if drives == nil {
+				if drives, err = s.openDrives(); err != nil {
+					refuseFile(w, err)
+					return
+				}
+			}
+			roots[i], names[i] = drives, drive
+		}
+		info, err := roots[i].Lstat(names[i])
 		if err != nil {
 			refuseFile(w, err)
 			return
@@ -58,7 +76,7 @@ func (s *Server) stage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/x-tar")
 	tw := tar.NewWriter(w)
 	for i, name := range req.Paths {
-		if err := copyIn(tw, root, name, sizes[i]); err != nil {
+		if err := copyIn(tw, roots[i], names[i], name, sizes[i]); err != nil {
 			slog.Error("download files could not be staged", "event", "agent.stage_failed", "error", err.Error())
 			panic(http.ErrAbortHandler) // the status is sent: a cut stream is how Iglu learns
 		}

@@ -31,6 +31,12 @@ func sitesRequest(sites []store.Site) agentapi.SitesRequest {
 		}
 		spec := agentapi.SiteSpec{ID: s.ID.String(), Type: s.Type, Port: int(s.Port.Int32), Relay: int(s.RelayPort.Int32),
 			Static: int(s.StaticPort.Int32), Folder: s.Folder.String}
+		if s.Type == "static_live" {
+			spec.NoFallback = !s.SpaFallback
+			if s.IndexFile != "index.html" { // the agent's own default; an older agent knows no other
+				spec.Index = s.IndexFile
+			}
+		}
 		if len(s.ProcessJson) > 0 && string(s.ProcessJson) != "null" {
 			spec.Process = &agentapi.SiteProcess{}
 			_ = json.Unmarshal(s.ProcessJson, spec.Process) // written by the hosting package

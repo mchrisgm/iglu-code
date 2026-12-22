@@ -17,6 +17,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
 
 // Port is where iglu-hostd listens, on the management network only (spec §2).
@@ -36,6 +38,8 @@ type Mount struct {
 	ReadOnly bool   `json:"read_only"`
 	// Stale says the drive's server did not answer a check in time (§8.5).
 	Stale bool `json:"stale,omitempty"`
+	// FreeBytes is the space left on the drive, when it answered (§8.4).
+	FreeBytes *uint64 `json:"free_bytes,omitempty"`
 }
 
 // Mounts is the answer to list_mounts.
@@ -135,6 +139,28 @@ func (h Hold) Check() error {
 	return nil
 }
 
+// View is view_files: one folder of a stopped container's /home/dev, or with
+// Read the start of one file, for security's viewer (spec §15.2).
+type View struct {
+	VMID int    `json:"vmid"`
+	Path string `json:"path"`
+	Read bool   `json:"read,omitempty"`
+}
+
+// Check says what cannot be used in v, if anything.
+func (v View) Check() error {
+	if v.VMID < 100 || v.VMID > 999999999 {
+		return errors.New("the vmid must be a Proxmox container id")
+	}
+	return nil
+}
+
+// Viewed is view_files' answer: one of the two.
+type Viewed struct {
+	Listing *agentapi.Listing     `json:"listing,omitempty"`
+	File    *agentapi.FileContent `json:"file,omitempty"`
+}
+
 // Adopt is adopt_guest: the node's iglu-hostd takes over a container whose
 // node has failed, by moving its configuration in /etc/pve to its own node
 // (spec §15.3; Proxmox's manual recovery for guests on shared storage).
@@ -173,6 +199,28 @@ type FlowCounts struct {
 	Flows   []FlowCount `json:"flows"`
 }
 
+// SavePoints is what one container's snapshots take on the node's disk (spec
+// §5.8): what deleting them all would free.
+type SavePoints struct {
+	VMID  int   `json:"vmid"`
+	Bytes int64 `json:"bytes"`
+}
+
+// Services is set_services: what the gateway's iglu_services set holds from
+// now on, each an IPv4 address or network (spec §7.2).
+type Services struct {
+	Elements []string `json:"elements"`
+}
+
+// MaxServices is the most elements set_services takes.
+const MaxServices = 4096
+
+// ServicesSet is set_services' answer. Gateway is false on a node that does
+// not route igloos, which changes nothing.
+type ServicesSet struct {
+	Gateway bool `json:"gateway"`
+}
+
 // MountRequest is mount_source.
 type MountRequest struct {
 	Drive
@@ -188,14 +236,21 @@ type MountRequest struct {
 	SMBVersion string `json:"smb_version,omitempty"`
 	// Seal asks for SMB encryption.
 	Seal bool `json:"seal,omitempty"`
+	// NoDFS stops an SMB mount following DFS referrals.
+	NoDFS bool `json:"no_dfs,omitempty"`
+	// NFSVersion is 4.1 or 4.2, and Sec is sys or krb5; nfs only.
+	NFSVersion string `json:"nfs_version,omitempty"`
+	Sec        string `json:"sec,omitempty"`
 }
 
 // Flows is conntrack_flush: the established flows from an igloo to a target
 // that a removed firewall rule no longer allows (spec §8.6). Protocol and
 // Port narrow it to one service; both empty means every flow to Target.
+// With Target empty too it is every flow the igloo started, for a network
+// cut (spec §15.1).
 type Flows struct {
 	Igloo  string `json:"igloo_ip"`
-	Target string `json:"target_ip"`
+	Target string `json:"target_ip,omitempty"`
 	// Protocol is tcp or udp, and is needed with Port.
 	Protocol string `json:"protocol,omitempty"`
 	Port     int    `json:"port,omitempty"`
@@ -345,6 +400,28 @@ func (c *Client) Resume(ctx context.Context, h Hold) error {
 func (c *Client) FlowCounts(ctx context.Context) (FlowCounts, error) {
 	var out FlowCounts
 	err := c.call(ctx, "flow_counts", struct{}{}, &out)
+	return out, err
+}
+
+// SavePointSizes lists the node's containers that have snapshots; none on a
+// node without ZFS.
+func (c *Client) SavePointSizes(ctx context.Context) ([]SavePoints, error) {
+	var out []SavePoints
+	err := c.call(ctx, "save_point_sizes", struct{}{}, &out)
+	return out, err
+}
+
+// SetServices replaces the elements of the gateway's iglu_services set.
+func (c *Client) SetServices(ctx context.Context, s Services) (ServicesSet, error) {
+	var out ServicesSet
+	err := c.call(ctx, "set_services", s, &out)
+	return out, err
+}
+
+// ViewFiles reads a stopped container's home.
+func (c *Client) ViewFiles(ctx context.Context, v View) (Viewed, error) {
+	var out Viewed
+	err := c.call(ctx, "view_files", v, &out)
 	return out, err
 }
 

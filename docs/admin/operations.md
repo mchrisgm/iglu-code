@@ -55,6 +55,10 @@ After a stop:
 - **Each owner is told** with a notice they cannot mute. It does not include your reason.
 - **The audit log** has one `ops.emergency_stop` event, and each igloo's own record
   (`igloo.park`, `igloo.hard_stop`, `igloo.stop` or `igloo.network_cut`) names the stop.
+- **A network cut also ends open connections.** The node's `iglu-hostd` removes the
+  igloo's connections from the node's table, so a session opened before the cut stops
+  too. Without `iglu-hostd` on the node, new connections are refused but open ones
+  last until they end. Open editor and terminal windows close within 30 seconds.
 - **A network cut lasts** until you press **Restore network** on the stop, with a reason
   (`ops.emergency_stop_restore`). The reconciler puts each igloo's normal firewall back
   within a minute.
@@ -63,11 +67,14 @@ After a stop:
 
 When the web UI is down, run the stop on the Iglu host. It uses the database and
 Proxmox directly, and needs `IGLU_DATABASE_URL`, `IGLU_ENC_KEYS` and
-`IGLU_PVE_TOKEN_SECRET`, as the server does:
+`IGLU_PVE_TOKEN_SECRET`, as the server does. Give it the server's `IGLU_HOSTD_*`
+variables too, or a network cut run from here leaves open connections up:
 
 ```sh
 iglu-admin emergency-stop --scope all --mode hard_stop --reason "Ransomware on a laptop"
 ```
+
+Without `--reason` it asks for one before it asks you to confirm.
 
 `--target` names a group, template or user id, or the tag; repeat it for several. The
 tool says what the stop reaches and asks for the same phrase as the page, on stdin;
@@ -78,6 +85,14 @@ the host name, and no actor) are the same as from the page.
 The API is `POST /api/admin/emergency-stop/preview`, `POST /api/admin/emergency-stop`,
 `GET /api/admin/emergency-stop/{id}` and `POST /api/admin/emergency-stop/{id}/restore-network`.
 
+## Defaults
+
+**Admin → Settings → Security & monitoring → Kill switch and quarantine** sets the mode
+the stop form starts on, the message of the freeze a stop leaves, whether a quarantine
+also stops the igloo unless told not to, and whether a quarantined igloo counts toward
+its owner's limit. Forensic bundles are written on the Iglu host only; there is no
+setting to download one through the browser.
+
 ## Quarantine
 
 Quarantine takes an igloo out of use while security looks at it. Security, helpdesk
@@ -85,15 +100,22 @@ Quarantine takes an igloo out of use while security looks at it. Security, helpd
 (**Quarantine** in the drawer), or every igloo of one person from **Operations →
 Quarantine a person's igloos**. A reason is required. In order, Iglu:
 
-1. cuts its network to everything but Iglu's agent, and refuses its egress;
-2. empties its secrets from tmpfs;
+1. cuts its network to everything but Iglu's agent, refuses its egress and ends the
+   connections it already has open (needs [iglu-hostd](iglu-hostd.md) on its node);
+2. empties its secrets and cached data credentials from tmpfs;
 3. takes a `forensic-<time>` save point while it runs, and, if you ticked the box,
    stops it and takes a second one;
 4. puts it on legal hold and marks it **Quarantined**.
 
+An igloo in the middle of something else (starting, saving, moving and so on) is cut off
+at once and then waited for, up to ten minutes. If it has still not settled, the
+quarantine answers that it is busy and the network stays cut: quarantine it again once it
+has settled. Releasing it then gives the network back.
+
 A step that fails is listed on the igloo's row and in the audit event; the quarantine
 holds anyway. A failed firewall cut, secrets wipe or token revocation can be run again
-(**Try again** on the Quarantine list, or quarantine it again). The owner sees "This igloo is under review by IT" and can't open, start,
+(**Try again** on the Quarantine list, or quarantine it again). **Stop container** on a row shuts
+down an igloo that was quarantined while running and takes a second save point. The owner sees "This igloo is under review by IT" and can't open, start,
 delete or share it. It still counts toward their igloo limit unless you choose
 **Exclude from quota**.
 
@@ -104,11 +126,13 @@ second admin's approval, even when change approval is off, and can't be an emerg
 change.
 
 **Files** (`forensics.export`) opens a read-only viewer of the igloo's home folder,
-read through its agent. Folders list up to 2,000 entries; symbolic links are shown and
+read through its agent, or from its disk by `iglu-hostd` when it is stopped (`pct mount`,
+read, `pct unmount`; the forensic save point is taken first, because a mount can touch the
+disk). Folders list up to 2,000 entries; symbolic links are shown and
 never followed; a file shows its first 128 KB as text, or only that it is binary. Nothing
-can be downloaded or changed, and each file opened is audited as `igloo.file_view`. The
-igloo must be running: if the quarantine stopped it, its files are in the forensic save
-points.
+can be downloaded or changed, and each file opened is audited as `igloo.file_view`.
+Without `iglu-hostd` on its node, a stopped igloo can't be viewed: its files are in the
+forensic save points.
 
 **Forensic bundle** (`forensics.export`, with a reason) writes a tar on the Iglu host in
 `IGLU_FORENSIC_EXPORT_PATH`, never to the browser. It holds `manifest.json` (the SHA-256
@@ -117,9 +141,12 @@ Ed25519 signature, base64, by the key that signs configuration bundles), and
 `igloo.json` (settings and quarantine record), `save-points.json` (the forensic
 snapshot references), `events.json` (its history, settings edits included),
 `audit.json` (its audit events, egress denials among them), `egress.json` (allowed
-egress per host and minute) and `connections.json` (the proxy's recent decisions for
-it). `connections.json` is partial: it holds only what the exporting server still has in
-memory, and the manifest says so with the time of the oldest line. The manifest's `not_included` names what the spec lists that this Iglu cannot add
+egress per host and minute) and `connections.json` (the egress proxy's decisions for
+it: host, port, why it was refused if it was, and a count for each minute). The proxy
+writes them to the database once a minute, so the last minute may be missing, and
+`privacy.retention_edge_logs_days` removes old ones; `egress.json` then holds hourly sums,
+marked `hourly`. Past 500 destinations in a minute,
+an igloo's further ones are counted together with an empty host. The manifest's `not_included` names what the spec lists that this Iglu cannot add
 yet: command events, alerts and job logs. To check a bundle, verify `manifest.sig`
 against `public_key` and compare each file's SHA-256 with the manifest.
 

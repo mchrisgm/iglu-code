@@ -9,8 +9,11 @@ import (
 	"strings"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 	"github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azsecrets"
+
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 )
 
 // Vault reads secret values. Iglu reads with its own identity; users never
@@ -52,6 +55,15 @@ func Credential(getenv func(string) string) (azcore.TokenCredential, error) {
 	return azidentity.NewManagedIdentityCredential(&opts)
 }
 
+// Timed is the client options that time and count every request to the vault
+// as the external system "keyvault" (spec §19.2). A nil next is Go's default
+// transport.
+func Timed(next http.RoundTripper) *azsecrets.ClientOptions {
+	return &azsecrets.ClientOptions{ClientOptions: policy.ClientOptions{
+		Transport: &http.Client{Transport: metrics.Transport{Next: next, System: metrics.To(metrics.KeyVault)}},
+	}}
+}
+
 // NewKeyVault returns a KeyVault at vaultURL, already checked by VaultURL.
 func NewKeyVault(vaultURL string, cred azcore.TokenCredential, opts *azsecrets.ClientOptions) (*KeyVault, error) {
 	c, err := azsecrets.NewClient(vaultURL, cred, opts)
@@ -75,6 +87,7 @@ func (v *KeyVault) Secret(ctx context.Context, name string) (string, error) {
 	case resp.Value == nil:
 		return "", ErrNoSecret
 	}
+	metrics.SecretsFetched.Inc()
 	return *resp.Value, nil
 }
 
@@ -87,5 +100,6 @@ func (f Fake) Secret(_ context.Context, name string) (string, error) {
 	if !ok {
 		return "", ErrNoSecret
 	}
+	metrics.SecretsFetched.Inc()
 	return v, nil
 }

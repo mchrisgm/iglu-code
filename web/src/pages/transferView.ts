@@ -5,7 +5,9 @@ type Kind = NonNullable<ExportSelection['kinds']>[number]
 /** The object types a bundle can hold, as the export form lists them (spec §13.4). */
 export const exportKinds: { id: Kind; label: string }[] = [
   { id: 'policies', label: 'Policies' },
-  { id: 'groups', label: 'Groups' },
+  { id: 'groups', label: 'Groups and their pooled quotas' },
+  { id: 'barriers', label: 'Information barriers' },
+  { id: 'overrides', label: 'User overrides' },
   { id: 'roles', label: 'Roles' },
   { id: 'role_assignments', label: 'Role assignments' },
   { id: 'egress_sets', label: 'Egress sets' },
@@ -16,7 +18,9 @@ export const exportKinds: { id: Kind; label: string }[] = [
   { id: 'naming_rules', label: 'Naming rules' },
   { id: 'repo_locations', label: 'Repository locations' },
   { id: 'repo_templates', label: 'Repository templates' },
+  { id: 'runtimes', label: 'Runtime catalogue' },
   { id: 'ai_providers', label: 'AI providers' },
+  { id: 'dlp_patterns', label: 'DLP patterns' },
   { id: 'secrets', label: 'Secrets catalogue' },
   { id: 'data_sources', label: 'Data sources' },
   { id: 'templates', label: 'Template metadata' },
@@ -24,12 +28,14 @@ export const exportKinds: { id: Kind; label: string }[] = [
   { id: 'pending_users', label: 'Invitations' },
   { id: 'igloos', label: 'Igloo configurations and presets' },
   { id: 'tutorials', label: 'Custom tutorials and their images' },
+  { id: 'projects', label: 'Projects' },
+  { id: 'status_components', label: 'Status page overrides' },
 ]
 
 /** What the export form holds. */
-export type ExportChoice = { everything: boolean; settings: boolean; kinds: Kind[]; members: boolean; format: 'yaml' | 'json' }
+export type ExportChoice = { everything: boolean; settings: boolean; kinds: Kind[]; members: boolean; packs: boolean; format: 'yaml' | 'json'; categories: string[]; allVersions: boolean }
 
-export const firstExport: ExportChoice = { everything: true, settings: true, kinds: [], members: false, format: 'yaml' }
+export const firstExport: ExportChoice = { everything: true, settings: true, kinds: [], members: false, packs: false, format: 'yaml', categories: [], allVersions: false }
 
 /** The selection the export route takes, or undefined when nothing is chosen. */
 export function exportSelection(c: ExportChoice): ExportSelection | undefined {
@@ -37,9 +43,12 @@ export function exportSelection(c: ExportChoice): ExportSelection | undefined {
   const settings = c.everything || c.settings
   if (!settings && kinds.length === 0) return undefined
   return {
-    ...(settings && { settings: ['all'] }),
+    // No category ticked, or Everything: all of them.
+    ...(settings && { settings: c.everything || c.categories.length === 0 ? ['all'] : c.categories }),
     ...(kinds.length > 0 && { kinds }),
     ...(c.members && kinds.includes('groups') && { group_members: true }),
+    ...(c.packs && kinds.includes('repo_templates') && { starter_packs: true }),
+    ...(c.allVersions && kinds.includes('policies') && { policy_versions: 'all' as const }),
     format: c.format,
   }
 }
@@ -48,6 +57,9 @@ type Mapping = ImportValidation['mappings'][number]
 
 /** A mapping's key in the choices. */
 export const mappingKey = (m: Pick<Mapping, 'type' | 'ref'>) => `${m.type}\u0000${m.ref}`
+
+/** Whether a mapping is a name kept as written unless replaced: a Key Vault secret's or a Proxmox storage's. */
+export const nameOnly = (m: Pick<Mapping, 'type'>) => m.type === 'key_vault' || m.type === 'storage'
 
 /** What the person chose on a validated bundle. A mapping not chosen yet is absent; '' leaves the reference out. */
 export type ImportChoice = {
@@ -79,7 +91,7 @@ export function blockers(v: ImportValidation, c: ImportChoice): string[] {
   const out: string[] = []
   if (v.problems.length > 0) out.push('The bundle has problems this Iglu cannot import past.')
   if (v.signature.status !== 'trusted' && !c.acceptUntrusted) out.push('Confirm that you trust where this bundle came from.')
-  const open = v.mappings.filter((m) => c.mappings[mappingKey(m)] === undefined).length
+  const open = v.mappings.filter((m) => !nameOnly(m) && c.mappings[mappingKey(m)] === undefined).length
   if (open > 0) out.push(`Choose a replacement for ${open === 1 ? 'one reference' : `${open} references`} this Iglu cannot find.`)
   if (!v.objects.some((o) => applies(o, c))) out.push('Nothing is chosen to import.')
   return out

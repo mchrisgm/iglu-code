@@ -3,12 +3,13 @@ import { useNavigate } from 'react-router'
 import { ApiError, getJSON, sendJSON, type PersonalSecret } from '../api/client'
 import { Button, Checkbox, Dialog, EmptyState, ErrorState, Icon, Skeleton, StatusBadge, TextField } from '../components'
 import type { Igloo } from './iglooView'
-import { bodyOf, dayOf, deliveryText, draftOf, expiry, nameProblem, scopeText, type SecretDraft } from './mySecretView'
+import { bodyOf, deliveryText, draftOf, expiry, nameProblem, scopeText, type SecretDraft } from './mySecretView'
+import { dateFormat, dayOf } from '../time'
 
 type Loaded = { secrets: PersonalSecret[]; allowed: boolean; max: number; igloos: Igloo[] }
 type State = { status: 'loading' } | { status: 'ready'; data: Loaded } | { status: 'error'; error: ApiError }
 
-const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
+const day = dateFormat({ dateStyle: 'medium' }).format
 const reach = 'Your igloos get it at their next start, or when you press Refresh secrets on one.'
 
 /** Profile → My secrets (spec §12.10): the person's own values, such as a personal API key. */
@@ -156,8 +157,7 @@ function SecretDialog({ secret, igloos, onClose, onSaved }: { secret?: PersonalS
   const nameError = (!secret && checked && nameProblem(draft.name)) || failed('name')
   const valueError = (!secret && checked && !draft.value && 'Enter the secret’s value.') || failed('value')
   const scopeError = (checked && !draft.everywhere && draft.igloos.length === 0 && 'Choose at least one igloo, or all your igloos.') || failed('igloos')
-  const tomorrow = new Date()
-  tomorrow.setDate(tomorrow.getDate() + 1)
+  const tomorrow = new Date(Date.now() + 86_400_000)
 
   const submit = (e: FormEvent) => {
     e.preventDefault()

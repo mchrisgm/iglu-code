@@ -10,10 +10,11 @@ import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 import './downloads.css'
 import './shell.css'
+import { dateFormat } from '../time'
 
 const manage = 'catalog.dlp.manage'
 const path = '/api/admin/dlp-patterns'
-const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
+const day = dateFormat({ dateStyle: 'medium' }).format
 const back = (
   <Link to="/admin/downloads" className="page__back">
     Downloads

@@ -43,11 +43,16 @@ SELECT vmid, node, name, tags, first_seen, last_seen FROM igloo_orphans ORDER BY
 -- name: InsertIgloo :one
 -- A new igloo waits in the provision queue.
 INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json, repo_refs_json, moved_from, runtimes_json, billing_group_id, project_id, restore_from,
-                    practice, practice_tutorial)
+                    practice, practice_tutorial, scm_providers)
 VALUES (@owner_id, @name, @description, @template_id, @template_version, @settings_json, coalesce(sqlc.narg(repo_refs_json)::jsonb, '[]'),
         sqlc.narg(moved_from), coalesce(sqlc.narg(runtimes_json)::jsonb, '{}'), sqlc.narg(billing_group_id), sqlc.narg(project_id), sqlc.narg(restore_from),
-        sqlc.narg(practice_tutorial)::text IS NOT NULL, sqlc.narg(practice_tutorial))
+        sqlc.narg(practice_tutorial)::text IS NOT NULL, sqlc.narg(practice_tutorial), coalesce(sqlc.narg(scm_providers)::text[], '{}'))
 RETURNING id;
+
+-- name: AddIglooProvider :exec
+-- A clone from a provider opens its hosts to the igloo in network mode none.
+UPDATE igloos SET scm_providers = array_append(scm_providers, @provider::text)
+WHERE id = @id AND NOT @provider::text = ANY(scm_providers);
 
 -- name: ClearIglooMovedFrom :exec
 -- The work folder was not copied, so there is no old igloo to offer to delete.
@@ -70,7 +75,7 @@ SELECT i.id, i.short_id, i.owner_id, i.name, i.settings_json, i.vmid, i.node, i.
        -- The owner's sign-in name: the Microsoft UPN, else the GitHub login.
        coalesce((SELECT login FROM identities d WHERE d.user_id = i.owner_id
                  ORDER BY d.provider <> 'microsoft', d.linked_at LIMIT 1), '')::text AS upn,
-       i.template_id, i.template_version,
+       i.template_id, i.template_version, i.practice,
        t.vmid AS template_vmid, t.status AS template_status
 FROM igloos i
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
@@ -478,3 +483,17 @@ SELECT id FROM igloos WHERE practice AND created_at < now() - interval '24 hours
 
 -- name: IglooIsPractice :one
 SELECT practice FROM igloos WHERE id = @id;
+
+-- name: IglooNodes :many
+-- The nodes igloos have a container on.
+SELECT DISTINCT node FROM igloos WHERE vmid IS NOT NULL AND node <> '' ORDER BY node;
+
+-- name: RecordSavePoints :exec
+-- What a node's igloos' save points take now (D-605); one it does not name
+-- has none.
+WITH sizes AS (
+    SELECT unnest(@vmids::int[]) AS vmid, unnest(@bytes::bigint[]) AS bytes
+), now_at AS (
+    SELECT i.id, coalesce(s.bytes, 0) AS bytes FROM igloos i LEFT JOIN sizes s ON s.vmid = i.vmid WHERE i.node = @node
+)
+UPDATE igloos i SET save_points_bytes = n.bytes FROM now_at n WHERE i.id = n.id AND i.save_points_bytes <> n.bytes;

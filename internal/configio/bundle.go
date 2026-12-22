@@ -163,12 +163,16 @@ func Read(bundle []byte) (Manifest, map[string][]byte, bool, error) {
 		if err != nil {
 			return m, nil, false, fmt.Errorf("configio: %s: %w", name, err)
 		}
-		body, err := io.ReadAll(io.LimitReader(rc, maxFileSize+1))
+		limit := maxFileSize
+		if strings.HasPrefix(name, starterPacks) {
+			limit = 4 * maxFileSize // a 20 MB starter in base64
+		}
+		body, err := io.ReadAll(io.LimitReader(rc, int64(limit)+1))
 		_ = rc.Close()
 		if err != nil {
 			return m, nil, false, fmt.Errorf("configio: %s: %w", name, err)
 		}
-		if total += len(body); len(body) > maxFileSize || total > maxTotal {
+		if total += len(body); len(body) > limit || total > maxTotal {
 			return m, nil, false, errors.New("configio: the bundle is too large")
 		}
 		if _, dup := files[name]; dup {

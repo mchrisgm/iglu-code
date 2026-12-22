@@ -103,9 +103,14 @@ func mounts(iglooID string, src Source, use Use) []mount {
 	req := hostapi.MountRequest{Type: src.Type, SMBVersion: c.MinDialect, Seal: c.Seal}
 	if src.Type == "nfs" {
 		base, sep = c.Server+":"+strings.TrimSuffix(c.Export, "/"), "/"
-		req.SMBVersion = ""
-	} else if req.SMBVersion == "" {
-		req.SMBVersion = "3.1.1"
+		req.SMBVersion, req.NFSVersion = "", c.NFSVersion
+		for _, o := range c.Options {
+			if v, ok := strings.CutPrefix(o, "sec="); ok {
+				req.Sec = v
+			}
+		}
+	} else {
+		req.SMBVersion, req.NoDFS = cmpOr(req.SMBVersion, "3.1.1"), !c.DFS
 	}
 	paths := use.Subpaths
 	if len(paths) == 0 {
@@ -231,6 +236,43 @@ func (d *Drives) Prepare(ctx context.Context, t DriveTarget) error {
 	return nil
 }
 
+// Reach mounts on t.Node what the igloo's drives need, binding nothing, and
+// fails if the node cannot reach one, so a move waits for a node that can
+// (spec §15.3). A drive the person cannot use, or has no sign-in for, is not
+// the node's fault: the start leaves it out and says why.
+func (d *Drives) Reach(ctx context.Context, t DriveTarget) error {
+	if d == nil {
+		return nil
+	}
+	ch, err := d.Broker.Checker.For(ctx, t.Owner, t.IglooID, t.Template, t.Settings)
+	if err != nil {
+		return err
+	}
+	ch.Igloo.AnyHours = true // a closed window still binds the drive at a start
+	attached, err := d.Broker.Checker.Access.Attachments(ctx, t.IglooID)
+	if err != nil {
+		return err
+	}
+	for _, at := range attached {
+		src, use, no, err := d.Broker.Checker.Choose(ctx, ch, at.Source, at.Mode)
+		if err != nil {
+			return err
+		}
+		if no != nil || !IsDrive(src.Type) {
+			continue
+		}
+		host, err := d.Hosts.For(t.Node)
+		if err != nil {
+			return err
+		}
+		_, err = d.mount(ctx, host, t, src, use)
+		if p := (*Problem)(nil); err != nil && !errors.As(err, &p) {
+			return fmt.Errorf("%s cannot mount %s: %w", t.Node, src.Name, err)
+		}
+	}
+	return nil
+}
+
 // Started closes the drives Prepare bound outside their hours window, once
 // the container runs. A failure is left to the reconcile loop's next pass.
 func (d *Drives) Started(ctx context.Context, node string, vmid int, iglooID string) {
@@ -321,6 +363,7 @@ func (d *Drives) mount(ctx context.Context, host hostapi.Host, t DriveTarget, sr
 	var file string
 	if src.Type == "smb" {
 		c, err := d.Broker.mountCredential(ctx, t, src, use)
+		d.Broker.Log.answered(Requester{IglooID: t.IglooID, Owner: t.Owner}, src.Slug, "mount", c, err)
 		if err != nil {
 			return nil, err
 		}

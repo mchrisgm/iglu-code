@@ -3,7 +3,7 @@
 -- each tick of the fast sampler while a console is open.
 SELECT i.id, i.name, i.status, i.workspace_kind, i.template_id, i.template_version, i.node,
        coalesce(host(i.ip), '')::text AS ip, coalesce(i.vmid, 0)::int AS vmid,
-       i.last_active_at, i.legal_hold, (i.quarantine_json <> '{}'::jsonb)::bool AS quarantined,
+       i.last_active_at, i.legal_hold, i.practice, (i.quarantine_json <> '{}'::jsonb)::bool AS quarantined,
        i.owner_id, u.display_name AS owner_name,
        -- The owner's groups, primary first: direct memberships by when they
        -- began, then groups held through Entra or GitHub by name (D-311).
@@ -64,3 +64,34 @@ FROM sites s LEFT JOIN site_request_hours h ON h.site_id = s.id AND h.hour >= @s
 WHERE s.igloo_id = @igloo_id AND s.ended_at IS NULL
 GROUP BY s.id
 ORDER BY s.name;
+
+-- name: LiveFeed :many
+-- What people and Iglu did after an audit event, up to another, for the live
+-- console's events feed (spec §19.5): each with its object's name and the
+-- person it concerns, for whoever the viewer's role reaches. Freezes and
+-- emergency stops name nobody, so every viewer sees them; an event about
+-- nobody known, such as a change request, is for a role without limits.
+WITH recent AS (
+    SELECT e.id, e.ts, e.action, e.target_type, e.target_id, e.details_json,
+           coalesce(i.name, s.name, d.details_name, '') AS name,
+           coalesce(i.owner_id, s.owner_id, a.user_id, r.user_id, w.requester_id) AS person
+    FROM audit_events e
+    CROSS JOIN LATERAL (SELECT coalesce(e.details_json->>'name', e.details_json->>'igloo_name') AS details_name) d
+    LEFT JOIN igloos i ON i.id = CASE WHEN e.target_type = 'igloo' THEN e.target_id::uuid END
+    LEFT JOIN sites s ON s.id = CASE WHEN e.target_type = 'site' THEN e.target_id::uuid END
+    LEFT JOIN access_requests a ON a.id = CASE WHEN e.target_type = 'access_request' THEN e.target_id::uuid END
+    LEFT JOIN data_access_requests r ON r.id = CASE WHEN e.target_type = 'data_access_request' THEN e.target_id::uuid END
+    LEFT JOIN download_requests w ON w.id = CASE WHEN e.target_type = 'download' THEN e.target_id::uuid END
+    WHERE e.id > @after AND e.id <= @upto AND e.outcome = 'success' AND e.action = ANY(@actions::text[])
+)
+SELECT recent.id, recent.ts, recent.action, recent.target_type, recent.target_id, recent.details_json, recent.name::text AS name
+FROM recent
+LEFT JOIN users u ON u.id = recent.person
+WHERE recent.target_type IN ('freeze', 'emergency_stop')
+   OR CASE WHEN u.id IS NULL
+           THEN @everywhere::bool AND (recent.target_type = 'change_request' OR cardinality(@barred::uuid[]) = 0)
+           ELSE u.id <> ALL(@barred::uuid[])
+                AND (@everywhere::bool OR u.cost_centre = ANY(@cost_centres::text[])
+                     OR EXISTS (SELECT 1 FROM member_groups_of(u.id) AS g WHERE g = ANY(@groups::uuid[])))
+      END
+ORDER BY recent.id;

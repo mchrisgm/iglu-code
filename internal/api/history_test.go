@@ -1,10 +1,17 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
+	"github.com/mchrisgm/iglu-code/internal/runtimes"
+	"github.com/mchrisgm/iglu-code/internal/status"
 )
 
 func history(t *testing.T, s *Server, path string, who *http.Cookie) []ObjectVersion {
@@ -202,5 +209,114 @@ func TestEverySettingsChangeKeepsEachSettingsVersion(t *testing.T) {
 	}
 	if list := history(t, s, "/api/admin/history/policy/"+made.Id.String(), frank); len(list) != 1 || list[0].Version != 1 {
 		t.Errorf("the policy's history = %+v", list)
+	}
+}
+
+// Attachments, role assignments, runtime and template statuses, and states
+// set on the status page keep versions like any governed object (spec §13.2).
+func TestEveryKindOfGovernedChangeKeepsVersions(t *testing.T) {
+	s, pool := changeServer(t)
+	s.runtimes = runtimes.New(pool)
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	s.statusStore = status.NewStore(pool)
+	s.status = status.New(status.Sources{Checks: func(context.Context) map[string]error { return nil }, Overrides: s.statusStore.Overrides})
+	carol := signIn(t, s, "microsoft", "carol")
+	fiona := signIn(t, s, "microsoft", "fiona") // approves
+	signIn(t, s, "microsoft", "dave")
+	change := func(method, path, body string) ChangeRequest {
+		t.Helper()
+		rec := propose(s, method, path, body, "Needed", carol)
+		if rec.Code != http.StatusAccepted {
+			t.Fatalf("%s %s = %d %s", method, path, rec.Code, rec.Body)
+		}
+		return approve(t, s, decode[proposed](t, rec).ChangeRequest, fiona)
+	}
+	rollBack := func(kind, object string, version int) {
+		t.Helper()
+		change(http.MethodPost, fmt.Sprintf("/api/admin/history/%s/%s/%d/rollback", kind, object, version), ``)
+	}
+
+	// A group's policies: attached, replaced as a list, and rolled back.
+	rec := send(s, http.MethodPost, "/api/admin/groups", fmt.Sprintf(`{"name":"Quant Research","owners":[%q]}`, userID(t, pool, "Carol Clark")), carol)
+	group := decode[Group](t, rec).Id.String()
+	a := change(http.MethodPost, "/api/admin/policies", `{"name":"A","kind":"grant","fields":{"igloos.cores":8}}`).TargetId
+	b := change(http.MethodPost, "/api/admin/policies", `{"name":"B","kind":"grant","fields":{"igloos.cores":4}}`).TargetId
+	policiesOf := func() string {
+		names := []string{}
+		for _, p := range decode[ListGroupPolicies200JSONResponse](t, call(s, http.MethodGet, "/api/admin/groups/"+group+"/policies", carol)).Policies {
+			if !p.Builtin {
+				names = append(names, p.Name)
+			}
+		}
+		return strings.Join(names, ",")
+	}
+	change(http.MethodPost, "/api/admin/groups/"+group+"/policies", fmt.Sprintf(`{"policy":%q}`, a))
+	change(http.MethodPut, "/api/admin/groups/"+group+"/policies", fmt.Sprintf(`{"policies":[%q]}`, b))
+	if got := policiesOf(); got != "B" {
+		t.Fatalf("after setting the list: %s", got)
+	}
+	if rec := propose(s, http.MethodPut, "/api/admin/groups/"+group+"/policies", `{"policies":["00000000-0000-4000-8000-000000000001"]}`, "Needed", carol); rec.Code != http.StatusNotFound {
+		t.Errorf("a list with a policy that is gone = %d %s", rec.Code, rec.Body)
+	}
+	v1 := decode[ObjectVersion](t, call(s, http.MethodGet, "/api/admin/history/group_policies/"+group+"/1", carol))
+	if v1.Content == nil || fmt.Sprint(*v1.Content) != fmt.Sprintf("map[policies:[map[id:%s name:A]]]", a) {
+		t.Fatalf("version 1 of the group's policies = %+v", v1.Content)
+	}
+	rollBack("group_policies", group, 1)
+	if got := policiesOf(); got != "A" {
+		t.Fatalf("after the roll back: %s", got)
+	}
+
+	// Template and runtime versions, by name and version.
+	if _, err := pool.Exec(t.Context(), `INSERT INTO templates (id, version, name, flavour, status, vmid, built_at)
+		VALUES ('base', '2026.11.1', 'Base', 'base', 'current', 9000, now()), ('base', '2026.12.1', 'Base', 'base', 'current', 9001, now())`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO runtimes (lang, version, sha256, scan_json, scanned_at)
+		VALUES ('python', '3.12.8', '', '{"scanner":"trivy","counts":{},"fixable":{},"top":[]}', now())`); err != nil {
+		t.Fatal(err)
+	}
+	for kind, x := range map[string]struct{ object, path string }{
+		"template_version": {"base@2026.11.1", "/api/admin/templates/base/versions/2026.11.1/status"},
+		"runtime_version":  {"python@3.12.8", "/api/admin/runtimes/python/3.12.8/status"},
+	} {
+		change(http.MethodPut, x.path, `{"status":"current"}`)
+		change(http.MethodPut, x.path, `{"status":"blocked"}`)
+		rollBack(kind, x.object, 1)
+		list := history(t, s, "/api/admin/history/"+kind+"/"+x.object, carol)
+		last := decode[ObjectVersion](t, call(s, http.MethodGet, "/api/admin/history/"+kind+"/"+x.object+"/3", carol))
+		if len(list) != 3 || last.Content == nil || (*last.Content)["status"] != "current" {
+			t.Errorf("%s: %d versions, last %+v", kind, len(list), last.Content)
+		}
+	}
+
+	// An assignment has its making and its end, and nothing between to go back to.
+	given := change(http.MethodPost, "/api/admin/role-assignments", fmt.Sprintf(`{"role_id":%q,"principal_type":"user","principal_id":%q,"scope":{"type":"global"},"reason":"Cover"}`,
+		roleNamed(t, s, carol, "helpdesk").Id, userID(t, pool, "Dave Diaz"))).TargetId
+	if rec := propose(s, http.MethodPost, "/api/admin/history/role_assignment/"+given+"/1/rollback", ``, "Back", carol); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "unchanged" {
+		t.Errorf("roll back of an assignment = %d %s", rec.Code, rec.Body)
+	}
+	change(http.MethodDelete, "/api/admin/role-assignments/"+given, ``)
+	if list := history(t, s, "/api/admin/history/role_assignment/"+given, carol); len(list) != 2 || !list[0].Deleted || list[1].Deleted {
+		t.Errorf("an assignment's history = %+v", list)
+	}
+
+	// A state set by hand waits for a second person (spec §13.1); an incident does not.
+	const egress = "/api/admin/status/components/egress/override"
+	if rec := propose(s, http.MethodPut, egress, `{"state":"outage"}`, "Down", carol); rec.Code != http.StatusAccepted || statusOf(t, s)["egress"] != "operational" {
+		t.Fatalf("a proposed state = %d %s, page %v", rec.Code, rec.Body, statusOf(t, s))
+	}
+	change(http.MethodPut, egress, `{"state":"degraded","message":"Slow"}`)
+	change(http.MethodPut, egress, `{"state":"maintenance"}`)
+	rollBack("status_component", "egress", 1)
+	if got := statusOf(t, s); got["egress"] != "degraded" || got["egress.message"] != "Slow" {
+		t.Errorf("after the roll back the page says %v", got)
+	}
+	change(http.MethodDelete, egress, ``)
+	if list := history(t, s, "/api/admin/history/status_component/egress", carol); len(list) != 4 || !list[0].Deleted || statusOf(t, s)["egress"] != "operational" {
+		t.Errorf("a component's history = %+v", list)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/status/incidents", `{"kind":"incident","impact":"degraded","title":"Egress is slow","message":"We are looking.","components":["egress"]}`, carol); rec.Code >= 300 {
+		t.Errorf("an incident = %d %s", rec.Code, rec.Body)
 	}
 }

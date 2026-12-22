@@ -22,7 +22,8 @@ RETURNING id;
 -- name: DeleteNamingRule :execrows
 -- Deletes a rule only while no policy names it.
 DELETE FROM naming_rules r WHERE r.id = @id
-  AND NOT EXISTS (SELECT 1 FROM policies p WHERE p.fields->'projects.naming_rules' @> to_jsonb(r.id));
+  AND NOT EXISTS (SELECT 1 FROM policies p WHERE p.fields->'projects.naming_rules' @> to_jsonb(r.id)
+      OR p.fields->'igloos.naming_rule' @> to_jsonb(r.id) OR p.fields->'hosting.naming_rule' @> to_jsonb(r.id));
 
 -- name: IglooNameTaken :one
 -- Whether the person already has an igloo by this name.

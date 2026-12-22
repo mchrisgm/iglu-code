@@ -49,6 +49,54 @@ func (q *Queries) BackupCandidates(ctx context.Context) ([]BackupCandidatesRow, 
 	return items, nil
 }
 
+const backupCoverage = `-- name: BackupCoverage :many
+SELECT i.id, i.owner_id, i.name, u.display_name AS owner_name, i.node, i.vmid::int AS vmid, i.created_at
+FROM igloos i JOIN users u ON u.id = i.owner_id
+WHERE i.vmid IS NOT NULL AND i.node <> '' AND NOT i.practice
+  AND i.status IN ('starting', 'configuring', 'cloning', 'running', 'stopping', 'stopped', 'saving', 'saved', 'restoring', 'moving')
+ORDER BY u.display_name, i.name, i.id
+`
+
+type BackupCoverageRow struct {
+	ID        pgtype.UUID
+	OwnerID   pgtype.UUID
+	Name      string
+	OwnerName string
+	Node      string
+	Vmid      int32
+	CreatedAt pgtype.Timestamptz
+}
+
+// Admin → Backups (spec §15.3): the igloos a backup job may name, with whose
+// they are. Keep the filter in step with BackupCandidates.
+func (q *Queries) BackupCoverage(ctx context.Context) ([]BackupCoverageRow, error) {
+	rows, err := q.db.Query(ctx, backupCoverage)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BackupCoverageRow
+	for rows.Next() {
+		var i BackupCoverageRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.Name,
+			&i.OwnerName,
+			&i.Node,
+			&i.Vmid,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const forgetAgent = `-- name: ForgetAgent :exec
 UPDATE igloos SET agent_token_hash = NULL, agent_control_sealed = NULL, agent_cert_fingerprint = ''
 WHERE id = $1

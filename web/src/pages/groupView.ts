@@ -20,6 +20,12 @@ export function memberSources(m: GroupMember, now: Date): string[] {
   return out
 }
 
+/** A group's member number: pending members count, and are said apart (spec §4.2). */
+export function memberCount(total: number, pending: number): string {
+  const members = total === 1 ? '1 member' : `${total} members`
+  return pending > 0 ? `${members} (${pending} not signed in yet)` : members
+}
+
 /** Whether a group matches what was typed in the search: part of its name or cost centre. */
 export function groupMatches(g: Group, typed: string): boolean {
   const q = typed.trim().toLowerCase()
@@ -40,8 +46,26 @@ export function importOutcome(row: GroupImportRow): string {
       return 'Skipped: nobody who has signed in to Iglu matches'
     case 'ambiguous':
       return 'Skipped: matches more than one person'
+    case 'will_invite':
+      return `Will invite ${row.input}: they have not signed in yet, so they join at their first sign-in`
+    case 'cannot_invite':
+      return `Skipped: ${row.message ?? 'this person cannot be invited'}`
   }
 }
 
-/** How many people applying the import adds or gives the new end date. */
-export const importAdds = (rows: GroupImportRow[]): number => rows.filter((r) => r.status === 'ok' || r.status === 'already_member').length
+/** How many people applying the import adds, invites or gives the new end date. */
+export const importAdds = (rows: GroupImportRow[]): number => rows.filter((r) => r.status === 'ok' || r.status === 'already_member' || r.status === 'will_invite').length
+
+/** What adding people did, in words. */
+export function addedText(added: number, invited: number): string {
+  const out: string[] = []
+  if (added > 0 || invited === 0) out.push(added === 1 ? 'Added 1 person.' : `Added ${added} people.`)
+  if (invited > 0) out.push(`Invited ${invited === 1 ? '1 person, who joins' : `${invited} people, who join`} at their first sign-in.`)
+  return out.join(' ')
+}
+
+/** An override of an information barrier needs a reason of 10 to 500 characters (spec §5.9). */
+export function reasonOK(reason: string): boolean {
+  const n = [...reason.trim()].length
+  return n >= 10 && n <= 500
+}

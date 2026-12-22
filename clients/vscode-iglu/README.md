@@ -5,7 +5,7 @@ state in the status bar, warns ten minutes before an idle stop with **Keep worki
 and adds an **Iglu** view with the igloo, its data sources, sites, jobs and tutorials.
 
 It reads everything from the igloo's agent on `/run/iglu/agent.sock` and never acts
-for you: Finish, Settings, Save points and the other actions open Iglu in your browser,
+for you: Finish, Settings, Save points, Downloads and the other actions open Iglu in your browser,
 where your own session and Iglu's checks apply.
 
 It also makes ruff the default formatter for Python and prettier for JavaScript,

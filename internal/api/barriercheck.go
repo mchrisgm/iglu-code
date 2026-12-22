@@ -18,8 +18,10 @@ import (
 // barrier keeping the caller from other, or nil. A stop is recorded for the
 // barriers page and audited. Holders of barriers.exempt, such as compliance
 // itself, are never stopped.
-func (s *Server) barrierStop(ctx context.Context, session identity.Session, other, purpose string) (*barriers.Stop, error) {
-	stop, err := s.barrierBetween(ctx, session, other)
+// on names what of other's the caller reaches, which a crossing to that
+// alone opens.
+func (s *Server) barrierStop(ctx context.Context, session identity.Session, other, purpose string, on ...barriers.Resource) (*barriers.Stop, error) {
+	stop, err := s.barrierBetween(ctx, session, other, on...)
 	if err != nil || stop == nil {
 		return nil, err
 	}
@@ -45,31 +47,78 @@ func (s *Server) stopped(ctx context.Context, session identity.Session, stop *ba
 
 // barrierBetween is barrierStop without the record, for hiding people a
 // caller merely lists or searches for: not finding someone is no attempt.
-func (s *Server) barrierBetween(ctx context.Context, session identity.Session, other string) (*barriers.Stop, error) {
+func (s *Server) barrierBetween(ctx context.Context, session identity.Session, other string, on ...barriers.Resource) (*barriers.Stop, error) {
 	if s.barriers == nil || other == "" || other == session.UserID {
 		return nil, nil
 	}
-	if s.roles != nil {
-		held, err := s.roles.Effective(ctx, session.UserID, session.Admin())
-		if err != nil {
-			return nil, err
-		}
-		if slices.Contains(held.Names(), "barriers.exempt") {
-			return nil, nil
-		}
+	if exempt, err := s.barrierExempt(ctx, session); err != nil || exempt {
+		return nil, err
 	}
-	return s.barriers.Check(ctx, session.UserID, other)
+	return s.barriers.Check(ctx, session.UserID, other, on...)
 }
 
-// barrierJoin refuses adding people to a group when it would put one of
+func (s *Server) barrierExempt(ctx context.Context, session identity.Session) (bool, error) {
+	if s.roles == nil {
+		return false, nil
+	}
+	held, err := s.roles.Effective(ctx, session.UserID, session.Admin())
+	if err != nil {
+		return false, err
+	}
+	return slices.Contains(held.Names(), "barriers.exempt"), nil
+}
+
+// barred are the people a barrier keeps the caller from, by id, for leaving
+// them and what is theirs out of admin lists (spec §5.9).
+func (s *Server) barred(ctx context.Context, session identity.Session) (map[string]bool, error) {
+	if s.barriers == nil {
+		return nil, nil
+	}
+	if exempt, err := s.barrierExempt(ctx, session); err != nil || exempt {
+		return nil, err
+	}
+	ids, err := s.barriers.Barred(ctx, session.UserID)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, nil
+}
+
+// barredThings answers whether a barrier keeps the caller from owner's
+// resource, for lists: barred, less what a crossing to that alone opens.
+func (s *Server) barredThings(ctx context.Context, session identity.Session) (func(owner, kind, id string) bool, error) {
+	people, err := s.barred(ctx, session)
+	if err != nil || len(people) == 0 {
+		return func(string, string, string) bool { return false }, err
+	}
+	opened, err := s.barriers.Opened(ctx, session.UserID)
+	return func(owner, kind, id string) bool {
+		return people[owner] && !opened[barriers.Resource{Kind: kind, ID: id}]
+	}, err
+}
+
+// barrierHidden stands for the name of an igloo and its owner where an
+// admin across a barrier must still see that it is there, to empty a node or
+// release a quarantine.
+const barrierHidden = "Hidden by an information barrier"
+
+// barrierJoin refuses adding people to a group (into: the groups they would
+// now be under, when that is not group itself) when it would put one of
 // them on both sides of a barrier (spec §5.9), naming the barrier, unless a
 // barriers.manage holder gives a reason to override. Each refusal is a
 // stopped attempt; an override is audited.
-func (s *Server) barrierJoin(ctx context.Context, group string, users []string, reason *string) (refused, bool, error) {
+func (s *Server) barrierJoin(ctx context.Context, group string, users []string, reason *string, into ...string) (refused, bool, error) {
 	if s.barriers == nil || len(users) == 0 {
 		return refused{}, false, nil
 	}
-	conflicts, err := s.barriers.Conflicts(ctx, group, users)
+	if len(into) == 0 {
+		into = []string{group}
+	}
+	conflicts, err := s.barriers.Conflicts(ctx, users, into...)
 	if err != nil || len(conflicts) == 0 {
 		return refused{}, false, err
 	}

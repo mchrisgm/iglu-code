@@ -132,6 +132,36 @@ func (s *Server) ImportRuntime(ctx context.Context, request ImportRuntimeRequest
 	return ImportRuntime200JSONResponse(row), nil
 }
 
+// AddRuntimeMetadata records a version with no artifact, which a
+// configuration import brings (spec §13.4). It is never published.
+func (s *Server) AddRuntimeMetadata(ctx context.Context, request AddRuntimeMetadataRequestObject) (AddRuntimeMetadataResponseObject, error) {
+	if s.runtimes == nil {
+		return refused{status: http.StatusNotFound, body: Error{Error: "not_found", Message: "Iglu has no runtime catalogue."}}, nil
+	}
+	b := request.Body
+	if !runtimes.ValidName(b.Lang, b.Version) {
+		return refused{status: http.StatusUnprocessableEntity, body: Error{Error: "invalid", Message: "That is not a language and version the catalogue keeps."}}, nil
+	}
+	var eol *time.Time
+	if b.EolDate != nil {
+		eol = &b.EolDate.Time
+	}
+	notes := ""
+	if b.Notes != nil {
+		notes = *b.Notes
+	}
+	added, err := s.runtimes.AddMetadata(ctx, b.Lang, b.Version, b.Sha256, notes, eol)
+	if err != nil {
+		return nil, err
+	}
+	if !added {
+		return refused{status: http.StatusConflict, body: Error{Error: "exists", Message: "The catalogue already has that version."}}, nil
+	}
+	s.record(ctx, audit.Event{Action: "runtime.import", TargetType: "runtime", TargetID: b.Lang + " " + b.Version, Outcome: audit.Success,
+		Details: map[string]any{"sha256": b.Sha256, "metadata_only": true}})
+	return AddRuntimeMetadata204Response{}, nil
+}
+
 // CheckRuntimeUpdates lists the versions upstream release indexes offer
 // that the catalogue lacks (spec §12.22).
 func (s *Server) CheckRuntimeUpdates(ctx context.Context, _ CheckRuntimeUpdatesRequestObject) (CheckRuntimeUpdatesResponseObject, error) {
@@ -228,6 +258,10 @@ func runtimeRow(r runtimes.Runtime) RuntimeVersion {
 		id := openapi_types.UUID(r.PublishedBy.Bytes)
 		row.PublishedBy = &id
 	}
+	if r.ChangeRequestID.Valid {
+		id := openapi_types.UUID(r.ChangeRequestID.Bytes)
+		row.ChangeRequestId = &id
+	}
 	if r.EolDate.Valid {
 		row.EolDate = &openapi_types.Date{Time: r.EolDate.Time}
 	}
@@ -244,6 +278,7 @@ func runtimeRow(r runtimes.Runtime) RuntimeVersion {
 }
 
 func (r refused) VisitSetRuntimeStatusResponse(w http.ResponseWriter) error    { return r.write(w) }
+func (r refused) VisitAddRuntimeMetadataResponse(w http.ResponseWriter) error  { return r.write(w) }
 func (r refused) VisitImportRuntimeResponse(w http.ResponseWriter) error       { return r.write(w) }
 func (r refused) VisitCheckRuntimeUpdatesResponse(w http.ResponseWriter) error { return r.write(w) }
 

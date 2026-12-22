@@ -1,4 +1,5 @@
 import type { components } from '../api/schema'
+import { dateFormat, dayOf, fromWall } from '../time'
 
 export type Site = components['schemas']['Site']
 export type SiteDraft = components['schemas']['SiteDraft']
@@ -47,6 +48,9 @@ export function suggestName(p: DetectedPort): string {
   return words.length >= 3 ? `${words}-${p.port}` : `app-${p.port}`
 }
 
+/** The sites that keep their igloo awake, which finishing work puts to sleep (spec §24.6). */
+export const keptAwake = (sites: Site[]) => sites.filter((s) => s.keep_awake).map((s) => s.name)
+
 /** A command line split into words: spaces separate them, and quotes keep a word with spaces whole. */
 export function words(line: string): string[] {
   const out: string[] = []
@@ -65,6 +69,8 @@ export type Form = {
   port: string
   folder: string
   command: string
+  workdir: string
+  env: string
   exposure: string
   users: string[]
   groups: string[]
@@ -73,6 +79,11 @@ export type Form = {
   wakeOnRequest: boolean
   healthPath: string
   passIdentity: boolean
+  allowEmbed: boolean
+  csp: string[]
+  indexFile: string
+  spaFallback: boolean
+  collaborators: boolean
 }
 
 /** An empty form for a new site of type, or one filled from an existing site. */
@@ -84,6 +95,10 @@ export function formOf(l: HostingLimits, start: Partial<Form> = {}, site?: Site)
       port: site.port ? String(site.port) : '',
       folder: site.folder ?? '',
       command: line(site.process?.argv),
+      workdir: site.process?.workdir ?? '',
+      env: Object.entries(site.process?.env ?? {})
+        .map(([k, v]) => `${k}=${v}`)
+        .join('\n'),
       exposure: site.exposure,
       users: site.audience.users,
       groups: site.audience.groups,
@@ -92,6 +107,12 @@ export function formOf(l: HostingLimits, start: Partial<Form> = {}, site?: Site)
       wakeOnRequest: site.wake_on_request,
       healthPath: site.health_path,
       passIdentity: site.pass_identity,
+      allowEmbed: site.allow_embed,
+      // A source an admin has since removed is dropped, or every save would be refused.
+      csp: (site.csp_sources ?? []).filter((s) => l.csp_sources.includes(s)),
+      indexFile: site.index_file ?? 'index.html',
+      spaFallback: site.spa_fallback ?? true,
+      collaborators: !!site.include_collaborators,
     }
   }
   return {
@@ -100,6 +121,8 @@ export function formOf(l: HostingLimits, start: Partial<Form> = {}, site?: Site)
     port: '',
     folder: '',
     command: '',
+    workdir: '',
+    env: '',
     exposure: l.default_exposure,
     users: [],
     groups: [],
@@ -108,32 +131,52 @@ export function formOf(l: HostingLimits, start: Partial<Form> = {}, site?: Site)
     wakeOnRequest: false,
     healthPath: '/',
     passIdentity: false,
+    allowEmbed: false,
+    csp: [],
+    indexFile: 'index.html',
+    spaFallback: true,
+    collaborators: false,
     ...start,
   }
 }
 
+/** NAME=value lines as environment variables. A line without = is a name with an empty value. */
+export function envOf(text: string): Record<string, string> | undefined {
+  const lines = text.split('\n').filter((l) => l.trim() !== '')
+  if (lines.length === 0) return undefined
+  return Object.fromEntries(
+    lines.map((l) => {
+      const at = l.indexOf('=')
+      return at < 0 ? [l.trim(), ''] : [l.slice(0, at).trim(), l.slice(at + 1)]
+    }),
+  )
+}
+
 /** The draft the API takes for a form. An end date is the end of that day where the owner is. */
-export function draftOf(f: Form, site?: Site): SiteDraft {
+export function draftOf(f: Form): SiteDraft {
   const argv = words(f.command)
   return {
     name: f.name.trim(),
     type: f.type,
     port: f.type === 'live_port' ? Number(f.port) : undefined,
     folder: f.type === 'live_port' ? undefined : f.folder.trim(),
-    process: f.type === 'live_port' && argv.length > 0 ? { ...site?.process, argv } : undefined,
+    process: f.type === 'live_port' && argv.length > 0 ? { argv, workdir: f.workdir.trim() || undefined, env: envOf(f.env) } : undefined,
     exposure: f.exposure,
     audience: f.exposure === 'iglu_users' ? { users: f.users, groups: f.groups } : { users: [], groups: [] },
-    expires_at: f.expires ? new Date(`${f.expires}T23:59:00`).toISOString() : undefined,
+    expires_at: fromWall(`${f.expires}T23:59:00`),
     keep_awake: f.type !== 'static_snapshot' && f.keepAwake,
     wake_on_request: f.type !== 'static_snapshot' && f.wakeOnRequest,
     health_path: f.healthPath || '/',
     pass_identity: f.passIdentity,
-    allow_embed: site?.allow_embed,
-    csp_sources: site?.csp_sources,
+    include_collaborators: f.exposure === 'private' && f.collaborators,
+    allow_embed: f.allowEmbed,
+    csp_sources: f.type === 'live_port' ? [] : f.csp,
+    index_file: f.type === 'live_port' ? undefined : f.indexFile.trim() || undefined,
+    spa_fallback: f.type === 'live_port' ? undefined : f.spaFallback,
   }
 }
 
-const day = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' }).format
+const day = dateFormat({ day: 'numeric', month: 'short' }).format
 
 /** Who can open a site, in plain words (spec §24.6): "Who can open this: … Until 16 Jan. Same rules as this igloo." */
 export function summary(f: Form, groupNames: string[]): string {
@@ -142,8 +185,9 @@ export function summary(f: Form, groupNames: string[]): string {
   else if (f.exposure === 'iglu_users') {
     const parts = [...(groupNames.length > 0 ? [`members of ${groupNames.join(', ')}`] : []), ...(f.users.length > 0 ? [f.users.length === 1 ? '1 person' : `${f.users.length} people`] : [])]
     who = parts.length > 0 ? `${parts.join(' and ')}, on the firm network` : 'nobody yet: choose people or groups'
-  } else who = 'only you'
-  const until = f.expires ? ` Until ${day(new Date(`${f.expires}T23:59:00`))}.` : ''
+  } else who = f.collaborators ? 'you and the project’s collaborators' : 'only you'
+  const end = fromWall(`${f.expires}T23:59:00`)
+  const until = end ? ` Until ${day(end)}.` : ''
   return `Who can open this: ${who}.${until} Same rules as this igloo.`
 }
 
@@ -154,8 +198,7 @@ export function summary(f: Form, groupNames: string[]): string {
 export function latestEnd(l: HostingLimits, exposure: string, now = new Date()): string {
   const days = l.max_days[exposure] ?? 0
   if (days <= 0) return ''
-  const end = new Date(now.getTime() + (days - 1) * 86_400_000)
-  return `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-${String(end.getDate()).padStart(2, '0')}`
+  return dayOf(new Date(now.getTime() + (days - 1) * 86_400_000))
 }
 
 /** Bytes as people read them. */
@@ -183,4 +226,17 @@ export function sparkPath(points: number[], width: number, height: number): stri
   const max = Math.max(1, ...points)
   const step = points.length > 1 ? width / (points.length - 1) : 0
   return points.map((p, i) => `${i === 0 ? 'M' : 'L'}${(i * step).toFixed(1)},${(height - (p / max) * height).toFixed(1)}`).join(' ')
+}
+
+/** What an editor's deep link asks the Hosting tab to open (spec §12.20). */
+export type HostingLink = { action: 'host-port'; port: number } | { action: 'rename-site'; site: string }
+
+/** The host dialog a deep link opens, or why it can open none. A port already hosted opens its site. */
+export function linkTarget(link: HostingLink, sites: Site[], limits: HostingLimits): { start?: Partial<Form>; site?: Site } | string {
+  const site = sites.find((s) => (link.action === 'host-port' ? s.port === link.port : s.name === link.site))
+  if (site) return { site }
+  if (link.action === 'rename-site') return `This igloo has no site named ${link.site}.`
+  if (!limits.types.includes('live_port')) return 'Your policies don’t let you host a running server.'
+  if (limits.sites >= limits.max_sites) return 'You have as many sites as you may. Revoke one first.'
+  return { start: { type: 'live_port', port: String(link.port), name: suggestName({ port: link.port, process: '' } as DetectedPort) } }
 }

@@ -11,6 +11,37 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addEgressDecisions = `-- name: AddEgressDecisions :exec
+INSERT INTO egress_decisions (igloo_id, user_id, host, port, reason, minute, count)
+SELECT unnest($1::uuid[]), unnest($2::uuid[]), unnest($3::text[]), unnest($4::int[]),
+    unnest($5::text[]), unnest($6::timestamptz[]), unnest($7::bigint[])
+ON CONFLICT (igloo_id, host, port, reason, minute) DO UPDATE SET count = egress_decisions.count + excluded.count
+`
+
+type AddEgressDecisionsParams struct {
+	IglooIds []pgtype.UUID
+	UserIds  []pgtype.UUID
+	Hosts    []string
+	Ports    []int32
+	Reasons  []string
+	Minutes  []pgtype.Timestamptz
+	Counts   []int64
+}
+
+// Adds a minute's decisions; a second flush in the same minute adds to the first.
+func (q *Queries) AddEgressDecisions(ctx context.Context, arg AddEgressDecisionsParams) error {
+	_, err := q.db.Exec(ctx, addEgressDecisions,
+		arg.IglooIds,
+		arg.UserIds,
+		arg.Hosts,
+		arg.Ports,
+		arg.Reasons,
+		arg.Minutes,
+		arg.Counts,
+	)
+	return err
+}
+
 const addEgressUsage = `-- name: AddEgressUsage :exec
 INSERT INTO egress_usage (igloo_id, user_id, host, minute, connections, bytes_up, bytes_down)
 SELECT unnest($1::uuid[]), unnest($2::uuid[]), unnest($3::text[]), unnest($4::timestamptz[]),
@@ -58,6 +89,45 @@ func (q *Queries) DeleteEgressSet(ctx context.Context, id string) (int64, error)
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const egressDecisionsOf = `-- name: EgressDecisionsOf :many
+SELECT host, port, reason, minute, count FROM egress_decisions WHERE igloo_id = $1 ORDER BY minute, host, port, reason
+`
+
+type EgressDecisionsOfRow struct {
+	Host   string
+	Port   int32
+	Reason string
+	Minute pgtype.Timestamptz
+	Count  int64
+}
+
+// One igloo's connection log, oldest first, for a forensic bundle.
+func (q *Queries) EgressDecisionsOf(ctx context.Context, iglooID pgtype.UUID) ([]EgressDecisionsOfRow, error) {
+	rows, err := q.db.Query(ctx, egressDecisionsOf, iglooID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EgressDecisionsOfRow
+	for rows.Next() {
+		var i EgressDecisionsOfRow
+		if err := rows.Scan(
+			&i.Host,
+			&i.Port,
+			&i.Reason,
+			&i.Minute,
+			&i.Count,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const egressSet = `-- name: EgressSet :one
@@ -171,7 +241,9 @@ func (q *Queries) EgressSets(ctx context.Context) ([]EgressSetsRow, error) {
 }
 
 const egressUsageOf = `-- name: EgressUsageOf :many
-SELECT host, minute, connections, bytes_up, bytes_down FROM egress_usage WHERE igloo_id = $1 ORDER BY minute, host
+SELECT host, minute, connections, bytes_up, bytes_down, false AS hourly FROM egress_usage u WHERE u.igloo_id = $1
+UNION ALL SELECT host, hour, connections, bytes_up, bytes_down, true FROM egress_usage_hours h WHERE h.igloo_id = $1
+ORDER BY minute, host
 `
 
 type EgressUsageOfRow struct {
@@ -180,10 +252,11 @@ type EgressUsageOfRow struct {
 	Connections int64
 	BytesUp     int64
 	BytesDown   int64
+	Hourly      bool
 }
 
 // One igloo's allowed egress by host and minute, oldest first, for a
-// forensic bundle.
+// forensic bundle. What the purge rolled up is per hour, mostly without hosts.
 func (q *Queries) EgressUsageOf(ctx context.Context, iglooID pgtype.UUID) ([]EgressUsageOfRow, error) {
 	rows, err := q.db.Query(ctx, egressUsageOf, iglooID)
 	if err != nil {
@@ -199,6 +272,7 @@ func (q *Queries) EgressUsageOf(ctx context.Context, iglooID pgtype.UUID) ([]Egr
 			&i.Connections,
 			&i.BytesUp,
 			&i.BytesDown,
+			&i.Hourly,
 		); err != nil {
 			return nil, err
 		}

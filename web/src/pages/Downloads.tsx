@@ -2,16 +2,17 @@ import { useId, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON } from '../api/client'
 import type { components } from '../api/schema'
-import { Button, ButtonLink, Checkbox, EmptyState, ErrorState, Skeleton, StatusBadge } from '../components'
+import { Button, ButtonLink, Checkbox, EmptyState, ErrorState, Skeleton, StatusBadge, Time } from '../components'
 import { bytesText } from './iglooPageView'
 import { filesText, linkReady, maxFiles, statusNames, statusTone, toggled, within, type DownloadPreview, type DownloadRequest } from './downloadsView'
 import { useLoad } from './useLoad'
 import './downloads.css'
+import { dateFormat } from '../time'
 
 type Folder = components['schemas']['IglooFolder']
 type Blocked = { file: string; reason: string }
 
-const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
+const when = dateFormat({ dateStyle: 'medium', timeStyle: 'short' }).format
 const failure = (e: unknown) => (e instanceof ApiError && e.detail) || 'Check your connection and try again.'
 
 /**
@@ -189,7 +190,7 @@ function Listing({ iglooId, folder, chosen, onOpen, onChoose }: { iglooId: strin
           return (
             <li key={e.name}>
               {e.kind === 'dir' ? (
-                <Button variant="ghost" onClick={() => onOpen(p)}>{`${e.name}/`}</Button>
+                <Button variant="ghost" onClick={() => onOpen(p)}>{p === '@drives' ? 'Network drives/' : `${e.name}/`}</Button>
               ) : e.kind === 'file' ? (
                 <Checkbox
                   label={e.name}
@@ -229,11 +230,11 @@ function Requests({ requests, withIgloo }: { requests: DownloadRequest[]; withIg
               {withIgloo && <span>From {r.igloo_name}</span>}
               <span>{bytesText(r.total_bytes)}</span>
               <span>
-                Asked <time dateTime={r.created_at}>{when(new Date(r.created_at))}</time>
+                Asked <Time at={r.created_at}>{when(new Date(r.created_at))}</Time>
               </span>
               {r.status === 'approved' && r.link_expires_at && linkReady(r, now) && (
                 <span>
-                  Link works until <time dateTime={r.link_expires_at}>{when(new Date(r.link_expires_at))}</time>, {r.uses_left === 1 ? 'once' : `${r.uses_left} times`}
+                  Link works until <Time at={r.link_expires_at}>{when(new Date(r.link_expires_at))}</Time>, {r.uses_left === 1 ? 'once' : `${r.uses_left} times`}
                 </span>
               )}
               {r.findings.length > 0 && <span>{r.findings.length} possible secret(s) noted</span>}
@@ -278,8 +279,11 @@ export function DownloadApprovals() {
   const loaded = useLoad(() => getJSON<{ requests: DownloadRequest[] }>('/api/approvals/downloads'))
   return (
     <main className="page">
+      <Link to="/approvals" className="page__back">
+        My approvals
+      </Link>
       <h1>Download approvals</h1>
-      <p className="page__hint">People ask here to take files out of their igloos. Look at what the checks found and the preview, then approve or reject. You can’t decide your own.</p>
+      <p className="page__hint">People ask here to take files out of their igloos, or to publish them as a site. Look at what the checks found and the preview, then approve or reject. You can’t decide your own.</p>
       {loaded.status === 'loading' && <Skeleton label="Loading download approvals" lines={5} />}
       {loaded.status === 'error' && (
         <ErrorState title="Unable to load download approvals" onRetry={loaded.retry}>
@@ -305,7 +309,7 @@ export function DownloadApprovals() {
                   <span>{bytesText(r.total_bytes)}</span>
                   {r.findings.length > 0 && <span className="downloads__warn">{r.findings.length} possible secret(s)</span>}
                   <span>
-                    Asked <time dateTime={r.created_at}>{when(new Date(r.created_at))}</time>
+                    Asked <Time at={r.created_at}>{when(new Date(r.created_at))}</Time>
                   </span>
                 </div>
               </li>
@@ -347,7 +351,7 @@ export function DownloadApprovalPage() {
       {back}
       <div className="page__section-header">
         <h1>
-          {r.requester_name} asks for {r.files.length === 1 ? '1 file' : `${r.files.length} files`}
+          {r.requester_name} asks {r.site ? `to publish ${r.site.name}` : `for ${r.file_count === 1 ? '1 file' : `${r.file_count} files`}`}
         </h1>
         <StatusBadge tone={statusTone(r.status)}>{statusNames[r.status]}</StatusBadge>
       </div>
@@ -355,15 +359,20 @@ export function DownloadApprovalPage() {
         <span>From {r.igloo_name}</span>
         <span>{bytesText(r.total_bytes)}</span>
         <span>
-          Asked <time dateTime={r.created_at}>{when(new Date(r.created_at))}</time>
+          Asked <Time at={r.created_at}>{when(new Date(r.created_at))}</Time>
         </span>
         {r.status === 'pending' && (
           <span>
-            Expires <time dateTime={r.expires_at}>{when(new Date(r.expires_at))}</time>
+            Expires <Time at={r.expires_at}>{when(new Date(r.expires_at))}</Time>
           </span>
         )}
         {r.approvals_needed > 1 && <span>Two approvers needed</span>}
       </p>
+      {r.site && r.status === 'pending' && (
+        <p className="notice" data-tour="download-site">
+          Approving puts {r.file_count === 1 ? 'this file' : `these ${r.file_count} files`} online at once as the site {r.site.name}. {r.site.summary}
+        </p>
+      )}
       <section aria-labelledby="dl-why" className="downloads__section">
         <h2 id="dl-why">Why</h2>
         <p className="downloads__why">{r.justification || 'No reason given.'}</p>
@@ -402,6 +411,7 @@ export function DownloadApprovalPage() {
                 ))}
               </tbody>
             </table>
+            {r.findings.length >= 500 && <p className="downloads__warn">These are the first 500. There may be more.</p>}
           </div>
         )}
       </section>
@@ -414,7 +424,7 @@ export function DownloadApprovalPage() {
                 <div className="rows__title">
                   {d.approver_name} {d.approve ? 'approved' : 'rejected'}
                   <span className="rows__source">
-                    <time dateTime={d.decided_at}>{when(new Date(d.decided_at))}</time>
+                    <Time at={d.decided_at}>{when(new Date(d.decided_at))}</Time>
                   </span>
                 </div>
                 {d.comment && <p className="settings__help">{d.comment}</p>}
@@ -430,6 +440,8 @@ export function DownloadApprovalPage() {
 
 function Files({ request }: { request: DownloadRequest }) {
   const [open, setOpen] = useState(0)
+  // A site may hold 5,000 files.
+  const [all, setAll] = useState(false)
   return (
     <section aria-labelledby="dl-files" className="downloads__section" data-tour="download-files">
       <h2 id="dl-files">Files</h2>
@@ -450,7 +462,7 @@ function Files({ request }: { request: DownloadRequest }) {
             </tr>
           </thead>
           <tbody>
-            {request.files.map((f, i) => (
+            {(all ? request.files : request.files.slice(0, 100)).map((f, i) => (
               <tr key={f.path}>
                 <td>
                   <code>{f.path}</code>
@@ -470,6 +482,11 @@ function Files({ request }: { request: DownloadRequest }) {
           </tbody>
         </table>
       </div>
+      {!all && request.files.length > 100 && (
+        <Button variant="ghost" onClick={() => setAll(true)} data-tour="download-all-files">
+          Show all {request.files.length} files
+        </Button>
+      )}
       <Preview key={open} id={request.id} n={open} path={request.files[open]?.path ?? ''} />
     </section>
   )

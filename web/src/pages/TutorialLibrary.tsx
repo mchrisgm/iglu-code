@@ -4,8 +4,9 @@ import { EmptyState, ErrorState, Skeleton, StatusBadge } from '../components'
 import './shell.css'
 import { audienceWords, type AdminTutorialSummary } from './tutorialEditView'
 import { useLoad } from './useLoad'
+import { dateFormat } from '../time'
 
-const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
+const day = dateFormat({ dateStyle: 'medium' }).format
 
 /** Admin → Learning → Tutorials (spec §29.3 authoring): the built-in library, to duplicate, and the firm’s own tutorials, to edit. */
 export function TutorialLibrary() {

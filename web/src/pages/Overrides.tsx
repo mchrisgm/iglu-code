@@ -1,17 +1,18 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Me, type SettingsRegistry, type UserOverride } from '../api/client'
-import { Button, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
+import { Button, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField, Time } from '../components'
 import { FieldList } from './FieldList'
 import { PersonPicker } from './PersonPicker'
-import { dayOf, keptOverride, overrideBody, type OverrideDraft } from './overrideView'
+import { keptOverride, overrideBody, type OverrideDraft } from './overrideView'
 import { stepUp } from './roleDraft'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 import { ObjectTabs } from './History'
+import { dateFormat, dayOf } from '../time'
 
-const inWords = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
+const inWords = dateFormat({ dateStyle: 'medium' })
 const day = (iso: string) => inWords.format(new Date(iso))
 const plural = new Intl.PluralRules('en')
 const counted = (n: number, one: string, other: string) => `${n} ${plural.select(n) === 'one' ? one : other}`
@@ -183,7 +184,7 @@ function OverrideEditor({ registry, override, onSaved }: Loaded & { onSaved: () 
           <span>Version {override.version}</span>
           {override.updated_by && (
             <span>
-              Changed by {override.updated_by} on <time dateTime={override.updated_at}>{day(override.updated_at)}</time>
+              Changed by {override.updated_by} on <Time at={override.updated_at}>{day(override.updated_at)}</Time>
             </span>
           )}
         </p>

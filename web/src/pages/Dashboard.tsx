@@ -2,23 +2,26 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router'
 import { ApiError, deleteJSON, getJSON, postJSON, sendJSON, tagSource, type Me } from '../api/client'
 import type { components } from '../api/schema'
-import { Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
-import { NewIgloo } from './NewIgloo'
+import { Icon, Time, Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { NewIgloo, type PickedRepo } from './NewIgloo'
 import { GettingStarted } from './Onboarding'
 import { byProject, type Project } from './projectView'
 import { SavedDefinitions } from './SavedDefinitions'
 import { SavePoints, Unsaved, useUnsaved } from './SavePoints'
-import { actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, badgeOf, busy, hostDown, lifetimeText, moveName, policyText, practiceText, repoText, sizeText, startLabel, statusLabel, underReview, waitText, type Igloo } from './iglooView'
+import { chipReach, pendingItems, sectionsOf, vulnText, actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, badgeOf, hostDown, lifetimeText, moveName, policyText, practiceText, repoText, sizeText, startLabel, statusLabel, underReview, waitText, type Igloo, pollEvery } from './iglooView'
+import { decidable, type ReviewItem } from './reviewView'
+import { cloneProgress } from './newIglooView'
 
 type UnsavedRepo = components['schemas']['UnsavedRepo']
 type SavePoint = components['schemas']['SavePoint']
 import './dashboard.css'
 import { dayText } from './pendingView'
+import { keptAwake, type Site } from './hostingView'
+import { quickStarts, stepIgloos, type QuickStart } from './onboardingView'
+import { dateFormat } from '../time'
 
-/** How often the cards refresh while an igloo is on its way somewhere. */
-const watchEvery = 3000
-
-const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
+const when = dateFormat({ dateStyle: 'medium', timeStyle: 'short' }).format
+const clock = dateFormat({ timeStyle: 'short' })
 
 /** The signed-in person's igloos as cards, kept current while any is busy (spec §29). */
 export function Dashboard() {
@@ -26,7 +29,12 @@ export function Dashboard() {
   const [igloos, setIgloos] = useState<Igloo[]>()
   const [failed, setFailed] = useState(false)
   const [said, setSaid] = useState('')
-  const [making, setMaking] = useState(false)
+  const [making, setMaking] = useState<QuickStart | true>()
+  const [persona, setPersona] = useState<components['schemas']['Onboarding']['persona']>()
+  useEffect(() => {
+    // Without it the quick starts keep their usual order.
+    getJSON<components['schemas']['Onboarding']>('/api/me/onboarding').then((o) => setPersona(o.persona), () => undefined)
+  }, [])
   const known = useRef(new Map<string, Igloo['status']>())
   const [projects, setProjects] = useState<Project[]>()
   // An editor's deep link (spec §12.20) opens one dialog once; the address is cleared so a reload does not.
@@ -36,10 +44,13 @@ export function Dashboard() {
     if (deep) setParams({}, { replace: true })
   }, [])
   // The palette's New igloo (spec §29.2) arrives as navigation state, cleared so a reload does not open it again.
+  const [repo, setRepo] = useState<PickedRepo>()
   const { state } = useLocation()
   const navigate = useNavigate()
   useEffect(() => {
-    if ((state as { newIgloo?: boolean } | null)?.newIgloo) {
+    const asked = state as { newIgloo?: boolean; repo?: PickedRepo } | null
+    if (asked?.newIgloo) {
+      setRepo(asked.repo)
       setMaking(true)
       navigate('.', { replace: true, state: null })
     }
@@ -61,12 +72,11 @@ export function Dashboard() {
   useEffect(() => {
     load()
   }, [])
-  const watching = igloos?.some((i) => busy(i.status) || i.waiting) ?? false
+  const every = pollEvery(igloos ?? [])
   useEffect(() => {
-    if (!watching) return
-    const timer = setInterval(load, watchEvery)
+    const timer = setInterval(load, every)
     return () => clearInterval(timer)
-  }, [watching])
+  }, [every])
 
   // Cards group by project (spec §10.1) once any igloo is in one; without the names they stay one list.
   const inProjects = igloos?.some((i) => i.project_id) ?? false
@@ -74,10 +84,24 @@ export function Dashboard() {
     if (inProjects && !projects) getJSON<{ projects: Project[] }>('/api/projects').then((p) => setProjects(p.projects), () => setProjects([]))
   }, [inProjects])
 
+  // The checklist's Finish asks that igloo's card for its dialog.
+  const [finishAsked, setFinishAsked] = useState<string>()
+  const step = stepIgloos(igloos ?? [], (s) => actions(s))
+
   const changed = (one: Igloo) => {
     known.current.set(one.id, one.status)
-    setIgloos((all) => all?.map((i) => (i.id === one.id ? one : i)))
+    setIgloos((all) => all?.map((i) => (i.id === one.id ? { sites: i.sites, data: i.data, template_vulnerabilities: i.template_vulnerabilities, ...one } : i)))
   }
+
+  const [reviewsDue, setReviewsDue] = useState<string[]>([])
+  useEffect(() => {
+    if (me.review_items === 0) return
+    getJSON<{ items: ReviewItem[] }>('/api/reviews/mine').then(
+      ({ items }) => setReviewsDue(items.filter((i) => decidable(i) && !i.decision).map((i) => i.due_at)),
+      () => undefined, // the Reviews page says what went wrong
+    )
+  }, [me.review_items])
+  const pending = pendingItems(me.approvals, reviewsDue, new Date())
 
   const newButton = (
     <Button variant="primary" icon="plus" onClick={() => setMaking(true)} data-tour="new-igloo">
@@ -101,7 +125,26 @@ export function Dashboard() {
           <p>Until then you can read the Learn pages. Your groups and their access arrive on that day.</p>
         </section>
       )}
-      <GettingStarted onNewIgloo={() => setMaking(true)} firstIgloo={igloos?.find((i) => !i.practice)?.id} />
+      {pending.length > 0 && (
+        <ul className="dashboard__pending" aria-label="Waiting for you" data-tour="dashboard-pending">
+          {pending.map((w) => (
+            <li key={w.to}>
+              <Link to={w.to}>{w.text}</Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {igloos && (
+        <div className="dashboard__quick" role="group" aria-label="Quick start" data-tour="quick-start">
+          <span className="rows__meta">Quick start:</span>
+          {quickStarts(persona ?? '').map((q) => (
+            <Button key={q.id} onClick={() => setMaking(q.id)} data-tour={`quick-start-${q.id}`}>
+              {q.label}
+            </Button>
+          ))}
+        </div>
+      )}
+      <GettingStarted onNewIgloo={() => setMaking(true)} firstIgloo={step.first?.id} openIgloo={step.open?.id} onFinish={step.finish && (() => setFinishAsked(step.finish?.id))} />
       {!igloos ? (
         failed ? (
           <ErrorState title="Can’t load your igloos" onRetry={load}>
@@ -125,28 +168,35 @@ export function Dashboard() {
                   </Link>
                 </h2>
               ) : (
-                projects && projects.length > 0 && <h2>Other igloos</h2>
+                <h2 className={projects?.length ? undefined : 'visually-hidden'}>{projects?.length ? 'Other igloos' : 'Your igloos'}</h2>
               )}
-              <ul className="igloos" aria-label={g.project ? `Igloos in ${g.project.name}` : 'Your igloos'}>
-                {g.igloos.map((i) => (
-                  <li key={i.id}>
-                    <IglooCard
-                      igloo={i}
-                      movedFrom={igloos.find((o) => o.id === i.moved_from)}
-                      taken={igloos.map((o) => o.name)}
-                      onChanged={changed}
-                      onMoved={() => load()}
-                      deepLink={deep?.igloo === i.id ? deep.action : undefined}
-                    />
-                  </li>
-                ))}
-              </ul>
+              {sectionsOf(g.igloos).map((s) => (
+                <div key={s.name} className="dashboard__section">
+                  <h3 className="dashboard__state">{s.name}</h3>
+                  <ul className="igloos" aria-label={`${s.name} ${g.project ? `igloos in ${g.project.name}` : 'igloos'}`}>
+                    {s.igloos.map((i) => (
+                      <li key={i.id}>
+                        <IglooCard
+                          igloo={i}
+                          movedFrom={igloos.find((o) => o.id === i.moved_from)}
+                          taken={igloos.map((o) => o.name)}
+                          onChanged={changed}
+                          onMoved={() => load()}
+                          askFinish={finishAsked === i.id}
+                          onFinishAsked={() => setFinishAsked(undefined)}
+                          deepLink={deep?.igloo === i.id ? deep.action : undefined}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
             </section>
           ))}
         </div>
       )}
       <SavedDefinitions onProvisioned={load} />
-      {making && <NewIgloo taken={igloos?.map((i) => i.name) ?? []} onClose={() => setMaking(false)} onCreated={() => load()} />}
+      {making && <NewIgloo start={making === true ? undefined : making} taken={igloos?.map((i) => i.name) ?? []} repo={repo} onClose={() => (setMaking(undefined), setRepo(undefined))} onCreated={() => load()} />}
     </main>
   )
 }
@@ -163,15 +213,19 @@ type CardProps = {
   onMoved: () => void
   /** The dialog an editor's deep link asks this card to open. */
   deepLink?: EditorAction
+  /** The checklist asked for this card's Finish dialog. */
+  askFinish?: boolean
+  onFinishAsked: () => void
 }
 
-function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: CardProps) {
+function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink, askFinish, onFinishAsked }: CardProps) {
   const [doing, setDoing] = useState<Action>()
   const [problem, setProblem] = useState('')
   const [done, setDone] = useState('')
   const [deleting, setDeleting] = useState(false)
   const [finishing, setFinishing] = useState(false)
   const [points, setPoints] = useState(false)
+  const [resetting, setResetting] = useState(false)
   const [editing, setEditing] = useState(false)
   const [moving, setMoving] = useState(false)
   const [deletingOld, setDeletingOld] = useState(false)
@@ -193,6 +247,11 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: Ca
     else if (deepLink === 'settings') setEditing(true)
     else setPoints(true)
   }, [])
+  useEffect(() => {
+    if (!askFinish) return
+    setFinishing(true)
+    onFinishAsked()
+  }, [askFinish])
   // What the deep-linked dialog sends is audited as coming from the editor, until it closes.
   const open = fromEditor && (finishing || editing || points)
   useEffect(() => (open ? tagSource('editor') : undefined), [open])
@@ -245,6 +304,13 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: Ca
         <dd className="igloo__template">
           {igloo.template_id} {igloo.template_version}
           {igloo.template_update && <StatusBadge tone="info">{`Update available: ${igloo.template_update}`}</StatusBadge>}
+          {igloo.template_vulnerabilities && (
+            <span className="igloo__vuln" data-tour="igloo-vulnerabilities">
+              <span className="igloo__dot" aria-hidden="true" />
+              {vulnText(igloo.template_vulnerabilities)}
+            </span>
+          )}
+          {igloo.template_deprecated && <StatusBadge tone="neutral">Template version deprecated</StatusBadge>}
         </dd>
         <dt>Repositories</dt>
         <dd>{repoText(igloo.repos)}</dd>
@@ -262,6 +328,43 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: Ca
         )}
         <dt>Lifetime</dt>
         <dd title={`Made ${when(new Date(igloo.created_at))}`}>{lifetimeText(igloo.created_at, igloo.settings, new Date())}</dd>
+        {igloo.status === 'running' && igloo.idle_stop_at && (
+          <>
+            <dt>Idle stop</dt>
+            <dd data-tour="igloo-idle-stop">
+              Stops at <Time at={igloo.idle_stop_at} exact>{clock(igloo.idle_stop_at)}</Time> unless you use it
+            </dd>
+          </>
+        )}
+        {!!igloo.data?.length && (
+          <>
+            <dt>Data</dt>
+            <dd className="igloo__chips" data-tour="igloo-card-data">
+              {igloo.data.map((slug) => (
+                <Link key={slug} to={`/igloos/${igloo.id}?tab=data`} className="igloo__chip">
+                  <Icon name="database" /> {slug}
+                </Link>
+              ))}
+            </dd>
+          </>
+        )}
+        {!!igloo.sites?.length && (
+          <>
+            <dt>Sites</dt>
+            <dd className="igloo__chips" data-tour="igloo-card-sites">
+              {igloo.sites.map((v) => (
+                <a key={v.id} href={v.address} target="_blank" rel="noreferrer" className="igloo__chip">
+                  <Icon name={v.exposure === 'private' && !v.include_collaborators ? 'lock' : 'open'} />
+                  <span className={`igloo__dot igloo__dot--${v.state === 'live' ? 'up' : 'down'}`} aria-hidden="true" />
+                  {v.name}
+                  <span className="visually-hidden">
+                    , {chipReach(v)}, {v.state}
+                  </span>
+                </a>
+              ))}
+            </dd>
+          </>
+        )}
       </dl>
       {igloo.template_blocked_until && (
         <p className="notice notice--error" data-tour="igloo-template-blocked">
@@ -289,6 +392,9 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: Ca
         </p>
       ) : (igloo.status_detail || igloo.error) && (
         <p className={igloo.error ? 'notice notice--error' : 'igloo__detail'}>{igloo.error || `${igloo.status_detail}…`}</p>
+      )}
+      {igloo.status === 'cloning' && cloneProgress(igloo.status_detail) !== undefined && (
+        <progress className="reviews__bar" max={100} value={cloneProgress(igloo.status_detail)} aria-label={`Clone progress of ${igloo.name}`} />
       )}
       {problem && (
         <p className="notice notice--error" role="alert">
@@ -372,19 +478,9 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: Ca
             Stop
           </Button>
         )}
-        {igloo.status === 'running' && (
-          <Button variant="ghost" loading={doing === 'patch'} onClick={() => act('patch')} data-tour="igloo-patch">
-            Patch now
-          </Button>
-        )}
         {['running', 'stopped', 'saved'].includes(igloo.status) && igloo.template_update && (
           <Button variant="ghost" onClick={() => setMoving(true)} data-tour="igloo-move">
             Move to new version
-          </Button>
-        )}
-        {can.stop && hasSecrets && (
-          <Button variant="ghost" loading={doing === 'refresh-secrets'} onClick={() => act('refresh-secrets')} data-tour="igloo-refresh-secrets">
-            Refresh secrets
           </Button>
         )}
         {can.edit && (
@@ -397,10 +493,34 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: Ca
             Save points
           </Button>
         )}
-        {can.remove && (
-          <Button variant="ghost" onClick={() => setDeleting(true)} data-tour="igloo-delete">
-            Delete
-          </Button>
+        {(igloo.status === 'running' || can.savePoints || can.remove) && (
+          <details className="igloo__apps" data-tour="igloo-more">
+            <summary className="btn btn--ghost" aria-label={`More actions for ${igloo.name}`}>
+              More
+            </summary>
+            <div className="igloo__more" onClick={(e) => e.currentTarget.closest('details')?.removeAttribute('open')}>
+              {igloo.status === 'running' && (
+                <Button variant="ghost" loading={doing === 'patch'} onClick={() => act('patch')} data-tour="igloo-patch">
+                  Patch now
+                </Button>
+              )}
+              {can.stop && hasSecrets && (
+                <Button variant="ghost" loading={doing === 'refresh-secrets'} onClick={() => act('refresh-secrets')} data-tour="igloo-refresh-secrets">
+                  Refresh secrets
+                </Button>
+              )}
+              {can.savePoints && (
+                <Button variant="ghost" onClick={() => (setResetting(true), setPoints(true))} data-tour="igloo-reset">
+                  Reset
+                </Button>
+              )}
+              {can.remove && (
+                <Button variant="ghost" onClick={() => setDeleting(true)} data-tour="igloo-delete">
+                  Delete
+                </Button>
+              )}
+            </div>
+          </details>
         )}
       </div>
       {editing && (
@@ -416,9 +536,11 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: Ca
       {points && (
         <SavePoints
           igloo={igloo}
-          onClose={() => setPoints(false)}
+          reset={resetting}
+          onClose={() => (setPoints(false), setResetting(false))}
           onChanged={(i) => {
             setPoints(false)
+            setResetting(false)
             onChanged(i)
           }}
           onCreated={() => {
@@ -577,6 +699,11 @@ function FinishWork({ igloo, onClose, onFinished }: { igloo: Igloo; onClose: () 
   const [replace, setReplace] = useState('')
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState('')
+  const [awake, setAwake] = useState<string[]>([])
+  useEffect(() => {
+    // Only a warning: an igloo whose sites cannot be read finishes without it.
+    getJSON<{ sites: Site[] }>(`/api/igloos/${igloo.id}/sites`).then(({ sites }) => setAwake(keptAwake(sites)), () => undefined)
+  }, [igloo.id])
   // One key for one finish: a retry after a dropped answer is not a second save.
   const key = useRef(crypto.randomUUID())
 
@@ -622,6 +749,11 @@ function FinishWork({ igloo, onClose, onFinished }: { igloo: Igloo; onClose: () 
       }
     >
       <p>Your files and installed tools are saved. Running programs stop, and the igloo uses no processors or memory until you resume it.</p>
+      {awake.length > 0 && (
+        <p className="notice" role="status">
+          {awake.length === 1 ? 'This site keeps' : 'These sites keep'} the igloo awake and will go to sleep: {awake.join(', ')}.
+        </p>
+      )}
       <Unsaved repos={unsaved} advice="A save point lives only on this server and is not a backup. Push your work first, or save anyway." />
       <TextField label="Note" help="Shown beside the save point. Optional." value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
       {full &&

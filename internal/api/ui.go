@@ -37,7 +37,25 @@ func (s *Server) serveUI(w http.ResponseWriter, r *http.Request) bool {
 			return false
 		}
 	}
+	// The app's own "no such site" page, where opening a site ends for someone
+	// outside its audience, is a 404 like the edge's (spec §24.6).
+	if name == "sites/not-found" {
+		r = r.Clone(r.Context())
+		r.Header.Del("If-Modified-Since") // a 304 would lose the status
+		r.Header.Del("Range")
+		return s.serveUIFile(&missing{w}, r, "index.html", "no-store")
+	}
 	return s.serveUIFile(w, r, "index.html", "no-cache")
+}
+
+// missing answers a found file as 404.
+type missing struct{ http.ResponseWriter }
+
+func (m *missing) WriteHeader(code int) {
+	if code == http.StatusOK {
+		code = http.StatusNotFound
+	}
+	m.ResponseWriter.WriteHeader(code)
 }
 
 // serveUIFile serves one file of the web app and reports whether it exists.

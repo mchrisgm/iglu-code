@@ -19,11 +19,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
@@ -217,10 +217,6 @@ type config struct {
 	// auditArchive is the folder purged audit events are archived to
 	// (spec §21); with none, nothing is purged.
 	auditArchive string
-	// egressMaxConns and egressBytesPerSecond limit each igloo through the
-	// egress proxy (spec §7.5).
-	egressMaxConns       int
-	egressBytesPerSecond float64
 	// metrics says who may read /metrics (spec §19.2).
 	metrics api.MetricsAccess
 	// hosts finds each Proxmox node's iglu-hostd (spec §8.5); nil when none
@@ -346,21 +342,6 @@ func loadConfig(getenv func(string) string) (config, []string) {
 		}
 		cfg.auditArchive = dir
 	}
-	cfg.egressMaxConns, cfg.egressBytesPerSecond = 200, 50e6/8
-	if raw := getenv("EGRESS_MBPS_PER_IGLOO"); raw != "" {
-		if mbps, err := strconv.Atoi(raw); err != nil || mbps < 1 {
-			problems = append(problems, "EGRESS_MBPS_PER_IGLOO must be a whole number of megabits per second, at least 1 (the default is 50)")
-		} else {
-			cfg.egressBytesPerSecond = float64(mbps) * 1e6 / 8
-		}
-	}
-	if raw := getenv("EGRESS_MAX_CONNECTIONS_PER_IGLOO"); raw != "" {
-		if n, err := strconv.Atoi(raw); err != nil || n < 1 {
-			problems = append(problems, "EGRESS_MAX_CONNECTIONS_PER_IGLOO must be a whole number, at least 1 (the default is 200)")
-		} else {
-			cfg.egressMaxConns = n
-		}
-	}
 	if raw := getenv("AZURE_KEYVAULT_URL"); raw != "" {
 		u, err := secrets.VaultURL(raw)
 		if err != nil {
@@ -392,7 +373,7 @@ func loadConfig(getenv func(string) string) (config, []string) {
 }
 
 // metricsState reads what the /metrics gauges show (spec §19.2).
-func metricsState(records *igloos.Service, pools *quotas.Service, room *capacity.Service, limits func() capacity.Limits, monitor *workers.Monitor, checks map[string]api.Check) func(context.Context) (metrics.State, error) {
+func metricsState(pool *pgxpool.Pool, records *igloos.Service, pools *quotas.Service, room *capacity.Service, limits func() capacity.Limits, monitor *workers.Monitor, checks map[string]api.Check) func(context.Context) (metrics.State, error) {
 	return func(ctx context.Context) (metrics.State, error) {
 		var state metrics.State
 		if records != nil {
@@ -400,6 +381,18 @@ func metricsState(records *igloos.Service, pools *quotas.Service, room *capacity
 			if state, err = records.Counts(ctx); err != nil {
 				return state, err
 			}
+			state.OldestBackup = records.OldestBackup()
+		}
+		if err := featureCounts(ctx, store.New(pool), &state); err != nil {
+			return state, err
+		}
+		nodes, err := room.Nodes(ctx, time.Now())
+		if err != nil {
+			return state, err
+		}
+		state.Nodes = make(map[string]string, len(nodes))
+		for _, n := range nodes {
+			state.Nodes[n.Node] = n.State
 		}
 		state.Workers = map[string]time.Time{}
 		for _, w := range monitor.List() {
@@ -409,7 +402,6 @@ func metricsState(records *igloos.Service, pools *quotas.Service, room *capacity
 		for name, err := range api.RunChecks(ctx, checks) {
 			state.Ready[name] = err == nil
 		}
-		var err error
 		if state.GroupQuotas, err = pools.GroupRatios(ctx); err != nil {
 			return state, err
 		}
@@ -417,6 +409,33 @@ func metricsState(records *igloos.Service, pools *quotas.Service, room *capacity
 		state.CapacityCommitted, state.HostUsage = now.Ratios()
 		return state, err
 	}
+}
+
+// featureCounts reads the gauges of change requests, drives and sites.
+func featureCounts(ctx context.Context, q *store.Queries, state *metrics.State) error {
+	changes, err := q.ChangeRequestCounts(ctx)
+	if err != nil {
+		return err
+	}
+	drives, err := q.DriveCounts(ctx)
+	if err != nil {
+		return err
+	}
+	sites, err := q.SiteCounts(ctx)
+	if err != nil {
+		return err
+	}
+	state.ChangeRequests, state.Drives = map[string]int{}, map[string]int{}
+	for _, r := range changes {
+		state.ChangeRequests[r.Status] = int(r.Requests)
+	}
+	for _, r := range drives {
+		state.Drives[r.State] = int(r.Drives)
+	}
+	for _, r := range sites {
+		state.Sites = append(state.Sites, metrics.SiteCount{Exposure: r.Exposure, State: r.State, Sites: int(r.Sites)})
+	}
+	return nil
 }
 
 // statusPage reads what the status page shows (spec §19.6): the readiness
@@ -469,9 +488,10 @@ func statusPage(pve proxmox.API, monitor *workers.Monitor, checks map[string]api
 // liveSampler reads what the live operations console shows (spec §19.5):
 // containers from Proxmox, igloos and sign-ins from the database, workers
 // and egress denials from this process's memory.
-func liveSampler(pool *pgxpool.Pool, pve proxmox.API, monitor *workers.Monitor, siteAddress func(string) string, open func() []workspace.OpenSession) *live.Sampler {
+func liveSampler(pool *pgxpool.Pool, pve proxmox.API, monitor *workers.Monitor, platform func(context.Context) (live.Platform, error), siteAddress func(string) string, open func() []workspace.OpenSession) *live.Sampler {
 	return live.NewSampler(live.Sources{
 		Resources: pve.Resources,
+		Platform:  platform,
 		Workers: func() []live.Worker {
 			now := time.Now()
 			var out []live.Worker
@@ -505,11 +525,11 @@ func main() {
 	}
 }
 
-// The live console's Egress source keeps this many lines, written at most
-// egressLogRate a second (spec §19.5).
+// The live console's Egress, Data and Edge sources each keep this many
+// lines, written at most consoleLogRate a second (spec §19.5).
 const (
-	egressLogLines = 10_000
-	egressLogRate  = 200
+	consoleLogLines = 10_000
+	consoleLogRate  = 200
 )
 
 func run(ctx context.Context, ring *platformlog.Ring) error {
@@ -575,8 +595,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	monitor := workers.New()
 	go monitor.Every(ctx, "settings", settingsReload, nil, config.Load)
 	platformLogs := platformlog.NewArchive(ring, pool)
-	// The egress proxy's decisions, for the live console only (spec §19.5).
-	egressLogs := platformlog.New(egressLogLines)
+	// The egress proxy's decisions, the data broker's answers and requests to
+	// hosted sites, for the live console only (spec §19.5).
+	egressLogs, dataLogs, edgeLogs := platformlog.New(consoleLogLines), platformlog.New(consoleLogLines), platformlog.New(consoleLogLines)
+	dataEvents := datasources.NewEventLog(api.NewLogger(dataLogs), consoleLogRate)
 	go monitor.Every(ctx, "platform-logs", 5*time.Second, nil, platformLogs.Flush)
 	pve, err := connectProxmox(ctx, cfg.mock, cfg.pveTokenSecret, config.Decode)
 	if err != nil {
@@ -654,15 +676,26 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	go monitor.Every(ctx, "training-reminders", time.Hour, nil, (&learning.Reminders{Progress: learning.NewProgress(pool), Fields: ents,
 		Groups: groups.New(pool), Notify: notices, Now: time.Now}).Once)
 	go monitor.Every(ctx, "audit-check", 10*time.Minute, nil, func(ctx context.Context) error { return auditLog.Daily(ctx) })
-	downloadRequests := downloads.New(pool, stagingDir(cfg.mock, os.Getenv), requestTTL(os.Getenv))
+	downloadRequests := downloads.New(pool, stagingDir(cfg.mock, os.Getenv), func() time.Duration {
+		hours := 72
+		if err := config.Decode("downloads.request_ttl_hours", &hours); err != nil {
+			slog.Error("cannot read a setting; using its default", "event", "settings.read_failed", "key", "downloads.request_ttl_hours", "error", err.Error())
+		}
+		return time.Duration(hours) * time.Hour
+	})
 	downloadRequests.Policy, downloadRequests.Notify = downloads.PolicyFrom(ents.For), notices
+	downloadRequests.Holders, downloadRequests.Audit = access.HoldersOver, auditLog
 	downloadRequests.Across = func(ctx context.Context, requester, approver string) (bool, error) {
 		return barredFor(ctx, barrierSvc, access, approver, requester) // the approver's own exemption counts
 	}
+	aiProviders := aiproviders.New(pool)
 	privacySvc := privacy.New(pool, auditLog, config)
 	privacySvc.Unstage = downloadRequests.Unstage
+	privacySvc.AIHosts = aiProviders.Hosts
+	privacySvc.Staging = downloadRequests.Dir
 	privacySvc.AuditArchive = cfg.auditArchive
 	go monitor.Every(ctx, "privacy-purge", 10*time.Minute, nil, privacySvc.Nightly)
+	go monitor.Every(ctx, "privacy-exports", 5*time.Minute, nil, privacySvc.SweepExports)
 	// Change approval (spec §13.1): four-eyes unless switched off, bootstrap
 	// mode until two people can approve, and requests that expire unanswered.
 	changeRequests := changes.New(pool)
@@ -673,6 +706,12 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			return true
 		}
 		return on
+	}
+	// Running without a second approver is audited (spec §13.1).
+	if !changeRequests.RequireFourEyes() {
+		if err := auditLog.Write(ctx, audit.Event{Action: "change_approval.off", TargetType: "setting", TargetID: "admins.require_four_eyes", Outcome: audit.Success}); err != nil {
+			slog.ErrorContext(ctx, "change approval being off was not audited", "event", "changes.audit_failed", "error", err.Error())
+		}
 	}
 	changeRequests.ExpiryDays = func() int {
 		days := 7
@@ -708,19 +747,20 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		return on
 	}
-	go monitor.Every(ctx, "access-reviews", 15*time.Minute, nil, accessreviews.Sweeper{Reviews: reviews, Notify: notices, Holders: func(ctx context.Context, p string) ([]string, error) {
-		return access.Holders(ctx, roles.Permission(p))
-	}}.Once)
 	var iglooRecords *igloos.Service
+	editors := &mockEditors{}          // mock mode only
 	var dataBroker *datasources.Broker // the igloos' data broker, once they are set up
+	var openData func(igloo string) map[string]int
 	var liveConsole *live.Sampler
-	// sites and workspaces are made further down; the console asks them for
+	// workspaces is made further down; the console asks it and sites for
 	// addresses and sessions only once the HTTP server, started after, serves it.
 	var sites *hosting.Service
 	var workspaces *workspace.Service
 	dataCatalog, dataAccess := datasources.NewCatalog(pool, dataNetworks(config)), datasources.NewAccess(pool)
 	tutorialProgress := learning.NewProgress(pool)
 	dataCheck := &datasources.Checker{Catalog: dataCatalog, Access: dataAccess, Fields: ents, Decode: config.Decode, Passed: tutorialProgress.PassedNow(ents)}
+	sites = newSites(pool, cfg.keys, config, ents, auditLog, notices, dataCheck)
+	sites.DLP, sites.Ask, downloadRequests.Publish = downloadRequests.Scanner, downloadRequests.Submit, sites.PublishApproved
 	// One instance: credentials kept for a session live in its memory, for the broker.
 	dataCreds := datasources.NewCredentials(pool, cfg.keys)
 	// startIgloos starts the igloo workers once the service is complete
@@ -736,12 +776,12 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		if err != nil {
 			return fmt.Errorf("the Key Vault identity: %w", err)
 		}
-		if vault, err = secrets.NewKeyVault(cfg.keyVaultURL, cred, nil); err != nil {
+		if vault, err = secrets.NewKeyVault(cfg.keyVaultURL, cred, secrets.Timed(nil)); err != nil {
 			return err
 		}
 	}
 	controls := ops.New(pool)
-	controls.Audit, controls.Notices = auditLog, notices
+	controls.Audit, controls.Notices, controls.Settings = auditLog, notices, config
 	if pve != nil {
 		var vmids string
 		if err := config.Decode("cluster.pve_vmid_range", &vmids); err != nil {
@@ -757,7 +797,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		controls.Halt, controls.Tagged = iglooRecords.Halt, func(ctx context.Context, tag string) ([]int32, error) { return proxmox.Tagged(ctx, pve, tag) }
 		iglooRecords.BaseURL = cfg.baseURL
-		liveConsole = liveSampler(pool, pve, monitor, func(name string) string { return sites.Address(name) }, func() []workspace.OpenSession { return workspaces.OpenSessions() })
+		liveConsole = liveSampler(pool, pve, monitor, livePlatform(room, config, controls), func(name string) string { return sites.Address(name) }, func() []workspace.OpenSession { return workspaces.OpenSessions() })
 		iglooRecords.Internal = iglooNet.Internal
 		iglooRecords.Entitlements = ents
 		iglooRecords.Secrets = &secrets.Delivery{Catalog: secrets.NewCatalog(pool), Vault: vault}
@@ -765,7 +805,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		sts := dataCatalog.Prober(nil) // STS is asked at the source's endpoint
 		sts.Timeout = 15 * time.Second
 		iglooRecords.Data = &datasources.Broker{Checker: dataCheck, Credentials: dataCreds, Vault: vault,
-			Roles: datasources.STS{Client: sts.HTTPClient(datasources.Target{})}, AWS: cfg.dataAWS}
+			Roles: datasources.STS{Client: sts.HTTPClient(datasources.Target{})}, AWS: cfg.dataAWS, Log: dataEvents}
 		if cfg.mock {
 			iglooRecords.Data.Roles = mockRoles{}
 			iglooRecords.Data.AWS = mockAWS
@@ -776,6 +816,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			if fake, ok := pve.(*proxmox.Fake); ok && cfg.hostFake != nil {
 				cfg.hostFake.OnBind = mockBinds(fake)
 				cfg.hostFake.OnAdopt = func(node string, a hostapi.Adopt) error { return fake.Adopt(a.VMID, node) }
+				cfg.hostFake.Snapshots = mockSavePoints(fake)
 			}
 		}
 		var pvePool, storage string
@@ -814,11 +855,20 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		if err != nil {
 			return err
 		}
-		usage := &egress.Usage{}
+		usage, connections := &egress.Usage{}, &egress.Connections{}
+		logDecision := egress.DecisionLog(api.NewLogger(egressLogs), consoleLogRate)
 		proxy := &egress.Proxy{Igloo: egress.Lookup(store.New(pool), config, ents, dataCheck.Proxied), Denied: egress.AuditDenied(auditLog), Usage: usage,
-			Decided:  egress.DecisionLog(api.NewLogger(egressLogs), egressLogRate),
-			MaxConns: cfg.egressMaxConns, BytesPerSecond: cfg.egressBytesPerSecond}
+			Decided: func(ig egress.Igloo, host string, port int, reason string) {
+				logDecision(ig, host, port, reason)
+				connections.Decided(ig, host, port, reason)
+				if slug := ig.Rules.Source(host, port); slug != "" {
+					dataEvents.Proxied(ig.ID, ig.Owner, slug, host, port, reason)
+				}
+			},
+			Limits: egressLimits(config), Never: neverProxied(iglooNet)}
+		openData = proxy.OpenTo
 		dataActivity := datasources.NewActivity(pool, dataCheck)
+		dataActivity.Log = dataEvents
 		writeUsage := egress.WriteUsage(store.New(pool))
 		flushUsage := usage.Flush(func(ctx context.Context, rows []egress.UsageRow) error {
 			if err := writeUsage(ctx, rows); err != nil {
@@ -826,6 +876,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			}
 			return dataActivity.FromProxy(ctx, rows) // what went to proxied data sources (§8.7)
 		})
+		go monitor.Every(ctx, "egress-connections", time.Minute, nil, connections.Write(store.New(pool)))
 		go func() {
 			monitor.Every(ctx, "egress-usage", time.Minute, nil, flushUsage)
 			// shortcut: the last minute's counts on the way out, best effort: nothing waits for it, so the pool may close first and lose them.
@@ -851,12 +902,14 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		iglooRecords.Queued = provisioner.Wake
 		// Running igloos follow their settings and their owners' entitlements
 		// (spec §12.5): every minute, and at once when entitlements change.
+		iglooRecords.Admins = func(ctx context.Context) ([]string, error) { return access.Holders(ctx, "roles.manage") }
 		reconciler := igloos.NewReconciler(iglooRecords, iglooNet, ents, notices)
 		reconciler.Data = &datasources.Delivery{Checker: dataCheck, Allowed: dataNetworks(config)}
 		if cfg.mock {
 			reconciler.Data.Resolve = mockResolve
 		}
 		reconciler.Hosts = cfg.hosts
+		reconciler.Learning = tutorialProgress
 		reconciler.Activity = dataActivity
 		if cfg.hosts != nil {
 			reconciler.Flush = func(ctx context.Context, node string, f hostapi.Flows) error {
@@ -868,8 +921,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			}
 		}
 		ents.Changed = reconciler.Wake
+		followSites(sites, reconciler.Wake)
 		if cfg.mock {
-			iglooRecords.Dial = mockDial
+			iglooRecords.Dial = editors.dial
 		}
 		iglooRecords.Notices = notices
 		provisioner.Beat = func(err error) { monitor.Beat("provisioner", err) }
@@ -905,10 +959,22 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 					return room.Sample(ctx, pve.Resources, sampled, time.Now())
 				})
 				// The cluster's backup jobs follow who may have backups (spec §15.3).
-				go monitor.Every(ctx, "backup-jobs", 10*time.Minute, nil, iglooRecords.SyncBackupJobs)
+				go monitor.Every(ctx, "backup-jobs", 10*time.Minute, nil, func(ctx context.Context) error {
+					return errors.Join(iglooRecords.SyncBackupJobs(ctx), iglooRecords.MeasureBackups(ctx))
+				})
+				// Save points count against disk quotas (spec §5.8).
+				go monitor.Every(ctx, "save-points", 15*time.Minute, nil, reconciler.MeasureSavePoints)
 				provisioner.Run(ctx)
 				monitor.Every(ctx, "reconciler", time.Minute, reconciler.Woken(), reconciler.Pass)
 			}()
+		}
+	}
+	// Anything that can change who may open a site has the edge check again.
+	wake := ents.Changed
+	ents.Changed = func() {
+		sites.Touch()
+		if wake != nil {
+			wake()
 		}
 	}
 	ents.Listening = func(up bool) { monitor.Up("entitlements", up) }
@@ -1050,6 +1116,15 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			return token, err
 		}
 	}
+	if pushApp != nil {
+		repos.ManageTokens = func(ctx context.Context, userID, _ string) (string, error) {
+			token, err := sessions.ManageToken(ctx, pushApp, userID)
+			if errors.Is(err, identity.ErrNoToken) {
+				return "", fmt.Errorf("%w: %w", source.ErrSignIn, err)
+			}
+			return token, err
+		}
+	}
 	// Uploaded starters, sealed with the platform keyring (spec §10.1).
 	starterArchives := projects.NewArchives(pool, cfg.keys)
 	repoTemplates := projects.NewTemplates(pool)
@@ -1088,6 +1163,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			slog.ErrorContext(ctx, "a workspace app session was not audited", "event", "workspace.audit_failed", "error", err.Error())
 		}
 	}
+	go monitor.Every(ctx, "workspace-sessions", time.Minute, nil, workspaces.EndSessions)
+	workspaces.CheckFile = downloadRequests.CheckDirect
 	workspaces.Hosting = func(ctx context.Context, userID string) bool {
 		held, err := ents.For(ctx, userID)
 		if err != nil {
@@ -1096,15 +1173,27 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		return string(held["hosting.enabled"].Value) == "true"
 	}
-	sites = newSites(pool, cfg.keys, config, ents, auditLog, notices, dataCheck)
-	sites.Barred = func(ctx context.Context, owner, viewer string) (bool, error) {
-		return barredFor(ctx, barrierSvc, access, viewer, owner)
+	sites.Barred = func(ctx context.Context, owner, viewer string, ids ...string) (bool, error) {
+		on := make([]barriers.Resource, len(ids))
+		for i, id := range ids {
+			on[i] = barriers.Resource{Kind: barriers.Site, ID: id}
+		}
+		return barredFor(ctx, barrierSvc, access, viewer, owner, on...)
 	}
-	siteEdge := newEdge(ctx, cfg, sites, sessions, iglooRecords, monitor)
+	sites.Blocked = siteBlocked(pool, barrierSvc, access, auditLog, notices)
+	// A review takes a firm-wide site back to private; reviews start once
+	// sites are there to narrow.
+	reviews.NarrowSite = func(ctx context.Context, actor, id, reason string) error {
+		return sites.Narrow(ctx, audit.Actor{UserID: actor}, id, "private", nil, reason)
+	}
+	go monitor.Every(ctx, "access-reviews", 15*time.Minute, nil, accessreviews.Sweeper{Reviews: reviews, Notify: notices, Holders: func(ctx context.Context, p string) ([]string, error) {
+		return access.Holders(ctx, roles.Permission(p))
+	}}.Once)
+	siteEdge := newEdge(ctx, cfg, sites, sessions, iglooRecords, monitor, edgeLogs)
 	catalogue := runtimes.New(pool)
 	catalogue.Scanner = scanRuntime
 	if cfg.mock {
-		workspaces.Upstream = workspace.Mock
+		workspaces.Upstream = func(ig store.Igloo, app string) http.Handler { return editors.page(ig.ID.String(), ig, app) }
 		if err := mockRuntimeImports(ctx, config, catalogue); err != nil {
 			return err
 		}
@@ -1113,7 +1202,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	exporter := &configio.Exporter{Keys: signingKeys(pool, cfg.keys, config, vault), Settings: config, Policies: policies.New(pool),
 		Versions: changeRequests, Groups: groups.New(pool), Roles: access, Pool: pool, Now: time.Now,
 		EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool), Profiles: packages.NewProfiles(pool),
-		CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), DataSources: dataCatalog, Reviews: reviews, Entitlements: ents, Pending: invites}
+		CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), DataSources: dataCatalog, Reviews: reviews, Audit: auditLog, Archives: projects.NewArchives(pool, cfg.keys), Entitlements: ents, Pending: invites}
 	// The nightly configuration backup (spec §13.4), when a folder is set.
 	go monitor.Every(ctx, "config-backup", 15*time.Minute, nil, func(ctx context.Context) error {
 		var dir string
@@ -1167,7 +1256,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Ops:            controls,
 		Checks:         checks,
 		Workers:        monitor,
-		Metrics:        metrics.New(metricsState(iglooRecords, pools, room, func() capacity.Limits { return capacity.LimitsFrom(config) }, monitor, checks)).Handler(),
+		Metrics:        metrics.New(metricsState(pool, iglooRecords, pools, room, func() capacity.Limits { return capacity.LimitsFrom(config) }, monitor, checks)).Handler(),
 		MetricsAccess:  cfg.metrics,
 		TrustedProxies: func() []netip.Prefix { return trustedProxies(config) },
 		UI:             webui.Files(),
@@ -1180,8 +1269,19 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Capacity:       room,
 		Policies:       policies.New(pool),
 		EgressSets:     egress.NewSets(pool), NamingRules: naming.NewRules(pool), RepoLocations: projects.NewLocations(pool), RepoTemplates: repoTemplates, Projects: projects.New(pool),
-		Barriers:        barrierSvc,
-		Registries:      packages.NewRegistries(pool),
+		Barriers:   barrierSvc,
+		Registries: packages.NewRegistries(pool),
+		Unreachable: func(ctx context.Context, host string) string {
+			// The demo and its browser tests use Iglu itself as a registry.
+			if a, err := netip.ParseAddr(host); cfg.mock && (host == "localhost" || err == nil && a.IsLoopback()) {
+				return ""
+			}
+			networks, err := egress.Networks(config, "network.internal_service_cidrs")
+			if err != nil {
+				return ""
+			}
+			return egress.Unreachable(ctx, nil, host, networks, neverProxied(iglooNet))
+		},
 		DataSources:     dataCatalog,
 		DataAccess:      dataAccess,
 		DataCredentials: dataCreds,
@@ -1193,7 +1293,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		CodeQuality:     codequality.NewProfiles(pool),
 		DLPPatterns:     downloads.NewPatterns(pool),
 		Downloads:       downloadRequests,
-		AIProviders:     aiproviders.New(pool),
+		AIProviders:     aiProviders,
 		Learning:        tutorialProgress,
 		Search:          search.New(pool),
 		Pending:         invites,
@@ -1213,6 +1313,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Notify:          notices,
 		PlatformLogs:    platformLogs,
 		EgressLogs:      egressLogs,
+		DataLogs:        dataLogs,
+		EdgeLogs:        edgeLogs,
+		OpenData:        openData,
 		Entitlements:    ents,
 		StepUpWindow:    func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
 		Providers:       providers,
@@ -1230,6 +1333,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Done:      ctx.Done(),
 		Mock:      cfg.mock,
 	})
+	// Who directory sync put on both sides of a barrier, and what one cuts off
+	// that was shared before (spec §5.9).
+	go monitor.Every(ctx, "barrier-report", 15*time.Minute, nil, app.ReportBarriers)
 	// Workspace hosts never reach the API's routes, only the edge of its
 	// middleware: request ID, access log, recovery, rate limit (spec §20).
 	edge := api.Edge(workspaces, workspaceRatePerMinute, func() []netip.Prefix { return trustedProxies(config) })
@@ -1275,13 +1381,62 @@ func repoTokens(sessions *identity.Service, refreshers map[identity.Provider]ide
 
 // barredFor says whether an information barrier stands between actor and
 // other (spec §5.9). Holders of barriers.exempt are never stopped.
-func barredFor(ctx context.Context, b *barriers.Service, access *roles.Service, actor, other string) (bool, error) {
+func barredFor(ctx context.Context, b *barriers.Service, access *roles.Service, actor, other string, on ...barriers.Resource) (bool, error) {
 	held, err := access.Effective(ctx, actor, true)
 	if err != nil || slices.Contains(held.Names(), "barriers.exempt") {
 		return false, err
 	}
-	stop, err := b.Check(ctx, actor, other)
+	stop, err := b.Check(ctx, actor, other, on...)
 	return stop != nil, err
+}
+
+// siteBlocked records an attempt a barrier stopped at a hosted site, as the
+// API records its own: an event, an audit record and, on the fourth in a day,
+// an alert to compliance (spec §5.9, §17). A failure is logged: the attempt
+// is refused either way.
+func siteBlocked(pool *pgxpool.Pool, b *barriers.Service, access *roles.Service, log *audit.Log, notices *notify.Service) func(ctx context.Context, actor, other, purpose string) {
+	return func(ctx context.Context, actor, other, purpose string) {
+		ctx = context.WithoutCancel(ctx) // a dropped connection must not lose the record
+		err := func() error {
+			stop, err := b.Check(ctx, actor, other)
+			if err != nil || stop == nil {
+				return err
+			}
+			n, err := b.Stopped(ctx, stop, actor, other, purpose)
+			if err != nil {
+				return err
+			}
+			var id pgtype.UUID
+			if err := id.Scan(actor); err != nil {
+				return err
+			}
+			named, err := store.New(pool).UserNames(ctx, []pgtype.UUID{id})
+			if err != nil || len(named) == 0 {
+				return err
+			}
+			if err := log.Write(ctx, audit.Event{Actor: audit.Actor{UserID: actor, Display: named[0].Name}, Action: "barrier.blocked",
+				TargetType: "barrier", TargetID: stop.BarrierID, Outcome: audit.Denied,
+				Details: map[string]any{"mode": stop.Mode, "other": other, "purpose": purpose}}); err != nil {
+				return err
+			}
+			if n != barriers.AlertAfter+1 {
+				return nil
+			}
+			holders, err := access.Holders(ctx, "barriers.manage")
+			if err != nil {
+				return err
+			}
+			_, err = notices.Send(ctx, slices.DeleteFunc(holders, func(h string) bool { return h == actor }), notify.Notice{
+				Kind: notify.BarrierAttempts, Severity: "warning", Link: "/admin/barriers",
+				Title: fmt.Sprintf("%s was stopped by information barriers %d times today", named[0].Name, n),
+				Body:  "The last attempt was stopped by " + stop.Name + ".",
+			})
+			return err
+		}()
+		if err != nil {
+			slog.ErrorContext(ctx, "a stopped barrier attempt was not recorded", "event", "barrier.record_failed", "error", err.Error())
+		}
+	}
 }
 
 // alertBrokenChain tells everyone who reads the audit log or handles alerts
@@ -1404,15 +1559,6 @@ func stagingDir(mock bool, getenv func(string) string) string {
 	return filepath.Join(os.TempDir(), "iglu-downloads")
 }
 
-// requestTTL is how long a download request waits for a decision:
-// IGLU_DOWNLOAD_REQUEST_TTL_HOURS, 72 by default (spec §16.2 step 9).
-func requestTTL(getenv func(string) string) time.Duration {
-	if h, err := strconv.Atoi(getenv("IGLU_DOWNLOAD_REQUEST_TTL_HOURS")); err == nil && h > 0 {
-		return time.Duration(h) * time.Hour
-	}
-	return 72 * time.Hour
-}
-
 // dataNetworks reads data.allowed_cidrs as it is now (spec §8.1). The
 // settings check refuses a value that is not a CIDR, so none is skipped in
 // practice; an unreadable setting allows no address.
@@ -1429,6 +1575,45 @@ func dataNetworks(config *settings.Service) func() []netip.Prefix {
 			}
 		}
 		return out
+	}
+}
+
+// neverProxied are the addresses the egress proxy refuses whatever any list
+// says: the igloo subnet and this host's own.
+func neverProxied(n network.Config) []netip.Prefix {
+	var out []netip.Prefix
+	one := func(a netip.Addr) {
+		if a = a.Unmap(); a.IsValid() {
+			out = append(out, netip.PrefixFrom(a, a.BitLen()))
+		}
+	}
+	if n.Subnet.IsValid() {
+		out = append(out, n.Subnet)
+	}
+	one(n.Internal)
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		slog.Error("egress: this host's addresses cannot be listed", "event", "egress.own_addresses_failed", "error", err.Error())
+	}
+	for _, a := range addrs {
+		if ip, ok := a.(*net.IPNet); ok {
+			if own, ok := netip.AddrFromSlice(ip.IP); ok {
+				one(own)
+			}
+		}
+	}
+	return out
+}
+
+// egressLimits reads each igloo's egress caps as they are now (spec §7.5).
+func egressLimits(config *settings.Service) func() (int, float64) {
+	return func() (int, float64) {
+		conns, mbps := 200, 50 // the registry's defaults, kept if a read fails
+		if err := errors.Join(config.Decode("network.egress_max_connections_per_igloo", &conns),
+			config.Decode("network.egress_mbps_per_igloo", &mbps)); err != nil {
+			slog.Error("cannot read the egress caps; using the defaults", "event", "settings.read_failed", "error", err.Error())
+		}
+		return conns, float64(mbps) * 1e6 / 8
 	}
 }
 

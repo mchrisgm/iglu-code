@@ -3,6 +3,7 @@ package proxmox
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
@@ -601,6 +602,27 @@ func (f *Fake) IPSet(_ context.Context, name string) ([]IPSetEntry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]IPSetEntry(nil), f.ipsets[name]...), nil
+}
+
+// IPSets implements API.
+func (f *Fake) IPSets(context.Context) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Sorted(maps.Keys(f.ipsets)), nil
+}
+
+// CreateIPSet implements API. Like Proxmox, it refuses a set already there.
+func (f *Fake) CreateIPSet(_ context.Context, name string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, ok := f.ipsets[name]; ok {
+		return &Error{Kind: Failed, Op: "POST ipset", Status: http.StatusInternalServerError, Message: "IPSet " + name + " already exists"}
+	}
+	if f.ipsets == nil {
+		f.ipsets = map[string][]IPSetEntry{}
+	}
+	f.ipsets[name] = []IPSetEntry{}
+	return nil
 }
 
 // AddToIPSet implements API. Like Proxmox, it refuses an entry already there.

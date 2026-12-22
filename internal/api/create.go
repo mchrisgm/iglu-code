@@ -1,18 +1,22 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/projects"
@@ -35,6 +39,14 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 	ents, err := s.entitlements.For(ctx, session.UserID)
 	if err != nil {
 		return nil, err
+	}
+	// The rule that names a new igloo: the person's first for igloos.
+	for _, id := range entitled[[]string](ents, "igloos.naming_rule") {
+		if r, err := s.namingRules.Get(ctx, id); err == nil && r.AppliesTo == "igloo" {
+			row := namingRuleRow(r)
+			out.NamingRule = &row
+			break
+		}
 	}
 	allowed := entitled[[]string](ents, "igloos.allowed_templates")
 	templates, err := s.igloos.Templates(ctx)
@@ -134,7 +146,11 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 	}
 	out.Counts.Igloos, out.Counts.Running = int(count.Total), int(count.Running)
 	out.Counts.MaxIgloos, out.Counts.MaxRunning = entitled[int](ents, "igloos.max_igloos"), entitled[int](ents, "igloos.max_running_igloos")
-	if group := billingGroup(ents["igloos.cores"]); group != "" && s.quotas != nil {
+	group, err := s.billingFor(ctx, session.UserID, ents)
+	if err != nil {
+		return nil, err
+	}
+	if group != "" && s.quotas != nil {
 		team, err := s.quotas.TightestCores(ctx, group)
 		if err != nil {
 			return nil, err
@@ -148,6 +164,33 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 		}
 	}
 	return out, nil
+}
+
+// addRForRStudio gives an igloo that will run RStudio an R version, the
+// policy's default or else the newest allowed, since RStudio cannot start
+// without one (spec §12.15). With none offered the dialog says so.
+func (s *Server) addRForRStudio(ctx context.Context, n *igloos.NewIgloo, offers []runtimes.Offer) error {
+	i := slices.IndexFunc(offers, func(o runtimes.Offer) bool { return o.Lang == "r" })
+	if _, has := n.Runtimes["r"]; has || i < 0 {
+		return nil
+	}
+	templates, err := s.igloos.Templates(ctx)
+	if err != nil {
+		return err
+	}
+	settings, err := json.Marshal(n.Settings)
+	if err != nil {
+		return err
+	}
+	for _, t := range templates {
+		if t.ID == n.Template && slices.Contains(igloos.AppsOf(settings, t.Apps), "rstudio") {
+			if n.Runtimes == nil {
+				n.Runtimes = map[string]runtimes.Choice{}
+			}
+			n.Runtimes["r"] = runtimes.Choice{Version: cmp.Or(offers[i].Default, offers[i].Versions[0].Version), Source: "policy"}
+		}
+	}
+	return nil
 }
 
 // runtimeOffers are the versions an igloo may be given under allowed (an
@@ -206,6 +249,9 @@ func (s *Server) CreateIgloo(ctx context.Context, request CreateIglooRequestObje
 		if r.Shallow != nil {
 			ref.Shallow = *r.Shallow
 		}
+		if r.Ref != nil {
+			ref.Ref = *r.Ref
+		}
 		n.Repos = append(n.Repos, ref)
 	}
 	if b.Project != nil {
@@ -213,6 +259,16 @@ func (s *Server) CreateIgloo(ctx context.Context, request CreateIglooRequestObje
 		acc := projects.Access{}
 		if err == nil {
 			acc, err = s.projects.AccessOf(ctx, p, session.UserID)
+		}
+		if err == nil && acc.Member {
+			// A collaborator across a barrier from the owner has no access (spec §5.9).
+			stop, berr := s.barrierStop(ctx, session, p.OwnerID, barriers.Membership, barriers.Resource{Kind: barriers.Project, ID: p.ID})
+			if berr != nil {
+				return nil, berr
+			}
+			if stop != nil {
+				acc = projects.Access{}
+			}
 		}
 		if _, ok := projectsRefusal(err); !ok && err != nil {
 			return nil, err
@@ -254,6 +310,9 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 	if err != nil {
 		return answer{}, err
 	}
+	if ents, err = s.personaApp(ctx, n.Owner, ents); err != nil {
+		return answer{}, err
+	}
 	// A move copies what Iglu stored, which may be above today's rights: it is
 	// cut back to them, and nothing left over was typed by anyone.
 	moved := n.MovedFrom != ""
@@ -290,12 +349,28 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 		return *refusal, err
 	}
 	n.Settings = normalised
+	if err := s.addRForRStudio(ctx, &n, offers); err != nil {
+		return answer{}, err
+	}
+	// The person's igloo naming rules (spec §10.1); a practice igloo is
+	// named by Iglu.
+	if n.Practice == "" && s.namingRules != nil {
+		why, err := s.namingRules.Problem(ctx, entitled[[]string](ents, "igloos.naming_rule"), "igloo", n.Owner, n.Name, time.Now())
+		if err != nil {
+			return answer{}, err
+		}
+		if why != "" {
+			return refusedAnswer(refused{status: http.StatusBadRequest, body: Error{Error: "bad_name", Message: why}})
+		}
+	}
 	use, data, refusal, err := s.checkData(ctx, n, data)
 	if refusal != nil || err != nil {
 		return *refusal, err
 	}
 	n.MaxIgloos, n.MaxRunning = entitled[int](ents, "igloos.max_igloos"), entitled[int](ents, "igloos.max_running_igloos")
-	n.BillingGroup = billingGroup(ents["igloos.cores"])
+	if n.BillingGroup, err = s.billingFor(ctx, n.Owner, ents); err != nil {
+		return answer{}, err
+	}
 	ig, err := s.igloos.Create(ctx, audit.Event{Actor: s.auditActor(ctx, session), RequestID: RequestID(ctx)}, n)
 	var no *igloos.Refusal
 	if errors.As(err, &no) {
@@ -370,6 +445,15 @@ func billingGroup(cores entitlements.Field) string {
 		}
 	}
 	return group
+}
+
+// billingFor is the group user's new igloo counts against: the one whose
+// grant gave the most cores, else one of their own groups.
+func (s *Server) billingFor(ctx context.Context, user string, ents map[string]entitlements.Field) (string, error) {
+	if group := billingGroup(ents["igloos.cores"]); group != "" || s.quotas == nil {
+		return group, nil
+	}
+	return s.quotas.FallbackBillingGroup(ctx, user)
 }
 
 // checkSettings checks settings asked for against the owner's entitlements,
@@ -472,3 +556,21 @@ func violationsOut(vs []entitlements.Violation) []SettingViolation {
 }
 
 func (a answer) VisitCreateIglooResponse(w http.ResponseWriter) error { return a.write(w) }
+
+// personaApp is ents with an analyst's default app made JupyterLab, when no
+// layer set one and they may run it (spec §29.1).
+func (s *Server) personaApp(ctx context.Context, userID string, ents map[string]entitlements.Field) (map[string]entitlements.Field, error) {
+	f := ents["workspace.default_app"]
+	if s.pending == nil || len(f.Steps) != 1 || // only the registry default: no layer set one
+		!slices.Contains(entitled[[]string](ents, "workspace.apps"), "jupyterlab") {
+		return ents, nil
+	}
+	day, err := s.pending.FirstDayOfUser(ctx, userID)
+	if err != nil || day.Persona != "analyst" {
+		return ents, err
+	}
+	f.Value = json.RawMessage(`"jupyterlab"`)
+	out := maps.Clone(ents)
+	out["workspace.default_app"] = f
+	return out, nil
+}

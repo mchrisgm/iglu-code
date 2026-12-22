@@ -39,6 +39,19 @@ class KeepWorkingHandler(APIHandler):
         self.finish()
 
 
+class DataTestHandler(APIHandler):
+    @tornado.web.authenticated
+    async def post(self):
+        source = (self.get_json_body() or {}).get("source")
+        try:
+            result = await asyncio.to_thread(agent.data_test, str(source))
+        except OSError:
+            self.set_status(503)
+            self.finish(json.dumps({"error": "unreachable", "message": "The connection could not be tested."}))
+            return
+        self.finish(json.dumps(result))
+
+
 def setup_handlers(web_app):
     base = web_app.settings["base_url"]
     web_app.add_handlers(
@@ -46,5 +59,6 @@ def setup_handlers(web_app):
         [
             (url_path_join(base, "iglu", "igloo"), IglooHandler),
             (url_path_join(base, "iglu", "keep-working"), KeepWorkingHandler),
+            (url_path_join(base, "iglu", "data-test"), DataTestHandler),
         ],
     )

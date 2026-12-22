@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bodyOf, bytesText, configBody, draftOf, reportBySource, reportPath, slugFrom, viaText, withClassification, withType, type DataAccessHolder, type DataAccessReportRow, type DataSource } from './dataSourceView'
+import { anonymousWarning, bodyOf, bytesText, configBody, draftOf, reportBySource, reportPath, slugFrom, viaText, withClassification, withType, type DataAccessHolder, type DataAccessReportRow, type DataSource } from './dataSourceView'
 
 const me = { id: 'u1', name: 'Carol Clark' }
 
@@ -57,10 +57,10 @@ describe('the data source form', () => {
       seal: true,
       subpaths_allowed: ['desk', 'other'],
     })
-    expect(configBody('odbc_generic', { host: 'db', port: '6000', driver: 'Vertica', dsn: 'Database=sales\nSSLMode = require' })).toEqual({
+    expect(configBody('odbc_generic', { host: 'db', port: '6000', driver: 'PostgreSQL Unicode', dsn: 'Database=sales\nSSLMode = require' })).toEqual({
       host: 'db',
       port: 6000,
-      driver: 'Vertica',
+      driver: 'PostgreSQL Unicode',
       dsn: { Database: 'sales', SSLMode: 'require' },
     })
     expect(configBody('nfs', { server: 'nas', export: '/x', nfs_version: '4.2', options: 'ro, nosuid', host: 'ignored' })).toEqual({
@@ -119,5 +119,10 @@ describe('the data access report', () => {
       ['a', ['p1', 'p2']],
       ['b', ['p1']],
     ])
+  })
+
+  it('warns when a source needs no sign-in', () => {
+    expect(anonymousWarning(['service', 'anonymous'])).toMatch(/cannot tell who is connecting/)
+    expect(anonymousWarning(['service'])).toBeNull()
   })
 })

@@ -122,7 +122,7 @@ func TestCheckForUpdatesReadsTheUpstreamIndexes(t *testing.T) {
 		"python 3.14.11 1 2030-10-01 unsigned", "python 3.13.18 4 2029-10-01 unsigned",
 		"node 26.15.1 a 2029-04-30 signed", "node 24.24.0 b 2028-04-30 signed", "node 22.24.0 c 2027-04-30 signed",
 		"java 27.0.1.1+4 d - signed", "java 21.0.13.1+2 b - signed",
-		"go 1.27.5 7 - unsigned", // 1.26.12 is in the catalogue already
+		"go 1.27.5 7 - signed", // 1.26.12 is in the catalogue already
 		"r 4.6.2 none - unsigned", "r 4.5.3 none - unsigned",
 		"dotnet 11.0.101 512:b 2029-11-13 unsigned", "dotnet 10.0.405 512:c 2028-11-14 unsigned",
 		"rust 1.100.1 0 - signed",

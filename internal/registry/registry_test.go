@@ -193,15 +193,35 @@ func TestValidationErrorsNeverEchoASensitiveValue(t *testing.T) {
 	}
 }
 
-// TestSettingsReferenceIsCurrent fails when docs/settings-reference.md no
-// longer matches the registry. `make generate` rewrites it.
-func TestSettingsReferenceIsCurrent(t *testing.T) {
-	onDisk, err := os.ReadFile("../../docs/settings-reference.md")
-	if err != nil {
-		t.Fatal(err)
+// TestTheGeneratedReferencesAreCurrent fails when a file under docs/ no
+// longer matches the registry. `make generate` rewrites them.
+func TestTheGeneratedReferencesAreCurrent(t *testing.T) {
+	for name, want := range map[string]string{"settings-reference.md": Reference(), "policy-reference.md": PolicyReference()} {
+		onDisk, err := os.ReadFile("../../docs/" + name) //nolint:gosec // G304: the two names above
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(onDisk) != want {
+			t.Errorf("docs/%s is out of date; run `make generate`", name)
+		}
 	}
-	if string(onDisk) != Reference() {
-		t.Error("docs/settings-reference.md is out of date; run `make generate`")
+}
+
+// Every merge rule needs its words in the policy reference (spec §5.3).
+func TestThePolicyReferenceExplainsEveryMergeRule(t *testing.T) {
+	ref := PolicyReference()
+	for _, d := range All() {
+		if !slices.Contains(d.Scopes, ScopePolicy) {
+			continue
+		}
+		if !strings.Contains(ref, "| `"+d.Key+"` |") {
+			t.Errorf("the policy reference lacks %s", d.Key)
+		}
+		for _, p := range append([]Definition{d}, d.Fields...) {
+			if m := mergeText[p.Merge]; p.Merge != "" && (m[0] == "" || m[1] == "") {
+				t.Errorf("%s: the policy reference has no words for the merge rule %s", d.Key, p.Merge)
+			}
+		}
 	}
 }
 

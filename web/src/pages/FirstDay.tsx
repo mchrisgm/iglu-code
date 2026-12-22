@@ -56,10 +56,22 @@ export function FirstDayPreview({ path }: { path: string }) {
             {day.tutorials.map((t) => (
               <li key={t.id}>
                 <div className="rows__title">
-                  <span>{t.id}</span>
+                  <span>{t.title}</span>
                   <StatusBadge tone={t.included ? 'info' : 'neutral'}>{t.included ? 'Included' : 'Skipped'}</StatusBadge>
                 </div>
-                <div className="rows__meta">{t.reason}</div>
+                <div className="rows__meta">
+                  <span>{t.reason}</span>
+                  {t.due_days !== undefined && <span>{t.due_days === 1 ? 'Due 1 day' : `Due ${t.due_days} days`} after their first sign-in</span>}
+                </div>
+                {t.steps.length > 0 && (
+                  <ol aria-label={`Steps of ${t.title}`}>
+                    {t.steps.map((s, i) => (
+                      <li key={i}>
+                        {s.title}: {s.included ? 'included' : `skipped. ${s.reason}`}
+                      </li>
+                    ))}
+                  </ol>
+                )}
               </li>
             ))}
           </ol>

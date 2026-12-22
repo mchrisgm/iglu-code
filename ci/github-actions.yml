@@ -49,8 +49,11 @@ jobs:
       - name: Put the firm's files where the checks read them
         run: |
           sudo install -d -m 0755 /etc/iglu/code-quality
+          # The firm's secret-scanning rules; gitleaks' own without them.
+          [ -f .iglu/code-quality/gitleaks.toml ] || printf '[extend]\nuseDefault = true\n' >.iglu/code-quality/gitleaks.toml
           sudo install -m 0644 .iglu/code-quality/pre-commit-config.yaml .iglu/code-quality/ruff.toml \
-            .iglu/code-quality/prettierrc.json /etc/iglu/code-quality/
+            .iglu/code-quality/prettierrc.json \
+            .iglu/code-quality/gitleaks.toml /etc/iglu/code-quality/
       - name: Run the firm's checks on the pull request's changes
         env:
           BASE: ${{ github.event.pull_request.base.sha }}

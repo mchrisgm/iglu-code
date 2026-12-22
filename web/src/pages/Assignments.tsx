@@ -3,6 +3,7 @@ import { Link, useLocation, useOutletContext } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Me, type RoleAssignment } from '../api/client'
 import { Button, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge } from '../components'
 import { expiry, scopeText, who } from './assignmentView'
+import { historyPath } from './historyView'
 import { hours } from './profileCopy'
 import { RolesTabs } from './Roles'
 import './shell.css'
@@ -72,6 +73,7 @@ export function Assignments() {
                     {!(a.status === 'active' && ends.warn) && <span>{ends.text}</span>}
                     {a.eligible && <span>Only when activated{a.max_activation_hours ? `, for up to ${hours(a.max_activation_hours)} at a time` : ''}</span>}
                     {a.status === 'inactive' && <span>The account does not match the admin account rule</span>}
+                    {me.permissions.includes('policies.read') && <Link to={historyPath('role_assignment', a.id)}>History</Link>}
                   </div>
                   {a.reason && <p className="rows__source">{a.reason}</p>}
                 </div>

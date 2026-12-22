@@ -270,7 +270,7 @@ func (s *Service) goUpdates(ctx context.Context, src Source, _ time.Time) ([]Ava
 		for _, f := range r.Files {
 			if f.OS == "linux" && f.Arch == "amd64" && f.Kind == "archive" && sumPattern.MatchString(f.SHA256) {
 				found = append(found, Available{Lang: "go", Version: strings.TrimPrefix(r.Version, "go"), URL: "https://go.dev/dl/" + f.Filename,
-					SHA256: f.SHA256, NotesURL: "https://go.dev/doc/devel/release"})
+					SHA256: f.SHA256, SignatureURL: "https://go.dev/dl/" + f.Filename + ".asc", NotesURL: "https://go.dev/doc/devel/release"})
 			}
 		}
 	}

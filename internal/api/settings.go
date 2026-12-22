@@ -246,9 +246,43 @@ func definitions(keep func(registry.Definition) bool) SettingsRegistry {
 		for _, scope := range d.Scopes {
 			def.Scopes = append(def.Scopes, SettingDefinitionScopes(scope))
 		}
+		whole := settingPart(d)
+		def.Fields, def.Values, def.KeyLabel, def.Item = whole.Fields, whole.Values, whole.KeyLabel, whole.Item
 		out.Settings = append(out.Settings, def)
 	}
 	return out
+}
+
+// settingPart describes one part of an object value, and its own parts, for
+// the forms that edit it (spec §5.7).
+func settingPart(d registry.Definition) SettingPart {
+	p := SettingPart{Key: d.Key, Label: d.Label, Type: SettingPartType(d.Type), Elem: optional(string(d.Elem)), Min: d.Min, Max: d.Max,
+		Unit: optional(d.Unit), KeyLabel: optional(d.KeyLabel)}
+	if len(d.Allowed) > 0 {
+		p.Allowed = &d.Allowed
+	}
+	if d.Required {
+		p.Required = &d.Required
+	}
+	if d.EmptyMeansAll {
+		p.EmptyMeansAll = &d.EmptyMeansAll
+	}
+	if len(d.Fields) > 0 {
+		fields := make([]SettingPart, len(d.Fields))
+		for i, f := range d.Fields {
+			fields[i] = settingPart(f)
+		}
+		p.Fields = &fields
+	}
+	if d.Values != nil {
+		values := settingPart(*d.Values)
+		p.Values = &values
+	}
+	if d.Item != nil {
+		item := settingPart(*d.Item)
+		p.Item = &item
+	}
+	return p
 }
 
 // Environment notes which of the bootstrap values are set, so that only that

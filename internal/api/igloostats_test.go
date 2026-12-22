@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/netip"
+	"strings"
 	"testing"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
@@ -86,5 +88,18 @@ func TestTheDrawerReadsStatsAndProcessesFromTheAgent(t *testing.T) {
 	}
 	if err := dec.Decode(&got); err != nil || len(got.Processes) == 0 || len(got.Ports) == 0 || got.Processes[0].Command == "" {
 		t.Fatalf("processes = %+v, %v", got, err)
+	}
+	// Whoever may open the drawer sees the ports, and nothing else of the processes.
+	for who, c := range map[string]struct {
+		cookie *http.Cookie
+		want   int
+	}{"no role": {dave, http.StatusForbidden}, "helpdesk": {jane, http.StatusOK}} {
+		rec := call(s, http.MethodGet, "/api/admin/igloos/"+id+"/ports", c.cookie)
+		if rec.Code != c.want {
+			t.Fatalf("ports, %s = %d %s, want %d", who, rec.Code, rec.Body, c.want)
+		}
+		if body := rec.Body.String(); rec.Code == http.StatusOK && (!strings.Contains(body, fmt.Sprintf(`"port":%d`, got.Ports[0].Port)) || strings.Contains(body, "pid") || strings.Contains(body, "command")) {
+			t.Errorf("ports = %s", body)
+		}
 	}
 }
