@@ -102,7 +102,7 @@ func newFixture(t *testing.T) *fixture {
 		return f.guests, nil
 	}
 	f.svc.AI = func(context.Context) ([]aiproviders.Named, error) {
-		return []aiproviders.Named{{Provider: "anthropic", Host: "api.anthropic.com"}, {Provider: "copilot", Host: ".githubcopilot.com"}}, nil
+		return []aiproviders.Named{{Provider: "anthropic", Host: "api.anthropic.com"}, {Provider: "anthropic", Host: ".anthropic.com"}, {Provider: "copilot", Host: ".githubcopilot.com"}}, nil
 	}
 	return f
 }
@@ -175,6 +175,18 @@ func TestAMinuteIsCountedOnceAndASleepingIglooOnlyKeepsItsDisk(t *testing.T) {
 	f.minutes(t, 30)
 	if cores, disk := f.num(t, `SELECT cpu_core_hours_alloc FROM usage_hourly`), f.num(t, `SELECT disk_gb_hours_rootfs FROM usage_hourly`); !near(cores, 4.0/60) || !near(disk, 20*31.0/60) {
 		t.Errorf("cores %v, disk %v; want one minute of cores and 31 of disk", cores, disk)
+	}
+}
+
+// An igloo being restored, saved or moved is down for part of it.
+func TestAStoppedContainerIsNotChargedAsRunning(t *testing.T) {
+	f := newFixture(t)
+	f.exec(t, `UPDATE igloos SET status = 'restoring'`)
+	f.minutes(t, 1)
+	f.guests[0].Status = "stopped"
+	f.minutes(t, 1)
+	if got := f.row(t, `SELECT string_agg(running::text, ' ' ORDER BY minute) FROM usage_samples`); got != "true false" {
+		t.Errorf("running = %s, want it to end when the container stops", got)
 	}
 }
 

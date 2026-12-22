@@ -154,6 +154,13 @@ func TestTheDialogShowsTheCostAndTheBudget(t *testing.T) {
 	if rec := send(f.s, http.MethodPost, "/api/igloos/validate-settings", `{"settings":{},"billing_group":"`+f.row(t, `INSERT INTO groups (name) VALUES ('Trading') RETURNING id::text`)+`"}`, f.alice); rec.Code != http.StatusUnprocessableEntity {
 		t.Errorf("another team's budget = %d %s", rec.Code, rec.Body)
 	}
+	// Editing asks about the team an igloo is billed to already, though its owner left it.
+	left := f.row(t, `INSERT INTO groups (name) VALUES ('Left') RETURNING id::text`)
+	f.exec(t, `INSERT INTO group_budgets (group_id, amount, alert_thresholds) VALUES ($1, 10, '{50}')`, left)
+	f.exec(t, `INSERT INTO igloos (owner_id, name, status, vmid, template_id, billing_group_id) VALUES ($1, 'old', 'saved', 299, 'base', $2)`, f.aliceID, left)
+	if b := check(`{"settings":{},"billing_group":"` + left + `"}`).Budgets; b == nil || len(*b) != 1 || (*b)[0].Group.Name != "Left" {
+		t.Errorf("the budget of the team an igloo is billed to = %+v", b)
+	}
 	f.exec(t, `DELETE FROM usage_rates`)
 	if e := check(`{"settings":{}}`).Estimate; e != nil {
 		t.Errorf("an estimate without rates: %+v", e)

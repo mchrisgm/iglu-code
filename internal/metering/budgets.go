@@ -428,7 +428,7 @@ func (s *Service) Mine(ctx context.Context, user string) (Mine, error) {
 	if now != nil {
 		out.Currency = now.Currency
 	}
-	rows, err := s.Report(ctx, Filter{From: from, To: to, Reach: Reach{User: user}}, "month")
+	rows, err := s.Report(ctx, Filter{From: from, To: to, Reach: Reach{User: user}, User: user}, "month") // User is for the index
 	if err != nil {
 		return Mine{}, err
 	}
@@ -437,12 +437,21 @@ func (s *Service) Mine(ctx context.Context, user string) (Mine, error) {
 			out.Currency, out.Cost = r.Currency, r.Cost
 		}
 	}
-	groups, err := store.New(s.db).BillingGroupsOf(ctx, key(user))
+	groups, err := s.BilledTo(ctx, user)
 	if err != nil {
-		return Mine{}, fmt.Errorf("metering: billing groups: %w", err)
+		return Mine{}, err
 	}
 	out.Budgets, err = s.Statuses(ctx, user, groups...)
 	return out, err
+}
+
+// BilledTo lists the groups that user's igloos are billed to.
+func (s *Service) BilledTo(ctx context.Context, user string) ([]pgtype.UUID, error) {
+	groups, err := store.New(s.db).BillingGroupsOf(ctx, key(user))
+	if err != nil {
+		return nil, fmt.Errorf("metering: billing groups: %w", err)
+	}
+	return groups, nil
 }
 
 // Budgeted says whether igloos billed to group count against a budget.

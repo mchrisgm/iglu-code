@@ -176,6 +176,7 @@ func TestRatesApplyFromTheNextHourAtTheEarliest(t *testing.T) {
 		"now":         {time.Time{}, when("2026-12-22 10:00Z")},
 		"in the past": {when("2026-12-01 00:00Z"), when("2026-12-22 10:00Z")},
 		"later":       {when("2027-01-01 00:00Z"), when("2027-01-01 00:00Z")},
+		"mid-hour":    {when("2027-01-01 00:20Z"), when("2027-01-01 01:00Z")}, // the hour it falls in already has a price
 	} {
 		r := rates()
 		r.EffectiveFrom = c.from
@@ -211,6 +212,7 @@ func TestRatesThatMakeNoSenseAreRefused(t *testing.T) {
 		"an unknown basis":            {func(r *Rates) { r.Basis = "guess" }, "invalid"},
 		"a GPU price below nothing":   {func(r *Rates) { r.PerGPUHour = map[string]float64{"a100": -3} }, "invalid"},
 		"a new currency mid-month":    {func(r *Rates) { r.Currency, r.EffectiveFrom = "EUR", january.AddDate(0, 0, 14) }, "invalid"},
+		"a new currency at half past": {func(r *Rates) { r.Currency, r.EffectiveFrom = "EUR", january.Add(30*time.Minute) }, "invalid"},
 		"a new currency on the 1st":   {func(r *Rates) { r.Currency, r.EffectiveFrom = "EUR", january }, ""},
 		"pounds before euros mid-Dec": {func(r *Rates) { r.EffectiveFrom = january.AddDate(0, 0, -5) }, ""},
 	} {

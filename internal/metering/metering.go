@@ -87,7 +87,7 @@ func (s *Service) Pass(ctx context.Context) error {
 }
 
 func (s *Service) sample(ctx context.Context, q *store.Queries, minute pgtype.Timestamptz) error {
-	p := store.SampleUsageParams{Minute: minute, Vmids: []int32{}, Cpu: []float32{}, MemoryMb: []int32{}}
+	p := store.SampleUsageParams{Minute: minute, Vmids: []int32{}, Stopped: []int32{}, Cpu: []float32{}, MemoryMb: []int32{}}
 	if err := s.settings.Decode("usage.default_cost_centre", &p.DefaultCostCentre); err != nil {
 		return err
 	}
@@ -98,6 +98,9 @@ func (s *Service) sample(ctx context.Context, q *store.Queries, minute pgtype.Ti
 		slog.WarnContext(ctx, "what igloos use could not be read, so only what they were given is metered", "event", "usage.guests_failed", "error", err.Error())
 	}
 	for _, g := range guests {
+		if g.Status == "stopped" {
+			p.Stopped = append(p.Stopped, int32(g.VMID)) //nolint:gosec // G115: Proxmox ids end at 999999999
+		}
 		p.Vmids = append(p.Vmids, int32(g.VMID)) //nolint:gosec // G115: Proxmox ids end at 999999999
 		p.Cpu = append(p.Cpu, float32(g.CPU*g.MaxCPU))
 		p.MemoryMb = append(p.MemoryMb, int32(min(g.Mem>>20, 1<<30))) //nolint:gosec // G115: bounded

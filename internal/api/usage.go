@@ -151,6 +151,9 @@ func (s *Server) usageFilter(ctx context.Context, q usageQuery) (f metering.Filt
 			*id.to = id.from.String()
 		}
 	}
+	if scope == "mine" && f.User == "" {
+		f.User = session.UserID // the reach says so already; this one uses the index
+	}
 	if q.costCentre != nil {
 		f.CostCentre = *q.costCentre
 	}

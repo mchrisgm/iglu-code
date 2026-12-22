@@ -5,11 +5,13 @@ SELECT EXISTS (SELECT 1 FROM usage_samples WHERE minute = @minute);
 -- One row per igloo with a disk (or an archive) for this minute (spec §14.1),
 -- billed as it stands now (§14.2): its billing group's cost centre, else its
 -- owner's, else the default. @vmids, @cpu and @memory_mb are what Proxmox says
--- each container uses. A practice igloo is nobody's to pay for (§29.3).
+-- each container uses, and @stopped the ones it says are down, as while an
+-- igloo is restored or moved. A practice igloo is nobody's to pay for (§29.3).
 WITH guest AS (
     SELECT unnest(@vmids::int[]) AS vmid, unnest(@cpu::real[]) AS cpu, unnest(@memory_mb::int[]) AS memory_mb
 ), i AS (
-    SELECT igloos.*, status NOT IN ('waiting', 'queued', 'creating', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined') AS running
+    SELECT igloos.*, status NOT IN ('waiting', 'queued', 'creating', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined')
+           AND NOT coalesce(vmid = ANY(@stopped::int[]), false) AS running
     FROM igloos WHERE (vmid IS NOT NULL OR status = 'archived') AND NOT practice
 )
 INSERT INTO usage_samples (igloo_id, minute, user_id, billing_group_id, cost_centre, igloo_name, template_id, status, running,
@@ -62,9 +64,10 @@ WITH s AS (
     SELECT igloo_id, hour, sum(bytes) AS bytes FROM egress GROUP BY 1, 2
 ), ai AS (
     SELECT igloo_id, hour, jsonb_object_agg(provider, connections) AS requests, sum(bytes) AS bytes FROM (
-        SELECT e.igloo_id, e.hour, p.provider, sum(e.connections) AS connections, sum(e.bytes) AS bytes
-        FROM egress e JOIN (SELECT DISTINCT unnest(@ai_providers::text[]) AS provider, unnest(@ai_hosts::text[]) AS host) p
-          ON e.host = p.host OR (left(p.host, 1) = '.' AND right(e.host, length(p.host)) = p.host)
+        SELECT m.igloo_id, m.hour, m.provider, sum(m.connections) AS connections, sum(m.bytes) AS bytes
+        FROM (SELECT DISTINCT e.*, p.provider -- once, however many of a provider's hosts match
+              FROM egress e JOIN (SELECT unnest(@ai_providers::text[]) AS provider, unnest(@ai_hosts::text[]) AS host) p
+                ON e.host = p.host OR (left(p.host, 1) = '.' AND right(e.host, length(p.host)) = p.host)) m
         GROUP BY 1, 2, 3) x
     GROUP BY 1, 2
 ), data AS (

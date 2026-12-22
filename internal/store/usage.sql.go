@@ -98,9 +98,10 @@ WITH s AS (
     SELECT igloo_id, hour, sum(bytes) AS bytes FROM egress GROUP BY 1, 2
 ), ai AS (
     SELECT igloo_id, hour, jsonb_object_agg(provider, connections) AS requests, sum(bytes) AS bytes FROM (
-        SELECT e.igloo_id, e.hour, p.provider, sum(e.connections) AS connections, sum(e.bytes) AS bytes
-        FROM egress e JOIN (SELECT DISTINCT unnest($2::text[]) AS provider, unnest($3::text[]) AS host) p
-          ON e.host = p.host OR (left(p.host, 1) = '.' AND right(e.host, length(p.host)) = p.host)
+        SELECT m.igloo_id, m.hour, m.provider, sum(m.connections) AS connections, sum(m.bytes) AS bytes
+        FROM (SELECT DISTINCT e.igloo_id, e.hour, e.host, e.connections, e.bytes, p.provider -- once, however many of a provider's hosts match
+              FROM egress e JOIN (SELECT unnest($2::text[]) AS provider, unnest($3::text[]) AS host) p
+                ON e.host = p.host OR (left(p.host, 1) = '.' AND right(e.host, length(p.host)) = p.host)) m
         GROUP BY 1, 2, 3) x
     GROUP BY 1, 2
 ), data AS (
@@ -360,7 +361,8 @@ const sampleUsage = `-- name: SampleUsage :exec
 WITH guest AS (
     SELECT unnest($3::int[]) AS vmid, unnest($4::real[]) AS cpu, unnest($5::int[]) AS memory_mb
 ), i AS (
-    SELECT igloos.id, igloos.owner_id, igloos.name, igloos.description, igloos.kind, igloos.workspace_kind, igloos.node, igloos.apps_json, igloos.gpu_json, igloos.pr_ref_json, igloos.template_id, igloos.template_version, igloos.vmid, igloos.ip, igloos.mac, igloos.status, igloos.status_at, igloos.status_detail, igloos.error, igloos.settings_json, igloos.settings_hash, igloos.billing_group_id, igloos.agent_token_hash, igloos.agent_cert_fingerprint, igloos.agent_version, igloos.repo_refs_json, igloos.legal_hold, igloos.quarantine_json, igloos.saved_at, igloos.archive_ref, igloos.created_at, igloos.last_active_at, igloos.expires_at, igloos.agent_control_sealed, igloos.short_id, igloos.delivered_secrets, igloos.project_id, igloos.data_files_hash, igloos.policy_versions_json, igloos.wait_action, igloos.wait_save_point, igloos.wait_group_id, igloos.wait_reason, igloos.wait_since, igloos.wait_until, igloos.wait_priority, igloos.restore_from, igloos.practice, igloos.practice_tutorial, igloos.network_cut_at, igloos.moved_from, igloos.runtimes_json, igloos.scm_providers, igloos.save_points_bytes, igloos.finish_after_jobs, igloos.backups_bytes, status NOT IN ('waiting', 'queued', 'creating', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined') AS running
+    SELECT igloos.id, igloos.owner_id, igloos.name, igloos.description, igloos.kind, igloos.workspace_kind, igloos.node, igloos.apps_json, igloos.gpu_json, igloos.pr_ref_json, igloos.template_id, igloos.template_version, igloos.vmid, igloos.ip, igloos.mac, igloos.status, igloos.status_at, igloos.status_detail, igloos.error, igloos.settings_json, igloos.settings_hash, igloos.billing_group_id, igloos.agent_token_hash, igloos.agent_cert_fingerprint, igloos.agent_version, igloos.repo_refs_json, igloos.legal_hold, igloos.quarantine_json, igloos.saved_at, igloos.archive_ref, igloos.created_at, igloos.last_active_at, igloos.expires_at, igloos.agent_control_sealed, igloos.short_id, igloos.delivered_secrets, igloos.project_id, igloos.data_files_hash, igloos.policy_versions_json, igloos.wait_action, igloos.wait_save_point, igloos.wait_group_id, igloos.wait_reason, igloos.wait_since, igloos.wait_until, igloos.wait_priority, igloos.restore_from, igloos.practice, igloos.practice_tutorial, igloos.network_cut_at, igloos.moved_from, igloos.runtimes_json, igloos.scm_providers, igloos.save_points_bytes, igloos.finish_after_jobs, igloos.backups_bytes, status NOT IN ('waiting', 'queued', 'creating', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined')
+           AND NOT coalesce(vmid = ANY($6::int[]), false) AS running
     FROM igloos WHERE (vmid IS NOT NULL OR status = 'archived') AND NOT practice
 )
 INSERT INTO usage_samples (igloo_id, minute, user_id, billing_group_id, cost_centre, igloo_name, template_id, status, running,
@@ -384,12 +386,14 @@ type SampleUsageParams struct {
 	Vmids             []int32
 	Cpu               []float32
 	MemoryMb          []int32
+	Stopped           []int32
 }
 
 // One row per igloo with a disk (or an archive) for this minute (spec §14.1),
 // billed as it stands now (§14.2): its billing group's cost centre, else its
 // owner's, else the default. @vmids, @cpu and @memory_mb are what Proxmox says
-// each container uses. A practice igloo is nobody's to pay for (§29.3).
+// each container uses, and @stopped the ones it says are down, as while an
+// igloo is restored or moved. A practice igloo is nobody's to pay for (§29.3).
 func (q *Queries) SampleUsage(ctx context.Context, arg SampleUsageParams) error {
 	_, err := q.db.Exec(ctx, sampleUsage,
 		arg.Minute,
@@ -397,6 +401,7 @@ func (q *Queries) SampleUsage(ctx context.Context, arg SampleUsageParams) error 
 		arg.Vmids,
 		arg.Cpu,
 		arg.MemoryMb,
+		arg.Stopped,
 	)
 	return err
 }

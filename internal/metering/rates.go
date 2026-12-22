@@ -139,15 +139,19 @@ func (r Rates) problem() *Problem {
 	return nil
 }
 
-// AddRates adds a set of rates from r.EffectiveFrom on. What an hour costs is
-// never rewritten, so rates that would have begun already begin with the next
-// full hour; a change request may be approved after the date it asks for.
+// AddRates adds a set of rates from r.EffectiveFrom on, or the next full hour.
+// What an hour costs is never rewritten, so rates that would have begun
+// already begin with the next hour; a change request may be approved after the
+// date it asks for.
 func (s *Service) AddRates(ctx context.Context, r Rates, by string) (Rates, error) {
 	if p := r.problem(); p != nil {
 		return Rates{}, p
 	}
 	if next := s.Now().UTC().Truncate(time.Hour).Add(time.Hour); r.EffectiveFrom.Before(next) {
 		r.EffectiveFrom = next
+	}
+	if hour := r.EffectiveFrom.Truncate(time.Hour); hour.Before(r.EffectiveFrom) {
+		r.EffectiveFrom = hour.Add(time.Hour)
 	}
 	ai, _ := json.Marshal(or(r.PerAIRequest))
 	gpu, _ := json.Marshal(or(r.PerGPUHour))

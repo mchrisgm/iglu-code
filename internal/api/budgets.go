@@ -35,10 +35,13 @@ func (s *Server) ListBudgets(ctx context.Context, _ ListBudgetsRequestObject) (L
 		return nil, err
 	}
 	out := ListBudgets200JSONResponse{Budgets: []GroupBudget{}}
+	everywhere, _, _ := held.Reach("budgets.manage")
 	for _, b := range all {
-		may, err := s.managesBudget(ctx, held, b)
-		if err != nil {
-			return nil, err
+		may := everywhere
+		if !may {
+			if may, err = s.managesBudget(ctx, held, b); err != nil {
+				return nil, err
+			}
 		}
 		if may {
 			row := budgetOut(b)
