@@ -75,6 +75,7 @@ func TestAFileWithAnErrorSaysWhereAndAsksForNothing(t *testing.T) {
 		{"an extension", `{version: 1, extensions: [python]}`, "extensions[0]", "extension's id", false},
 		{"a lower-case variable", `{version: 1, env: {path: x}}`, "env.path", "upper-case", false},
 		{"PATH", `{version: 1, env: {PATH: /tmp}}`, "env.PATH", "may not set", true},
+		{"a shell without history, which command audit reads", `{version: 1, env: {HISTSIZE: "0"}}`, "env.HISTSIZE", "may not set", true},
 		{"a preloaded library", `{version: 1, env: {LD_PRELOAD: x.so}}`, "env.LD_PRELOAD", "may not set", true},
 		{"a proxy", `{version: 1, env: {HTTPS_PROXY: "http://x"}}`, "env.HTTPS_PROXY", "may not set", true},
 		{"a long value", `{version: 1, env: {A: "` + strings.Repeat("x", 1025) + `"}}`, "env.A", "1 KB", false},

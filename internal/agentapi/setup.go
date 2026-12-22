@@ -58,13 +58,14 @@ const MaxEnvValue = 1 << 10
 var repoEnvName = regexp.MustCompile(`^[A-Z_][A-Z0-9_]{0,63}$`)
 
 // CheckEnv refuses variables a repository may not give the igloo's shells:
-// Iglu sets some itself, and some change which programs run.
+// Iglu sets some itself, some change which programs run, and some would
+// switch command audit (spec §12.13) off for everyone who uses the repository.
 func CheckEnv(env map[string]string) error {
 	for k, v := range env {
 		switch {
 		case !repoEnvName.MatchString(k):
 			return fmt.Errorf("a variable's name is upper-case letters, digits and underscores, not %q", k)
-		case reservedEnv[k], strings.HasPrefix(k, "LD_"), strings.HasPrefix(k, "IGLU_"), strings.HasPrefix(k, "GIT_"), strings.HasSuffix(k, "_PROXY"):
+		case reservedEnv[k], strings.HasPrefix(k, "LD_"), strings.HasPrefix(k, "IGLU_"), strings.HasPrefix(k, "GIT_"), strings.HasPrefix(k, "HIST"), strings.HasSuffix(k, "_PROXY"):
 			return fmt.Errorf("a repository may not set %s", k)
 		case len(v) > MaxEnvValue:
 			return fmt.Errorf("the value of %s is over 1 KB", k)
@@ -76,4 +77,4 @@ func CheckEnv(env map[string]string) error {
 }
 
 var reservedEnv = map[string]bool{"PATH": true, "HOME": true, "USER": true, "LOGNAME": true, "SHELL": true, "ENV": true, "IFS": true, "BASH_ENV": true,
-	"BASHOPTS": true, "SHELLOPTS": true, "PROMPT_COMMAND": true, "PS4": true, "NODE_OPTIONS": true, "PYTHONSTARTUP": true}
+	"BASHOPTS": true, "SHELLOPTS": true, "PROMPT_COMMAND": true, "PS4": true, "NODE_OPTIONS": true, "PYTHONSTARTUP": true, "POSIXLY_CORRECT": true, "ZDOTDIR": true}

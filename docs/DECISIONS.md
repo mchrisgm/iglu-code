@@ -11020,6 +11020,8 @@ flags of an unprivileged container; and a container takes new flags only when it
   clone, and there is nothing to run the steps in before.
 - **The repository's variables reach `dev`'s shells, steps and jobs, and not root's.** A variable such as
   `LD_PRELOAD` can change what a program loads.
+- **A repository may not set the shell's history variables.** Command audit (D-632) reads the history, so
+  `HISTSIZE=0` in one file would stop recording for everyone who works on the repository.
 - **The repository's extensions are not saved to the person's own list** by settings sync.
 
 ## D-817: A server may open at least 20 database connections (§3)

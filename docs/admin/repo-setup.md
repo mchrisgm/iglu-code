@@ -43,7 +43,7 @@ settings that can be asked for. Data that needs approval still needs it.
 |---|---|
 | `template`, `size`, `network`, `packages`, `runtimes`, `ai_providers`, `secrets`, `data` | They become the dialog's defaults, marked "Settings suggested by this repo". Lists add to what the person has ticked |
 | `extensions` | Installed after the clone, those the igloo's [extension policy](editor-integrations.md#which-extensions-may-be-installed) allows |
-| `env` | Set in new terminals, setup steps and jobs, for `dev` and not for root. Not for secrets: the file is readable to all who can read the repository |
+| `env` | Set in new terminals, setup steps and jobs, for `dev` and not for root. Iglu refuses `PATH`, proxy, Git and shell history variables and those that load other programs. Not for secrets: the file is readable to all who can read the repository |
 | `setup` | Commands run once after the clone, in order, as `dev`, in the repository's folder |
 | `sites` | Suggested on the igloo's Hosting tab. A site starts private, and only when the owner adds it |
 | `jobs` | Suggested on the igloo's Jobs tab, with no schedule |
