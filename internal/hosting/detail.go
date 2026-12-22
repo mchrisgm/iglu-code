@@ -24,6 +24,8 @@ type Request struct {
 	Status int
 	Ms     int
 	Viewer string
+	// Bytes is the size of the answer's body, or what a WebSocket was sent.
+	Bytes int64
 }
 
 // Hour is a site's traffic in one hour.

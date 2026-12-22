@@ -3159,6 +3159,87 @@ Personal secrets per person. How many personal secrets a person may keep. 0 with
 
 ## Usage & billing
 
+### `usage.default_cost_centre`
+
+Cost centre when none is set. Who pays for an igloo whose billing group has no cost centre and whose owner has none in the directory. A change counts from the next hour.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"UNALLOCATED"` |
+| Subcategory | Cost centres |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `DEFAULT_COST_CENTRE` environment variable |
+
+### `usage.estimate_hours_per_day`
+
+Estimate: hours a day. How many hours a day the cost estimate in the new-igloo dialog assumes an igloo runs. It changes estimates, never what is charged.
+
+| | |
+|---|---|
+| Type | int, min 1, max 24, in hours |
+| Default | `8` |
+| Subcategory | Estimates |
+| Scopes | global |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `usage.estimate_days`
+
+Estimate: days a month. How many days a month the cost estimate in the new-igloo dialog assumes an igloo runs. Its disk is counted for 30 days.
+
+| | |
+|---|---|
+| Type | int, min 1, max 31, in days |
+| Default | `21` |
+| Subcategory | Estimates |
+| Scopes | global |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `usage.allow_billing_group_choice`
+
+Let people choose the billing group. On: when they set up an igloo, people can bill it to any team they are in. Off: it is billed to the team whose policy gives them the most cores.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Attribution |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `usage.budget_stop_running`
+
+Stop running igloos when a budget is used up. On: igloos billed to a group whose budget is used up are saved and stopped, where the owner's policy has a budget hard stop. Off: they keep running, and only new starts are blocked.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Budgets |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `budget.hard_budget_stop`
 
 Stop at the budget. Whether going over a group's budget blocks new igloo starts for its members.
@@ -3530,7 +3611,7 @@ Keep notifications for. How many days a notification is kept, read or not.
 
 ### `privacy.retention_usage_months`
 
-Keep usage for. How many months hourly usage is kept: each igloo's egress totals and data source usage, which metering and AI usage reports read.
+Keep usage for. How many months hourly usage is kept: what each igloo had and used, its egress totals and data source usage, which usage, chargeback and AI usage reports read.
 
 | | |
 |---|---|

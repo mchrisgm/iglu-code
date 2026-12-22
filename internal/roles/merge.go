@@ -82,6 +82,8 @@ var mergedColumns = map[string]string{
 	"setting_ceilings.updated_by":             "kept",
 	"user_overrides.updated_by":               "kept",
 	"group_quotas.updated_by":                 "kept",
+	"usage_rates.created_by":                  "kept",
+	"group_budgets.updated_by":                "kept",
 	"role_assignments.created_by":             "kept",
 	"group_members.added_by":                  "kept",
 	"access_requests.decided_by":              "kept",
@@ -99,6 +101,8 @@ var mergedColumns = map[string]string{
 	// The same person's changes, so they stay theirs: approving one of them
 	// is still refused to the kept account.
 	"change_requests.author_id":   "moved",
+	"budget_topups.requested_by":  "moved",
+	"budget_topups.decided_by":    "kept",
 	"change_requests.decided_by":  "kept",
 	"change_requests.reviewed_by": "kept",
 	"object_versions.applied_by":  "kept: versions are immutable",
@@ -146,9 +150,13 @@ var mergeMoves = []string{
 	"UPDATE jobs SET owner_id = $2 WHERE owner_id = $1",
 	"UPDATE job_runs SET owner_id = $2 WHERE owner_id = $1",
 	"UPDATE sites SET owner_id = $2 WHERE owner_id = $1",
-	// The connection counts name a user with no foreign key: they outlive one.
+	// Connection counts and metering name a user with no foreign key: they
+	// outlive one.
 	"UPDATE egress_usage SET user_id = $2 WHERE user_id = $1",
 	"UPDATE egress_decisions SET user_id = $2 WHERE user_id = $1",
+	"UPDATE data_usage SET user_id = $2 WHERE user_id = $1",
+	"UPDATE usage_samples SET user_id = $2 WHERE user_id = $1",
+	"UPDATE usage_hourly SET user_id = $2 WHERE user_id = $1",
 	`INSERT INTO egress_usage_hours AS u (igloo_id, user_id, host, hour, connections, bytes_up, bytes_down)
 	 SELECT igloo_id, $2, host, hour, connections, bytes_up, bytes_down FROM egress_usage_hours WHERE user_id = $1
 	 ON CONFLICT (igloo_id, user_id, host, hour) DO UPDATE SET connections = u.connections + excluded.connections,
@@ -186,6 +194,7 @@ var mergeMoves = []string{
 	"UPDATE data_sources SET owner_user_ids = ARRAY(SELECT DISTINCT unnest(array_replace(owner_user_ids, $1::uuid, $2::uuid))) WHERE $1::uuid = ANY(owner_user_ids)",
 	"UPDATE role_activations SET user_id = $2 WHERE user_id = $1",
 	"UPDATE change_requests SET author_id = $2 WHERE author_id = $1",
+	"UPDATE budget_topups SET requested_by = $2 WHERE requested_by = $1",
 	"UPDATE access_review_items SET subject_id = $2::text WHERE subject_type = 'override' AND subject_id = $1::text",
 	`DELETE FROM access_review_items i WHERE i.user_id = $1 AND EXISTS (SELECT 1 FROM access_review_items k
 	 WHERE k.user_id = $2 AND k.campaign_id = i.campaign_id AND k.subject_type = i.subject_type AND k.subject_id = i.subject_id)`,

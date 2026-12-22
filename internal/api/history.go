@@ -62,6 +62,7 @@ var versionedKinds = map[string]versionedKind{
 	"tutorial":             {path: under("/api/admin/tutorials/"), method: http.MethodPut, body: tutorialRollback},
 	"group_quota": {path: func(id string) string { return "/api/admin/groups/" + url.PathEscape(id) + "/quotas" }, method: http.MethodPut,
 		body: rollbackAs[PutGroupQuotasJSONRequestBody](), pick: withoutUsage},
+	"budget": {path: under("/api/admin/budgets/"), method: http.MethodPut, body: rollbackAs[PutBudgetJSONRequestBody](), pick: budgetRules},
 	// What a group gets is its list of policies; a roll back sets the list.
 	"group_policies": {path: func(id string) string { return "/api/admin/groups/" + url.PathEscape(id) + "/policies" }, method: http.MethodPut,
 		body: policiesRollback, pick: attachedPolicies},
@@ -70,6 +71,10 @@ var versionedKinds = map[string]versionedKind{
 	"role_assignment": {path: func(string) string { return "/api/admin/role-assignments" },
 		body: func(json.RawMessage, json.RawMessage, string) ([]byte, error) { return nil, errNoRollBack },
 		pick: func(view []byte, id string) json.RawMessage { return inList(view, "assignments", id, "id") }},
+	// Rates never change either: usage keeps the price it had (D-628).
+	"usage_rates": {path: func(string) string { return "/api/admin/usage-rates" },
+		body: func(json.RawMessage, json.RawMessage, string) ([]byte, error) { return nil, errNoRollBack },
+		pick: func(view []byte, id string) json.RawMessage { return inList(view, "rates", id, "id") }},
 	// These two are named "<template or language>@<version>".
 	"template_version": {path: func(string) string { return "/api/admin/templates" }, method: http.MethodPut, body: statusRollback,
 		change: func(id string) string { return versionPath("/api/admin/templates/", "/versions/", id) },
@@ -383,6 +388,9 @@ func (s *Server) RollBackObjectVersion(ctx context.Context, request RollBackObje
 	if errors.Is(err, errNoRollBack) {
 		if request.Kind == "role_assignment" {
 			return refused{status: http.StatusConflict, body: Error{Error: "unchanged", Message: "A role assignment never changes. Remove it, or give the role again."}}, nil
+		}
+		if request.Kind == "usage_rates" {
+			return refused{status: http.StatusConflict, body: Error{Error: "unchanged", Message: "Rates never change once added. Add new ones from a later date."}}, nil
 		}
 		return refused{status: http.StatusConflict, body: Error{Error: "sensitive", Message: "Iglu never shows this setting's value, so it cannot put an old one back. Set it again."}}, nil
 	}

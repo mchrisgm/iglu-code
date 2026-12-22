@@ -120,8 +120,8 @@ type traffic struct {
 type visitKey struct{ site, user pgtype.UUID }
 
 type visitCount struct {
-	requests, errors int64
-	last             time.Time
+	requests, errors, bytes int64
+	last                    time.Time
 }
 
 // Count records one request a viewer made: the access-log tail now, the
@@ -143,6 +143,7 @@ func (s *Service) Count(site, user pgtype.UUID, r Request) {
 	if r.Status >= 500 {
 		c.errors++
 	}
+	c.bytes += r.Bytes
 	c.last = r.At
 }
 
@@ -155,7 +156,7 @@ func (s *Service) Flush(ctx context.Context) error {
 	q := store.New(s.pool)
 	errs := []error{s.forgetEnded(ctx, q)}
 	for k, c := range counts {
-		err := q.CountSiteVisit(ctx, store.CountSiteVisitParams{SiteID: k.site, UserID: k.user, At: at(c.last), Requests: c.requests, Errors: c.errors})
+		err := q.CountSiteVisit(ctx, store.CountSiteVisitParams{SiteID: k.site, UserID: k.user, At: at(c.last), Requests: c.requests, Errors: c.errors, Bytes: c.bytes})
 		if err != nil {
 			errs = append(errs, err) // a site that ended meanwhile; its counts go with it
 		}

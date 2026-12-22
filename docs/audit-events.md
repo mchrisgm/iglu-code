@@ -61,6 +61,14 @@ changes nothing and records nothing, except a refused sign-in.
 | `group.members.add` | group | People are added by hand or by import. | `users` (IDs), `expires_at`, `import` (`list` or `csv`) |
 | `group.members.remove` | group | A hand-added member is removed. | `users` |
 | `group.owners.change` | group | A group's owners are replaced. | `owners` (IDs), `version` |
+| `budget.change` | group | A group's monthly budget is set or taken away (§14.4). | `amount` (null for none), `alert_thresholds`, `version` |
+| `budget.threshold` | group | What is billed to a group and those below it passes one of its alert percentages. Recorded as done by "Iglu (budgets)". | `month`, `threshold`, `spent`, `budget`, `currency` |
+| `budget.top_up_ask` | group | A group owner asks for more budget this month. | `top_up`, `month`, `amount`, `reason` |
+| `budget.top_up_approve`, `budget.top_up_reject` | group | Someone else with `budgets.manage` decides it. | `top_up`, `month`, `amount`, `requested_by`, `note` |
+| `usage_rates.add` | usage_rates | Someone with `rates.propose` adds rates (§14.3). | `effective_from`, `currency` |
+| `usage_rates.remove` | usage_rates | They remove rates that have not begun. | |
+| `usage.export` | | Someone downloads usage as CSV (§14.5). | `scope` (`mine`, `groups` or `all`), `detail` (`month` or `hour`), `from`, `to` |
+| `usage.chargeback` | | Someone with `usage.read_all` opens or downloads a month's chargeback statement. | `month`, `cost_centre` |
 | `group.quotas_change` | group | A group's pooled quotas are set (§5.8). | `limits` (the whole set; a missing limit is none), `version` |
 | `group.link.add`, `group.link.remove` | group | A group is linked to, or unlinked from, an Entra group or GitHub team. | `provider`, `ref` |
 | `policy.create`, `policy.change` | policy | A policy is made or replaced. | `name`, `kind`, `version`, `fields` (the whole policy) |

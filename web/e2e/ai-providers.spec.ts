@@ -58,7 +58,7 @@ test('an admin reads how much each igloo used each AI provider', async ({ page }
   const project = testInfo.project.name
   await signInAs(page, 'Microsoft', 'Carol Clark')
   await page.goto('/admin/ai-providers')
-  await page.getByRole('link', { name: 'Usage' }).click()
+  await page.getByRole('main').getByRole('link', { name: 'Usage' }).click()
   await expect(page.getByRole('heading', { name: 'AI usage', level: 1 })).toBeVisible()
   // The mock seeds two weeks of gateway traffic from one of Alice's igloos.
   const totals = page.getByRole('list', { name: 'Usage by provider' })

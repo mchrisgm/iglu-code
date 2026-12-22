@@ -4,7 +4,7 @@ import { ApiError, getJSON, sendJSON, type Group, type Me, type Person } from '.
 import { Button, ButtonLink, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { FindPerson } from './GiveRole'
 import { ExportLinks } from './History'
-import { cadenceWords, decisionWords, trainingWords, draftFrom, draftProblems, howWords, ruleWords, statusWords, type AccessReview, type ReviewItem } from './reviewView'
+import { cadenceWords, costWords, decisionWords, trainingWords, draftFrom, draftProblems, howWords, ruleWords, statusWords, type AccessReview, type ReviewItem } from './reviewView'
 import './shell.css'
 import { useLoad } from './useLoad'
 import { timeZone } from '../time'
@@ -309,6 +309,7 @@ function ReviewDetail({ review: r, items }: { review: AccessReview; items: Revie
               <div className="rows__meta">
                 <span>Reviewer: {i.reviewer_name || (i.reviewer_pool === 'roles.assign' ? 'Any admin' : i.reviewer_pool ? 'The helpdesk' : 'None')}</span>
                 {i.decider_name && i.decider_name !== i.reviewer_name && <span>Decided by {i.decider_name}</span>}
+                {costWords(i) && <span>{costWords(i)}</span>}
                 {trainingWords(i) && <span>{trainingWords(i)}</span>}
                 {i.reason && <span>“{i.reason}”</span>}
               </div>

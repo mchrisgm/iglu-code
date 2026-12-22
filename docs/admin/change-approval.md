@@ -126,8 +126,8 @@ them (`change_request_id`). A direct change, one that needed no approval, clears
 
 Every applied change to a governed object keeps an immutable version of the object
 as the change left it: with or without a change request, and a deletion too. That
-covers policies, the list of policies on a group, roles and role assignments, groups
-and their quotas, user overrides, settings, the catalogues, template and runtime
+covers policies, the list of policies on a group, roles and role assignments, groups,
+their quotas and budgets, usage rates, user overrides, settings, the catalogues, template and runtime
 version statuses, tutorials and states set on the status page. Two kinds keep no
 version: a group's member list, which access reviews cover, and invitations. A
 version number follows the object's own, so "policy Dev-Standard v7" means the same

@@ -57,6 +57,8 @@ test('the new-igloo dialog offers only what the person may choose and follows th
   await expect(summary).toContainText('This igloo will be able to…')
   await expect(summary).toContainText('Cores per igloo: 2')
   await expect(summary).toContainText(/From: \w+, policy [\w-]+ v\d+/)
+  // What it would cost, always said to be an estimate (spec §14.3).
+  await expect(dialog.locator('[data-tour="new-igloo-cost"]')).toHaveText(/^Estimate: about £\d+\.\d\d a month, running 8 hours a day for 21 days/)
   await settled(page)
   expect((await scan(page)).violations).toEqual([])
   expect(await overflow(page)).toBe(0)

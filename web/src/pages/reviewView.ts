@@ -1,6 +1,7 @@
 import type { components } from '../api/schema'
 import type { SettingDefinition } from '../api/client'
 import { showValue } from './settingsView'
+import { money } from './usageView'
 import { fromWall } from '../time'
 
 export type AccessReview = components['schemas']['AccessReview']
@@ -61,6 +62,15 @@ export function trainingWords(item: ReviewItem): string | undefined {
   if (!t) return undefined
   const passed = `Training ${t.passed} of ${t.required} passed`
   return t.overdue > 0 ? `${passed}, ${t.overdue} overdue` : passed
+}
+
+const list = new Intl.ListFormat('en', { type: 'conjunction' })
+
+/** What the person's igloos cost this quarter; none while usage has no price. */
+export function costWords(item: ReviewItem): string | undefined {
+  const costs = item.cost_this_quarter
+  if (!costs) return undefined
+  return costs.length ? `Cost ${list.format(costs.map((c) => money(c.amount, c.currency)))} this quarter` : 'No cost this quarter'
 }
 
 export const decidable = (item: ReviewItem) => item.subject_type !== 'external_member'
