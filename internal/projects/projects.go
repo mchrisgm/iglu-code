@@ -294,6 +294,31 @@ func projectOf(r store.ProjectsOfRow) Project {
 	return p
 }
 
+// Update writes p's name, description and group; the slug stays.
+func (s *Service) Update(ctx context.Context, p Project) error {
+	pid, ok := pgUUID(p.ID)
+	if !ok {
+		return errNoProject
+	}
+	if err := checkName(p.Name, p.Description); err != nil {
+		return err
+	}
+	var group pgtype.UUID
+	if p.GroupID != "" {
+		if group, ok = pgUUID(p.GroupID); !ok {
+			return invalid("group", "Choose one of your groups.")
+		}
+	}
+	n, err := store.New(s.pool).UpdateProject(ctx, store.UpdateProjectParams{ID: pid, Name: p.Name, Description: p.Description, GroupID: group})
+	if err != nil {
+		return fmt.Errorf("projects: update: %w", err)
+	}
+	if n == 0 {
+		return &Problem{Code: "archived", Message: "This project is archived and can no longer be changed."}
+	}
+	return nil
+}
+
 // Archive marks a project archived; it keeps its links and history.
 func (s *Service) Archive(ctx context.Context, id string) error {
 	pid, ok := pgUUID(id)

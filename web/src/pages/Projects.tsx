@@ -5,7 +5,7 @@ import { Button, ButtonLink, Dialog, EmptyState, ErrorState, Select, Skeleton, T
 import { NewIgloo } from './NewIgloo'
 import { PersonPicker } from './PersonPicker'
 import { Choice, ProjectFields, providerName, useProjectForm } from './ProjectFields'
-import { activityText, setupSummary, stepText, type Project, type ProjectChoices, type ProjectDetail, type RepoRef } from './projectView'
+import { activityText, editProjectBody, setupSummary, stepText, type Project, type ProjectChoices, type ProjectDetail, type RepoRef } from './projectView'
 import './shell.css'
 import { useLoad } from './useLoad'
 import { dateFormat, timeZone } from '../time'
@@ -101,6 +101,7 @@ function ProjectView({ project: p, onChanged, onReload }: { project: ProjectDeta
   const [busy, setBusy] = useState('')
   const [making, setMaking] = useState(false)
   const [archiving, setArchiving] = useState(false)
+  const [editing, setEditing] = useState(false)
   const base = `/api/projects/${p.id}`
   const run = (what: string, request: Promise<ProjectDetail>) => {
     setBusy(what)
@@ -223,6 +224,11 @@ function ProjectView({ project: p, onChanged, onReload }: { project: ProjectDeta
         )}
       </section>
       <p className="page__actions">
+        {p.can_manage && !p.archived_at && (
+          <Button onClick={() => setEditing(true)} data-tour="project-edit">
+            Edit
+          </Button>
+        )}
         <ButtonLink href={`${base}/export`} download variant="ghost" data-tour="project-export">
           Export settings
         </ButtonLink>
@@ -232,6 +238,16 @@ function ProjectView({ project: p, onChanged, onReload }: { project: ProjectDeta
           </Button>
         )}
       </p>
+      {editing && (
+        <EditProject
+          project={p}
+          onClose={() => setEditing(false)}
+          onSaved={(r) => {
+            setEditing(false)
+            onChanged(r)
+          }}
+        />
+      )}
       <Dialog
         open={archiving}
         onClose={() => setArchiving(false)}
@@ -273,6 +289,68 @@ function ProjectView({ project: p, onChanged, onReload }: { project: ProjectDeta
         />
       )}
     </main>
+  )
+}
+
+function EditProject({ project: p, onClose, onSaved }: { project: ProjectDetail; onClose: () => void; onSaved: (p: ProjectDetail) => void }) {
+  const formId = useId()
+  const [edit, setEdit] = useState({ name: p.name, description: p.description, group: p.group?.id ?? '' })
+  const [problem, setProblem] = useState<{ field?: string; text: string }>()
+  const [sending, setSending] = useState(false)
+  // The groups on offer are the reader's, so only the owner is offered them.
+  const choices = useLoad(() => getJSON<ProjectChoices>('/api/projects/choices'))
+  const own = p.mine && choices.status === 'ready' ? choices.data.groups : []
+  const groups = p.group && !own.some((g) => g.id === p.group?.id) ? [p.group, ...own] : own
+  const change = (patch: Partial<typeof edit>) => {
+    setEdit({ ...edit, ...patch })
+    setProblem(undefined)
+  }
+  const failed = (field: string) => (problem?.field === field ? problem.text : undefined)
+  const save = (e: FormEvent) => {
+    e.preventDefault()
+    const body = editProjectBody(p, edit)
+    if (!body) return onClose()
+    setSending(true)
+    sendJSON<ProjectDetail>('PATCH', `/api/projects/${p.id}`, body).then(onSaved, (err: unknown) => {
+      setSending(false)
+      const { detail, details } = err instanceof ApiError ? err : new ApiError(0)
+      setProblem({ field: typeof details.field === 'string' ? details.field : undefined, text: detail || 'Unable to save. Check your connection and try again.' })
+    })
+  }
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Edit project"
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" type="submit" form={formId} loading={sending} disabled={!edit.name.trim()} data-tour="project-edit-save">
+            Save
+          </Button>
+        </>
+      }
+    >
+      <form id={formId} className="page__form" onSubmit={save} noValidate>
+        <TextField label="Name" value={edit.name} maxLength={100} onChange={(e) => change({ name: e.target.value })} error={failed('name')} required />
+        <TextField label="Description" value={edit.description} maxLength={500} onChange={(e) => change({ description: e.target.value })} error={failed('description')} />
+        {groups.length > 0 && (
+          <Select label="Group" value={edit.group} onChange={(e) => change({ group: e.target.value })} help="Who the project is for." error={failed('group')}>
+            <option value="">No group</option>
+            {groups.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
+            ))}
+          </Select>
+        )}
+        {problem && !['name', 'description', 'group'].includes(problem.field ?? '') && (
+          <p className="notice notice--error" role="alert">
+            {problem.text}
+          </p>
+        )}
+      </form>
+    </Dialog>
   )
 }
 

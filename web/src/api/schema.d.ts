@@ -448,7 +448,14 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change a project's name, description or group.
+         * @description For its owner or a holder of `catalog.projects.manage`, as for
+         *     archiving. What is left out stays; an empty `group` clears it. A new
+         *     name must meet the owner's project naming rules, and a new group must
+         *     be one of the owner's. The slug does not change. 409 `archived`.
+         */
+        patch: operations["changeProject"];
         trace?: never;
     };
     "/api/projects/{project}/retry": {
@@ -14616,6 +14623,42 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    changeProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    description?: string;
+                    /** @description A group's id, or empty for none. */
+                    group?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The changed project. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     retryProjectSetup: {

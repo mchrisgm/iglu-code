@@ -113,6 +113,8 @@ works on it.
   of Getting started.
 - **Collaborators** see the project and can make igloos for it. Each repository still decides
   for itself who may open it, so ask its owner if a colleague cannot.
+- **Edit** changes the project's name, description or group. Its address and its repositories
+  keep the names they have.
 - **Archive project** takes it off your list. Its repositories and igloos stay as they are.
 
 ## Downloads

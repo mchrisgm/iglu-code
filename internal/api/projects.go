@@ -369,6 +369,74 @@ func (s *Server) ExportProject(ctx context.Context, request ExportProjectRequest
 	return objectFile{format: "yaml", name: p.Name + ".yaml", body: body}, nil
 }
 
+// ChangeProject changes a project's name, description and group (spec §28).
+func (s *Server) ChangeProject(ctx context.Context, request ChangeProjectRequestObject) (ChangeProjectResponseObject, error) {
+	if _, ok := currentSession(ctx); !ok {
+		return ChangeProject401JSONResponse{unauthenticated}, nil
+	}
+	p, session, acc, manager, ref, err := s.managedProject(ctx, request.Project.String())
+	if ref != nil {
+		return ref, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	before, after, b := p, p, request.Body
+	if b.Name != nil {
+		after.Name = strings.TrimSpace(*b.Name)
+	}
+	if b.Description != nil {
+		after.Description = *b.Description
+	}
+	if b.Group != nil && *b.Group != p.GroupID {
+		after.GroupID = *b.Group
+		// The project is the owner's, whoever edits it, so its group and
+		// name are held to what the owner may have.
+		if after.GroupID != "" {
+			_, groups, err := s.namingRules.Person(ctx, p.OwnerID)
+			if err != nil {
+				return nil, err
+			}
+			if !slices.ContainsFunc(groups, func(g naming.Group) bool { return g.ID == after.GroupID }) {
+				return projectRefused(http.StatusUnprocessableEntity, "invalid", "Choose one of the owner's groups."), nil
+			}
+		}
+	}
+	if after.Name != before.Name && after.Name != "" {
+		ents, err := s.entitlements.For(ctx, p.OwnerID)
+		if err != nil {
+			return nil, err
+		}
+		why, err := s.namingRules.Problem(ctx, entitled[[]string](ents, "projects.naming_rules"), "project", p.OwnerID, after.Name, time.Now())
+		if err != nil {
+			return nil, err
+		}
+		if why != "" {
+			return invalidField("name", why), nil
+		}
+	}
+	changed := map[string]any{}
+	for field, v := range map[string][2]string{"name": {before.Name, after.Name}, "description": {before.Description, after.Description}, "group": {before.GroupID, after.GroupID}} {
+		if v[0] != v[1] {
+			changed[field] = map[string]string{"before": v[0], "after": v[1]}
+		}
+	}
+	if len(changed) > 0 {
+		if err := s.projects.Update(ctx, after); err != nil {
+			if ref, ok := projectsRefusal(err); ok {
+				return ref, nil
+			}
+			return nil, err
+		}
+		s.record(ctx, audit.Event{Action: "project.change", TargetType: "project", TargetID: p.ID, Outcome: audit.Success, Details: changed})
+		if p, err = s.projects.Get(ctx, p.ID); err != nil {
+			return nil, err
+		}
+	}
+	out, err := s.projectDetail(ctx, p, session, acc, manager)
+	return ChangeProject200JSONResponse(out), err
+}
+
 // ArchiveProject archives a project.
 func (s *Server) ArchiveProject(ctx context.Context, request ArchiveProjectRequestObject) (ArchiveProjectResponseObject, error) {
 	if _, ok := currentSession(ctx); !ok {
@@ -575,6 +643,7 @@ func (r refused) VisitCreateProjectResponse(w http.ResponseWriter) error     { r
 func (r refused) VisitGetProjectResponse(w http.ResponseWriter) error        { return r.write(w) }
 func (r refused) VisitExportProjectResponse(w http.ResponseWriter) error     { return r.write(w) }
 func (r refused) VisitArchiveProjectResponse(w http.ResponseWriter) error    { return r.write(w) }
+func (r refused) VisitChangeProjectResponse(w http.ResponseWriter) error     { return r.write(w) }
 func (r refused) VisitAddProjectRepoResponse(w http.ResponseWriter) error    { return r.write(w) }
 func (r refused) VisitRemoveProjectRepoResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitSetProjectMembersResponse(w http.ResponseWriter) error { return r.write(w) }

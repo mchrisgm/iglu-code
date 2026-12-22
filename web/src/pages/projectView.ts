@@ -115,11 +115,23 @@ const activities: Record<string, string> = {
   'project.repo_add': 'Added a repository',
   'project.repo_remove': 'Removed a repository',
   'project.members_change': 'Changed the collaborators',
+  'project.change': 'Changed the project',
   'project.archive': 'Archived the project',
 }
 
 /** What an audited action on a project reads as in its Activity list; an unknown one as itself. */
 export const activityText = (action: string) => activities[action] ?? action
+
+export type ProjectEdit = { name: string; description: string; group: string }
+
+/** The PATCH /api/projects/{id} body: only what changed; null when nothing did. */
+export function editProjectBody(p: Pick<ProjectDetail, 'name' | 'description' | 'group'>, e: ProjectEdit) {
+  const body: Partial<ProjectEdit> = {}
+  if (e.name.trim() !== p.name) body.name = e.name.trim()
+  if (e.description !== p.description) body.description = e.description
+  if (e.group !== (p.group?.id ?? '')) body.group = e.group
+  return Object.keys(body).length > 0 ? body : null
+}
 
 /** The person's repository list; refresh skips the server's five-minute copy (spec §10). */
 export const reposPath = (refresh: boolean) => (refresh ? '/api/repos?refresh=true' : '/api/repos')

@@ -94,6 +94,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `config.export_personal` | | Someone downloads their own igloo configurations and presets (spec §13.4). | `format`, `counts`, `sha256` of the bundle, `key_id` that signed it |
 | `project.repo_create` | | Iglu creates a project's repository, or fails to. | `provider`, `location`, `name`, `template`, `visibility` |
 | `project.create` | project | Someone makes a project (spec §10.1). | `name`, `slug`, `group`, `repos` |
+| `project.change` | project | A project's name, description or group is changed. | `name`, `description`, `group`, each with `before` and `after` |
 | `project.archive` | project | A project's owner archives it. | `name` |
 | `project.members_change` | project | A project's collaborators change. | `before`, `after` (user IDs) |
 | `project.repo_add`, `project.repo_remove` | project | A repository is linked to a project, or unlinked. | `provider`, `repo` |

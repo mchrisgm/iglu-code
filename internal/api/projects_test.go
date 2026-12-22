@@ -198,3 +198,60 @@ func TestProjectMembersAcrossABarrierAreRefused(t *testing.T) {
 		t.Errorf("still listed: %+v", list.Projects)
 	}
 }
+
+func TestEditingAProject(t *testing.T) {
+	s, pool := authServer(t)
+	alice := signIn(t, s, "microsoft", "alice")
+	dave := signIn(t, s, "microsoft", "dave")
+	carol := signIn(t, s, "microsoft", "carol") // admin: manages every project
+	daveID := userID(t, pool, "Dave Diaz")
+	if _, err := pool.Exec(t.Context(), `INSERT INTO policies (name, kind, fields) VALUES ('Proj', 'grant', '{"projects.enabled": true, "projects.max_projects": 2, "projects.collaborators": true}');
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, policies p WHERE g.name = 'Everyone' AND p.name = 'Proj'`); err != nil {
+		t.Fatal(err)
+	}
+	p := decode[ProjectDetail](t, send(s, http.MethodPost, "/api/projects", `{"name":"Risk Dashboard"}`, alice))
+	path := "/api/projects/" + p.Id.String()
+	if rec := send(s, http.MethodPut, path+"/members", `{"members":["`+daveID+`"]}`, alice); rec.Code != http.StatusOK {
+		t.Fatalf("members = %d %s", rec.Code, rec.Body)
+	}
+	var group string
+	if err := pool.QueryRow(t.Context(), `WITH g AS (INSERT INTO groups (name) VALUES ('Risk') RETURNING id),
+		m AS (INSERT INTO group_members (group_id, user_id) SELECT g.id, u.id FROM g, users u WHERE u.display_name = 'Alice Adams')
+		SELECT id::text FROM g`).Scan(&group); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := send(s, http.MethodPatch, path, `{"name":" Exposure Board ","description":"Daily exposure","group":"`+group+`"}`, alice)
+	got := decode[ProjectDetail](t, rec)
+	if rec.Code != http.StatusOK || got.Name != "Exposure Board" || got.Description != "Daily exposure" || got.Group == nil || got.Slug != "risk-dashboard" {
+		t.Fatalf("PATCH = %d %s", rec.Code, rec.Body)
+	}
+	if len(got.Activity) == 0 || got.Activity[0].Action != "project.change" {
+		t.Errorf("activity = %+v", got.Activity)
+	}
+	// What is not sent stays; an empty group clears it.
+	got = decode[ProjectDetail](t, send(s, http.MethodPatch, path, `{"group":""}`, carol))
+	if got.Name != "Exposure Board" || got.Description != "Daily exposure" || got.Group != nil {
+		t.Errorf("after a manager cleared the group = %+v", got)
+	}
+	for what, c := range map[string]struct {
+		body   string
+		who    *http.Cookie
+		status int
+	}{
+		"a collaborator":     {`{"name":"Mine now"}`, dave, http.StatusForbidden},
+		"an empty name":      {`{"name":"  "}`, alice, http.StatusUnprocessableEntity},
+		"a long description": {`{"description":"` + strings.Repeat("x", 501) + `"}`, alice, http.StatusUnprocessableEntity},
+		"a group not theirs": {`{"group":"7b0c7a52-93f4-4d53-8b0c-4e2f6d1a9c11"}`, alice, http.StatusUnprocessableEntity},
+	} {
+		if rec := send(s, http.MethodPatch, path, c.body, c.who); rec.Code != c.status {
+			t.Errorf("%s: %d %s, want %d", what, rec.Code, rec.Body, c.status)
+		}
+	}
+	if rec := send(s, http.MethodPost, path+"/archive", "", alice); rec.Code != http.StatusOK {
+		t.Fatalf("archive = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPatch, path, `{"name":"Late"}`, alice); rec.Code != http.StatusConflict {
+		t.Errorf("an archived project: %d %s", rec.Code, rec.Body)
+	}
+}

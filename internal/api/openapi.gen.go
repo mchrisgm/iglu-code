@@ -15028,6 +15028,15 @@ type FindProjectPeopleParams struct {
 	Q string `form:"q" json:"q"`
 }
 
+// ChangeProjectJSONBody defines body for ChangeProject for application/json ContentType.
+type ChangeProjectJSONBody struct {
+	Description *string `json:"description,omitempty"`
+
+	// Group A group's id, or empty for none.
+	Group *string `json:"group,omitempty"`
+	Name  *string `json:"name,omitempty"`
+}
+
 // SetProjectMembersJSONBody defines body for SetProjectMembers for application/json ContentType.
 type SetProjectMembersJSONBody struct {
 	Members []openapi_types.UUID `json:"members"`
@@ -15507,6 +15516,9 @@ type StartPracticeIglooJSONRequestBody StartPracticeIglooJSONBody
 
 // CreateProjectJSONRequestBody defines body for CreateProject for application/json ContentType.
 type CreateProjectJSONRequestBody CreateProjectJSONBody
+
+// ChangeProjectJSONRequestBody defines body for ChangeProject for application/json ContentType.
+type ChangeProjectJSONRequestBody ChangeProjectJSONBody
 
 // SetProjectMembersJSONRequestBody defines body for SetProjectMembers for application/json ContentType.
 type SetProjectMembersJSONRequestBody SetProjectMembersJSONBody
@@ -16740,6 +16752,9 @@ type ServerInterface interface {
 	// GetProject One project.
 	// (GET /api/projects/{project})
 	GetProject(w http.ResponseWriter, r *http.Request, project openapi_types.UUID)
+	// ChangeProject Change a project's name, description or group.
+	// (PATCH /api/projects/{project})
+	ChangeProject(w http.ResponseWriter, r *http.Request, project openapi_types.UUID)
 	// ArchiveProject Archive a project.
 	// (POST /api/projects/{project}/archive)
 	ArchiveProject(w http.ResponseWriter, r *http.Request, project openapi_types.UUID)
@@ -30902,6 +30917,32 @@ func (siw *ServerInterfaceWrapper) GetProject(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// ChangeProject operation middleware
+func (siw *ServerInterfaceWrapper) ChangeProject(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeProject(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ArchiveProject operation middleware
 func (siw *ServerInterfaceWrapper) ArchiveProject(w http.ResponseWriter, r *http.Request) {
 
@@ -32167,6 +32208,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/projects/people", wrapper.FindProjectPeople)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/projects/choices", wrapper.GetProjectChoices)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/projects/{project}", wrapper.GetProject)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/projects/{project}", wrapper.ChangeProject)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/projects/{project}/retry", wrapper.RetryProjectSetup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/projects/{project}/export", wrapper.ExportProject)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/projects/{project}/archive", wrapper.ArchiveProject)
@@ -62608,6 +62650,99 @@ func (response GetProject404JSONResponse) VisitGetProjectResponse(w http.Respons
 	return err
 }
 
+type ChangeProjectRequestObject struct {
+	Project openapi_types.UUID `json:"project"`
+	Body    *ChangeProjectJSONRequestBody
+}
+
+type ChangeProjectResponseObject interface {
+	VisitChangeProjectResponse(w http.ResponseWriter) error
+}
+
+type ChangeProject200JSONResponse ProjectDetail
+
+func (response ChangeProject200JSONResponse) VisitChangeProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeProject401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeProject401JSONResponse) VisitChangeProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeProject403JSONResponse Error
+
+func (response ChangeProject403JSONResponse) VisitChangeProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeProject404JSONResponse Error
+
+func (response ChangeProject404JSONResponse) VisitChangeProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeProject409JSONResponse Error
+
+func (response ChangeProject409JSONResponse) VisitChangeProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeProject422JSONResponse Error
+
+func (response ChangeProject422JSONResponse) VisitChangeProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ArchiveProjectRequestObject struct {
 	Project openapi_types.UUID `json:"project"`
 }
@@ -66138,6 +66273,9 @@ type StrictServerInterface interface {
 	// GetProject One project.
 	// (GET /api/projects/{project})
 	GetProject(ctx context.Context, request GetProjectRequestObject) (GetProjectResponseObject, error)
+	// ChangeProject Change a project's name, description or group.
+	// (PATCH /api/projects/{project})
+	ChangeProject(ctx context.Context, request ChangeProjectRequestObject) (ChangeProjectResponseObject, error)
 	// ArchiveProject Archive a project.
 	// (POST /api/projects/{project}/archive)
 	ArchiveProject(ctx context.Context, request ArchiveProjectRequestObject) (ArchiveProjectResponseObject, error)
@@ -77507,6 +77645,39 @@ func (sh *strictHandler) GetProject(w http.ResponseWriter, r *http.Request, proj
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetProjectResponseObject); ok {
 		if err := validResponse.VisitGetProjectResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeProject operation middleware
+func (sh *strictHandler) ChangeProject(w http.ResponseWriter, r *http.Request, project openapi_types.UUID) {
+	var request ChangeProjectRequestObject
+
+	request.Project = project
+
+	var body ChangeProjectJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeProject(ctx, request.(ChangeProjectRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeProject")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeProjectResponseObject); ok {
+		if err := validResponse.VisitChangeProjectResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

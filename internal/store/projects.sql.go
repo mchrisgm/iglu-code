@@ -661,3 +661,28 @@ func (q *Queries) SetProjectSetupSteps(ctx context.Context, arg SetProjectSetupS
 	)
 	return err
 }
+
+const updateProject = `-- name: UpdateProject :execrows
+UPDATE projects SET name = $1, description = $2, group_id = $3
+WHERE id = $4 AND archived_at IS NULL
+`
+
+type UpdateProjectParams struct {
+	Name        string
+	Description string
+	GroupID     pgtype.UUID
+	ID          pgtype.UUID
+}
+
+func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateProject,
+		arg.Name,
+		arg.Description,
+		arg.GroupID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}

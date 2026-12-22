@@ -582,6 +582,53 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+    patch:
+      operationId: changeProject
+      summary: Change a project's name, description or group.
+      description: |
+        For its owner or a holder of `catalog.projects.manage`, as for
+        archiving. What is left out stays; an empty `group` clears it. A new
+        name must meet the owner's project naming rules, and a new group must
+        be one of the owner's. The slug does not change. 409 `archived`.
+      tags: [projects]
+      parameters:
+        - name: project
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                description:
+                  type: string
+                group:
+                  type: string
+                  description: A group's id, or empty for none.
+      responses:
+        "200":
+          description: The changed project.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/projects/{project}/retry:
     post:
       operationId: retryProjectSetup

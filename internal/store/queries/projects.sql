@@ -33,6 +33,10 @@ ON CONFLICT (slug) DO UPDATE SET name = excluded.name, description = excluded.de
     owner_id = excluded.owner_id, group_id = excluded.group_id
 RETURNING id;
 
+-- name: UpdateProject :execrows
+UPDATE projects SET name = @name, description = @description, group_id = @group_id
+WHERE id = @id AND archived_at IS NULL;
+
 -- name: ArchiveProject :execrows
 UPDATE projects SET archived_at = now() WHERE id = @id AND archived_at IS NULL;
 
