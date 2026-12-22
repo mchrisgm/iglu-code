@@ -5,6 +5,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -180,7 +181,7 @@ func TestTheDemoSetupIsHalfDoneOnce(t *testing.T) {
 		}
 	}
 	raw, err := store.New(pool).SetupProgress(ctx)
-	if err != nil || len(raw) == 0 {
+	if err != nil || !strings.Contains(string(raw), `"storage"`) || !strings.Contains(string(raw), `"security"`) {
 		t.Errorf("setup progress = %s, %v", raw, err)
 	}
 }
