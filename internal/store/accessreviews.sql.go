@@ -28,9 +28,10 @@ func (q *Queries) AutoDecideReviewItems(ctx context.Context, arg AutoDecideRevie
 }
 
 const crossingCounterpart = `-- name: CrossingCounterpart :one
-SELECT coalesce(counterpart_json->>'id', '')::text FROM barrier_crossings WHERE id::text = $1::text
+SELECT coalesce(counterpart_json->>'owner', counterpart_json->>'id', '')::text FROM barrier_crossings WHERE id::text = $1::text
 `
 
+// The other person in a crossing: a resource's owner for one to a resource.
 func (q *Queries) CrossingCounterpart(ctx context.Context, id string) (string, error) {
 	row := q.db.QueryRow(ctx, crossingCounterpart, id)
 	var column_1 string
@@ -84,6 +85,23 @@ func (q *Queries) EndReviewedGrant(ctx context.Context, id pgtype.UUID) (int64, 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const holdsRolesThrough = `-- name: HoldsRolesThrough :one
+SELECT EXISTS (SELECT 1 FROM role_groups_of($1::uuid) AS g WHERE g = $2::uuid)
+`
+
+type HoldsRolesThroughParams struct {
+	Person  pgtype.UUID
+	GroupID pgtype.UUID
+}
+
+// Whether the person holds the roles given to this group.
+func (q *Queries) HoldsRolesThrough(ctx context.Context, arg HoldsRolesThroughParams) (bool, error) {
+	row := q.db.QueryRow(ctx, holdsRolesThrough, arg.Person, arg.GroupID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const insertReviewCampaign = `-- name: InsertReviewCampaign :one
@@ -231,16 +249,18 @@ func (q *Queries) LockReviewItem(ctx context.Context, id pgtype.UUID) (AccessRev
 }
 
 const markReviewItemApplied = `-- name: MarkReviewItemApplied :exec
-UPDATE access_review_items SET applied_at = now(), apply_error = $1 WHERE id = $2
+UPDATE access_review_items SET applied_at = CASE WHEN $1::bool THEN NULL ELSE now() END, apply_error = $2 WHERE id = $3
 `
 
 type MarkReviewItemAppliedParams struct {
+	Again      bool
 	ApplyError string
 	ID         pgtype.UUID
 }
 
+// With again, the removal is not over: the next sweep makes it.
 func (q *Queries) MarkReviewItemApplied(ctx context.Context, arg MarkReviewItemAppliedParams) error {
-	_, err := q.db.Exec(ctx, markReviewItemApplied, arg.ApplyError, arg.ID)
+	_, err := q.db.Exec(ctx, markReviewItemApplied, arg.Again, arg.ApplyError, arg.ID)
 	return err
 }
 
@@ -425,6 +445,17 @@ func (q *Queries) ReviewCampaignsToStart(ctx context.Context, now pgtype.Timesta
 	return items, nil
 }
 
+const reviewCloseRecorded = `-- name: ReviewCloseRecorded :one
+SELECT EXISTS (SELECT 1 FROM audit_events WHERE action = 'access_review.close' AND target_id = $1::text)
+`
+
+func (q *Queries) ReviewCloseRecorded(ctx context.Context, campaignID string) (bool, error) {
+	row := q.db.QueryRow(ctx, reviewCloseRecorded, campaignID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const reviewCrossings = `-- name: ReviewCrossings :many
 SELECT id, user_id FROM barrier_crossings WHERE status = 'approved' AND expires_at > now() ORDER BY created_at
 `
@@ -445,6 +476,46 @@ func (q *Queries) ReviewCrossings(ctx context.Context) ([]ReviewCrossingsRow, er
 	for rows.Next() {
 		var i ReviewCrossingsRow
 		if err := rows.Scan(&i.ID, &i.UserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const reviewDataGrants = `-- name: ReviewDataGrants :many
+SELECT g.id, g.user_id, g.source_id, s.owner_user_ids FROM data_access_grants g
+JOIN data_sources s ON s.id = g.source_id
+WHERE g.revoked_at IS NULL AND g.expires_at > now() ORDER BY s.name, g.approved_at
+`
+
+type ReviewDataGrantsRow struct {
+	ID           pgtype.UUID
+	UserID       pgtype.UUID
+	SourceID     pgtype.UUID
+	OwnerUserIds []pgtype.UUID
+}
+
+// The data grants in force with their source's owners, who review them
+// (spec §8.1).
+func (q *Queries) ReviewDataGrants(ctx context.Context) ([]ReviewDataGrantsRow, error) {
+	rows, err := q.db.Query(ctx, reviewDataGrants)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReviewDataGrantsRow
+	for rows.Next() {
+		var i ReviewDataGrantsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.SourceID,
+			&i.OwnerUserIds,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -521,6 +592,39 @@ func (q *Queries) ReviewExternalMembers(ctx context.Context, groups []pgtype.UUI
 	return items, nil
 }
 
+const reviewFirmSites = `-- name: ReviewFirmSites :many
+SELECT id, owner_id FROM sites
+WHERE ended_at IS NULL AND exposure = 'firm' AND (expires_at IS NULL OR expires_at > now())
+  AND created_at < $1
+ORDER BY name
+`
+
+type ReviewFirmSitesRow struct {
+	ID      pgtype.UUID
+	OwnerID pgtype.UUID
+}
+
+// Sites shared firm-wide that are older than the given time.
+func (q *Queries) ReviewFirmSites(ctx context.Context, before pgtype.Timestamptz) ([]ReviewFirmSitesRow, error) {
+	rows, err := q.db.Query(ctx, reviewFirmSites, before)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReviewFirmSitesRow
+	for rows.Next() {
+		var i ReviewFirmSitesRow
+		if err := rows.Scan(&i.ID, &i.OwnerID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const reviewGrants = `-- name: ReviewGrants :many
 SELECT id, user_id FROM grants WHERE expires_at > now() ORDER BY created_at
 `
@@ -582,10 +686,15 @@ SELECT i.id, i.campaign_id, i.subject_type, i.subject_id, i.group_id, i.user_id,
        (SELECT max(gi.last_active_at) FROM igloos gi WHERE gi.owner_id = i.user_id)::timestamptz AS last_igloo_activity_at,
        coalesce((SELECT jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'version', p.version) ORDER BY p.name)
                  FROM group_policies gp JOIN policies p ON p.id = gp.policy_id WHERE gp.group_id = i.group_id), '[]')::jsonb AS group_policies,
-       coalesce((SELECT coalesce(cu.display_name, 'someone') || ', across ' || b.name
+       coalesce((SELECT coalesce(cu.display_name, 'someone') || CASE WHEN bc.counterpart_json->>'type' = 'resource'
+                     THEN ' (one ' || (bc.counterpart_json->>'kind') || ' only)' ELSE '' END || ', across ' || b.name
                  FROM barrier_crossings bc JOIN barriers b ON b.id = bc.barrier_id
-                 LEFT JOIN users cu ON cu.id::text = bc.counterpart_json->>'id'
-                 WHERE i.subject_type = 'barrier_crossing' AND bc.id::text = i.subject_id), '')::text AS crossing_detail
+                 LEFT JOIN users cu ON cu.id::text = coalesce(bc.counterpart_json->>'owner', bc.counterpart_json->>'id')
+                 WHERE i.subject_type = 'barrier_crossing' AND bc.id::text = i.subject_id), '')::text AS crossing_detail,
+       coalesce((SELECT ds.name || ' (' || replace(dg.mode, '_', '-') || ')'
+                 FROM data_access_grants dg JOIN data_sources ds ON ds.id = dg.source_id
+                 WHERE i.subject_type = 'data_grant' AND dg.id::text = i.subject_id), '')::text AS data_detail,
+       coalesce((SELECT s.name FROM sites s WHERE i.subject_type = 'site' AND s.id::text = i.subject_id), '')::text AS site_detail
 FROM access_review_items i
 JOIN access_review_campaigns c ON c.id = i.campaign_id
 LEFT JOIN groups g ON g.id = i.group_id
@@ -597,10 +706,18 @@ WHERE ($1::uuid IS NULL OR i.campaign_id = $1::uuid)
   AND ($2::uuid IS NULL OR i.id = $2::uuid)
   AND ($3::uuid IS NULL OR (c.status = 'open'
        AND i.user_id IS DISTINCT FROM $3::uuid
+       -- Nobody reviews a role they hold through its group.
+       AND NOT (i.subject_type = 'role_assignment' AND i.group_id IS NOT NULL
+                AND i.group_id IN (SELECT g FROM role_groups_of($3::uuid) AS g))
        -- Neither person in a crossing reviews it.
        AND NOT EXISTS (SELECT 1 FROM barrier_crossings bc WHERE i.subject_type = 'barrier_crossing' AND bc.id::text = i.subject_id
-                       AND bc.counterpart_json->>'id' = $3::uuid::text)
-       AND (i.reviewer_id = $3::uuid OR i.reviewer_id IS NULL AND i.reviewer_pool = ANY ($4::text[]))))
+                       AND coalesce(bc.counterpart_json->>'owner', bc.counterpart_json->>'id') = $3::uuid::text)
+       AND (i.reviewer_id = $3::uuid OR i.reviewer_id IS NULL AND i.reviewer_pool = ANY ($4::text[])
+            -- A linked group's members are shown to whoever reviews the group.
+            OR i.subject_type = 'external_member' AND EXISTS (SELECT 1 FROM access_review_items m
+                WHERE m.campaign_id = i.campaign_id AND m.group_id = i.group_id AND m.subject_type <> 'external_member'
+                  AND m.user_id IS DISTINCT FROM $3::uuid
+                  AND (m.reviewer_id = $3::uuid OR m.reviewer_id IS NULL AND m.reviewer_pool = ANY ($4::text[]))))))
 ORDER BY c.due_at, g.name NULLS LAST, u.display_name, i.subject_type, i.id
 `
 
@@ -624,6 +741,8 @@ type ReviewItemsRow struct {
 	LastIglooActivityAt pgtype.Timestamptz
 	GroupPolicies       []byte
 	CrossingDetail      string
+	DataDetail          string
+	SiteDetail          string
 }
 
 // A campaign's items, or those a reviewer may decide in open campaigns (with the
@@ -669,6 +788,8 @@ func (q *Queries) ReviewItems(ctx context.Context, arg ReviewItemsParams) ([]Rev
 			&i.LastIglooActivityAt,
 			&i.GroupPolicies,
 			&i.CrossingDetail,
+			&i.DataDetail,
+			&i.SiteDetail,
 		); err != nil {
 			return nil, err
 		}
@@ -802,6 +923,34 @@ func (q *Queries) ReviewPendingMembers(ctx context.Context, groups []pgtype.UUID
 	return items, nil
 }
 
+const reviewPendingRoles = `-- name: ReviewPendingRoles :many
+SELECT p.id FROM pending_users p
+WHERE p.status = 'pending' AND EXISTS (SELECT 1 FROM pending_role_assignments r WHERE r.pending_user_id = p.id)
+ORDER BY p.email_normalised
+`
+
+// Open invitations that pre-assign roles (§4.2): a review over everything
+// lists each once, for the admins.
+func (q *Queries) ReviewPendingRoles(ctx context.Context) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, reviewPendingRoles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const reviewRemovalsToApply = `-- name: ReviewRemovalsToApply :many
 SELECT id, campaign_id, subject_type, subject_id, group_id, user_id, reviewer_id, reviewer_pool, decision, reason, decided_by, decided_at, applied_at, apply_error FROM access_review_items WHERE campaign_id = $1 AND decision = 'remove' AND applied_at IS NULL ORDER BY id
 `
@@ -883,6 +1032,24 @@ WHERE id::text = $1::text AND status = 'approved'
 
 func (q *Queries) RevokeReviewedCrossing(ctx context.Context, id string) (int64, error) {
 	result, err := q.db.Exec(ctx, revokeReviewedCrossing, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const revokeReviewedDataGrant = `-- name: RevokeReviewedDataGrant :execrows
+UPDATE data_access_grants SET revoked_at = now(), revoked_by = $1::uuid
+WHERE id::text = $2::text AND revoked_at IS NULL AND expires_at > now()
+`
+
+type RevokeReviewedDataGrantParams struct {
+	RevokedBy pgtype.UUID
+	ID        string
+}
+
+func (q *Queries) RevokeReviewedDataGrant(ctx context.Context, arg RevokeReviewedDataGrantParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeReviewedDataGrant, arg.RevokedBy, arg.ID)
 	if err != nil {
 		return 0, err
 	}

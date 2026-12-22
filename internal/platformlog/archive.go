@@ -3,6 +3,8 @@ package platformlog
 import (
 	"context"
 	"fmt"
+	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -47,12 +49,8 @@ func NewArchive(r *Ring, pool *pgxpool.Pool) *Archive {
 // copied.
 func (a *Archive) Flush(ctx context.Context) error {
 	q := store.New(a.db)
-	for {
-		lines, last, _ := a.Ring.Since(a.saved, batch)
-		if len(lines) == 0 {
-			a.saved = last
-			break
-		}
+	waiting, _, _ := a.Ring.Since(a.saved, math.MaxInt)
+	for lines := range slices.Chunk(waiting, batch) {
 		p := store.InsertPlatformLogsParams{}
 		for _, l := range lines {
 			p.Ts = append(p.Ts, pgtype.Timestamptz{Time: l.TS, Valid: true})
@@ -80,6 +78,7 @@ func (a *Archive) Before(ctx context.Context, before time.Time, f Filter, max in
 		Before: pgtype.Timestamptz{Time: before, Valid: true}, Levels: levels,
 		Text:        pgtype.Text{String: likeEscape(f.Text), Valid: f.Text != ""},
 		EventPrefix: likeEscape(f.Event),
+		Igloo:       pgtype.Text{String: f.Igloo, Valid: f.Igloo != ""},
 		MaxRows:     int32(min(max, 1000)), // #nosec G115 -- capped just here
 	})
 	if err != nil {

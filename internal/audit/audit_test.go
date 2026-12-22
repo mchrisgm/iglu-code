@@ -160,6 +160,17 @@ func TestAKeyThisKeyringCannotOpenLeavesTheRestReadable(t *testing.T) {
 	if e := found[0]; e.ActorName != "Unreadable #"+anna[:8] || e.IP != "" || e.Action != "auth.login" {
 		t.Fatalf("with a key it cannot open = %+v", e)
 	}
+	// What the person does next is still written, without their personal fields.
+	if err := New(pool, other).Write(ctx, login(anna)); err != nil {
+		t.Fatal(err)
+	}
+	found, err = l.Find(ctx, Filter{}, 0, 10)
+	if err != nil || len(found) != 2 || found[0].Action != "auth.login" || found[0].IP != "" {
+		t.Fatalf("written with a key it cannot open = %+v %v", found, err)
+	}
+	if v, err := l.Verify(ctx); err != nil || v.BrokenAt != 0 {
+		t.Fatalf("chain = %+v, %v", v, err)
+	}
 }
 
 func TestATamperedOrRemovedRowBreaksTheChain(t *testing.T) {

@@ -129,7 +129,7 @@ func (q GroupQuota) limits() QuotaLimits {
 
 func usage(u quotas.Usage) QuotaUsage {
 	return QuotaUsage{RunningCores: u.RunningCores, RunningMemoryGb: float32(u.RunningMemoryMB) / 1024, RunningIgloos: u.RunningIgloos,
-		TotalDiskGb: u.TotalDiskGB, Gpus: u.GPUs}
+		TotalDiskGb: u.TotalDiskGB, Gpus: u.GPUs, Sites: u.Sites}
 }
 
 func groupQuota(q quotas.Quota, name string, u quotas.Usage) GroupQuota {

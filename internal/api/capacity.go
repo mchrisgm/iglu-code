@@ -39,7 +39,7 @@ func (s *Server) queued(ctx context.Context, id string) (igloos.Igloo, audit.Eve
 	if !held.Authorize(roles.Permission("ops.queue.manage"), on).Allowed {
 		return ig, audit.Event{}, &noIgloo, nil
 	}
-	if stop, err := s.barrierStop(ctx, session, ig.OwnerID.String(), barriers.Inspect); err != nil || stop != nil {
+	if stop, err := s.barrierStop(ctx, session, ig.OwnerID.String(), barriers.Inspect, barriers.Resource{Kind: barriers.Igloo, ID: ig.ID.String()}); err != nil || stop != nil {
 		return ig, audit.Event{}, &noIgloo, err
 	}
 	if time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
@@ -124,7 +124,11 @@ func (s *Server) GetCapacityEstimate(ctx context.Context, request GetCapacityEst
 	if err != nil {
 		return nil, err
 	}
-	reason, err := s.igloos.Estimate(ctx, session.UserID, billingGroup(ents["igloos.cores"]), request.Params.Cores, request.Params.MemoryMb, request.Params.DiskGb)
+	group, err := s.billingFor(ctx, session.UserID, ents)
+	if err != nil {
+		return nil, err
+	}
+	reason, err := s.igloos.Estimate(ctx, session.UserID, group, request.Params.Cores, request.Params.MemoryMb, request.Params.DiskGb)
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +144,8 @@ func (s *Server) GetCapacityEstimate(ctx context.Context, request GetCapacityEst
 }
 
 // GetCapacity is the admin capacity page's data (spec §12.9). People and
-// igloos show only where the session's ops.live.view reaches their owner;
+// igloos show only where the session's ops.live.view reaches their owner and
+// no information barrier stands between;
 // groups only with an unscoped role.
 func (s *Server) GetCapacity(ctx context.Context, request GetCapacityRequestObject) (GetCapacityResponseObject, error) {
 	session, _ := currentSession(ctx)
@@ -196,8 +201,15 @@ func (s *Server) GetCapacity(ctx context.Context, request GetCapacityRequestObje
 		return nil, err
 	}
 	everywhere, _, _ := held.Reach("ops.live.view")
+	barred, err := s.barred(ctx, session)
+	if err != nil {
+		return nil, err
+	}
 	may := map[string][2]bool{} // owner -> may see, may manage the queue
 	allowed := func(owner string) (bool, bool, error) {
+		if barred[owner] { // admin inspection needs a crossing (spec §5.9)
+			return false, false, nil
+		}
 		if m, ok := may[owner]; ok {
 			return m[0], m[1], nil
 		}

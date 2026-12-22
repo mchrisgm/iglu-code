@@ -1,18 +1,31 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
-import { ApiError, getJSON, sendJSON, type Barrier, type BarrierCrossing, type BarrierEvent, type Group, type Me, type NamedRef } from '../api/client'
+import { ApiError, getJSON, sendJSON, type Barrier, type BarrierCrossing, type BarrierEvent, type BarrierSuspension, type Group, type Me, type NamedRef } from '../api/client'
 import { Button, ButtonLink, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
-import { attempt, crossingBadge, draftOf, draftProblems, modeHelp, modeWords, sideNames, type BarrierDraft } from './barrierView'
+import {
+  attempt,
+  crossingBadge,
+  crossingWords,
+  draftOf,
+  draftProblems,
+  modeHelp,
+  modeWords,
+  sideNames,
+  suspendedPeople,
+  suspensionTitle,
+  type BarrierDraft,
+} from './barrierView'
 import { FindPerson } from './GiveRole'
 import { ObjectTabs } from './History'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
+import { dateFormat } from '../time'
 
 const manage = 'barriers.manage'
 const approve = 'barriers.cross_approve'
-const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
-const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
+const day = dateFormat({ dateStyle: 'medium' }).format
+const when = dateFormat({ dateStyle: 'medium', timeStyle: 'short' }).format
 const back = (
   <Link to="/admin/barriers" className="page__back">
     Barriers & crossings
@@ -139,9 +152,7 @@ export function CrossingRow({ crossing: c, decide }: { crossing: BarrierCrossing
   return (
     <li data-tour="crossing-row">
       <div className="rows__title">
-        <span>
-          {c.user.name} with {c.counterpart.name}
-        </span>
+        <span className="rows__wrap">{crossingWords(c)}</span>
         <StatusBadge tone={badge.tone}>{badge.words}</StatusBadge>
       </div>
       <div className="rows__meta">
@@ -189,7 +200,7 @@ function Decide({ crossing, decision, onClose, onDone }: { crossing: BarrierCros
       <Dialog
         open={!askSignIn}
         onClose={onClose}
-        title={`${decisionWords[decision]} the crossing of ${crossing.user.name} with ${crossing.counterpart.name}`}
+        title={`${decisionWords[decision]} the crossing of ${crossingWords(crossing)}`}
         footer={
           <>
             <Button onClick={onClose}>Cancel</Button>
@@ -201,7 +212,7 @@ function Decide({ crossing, decision, onClose, onDone }: { crossing: BarrierCros
       >
         <p>
           {decision === 'approve'
-            ? `They can work together across ${crossing.barrier.name} for ${crossing.days === 1 ? '1 day' : `${crossing.days} days`} from now.`
+            ? `${crossing.resource ? `${crossing.user.name} can reach that ${crossing.resource.kind}, and nothing else,` : 'They can work together'} across ${crossing.barrier.name} for ${crossing.days === 1 ? '1 day' : `${crossing.days} days`} from now.`
             : decision === 'reject'
               ? 'The barrier stays closed between them.'
               : 'The barrier closes between them at once.'}
@@ -313,12 +324,50 @@ function BarrierView({ barrier, onSaved }: { barrier?: Barrier; onSaved: () => v
             </dl>
             {barrier.description && <p>{barrier.description}</p>}
             <Members barrier={barrier} />
+            <Suspended barrier={barrier.id} />
             <CrossingsRegister barrier={barrier.id} />
             <Attempts barrier={barrier.id} />
           </>
         )
       )}
     </main>
+  )
+}
+
+/** What people shared before the barrier stood in the way, and whom it now keeps out. */
+function Suspended({ barrier }: { barrier: string }) {
+  const loaded = useLoad(() => getJSON<{ suspended: BarrierSuspension[] }>(`/api/admin/barriers/${barrier}/suspended`))
+  return (
+    <section aria-labelledby="suspended-heading" data-tour="barrier-suspended">
+      <h2 id="suspended-heading">Cut off by this barrier</h2>
+      {loaded.status === 'loading' && <Skeleton label="Loading what the barrier cuts off" lines={3} />}
+      {loaded.status === 'error' && (
+        <ErrorState title="Unable to load what the barrier cuts off" onRetry={loaded.retry}>
+          Check your connection and try again.
+        </ErrorState>
+      )}
+      {loaded.status === 'ready' &&
+        (loaded.data.suspended.length === 0 ? (
+          <EmptyState title="Nothing cut off">No site, project or data source shared before now crosses this barrier.</EmptyState>
+        ) : (
+          <>
+            <p className="page__hint">These were shared before the barrier stood in the way. Their owners have been told.</p>
+            <ul className="rows" aria-label="Cut off by this barrier">
+              {loaded.data.suspended.map((s) => (
+                <li key={`${s.kind} ${s.id}`}>
+                  <div className="rows__title">
+                    <span className="rows__wrap">{suspensionTitle(s)}</span>
+                  </div>
+                  <div className="rows__meta">
+                    <span className="rows__wrap">Kept from {suspendedPeople(s.people)}</span>
+                    <span>Since {day(new Date(s.since))}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        ))}
+    </section>
   )
 }
 

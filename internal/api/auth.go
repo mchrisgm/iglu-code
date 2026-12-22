@@ -152,7 +152,7 @@ func (s *Server) provider(id identity.Provider) (identity.Authenticator, bool) {
 
 // GetAuthProviders lists the enabled providers for the sign-in page.
 func (s *Server) GetAuthProviders(context.Context, GetAuthProvidersRequestObject) (GetAuthProvidersResponseObject, error) {
-	out := AuthProviders{Mock: s.mock}
+	out := AuthProviders{Mock: s.mock, InsecureDev: &s.insecureDev}
 	out.Providers = []struct {
 		Id   ProviderID `json:"id"`
 		Name string     `json:"name"`
@@ -321,6 +321,9 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 func (s *Server) Logout(ctx context.Context, _ LogoutRequestObject) (LogoutResponseObject, error) {
 	x := ctx.Value(exchangeKey{}).(exchange)
 	if c, err := x.r.Cookie(sessionCookie); err == nil && s.identity != nil {
+		if session, ok := currentSession(ctx); ok && s.workspace != nil {
+			s.workspace.SignedOut(ctx, session.Key)
+		}
 		if err := s.identity.SignOut(ctx, c.Value); err != nil {
 			return nil, err
 		}
@@ -338,7 +341,7 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 	if !ok {
 		return GetMe401JSONResponse{ErrorJSONResponse{Error: "unauthenticated", Message: "Sign in to continue."}}, nil
 	}
-	me := Me{DisplayName: session.DisplayName, AuthProvider: SessionProvider(session.AuthProvider)}
+	me := Me{DisplayName: session.DisplayName, AuthProvider: SessionProvider(session.AuthProvider), InsecureDev: &s.insecureDev}
 	if err := me.Id.UnmarshalText([]byte(session.UserID)); err != nil {
 		return nil, err
 	}
@@ -352,6 +355,13 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 	}
 	if session.Email != "" {
 		me.Email = &session.Email
+	}
+	if s.settings != nil {
+		var zone string
+		if err := s.settings.Decode("system.display_tz", &zone); err != nil {
+			return nil, err
+		}
+		me.DisplayTz = &zone
 	}
 	me.Permissions = []string{}
 	if s.roles != nil {
@@ -391,25 +401,25 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 		}
 	}
 	if s.dataAccess != nil {
-		if me.DataRequests, err = s.openDataRequests(ctx, session.UserID); err != nil {
+		if me.DataRequests, err = s.openDataRequests(ctx, session); err != nil {
 			return nil, err
 		}
 	}
-	if s.downloads != nil {
-		if me.DownloadApprovals, err = s.downloads.ToDecide(ctx, session.UserID); err != nil {
-			return nil, err
-		}
-	}
-	return GetMe200JSONResponse(me), nil
-}
-
-// openDataRequests counts the open data requests person decides, and their own.
-func (s *Server) openDataRequests(ctx context.Context, person string) (*int, error) {
-	decide, err := s.dataAccess.ToDecide(ctx, person)
+	waiting, err := s.approvals(ctx, session)
 	if err != nil {
 		return nil, err
 	}
-	mine, err := s.dataAccess.Mine(ctx, person)
+	me.Approvals = len(waiting)
+	return GetMe200JSONResponse(me), nil
+}
+
+// openDataRequests counts the open data requests the caller decides, and their own.
+func (s *Server) openDataRequests(ctx context.Context, session identity.Session) (*int, error) {
+	decide, err := s.dataToDecide(ctx, session)
+	if err != nil {
+		return nil, err
+	}
+	mine, err := s.dataAccess.Mine(ctx, session.UserID)
 	if err != nil {
 		return nil, err
 	}

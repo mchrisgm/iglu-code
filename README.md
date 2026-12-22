@@ -8,6 +8,92 @@ every action is audited.
 Iglu is being built tier by tier from its specification. [STATUS.md](STATUS.md) shows
 what exists today and what comes next.
 
+## Architecture
+
+Iglu is one Go program with a Postgres database. It serves the web app, creates igloos on a
+Proxmox cluster, stands between every igloo and the outside, and records what happens.
+
+```mermaid
+flowchart LR
+    browser["Browser"] -->|HTTPS| proxy["The firm's reverse proxy"]
+    proxy -->|":8787: app, workspaces, hosted sites"| iglu["iglu-server"]
+    iglu --- db[("Postgres")]
+
+    subgraph cluster["Proxmox cluster"]
+        hostd["iglu-hostd on each node"]
+        subgraph net["Igloo network: everything not allowed is dropped"]
+            igloo["Igloo (LXC): editor and iglu-agent"]
+        end
+        gateway["Igloo gateway"]
+    end
+
+    iglu -->|API token| pve["Proxmox API"] --> igloo
+    iglu -->|mutual TLS :8790| hostd -->|mounts drives| igloo
+    iglu -->|workspace and agent| igloo
+    igloo -->|":8788: enrolment, credentials"| iglu
+    igloo -->|":3128: egress proxy, allowed hosts only"| iglu
+    igloo --> gateway -->|attached sources only| data[("Databases")]
+
+    iglu --> idp["Entra ID and Graph, GitHub"]
+    iglu --> vault["Azure Key Vault"]
+    iglu -->|for igloos| outside["GitHub, Azure DevOps, package mirrors, HTTPS data sources"]
+```
+
+An igloo never holds a password that outlives it: Iglu hands out short-lived credentials for
+git and data, and the [threat model](docs/threat-model.md) says what each boundary protects.
+
+## Setup
+
+In this order. Each guide names what it needs from the one before.
+
+1. **Install Iglu** on a host with Postgres, in containers or under systemd, behind the firm's
+   TLS reverse proxy: [Installing and upgrading](docs/admin/installing.md). It covers DNS and
+   certificates for Iglu's own address, the workspace domain and the hosting web zone; more on
+   those is in [Workspaces](docs/admin/workspaces.md) and
+   [Hosted sites](docs/admin/hosting.md), short names included.
+2. **Sign-in.** Register Iglu in Microsoft Entra: redirect URIs, API permissions, the Azure
+   DevOps scope, groups, one tenant, assignment required and conditional access
+   ([Sign in with Microsoft](docs/admin/sign-in-microsoft.md)). Make the firm's GitHub App
+   ([Sign in with GitHub](docs/admin/sign-in-github.md)). GitHub webhooks come with pull
+   request environments (P2).
+3. **Proxmox.** The pool, the token's role (`scripts/create-proxmox-role.sh`), storage and
+   backup storage: [Proxmox](docs/admin/proxmox.md).
+4. **The igloo network.** The bridge, the gateway and its nftables rules, the resolver and the
+   cluster firewall, with a script that proves an igloo cannot get out:
+   [Igloo network](docs/admin/network.md).
+5. **`iglu-hostd`** and its certificates on every node, which network drives need:
+   [iglu-hostd](docs/admin/iglu-hostd.md).
+6. **Azure Key Vault**, for the secrets igloos get: [Secrets](docs/admin/secrets.md).
+7. **Package mirrors:** [Package registries](docs/admin/packages.md), and
+   [language versions](docs/admin/runtimes.md) for igloos.
+8. **Data sources**, with notes on drivers per type, and what a network drive needs on the
+   nodes and the file server: [Data sources](docs/admin/data-sources.md).
+9. **Groups, policies and roles.** The [admin guide](docs/admin-guide.md) has worked examples.
+
+The user CLI and its device sign-in are P2.
+
+## Operations
+
+| Topic | Guide |
+|---|---|
+| Building templates, scanning them and the monthly rebuild | [Template versions](docs/admin/templates.md) |
+| Every environment variable | [Environment](#environment), below |
+| Running behind the firm's reverse proxy | [Installing](docs/admin/installing.md#behind-the-firms-reverse-proxy) |
+| Backing up and restoring Iglu: database, `IGLU_ENC_KEYS`, the backup encryption key | [Platform backups](docs/admin/platform-backups.md) |
+| Backing up and restoring igloos | [Igloo backups](docs/admin/backups.md) |
+| Upgrading Iglu, and going back | [Installing](docs/admin/installing.md#upgrading) |
+| When someone leaves | [Offboarding](docs/admin/offboarding.md) |
+| Incidents: freeze, emergency stop, quarantine, forensic export | [Operations](docs/admin/operations.md), [Break-glass account](docs/admin/break-glass.md) |
+| The encryption key register, and rotating keys | [Encryption keys](docs/admin/encryption-keys.md) |
+| Setting up a cluster: network, shared storage, gateway pair, node labels | [Cluster](docs/admin/cluster.md), [More than one node](docs/admin/network.md#more-than-one-node) |
+| Draining and patching nodes, and a node that fails | [Cluster](docs/admin/cluster.md) |
+| Monitoring and alerts | [Metrics](docs/admin/metrics.md), [Live console](docs/admin/live-console.md), [Status page](docs/admin/status-page.md) |
+| Personal data, retention, and requests from people about theirs | [Privacy pack](docs/privacy.md), [Privacy and records](docs/admin/privacy.md) |
+| The audit log and its event names | [Audit log](docs/admin/audit.md), [audit events](docs/audit-events.md) |
+
+Every admin page is listed in the [admin guide](docs/admin-guide.md). People who use igloos
+have the [user guide](docs/user-guide.md), which is also what the help panel shows.
+
 ## Development
 
 You need Go (the version in `go.mod`; older Go toolchains fetch it automatically),
@@ -20,7 +106,8 @@ installs its packages. The browser tests need Playwright's Chromium once:
 make lint test audit   # what CI runs; `test` starts Postgres for you
 make build             # static binaries in ./bin
 make generate          # after editing api/openapi.yaml, the registry, migrations/ or queries/
-make demo              # Iglu in mock mode on http://localhost:8787/; needs nothing but Docker
+make demo              # Iglu in mock mode with demo data on http://localhost:8787/; needs nothing but Docker
+make demo-fresh        # the same as a new installation, with the setup wizard half done
 make db-down           # stop Postgres and discard its data
 ```
 
@@ -60,8 +147,18 @@ In mock mode (`make demo`) both sign-in providers are simulated: open
 The first start seeds the demo organisation: All Staff, Technology, Developers
 (Alice, Kim), Research, Analysts (Bob, Kim, Maya, Sam), Trading (Pete) and
 Contractors (Hugo, through GitHub), with their policies, a secrets catalogue and
-Alice's own `OPENAI_API_KEY` under Profile → My secrets. After that they are yours to
-change.
+Alice's own `OPENAI_API_KEY` under Profile → My secrets. It also adds igloos for Alice,
+Bob and Kim, Alice's hosted sites and projects, package mirrors and egress sets, the
+`team_lead` role (Maya's) and `data_steward`, a data-handling tutorial that opens trades
+PROD, Bob's progress through it all, a status page with an incident and planned
+maintenance, and a bundle in [deploy/demo](deploy/demo/README.md) to try the import
+wizard with. The running igloos send a few made-up requests through the egress proxy, so
+the live console and their Network tabs have something to show. All of this is written
+once: after that it is yours to change, and what you delete stays deleted. To start
+again, run `make db-down`.
+
+`make demo-fresh` is the same without the demo data, on its own database, with the setup
+wizard half done. Stop `make demo` first, as both use port 8787.
 
 Every route is defined first in [api/openapi.yaml](api/openapi.yaml). After editing
 it, run `make generate`; a test fails if the code and that file disagree.
@@ -81,23 +178,10 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | `IGLU_DATA_AWS_ACCESS_KEY_ID`, `IGLU_DATA_AWS_SECRET_ACCESS_KEY` | none | Iglu's own AWS (or S3-compatible) key, used to assume the role of an `s3` data source that names `role_arn` and no service account. See [Data sources](docs/admin/data-sources.md#credentials-for-igloos). |
 | `IGLU_PVE_TOKEN_SECRET` | none | The secret of the Proxmox API token named in `cluster.pve_token_id`. Needed once `cluster.pve_url` is set. See [Proxmox](docs/admin/proxmox.md). |
 | `IGLU_FORENSIC_EXPORT_PATH` | none (mock mode: a folder in the temporary directory) | Where forensic bundles of quarantined igloos are written on the Iglu host. Put it on an encrypted volume. Unset, exports are refused. See [Operations](docs/admin/operations.md#quarantine). |
-| `IGLU_DOWNLOAD_STAGING_PATH` | none (mock mode: a folder in the temporary directory) | The download staging store: files a person asked to download wait here for approval (spec §16.2). Put it on an encrypted volume, and with several Iglu instances on storage they all share. Unset, download requests are refused. See [Download approval](docs/admin/downloads.md). |
-| `IGLU_DOWNLOAD_REQUEST_TTL_HOURS` | `72` | How long a download request waits for a decision before it expires. |
-| `IGLU_SUBNET`, `PVE_BRIDGE`, `IGLU_GATEWAY_IP`, `INTERNAL_LISTENER_IP`, `IGLU_DNS` | see [Igloo network](docs/admin/network.md) | Seed the `network.*` igloo network settings at the first start. |
-| `PVE_URL`, `PVE_TOKEN_ID`, `PVE_VERIFY_TLS`, `PVE_CA_BUNDLE`, `PVE_STORAGE`, `PVE_POOL`, `PVE_VMID_RANGE` | see [Proxmox](docs/admin/proxmox.md) | Seed the `cluster.pve_*` settings at the first start. |
-| `RUNTIME_STORE_DIR` | empty | Seeds `runtimes.store_dir` at the first start: the folder, on encrypted storage, where imported language and tool versions are kept. See [Languages and runtimes](docs/admin/runtimes.md). |
-| `VULN_BLOCK_SEVERITY` | `critical` | Seeds `templates.vuln_block_severity` at the first start: the severity at which a fixable finding in a template scan deprecates the version. See [Template versions](docs/admin/templates.md). |
-| `MIGRATE_MAX_GB` | `20` | Seeds `igloos.migrate_max_gb` at the first start: the largest work folder, in GB, that "Move to new template" copies to the new igloo. See [Template versions](docs/admin/templates.md#move-to-new-template). |
+| `IGLU_DOWNLOAD_STAGING_PATH` | none (mock mode: a folder in the temporary directory) | The download staging store: files a person asked to download wait here for approval (spec §16.2). Put it on an encrypted volume, and with several Iglu instances on storage they all share. Personal data exports wait here too. Unset, both are refused. See [Download approval](docs/admin/downloads.md). |
 | `ROLE_MAP` | none | Gives built-in roles to Microsoft Entra groups at the first start: comma-separated `role=group object ID` entries, such as `admin=0f1e2d3c-…`. Read once; after that roles are managed in Iglu. See [Roles and admins](docs/admin/roles.md). In mock mode it defaults to the demo cast's roles. |
-| `ADMIN_UPN_PATTERN` | none | Seeds the admin account rule (`admins.admin_upn_pattern`) at the first start: a regular expression that a Microsoft sign-in name must match for its roles to count, such as `^adm-.*@firm\.com$`. See [Roles and admins](docs/admin/roles.md). |
-| `ADMIN_SESSION_HOURS` | `4` | Seeds `admins.admin_session_hours` at the first start: how long a session that holds a role lasts. See [Roles and admins](docs/admin/roles.md). |
-| `REQUIRE_FOUR_EYES` | `true` | Seeds `admins.require_four_eyes` at the first start: whether changes to the control plane wait for a second approver. Set `false` only in a small deployment. See [Change approval](docs/admin/change-approval.md). |
-| `MIN_ADMINS` | `2` | Seeds `admins.min_admins` at the first start: how many people must hold the admin role at all times. See [Roles and admins](docs/admin/roles.md). |
 | `IGLU_BOOTSTRAP_ADMIN_UPNS` | none | Emergency admin list: comma-separated Microsoft sign-in names (UPNs) that hold the `admin` role whatever roles are stored. For first setup and for getting back in; Iglu logs a warning at every use. Remove it afterwards. See [Roles and admins](docs/admin/roles.md). |
 | `AUDIT_LOG_FILE` | none | An absolute path, such as `/var/log/iglu/audit.jsonl`, that receives a copy of every audit event as one JSON line, for a SIEM to pick up. Lines carry user IDs, not names or addresses. Each day the file is renamed with its date (`audit-2026-12-18.jsonl`). Give each Iglu instance its own path. See [Audit log](docs/admin/audit.md). |
-| `AUDIT_RETENTION_DAYS` | `2555` (about 7 years) | Seeds `privacy.retention_audit_days` at the first start: how long audit events are kept, in days, at least 30. Older events are archived and then removed by the nightly privacy purge, but only when `AUDIT_ARCHIVE_DIR` is set. See [Privacy and records](docs/admin/privacy.md). |
-| `EGRESS_MBPS_PER_IGLOO` | `50` | Bandwidth through the egress proxy per igloo, in megabits per second, shared by all its connections in both directions. |
-| `EGRESS_MAX_CONNECTIONS_PER_IGLOO` | `200` | Open connections through the egress proxy per igloo. Past it, new ones are refused as `too_many_connections`. |
 | `AZURE_KEYVAULT_URL` | none | The Azure Key Vault Iglu reads secrets from, such as `https://firm-iglu.vault.azure.net`. Iglu signs in to it with `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and either `AZURE_CLIENT_SECRET` or `AZURE_CLIENT_CERTIFICATE_PATH` (with `AZURE_CLIENT_CERTIFICATE_PASSWORD` if the file has one); with neither, it uses the machine's managed identity (a user-assigned one when `AZURE_CLIENT_ID` is set). Unset, igloos get no catalogue secrets. See [Secrets](docs/admin/secrets.md). |
 | `METRICS_TOKEN` | none | Lets a caller that sends `Authorization: Bearer <token>` read `/metrics`. At least 32 characters (`openssl rand -hex 32`). With neither this nor `METRICS_ALLOW_CIDRS` set, `/metrics` answers 404. See [Metrics](docs/admin/metrics.md). |
 | `METRICS_ALLOW_CIDRS` | none (this machine, in mock mode) | Address ranges that may read `/metrics` without a token, comma-separated, such as `10.0.5.12/32`. |
@@ -105,26 +189,84 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | `IGLU_WORKSPACE_DOMAIN` | none (required, except in mock mode and with `IGLU_ALLOW_INSECURE_DEV`) | The domain igloos' workspaces are served under, such as `ws.iglu.firm.example`: each igloo opens at `https://<short id>.ws.iglu.firm.example/`. It needs a wildcard DNS record (`*.ws.iglu.firm.example`) pointing at Iglu's reverse proxy and a wildcard TLS certificate for it. Keep it off the main address's cookie scope: not a parent of `IGLU_BASE_URL`'s host. See [Workspaces](docs/admin/workspaces.md). |
 | `IGLU_ALLOW_PATH_WORKSPACES` | off | `1` serves workspaces at `/w/<short id>/` on Iglu's own address instead. Only with `IGLU_MOCK=1` or `IGLU_ALLOW_INSECURE_DEV=1`: a workspace on the main origin runs its JavaScript next to Iglu's, so it could call Iglu's API as you. Never with real users or data. |
 | `IGLU_SHORT_NAME_ADDR` | none | Where Iglu listens on plain HTTP for bare site names, such as `:80` on the internal interface. It only redirects `http://myriskapp/` to `https://myriskapp.<web zone>/`. Unset, short names are not served. See [Hosted sites](docs/admin/hosting.md#short-names). |
-| `IGLU_ALLOW_INSECURE_DEV` | off | `1` accepts a plain-HTTP `IGLU_BASE_URL`. For local development only, never with real users or data. |
+| `IGLU_ALLOW_INSECURE_DEV` | off | `1` accepts a plain-HTTP `IGLU_BASE_URL`, and a red bar on every page says so. For local development only, never with real users or data. |
 | `IGLU_MOCK` | off | `1` simulates every external system (identity provider, Proxmox, source control and the rest). For demos and tests only, never with real users or data. |
+| `IGLU_DEMO` | off | Only with `IGLU_MOCK=1`. `1` adds the demo data: igloos, hosted sites, projects, package mirrors, roles, tutorial progress and status posts. `fresh` leaves the setup wizard half done instead. Both are written once per database. `make demo` sets `1`, `make demo-fresh` sets `fresh`. |
 | `IGLU_TEST_DATABASE_URL` | the compose database | Tests only. A Postgres server on which the tests may create and drop databases. |
 
-`make build` also builds `bin/iglu-agent`, the agent that runs inside every igloo
-([Proxmox](docs/admin/proxmox.md#the-agent)), and `bin/iglu-admin`, the host-side tool. It reads
-`IGLU_DATABASE_URL` and `IGLU_ENC_KEYS` like the server. Its commands are
-`iglu-admin breakglass setup|enable|disable` ([Break-glass account](docs/admin/break-glass.md)),
-`iglu-admin rotate-keys` ([Encryption keys](docs/admin/encryption-keys.md)),
-`iglu-admin verify-audit-archive FILE...` ([Audit log](docs/admin/audit.md)),
-`iglu-admin status post` ([Status page](docs/admin/status-page.md#a-copy-that-outlives-iglu)),
-`iglu-admin emergency-stop` ([Operations](docs/admin/operations.md#from-the-host)), and
-`iglu-admin template register` and `iglu-admin internal-ca`
-([Proxmox](docs/admin/proxmox.md#templates-and-enrolment)).
+#### First values of settings
 
 Everything else is a setting stored in the database
-([settings reference](docs/settings-reference.md)). Some settings can take their
-first value from an environment variable, for example `LOGIN_PROVIDERS=microsoft`. It
-applies only when nothing is stored yet; after that the stored value wins. A value
-that is not valid stops the server from starting.
+([settings reference](docs/settings-reference.md)). These variables give a setting its
+first value: they apply only when nothing is stored yet, and after that the stored value
+wins. A value that is not valid stops the server from starting.
+
+<!-- seed-table:start (generated from internal/registry by `make generate`) -->
+| Variable | Default | Gives the first value of |
+|---|---|---|
+| `IGLU_DISPLAY_TZ` | `"UTC"` | `system.display_tz`: The IANA time zone, such as Europe/London, that Iglu shows times in and reads data access hours windows in. An unknown name counts as UTC. |
+| `TRUSTED_PROXY_CIDRS` | `[]` | `system.trusted_proxy_cidrs`: Networks of the reverse proxies in front of Iglu. Only from these does Iglu believe the X-Forwarded-For header when it works out a client's address, which feeds rate limits, audit and login checks. Leave empty when clients connect directly. |
+| `LOGIN_PROVIDERS` | `["microsoft","github"]` | `identity.login_providers`: Which providers people may sign in with. A provider is offered only if it is listed here and has been configured. |
+| `ENTRA_TENANT_ID` | `""` | `identity.entra_tenant_id`: The directory (tenant) ID of the firm's Microsoft Entra tenant. Only accounts from this tenant can sign in with Microsoft. Leave empty to keep Microsoft sign-in off. |
+| `ENTRA_CLIENT_ID` | `""` | `identity.entra_client_id`: The application (client) ID of Iglu's app registration in Microsoft Entra. Its client secret is set in the environment as IGLU_ENTRA_CLIENT_SECRET. |
+| `GITHUB_CLIENT_ID` | `""` | `identity.github_client_id`: The client ID of the firm's GitHub App (not its app ID). Its client secret is set in the environment as IGLU_GITHUB_CLIENT_SECRET. Leave empty to keep GitHub sign-in off. |
+| `GITHUB_ORGS` | `[]` | `identity.github_orgs`: The firm's GitHub organisations. Only an active member of at least one of them can sign in with GitHub, checked at every sign-in. With none listed, GitHub sign-in is off. |
+| `ADO_ORGS` | `[]` | `source.ado_orgs`: The firm's Azure DevOps organisations. People who signed in with Microsoft see the repositories Azure DevOps lets them see in these organisations, so Iglu asks them to consent to reading Azure DevOps code. With none listed, Azure DevOps is off. |
+| `SUSPENDED_DELETE_DAYS` | `14` | `identity.suspended_delete_days`: How many days after a person is suspended their igloos are deleted. Igloos on legal hold are kept. Reinstating the person before then keeps them. |
+| `CPU_OVERCOMMIT` | `3` | `capacity.cpu_overcommit`: How many igloo cores Iglu admits for each physical core on the cluster. Above this, a create, start or resume waits for capacity. |
+| `MEM_OVERCOMMIT` | `1` | `capacity.mem_overcommit`: How much igloo memory Iglu admits for each byte of memory on the cluster. 1 admits no more than the cluster has. |
+| `DISK_CEILING_PCT` | `85` | `capacity.disk_ceiling_pct`: The share of the igloo storage that igloos' disks may take up. A new igloo that would go past it waits for capacity. |
+| `MAX_RUNNING_IGLOOS_GLOBAL` | `0` | `capacity.max_running_igloos_global`: How many igloos may run at once across the whole cluster. 0 sets no cap beyond CPU, memory and disk. |
+| `MIGRATE_MAX_GB` | `20` | `igloos.migrate_max_gb`: "Move to new template" copies the igloo's work folder to the new igloo. A folder larger than this is refused before anything is made; its owner can make it smaller first. |
+| `RUNTIME_STORE_DIR` | `""` | `runtimes.store_dir`: The folder on the Iglu host where imported language and tool versions are kept, by checksum, and served to igloos. Put it on encrypted storage. Empty means nothing can be imported. |
+| `AI_GATEWAY_URL` | `""` | `ai.gateway_url`: The address of the firm's AI gateway, such as https://ai.firm.example. With it set and gateway-only mode on, igloos reach AI providers only through the gateway. |
+| `VULN_BLOCK_SEVERITY` | `"critical"` | `templates.vuln_block_severity`: When a vulnerability scan finds something of this severity or worse that has a fix available, the template version is marked deprecated and admins are told. People can still make igloos from a deprecated version; blocking it stays an admin's decision. Choose none to switch this off. |
+| `ADMIN_UPN_PATTERN` | `""` | `admins.admin_upn_pattern`: A regular expression, such as ^adm-.*@firm\.com$. When set, roles count only for a Microsoft account whose sign-in name (UPN) matches it, whatever its letter case, so admins use a separate privileged account for administration. Roles assigned to other accounts stay in place but are inactive. Leave empty to let roles count for every account. |
+| `ADMIN_SESSION_HOURS` | `4` | `admins.admin_session_hours`: How many hours after signing in a session that holds a role ends, however active it is. Such a session also ends after 15 minutes without use. The general session lifetime and idle timeout still apply where they are shorter. A change applies to sessions that already exist. |
+| `MIN_ADMINS` | `2` | `admins.min_admins`: How many people must hold the admin role at all times. Iglu refuses to take the role away from someone when fewer would be left. People who cannot use the role do not count: suspended people, accounts outside the admin account rule, and roles that are scoped, expired or eligible (switched on only for a few hours at a time). |
+| `REQUIRE_FOUR_EYES` | `true` | `admins.require_four_eyes`: When on, a change to policies, roles, settings marked for it and the catalogues waits as a change request until someone else with the approver role approves it. Turn it off only in a small deployment that cannot spare a second person: every change then applies at once, and the admin pages say so. Until two people can approve, Iglu is in bootstrap mode and changes apply at once whatever this says. |
+| `PVE_URL` | `""` | `cluster.pve_url`: The address of the Proxmox VE API, such as https://pve1.firm.example:8006. Iglu creates and runs igloos through it. The API token's secret is set in the environment as IGLU_PVE_TOKEN_SECRET. Leave empty until Proxmox is connected; no igloo can be created before. |
+| `PVE_TOKEN_ID` | `""` | `cluster.pve_token_id`: The API token Iglu signs in to Proxmox with, written user@realm!token-name. Give it only the privileges in the admin guide, on the igloo pool. |
+| `PVE_VERIFY_TLS` | `true` | `cluster.pve_verify_tls`: When on, Iglu checks the Proxmox API's certificate against the system's trusted roots, or against the CA bundle below if one is set. Turn it off only on a test cluster: anyone between Iglu and Proxmox could then read the API token. |
+| `PVE_CA_BUNDLE` | `""` | `cluster.pve_ca_file`: Path, on the Iglu server, of a PEM file with the certificate authority that signed the Proxmox API's certificate. Leave empty to use the system's trusted roots. |
+| `PVE_STORAGE` | `""` | `cluster.pve_storage`: The Proxmox storage igloo disks are created on. It must hold snapshots and clones, as save points need: ZFS, LVM-thin or Ceph RBD. Iglu refuses to start with any other kind. |
+| `PVE_POOL` | `"iglu"` | `cluster.pve_pool`: The Proxmox resource pool igloos are created in. Iglu's API token should have rights on this pool only. |
+| `PVE_VMID_RANGE` | `"20000-29999"` | `cluster.pve_vmid_range`: The Proxmox VM ids Iglu may give igloos, written first-last. Keep the range clear of other guests on the cluster. |
+| `IGLU_SUBNET` | `"10.77.0.0/22"` | `network.igloo_subnet`: The IPv4 network igloos get their fixed addresses from, such as 10.77.0.0/22. The gateway, Iglu's internal address and the resolver are never given to an igloo. Changing it does not move igloos that already have an address. |
+| `PVE_BRIDGE` | `"vmbr1"` | `network.igloo_bridge`: The Proxmox bridge (or SDN VNet) igloos are attached to. It must carry only igloo traffic. |
+| `IGLU_GATEWAY_IP` | `"10.77.0.1"` | `network.igloo_gateway`: The igloo gateway's address on the igloo subnet: the only route out, which forwards only to Iglu's services. |
+| `SNAT_PER_IGLOO` | `true` | `network.snat_per_igloo`: On, the igloo gateway translates all igloos to one address towards your services. Off, you route the igloo subnet in your network and services see each igloo's address. Apply it with iglu-admin gateway-config. |
+| `IGLU_EGRESS_SNAT_IP` | `""` | `network.egress_snat_ip`: The one address the gateway gives igloo traffic when it translates, for service owners to allowlist. Apply it with iglu-admin gateway-config. |
+| `INTERNAL_LISTENER_IP` | `"10.77.0.2"` | `network.iglu_internal_ip`: The address on the igloo subnet where Iglu's internal listener and egress proxy answer igloos. Igloos may reach only this address, the resolver and their attached data sources; only this address may reach an igloo's agent and apps. |
+| `IGLU_DNS` | `"10.77.0.1"` | `network.igloo_dns`: The DNS resolver igloos use. It should answer public names and only the internal names in the data source catalogue. |
+| `EGRESS_MBPS_PER_IGLOO` | `50` | `network.egress_mbps_per_igloo`: The bandwidth each igloo gets through the egress proxy, shared by all its connections in both directions. |
+| `EGRESS_MAX_CONNECTIONS_PER_IGLOO` | `200` | `network.egress_max_connections_per_igloo`: How many connections an igloo may hold open through the egress proxy. More are refused as too_many_connections. |
+| `DATA_ALLOWED_CIDRS` | `[]` | `data.allowed_cidrs`: Every data source's servers must lie inside these networks, so nobody can grant a whole private range. Sources reached over HTTPS through the egress proxy are checked by host name instead. Empty allows none. |
+| `DATA_PROD_REQUIRES_APPROVAL` | `true` | `data.prod_requires_approval`: Every rule for a production source needs at least the owner's approval, whatever the policy says. |
+| `DATA_PROD_DENY_OPEN_NETWORK` | `true` | `data.prod_deny_open_network`: Igloos with open internet cannot attach production sources. |
+| `DATA_RW_ON_PROD_ALLOWED` | `false` | `data.rw_on_prod_allowed`: Whether any rule may give read-write access to a production source. Off caps every production rule at read. |
+| `AUDIT_RETENTION_DAYS` | `2555` | `privacy.retention_audit_days`: How many days audit events are kept. Older events are copied to an archive file, behind a signed checkpoint, and then deleted from the database. |
+| `IGLU_DOWNLOAD_REQUEST_TTL_HOURS` | `72` | `downloads.request_ttl_hours`: How many hours a download request waits for a decision before it expires and its files are deleted. A change counts for requests made after it. |
+<!-- seed-table:end -->
+
+`make build` also builds `bin/iglu-agent`, the agent that runs inside every igloo
+([Proxmox](docs/admin/proxmox.md#the-agent)), `bin/iglu-hostd`, `bin/iglu-data` for the
+templates, and `bin/iglu-admin`, the tool for the Iglu host. `iglu-admin` reads
+`IGLU_DATABASE_URL` and `IGLU_ENC_KEYS` like the server:
+
+| Command | What it does |
+|---|---|
+| `breakglass setup`, `enable`, `disable` | The [break-glass account](docs/admin/break-glass.md) |
+| `rotate-keys` | Seals stored secrets with the newest [encryption key](docs/admin/encryption-keys.md) |
+| `emergency-stop` | Stops igloos when the web app cannot ([Operations](docs/admin/operations.md#from-the-host)) |
+| `verify-audit`, `verify-audit-archive FILE...` | Checks the [audit log](docs/admin/audit.md) in the database, or in archive files |
+| `orphans` | Lists [containers without an igloo](docs/admin/proxmox.md#at-startup) |
+| `template register`, `template import-scan` | Registers a [template build](docs/admin/proxmox.md#templates-and-enrolment), and stores its [scan](docs/admin/templates.md#vulnerability-scans) |
+| `internal-ca` | Prints the certificate authority that templates must trust |
+| `resolver-config` | Writes the internal names igloos may resolve ([Igloo network](docs/admin/network.md#the-resolver)) |
+| `gateway-config` | Prints the [igloo gateway's rules](docs/admin/network.md) with the address translation the settings ask for |
+| `runtimes export` | Writes the [language versions](docs/admin/runtimes.md) for the template build |
+| `status post` | Writes the [status page](docs/admin/status-page.md#a-copy-that-outlives-iglu) somewhere that outlives Iglu |
 
 ## Contributing
 
@@ -164,7 +306,7 @@ themselves are never sent to the browser.
 ## Roles and permissions
 
 Administering Iglu is built on permissions grouped into roles. The generated
-[permissions reference](docs/permissions-reference.md) lists every permission and the
+[permissions reference](docs/roles-and-permissions.md) lists every permission and the
 built-in roles. The first roles are given with `ROLE_MAP`; see
 [Roles and admins](docs/admin/roles.md).
 
@@ -182,7 +324,22 @@ Microsoft documents for listing repositories and branches and for cloning. Pushi
 igloos uses `vso.code_write` through a second app registration, the push app
 (`identity.entra_push_client_id`), which only people allowed to push link. Microsoft
 puts every scope a person consented to into each token for a resource, so asking the
-sign-in app for write would make everyone's tokens writable (D-132, D-169).
+sign-in app for write would make everyone's tokens writable (D-132, D-169). Creating an
+Azure DevOps repository needs `vso.code_manage`, which the push app asks only from people
+whose policies allow `projects.create_repos` with an Azure DevOps location.
+
+**GitHub App permission for new repositories.** If people may make repositories from
+projects, the GitHub App needs the repository permission **Administration: Read and
+write**: creating a repository and adding a team to it both require it. The
+[GitHub sign-in guide](docs/admin/sign-in-github.md) lists the calls.
+
+**Matching GitHub sign-ins by email.** People can be set up before their first sign-in
+([invitations](docs/admin/invitations.md)); GitHub-only people are matched on the login an
+admin enters. `identity.match_github_by_email` is off by default. Turned on, a verified
+GitHub email in the firm's domains also claims an email-only invitation, so anyone in the
+firm's GitHub organisation who can add such an address to their account could take another
+person's invitation, with its groups and roles. Keep it off unless the firm manages those
+GitHub accounts.
 
 ## Hard and advisory controls
 
@@ -202,6 +359,7 @@ could work around it (spec §5.6). The table is generated from the settings regi
 | `igloos.disk_gb` | Disk per igloo | hard |
 | `igloos.max_lifetime_days` | Igloo lifetime | hard |
 | `igloos.idle_stop_minutes` | Stop when idle after | hard |
+| `igloos.naming_rule` | Igloo naming rules | hard |
 | `igloos.allowed_templates` | Templates | hard |
 | `network.network_mode` | Network access | hard |
 | `network.egress_sets` | Egress sets | hard |
@@ -287,6 +445,7 @@ could work around it (spec §5.6). The table is generated from the settings regi
 | `workspace.vm_sizes` | Virtual machine sizes | hard |
 | `hosting.ports` | Site ports | hard |
 | `hosting.max_days` | Longest share | hard |
+| `hosting.require_tutorials` | Tutorials before firm-wide sharing | hard |
 | `runtimes.allowed` | Language versions | hard |
 | `runtimes.defaults` | Default language versions | advisory |
 | `runtimes.auto_patch` | Patch versions automatically | hard |
@@ -298,6 +457,7 @@ could work around it (spec §5.6). The table is generated from the settings regi
 | `learning.recert_days` | Retake tutorials every | hard |
 | `learning.practice_igloos` | Practice igloos | hard |
 | `learning.nudges` | Learning nudges | hard |
+| `learning.samples` | Guided samples | hard |
 | `data.data_access` | Data access rules | hard |
 | `data.data_access_restrict` | Data access limits | hard |
 | `data.download_from_drives` | Download from drives | hard |
@@ -310,6 +470,28 @@ is committed or pushed, but `git commit --no-verify` skips them. Turn on
 [GitHub push protection](https://docs.github.com/en/code-security/secret-scanning/push-protection-for-repositories-and-organizations)
 and Azure DevOps secret scanning (GitHub Advanced Security for Azure DevOps) as the hard
 control. See [Secret scanning](docs/admin/secret-scanning.md).
+
+### Other soft limits
+
+Two more limits are not policy fields, so the table cannot show them:
+
+- **Copy and paste.** Anyone who can see text in an editor or a terminal in the browser can
+  copy it out, type it out or photograph it. Iglu controls files, not the clipboard: limit
+  who can see the data in the first place.
+- **"Read" with a person's own sign-in.** When a source is reached with the person's own
+  password or Entra token, what they may change is decided by the rights the database gives
+  them; Iglu's "read" is then a label. For a source that must not change, use a service
+  account with read-only rights.
+
+## Data sources
+
+With a service account, the database or share sees Iglu's account, not the person:
+Iglu's data broker log is the record of who connected, so give each source its own
+service account. Turn on the source's own auditing too. The gateway either gives
+all igloos one address or is routed so each keeps its own, and files copied off a
+drive are controlled by the download level. Both are explained in the admin guide,
+under [activity](docs/admin/data-sources.md#activity) and
+[network drives](docs/admin/data-sources.md#network-drives).
 
 ## Network limits
 
@@ -336,6 +518,26 @@ and the check that proves an igloo cannot reach an internal address it was not g
   share. Keep allowlists short, and use the audit log and the per-minute traffic
   counts to look for unusual use.
 
+## Storage options
+
+Igloo disks need a storage with snapshots and clones, because save points are snapshots.
+
+| Storage | Holds | Moving an igloo (drain) | When a node fails |
+|---|---|---|---|
+| Ceph RBD (recommended) | Igloo disks and templates | Only the configuration moves; a restart of seconds | Recover, or Proxmox HA, restarts it elsewhere with its disk |
+| NFS | Igloo backups, not igloo disks (no snapshots) | Not affected | Backups stay readable from the other nodes |
+| Local ZFS | Igloo disks and templates, on each node | Offline copy of the whole disk; with Proxmox storage replication (`pvesr`), only what changed since the last run | The disk is gone with the node, so Recover restores the newest backup |
+
+Replication is set up in Proxmox, per container (Datacenter → Replication); Iglu neither
+creates nor checks the jobs, and Recover does not use a replica. More in
+[Cluster](docs/admin/cluster.md).
+
+## Backup and restore
+
+Iglu backs up igloos through Proxmox ([Igloo backups](docs/admin/backups.md)). Backing up
+Iglu itself, its database and keys, is yours to set up: [Platform
+backups](docs/admin/platform-backups.md).
+
 ## Patching Proxmox nodes
 
 Patch one node at a time: drain it in Admin → Cluster, run `scripts/patch-node.sh` on it
@@ -357,6 +559,7 @@ transfer and export (§25), settings sync and local IDE access (§26), command a
 (§12.13), read-only sharing and support access (§12.14), cold archive, server HA and DR
 (§15.3), rolling upgrades (§15.4), team templates (§12.16), GPU workspaces (§12.17), VM
 and Windows workspaces (§12.18), live collaboration (§12.19) and ticketing (§13.5).
+Kerberos sign-in to data sources (§8.2) is a future option and is not offered.
 
 **Out of scope:** email and Teams delivery of notifications (§22); only the alert
 webhook (§17.4) sends anything outside Iglu.

@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -20,11 +21,15 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
 // maxSnapshotFiles is the most files a published snapshot holds (spec §24.2).
 const maxSnapshotFiles = 5000
+
+// maxWarnings is how many DLP matches a publish reports; scanning stops there.
+const maxWarnings = 100
 
 // keepVersions is how many published versions a site keeps, besides the live one.
 const keepVersions = 10
@@ -40,72 +45,150 @@ type Sealer interface {
 
 // Publish copies a snapshot site's folder into encrypted site storage as a
 // new version and makes it live (spec §24.2). Publishing copies data out of
-// the igloo, so it follows the igloo's file download level.
-func (s *Service) Publish(ctx context.Context, by audit.Actor, id string, fetch Fetch) (Site, error) {
+// the igloo, so it follows the igloo's file download level: under approval
+// the files wait as a download request, which it returns, with reason.
+func (s *Service) Publish(ctx context.Context, by audit.Actor, id, reason string, fetch Fetch) (Site, *downloads.Request, error) {
 	var out Site
+	var waiting *downloads.Request
 	err := s.locked(ctx, id, func(q *store.Queries, tx pgx.Tx, old store.Site, ig store.Igloo, l Limits) error {
-		switch {
-		case old.Type != "static_snapshot":
-			return refuse("type", "Only a published snapshot site is published.")
-		case old.State == "suspended":
-			return refuse("suspended", "This site is suspended. %s", old.StateReason)
-		case s.Keys == nil:
-			return refuse("igloo_unavailable", "Iglu has no site storage set up.")
+		if err := s.publishable(old); err != nil {
+			return err
 		}
-		var level struct {
-			Download string `json:"features.file_download"`
-		}
-		_ = json.Unmarshal(ig.SettingsJson, &level) // checked when stored
-		switch level.Download {
-		case "on":
-		case "approval":
-			// shortcut: snapshots are not sent through download approval yet (#298); until they are, approval-level igloos cannot publish.
-			return refuse("download_approval", "This igloo's downloads need approval, so publishing does too, and publishing cannot ask for approval yet.")
-		default:
-			return refuse("download_off", "This igloo does not allow downloads, so its folders cannot be published.")
+		level := downloads.LevelOf(ig.SettingsJson)
+		if level == "off" {
+			return errDownloadsOff
 		}
 		if ig.Status != "running" {
 			return refuse("igloo_unavailable", "Start the igloo to publish from it.")
 		}
 		limitMB := 100
 		_ = s.Settings.Decode("hosting.snapshot_max_mb", &limitMB) // the default when unreadable
-		stream, err := fetch(ctx, old.Folder.String, int64(limitMB)<<20, maxSnapshotFiles)
+		limit := int64(limitMB) << 20
+		if level == "approval" {
+			if s.Ask == nil {
+				return refuse("igloo_unavailable", "Iglu has no download approval set up.")
+			}
+			req, err := s.Ask(ctx, downloads.Ask{IglooID: ig.ID.String(), IglooName: ig.Name, RequesterID: ig.OwnerID.String(), Settings: ig.SettingsJson,
+				Justification: reason, Site: &downloads.Site{ID: old.ID.String(), Name: old.Name, MaxFiles: maxSnapshotFiles, MaxBytes: limit, Keep: publishes}},
+				func(ctx context.Context, _ []string, maxBytes int64) (io.ReadCloser, error) {
+					return fetch(ctx, old.Folder.String, maxBytes, maxSnapshotFiles)
+				})
+			waiting, out = &req, s.view(old, l.MaxExposure)
+			return err
+		}
+		var scan func(string, []byte) []downloads.Finding
+		if s.DLP != nil {
+			var err error
+			if scan, err = s.DLP(ctx, ig.OwnerID.String()); err != nil {
+				return err
+			}
+		}
+		stream, err := fetch(ctx, old.Folder.String, limit, maxSnapshotFiles)
 		if err != nil {
 			return err
 		}
 		defer func() { _ = stream.Close() }()
-		manifest, total, err := s.store(ctx, q, old.ID, stream, int64(limitMB)<<20)
+		manifest, total, found, err := s.store(ctx, q, old.ID, stream, limit, scan)
 		if err != nil {
 			return err
 		}
 		if len(manifest) == 0 {
 			return refuse("folder", "The folder %s has no files to publish.", old.Folder.String)
 		}
-		number, err := q.NextSiteVersion(ctx, old.ID)
-		if err != nil {
-			return err
+		details := map[string]any{}
+		if len(found) > 0 {
+			details["dlp_matches"], details["dlp"] = len(found), found[:min(len(found), maxWarnings)]
 		}
-		raw, err := json.Marshal(manifest)
-		if err != nil {
-			return err
-		}
-		var user pgtype.UUID
-		_ = user.Scan(by.UserID)                                                                                                      // empty for Iglu itself
-		if err := q.InsertSiteVersion(ctx, store.InsertSiteVersionParams{SiteID: old.ID, Number: number, Files: int32(len(manifest)), //nolint:gosec // at most maxSnapshotFiles
-			Bytes: total, Manifest: raw, CreatedBy: user}); err != nil {
-			return err
-		}
-		row, err := s.goLive(ctx, q, old, number)
-		if err != nil {
-			return err
-		}
+		row, err := s.release(ctx, q, tx, by, old, manifest, total, details)
 		out = s.view(row, l.MaxExposure)
-		return s.record(ctx, tx, by, "site.publish", row, map[string]any{"version": number, "files": len(manifest), "bytes": total})
+		out.Warnings = found
+		return err
 	})
-	if err == nil {
+	if err != nil {
+		return out, nil, err
+	}
+	if waiting == nil {
 		s.bump()
 	}
-	return out, err
+	return out, waiting, nil
+}
+
+var errDownloadsOff = refuse("download_off", "This igloo does not allow downloads, so its folders cannot be published.")
+
+// publishable says why a version cannot go on site, or nil.
+func (s *Service) publishable(site store.Site) error {
+	switch {
+	case site.Type != "static_snapshot":
+		return refuse("type", "Only a published snapshot site is published.")
+	case site.State == "suspended":
+		return refuse("suspended", "This site is suspended. %s", site.StateReason)
+	case s.Keys == nil:
+		return refuse("igloo_unavailable", "Iglu has no site storage set up.")
+	}
+	return nil
+}
+
+// PublishApproved puts an approved request's files on its site, once: it is
+// the Publish of the downloads service. The igloo need not run; its downloads
+// must not have been switched off since.
+func (s *Service) PublishApproved(ctx context.Context, req downloads.Request, files io.Reader) (why string, err error) {
+	err = s.locked(ctx, req.SiteID, func(q *store.Queries, tx pgx.Tx, old store.Site, ig store.Igloo, _ Limits) error {
+		var id pgtype.UUID
+		_ = id.Scan(req.ID) // from the database
+		if n, err := q.TakeSiteRequest(ctx, store.TakeSiteRequestParams{ID: id, SiteID: old.ID}); err != nil || n == 0 {
+			return err // none: another instance has just published it
+		}
+		if err := s.publishable(old); err != nil {
+			return err
+		}
+		if downloads.LevelOf(ig.SettingsJson) == "off" {
+			return errDownloadsOff
+		}
+		manifest, total, _, err := s.store(ctx, q, old.ID, files, req.TotalBytes, nil)
+		if err != nil {
+			return err
+		}
+		if !slices.EqualFunc(manifest, req.Files, func(m manifestEntry, f downloads.File) bool { return m.Path == f.Path && m.SHA256 == f.SHA256 }) {
+			return fmt.Errorf("hosting: the staged files of request %s are not the ones approved", req.ID)
+		}
+		_, err = s.release(ctx, q, tx, audit.Actor{UserID: req.RequesterID, Display: req.RequesterName}, old, manifest, total, map[string]any{"request": req.ID})
+		return err
+	})
+	var no *Refusal
+	switch {
+	case errors.As(err, &no):
+		return no.Message, nil
+	case errors.Is(err, ErrNotFound):
+		return "The site has ended.", nil
+	case err != nil:
+		return "", err
+	}
+	s.bump()
+	return "", nil
+}
+
+// release makes the stored files the site's next version, live, and audits it.
+func (s *Service) release(ctx context.Context, q *store.Queries, tx pgx.Tx, by audit.Actor, site store.Site, manifest []manifestEntry, total int64, details map[string]any) (store.Site, error) {
+	number, err := q.NextSiteVersion(ctx, site.ID)
+	if err != nil {
+		return site, err
+	}
+	raw, err := json.Marshal(manifest)
+	if err != nil {
+		return site, err
+	}
+	var user pgtype.UUID
+	_ = user.Scan(by.UserID)                                                                                                       // empty for Iglu itself
+	if err := q.InsertSiteVersion(ctx, store.InsertSiteVersionParams{SiteID: site.ID, Number: number, Files: int32(len(manifest)), //nolint:gosec // at most maxSnapshotFiles
+		Bytes: total, Manifest: raw, CreatedBy: user}); err != nil {
+		return site, err
+	}
+	row, err := s.goLive(ctx, q, site, number)
+	if err != nil {
+		return site, err
+	}
+	details["version"], details["files"], details["bytes"] = number, len(manifest), total
+	return row, s.record(ctx, tx, by, "site.publish", row, details)
 }
 
 // Rollback makes an earlier version live again.
@@ -152,44 +235,55 @@ func (s *Service) goLive(ctx context.Context, q *store.Queries, old store.Site, 
 // store seals each regular file of the tar and returns the manifest. It
 // refuses anything but plain relative paths, dotfiles and more than the
 // limits, whatever the agent sent.
-func (s *Service) store(ctx context.Context, q *store.Queries, site pgtype.UUID, stream io.Reader, limit int64) ([]manifestEntry, int64, error) {
+func (s *Service) store(ctx context.Context, q *store.Queries, site pgtype.UUID, stream io.Reader, limit int64,
+	scan func(string, []byte) []downloads.Finding) ([]manifestEntry, int64, []downloads.Finding, error) {
 	tr := tar.NewReader(stream)
+	var found []downloads.Finding
 	var manifest []manifestEntry
 	var total int64
 	seen := map[string]bool{}
 	for {
 		h, err := tr.Next()
 		if errors.Is(err, io.EOF) {
-			return manifest, total, nil
+			return manifest, total, found, nil
 		}
 		if err != nil {
-			return nil, 0, fmt.Errorf("hosting: the snapshot could not be read: %w", err)
+			return nil, 0, nil, fmt.Errorf("hosting: the snapshot could not be read: %w", err)
 		}
 		if h.Typeflag != tar.TypeReg {
 			continue
 		}
 		name := h.Name
-		if name != path.Clean(name) || path.IsAbs(name) || strings.HasPrefix(name, "../") || hidden(name) || seen[name] {
-			return nil, 0, refuse("folder", "The snapshot holds a file Iglu does not publish: %q.", name)
+		if !publishes(name) || seen[name] {
+			return nil, 0, nil, refuse("folder", "The snapshot holds a file Iglu does not publish: %q.", name)
 		}
 		if total += h.Size; total > limit || len(manifest) >= maxSnapshotFiles {
-			return nil, 0, refuse("folder", "The folder is over %d MB or %d files. Publish a smaller folder.", limit>>20, maxSnapshotFiles)
+			return nil, 0, nil, refuse("folder", "The folder is over %d MB or %d files. Publish a smaller folder.", limit>>20, maxSnapshotFiles)
 		}
 		body, err := io.ReadAll(io.LimitReader(tr, h.Size))
 		if err != nil {
-			return nil, 0, err
+			return nil, 0, nil, err
+		}
+		if scan != nil && len(found) < maxWarnings {
+			found = append(found, scan(name, body)...)
 		}
 		sum := sha256.Sum256(body)
 		sealed, err := s.Keys.Seal(body, blobContext(site, sum[:]))
 		if err != nil {
-			return nil, 0, err
+			return nil, 0, nil, err
 		}
 		if err := q.PutSiteBlob(ctx, store.PutSiteBlobParams{SiteID: site, Sha256: sum[:], Size: int64(len(body)), Sealed: sealed}); err != nil {
-			return nil, 0, err
+			return nil, 0, nil, err
 		}
 		seen[name] = true
 		manifest = append(manifest, manifestEntry{Path: name, Size: int64(len(body)), SHA256: hex.EncodeToString(sum[:])})
 	}
+}
+
+// publishes says whether a snapshot may hold a file of this name: a plain
+// relative path without dotfiles.
+func publishes(name string) bool {
+	return name == path.Clean(name) && !path.IsAbs(name) && !strings.HasPrefix(name, "../") && !hidden(name)
 }
 
 func hidden(name string) bool {
@@ -206,10 +300,22 @@ func blobContext(site pgtype.UUID, sum []byte) []byte {
 	return append(append([]byte("iglu-site-blob:"), site.Bytes[:]...), sum...)
 }
 
-// largeFile and up is read and decrypted at most len(largeLoads) at a time.
-const largeFile = 8 << 20
+const (
+	// largeFile and up is read and decrypted at most len(largeLoads) at a time,
+	// and is part of largeHeld.
+	largeFile = 8 << 20
+	// largeHeld is how much of different large files is held in memory at once:
+	// one file of any size, or several up to this.
+	largeHeld = 1 << 30
+	// stalled ends an answer whose browser takes nothing for this long, so it
+	// does not hold a file for ever.
+	stalled = time.Minute
+)
 
-var largeLoads = make(chan struct{}, 2)
+var (
+	largeLoads = make(chan struct{}, 2)
+	errBusy    = errors.New("hosting: too many large files are being served")
+)
 
 // snapshots caches the live manifest of each snapshot site, and holds the
 // files being served now.
@@ -217,6 +323,8 @@ type snapshots struct {
 	mu   sync.Mutex
 	byID map[[16]byte]snapshotFiles
 	open map[string]*sharedBody // by site and content
+	// large is the total size of the large files in open.
+	large int64
 }
 
 // sharedBody is one file's content in memory, for every request serving it.
@@ -229,10 +337,19 @@ type sharedBody struct {
 
 // body returns a file's content, loading it only if no request is serving it
 // now. Call release once the response is written.
-func (c *snapshots) body(key string, large bool, load func() ([]byte, error)) (data []byte, release func(), err error) {
+func (c *snapshots) body(key string, size int64, load func() ([]byte, error)) (data []byte, release func(), err error) {
+	large := size >= largeFile
+	if !large {
+		size = 0
+	}
 	c.mu.Lock()
 	b := c.open[key]
 	if b == nil {
+		if large && c.large > 0 && c.large+size > largeHeld {
+			c.mu.Unlock()
+			return nil, func() {}, errBusy
+		}
+		c.large += size
 		if c.open == nil {
 			c.open = map[string]*sharedBody{}
 		}
@@ -253,8 +370,25 @@ func (c *snapshots) body(key string, large bool, load func() ([]byte, error)) (d
 		defer c.mu.Unlock()
 		if b.users--; b.users == 0 {
 			delete(c.open, key)
+			c.large -= size
 		}
 	}, b.err
+}
+
+// answer is a published file on its way to a browser. It ends once the request
+// does, so a viewer who loses the site gets no more of it (spec §24.6).
+type answer struct {
+	io.ReadSeeker
+	ctx  context.Context //nolint:containedctx // it lives as long as the request
+	conn *http.ResponseController
+}
+
+func (a answer) Read(p []byte) (int, error) {
+	if err := a.ctx.Err(); err != nil {
+		return 0, err
+	}
+	_ = a.conn.SetWriteDeadline(time.Now().Add(stalled)) // a test's recorder has none
+	return a.ReadSeeker.Read(p)
 }
 
 // has says whether an If-None-Match header names etag (RFC 9110 §13.1.2).
@@ -291,8 +425,8 @@ func (c *snapshots) drop(site pgtype.UUID) {
 }
 
 // Snapshot serves a snapshot site's live version from site storage (spec
-// §24.2), as the agent serves a live folder: index.html for a folder and
-// for an unknown path without an extension, never a listing or a dotfile.
+// §24.2), as the agent serves a live folder: the site's index file for a
+// folder and, with its fallback on, for an unknown path without an extension; never a listing or a dotfile.
 func (s *Service) Snapshot(site store.Site) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -306,15 +440,15 @@ func (s *Service) Snapshot(site store.Site) http.Handler {
 		}
 		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
 		served := ""
-		for _, try := range []string{name, path.Join(name, "index.html")} {
+		for _, try := range []string{name, path.Join(name, site.IndexFile)} {
 			if _, ok := files.files[try]; ok && try != "" && !hidden(try) {
 				served = try
 				break
 			}
 		}
-		if served == "" && path.Ext(name) == "" {
-			if _, ok := files.files["index.html"]; ok {
-				served = "index.html"
+		if served == "" && site.SpaFallback && path.Ext(name) == "" {
+			if _, ok := files.files[site.IndexFile]; ok {
+				served = site.IndexFile
 			}
 		}
 		if served == "" {
@@ -332,7 +466,7 @@ func (s *Service) Snapshot(site store.Site) http.Handler {
 		raw, _ := hex.DecodeString(entry.SHA256)
 		// Others may wait on this load, so it outlives the request that began it.
 		ctx := context.WithoutCancel(r.Context())
-		body, release, err := s.snaps.body(string(site.ID.Bytes[:])+string(raw), entry.Size >= largeFile, func() ([]byte, error) {
+		body, release, err := s.snaps.body(string(site.ID.Bytes[:])+string(raw), entry.Size, func() ([]byte, error) {
 			sealed, err := store.New(s.pool).SiteBlob(ctx, store.SiteBlobParams{SiteID: site.ID, Sha256: raw})
 			if err != nil {
 				return nil, err
@@ -340,12 +474,20 @@ func (s *Service) Snapshot(site store.Site) http.Handler {
 			return s.Keys.Open(sealed, blobContext(site.ID, raw))
 		})
 		defer release()
+		if errors.Is(err, errBusy) {
+			w.Header().Del("ETag")
+			w.Header().Set("Retry-After", "30")
+			render(w, http.StatusServiceUnavailable, pageBusy, map[string]string{"Name": site.Name})
+			return
+		}
 		if err != nil {
 			w.Header().Del("ETag")
 			render(w, http.StatusBadGateway, pageDown, map[string]string{"Name": site.Name})
 			return
 		}
-		http.ServeContent(w, r, path.Base(served), files.at, bytes.NewReader(body))
+		conn := http.NewResponseController(w)
+		defer func() { _ = conn.SetWriteDeadline(time.Time{}) }() // the connection may serve another request
+		http.ServeContent(w, r, path.Base(served), files.at, answer{bytes.NewReader(body), r.Context(), conn})
 	})
 }
 

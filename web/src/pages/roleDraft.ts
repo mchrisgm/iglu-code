@@ -128,3 +128,11 @@ export function returnPath(storage: Store, now = Date.now()): string | undefined
   storage.setItem(key, JSON.stringify({ ...value, returned: true }))
   return value.path
 }
+
+type RoleChoices = { name: string; description: string; parents: string[]; permissions: string[] }
+
+/** Whether the editor holds something the saved role does not; the order of ticking does not count. */
+export const changedDraft = (saved: RoleChoices, now: RoleChoices) => {
+  const flat = (d: RoleChoices) => JSON.stringify([d.name, d.description, [...d.parents].sort(), [...d.permissions].sort()])
+  return flat(saved) !== flat(now)
+}

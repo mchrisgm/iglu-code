@@ -20,8 +20,8 @@ const (
 	DenyAIProvider     = "ai_provider_not_chosen"
 )
 
-// SCMHosts are the source-control hosts every mode allows, so cloning works
-// even with no network access (§7.5 none).
+// SCMHosts are the source-control hosts allowlist mode allows. With no
+// network access an igloo gets only those of Rules.SCM (§7.5 none).
 var SCMHosts = []string{"github.com", "*.githubusercontent.com", "dev.azure.com", "*.visualstudio.com"}
 
 // MandatoryDefaults are allowed in allowlist mode whatever the settings say.
@@ -36,6 +36,7 @@ var MandatoryDefaults = []string{
 // owner's entitlements and the global egress settings.
 type Rules struct {
 	Mode             string   // none | allowlist | open
+	SCM              []string // none mode: the hosts of the igloo's repository providers
 	Domains          []string // allowlist mode: egress sets and extra domains, as host or host:port
 	Always           []string // allowed in every mode, such as Iglu's own host
 	Blocklist        []string // global: refused in every mode, before anything else
@@ -50,14 +51,25 @@ type Rules struct {
 	// inside DataNetworks (DATA_ALLOWED_CIDRS).
 	Data         []string
 	DataNetworks []netip.Prefix
+	// DataSource is the slug of the source each entry of Data belongs to.
+	DataSource map[string]string
+	// Internal is the igloo's own registry and AI provider hosts, which may
+	// resolve to internal addresses inside InternalNetworks
+	// (network.internal_service_cidrs). It allows nothing by itself.
+	Internal         []string
+	InternalNetworks []netip.Prefix
 }
 
 // Allows reports whether host:port may be reached, and why not when it may
 // not. An entry without a port means 443; open mode allows 443 and 80.
 func (r Rules) Allows(host string, port int) (bool, string) {
 	host = strings.TrimSuffix(strings.ToLower(host), ".")
-	if _, err := netip.ParseAddr(strings.Trim(host, "[]")); err == nil {
-		// Data sources reached directly are firewall rules, not proxied (§8.6).
+	if a, ok := literal(host); ok {
+		// Only an attached data source or a profile registry given by address
+		// (§7.5); the address is still checked before it is dialled.
+		if listed(r.Data, a, port) || listed(r.Always, a, port) {
+			return true, ""
+		}
 		return false, DenyIPLiteral
 	}
 	if host == "" || strings.ContainsAny(host, "/@:[] ") {
@@ -80,7 +92,7 @@ func (r Rules) Allows(host string, port int) (bool, string) {
 	}
 	switch r.Mode {
 	case "none":
-		if matchAny(SCMHosts, host, port, false) {
+		if matchAny(r.SCM, host, port, false) {
 			return true, ""
 		}
 	case "allowlist":
@@ -128,8 +140,49 @@ func matchHost(pattern, host string) bool {
 }
 
 // internalAllowed reports whether host may resolve to the internal address
-// a: only an attached data source's target, inside the data networks.
+// a: an attached data source's target inside the data networks, or one of
+// the igloo's registry or AI provider hosts inside the internal service
+// networks. A name a domain set or an extra domain allows is neither.
 func (r Rules) internalAllowed(host string, port int, a netip.Addr) bool {
-	return matchAny(r.Data, strings.TrimSuffix(strings.ToLower(host), "."), port, false) &&
-		slices.ContainsFunc(r.DataNetworks, func(p netip.Prefix) bool { return p.Contains(a.Unmap()) })
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	within := func(networks []netip.Prefix) bool {
+		return slices.ContainsFunc(networks, func(p netip.Prefix) bool { return p.Contains(a.Unmap()) })
+	}
+	return covers(r.Data, host, port) && within(r.DataNetworks) || covers(r.Internal, host, port) && within(r.InternalNetworks)
+}
+
+// Source is the slug of the attached data source at host:port, or nothing.
+func (r Rules) Source(host string, port int) string {
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	for _, e := range r.Data {
+		if covers([]string{e}, host, port) {
+			return r.DataSource[e]
+		}
+	}
+	return ""
+}
+
+// covers reports whether an entry is host:port, a name or an address.
+func covers(entries []string, host string, port int) bool {
+	if a, ok := literal(host); ok {
+		return listed(entries, a, port)
+	}
+	return matchAny(entries, host, port, false)
+}
+
+// literal reads host as an IP address, with or without brackets.
+func literal(host string) (netip.Addr, bool) {
+	a, err := netip.ParseAddr(strings.TrimSuffix(strings.TrimPrefix(host, "["), "]"))
+	return a, err == nil
+}
+
+// listed reports whether an entry is exactly this address and port.
+func listed(entries []string, a netip.Addr, port int) bool {
+	return slices.ContainsFunc(entries, func(e string) bool {
+		if ap, err := netip.ParseAddrPort(e); err == nil {
+			return ap.Addr() == a && int(ap.Port()) == port
+		}
+		b, err := netip.ParseAddr(e)
+		return err == nil && b == a && port == 443
+	})
 }

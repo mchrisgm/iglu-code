@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"strings"
 	"testing"
@@ -17,6 +18,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/hosting"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/live"
@@ -182,7 +185,7 @@ func TestTheLiveSocketStreamsToWhoeverMayWatch(t *testing.T) {
 	}
 
 	// A topic that does not exist yet is refused on the connection, which stays open.
-	if err := wsjson.Write(t.Context(), conn, map[string]any{"type": "subscribe", "topics": []string{"logs:data"}}); err != nil {
+	if err := wsjson.Write(t.Context(), conn, map[string]any{"type": "subscribe", "topics": []string{"alerts"}}); err != nil {
 		t.Fatal(err)
 	}
 	var refusal struct {
@@ -279,6 +282,12 @@ func TestOwnersWatchOnlyTheirOwnIgloos(t *testing.T) {
 		t.Errorf("another site: want 403, got %d", status)
 	}
 
+	// Every operations console is taken, which is no reason to refuse an
+	// owner, and an owner's view takes none of them (spec §19.5).
+	s.liveSeats = live.Seats{Total: 1}
+	if _, err := s.liveSeats.Take("an-admin"); err != nil {
+		t.Fatal(err)
+	}
 	conn, _, err := dial(srv.URL)
 	if err != nil {
 		t.Fatal(err)
@@ -332,6 +341,7 @@ func TestTheLiveSnapshotCarriesAppsDataSitesAndTemplateFlags(t *testing.T) {
 		INSERT INTO igloos (owner_id, name, status, template_id, template_version, apps_json, gpu_json)
 			SELECT id, 'bobs', 'stopped', 'base', '1', '["vscode","jupyter"]'::jsonb, '{"count":2}'::jsonb FROM users WHERE display_name = 'Bob Brown'
 			UNION ALL SELECT id, 'ninas', 'stopped', 'old', '1', '[]'::jsonb, '{}'::jsonb FROM users WHERE display_name = 'Nina Nash';
+		UPDATE igloos SET practice = true, practice_tutorial = 'welcome' WHERE name = 'ninas';
 		INSERT INTO data_sources (slug, name, type, owner_user_ids, environment, classification, auth_modes_allowed, discoverable) VALUES
 			('trades', 'Trades', 'postgres', '{}', 'prod', 'internal', '{service}', true),
 			('lab', 'Lab', 'postgres', '{}', 'dev', 'internal', '{service}', true);
@@ -381,6 +391,9 @@ func TestTheLiveSnapshotCarriesAppsDataSitesAndTemplateFlags(t *testing.T) {
 	if !bob.UpdateAvailable || bob.TemplateBlocked || bob.SetupFailed {
 		t.Errorf("bob flags update %v blocked %v setup %v", bob.UpdateAvailable, bob.TemplateBlocked, bob.SetupFailed)
 	}
+	if bob.Practice || !nina.Practice {
+		t.Errorf("practice: bob %v, nina %v", bob.Practice, nina.Practice)
+	}
 	if nina.UpdateAvailable || !nina.TemplateBlocked || !nina.SetupFailed || len(nina.Apps) != 0 || len(nina.Sessions) != 0 {
 		t.Errorf("nina = %+v", nina)
 	}
@@ -395,11 +408,12 @@ func TestTheLiveDrawerShowsConnectionsTrafficAndTheAccessLog(t *testing.T) {
 	signIn(t, s, "microsoft", "bob")
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO igloos (owner_id, name, status) SELECT id, 'bobs', 'stopped' FROM users WHERE display_name = 'Bob Brown';
-		INSERT INTO data_sources (slug, name, type, owner_user_ids, environment, classification, auth_modes_allowed, discoverable)
-			VALUES ('trades', 'Trades', 'postgres', '{}', 'prod', 'internal', '{service}', true);
+		INSERT INTO data_sources (slug, name, type, owner_user_ids, environment, classification, auth_modes_allowed, discoverable, config_json)
+			VALUES ('trades', 'Trades', 'postgres', '{}', 'prod', 'internal', '{service}', true, '{"host":"db.firm.example","port":5432,"database":"trades"}'),
+			       ('prices', 'Prices', 'http_api', '{}', 'dev', 'internal', '{service}', true, '{"base_urls":["https://prices.firm.example/"],"auth_style":"none"}');
 		INSERT INTO data_attachments (igloo_id, source_id, mode, auth_mode) SELECT i.id, d.id, 'read', 'service' FROM igloos i, data_sources d;
 		INSERT INTO data_usage (igloo_id, user_id, source_id, hour, connections)
-			SELECT i.id, i.owner_id, d.id, date_trunc('hour', now()), 7 FROM igloos i, data_sources d
+			SELECT i.id, i.owner_id, d.id, date_trunc('hour', now()), 7 FROM igloos i, data_sources d WHERE d.slug = 'trades'
 			UNION ALL SELECT i.id, i.owner_id, d.id, date_trunc('hour', now()) - interval '1 hour', 50 FROM igloos i, data_sources d;
 		INSERT INTO sites (igloo_id, owner_id, name, type, port, exposure, keep_awake)
 			SELECT id, owner_id, 'riskapp', 'live_port', 8501, 'firm', false FROM igloos;
@@ -420,6 +434,14 @@ func TestTheLiveDrawerShowsConnectionsTrafficAndTheAccessLog(t *testing.T) {
 	s.live = live.NewSampler(live.Sources{Resources: proxmox.NewFake(9000).Resources, Workers: func() []live.Worker { return nil },
 		SiteAddress: func(name string) string { return "https://" + name + ".iglu.test/" }}.WithDatabase(store.New(pool)))
 
+	s.dataSources = datasources.NewCatalog(pool, func() []netip.Prefix { return nil })
+	s.openData = func(igloo string) map[string]int {
+		if igloo != iglooID(t, pool, "bobs") {
+			t.Errorf("asked for %s", igloo)
+		}
+		return map[string]int{"prices": 2}
+	}
+
 	path := "/api/admin/igloos/" + iglooID(t, pool, "bobs") + "/live"
 	get := func(who *http.Cookie) LiveIglooDetail {
 		t.Helper()
@@ -436,8 +458,12 @@ func TestTheLiveDrawerShowsConnectionsTrafficAndTheAccessLog(t *testing.T) {
 		return d
 	}
 	d := get(jane)
-	if len(d.Data) != 1 || d.Data[0].Connections != 7 || !d.Data[0].Prod || d.Data[0].Mode != "read" {
+	if len(d.Data) != 2 || d.Data[1].Connections != 7 || !d.Data[1].Prod || d.Data[1].Mode != "read" {
 		t.Errorf("data = %+v, want Trades with this hour's 7 connections", d.Data)
+	}
+	// Only the egress proxy counts open connections; Trades is reached directly.
+	if d.Data[0].Open == nil || *d.Data[0].Open != 2 || d.Data[1].Open != nil {
+		t.Errorf("open = %v and %v, want 2 for Prices and none for Trades", d.Data[0].Open, d.Data[1].Open)
 	}
 	if len(d.Sites) != 1 || d.Sites[0].Requests != 12 || d.Sites[0].Errors != 2 || d.Sites[0].Address != "https://riskapp.iglu.test/" {
 		t.Errorf("sites = %+v", d.Sites)
@@ -460,4 +486,78 @@ func iglooID(t *testing.T, pool *pgxpool.Pool, name string) string {
 		t.Fatal(err)
 	}
 	return id
+}
+
+func TestTheLiveFeedShowsWhatTheRoleReaches(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	signIn(t, s, "microsoft", "bob")
+	signIn(t, s, "microsoft", "nina")
+	bob, nina := userID(t, pool, "Bob Brown"), userID(t, pool, "Nina Nash")
+	if _, err := pool.Exec(ctx, `
+		UPDATE users SET cost_centre = 'CC-1' WHERE display_name = 'Bob Brown';
+		UPDATE users SET cost_centre = 'CC-2' WHERE display_name = 'Nina Nash';
+		INSERT INTO igloos (owner_id, name, status) SELECT id, 'bobs', 'running' FROM users WHERE display_name = 'Bob Brown'`); err != nil {
+		t.Fatal(err)
+	}
+	var asked string
+	if err := pool.QueryRow(ctx, `INSERT INTO access_requests (user_id, field, value, justification, days)
+		VALUES ($1, 'features.docker', 'true', 'Builds', 2) RETURNING id::text`, nina).Scan(&asked); err != nil {
+		t.Fatal(err)
+	}
+	sampler := live.NewSampler(live.Sources{}.WithDatabase(store.New(pool)))
+	everyone := live.Reach{Everywhere: true}
+	_, start, err := sampler.Feed(ctx, everyone, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	igloo, change := iglooID(t, pool, "bobs"), "7d3c1a52-6f0e-4c8e-9d0b-2f1a5b6c7d8e"
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.audit.Record(ctx, tx,
+		audit.Event{Action: "igloo.quarantine", TargetType: "igloo", TargetID: igloo, Outcome: audit.Success, Details: map[string]any{"reason": "Odd traffic"}},
+		audit.Event{Action: "igloo.quarantine", TargetType: "igloo", TargetID: igloo, Outcome: audit.Success, Details: map[string]any{"retried": true}},
+		audit.Event{Action: "igloo.quarantine", TargetType: "igloo", TargetID: igloo, Outcome: audit.Denied},
+		audit.Event{Action: "igloo.open", TargetType: "igloo", TargetID: igloo, Outcome: audit.Success},
+		audit.Event{Action: "access_request.decide", TargetType: "access_request", TargetID: asked, Outcome: audit.Success, Details: map[string]any{"status": "approved"}},
+		audit.Event{Action: "change_request.propose", TargetType: "change_request", TargetID: change, Outcome: audit.Success, Details: map[string]any{"operation": "updatePolicy"}},
+		audit.Event{Action: "ops.freeze", TargetType: "freeze", TargetID: change, Outcome: audit.Success, Details: map[string]any{"scope": "all"}},
+	); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	feed := func(reach live.Reach) string {
+		t.Helper()
+		got, next, err := sampler.Feed(ctx, reach, start)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if again, _, err := sampler.Feed(ctx, reach, next); err != nil || len(again) != 0 {
+			t.Errorf("read on from %d = %+v, %v; want nothing", next, again, err)
+		}
+		var out []string
+		for _, e := range got {
+			out = append(out, strings.TrimSpace(strings.Join([]string{e.Action, e.Name, e.Detail}, " ")))
+		}
+		return strings.Join(out, ", ")
+	}
+	quarantine, decided, proposed, freeze := "igloo.quarantine bobs", "access_request.decide  approved", "change_request.propose  updatePolicy", "ops.freeze  all"
+	for name, c := range map[string]struct {
+		reach live.Reach
+		want  []string
+	}{
+		"everyone":                      {everyone, []string{quarantine, decided, proposed, freeze}},
+		"a cost centre":                 {live.Reach{CostCentres: []string{"CC-1"}}, []string{quarantine, freeze}},
+		"another":                       {live.Reach{CostCentres: []string{"CC-2"}}, []string{decided, freeze}},
+		"everyone but across a wall":    {live.Reach{Everywhere: true, Barred: map[string]bool{bob: true}}, []string{decided, proposed, freeze}},
+		"a cost centre across the wall": {live.Reach{CostCentres: []string{"CC-1"}, Barred: map[string]bool{bob: true}}, []string{freeze}},
+	} {
+		if got := feed(c.reach); got != strings.Join(c.want, ", ") {
+			t.Errorf("%s: feed = %q, want %q", name, got, strings.Join(c.want, ", "))
+		}
+	}
 }

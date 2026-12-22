@@ -128,24 +128,34 @@ func (q *Queries) DecideDownload(ctx context.Context, arg DecideDownloadParams) 
 }
 
 const downloadApprovals = `-- name: DownloadApprovals :many
-SELECT r.id, r.igloo_id, r.igloo_name, r.requester_id, r.justification, r.status, r.files, r.total_bytes, r.checks, r.rules, r.group_ids, r.approvals_needed, r.auto_approved, r.created_at, r.expires_at, r.decided_at, r.link_expires_at, r.uses_left, r.staged, u.display_name AS requester_name,
-       EXISTS (SELECT 1 FROM download_decisions d WHERE d.request_id = r.id AND d.approver_id = $1) AS decided_by_me
-FROM download_requests r
-JOIN download_approvers a ON a.request_id = r.id AND a.user_id = $1
+SELECT r.id, r.igloo_id, r.igloo_name, r.requester_id, r.justification, r.status, r.files, r.total_bytes, r.checks, r.rules, r.group_ids, r.approvals_needed, r.auto_approved, r.created_at, r.expires_at, r.decided_at, r.link_expires_at, r.uses_left, r.staged, r.site_id, r.site_name, r.file_count, u.display_name AS requester_name, x.named, x.decided_by_me
+FROM download_requests_brief r
 JOIN users u ON u.id = r.requester_id
+CROSS JOIN LATERAL (SELECT
+    EXISTS (SELECT 1 FROM download_approvers a WHERE a.request_id = r.id AND a.user_id = $1) AS named,
+    EXISTS (SELECT 1 FROM download_decisions d WHERE d.request_id = r.id AND d.approver_id = $1) AS decided_by_me) x
+WHERE x.named OR ($2::bool AND r.requester_id <> $1 AND (r.status = 'pending' OR x.decided_by_me))
 ORDER BY (r.status = 'pending') DESC, r.created_at DESC
 LIMIT 200
 `
 
-type DownloadApprovalsRow struct {
-	DownloadRequest DownloadRequest
-	RequesterName   string
-	DecidedByMe     bool
+type DownloadApprovalsParams struct {
+	UserID     pgtype.UUID
+	AnyRequest bool
 }
 
-// The requests a person may decide, waiting ones first (My approvals).
-func (q *Queries) DownloadApprovals(ctx context.Context, userID pgtype.UUID) ([]DownloadApprovalsRow, error) {
-	rows, err := q.db.Query(ctx, downloadApprovals, userID)
+type DownloadApprovalsRow struct {
+	DownloadRequestsBrief DownloadRequestsBrief
+	RequesterName         string
+	Named                 bool
+	DecidedByMe           bool
+}
+
+// The requests a person may decide, waiting ones first (My approvals): those
+// that name them and, with @any_request (downloads.approve_any), other
+// people's that wait or that they decided.
+func (q *Queries) DownloadApprovals(ctx context.Context, arg DownloadApprovalsParams) ([]DownloadApprovalsRow, error) {
+	rows, err := q.db.Query(ctx, downloadApprovals, arg.UserID, arg.AnyRequest)
 	if err != nil {
 		return nil, err
 	}
@@ -154,26 +164,30 @@ func (q *Queries) DownloadApprovals(ctx context.Context, userID pgtype.UUID) ([]
 	for rows.Next() {
 		var i DownloadApprovalsRow
 		if err := rows.Scan(
-			&i.DownloadRequest.ID,
-			&i.DownloadRequest.IglooID,
-			&i.DownloadRequest.IglooName,
-			&i.DownloadRequest.RequesterID,
-			&i.DownloadRequest.Justification,
-			&i.DownloadRequest.Status,
-			&i.DownloadRequest.Files,
-			&i.DownloadRequest.TotalBytes,
-			&i.DownloadRequest.Checks,
-			&i.DownloadRequest.Rules,
-			&i.DownloadRequest.GroupIds,
-			&i.DownloadRequest.ApprovalsNeeded,
-			&i.DownloadRequest.AutoApproved,
-			&i.DownloadRequest.CreatedAt,
-			&i.DownloadRequest.ExpiresAt,
-			&i.DownloadRequest.DecidedAt,
-			&i.DownloadRequest.LinkExpiresAt,
-			&i.DownloadRequest.UsesLeft,
-			&i.DownloadRequest.Staged,
+			&i.DownloadRequestsBrief.ID,
+			&i.DownloadRequestsBrief.IglooID,
+			&i.DownloadRequestsBrief.IglooName,
+			&i.DownloadRequestsBrief.RequesterID,
+			&i.DownloadRequestsBrief.Justification,
+			&i.DownloadRequestsBrief.Status,
+			&i.DownloadRequestsBrief.Files,
+			&i.DownloadRequestsBrief.TotalBytes,
+			&i.DownloadRequestsBrief.Checks,
+			&i.DownloadRequestsBrief.Rules,
+			&i.DownloadRequestsBrief.GroupIds,
+			&i.DownloadRequestsBrief.ApprovalsNeeded,
+			&i.DownloadRequestsBrief.AutoApproved,
+			&i.DownloadRequestsBrief.CreatedAt,
+			&i.DownloadRequestsBrief.ExpiresAt,
+			&i.DownloadRequestsBrief.DecidedAt,
+			&i.DownloadRequestsBrief.LinkExpiresAt,
+			&i.DownloadRequestsBrief.UsesLeft,
+			&i.DownloadRequestsBrief.Staged,
+			&i.DownloadRequestsBrief.SiteID,
+			&i.DownloadRequestsBrief.SiteName,
+			&i.DownloadRequestsBrief.FileCount,
 			&i.RequesterName,
+			&i.Named,
 			&i.DecidedByMe,
 		); err != nil {
 			return nil, err
@@ -341,7 +355,7 @@ func (q *Queries) DownloadReport(ctx context.Context, since pgtype.Timestamptz) 
 }
 
 const downloadRequest = `-- name: DownloadRequest :one
-SELECT r.id, r.igloo_id, r.igloo_name, r.requester_id, r.justification, r.status, r.files, r.total_bytes, r.checks, r.rules, r.group_ids, r.approvals_needed, r.auto_approved, r.created_at, r.expires_at, r.decided_at, r.link_expires_at, r.uses_left, r.staged, u.display_name AS requester_name
+SELECT r.id, r.igloo_id, r.igloo_name, r.requester_id, r.justification, r.status, r.files, r.total_bytes, r.checks, r.rules, r.group_ids, r.approvals_needed, r.auto_approved, r.created_at, r.expires_at, r.decided_at, r.link_expires_at, r.uses_left, r.staged, r.site_id, r.site_name, r.file_count, u.display_name AS requester_name
 FROM download_requests r JOIN users u ON u.id = r.requester_id WHERE r.id = $1
 `
 
@@ -373,48 +387,23 @@ func (q *Queries) DownloadRequest(ctx context.Context, id pgtype.UUID) (Download
 		&i.DownloadRequest.LinkExpiresAt,
 		&i.DownloadRequest.UsesLeft,
 		&i.DownloadRequest.Staged,
+		&i.DownloadRequest.SiteID,
+		&i.DownloadRequest.SiteName,
+		&i.DownloadRequest.FileCount,
 		&i.RequesterName,
 	)
 	return i, err
 }
 
-const downloadRequestersToDecide = `-- name: DownloadRequestersToDecide :many
-SELECT r.requester_id FROM download_requests r
-JOIN download_approvers a ON a.request_id = r.id AND a.user_id = $1
-WHERE r.status = 'pending' AND r.expires_at > now()
-  AND NOT EXISTS (SELECT 1 FROM download_decisions d WHERE d.request_id = r.id AND d.approver_id = $1)
-`
-
-// One row per pending request the person may still decide.
-func (q *Queries) DownloadRequestersToDecide(ctx context.Context, userID pgtype.UUID) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, downloadRequestersToDecide, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []pgtype.UUID
-	for rows.Next() {
-		var requester_id pgtype.UUID
-		if err := rows.Scan(&requester_id); err != nil {
-			return nil, err
-		}
-		items = append(items, requester_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const downloadRequestsOf = `-- name: DownloadRequestsOf :many
-SELECT r.id, r.igloo_id, r.igloo_name, r.requester_id, r.justification, r.status, r.files, r.total_bytes, r.checks, r.rules, r.group_ids, r.approvals_needed, r.auto_approved, r.created_at, r.expires_at, r.decided_at, r.link_expires_at, r.uses_left, r.staged, u.display_name AS requester_name
-FROM download_requests r JOIN users u ON u.id = r.requester_id
+SELECT r.id, r.igloo_id, r.igloo_name, r.requester_id, r.justification, r.status, r.files, r.total_bytes, r.checks, r.rules, r.group_ids, r.approvals_needed, r.auto_approved, r.created_at, r.expires_at, r.decided_at, r.link_expires_at, r.uses_left, r.staged, r.site_id, r.site_name, r.file_count, u.display_name AS requester_name
+FROM download_requests_brief r JOIN users u ON u.id = r.requester_id
 WHERE r.requester_id = $1 ORDER BY r.created_at DESC LIMIT 200
 `
 
 type DownloadRequestsOfRow struct {
-	DownloadRequest DownloadRequest
-	RequesterName   string
+	DownloadRequestsBrief DownloadRequestsBrief
+	RequesterName         string
 }
 
 // A person's own requests, newest first.
@@ -428,25 +417,28 @@ func (q *Queries) DownloadRequestsOf(ctx context.Context, requesterID pgtype.UUI
 	for rows.Next() {
 		var i DownloadRequestsOfRow
 		if err := rows.Scan(
-			&i.DownloadRequest.ID,
-			&i.DownloadRequest.IglooID,
-			&i.DownloadRequest.IglooName,
-			&i.DownloadRequest.RequesterID,
-			&i.DownloadRequest.Justification,
-			&i.DownloadRequest.Status,
-			&i.DownloadRequest.Files,
-			&i.DownloadRequest.TotalBytes,
-			&i.DownloadRequest.Checks,
-			&i.DownloadRequest.Rules,
-			&i.DownloadRequest.GroupIds,
-			&i.DownloadRequest.ApprovalsNeeded,
-			&i.DownloadRequest.AutoApproved,
-			&i.DownloadRequest.CreatedAt,
-			&i.DownloadRequest.ExpiresAt,
-			&i.DownloadRequest.DecidedAt,
-			&i.DownloadRequest.LinkExpiresAt,
-			&i.DownloadRequest.UsesLeft,
-			&i.DownloadRequest.Staged,
+			&i.DownloadRequestsBrief.ID,
+			&i.DownloadRequestsBrief.IglooID,
+			&i.DownloadRequestsBrief.IglooName,
+			&i.DownloadRequestsBrief.RequesterID,
+			&i.DownloadRequestsBrief.Justification,
+			&i.DownloadRequestsBrief.Status,
+			&i.DownloadRequestsBrief.Files,
+			&i.DownloadRequestsBrief.TotalBytes,
+			&i.DownloadRequestsBrief.Checks,
+			&i.DownloadRequestsBrief.Rules,
+			&i.DownloadRequestsBrief.GroupIds,
+			&i.DownloadRequestsBrief.ApprovalsNeeded,
+			&i.DownloadRequestsBrief.AutoApproved,
+			&i.DownloadRequestsBrief.CreatedAt,
+			&i.DownloadRequestsBrief.ExpiresAt,
+			&i.DownloadRequestsBrief.DecidedAt,
+			&i.DownloadRequestsBrief.LinkExpiresAt,
+			&i.DownloadRequestsBrief.UsesLeft,
+			&i.DownloadRequestsBrief.Staged,
+			&i.DownloadRequestsBrief.SiteID,
+			&i.DownloadRequestsBrief.SiteName,
+			&i.DownloadRequestsBrief.FileCount,
 			&i.RequesterName,
 		); err != nil {
 			return nil, err
@@ -460,17 +452,25 @@ func (q *Queries) DownloadRequestsOf(ctx context.Context, requesterID pgtype.UUI
 }
 
 const expireDownloadRequests = `-- name: ExpireDownloadRequests :many
-UPDATE download_requests SET status = 'expired', decided_at = $1
-WHERE status = 'pending' AND expires_at <= $1
-RETURNING id, requester_id
+UPDATE download_requests r SET status = 'expired', decided_at = coalesce(r.decided_at, $1)
+FROM users u
+WHERE u.id = r.requester_id AND (
+       (r.status = 'pending' AND (r.expires_at <= $1 OR u.status = 'suspended'))
+    OR (r.status = 'approved' AND r.staged AND u.status = 'suspended'))
+RETURNING r.id, r.requester_id, r.igloo_id, r.igloo_name, r.site_name, (u.status = 'suspended')::bool AS suspended
 `
 
 type ExpireDownloadRequestsRow struct {
 	ID          pgtype.UUID
 	RequesterID pgtype.UUID
+	IglooID     pgtype.UUID
+	IglooName   string
+	SiteName    string
+	Suspended   bool
 }
 
-// Pending requests past their time, marked expired.
+// Pending requests past their time, and what a suspended person asked for or
+// was given (spec §4), marked expired.
 func (q *Queries) ExpireDownloadRequests(ctx context.Context, now pgtype.Timestamptz) ([]ExpireDownloadRequestsRow, error) {
 	rows, err := q.db.Query(ctx, expireDownloadRequests, now)
 	if err != nil {
@@ -480,7 +480,14 @@ func (q *Queries) ExpireDownloadRequests(ctx context.Context, now pgtype.Timesta
 	var items []ExpireDownloadRequestsRow
 	for rows.Next() {
 		var i ExpireDownloadRequestsRow
-		if err := rows.Scan(&i.ID, &i.RequesterID); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.RequesterID,
+			&i.IglooID,
+			&i.IglooName,
+			&i.SiteName,
+			&i.Suspended,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -544,10 +551,10 @@ func (q *Queries) InsertDownloadDecision(ctx context.Context, arg InsertDownload
 
 const insertDownloadRequest = `-- name: InsertDownloadRequest :one
 INSERT INTO download_requests (id, igloo_id, igloo_name, requester_id, justification, files, total_bytes, checks, rules,
-    group_ids, approvals_needed, expires_at)
+    group_ids, approvals_needed, expires_at, site_id, site_name)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
-    $10, $11, $12)
-RETURNING id, igloo_id, igloo_name, requester_id, justification, status, files, total_bytes, checks, rules, group_ids, approvals_needed, auto_approved, created_at, expires_at, decided_at, link_expires_at, uses_left, staged
+    $10, $11, $12, $13, $14)
+RETURNING id, igloo_id, igloo_name, requester_id, justification, status, files, total_bytes, checks, rules, group_ids, approvals_needed, auto_approved, created_at, expires_at, decided_at, link_expires_at, uses_left, staged, site_id, site_name, file_count
 `
 
 type InsertDownloadRequestParams struct {
@@ -563,6 +570,8 @@ type InsertDownloadRequestParams struct {
 	GroupIds        []pgtype.UUID
 	ApprovalsNeeded int32
 	ExpiresAt       pgtype.Timestamptz
+	SiteID          pgtype.UUID
+	SiteName        string
 }
 
 func (q *Queries) InsertDownloadRequest(ctx context.Context, arg InsertDownloadRequestParams) (DownloadRequest, error) {
@@ -579,6 +588,8 @@ func (q *Queries) InsertDownloadRequest(ctx context.Context, arg InsertDownloadR
 		arg.GroupIds,
 		arg.ApprovalsNeeded,
 		arg.ExpiresAt,
+		arg.SiteID,
+		arg.SiteName,
 	)
 	var i DownloadRequest
 	err := row.Scan(
@@ -601,6 +612,9 @@ func (q *Queries) InsertDownloadRequest(ctx context.Context, arg InsertDownloadR
 		&i.LinkExpiresAt,
 		&i.UsesLeft,
 		&i.Staged,
+		&i.SiteID,
+		&i.SiteName,
+		&i.FileCount,
 	)
 	return i, err
 }
@@ -622,7 +636,7 @@ func (q *Queries) IsDownloadApprover(ctx context.Context, arg IsDownloadApprover
 }
 
 const lockDownloadRequest = `-- name: LockDownloadRequest :one
-SELECT id, igloo_id, igloo_name, requester_id, justification, status, files, total_bytes, checks, rules, group_ids, approvals_needed, auto_approved, created_at, expires_at, decided_at, link_expires_at, uses_left, staged FROM download_requests WHERE id = $1 FOR UPDATE
+SELECT id, igloo_id, igloo_name, requester_id, justification, status, files, total_bytes, checks, rules, group_ids, approvals_needed, auto_approved, created_at, expires_at, decided_at, link_expires_at, uses_left, staged, site_id, site_name, file_count FROM download_requests WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockDownloadRequest(ctx context.Context, id pgtype.UUID) (DownloadRequest, error) {
@@ -648,8 +662,26 @@ func (q *Queries) LockDownloadRequest(ctx context.Context, id pgtype.UUID) (Down
 		&i.LinkExpiresAt,
 		&i.UsesLeft,
 		&i.Staged,
+		&i.SiteID,
+		&i.SiteName,
+		&i.FileCount,
 	)
 	return i, err
+}
+
+const replaceSiteRequests = `-- name: ReplaceSiteRequests :exec
+UPDATE download_requests SET status = 'expired', decided_at = $1 WHERE site_id = $2 AND status = 'pending'
+`
+
+type ReplaceSiteRequestsParams struct {
+	Now    pgtype.Timestamptz
+	SiteID pgtype.UUID
+}
+
+// A newer request to publish a site takes the place of one still waiting.
+func (q *Queries) ReplaceSiteRequests(ctx context.Context, arg ReplaceSiteRequestsParams) error {
+	_, err := q.db.Exec(ctx, replaceSiteRequests, arg.Now, arg.SiteID)
+	return err
 }
 
 const roleIDsByName = `-- name: RoleIDsByName :many
@@ -712,9 +744,9 @@ func (q *Queries) SpentDownloads(ctx context.Context, arg SpentDownloadsParams) 
 
 const takeDownload = `-- name: TakeDownload :one
 UPDATE download_requests SET uses_left = uses_left - 1
-WHERE id = $1 AND requester_id = $2 AND status = 'approved' AND staged
+WHERE id = $1 AND site_id IS NULL AND requester_id = $2 AND status = 'approved' AND staged
   AND link_expires_at > $3 AND uses_left > 0
-RETURNING id, igloo_id, igloo_name, requester_id, justification, status, files, total_bytes, checks, rules, group_ids, approvals_needed, auto_approved, created_at, expires_at, decided_at, link_expires_at, uses_left, staged
+RETURNING id, igloo_id, igloo_name, requester_id, justification, status, files, total_bytes, checks, rules, group_ids, approvals_needed, auto_approved, created_at, expires_at, decided_at, link_expires_at, uses_left, staged, site_id, site_name, file_count
 `
 
 type TakeDownloadParams struct {
@@ -724,6 +756,7 @@ type TakeDownloadParams struct {
 }
 
 // Uses the link once: the requester's own, approved, unexpired, with uses left.
+// A request to publish on a site gives no link.
 func (q *Queries) TakeDownload(ctx context.Context, arg TakeDownloadParams) (DownloadRequest, error) {
 	row := q.db.QueryRow(ctx, takeDownload, arg.ID, arg.RequesterID, arg.Now)
 	var i DownloadRequest
@@ -747,8 +780,57 @@ func (q *Queries) TakeDownload(ctx context.Context, arg TakeDownloadParams) (Dow
 		&i.LinkExpiresAt,
 		&i.UsesLeft,
 		&i.Staged,
+		&i.SiteID,
+		&i.SiteName,
+		&i.FileCount,
 	)
 	return i, err
+}
+
+const takeSiteRequest = `-- name: TakeSiteRequest :execrows
+UPDATE download_requests SET uses_left = 0
+WHERE id = $1 AND site_id = $2 AND status = 'approved' AND staged AND uses_left > 0
+`
+
+type TakeSiteRequestParams struct {
+	ID     pgtype.UUID
+	SiteID pgtype.UUID
+}
+
+// Uses an approved request to publish: once, in the transaction that publishes.
+func (q *Queries) TakeSiteRequest(ctx context.Context, arg TakeSiteRequestParams) (int64, error) {
+	result, err := q.db.Exec(ctx, takeSiteRequest, arg.ID, arg.SiteID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const unpublishedSiteRequests = `-- name: UnpublishedSiteRequests :many
+SELECT id FROM download_requests
+WHERE site_id IS NOT NULL AND status = 'approved' AND staged AND uses_left > 0 AND link_expires_at > $1
+ORDER BY decided_at
+`
+
+// Approved requests whose files are not on their site yet.
+func (q *Queries) UnpublishedSiteRequests(ctx context.Context, now pgtype.Timestamptz) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, unpublishedSiteRequests, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const unstageDownload = `-- name: UnstageDownload :exec
@@ -787,4 +869,27 @@ func (q *Queries) UpdateDLPPattern(ctx context.Context, arg UpdateDLPPatternPara
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const waitingSiteRequest = `-- name: WaitingSiteRequest :one
+SELECT id, created_at, expires_at, file_count FROM download_requests WHERE site_id = $1 AND status = 'pending' ORDER BY created_at DESC LIMIT 1
+`
+
+type WaitingSiteRequestRow struct {
+	ID        pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+	ExpiresAt pgtype.Timestamptz
+	FileCount int32
+}
+
+func (q *Queries) WaitingSiteRequest(ctx context.Context, siteID pgtype.UUID) (WaitingSiteRequestRow, error) {
+	row := q.db.QueryRow(ctx, waitingSiteRequest, siteID)
+	var i WaitingSiteRequestRow
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.FileCount,
+	)
+	return i, err
 }

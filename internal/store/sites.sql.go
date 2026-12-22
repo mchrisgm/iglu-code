@@ -12,19 +12,34 @@ import (
 )
 
 const adminSites = `-- name: AdminSites :many
-SELECT s.id, s.igloo_id, s.owner_id, s.name, s.type, s.port, s.folder, s.relay_port, s.static_port, s.process_json, s.exposure, s.audience_json, s.expires_at, s.keep_awake, s.wake_on_request, s.health_path, s.pass_identity, s.allow_embed, s.csp_sources, s.state, s.state_reason, s.health_failures, s.live_version, s.warned_at, s.created_at, s.updated_at, s.ended_at, u.display_name AS owner_name, i.name AS igloo_name
-FROM sites s JOIN users u ON u.id = s.owner_id JOIN igloos i ON i.id = s.igloo_id
-WHERE s.ended_at IS NULL ORDER BY s.name
+SELECT s.id, s.igloo_id, s.owner_id, s.name, s.type, s.port, s.folder, s.relay_port, s.static_port, s.process_json, s.exposure, s.audience_json, s.expires_at, s.keep_awake, s.wake_on_request, s.health_path, s.pass_identity, s.allow_embed, s.csp_sources, s.state, s.state_reason, s.health_failures, s.live_version, s.warned_at, s.created_at, s.updated_at, s.ended_at, s.include_collaborators, s.index_file, s.spa_fallback, u.display_name AS owner_name, i.name AS igloo_name,
+    EXISTS (SELECT 1 FROM data_attachments a JOIN data_sources d ON d.id = a.source_id
+        WHERE a.igloo_id = i.id AND d.classification IN ('confidential', 'restricted'))::boolean AS sensitive_data,
+    coalesce(p.name, '')::text AS project_name
+FROM sites s JOIN users u ON u.id = s.owner_id JOIN igloos i ON i.id = s.igloo_id LEFT JOIN projects p ON p.id = i.project_id
+WHERE s.ended_at IS NULL
+  AND ($1::bool OR u.cost_centre = ANY($2::text[])
+       OR EXISTS (SELECT 1 FROM member_groups_of(u.id) AS g WHERE g = ANY($3::uuid[])))
+ORDER BY s.name
 `
 
-type AdminSitesRow struct {
-	Site      Site
-	OwnerName string
-	IglooName string
+type AdminSitesParams struct {
+	Everywhere  bool
+	CostCentres []string
+	Groups      []pgtype.UUID
 }
 
-func (q *Queries) AdminSites(ctx context.Context) ([]AdminSitesRow, error) {
-	rows, err := q.db.Query(ctx, adminSites)
+type AdminSitesRow struct {
+	Site          Site
+	OwnerName     string
+	IglooName     string
+	SensitiveData bool
+	ProjectName   string
+}
+
+// The sites a role reaches, by the same rule as ListUsers.
+func (q *Queries) AdminSites(ctx context.Context, arg AdminSitesParams) ([]AdminSitesRow, error) {
+	rows, err := q.db.Query(ctx, adminSites, arg.Everywhere, arg.CostCentres, arg.Groups)
 	if err != nil {
 		return nil, err
 	}
@@ -60,8 +75,13 @@ func (q *Queries) AdminSites(ctx context.Context) ([]AdminSitesRow, error) {
 			&i.Site.CreatedAt,
 			&i.Site.UpdatedAt,
 			&i.Site.EndedAt,
+			&i.Site.IncludeCollaborators,
+			&i.Site.IndexFile,
+			&i.Site.SpaFallback,
 			&i.OwnerName,
 			&i.IglooName,
+			&i.SensitiveData,
+			&i.ProjectName,
 		); err != nil {
 			return nil, err
 		}
@@ -125,6 +145,22 @@ func (q *Queries) ClaimSiteHealth(ctx context.Context, arg ClaimSiteHealthParams
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const coolSiteRedirects = `-- name: CoolSiteRedirects :exec
+UPDATE site_names SET kind = 'cooldown', site_id = NULL, until = GREATEST(until, $1::timestamptz), reason = 'the site ended'
+WHERE site_id = $2 AND kind = 'redirect'
+`
+
+type CoolSiteRedirectsParams struct {
+	Until  pgtype.Timestamptz
+	SiteID pgtype.UUID
+}
+
+// An ending site's old names are held like its own, and outlive its row.
+func (q *Queries) CoolSiteRedirects(ctx context.Context, arg CoolSiteRedirectsParams) error {
+	_, err := q.db.Exec(ctx, coolSiteRedirects, arg.Until, arg.SiteID)
+	return err
 }
 
 const countActiveUsersIn = `-- name: CountActiveUsersIn :one
@@ -273,7 +309,7 @@ func (q *Queries) DeleteSiteRedirect(ctx context.Context, name string) error {
 const endSite = `-- name: EndSite :one
 UPDATE sites SET state = $1, state_reason = $2, ended_at = now(), updated_at = now()
 WHERE id = $3 AND ended_at IS NULL
-RETURNING id, igloo_id, owner_id, name, type, port, folder, relay_port, static_port, process_json, exposure, audience_json, expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state, state_reason, health_failures, live_version, warned_at, created_at, updated_at, ended_at
+RETURNING id, igloo_id, owner_id, name, type, port, folder, relay_port, static_port, process_json, exposure, audience_json, expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state, state_reason, health_failures, live_version, warned_at, created_at, updated_at, ended_at, include_collaborators, index_file, spa_fallback
 `
 
 type EndSiteParams struct {
@@ -314,13 +350,16 @@ func (q *Queries) EndSite(ctx context.Context, arg EndSiteParams) (Site, error) 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.EndedAt,
+		&i.IncludeCollaborators,
+		&i.IndexFile,
+		&i.SpaFallback,
 	)
 	return i, err
 }
 
 const iglooKeptAwake = `-- name: IglooKeptAwake :one
 SELECT EXISTS (SELECT 1 FROM sites WHERE igloo_id = $1 AND ended_at IS NULL AND keep_awake
-    AND exposure <> 'private' AND state NOT IN ('paused', 'suspended'))::boolean
+    AND (exposure <> 'private' OR include_collaborators) AND state NOT IN ('paused', 'suspended'))::boolean
 `
 
 // Whether a shared site keeps its igloo from its idle stop (spec §24.5).
@@ -331,34 +370,50 @@ func (q *Queries) IglooKeptAwake(ctx context.Context, iglooID pgtype.UUID) (bool
 	return column_1, err
 }
 
+const iglooUnderStop = `-- name: IglooUnderStop :one
+SELECT EXISTS (SELECT 1 FROM ops_stop_items i JOIN ops_freezes f ON f.stop_id = i.stop_id
+    WHERE i.igloo_id = $1 AND f.lifted_at IS NULL)::boolean
+`
+
+// Whether an emergency stop that is not yet lifted covered the igloo (spec §24.6).
+func (q *Queries) IglooUnderStop(ctx context.Context, iglooID pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, iglooUnderStop, iglooID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const insertSite = `-- name: InsertSite :one
 INSERT INTO sites (igloo_id, owner_id, name, type, port, folder, relay_port, static_port, process_json, exposure, audience_json,
-    expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state)
+    expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state, include_collaborators, index_file, spa_fallback)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
-    $12, $13, $14, $15, $16, $17, $18, $19)
-RETURNING id, igloo_id, owner_id, name, type, port, folder, relay_port, static_port, process_json, exposure, audience_json, expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state, state_reason, health_failures, live_version, warned_at, created_at, updated_at, ended_at
+    $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
+RETURNING id, igloo_id, owner_id, name, type, port, folder, relay_port, static_port, process_json, exposure, audience_json, expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state, state_reason, health_failures, live_version, warned_at, created_at, updated_at, ended_at, include_collaborators, index_file, spa_fallback
 `
 
 type InsertSiteParams struct {
-	IglooID       pgtype.UUID
-	OwnerID       pgtype.UUID
-	Name          string
-	Type          string
-	Port          pgtype.Int4
-	Folder        pgtype.Text
-	RelayPort     pgtype.Int4
-	StaticPort    pgtype.Int4
-	ProcessJson   []byte
-	Exposure      string
-	AudienceJson  []byte
-	ExpiresAt     pgtype.Timestamptz
-	KeepAwake     bool
-	WakeOnRequest bool
-	HealthPath    string
-	PassIdentity  bool
-	AllowEmbed    bool
-	CspSources    []byte
-	State         string
+	IglooID              pgtype.UUID
+	OwnerID              pgtype.UUID
+	Name                 string
+	Type                 string
+	Port                 pgtype.Int4
+	Folder               pgtype.Text
+	RelayPort            pgtype.Int4
+	StaticPort           pgtype.Int4
+	ProcessJson          []byte
+	Exposure             string
+	AudienceJson         []byte
+	ExpiresAt            pgtype.Timestamptz
+	KeepAwake            bool
+	WakeOnRequest        bool
+	HealthPath           string
+	PassIdentity         bool
+	AllowEmbed           bool
+	CspSources           []byte
+	State                string
+	IncludeCollaborators bool
+	IndexFile            string
+	SpaFallback          bool
 }
 
 func (q *Queries) InsertSite(ctx context.Context, arg InsertSiteParams) (Site, error) {
@@ -382,6 +437,9 @@ func (q *Queries) InsertSite(ctx context.Context, arg InsertSiteParams) (Site, e
 		arg.AllowEmbed,
 		arg.CspSources,
 		arg.State,
+		arg.IncludeCollaborators,
+		arg.IndexFile,
+		arg.SpaFallback,
 	)
 	var i Site
 	err := row.Scan(
@@ -412,6 +470,9 @@ func (q *Queries) InsertSite(ctx context.Context, arg InsertSiteParams) (Site, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.EndedAt,
+		&i.IncludeCollaborators,
+		&i.IndexFile,
+		&i.SpaFallback,
 	)
 	return i, err
 }
@@ -498,6 +559,22 @@ func (q *Queries) InsertSiteVersion(ctx context.Context, arg InsertSiteVersionPa
 	return err
 }
 
+const isProjectMember = `-- name: IsProjectMember :one
+SELECT EXISTS (SELECT 1 FROM project_members WHERE project_id = $1 AND user_id = $2)::boolean
+`
+
+type IsProjectMemberParams struct {
+	ProjectID pgtype.UUID
+	UserID    pgtype.UUID
+}
+
+func (q *Queries) IsProjectMember(ctx context.Context, arg IsProjectMemberParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isProjectMember, arg.ProjectID, arg.UserID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const listSiteNames = `-- name: ListSiteNames :many
 SELECT n.name, n.kind, n.site_id, n.owner_group, n.reason, n.created_by, n.created_at, n.until, g.name AS group_name FROM site_names n LEFT JOIN groups g ON g.id = n.owner_group
 WHERE n.until IS NULL OR n.until > $1 ORDER BY n.kind, n.name
@@ -546,7 +623,7 @@ func (q *Queries) ListSiteNames(ctx context.Context, now pgtype.Timestamptz) ([]
 }
 
 const liveSites = `-- name: LiveSites :many
-SELECT id, igloo_id, owner_id, name, type, port, folder, relay_port, static_port, process_json, exposure, audience_json, expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state, state_reason, health_failures, live_version, warned_at, created_at, updated_at, ended_at FROM sites WHERE ended_at IS NULL ORDER BY name
+SELECT id, igloo_id, owner_id, name, type, port, folder, relay_port, static_port, process_json, exposure, audience_json, expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state, state_reason, health_failures, live_version, warned_at, created_at, updated_at, ended_at, include_collaborators, index_file, spa_fallback FROM sites WHERE ended_at IS NULL ORDER BY name
 `
 
 // Every site that has not ended: the edge's route table and the reconciler.
@@ -587,6 +664,9 @@ func (q *Queries) LiveSites(ctx context.Context) ([]Site, error) {
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.EndedAt,
+			&i.IncludeCollaborators,
+			&i.IndexFile,
+			&i.SpaFallback,
 		); err != nil {
 			return nil, err
 		}
@@ -754,7 +834,7 @@ func (q *Queries) Redirects(ctx context.Context, now pgtype.Timestamptz) ([]Redi
 
 const setSiteHealth = `-- name: SetSiteHealth :execrows
 UPDATE sites SET state = $1, health_failures = $2, updated_at = now()
-WHERE id = $3 AND ended_at IS NULL AND state IN ('starting', 'live', 'down', 'asleep') AND (state <> $1 OR health_failures <> $2)
+WHERE id = $3 AND ended_at IS NULL AND state IN ('starting', 'live', 'down', 'asleep', 'waking') AND (state <> $1 OR health_failures <> $2)
 `
 
 type SetSiteHealthParams struct {
@@ -776,7 +856,7 @@ func (q *Queries) SetSiteHealth(ctx context.Context, arg SetSiteHealthParams) (i
 const setSiteState = `-- name: SetSiteState :one
 UPDATE sites SET state = $1, state_reason = $2, health_failures = $3, updated_at = now()
 WHERE id = $4 AND ended_at IS NULL
-RETURNING id, igloo_id, owner_id, name, type, port, folder, relay_port, static_port, process_json, exposure, audience_json, expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state, state_reason, health_failures, live_version, warned_at, created_at, updated_at, ended_at
+RETURNING id, igloo_id, owner_id, name, type, port, folder, relay_port, static_port, process_json, exposure, audience_json, expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state, state_reason, health_failures, live_version, warned_at, created_at, updated_at, ended_at, include_collaborators, index_file, spa_fallback
 `
 
 type SetSiteStateParams struct {
@@ -822,12 +902,15 @@ func (q *Queries) SetSiteState(ctx context.Context, arg SetSiteStateParams) (Sit
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.EndedAt,
+		&i.IncludeCollaborators,
+		&i.IndexFile,
+		&i.SpaFallback,
 	)
 	return i, err
 }
 
 const setSiteVersion = `-- name: SetSiteVersion :one
-UPDATE sites SET live_version = $1, updated_at = now() WHERE id = $2 AND ended_at IS NULL RETURNING id, igloo_id, owner_id, name, type, port, folder, relay_port, static_port, process_json, exposure, audience_json, expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state, state_reason, health_failures, live_version, warned_at, created_at, updated_at, ended_at
+UPDATE sites SET live_version = $1, updated_at = now() WHERE id = $2 AND ended_at IS NULL RETURNING id, igloo_id, owner_id, name, type, port, folder, relay_port, static_port, process_json, exposure, audience_json, expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state, state_reason, health_failures, live_version, warned_at, created_at, updated_at, ended_at, include_collaborators, index_file, spa_fallback
 `
 
 type SetSiteVersionParams struct {
@@ -866,6 +949,9 @@ func (q *Queries) SetSiteVersion(ctx context.Context, arg SetSiteVersionParams) 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.EndedAt,
+		&i.IncludeCollaborators,
+		&i.IndexFile,
+		&i.SpaFallback,
 	)
 	return i, err
 }
@@ -877,6 +963,81 @@ UPDATE sites SET warned_at = now() WHERE id = $1
 func (q *Queries) SetSiteWarned(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, setSiteWarned, id)
 	return err
+}
+
+const sharedSiteCandidates = `-- name: SharedSiteCandidates :many
+SELECT sites.id, sites.igloo_id, sites.owner_id, sites.name, sites.type, sites.port, sites.folder, sites.relay_port, sites.static_port, sites.process_json, sites.exposure, sites.audience_json, sites.expires_at, sites.keep_awake, sites.wake_on_request, sites.health_path, sites.pass_identity, sites.allow_embed, sites.csp_sources, sites.state, sites.state_reason, sites.health_failures, sites.live_version, sites.warned_at, sites.created_at, sites.updated_at, sites.ended_at, sites.include_collaborators, sites.index_file, sites.spa_fallback, u.display_name AS owner_name
+FROM sites JOIN users u ON u.id = sites.owner_id JOIN igloos ig ON ig.id = sites.igloo_id
+WHERE sites.ended_at IS NULL AND sites.owner_id <> $1
+  AND (sites.exposure = 'firm'
+       OR sites.include_collaborators AND EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = ig.project_id AND m.user_id = $1)
+       OR sites.exposure = 'iglu_users' AND (jsonb_exists(sites.audience_json->'users', $2::text) OR jsonb_exists_any(sites.audience_json->'groups', $3::text[])))
+ORDER BY sites.name
+`
+
+type SharedSiteCandidatesParams struct {
+	Viewer   pgtype.UUID
+	ViewerID string
+	Groups   []string
+}
+
+type SharedSiteCandidatesRow struct {
+	Site      Site
+	OwnerName string
+}
+
+// Sites of others whose own exposure and audience reach this person (the
+// "Shared with me" page). The limits and barriers on top are MayView's.
+func (q *Queries) SharedSiteCandidates(ctx context.Context, arg SharedSiteCandidatesParams) ([]SharedSiteCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, sharedSiteCandidates, arg.Viewer, arg.ViewerID, arg.Groups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SharedSiteCandidatesRow
+	for rows.Next() {
+		var i SharedSiteCandidatesRow
+		if err := rows.Scan(
+			&i.Site.ID,
+			&i.Site.IglooID,
+			&i.Site.OwnerID,
+			&i.Site.Name,
+			&i.Site.Type,
+			&i.Site.Port,
+			&i.Site.Folder,
+			&i.Site.RelayPort,
+			&i.Site.StaticPort,
+			&i.Site.ProcessJson,
+			&i.Site.Exposure,
+			&i.Site.AudienceJson,
+			&i.Site.ExpiresAt,
+			&i.Site.KeepAwake,
+			&i.Site.WakeOnRequest,
+			&i.Site.HealthPath,
+			&i.Site.PassIdentity,
+			&i.Site.AllowEmbed,
+			&i.Site.CspSources,
+			&i.Site.State,
+			&i.Site.StateReason,
+			&i.Site.HealthFailures,
+			&i.Site.LiveVersion,
+			&i.Site.WarnedAt,
+			&i.Site.CreatedAt,
+			&i.Site.UpdatedAt,
+			&i.Site.EndedAt,
+			&i.Site.IncludeCollaborators,
+			&i.Site.IndexFile,
+			&i.Site.SpaFallback,
+			&i.OwnerName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const siteBlob = `-- name: SiteBlob :one
@@ -896,7 +1057,7 @@ func (q *Queries) SiteBlob(ctx context.Context, arg SiteBlobParams) ([]byte, err
 }
 
 const siteByID = `-- name: SiteByID :one
-SELECT id, igloo_id, owner_id, name, type, port, folder, relay_port, static_port, process_json, exposure, audience_json, expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state, state_reason, health_failures, live_version, warned_at, created_at, updated_at, ended_at FROM sites WHERE id = $1
+SELECT id, igloo_id, owner_id, name, type, port, folder, relay_port, static_port, process_json, exposure, audience_json, expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state, state_reason, health_failures, live_version, warned_at, created_at, updated_at, ended_at, include_collaborators, index_file, spa_fallback FROM sites WHERE id = $1
 `
 
 func (q *Queries) SiteByID(ctx context.Context, id pgtype.UUID) (Site, error) {
@@ -930,12 +1091,15 @@ func (q *Queries) SiteByID(ctx context.Context, id pgtype.UUID) (Site, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.EndedAt,
+		&i.IncludeCollaborators,
+		&i.IndexFile,
+		&i.SpaFallback,
 	)
 	return i, err
 }
 
 const siteByIDForUpdate = `-- name: SiteByIDForUpdate :one
-SELECT id, igloo_id, owner_id, name, type, port, folder, relay_port, static_port, process_json, exposure, audience_json, expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state, state_reason, health_failures, live_version, warned_at, created_at, updated_at, ended_at FROM sites WHERE id = $1 FOR UPDATE
+SELECT id, igloo_id, owner_id, name, type, port, folder, relay_port, static_port, process_json, exposure, audience_json, expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state, state_reason, health_failures, live_version, warned_at, created_at, updated_at, ended_at, include_collaborators, index_file, spa_fallback FROM sites WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) SiteByIDForUpdate(ctx context.Context, id pgtype.UUID) (Site, error) {
@@ -969,12 +1133,15 @@ func (q *Queries) SiteByIDForUpdate(ctx context.Context, id pgtype.UUID) (Site, 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.EndedAt,
+		&i.IncludeCollaborators,
+		&i.IndexFile,
+		&i.SpaFallback,
 	)
 	return i, err
 }
 
 const siteByName = `-- name: SiteByName :one
-SELECT id, igloo_id, owner_id, name, type, port, folder, relay_port, static_port, process_json, exposure, audience_json, expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state, state_reason, health_failures, live_version, warned_at, created_at, updated_at, ended_at FROM sites WHERE name = $1 AND ended_at IS NULL
+SELECT id, igloo_id, owner_id, name, type, port, folder, relay_port, static_port, process_json, exposure, audience_json, expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state, state_reason, health_failures, live_version, warned_at, created_at, updated_at, ended_at, include_collaborators, index_file, spa_fallback FROM sites WHERE name = $1 AND ended_at IS NULL
 `
 
 func (q *Queries) SiteByName(ctx context.Context, name string) (Site, error) {
@@ -1008,6 +1175,9 @@ func (q *Queries) SiteByName(ctx context.Context, name string) (Site, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.EndedAt,
+		&i.IncludeCollaborators,
+		&i.IndexFile,
+		&i.SpaFallback,
 	)
 	return i, err
 }
@@ -1254,7 +1424,7 @@ func (q *Queries) SiteViewers(ctx context.Context, siteID pgtype.UUID) ([]SiteVi
 }
 
 const sitesOfIgloo = `-- name: SitesOfIgloo :many
-SELECT id, igloo_id, owner_id, name, type, port, folder, relay_port, static_port, process_json, exposure, audience_json, expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state, state_reason, health_failures, live_version, warned_at, created_at, updated_at, ended_at FROM sites WHERE igloo_id = $1 AND ended_at IS NULL ORDER BY name
+SELECT id, igloo_id, owner_id, name, type, port, folder, relay_port, static_port, process_json, exposure, audience_json, expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state, state_reason, health_failures, live_version, warned_at, created_at, updated_at, ended_at, include_collaborators, index_file, spa_fallback FROM sites WHERE igloo_id = $1 AND ended_at IS NULL ORDER BY name
 `
 
 func (q *Queries) SitesOfIgloo(ctx context.Context, iglooID pgtype.UUID) ([]Site, error) {
@@ -1294,6 +1464,9 @@ func (q *Queries) SitesOfIgloo(ctx context.Context, iglooID pgtype.UUID) ([]Site
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.EndedAt,
+			&i.IncludeCollaborators,
+			&i.IndexFile,
+			&i.SpaFallback,
 		); err != nil {
 			return nil, err
 		}
@@ -1352,29 +1525,34 @@ const updateSite = `-- name: UpdateSite :one
 UPDATE sites SET name = $1, port = $2, folder = $3, relay_port = $4, static_port = $5,
     process_json = $6, exposure = $7, audience_json = $8, expires_at = $9,
     keep_awake = $10, wake_on_request = $11, health_path = $12, pass_identity = $13,
-    allow_embed = $14, csp_sources = $15, warned_at = $16, updated_at = now()
-WHERE id = $17 AND ended_at IS NULL
-RETURNING id, igloo_id, owner_id, name, type, port, folder, relay_port, static_port, process_json, exposure, audience_json, expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state, state_reason, health_failures, live_version, warned_at, created_at, updated_at, ended_at
+    allow_embed = $14, csp_sources = $15, warned_at = $16,
+    include_collaborators = $17,
+    index_file = $18, spa_fallback = $19, updated_at = now()
+WHERE id = $20 AND ended_at IS NULL
+RETURNING id, igloo_id, owner_id, name, type, port, folder, relay_port, static_port, process_json, exposure, audience_json, expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state, state_reason, health_failures, live_version, warned_at, created_at, updated_at, ended_at, include_collaborators, index_file, spa_fallback
 `
 
 type UpdateSiteParams struct {
-	Name          string
-	Port          pgtype.Int4
-	Folder        pgtype.Text
-	RelayPort     pgtype.Int4
-	StaticPort    pgtype.Int4
-	ProcessJson   []byte
-	Exposure      string
-	AudienceJson  []byte
-	ExpiresAt     pgtype.Timestamptz
-	KeepAwake     bool
-	WakeOnRequest bool
-	HealthPath    string
-	PassIdentity  bool
-	AllowEmbed    bool
-	CspSources    []byte
-	WarnedAt      pgtype.Timestamptz
-	ID            pgtype.UUID
+	Name                 string
+	Port                 pgtype.Int4
+	Folder               pgtype.Text
+	RelayPort            pgtype.Int4
+	StaticPort           pgtype.Int4
+	ProcessJson          []byte
+	Exposure             string
+	AudienceJson         []byte
+	ExpiresAt            pgtype.Timestamptz
+	KeepAwake            bool
+	WakeOnRequest        bool
+	HealthPath           string
+	PassIdentity         bool
+	AllowEmbed           bool
+	CspSources           []byte
+	WarnedAt             pgtype.Timestamptz
+	IncludeCollaborators bool
+	IndexFile            string
+	SpaFallback          bool
+	ID                   pgtype.UUID
 }
 
 // An owner's or an admin's change; updated_at moves the edge's route on.
@@ -1396,6 +1574,9 @@ func (q *Queries) UpdateSite(ctx context.Context, arg UpdateSiteParams) (Site, e
 		arg.AllowEmbed,
 		arg.CspSources,
 		arg.WarnedAt,
+		arg.IncludeCollaborators,
+		arg.IndexFile,
+		arg.SpaFallback,
 		arg.ID,
 	)
 	var i Site
@@ -1427,6 +1608,9 @@ func (q *Queries) UpdateSite(ctx context.Context, arg UpdateSiteParams) (Site, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.EndedAt,
+		&i.IncludeCollaborators,
+		&i.IndexFile,
+		&i.SpaFallback,
 	)
 	return i, err
 }

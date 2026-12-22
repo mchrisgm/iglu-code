@@ -20,10 +20,35 @@ const (
 	Approve    = "approve"    // routing a request to an approver
 	Find       = "find"       // finding a person in a picker
 	Membership = "membership" // adding a person to a group
+	SiteView   = "site_view"  // opening a person's hosted site
+	SiteShare  = "site_share" // naming a person in a site's audience
 )
 
 // Stop is the barrier that keeps two people apart.
 type Stop struct{ BarrierID, Name, Mode string }
+
+// Resource is something of one person's that another may cross a barrier to
+// reach without the barrier opening between the two (spec §5.9: "with whom
+// or which resource"). Kind is igloo, site or project; a data source is
+// never one, since no crossing opens it.
+type Resource struct{ Kind, ID string }
+
+// Kinds of resource a crossing may name.
+const (
+	Igloo   = "igloo"
+	Site    = "site"
+	Project = "project"
+)
+
+func (r Resource) key() string { return r.Kind + ":" + r.ID }
+
+func keys(on []Resource) []string {
+	out := make([]string, len(on))
+	for i, r := range on {
+		out[i] = r.key()
+	}
+	return out
+}
 
 // sides is which sides of each barrier a person is on.
 type sides map[string]map[string]bool
@@ -101,18 +126,21 @@ func across(a, b map[string]bool) bool {
 
 // Check reports the barrier, if any, that keeps actor from other: in block
 // mode always, in crossing_required mode unless an approved crossing
-// between them is in force. It returns nil when they may meet.
+// between them, or to one of the resources being reached, is in force. It
+// returns nil when they may meet.
 //
 // shortcut: sides are worked out from the database on every call (a few
 // queries per person); add the LISTEN/NOTIFY-invalidated cache of spec
 // §18 if pickers or lists show it in profiles.
-func (s *Service) Check(ctx context.Context, actor, other string) (*Stop, error) {
-	return s.between(ctx, actor, other, true)
+func (s *Service) Check(ctx context.Context, actor, other string, on ...Resource) (*Stop, error) {
+	return s.between(ctx, actor, other, func(b pgtype.UUID) (bool, error) {
+		return store.New(s.pool).ActiveCrossing(ctx, store.ActiveCrossingParams{BarrierID: b, A: actor, B: other, Resources: keys(on)})
+	})
 }
 
-// between is Check; crossings counts approved crossings, or not, to find
-// the barrier a crossing would be for.
-func (s *Service) between(ctx context.Context, actor, other string, crossings bool) (*Stop, error) {
+// between is the first barrier between the two that passed does not let by,
+// asked only of barriers that can be crossed; nil lets none by.
+func (s *Service) between(ctx context.Context, actor, other string, passed func(barrier pgtype.UUID) (bool, error)) (*Stop, error) {
 	if actor == other {
 		return nil, nil
 	}
@@ -136,8 +164,8 @@ func (s *Service) between(ctx context.Context, actor, other string, crossings bo
 			continue
 		}
 		seen[b] = true
-		if crossings && r.Mode == CrossingRequired {
-			ok, err := q.ActiveCrossing(ctx, store.ActiveCrossingParams{BarrierID: r.BarrierID, A: actor, B: other})
+		if passed != nil && r.Mode == CrossingRequired {
+			ok, err := passed(r.BarrierID)
 			if err != nil {
 				return nil, fmt.Errorf("barriers: crossing: %w", err)
 			}
@@ -178,14 +206,18 @@ type Conflict struct{ User, BarrierID, Barrier string }
 
 // Conflicts lists the people that adding to the group would put on both
 // sides of a barrier they are not already on both sides of.
-func (s *Service) Conflicts(ctx context.Context, group string, users []string) ([]Conflict, error) {
+func (s *Service) Conflicts(ctx context.Context, users []string, into ...string) ([]Conflict, error) {
 	rows, err := store.New(s.pool).EnabledBarrierSides(ctx)
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
-	above, err := s.groups.Above(ctx, group)
-	if err != nil {
-		return nil, err
+	var above []string
+	for _, group := range into {
+		up, err := s.groups.Above(ctx, group)
+		if err != nil {
+			return nil, err
+		}
+		above = append(above, up...)
 	}
 	joins := sides{}
 	names := map[string]string{}
@@ -336,7 +368,7 @@ func (s *Service) Barred(ctx context.Context, actor string) ([]string, error) {
 				continue
 			}
 			if r.Mode == CrossingRequired {
-				ok, err := q.ActiveCrossing(ctx, store.ActiveCrossingParams{BarrierID: r.BarrierID, A: actor, B: m.User.ID})
+				ok, err := q.ActiveCrossing(ctx, store.ActiveCrossingParams{BarrierID: r.BarrierID, A: actor, B: m.User.ID, Resources: []string{}})
 				if err != nil {
 					return nil, fmt.Errorf("barriers: crossing: %w", err)
 				}
@@ -347,6 +379,25 @@ func (s *Service) Barred(ctx context.Context, actor string) ([]string, error) {
 			seen[m.User.ID] = true
 			out = append(out, m.User.ID)
 		}
+	}
+	return out, nil
+}
+
+// Opened are the resources approved crossings in force open to user, for
+// keeping them in lists that leave out the people Barred names.
+func (s *Service) Opened(ctx context.Context, user string) (map[Resource]bool, error) {
+	var id pgtype.UUID
+	if id.Scan(user) != nil {
+		return nil, nil
+	}
+	rows, err := store.New(s.pool).OpenedResources(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("barriers: opened: %w", err)
+	}
+	out := make(map[Resource]bool, len(rows))
+	for _, r := range rows {
+		kind, id, _ := strings.Cut(r, ":")
+		out[Resource{kind, id}] = true
 	}
 	return out, nil
 }

@@ -17,7 +17,7 @@ import {
   type ProviderID,
   type SessionInfo,
 } from '../api/client'
-import { Button, ButtonLink, Dialog, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { Button, ButtonLink, Dialog, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField, Time } from '../components'
 import { Access } from './Access'
 import { AdoPush } from './AdoPush'
 import { DataCredentials } from './DataCredentials'
@@ -45,12 +45,13 @@ import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 import { describeUserAgent } from './userAgent'
+import { dateFormat } from '../time'
 
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-const dateOnly = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
+const dateTime = dateFormat({ dateStyle: 'medium', timeStyle: 'short' })
+const dateOnly = dateFormat({ dateStyle: 'medium' })
 
 function When({ at }: { at: string }) {
-  return <time dateTime={at}>{dateTime.format(new Date(at))}</time>
+  return <Time at={at}>{dateTime.format(new Date(at))}</Time>
 }
 
 /** Who you are to Iglu, and where you are signed in (spec §4). */
@@ -101,8 +102,8 @@ export function Profile() {
       <section aria-labelledby="export-heading" data-tour="profile-export">
         <h2 id="export-heading">Your configuration</h2>
         <p className="settings__help">
-          Download your igloos’ settings and your new-igloo presets as a signed bundle, to keep or to bring into another Iglu. Files and disks are not
-          included.
+          Download your igloos’ settings, your new-igloo presets and the projects you own as a signed bundle, to keep or to bring into another Iglu.
+          Files and disks are not included.
         </p>
         <div>
           <ButtonLink href="/api/me/export" download data-tour="profile-export-button">
@@ -179,13 +180,13 @@ function RefreshGroups({ done }: { done: boolean }) {
   )
 }
 
-const timeOnly = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' })
+const timeOnly = dateFormat({ timeStyle: 'short' })
 
 /** A time today as the time alone; any other day with its date. */
 function Until({ at }: { at: string }) {
   const when = new Date(at)
   const today = when.toDateString() === new Date().toDateString()
-  return <time dateTime={at}>{(today ? timeOnly : dateTime).format(when)}</time>
+  return <Time at={at}>{(today ? timeOnly : dateTime).format(when)}</Time>
 }
 
 /**
@@ -453,7 +454,7 @@ function Accounts({ me, notice }: { me: Me; notice: ReturnType<typeof profileNot
               <div className="rows__meta">
                 <span>{identity.login}</span>
                 <span>
-                  Linked <time dateTime={identity.linked_at}>{dateOnly.format(new Date(identity.linked_at))}</time>
+                  Linked <Time at={identity.linked_at}>{dateOnly.format(new Date(identity.linked_at))}</Time>
                 </span>
               </div>
             </div>

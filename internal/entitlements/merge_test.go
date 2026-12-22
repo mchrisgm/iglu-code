@@ -3,6 +3,7 @@ package entitlements
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mchrisgm/iglu-code/internal/registry"
@@ -36,9 +37,11 @@ var (
 	approval = def("features.download_approval", registry.TypeObject, registry.MergeFieldwise, map[string]any{"min_approvals": 1, "approvers": []string{"owner"}},
 		func(d *registry.Definition) {
 			d.Fields = []registry.Definition{
-				{Key: "min_approvals", Type: registry.TypeInt, Merge: registry.MergeMax},
+				{Key: "min_approvals", Type: registry.TypeInt, Merge: registry.MergeStrictest},
 				{Key: "approvers", Type: registry.TypeList, Merge: registry.MergeUnion},
 				{Key: "dlp_scan", Type: registry.TypeEnum, Merge: registry.MergeStrictest, Allowed: []string{"off", "secrets"}},
+				{Key: "blocked_extensions", Type: registry.TypeList, Merge: registry.MergeStrictest},
+				{Key: "justification_required", Type: registry.TypeBool, Merge: registry.MergeStrictest},
 			}
 		})
 	runtimes = def("runtimes.allowed", registry.TypeObject, registry.MergeFieldwise, map[string]any{}, func(d *registry.Definition) {
@@ -194,8 +197,20 @@ func TestObjectsMergePartByPart(t *testing.T) {
 		},
 		Restricts: []Source{src("R", "R", 1, `{"features.download_approval":{"min_approvals":1},"runtimes.allowed":{"python":["3.12","3.11"],"r":["4.4"]}}`)},
 	})
-	want(t, got, "features.download_approval", `{"approvers":["owner","manager"],"dlp_scan":"secrets","min_approvals":1}`)
+	want(t, got, "features.download_approval", `{"approvers":["owner","manager"],"dlp_scan":"secrets","min_approvals":2}`)
 	want(t, got, "runtimes.allowed", `{"python":["3.12"],"r":["4.4"]}`)
+
+	// The parts that ask for more, such as blocked types, are requirements: a
+	// restrict policy adds to them and never relaxes one (spec §16.1).
+	got = compute(t, Input{
+		Grants: []Source{src("A", "A", 0, `{"features.download_approval":{"min_approvals":1,"blocked_extensions":[".pem"],"justification_required":false}}`)},
+		Restricts: []Source{
+			src("R", "R", 1, `{"features.download_approval":{"min_approvals":2,"blocked_extensions":[".zip"],"justification_required":true,"dlp_scan":"secrets"}}`),
+			src("S", "S", 2, `{"features.download_approval":{"min_approvals":1,"blocked_extensions":[],"justification_required":false,"dlp_scan":"off"}}`),
+		},
+	})
+	want(t, got, "features.download_approval",
+		`{"approvers":["owner"],"blocked_extensions":[".pem",".zip"],"dlp_scan":"secrets","justification_required":true,"min_approvals":2}`)
 
 	// A part no grant sets keeps the global or default value, and a cap
 	// never adds a part the grants left out.
@@ -306,4 +321,28 @@ func TestACapSetsAPartWhereMissingMeansUnlimited(t *testing.T) {
 		Restricts: []Source{src("R", "R", 1, `{"hosting.max_days":{"firm":7}}`)},
 	})
 	want(t, got, "hosting.max_days", `{"firm":7,"iglu_users":30}`)
+}
+
+// The example of spec §5.7: default 1, global 2, a policy's 4, ceiling 6.
+func TestTheLayersResolveAsTheSpecsExample(t *testing.T) {
+	running := def("igloos.max_running_igloos", registry.TypeInt, registry.MergeMax, 1)
+	got, err := Compute([]registry.Definition{running}, Input{
+		Global:   raws(`{"igloos.max_running_igloos":2}`),
+		Grants:   []Source{src("Quant Developers", "Quants", 0, `{"igloos.max_running_igloos":4}`)},
+		Ceilings: raws(`{"igloos.max_running_igloos":6}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want(t, got, running.Key, "4")
+	var steps []string
+	for _, s := range got[running.Key].Steps {
+		steps = append(steps, string(s.Layer)+" "+string(s.Value))
+	}
+	if have := strings.Join(steps, ", "); have != "default 1, global 2, grant 4, ceiling 6" {
+		t.Errorf("steps = %s", have)
+	}
+	if from := got[running.Key].From(); from.Policy != "Quant Developers" {
+		t.Errorf("4 comes from %+v", from)
+	}
 }

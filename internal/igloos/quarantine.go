@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -18,7 +20,7 @@ import (
 )
 
 // quarantinable are the statuses an igloo can be quarantined from: any that
-// is not moving and not gone.
+// is settled and not gone.
 var quarantinable = []string{"running", "stopped", "saved", "error"}
 
 // Quarantine is what a quarantined igloo's record keeps (igloos.quarantine_json).
@@ -53,24 +55,36 @@ func QuarantineOf(ig Igloo) *Quarantine {
 // Quarantine takes an igloo out of its owner's hands for investigation
 // (spec §15.2), in the spec's order: the firewall cut but for Iglu's agent
 // access (the egress proxy and anything checking the cut deny it from then
-// on), its secrets deleted from tmpfs, a live forensic-<time> snapshot, and,
+// on), its secrets and data credentials deleted from tmpfs, a live forensic-<time> snapshot, and,
 // when stop is set, a graceful stop and a second snapshot of the still disk;
 // then legal hold and the status quarantined. A step that fails is recorded
 // and the rest go on: an igloo under review must not stay open because one
-// step failed. Quarantining an igloo again runs the cut, the token revocation
-// and the secrets wipe that failed; with none, it is returned as it is.
+// step failed. An igloo another action holds is cut off at once and then
+// waited for, up to quarantineWait; if it never settles the answer is Busy
+// and the cut stays. Quarantining an igloo again runs the cut, the token revocation
+// and the secrets wipe that failed, and with stop stops a container still
+// running and snapshots it; with neither, it is returned as it is.
 func (s *Service) Quarantine(ctx context.Context, id, reason string, stop bool, by audit.Event) (Igloo, error) {
 	ig, err := s.Get(ctx, id)
 	if err != nil {
 		return ig, err
 	}
+	if ig.Status == "creating" || slices.Contains(transitional, ig.Status) {
+		if ig, err = s.cutAndSettle(ctx, ig, reason, by); err != nil {
+			return Igloo{}, err
+		}
+	}
 	if ig.Status == "quarantined" {
-		return s.requarantine(ctx, ig, by)
+		return s.requarantine(ctx, ig, stop, by)
 	}
 	if !slices.Contains(quarantinable, ig.Status) {
 		return Igloo{}, &Busy{Status: ig.Status}
 	}
 	q := Quarantine{Reason: reason, By: by.Actor.UserID, At: s.Now().UTC(), Was: ig.Status, Snapshots: []string{}}
+	if s.Settings != nil {
+		// Unreadable leaves it counting, which is the stricter choice.
+		_ = s.Settings.Decode("quarantine.exclude_from_quota", &q.QuotaExcluded)
+	}
 	problem := func(step string, err error) { q.Problems = append(q.Problems, step+": "+err.Error()) }
 	cut := by
 	cut.Details = map[string]any{"reason": reason, "quarantine": true}
@@ -145,8 +159,38 @@ func (s *Service) Quarantine(ctx context.Context, id, reason string, stop bool, 
 	return ig, nil
 }
 
-// wipeSecrets has the agent delete an igloo's secrets from tmpfs. It reports
-// true once the agent has, whatever recording that then does.
+// quarantineWait bounds how long Quarantine waits for a busy igloo, as an
+// emergency stop does.
+const quarantineWait = 10 * time.Minute
+
+// cutAndSettle cuts a busy igloo's network now, so it can do no more harm
+// while its action runs, and waits for the action to end.
+func (s *Service) cutAndSettle(ctx context.Context, ig Igloo, reason string, by audit.Event) (Igloo, error) {
+	cut := by
+	cut.Details = map[string]any{"reason": reason, "quarantine": true}
+	if err := s.cutNetwork(ctx, ig.ID.String(), cut); err != nil {
+		// The quarantine cuts again once the igloo has settled, and records that.
+		slog.WarnContext(ctx, "a busy igloo could not be cut off yet", "event", "igloo.early_cut_failed", "igloo_id", ig.ID.String(), "error", err.Error())
+	}
+	ctx, cancel := context.WithTimeout(ctx, quarantineWait)
+	defer cancel()
+	for ig.Status == "creating" || slices.Contains(transitional, ig.Status) {
+		select {
+		case <-ctx.Done():
+			return Igloo{}, &Busy{Status: ig.Status}
+		case <-time.After(haltWait):
+		}
+		var err error
+		if ig, err = s.Get(ctx, ig.ID.String()); err != nil {
+			return Igloo{}, err
+		}
+	}
+	return ig, nil
+}
+
+// wipeSecrets has the agent delete an igloo's secrets and its cached data
+// credentials from tmpfs. It reports true once the agent has, whatever
+// recording that then does.
 func (s *Service) wipeSecrets(ctx context.Context, ig Igloo) (bool, error) {
 	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
 	if err != nil {
@@ -155,12 +199,19 @@ func (s *Service) wipeSecrets(ctx context.Context, ig Igloo) (bool, error) {
 	if err := agent.ApplySecrets(ctx, agentapi.Secrets{Secrets: []agentapi.Secret{}}); err != nil {
 		return false, err
 	}
+	// No sources drops the iglu-data helpers' cache and the connection files;
+	// the reconciler sends them again after a release.
+	if err := agent.ApplyData(ctx, agentapi.Data{Sources: []agentapi.DataSource{}}); err != nil {
+		return false, fmt.Errorf("data credentials: %w", err)
+	}
+	s.editorUnderReview(ctx, ig, agent)
 	return true, store.New(s.pool).SetDeliveredSecrets(ctx, store.SetDeliveredSecretsParams{ID: ig.ID, Ids: []string{}})
 }
 
 // requarantine runs again the steps of a quarantine that failed and left the
-// igloo open: the cut, the token revocation and the secrets wipe.
-func (s *Service) requarantine(ctx context.Context, ig Igloo, by audit.Event) (Igloo, error) {
+// igloo open: the cut, the token revocation and the secrets wipe. With stop
+// it also stops a container left running, which a drain waits for.
+func (s *Service) requarantine(ctx context.Context, ig Igloo, stop bool, by audit.Event) (Igloo, error) {
 	q := QuarantineOf(ig)
 	if q == nil {
 		return ig, nil
@@ -172,6 +223,15 @@ func (s *Service) requarantine(ctx context.Context, ig Igloo, by audit.Event) (I
 			again = append(again, step)
 		default:
 			problems = append(problems, p) // a save point or a stop: not retried
+		}
+	}
+	if stop && ig.Vmid.Valid && ig.Node != "" {
+		running, err := s.containerRuns(ctx, ig)
+		if err != nil {
+			return Igloo{}, err
+		}
+		if running {
+			again = append(again, "stop")
 		}
 	}
 	if len(again) == 0 {
@@ -205,6 +265,20 @@ func (s *Service) requarantine(ctx context.Context, ig Igloo, by audit.Event) (I
 		default:
 			if q.SecretsCleared, err = s.wipeSecrets(ctx, ig); err != nil {
 				problem("secrets", err)
+			}
+		}
+	}
+	if slices.Contains(again, "stop") {
+		if err := s.stopWork(ctx, ig); err != nil {
+			problem("stop", err)
+		} else {
+			name := forensicPrefix + s.Now().UTC().Format("20060102-150405") + "-stopped"
+			if err := s.task(ctx, func() (string, error) {
+				return s.pve.Snapshot(ctx, ig.Node, int(ig.Vmid.Int32), name, "Forensic snapshot by Iglu (stopped): "+q.Reason)
+			}); err != nil {
+				problem("snapshot", err)
+			} else {
+				q.Snapshots = append(q.Snapshots, name)
 			}
 		}
 	}

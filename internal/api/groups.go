@@ -1,17 +1,22 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"encoding/csv"
 	"errors"
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/groups"
+	"github.com/mchrisgm/iglu-code/internal/pending"
 	"github.com/mchrisgm/iglu-code/internal/roles"
+	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
 // ListGroups lists the groups the caller's role reaches (spec §5.1).
@@ -35,6 +40,16 @@ func (s *Server) ListGroups(ctx context.Context, _ ListGroupsRequestObject) (Lis
 	for _, g := range all {
 		parents[g.ID] = refIDs(g.Parents)
 	}
+	members, err := s.groups.MemberCounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	invited := map[string]int{}
+	if s.pending != nil {
+		if invited, err = s.pending.InviteeCounts(ctx); err != nil {
+			return nil, err
+		}
+	}
 	out := ListGroups200JSONResponse{Groups: []Group{}} // never null in JSON
 	for _, g := range all {
 		on := roles.Resource{CostCentre: g.CostCentre, GroupIDs: []string{g.ID}, Above: above(parents, g.ID)}
@@ -44,6 +59,10 @@ func (s *Server) ListGroups(ctx context.Context, _ ListGroupsRequestObject) (Lis
 		row, err := group(g)
 		if err != nil {
 			return nil, err
+		}
+		if !g.Builtin {
+			total, waiting := members[g.ID]+invited[g.ID], invited[g.ID]
+			row.MemberCount, row.PendingCount = &total, &waiting
 		}
 		out.Groups = append(out.Groups, row)
 	}
@@ -108,7 +127,8 @@ func (s *Server) ListGroupMembers(ctx context.Context, request ListGroupMembersR
 	if err != nil {
 		return nil, err
 	}
-	out := ListGroupMembers200JSONResponse{Members: make([]GroupMember, len(members))}
+	var out ListGroupMembers200JSONResponse
+	out.Body.Members = make([]GroupMember, len(members))
 	for i, m := range members {
 		row := GroupMember{Direct: m.Direct, ExpiresAt: m.ExpiresAt, AddedBy: optional(m.AddedBy), Via: groupLinks(m.Via)}
 		if row.User, err = namedRef(m.User); err != nil {
@@ -117,9 +137,9 @@ func (s *Server) ListGroupMembers(ctx context.Context, request ListGroupMembersR
 		if row.Inherited, err = namedRefs(m.Inherited); err != nil {
 			return nil, err
 		}
-		out.Members[i] = row
+		out.Body.Members[i] = row
 	}
-	out.Pending = []PendingMember{}
+	out.Body.Pending = []PendingMember{}
 	if s.pending != nil {
 		invited, err := s.pending.Invitees(ctx, request.Group.String())
 		if err != nil {
@@ -130,10 +150,61 @@ func (s *Server) ListGroupMembers(ctx context.Context, request ListGroupMembersR
 			if p.ActiveFrom != nil {
 				row.ActiveFrom = &openapi_types.Date{Time: *p.ActiveFrom}
 			}
-			out.Pending = append(out.Pending, row)
+			out.Body.Pending = append(out.Body.Pending, row)
 		}
 	}
+	if f := request.Params.Format; f != nil && *f == ListGroupMembersParamsFormatCsv {
+		return s.membersCSV(ctx, request.Group.String(), out.Body.Members, out.Body.Pending)
+	}
 	return out, nil
+}
+
+// membersCSV is the group's members as a file to save (spec §13.4).
+func (s *Server) membersCSV(ctx context.Context, group string, members []GroupMember, invited []PendingMember) (ListGroupMembersResponseObject, error) {
+	people, err := store.New(s.export.Pool).UserPrincipalNames(ctx)
+	if err != nil {
+		return nil, err
+	}
+	upn := make(map[string]string, len(people))
+	for _, p := range people {
+		upn[p.ID.String()] = p.Upn
+	}
+	at := func(t *time.Time) string {
+		if t == nil {
+			return ""
+		}
+		return t.UTC().Format(time.RFC3339)
+	}
+	rows := [][]string{{"name", "upn", "membership", "expires_at"}}
+	for _, m := range members {
+		how, ends := "derived", ""
+		if m.Direct {
+			how, ends = "direct", at(m.ExpiresAt)
+		}
+		rows = append(rows, []string{m.User.Name, upn[m.User.Id.String()], how, ends})
+	}
+	for _, p := range invited {
+		rows = append(rows, []string{p.DisplayName, p.Email, "invited", at(p.ExpiresAt)})
+	}
+	var buf bytes.Buffer
+	w := csv.NewWriter(&buf)
+	for _, row := range rows {
+		for i := range row {
+			row[i] = csvSafe(row[i])
+		}
+		if err := w.Write(row); err != nil {
+			return nil, err
+		}
+	}
+	w.Flush()
+	if err := w.Error(); err != nil {
+		return nil, err
+	}
+	s.record(ctx, audit.Event{Action: "group.members_export", TargetType: "group", TargetID: group, Outcome: audit.Success,
+		Details: map[string]any{"rows": len(rows) - 1, "sha256": hashOf(buf.Bytes())}})
+	name := `attachment; filename="group-members-` + time.Now().UTC().Format("2006-01-02") + `.csv"`
+	return ListGroupMembers200TextcsvResponse{Body: &buf, ContentLength: int64(buf.Len()),
+		Headers: ListGroupMembers200ResponseHeaders{ContentDisposition: &name}}, nil
 }
 
 var noGroup = Error{Error: "not_found", Message: "There is no group with that id."}
@@ -203,6 +274,10 @@ var groupRefusals = map[string]int{
 // groupRefusal turns a *groups.Problem into its answer. Any other error,
 // and a problem this table does not know, is the caller's to return.
 func groupRefusal(err error) (refused, bool) {
+	var last *roles.Problem
+	if errors.As(err, &last) && last.Code == "min_admins" { // the change takes the admin role from one of the last admins
+		return refused{status: http.StatusConflict, body: Error{Error: last.Code, Message: last.Message}}, true
+	}
 	var p *groups.Problem
 	if !errors.As(err, &p) {
 		return refused{}, false
@@ -363,6 +438,20 @@ func (s *Server) ChangeGroup(ctx context.Context, request ChangeGroupRequestObje
 		} else if no {
 			return r, nil
 		}
+		// Nesting puts everyone here under the new parents (spec §5.9).
+		members, err := s.groups.Members(ctx, now.ID)
+		if err != nil {
+			return nil, err
+		}
+		users := make([]string, len(members))
+		for i, m := range members {
+			users[i] = m.User.ID
+		}
+		if r, no, err := s.barrierJoin(ctx, now.ID, users, body.BarrierOverrideReason, added...); err != nil {
+			return nil, err
+		} else if no {
+			return r, nil
+		}
 	}
 	changed, err := s.groups.Change(ctx, now.ID, body.Version, d)
 	if r, ok := groupRefusal(err); ok {
@@ -460,6 +549,9 @@ func (s *Server) ImportGroupMembers(ctx context.Context, request ImportGroupMemb
 			out.Rows[i].User = &user
 		}
 	}
+	if out.Invited, err = s.invitePeople(ctx, request.Group.String(), body.ExpiresAt, deref(body.Apply), out.Rows); err != nil {
+		return nil, err
+	}
 	if added > 0 {
 		var users []string
 		for _, row := range rows {
@@ -471,6 +563,55 @@ func (s *Server) ImportGroupMembers(ctx context.Context, request ImportGroupMemb
 			Details: map[string]any{"users": users, "expires_at": body.ExpiresAt, "import": string(body.Format)}})
 	}
 	return out, nil
+}
+
+// invitePeople turns the emails of an import that nobody has signed in with
+// into pending members of the group (spec §4.2), each through the same checks
+// as InvitePendingMember, and with apply says how many it invited.
+func (s *Server) invitePeople(ctx context.Context, group string, expiresAt *time.Time, apply bool, rows []GroupImportRow) (int, error) {
+	if s.pending == nil {
+		return 0, nil
+	}
+	session, held, err := s.actor(ctx)
+	if err != nil {
+		return 0, err
+	}
+	// Someone who may not pre-provision into this group at all sees what
+	// they saw before: nobody who has signed in matches.
+	reach, err := s.preprovisionReach(ctx, session.UserID, held)
+	if err != nil || (!reach.everywhere && !reach.groups[group]) {
+		return 0, err
+	}
+	seen, invited := map[string]bool{}, 0
+	for i := range rows {
+		email, ok := pending.NormaliseEmail(rows[i].Input)
+		if !ok || rows[i].Status != GroupImportRowStatusNotFound {
+			continue
+		}
+		if seen[email] {
+			rows[i].Status = GroupImportRowStatusDuplicate
+			continue
+		}
+		seen[email] = true
+		rows[i].Status = GroupImportRowStatusWillInvite
+		d := pending.Draft{Email: email, Groups: []pending.Membership{{GroupID: group, ExpiresAt: expiresAt}}}
+		if apply {
+			_, err = s.inviteInto(ctx, session.UserID, held, d)
+		} else {
+			_, _, err = s.checkInto(ctx, session.UserID, held, d)
+		}
+		if problem, refused := pendingRefusal(err); refused {
+			rows[i].Status, rows[i].Message = GroupImportRowStatusCannotInvite, &problem.body.Message
+			continue
+		}
+		if err != nil {
+			return invited, err
+		}
+		if apply {
+			invited++
+		}
+	}
+	return invited, nil
 }
 
 // RemoveGroupMember takes away a membership that was added by hand.
@@ -518,7 +659,21 @@ func (s *Server) AddGroupLink(ctx context.Context, request AddGroupLinkRequestOb
 			return r, nil
 		}
 	}
-	err := s.groups.AddLink(ctx, request.Group.String(), l)
+	// Whoever holds the linked group becomes a member (spec §5.9).
+	ref := l.Ref
+	if l.Provider == "microsoft" {
+		ref = strings.ToLower(ref)
+	}
+	users, err := s.groups.HoldersOf(ctx, l.Provider, ref)
+	if err != nil {
+		return nil, err
+	}
+	if r, no, err := s.barrierJoin(ctx, request.Group.String(), users, request.Body.BarrierOverrideReason); err != nil {
+		return nil, err
+	} else if no {
+		return r, nil
+	}
+	err = s.groups.AddLink(ctx, request.Group.String(), l)
 	if r, ok := groupRefusal(err); ok {
 		return r, nil
 	}

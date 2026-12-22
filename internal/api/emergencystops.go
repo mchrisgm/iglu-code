@@ -62,7 +62,11 @@ func (s *Server) ListEmergencyStops(ctx context.Context, _ ListEmergencyStopsReq
 	for i, st := range list {
 		out[i] = emergencyStopOf(st)
 	}
-	return ListEmergencyStops200JSONResponse{Stops: out}, nil
+	var mode string
+	if err := s.settings.Decode("ops.stop_default_mode", &mode); err != nil {
+		return nil, err
+	}
+	return ListEmergencyStops200JSONResponse{Stops: out, DefaultMode: ListEmergencyStops200JSONResponseBodyDefaultMode(mode)}, nil
 }
 
 // PreviewEmergencyStop says what a stop would reach and how to confirm it.

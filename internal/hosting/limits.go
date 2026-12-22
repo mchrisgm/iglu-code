@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -45,6 +46,12 @@ type Limits struct {
 	DefaultExposure  string         `json:"default_exposure"`
 	CSPSources       []string       `json:"csp_sources"`
 	Zone             string         `json:"zone"`
+	// InProject says the igloo is in a project, so it has collaborators.
+	InProject bool `json:"in_project"`
+	// stopped says an emergency stop that is not yet lifted covers the igloo.
+	stopped bool
+	// Locked are the tutorials still to pass before sharing with the firm.
+	Locked []string `json:"locked_tutorials,omitempty"`
 }
 
 // limits reads what owner may do with ig's sites now.
@@ -53,7 +60,7 @@ func (s *Service) limits(ctx context.Context, q *store.Queries, ig store.Igloo) 
 	if err != nil {
 		return Limits{}, err
 	}
-	l := Limits{MaxDays: map[string]int{}, Zone: s.zone()}
+	l := Limits{MaxDays: map[string]int{}, Zone: s.zone(), InProject: ig.ProjectID.Valid}
 	read := func(key string, into any) {
 		if raw, ok := ents[key]; ok {
 			_ = json.Unmarshal(raw, into) // validated by the registry when stored
@@ -100,6 +107,25 @@ func (s *Service) limits(ctx context.Context, q *store.Queries, ig store.Igloo) 
 			l.MaxExposure, l.ExposureWhy = capped, "Capped at "+exposureNames[capped]+" because "+source+" is attached."
 		}
 	}
+	// Firm-wide sharing may wait for training (spec §29.3).
+	var required []string
+	read("hosting.require_tutorials", &required)
+	if len(required) > 0 {
+		var passed []string
+		if s.Passed != nil {
+			if passed, err = s.Passed(ctx, ig.OwnerID.String()); err != nil {
+				return Limits{}, err
+			}
+		}
+		for _, id := range required {
+			if !slices.Contains(passed, id) {
+				l.Locked = append(l.Locked, id)
+			}
+		}
+		if len(l.Locked) > 0 && l.MaxExposure == "firm" {
+			l.MaxExposure, l.ExposureWhy = "iglu_users", "Capped at Iglu users until the required tutorials are passed."
+		}
+	}
 	l.Audience = narrowerAudience(l.Audience, deref(mine.Audience, "same_group"))
 	l.KeepAwake = narrowerAwake(l.KeepAwake, deref(mine.Awake, "off"))
 	l.WakeOnRequest = l.WakeOnRequest && deref(mine.Wake, false)
@@ -108,6 +134,9 @@ func (s *Service) limits(ctx context.Context, q *store.Queries, ig store.Igloo) 
 	}
 	l.DefaultExposure = narrower(l.DefaultExposure, l.MaxExposure)
 	if err := s.Settings.Decode("hosting.static_csp_sources", &l.CSPSources); err != nil {
+		return Limits{}, err
+	}
+	if l.stopped, err = q.IglooUnderStop(ctx, ig.ID); err != nil {
 		return Limits{}, err
 	}
 	n, err := q.CountSitesOf(ctx, ig.OwnerID)
@@ -141,17 +170,11 @@ func narrowerAwake(a, b string) string {
 }
 
 // Hostable says whether any site may ever use port p.
-func Hostable(p int) bool { return p >= 1 && p <= 65535 && !forbiddenPort(p) }
-
-// forbiddenPort says p can never be hosted (spec §24.1): SSH, Iglu's own
-// agent and app ports, the collaboration port and the relay and static ranges.
-func forbiddenPort(p int) bool {
-	return p == 22 || p >= 8080 && p <= 8089 || p == 8788 || p >= 40000 && p <= 41999
-}
+func Hostable(p int) bool { return agentapi.Hostable(p) }
 
 // portAllowed says whether a live site may use port p (hosting.ports).
 func (l Limits) portAllowed(p int) bool {
-	if p < 1 || p > 65535 || forbiddenPort(p) {
+	if !Hostable(p) {
 		return false
 	}
 	for _, r := range l.Ports {

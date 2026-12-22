@@ -85,6 +85,10 @@ type Service struct {
 	// Tagged, if set, lists the container ids that carry a Proxmox tag, for
 	// a stop by tag.
 	Tagged func(ctx context.Context, tag string) ([]int32, error)
+	// Settings, if set, gives global settings; unset, their defaults apply.
+	Settings interface {
+		Decode(key string, into any) error
+	}
 	// Notices, if set, tells owners their igloos are being stopped.
 	Notices interface {
 		Send(ctx context.Context, users []string, n notify.Notice) (int, error)

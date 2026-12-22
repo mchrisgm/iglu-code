@@ -7,16 +7,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"syscall"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/hostapi"
 )
 
 // The files apply-data owns (spec §8.6). Each is written whole from what
@@ -41,6 +42,11 @@ const (
 // odbcDrivers are the ODBC drivers the template ships (msodbcsql18,
 // odbc-postgresql, odbc-mariadb), by source type.
 var odbcDrivers = map[string]string{"mssql": "ODBC Driver 18 for SQL Server", "postgres": "PostgreSQL Unicode", "mysql": "MariaDB Unicode"}
+
+// systemCAs is the igloo's trust store in one file, with Iglu's CA bundles
+// (§9.1). Debian 12's libpq has no "system", and without a file named the
+// Postgres clients look for ~/.postgresql/root.crt and refuse to connect.
+const systemCAs = "/etc/ssl/certs/ca-certificates.crt"
 
 // driverLibs is where each driver's library is installed, as a glob.
 var driverLibs = map[string]string{
@@ -135,6 +141,48 @@ func writeData(root string, sources []agentapi.DataSource) error {
 			return err
 		}
 	}
+	return linkDrives(root, home, sources)
+}
+
+// linkDrives keeps ~/drives/<slug> pointing at each attached drive (spec
+// §8.1). Only links to DrivesRoot are the agent's to remove, and a name the
+// person already uses is left as it is.
+func linkDrives(root string, home *os.Root, sources []agentapi.DataSource) error {
+	const dir = "drives"
+	var want []string
+	for _, s := range sources {
+		if s.Type == "smb" || s.Type == "nfs" {
+			want = append(want, s.Slug)
+		}
+	}
+	if len(want) > 0 {
+		if err := devDirs(root, dir); err != nil {
+			slog.Warn("the drive links were not made", "error", err.Error())
+			return nil
+		}
+	}
+	// O_DIRECTORY: as above, a pipe at the name is not waited on.
+	d, err := home.OpenFile(dir, os.O_RDONLY|syscall.O_DIRECTORY, 0)
+	if err != nil {
+		return nil // no drives folder, so no links
+	}
+	names, err := d.Readdirnames(-1)
+	if err := errors.Join(err, d.Close()); err != nil {
+		return err
+	}
+	for _, n := range names {
+		name := filepath.Join(dir, n)
+		if to, err := home.Readlink(name); err == nil && strings.HasPrefix(to, hostapi.DriveMount+"/") && !slices.Contains(want, n) {
+			if err := home.Remove(name); err != nil {
+				return err
+			}
+		}
+	}
+	for _, slug := range want {
+		if err := home.Symlink(hostapi.DriveMount+"/"+slug, filepath.Join(dir, slug)); err != nil && !errors.Is(err, fs.ErrExist) {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -223,6 +271,14 @@ func yesNo(v string) string {
 	return "no"
 }
 
+// pqRoot is the ODBC line that names the CAs a verifying Postgres sslmode needs.
+func pqRoot(sslmode string) string {
+	if !strings.HasPrefix(sslmode, "verify-") {
+		return ""
+	}
+	return "pqopt = sslrootcert=" + systemCAs + "\n"
+}
+
 // dataFiles is every data file's content by path.
 func dataFiles(sources []agentapi.DataSource) map[string]string {
 	const head = "# Written by iglu-agent from the igloo's attached data sources (spec §8.6). Changes here are replaced.\n"
@@ -230,20 +286,8 @@ func dataFiles(sources []agentapi.DataSource) map[string]string {
 	var odbc, pg, tns, aws, env strings.Builder
 	for _, s := range sources {
 		name, set := slugEnv(s.Slug), s.Settings
-		dsn := ""
-		vars := [][2]string{{"TYPE", s.Type}, {"MODE", s.Mode}, {"AUTH", s.AuthMode}}
-		if s.Host != "" {
-			vars = append(vars, [2]string{"HOST", s.Host})
-		}
-		if s.Port != 0 {
-			vars = append(vars, [2]string{"PORT", strconv.Itoa(s.Port)})
-		}
-		if s.Database != "" {
-			vars = append(vars, [2]string{"DATABASE", s.Database})
-		}
 		switch s.Type {
 		case "mssql":
-			dsn = "IGLU_" + name
 			intent := "ReadWrite"
 			if s.Mode == "read" || set["read_only_intent"] == "true" {
 				intent = "ReadOnly"
@@ -253,36 +297,41 @@ func dataFiles(sources []agentapi.DataSource) map[string]string {
 				encrypt = "strict"
 			}
 			fmt.Fprintf(&odbc, "[%s]\nDescription = %s\nDriver = %s\nServer = tcp:%s,%d\nDatabase = %s\nEncrypt = %s\nTrustServerCertificate = %s\nApplicationIntent = %s\n\n",
-				dsn, s.Name, odbcDrivers["mssql"], s.Host, s.Port, s.Database, encrypt, yesNo(set["trust_server_certificate"]), intent)
+				"IGLU_"+name, s.Name, odbcDrivers["mssql"], s.Host, s.Port, s.Database, encrypt, yesNo(set["trust_server_certificate"]), intent)
 		case "postgres":
-			dsn = "IGLU_" + name
 			sslmode := cmpOr(set["sslmode"], "verify-full")
-			fmt.Fprintf(&odbc, "[%s]\nDescription = %s\nDriver = %s\nServername = %s\nPort = %d\nDatabase = %s\nSSLmode = %s\n\n",
-				dsn, s.Name, odbcDrivers["postgres"], s.Host, s.Port, s.Database, sslmode)
+			fmt.Fprintf(&odbc, "[%s]\nDescription = %s\nDriver = %s\nServername = %s\nPort = %d\nDatabase = %s\nSSLmode = %s\n%s\n",
+				"IGLU_"+name, s.Name, odbcDrivers["postgres"], s.Host, s.Port, s.Database, sslmode, pqRoot(sslmode))
 			fmt.Fprintf(&pg, "[%s]\nhost=%s\nport=%d\ndbname=%s\nsslmode=%s\n", s.Slug, s.Host, s.Port, s.Database, sslmode)
 			if strings.HasPrefix(sslmode, "verify-") {
-				pg.WriteString("sslrootcert=system\n") // the system trust store, with Iglu's CA bundles (§9.1)
+				pg.WriteString("sslrootcert=" + systemCAs + "\n")
 			}
 			if v := set["target_session_attrs"]; v != "" {
 				fmt.Fprintf(&pg, "target_session_attrs=%s\n", v)
 			}
 			pg.WriteString("\n")
 		case "mysql":
-			dsn = "IGLU_" + name
-			fmt.Fprintf(&odbc, "[%s]\nDescription = %s\nDriver = %s\nSERVER = %s\nPORT = %d\nDATABASE = %s\n\n", dsn, s.Name, odbcDrivers["mysql"], s.Host, s.Port, s.Database)
-			cnf := fmt.Sprintf("%s# Use it with: mysql --defaults-group-suffix=-iglu-%s\n[client-iglu-%s]\nhost=%s\nport=%d\ndatabase=%s\n", head, s.Slug, s.Slug, s.Host, s.Port, s.Database)
-			if v := set["tls_mode"]; v != "" {
-				cnf += "ssl-mode=" + strings.ToUpper(v) + "\n"
+			// The templates' MariaDB driver and client refuse a server without TLS
+			// only when they also check its certificate and name, so VERIFY_CA
+			// checks both here; iglu_data tells the two apart.
+			odbcTLS, cnfTLS := "SSLCA = "+systemCAs+"\nSSLVERIFY = 1\n", "ssl-ca="+systemCAs+"\nssl-verify-server-cert=1\n"
+			if set["tls_mode"] == "REQUIRED" {
+				odbcTLS, cnfTLS = "", "ssl\nssl-verify-server-cert=0\n"
 			}
-			files[filepath.Join(mysqlConfDir, "iglu-"+s.Slug+".cnf")] = cnf
+			fmt.Fprintf(&odbc, "[%s]\nDescription = %s\nDriver = %s\nSERVER = %s\nPORT = %d\nDATABASE = %s\nFORCETLS = 1\n%s\n",
+				"IGLU_"+name, s.Name, odbcDrivers["mysql"], s.Host, s.Port, s.Database, odbcTLS)
+			cnf := fmt.Sprintf("%s# Use it with: mysql --defaults-group-suffix=-iglu-%s\n[client-iglu-%s]\nhost=%s\nport=%d\ndatabase=%s\n", head, s.Slug, s.Slug, s.Host, s.Port, s.Database)
+			files[filepath.Join(mysqlConfDir, "iglu-"+s.Slug+".cnf")] = cnf + cnfTLS
 		case "oracle":
 			fmt.Fprintf(&tns, "IGLU_%s =\n  (DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = %s)(PORT = %d))\n    (CONNECT_DATA = (SERVICE_NAME = %s)))\n\n", name, s.Host, s.Port, s.Database)
 		case "odbc_generic":
-			dsn = "IGLU_" + name
-			fmt.Fprintf(&odbc, "[%s]\nDescription = %s\nDriver = %s\n", dsn, s.Name, set["driver"])
+			fmt.Fprintf(&odbc, "[%s]\nDescription = %s\nDriver = %s\n", "IGLU_"+name, s.Name, set["driver"])
 			for _, k := range sortedKeys(set) {
 				if k != "driver" {
 					fmt.Fprintf(&odbc, "%s = %s\n", k, set[k])
+				}
+				if strings.HasPrefix(set["driver"], "PostgreSQL") && strings.EqualFold(k, "sslmode") {
+					odbc.WriteString(pqRoot(strings.ToLower(set[k])))
 				}
 			}
 			odbc.WriteString("\n")
@@ -294,7 +343,6 @@ func dataFiles(sources []agentapi.DataSource) map[string]string {
 				}
 			}
 			aws.WriteString("\n")
-			vars = append(vars, [2]string{"BUCKET", set["bucket"]}, [2]string{"PREFIX", set["prefix"]}, [2]string{"PROFILE", "iglu-" + s.Slug})
 		case "snowflake", "databricks", "azure_blob", "adls":
 			doc := map[string]string{"source": s.Slug, "name": s.Name, "type": s.Type, "mode": s.Mode, "auth_mode": s.AuthMode}
 			for k, v := range set {
@@ -308,19 +356,9 @@ func dataFiles(sources []agentapi.DataSource) map[string]string {
 			}
 			b, _ := json.MarshalIndent(doc, "", "  ")
 			files[filepath.Join(dataJSONDir, s.Slug+".json")] = string(b) + "\n"
-			vars = append(vars, [2]string{"CONFIG", filepath.Join(dataJSONDir, s.Slug+".json")})
-		case "http_api":
-			if len(s.URLs) > 0 {
-				vars = append(vars, [2]string{"URL", s.URLs[0]})
-			}
 		}
-		if dsn != "" {
-			vars = append(vars, [2]string{"DSN", dsn})
-		}
-		for _, v := range vars {
-			if v[1] != "" {
-				fmt.Fprintf(&env, "export IGLU_DATA_%s_%s='%s'\n", name, v[0], v[1])
-			}
+		for _, v := range s.Vars() {
+			fmt.Fprintf(&env, "export IGLU_DATA_%s_%s='%s'\n", name, v[0], v[1])
 		}
 	}
 	if odbc.Len() > 0 {

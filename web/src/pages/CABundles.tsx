@@ -9,9 +9,10 @@ import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 import { ObjectTabs } from './History'
+import { dateFormat } from '../time'
 
 const manage = 'catalog.registries.manage'
-const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
+const day = dateFormat({ dateStyle: 'medium' }).format
 const back = (
   <Link to="/admin/ca-bundles" className="page__back">
     All CA bundles

@@ -1,15 +1,21 @@
 package api
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/barriers"
+	"github.com/mchrisgm/iglu-code/internal/capacity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
 
@@ -171,6 +177,58 @@ func TestJoiningBothSidesOfABarrierIsRefusedUnlessComplianceOverrides(t *testing
 	}
 }
 
+func TestNestingAndLinkingAGroupStopAtABarrier(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	carol := signIn(t, s, "microsoft", "carol") // admin: groups.manage, no barrier permission
+	lucy := signIn(t, s, "microsoft", "lucy")   // admin, given compliance below
+	quinn := signIn(t, s, "microsoft", "quinn")
+	signIn(t, s, "microsoft", "kim")
+	signIn(t, s, "microsoft", "erin")
+	research, trading := twoGroups(t, pool)
+	kimID, erinID, quinnID := userID(t, pool, "Kim Khan"), userID(t, pool, "Erin Evans"), userID(t, pool, "Quinn Quist")
+	var desk, linked string
+	for name, id := range map[string]*string{"Desk": &desk, "Linked": &linked} {
+		if err := pool.QueryRow(ctx, `INSERT INTO groups (name) VALUES ($1) RETURNING id::text`, name).Scan(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const ref = "0b6f0d0e-1111-4222-8333-944455566677"
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO group_members (group_id, user_id) VALUES ($1, $2), ($3, $2), ($1, $4)`, []any{research, kimID, desk, erinID}},
+		{`INSERT INTO group_owners (group_id, user_id) VALUES ($1, $2)`, []any{desk, quinnID}},
+		{`INSERT INTO external_groups (provider, subject, group_id, name) SELECT provider, subject, $1, '' FROM identities WHERE user_id = $2`, []any{ref, erinID}},
+		{`INSERT INTO role_assignments (role_id, principal_type, principal_id)
+			SELECT r.id, 'user', u.id::text FROM roles r, users u WHERE r.name = 'compliance' AND u.display_name = 'Lucy Lopez'`, nil},
+	} {
+		if _, err := pool.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/barriers", `{"name":"Research and Trading","mode":"block","owner":"`+quinnID+
+		`","enabled":true,"side_a":["`+research+`"],"side_b":["`+trading+`"]}`, quinn); rec.Code != http.StatusCreated {
+		t.Fatalf("barrier = %d %s", rec.Code, rec.Body)
+	}
+	for _, c := range []struct {
+		what, method, path, body string
+		done                     int
+	}{
+		{"nesting", http.MethodPatch, "/api/admin/groups/" + desk, `"version":1,"parents":["` + trading + `"]`, http.StatusOK},
+		{"linking", http.MethodPost, "/api/admin/groups/" + trading + "/external-links", `"provider":"microsoft","ref":"` + ref + `","name":""`, http.StatusNoContent},
+	} {
+		rec := send(s, c.method, c.path, "{"+c.body+"}", carol)
+		if got := decode[Error](t, rec); rec.Code != http.StatusConflict || got.Error != "barrier_conflict" || !strings.Contains(got.Message, "Research and Trading") {
+			t.Errorf("%s across the barrier = %d %s", c.what, rec.Code, rec.Body)
+		}
+		if rec := send(s, c.method, c.path, "{"+c.body+`,"barrier_override_reason":"Moving to the trading desk"}`, lucy); rec.Code != c.done {
+			t.Errorf("%s with an override = %d %s", c.what, rec.Code, rec.Body)
+		}
+	}
+}
+
 func TestAWallCrossingIsAskedForApprovedAndEnds(t *testing.T) {
 	s, pool := authServer(t)
 	ctx := t.Context()
@@ -220,6 +278,21 @@ func TestAWallCrossingIsAskedForApprovedAndEnds(t *testing.T) {
 	}
 	if rec := send(s, http.MethodPost, decide+"reject", `{}`, quinn); rec.Code != http.StatusConflict {
 		t.Errorf("deciding twice = %d", rec.Code)
+	}
+	// The crossing is badged on what it lets Bob see.
+	var project string
+	if err := pool.QueryRow(ctx, `INSERT INTO projects (name, slug, owner_id) VALUES ('Model', 'model', $1) RETURNING id::text`, peteID).Scan(&project); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO project_members (project_id, user_id) VALUES ($1, $2)`, project, bobID); err != nil {
+		t.Fatal(err)
+	}
+	s.projects = projects.New(pool)
+	for who, want := range map[*http.Cookie]bool{bob: true, pete: false} {
+		rec := call(s, http.MethodGet, "/api/projects/"+project, who)
+		if got := decode[ProjectDetail](t, rec); rec.Code != http.StatusOK || (got.Crossing != nil) != want {
+			t.Errorf("project badge, want %t = %d %s", want, rec.Code, rec.Body)
+		}
 	}
 	if got := decode[ListMyBarrierCrossings200JSONResponse](t, call(s, http.MethodGet, mine, pete)); len(got.Crossings) != 1 {
 		t.Errorf("Pete's crossings = %+v", got)
@@ -278,6 +351,22 @@ func TestBarrierStopsAreListedAlertedAndBothSidesReported(t *testing.T) {
 	}
 	if rec := call(s, http.MethodGet, "/api/admin/barriers/"+b.Id.String()+"/members", erin); rec.Code != http.StatusForbidden {
 		t.Errorf("an auditor reads the members: %d", rec.Code)
+	}
+
+	// Directory sync puts Erin on both sides: reported by the timed job, once.
+	if _, err := pool.Exec(ctx, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, trading, erinID); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := s.ReportBarriers(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := notices("barrier.report"); n != 2 {
+		t.Errorf("both-sides reports after a sync = %d, want 2", n)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM group_members WHERE group_id = $1 AND user_id = $2`, trading, erinID); err != nil {
+		t.Fatal(err)
 	}
 
 	// Three stopped attempts in a day are quiet; the fourth alerts compliance.
@@ -352,5 +441,184 @@ func TestComplianceReviewsActiveCrossings(t *testing.T) {
 	var status string
 	if err := pool.QueryRow(ctx, `SELECT status FROM barrier_crossings WHERE id = $1`, crossing).Scan(&status); err != nil || status != "revoked" {
 		t.Errorf("crossing after the review = %q, %v", status, err)
+	}
+}
+
+// The admin lists that name people and what they run leave out those across a
+// barrier (spec §5.9).
+func TestAdminListsLeaveOutOwnersAcrossABarrier(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	carol := signIn(t, s, "microsoft", "carol") // admin
+	signIn(t, s, "microsoft", "pete")
+	research, trading := twoGroups(t, pool)
+	carolID, peteID := userID(t, pool, "Carol Clark"), userID(t, pool, "Pete Park")
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	s.capacity = capacity.New(pool)
+	if _, err := pool.Exec(ctx, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2), ($3, $4)`, research, carolID, trading, peteID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO igloos (owner_id, name, status, settings_json) VALUES ($1, 'desk', 'running', '{"igloos.cores": 2}')`, peteID); err != nil {
+		t.Fatal(err)
+	}
+	seen := func() (int, int) {
+		rec := send(s, http.MethodGet, "/api/admin/capacity", "", carol)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("capacity = %d %s", rec.Code, rec.Body)
+		}
+		got := decode[CapacityReport](t, rec)
+		return len(got.TopPeople), strings.Count(rec.Body.String(), "Pete Park")
+	}
+	if people, _ := seen(); people != 1 {
+		t.Fatalf("top people without a barrier = %d", people)
+	}
+	if _, err := pool.Exec(ctx, `WITH b AS (INSERT INTO barriers (name, mode, enabled) VALUES ('Wall', 'block', true) RETURNING id)
+		INSERT INTO barrier_sides (barrier_id, group_id, side) SELECT id, $1::uuid, 'a' FROM b UNION ALL SELECT id, $2::uuid, 'b' FROM b`, research, trading); err != nil {
+		t.Fatal(err)
+	}
+	if people, named := seen(); people != 0 || named != 0 {
+		t.Errorf("across the barrier: %d top people, Pete named %d times", people, named)
+	}
+}
+
+// Someone may cross to one site or project by its link, which opens only
+// that; and a new barrier reports what it cuts off (spec §5.9).
+func TestACrossingByLinkOpensOneThingAndANewBarrierIsReported(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	signIn(t, s, "microsoft", "alice")
+	bob := signIn(t, s, "microsoft", "bob")
+	carol := signIn(t, s, "microsoft", "carol") // admin: may inspect sites and see quarantined igloos
+	quinn := signIn(t, s, "microsoft", "quinn")
+	research, trading := twoGroups(t, pool)
+	aliceID, bobID, carolID, quinnID := userID(t, pool, "Alice Adams"), userID(t, pool, "Bob Brown"), userID(t, pool, "Carol Clark"), userID(t, pool, "Quinn Quist")
+	igloo := hostingIgloo(t, s, pool) // Alice's
+	s.projects = projects.New(pool)
+	one := func(sql string, args ...any) (id string) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, sql, args...).Scan(&id); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+		return id
+	}
+	site := one(`INSERT INTO sites (igloo_id, owner_id, name, type, port, exposure, audience_json, state)
+		VALUES ($1, $2, 'margins', 'live_port', 8501, 'iglu_users', jsonb_build_object('users', jsonb_build_array($3::text), 'groups', '[]'::jsonb), 'live') RETURNING id::text`, igloo, aliceID, bobID)
+	project := one(`INSERT INTO projects (name, slug, owner_id) VALUES ('Model', 'model', $1) RETURNING id::text`, aliceID)
+	one(`INSERT INTO project_members (project_id, user_id) VALUES ($1, $2) RETURNING user_id::text`, project, bobID)
+	one(`INSERT INTO group_members (group_id, user_id) VALUES ($1, $2) RETURNING user_id::text`, trading, aliceID)
+	for _, who := range []string{bobID, carolID} {
+		one(`INSERT INTO group_members (group_id, user_id) VALUES ($1, $2) RETURNING user_id::text`, research, who)
+	}
+
+	rec := send(s, http.MethodPost, "/api/admin/barriers", `{"name":"Research and Trading","mode":"crossing_required","owner":"`+quinnID+
+		`","enabled":true,"side_a":["`+research+`"],"side_b":["`+trading+`"]}`, quinn)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("barrier = %d %s", rec.Code, rec.Body)
+	}
+	barrier := decode[Barrier](t, rec).Id.String()
+	suspended := func() string {
+		t.Helper()
+		rec := call(s, http.MethodGet, "/api/admin/barriers/"+barrier+"/suspended", quinn)
+		var out []string
+		for _, x := range decode[ListBarrierSuspensions200JSONResponse](t, rec).Suspended {
+			out = append(out, string(x.Kind)+" "+x.Name+" of "+strings.Join(x.Owners, "+")+" from "+strings.Join(x.People, "+"))
+		}
+		slices.Sort(out)
+		return strings.Join(out, "; ")
+	}
+	if got := suspended(); got != "project Model of Alice Adams from Bob Brown; site margins of Alice Adams from Bob Brown" {
+		t.Errorf("suspended = %q", got)
+	}
+	if n := one(`SELECT count(*)::text FROM notifications WHERE user_id = $1 AND kind = 'barrier.suspended'`, aliceID); n != "2" {
+		t.Errorf("Alice was told %s times, want 2", n)
+	}
+	if n := one(`SELECT count(*)::text FROM notifications WHERE user_id = $1 AND kind = 'barrier.report'`, quinnID); n != "1" {
+		t.Errorf("compliance was told %s times, want 1", n)
+	}
+	if err := s.ReportBarriers(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := one(`SELECT count(*)::text FROM notifications WHERE kind IN ('barrier.suspended', 'barrier.report')`); n != "3" {
+		t.Errorf("%s notices after a second look, want 3", n)
+	}
+
+	// Bob asks for the site and the project by their links.
+	mine := "/api/me/barrier-crossings"
+	ask := func(link string) (int, BarrierCrossing) {
+		t.Helper()
+		body, _ := json.Marshal(map[string]any{"counterpart": link, "reason": "We agree the margins together", "days": 7})
+		rec := send(s, http.MethodPost, mine, string(body), bob)
+		return rec.Code, decode[BarrierCrossing](t, rec)
+	}
+	for _, link := range []string{"https://nothing.apps.firm.internal/", "https://example.com/margins", "/igloos/" + project, "/projects/not-an-id"} {
+		if code, _ := ask(link); code != http.StatusUnprocessableEntity {
+			t.Errorf("a link to nothing, %s = %d", link, code)
+		}
+	}
+	code, c := ask("https://margins.apps.firm.internal/today?day=1")
+	if code != http.StatusCreated || c.Resource == nil || c.Resource.Kind != BarrierCrossingResourceKindSite || c.Resource.Name != "margins" || c.Counterpart.Name != "Alice Adams" {
+		t.Fatalf("asking for the site = %d %+v", code, c)
+	}
+	see := func() (viewsSite bool, projectCode int) {
+		t.Helper()
+		row, _, err := s.hosting.Get(ctx, site)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if viewsSite, err = s.hosting.MayView(ctx, row.Site, bobID); err != nil {
+			t.Fatal(err)
+		}
+		return viewsSite, call(s, http.MethodGet, "/api/projects/"+project, bob).Code
+	}
+	s.hosting.Barred = func(ctx context.Context, owner, viewer string, sites ...string) (bool, error) {
+		on := make([]barriers.Resource, len(sites))
+		for i, id := range sites {
+			on[i] = barriers.Resource{Kind: barriers.Site, ID: id}
+		}
+		stop, err := s.barriers.Check(ctx, viewer, owner, on...)
+		return stop != nil, err
+	}
+	if site, project := see(); site || project != http.StatusNotFound {
+		t.Errorf("before the decision: site %t, project %d", site, project)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/barrier-crossings/"+c.Id.String()+"/approve", `{}`, quinn); rec.Code != http.StatusOK {
+		t.Fatalf("approving = %d %s", rec.Code, rec.Body)
+	}
+	if site, project := see(); !site || project != http.StatusNotFound {
+		t.Errorf("with a crossing to the site: site %t, project %d", site, project)
+	}
+	if err := s.ReportBarriers(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := suspended(); got != "project Model of Alice Adams from Bob Brown" {
+		t.Errorf("suspended with the crossing = %q", got)
+	}
+	code, c = ask("https://iglu.firm.example/projects/" + project)
+	if code != http.StatusCreated || c.Resource == nil || c.Resource.Kind != BarrierCrossingResourceKindProject {
+		t.Fatalf("asking for the project = %d %+v", code, c)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/barrier-crossings/"+c.Id.String()+"/approve", `{}`, quinn); rec.Code != http.StatusOK {
+		t.Fatalf("approving = %d %s", rec.Code, rec.Body)
+	}
+	got := decode[ProjectDetail](t, call(s, http.MethodGet, "/api/projects/"+project, bob))
+	if got.Crossing == nil || got.Crossing.Resource == nil || got.Crossing.Resource.Name != "Model" {
+		t.Errorf("the project's badge = %+v", got.Crossing)
+	}
+	if rec := call(s, http.MethodGet, "/api/projects", bob); !strings.Contains(rec.Body.String(), `"Model"`) {
+		t.Errorf("Bob's projects = %s", rec.Body)
+	}
+	if rec := call(s, http.MethodGet, "/api/admin/barrier-crossings/export", quinn); !strings.Contains(rec.Body.String(), ",Alice Adams,site,margins,") {
+		t.Errorf("export = %s", rec.Body)
+	}
+
+	// Carol, on the other side, may not look into the site, and sees a
+	// quarantined igloo without whose it is.
+	if rec := send(s, http.MethodPost, "/api/admin/sites/"+site+"/inspect", `{"reason":"A complaint about it"}`, carol); rec.Code != http.StatusNotFound {
+		t.Errorf("inspecting across the barrier = %d %s", rec.Code, rec.Body)
+	}
+	one(`UPDATE igloos SET status = 'quarantined', quarantine_json = '{"reason":"odd traffic from Alice"}' WHERE id = $1 RETURNING id::text`, igloo)
+	list := call(s, http.MethodGet, "/api/admin/quarantine", carol)
+	if q := decode[ListQuarantined200JSONResponse](t, list); len(q.Igloos) != 1 || q.Igloos[0].Name != barrierHidden || strings.Contains(list.Body.String(), "Alice") {
+		t.Errorf("quarantined = %d %s", list.Code, list.Body)
 	}
 }

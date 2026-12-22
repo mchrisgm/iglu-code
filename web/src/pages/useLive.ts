@@ -20,7 +20,8 @@ export type LiveState = {
 /** What a log listener hears: a batch of lines, or that a topic was refused. */
 export type LogNews = { batch: LogBatch } | { refused: string }
 export type LogChannel = {
-  topics: (logTopics: string[]) => void
+  /** Asks for topics until the returned function is called; the page and the drawer each ask for their own. */
+  follow: (topics: string[]) => () => void
   listen: (fn: (news: LogNews) => void) => () => void
 }
 
@@ -39,14 +40,18 @@ type Message = { type: string; data: unknown }
  */
 export function useLive(attempt: number): LiveState {
   const [state, setState] = useState<Omit<LiveState, 'logs'>>({ events: [], transport: 'websocket' })
-  const logTopics = useRef<string[]>([])
+  const followed = useRef(new Set<string[]>())
   const listeners = useRef(new Set<(news: LogNews) => void>())
   const resubscribe = useRef<() => void>(undefined)
   const logs = useMemo<LogChannel>(
     () => ({
-      topics: (t) => {
-        logTopics.current = t
+      follow: (t) => {
+        followed.current.add(t)
         resubscribe.current?.()
+        return () => {
+          followed.current.delete(t)
+          resubscribe.current?.()
+        }
       },
       listen: (fn) => {
         listeners.current.add(fn)
@@ -62,6 +67,7 @@ export function useLive(attempt: number): LiveState {
     let stream: EventSource | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
     setState({ events: [], transport: 'websocket' })
+    const logTopics = () => [...new Set([...followed.current].flat())]
 
     const receive = ({ type, data }: Message) => {
       if (stopped) return
@@ -112,7 +118,7 @@ export function useLive(attempt: number): LiveState {
       let heard = false
       const params = new URLSearchParams()
       if (document.hidden) params.set('hidden', 'true')
-      if (logTopics.current.length) params.set('topics', [...defaultTopics, ...logTopics.current].join(','))
+      if (logTopics().length) params.set('topics', [...defaultTopics, ...logTopics()].join(','))
       stream = new EventSource(`/api/admin/live/stream${params.size ? `?${params}` : ''}`)
       for (const type of ['snapshot', 'delta', 'event', 'error', 'heartbeat', 'log']) {
         stream.addEventListener(type, (e) => {
@@ -138,7 +144,7 @@ export function useLive(attempt: number): LiveState {
       socket.onopen = () => {
         opened = true
         if (document.hidden) socket?.send(JSON.stringify({ type: 'visibility', hidden: true }))
-        if (logTopics.current.length) subscribe()
+        if (logTopics().length) subscribe()
       }
       socket.onmessage = (e: MessageEvent<string>) => receive(JSON.parse(e.data) as Message)
       socket.onclose = (e) => {
@@ -150,7 +156,7 @@ export function useLive(attempt: number): LiveState {
     }
 
     const subscribe = () => {
-      if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'subscribe', topics: [...defaultTopics, ...logTopics.current] }))
+      if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'subscribe', topics: [...defaultTopics, ...logTopics()] }))
       else if (stream) {
         stream.close()
         openStream()

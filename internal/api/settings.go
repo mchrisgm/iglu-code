@@ -33,8 +33,8 @@ func (s *Server) ListSettings(ctx context.Context, request ListSettingsRequestOb
 	return out, nil
 }
 
-// ChangeSettings stores new global values, all or none (spec §5.7). Change
-// approval (§13.1) is not built yet, so a change applies at once (D-067).
+// ChangeSettings stores new global values, all or none (spec §5.7), or sends
+// them for a second person's approval (§13.1).
 func (s *Server) ChangeSettings(ctx context.Context, request ChangeSettingsRequestObject) (ChangeSettingsResponseObject, error) {
 	me, _ := currentSession(ctx)
 	if request.Body == nil || len(request.Body.Changes) > 100 { // the limit in api/openapi.yaml
@@ -246,9 +246,43 @@ func definitions(keep func(registry.Definition) bool) SettingsRegistry {
 		for _, scope := range d.Scopes {
 			def.Scopes = append(def.Scopes, SettingDefinitionScopes(scope))
 		}
+		whole := settingPart(d)
+		def.Fields, def.Values, def.KeyLabel, def.Item = whole.Fields, whole.Values, whole.KeyLabel, whole.Item
 		out.Settings = append(out.Settings, def)
 	}
 	return out
+}
+
+// settingPart describes one part of an object value, and its own parts, for
+// the forms that edit it (spec §5.7).
+func settingPart(d registry.Definition) SettingPart {
+	p := SettingPart{Key: d.Key, Label: d.Label, Type: SettingPartType(d.Type), Elem: optional(string(d.Elem)), Min: d.Min, Max: d.Max,
+		Unit: optional(d.Unit), KeyLabel: optional(d.KeyLabel)}
+	if len(d.Allowed) > 0 {
+		p.Allowed = &d.Allowed
+	}
+	if d.Required {
+		p.Required = &d.Required
+	}
+	if d.EmptyMeansAll {
+		p.EmptyMeansAll = &d.EmptyMeansAll
+	}
+	if len(d.Fields) > 0 {
+		fields := make([]SettingPart, len(d.Fields))
+		for i, f := range d.Fields {
+			fields[i] = settingPart(f)
+		}
+		p.Fields = &fields
+	}
+	if d.Values != nil {
+		values := settingPart(*d.Values)
+		p.Values = &values
+	}
+	if d.Item != nil {
+		item := settingPart(*d.Item)
+		p.Item = &item
+	}
+	return p
 }
 
 // Environment notes which of the bootstrap values are set, so that only that
@@ -269,14 +303,33 @@ var environment = []EnvironmentSetting{
 	{Name: "IGLU_DATABASE_URL", Label: "Database connection", Help: "The Postgres database Iglu keeps everything in."},
 	{Name: "IGLU_ENC_KEYS", Label: "Encryption keys", Help: "The keys that encrypt stored secrets. The first one encrypts; the others still decrypt."},
 	{Name: "IGLU_ENTRA_CLIENT_SECRET", Label: "Microsoft client secret", Help: "The secret of Iglu's app registration in Microsoft Entra. Microsoft sign-in needs it."},
+	{Name: "IGLU_ENTRA_PUSH_CLIENT_SECRET", Label: "Azure DevOps push secret", Help: "The secret of the second app registration, which lets igloos push to Azure DevOps. Unset, nobody can push there."},
 	{Name: "IGLU_GITHUB_CLIENT_SECRET", Label: "GitHub App client secret", Help: "The client secret of the firm's GitHub App. GitHub sign-in needs it."},
 	{Name: "IGLU_PVE_TOKEN_SECRET", Label: "Proxmox token secret", Help: "The secret of the Proxmox API token Iglu creates and runs igloos with."},
+	{Name: "IGLU_HOSTD_NODES", Label: "Node helpers", Help: "Each Proxmox node's iglu-hostd and its management address. Network drives and Docker igloos need it."},
+	{Name: "IGLU_HOSTD_CA", Label: "Node helper certificate authority", Help: "The file with the certificate authority iglu-hostd is checked against."},
+	{Name: "IGLU_HOSTD_CERT", Label: "Node helper client certificate", Help: "The file with the certificate Iglu shows to iglu-hostd."},
+	{Name: "IGLU_HOSTD_KEY", Label: "Node helper client key", Help: "The file with the key of that certificate."},
+	{Name: "IGLU_DATA_AWS_ACCESS_KEY_ID", Label: "Data source AWS key ID", Help: "Iglu's own key for S3 data sources that name a role to assume and no service account."},
+	{Name: "IGLU_DATA_AWS_SECRET_ACCESS_KEY", Label: "Data source AWS secret key", Help: "The secret half of that key."},
+	{Name: "AZURE_KEYVAULT_URL", Label: "Azure Key Vault", Help: "The vault Iglu reads secrets from."},
+	{Name: "AZURE_TENANT_ID", Label: "Azure Key Vault tenant", Help: "The Microsoft Entra tenant Iglu signs in to the vault with."},
+	{Name: "AZURE_CLIENT_ID", Label: "Azure Key Vault client", Help: "The app registration Iglu signs in to the vault with."},
+	{Name: "AZURE_CLIENT_SECRET", Label: "Azure Key Vault client secret", Help: "The secret of that app registration. A certificate can take its place."},
+	{Name: "AZURE_CLIENT_CERTIFICATE_PATH", Label: "Azure Key Vault certificate", Help: "The file with the certificate Iglu signs in to the vault with, in place of a secret."},
 	{Name: "IGLU_BOOTSTRAP_ADMIN_UPNS", Label: "Emergency admin list", Help: "Microsoft accounts that are admins whatever roles are stored. For first setup and emergencies; remove it once roles are assigned."},
 	{Name: "ROLE_MAP", Label: "Role map", Help: "Gives built-in roles to Entra groups at the first start only. After that the stored assignments count."},
+	{Name: "AUDIT_LOG_FILE", Label: "Audit log file", Help: "The file that receives a copy of every audit event, for a SIEM to pick up."},
+	{Name: "AUDIT_ARCHIVE_DIR", Label: "Audit archive folder", Help: "Where old audit events are archived before they are purged. Unset, they are kept for ever."},
+	{Name: "IGLU_FORENSIC_EXPORT_PATH", Label: "Forensic bundles folder", Help: "Where the evidence of quarantined igloos is written. It should be on an encrypted volume."},
+	{Name: "IGLU_DOWNLOAD_STAGING_PATH", Label: "Download staging folder", Help: "Where files wait while a download is approved. It should be on an encrypted volume."},
+	{Name: "METRICS_TOKEN", Label: "Metrics token", Help: "Lets a caller that sends it read /metrics."},
+	{Name: "METRICS_ALLOW_CIDRS", Label: "Metrics addresses", Help: "Address ranges that may read /metrics without a token."},
 	{Name: "IGLU_WORKSPACE_DOMAIN", Label: "Workspace domain", Help: "The domain igloos' workspaces are served under, each at its own address, so their pages can never act as you in Iglu."},
 	{Name: "IGLU_ALLOW_PATH_WORKSPACES", Label: "Workspaces on Iglu's address", Help: "Serves workspaces under /w/ on Iglu's own address instead. For development and mock mode only."},
 	{Name: "IGLU_SHORT_NAME_ADDR", Label: "Short-name listener", Help: "Where Iglu listens on plain HTTP for bare site names, such as :80, and sends each to its full HTTPS address. Unset, short names are not served."},
 	{Name: "IGLU_MOCK", Label: "Mock mode", Help: "Runs Iglu with made-up people and no real sign-in. Never set it with real users or data."},
+	{Name: "IGLU_DEMO", Label: "Demo data", Help: "With mock mode, 1 adds the demo organisation's igloos, sites and projects, and fresh leaves the setup wizard half done."},
 	{Name: "IGLU_ALLOW_INSECURE_DEV", Label: "Allow plain HTTP", Help: "Lets Iglu run at an address without TLS, for local development only."},
 }
 

@@ -448,6 +448,19 @@ func (s *Service) Invitees(ctx context.Context, group string) ([]Invited, error)
 	return out, nil
 }
 
+// InviteeCounts is how many open invitations each group has.
+func (s *Service) InviteeCounts(ctx context.Context) (map[string]int, error) {
+	rows, err := store.New(s.pool).PendingMemberCounts(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("pending: counts: %w", err)
+	}
+	out := map[string]int{}
+	for _, r := range rows {
+		out[r.GroupID.String()] = int(r.N)
+	}
+	return out, nil
+}
+
 // OpenFor is the open invitation for an email, if there is one.
 func (s *Service) OpenFor(ctx context.Context, email string) (Person, bool, error) {
 	id, err := store.New(s.pool).OpenPendingIDByEmail(ctx, email)
@@ -459,6 +472,22 @@ func (s *Service) OpenFor(ctx context.Context, email string) (Person, bool, erro
 	}
 	p, err := s.Get(ctx, id.String())
 	return p, err == nil, err
+}
+
+// RemoveGroup takes one group off an open invitation.
+func (s *Service) RemoveGroup(ctx context.Context, id, group string) error {
+	var rid, gid pgtype.UUID
+	if rid.Scan(id) != nil || gid.Scan(group) != nil {
+		return ErrNotFound
+	}
+	n, err := store.New(s.pool).RemovePendingMembership(ctx, store.RemovePendingMembershipParams{PendingUserID: rid, GroupID: gid})
+	if err != nil {
+		return fmt.Errorf("pending: remove group: %w", err)
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // AddGroup puts one more group on an open invitation.

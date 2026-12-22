@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -48,6 +49,7 @@ const appsState = "etc/iglu/apps.json"
 type appFile struct {
 	app, path string
 	content   []byte
+	mode      os.FileMode // 0 is 0644
 }
 
 // appFiles are the files the request calls for. JupyterLab listens on all
@@ -85,7 +87,7 @@ func appFiles(req agentapi.AppsRequest) []appFile {
 	unit := func(desc, exec string, extra ...string) []byte {
 		var b strings.Builder
 		fmt.Fprintf(&b, "# Written by iglu-agent (spec §12.15); changes here are replaced.\n[Unit]\nDescription=%s\nAfter=network-online.target\n\n[Service]\n", desc)
-		b.WriteString("User=dev\nGroup=dev\nWorkingDirectory=/home/dev/work\nEnvironmentFile=-/etc/iglu/proxy.env\nEnvironment=HOME=/home/dev USER=dev\n")
+		b.WriteString("User=dev\nGroup=dev\nWorkingDirectory=/home/dev/work\nEnvironmentFile=-/etc/iglu/proxy.env\nEnvironmentFile=-/etc/iglu/packages.env\nEnvironment=HOME=/home/dev USER=dev\n")
 		for _, e := range extra {
 			b.WriteString(e + "\n")
 		}
@@ -93,23 +95,36 @@ func appFiles(req agentapi.AppsRequest) []appFile {
 		return []byte(b.String())
 	}
 	return []appFile{
-		{"jupyterlab", "etc/iglu/jupyter/jupyter_server_config.json", append(jupyter, '\n')},
-		{"jupyterlab", "etc/iglu/jupyter/iglu_jupyter.py", []byte(jupyterHook)},
-		{"jupyterlab", "etc/jupyter/labconfig/page_config.json", append(pageConfig, '\n')},
-		{"jupyterlab", "etc/systemd/system/iglu-jupyterlab.service", unit("JupyterLab for the dev user",
+		{app: "jupyterlab", path: "etc/iglu/jupyter/jupyter_server_config.json", content: append(jupyter, '\n')},
+		{app: "jupyterlab", path: "etc/iglu/jupyter/iglu_jupyter.py", content: []byte(jupyterHook)},
+		{app: "jupyterlab", path: "etc/jupyter/labconfig/page_config.json", content: append(pageConfig, '\n')},
+		{app: "jupyterlab", path: "etc/systemd/system/iglu-jupyterlab.service", content: unit("JupyterLab for the dev user",
 			"/usr/local/bin/jupyter lab --config=/etc/iglu/jupyter/jupyter_server_config.json", "Environment=PYTHONPATH=/etc/iglu/jupyter")},
-		{"rstudio", "etc/rstudio/rserver.conf", []byte(fmt.Sprintf("# Written by iglu-agent (spec §12.15).\nwww-port=%d\nwww-address=0.0.0.0\nauth-none=1\nserver-user=dev\n"+
+		{app: "rstudio", path: "etc/rstudio/rserver.conf", content: []byte(fmt.Sprintf("# Written by iglu-agent (spec §12.15).\nwww-port=%d\nwww-address=0.0.0.0\nauth-none=1\nserver-user=dev\n"+
 			// shortcut: R through the runtime wrapper (D-430) is untested with rsession; check it on the first real data-plus build.
-			"rsession-which-r=/opt/iglu/runtimes/.wrappers/R\n", agentapi.AppPorts["rstudio"]))},
-		{"rstudio", "etc/rstudio/rsession.conf", []byte("# Written by iglu-agent (spec §12.15).\nallow-file-downloads=" + onOff[req.FileDownloads] +
+			"rsession-which-r=/opt/iglu/runtimes/.wrappers/R\nrsession-path=/etc/rstudio/iglu-rsession.sh\n", agentapi.AppPorts["rstudio"]))},
+		{app: "rstudio", path: "etc/rstudio/iglu-rsession.sh", content: []byte(rsessionScript), mode: 0o755},
+		{app: "rstudio", path: "etc/rstudio/rsession.conf", content: []byte("# Written by iglu-agent (spec §12.15).\nallow-file-downloads=" + onOff[req.FileDownloads] +
 			"\nallow-file-uploads=" + onOff[req.FileUploads] + "\n")},
-		{"rstudio", "etc/systemd/system/iglu-rstudio.service", unit("RStudio Server for the dev user (single-user mode)",
+		{app: "rstudio", path: "etc/systemd/system/iglu-rstudio.service", content: unit("RStudio Server for the dev user (single-user mode)",
 			// shortcut: single-user mode is untested in an igloo (D-433); check rserver's pid and data folders on the first real build.
 			"/usr/lib/rstudio-server/bin/rserver")},
-		{"terminal", "etc/systemd/system/iglu-terminal.service", unit("A browser terminal for the dev user",
+		{app: "terminal", path: "etc/systemd/system/iglu-terminal.service", content: unit("A browser terminal for the dev user",
 			fmt.Sprintf("/usr/local/bin/ttyd --port %d --interface eth0 --writable bash -l", agentapi.AppPorts["terminal"]))},
 	}
 }
+
+// rsessionScript starts each RStudio session with the variables shells get:
+// rserver does not hand its own on, and the runtime store's R reads the
+// firm's CRAN mirror only through R_PROFILE (spec §9, §12.15).
+const rsessionScript = `#!/bin/sh
+# Written by iglu-agent (spec §12.15); changes here are replaced.
+set -a
+for f in /etc/iglu/proxy.env /etc/iglu/packages.env; do [ -r "$f" ] && . "$f"; done
+set +a
+export R_PROFILE=` + rProfile + `
+exec /usr/lib/rstudio-server/bin/rsession "$@"
+`
 
 // jupyterHook refuses uploads. jupyter_server lets a pre-save hook's
 // tornado HTTPError reject the save; JupyterLab's uploader sends every file,
@@ -152,7 +167,7 @@ func (a Apps) apply(ctx context.Context, req agentapi.AppsRequest) (agentapi.App
 	}
 	changed, units := map[string]bool{}, false
 	for _, f := range appFiles(req) {
-		did, err := replace(filepath.Join(a.Root, f.path), f.content, 0o644)
+		did, err := replace(filepath.Join(a.Root, f.path), f.content, cmp.Or(f.mode, 0o644))
 		if err != nil {
 			return agentapi.AppsApplied{}, err
 		}

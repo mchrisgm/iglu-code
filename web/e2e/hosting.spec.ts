@@ -52,6 +52,14 @@ test('an owner names a running server, shares it, and the edge lets the audience
   expect(await overflow(page)).toBeLessThanOrEqual(0)
   await shot(page, 'hosting-tab', project)
 
+  // An editor's "Name this port" link opens the dialog pre-filled, then leaves the address clean (spec §12.20).
+  await page.goto(`${new URL(page.url()).pathname}?action=host-port&port=9000&source=editor`)
+  const linked = page.getByRole('dialog', { name: 'Host a site' })
+  await expect(linked.getByRole('textbox', { name: 'Port' })).toHaveValue('9000')
+  await expect(page).toHaveURL(/\?tab=hosting$/)
+  await linked.getByRole('button', { name: 'Cancel' }).click()
+  await expect(linked).toBeHidden()
+
   await detected.getByRole('listitem').filter({ hasText: '8501 · streamlit' }).getByRole('button', { name: 'Name it…' }).click()
   const dialog = page.getByRole('dialog', { name: 'Host a site' })
   await expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('streamlit-8501')
@@ -97,6 +105,23 @@ test('an owner names a running server, shares it, and the edge lets the audience
   await page.getByRole('button', { name: 'Resume' }).click()
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible()
 
+  // Alice, whom it is shared with, finds it under Shared with me.
+  const ownPage = page.url()
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await signInAs(page, 'Microsoft', 'Alice Adams')
+  await page.getByRole('link', { name: 'Shared with me' }).click()
+  const shared = page.getByRole('list', { name: 'Sites shared with you' }).getByRole('listitem').filter({ hasText: chosen })
+  await expect(shared).toContainText('From Wes Wong')
+  await expect(shared.getByRole('link', { name: chosen })).toHaveAttribute('href', address)
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBeLessThanOrEqual(0)
+  await shot(page, 'shared', project)
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await signInAs(page, 'Microsoft', 'Wes Wong')
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+  await page.goto(ownPage)
+
   // Revoked, it leaves the igloo's list and its name is held.
   await page.getByRole('button', { name: 'Revoke' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Revoke the site' }).click()
@@ -137,4 +162,26 @@ test('a site nobody may see says nothing about whether it exists', async ({ page
   await expect(page).toHaveURL(/\/sites\/not-found$/)
   await expect(page.getByRole('heading', { name: 'This site isn’t available' })).toBeVisible()
   expect((await scan(page)).violations).toEqual([])
+})
+
+test('possible secrets in what was published stay listed after the page loads it again', async ({ page }) => {
+  // Played back: the mock igloo has no folder to publish. The server's tests cover publishing.
+  const id = '5b0c1a52-0000-4000-8000-0000000000c1'
+  const site = {
+    id, igloo_id: '5b0c1a52-0000-4000-8000-0000000000c2', owner_id: '5b0c1a52-0000-4000-8000-0000000000c3', name: 'desk-report', address: 'http://desk-report.apps.localhost:8787/',
+    type: 'static_snapshot', folder: 'work/report', exposure: 'private', effective_exposure: 'private', audience: {}, keep_awake: false, wake_on_request: false, health_path: '/', pass_identity: false,
+    allow_embed: false, csp_sources: [], state: 'live', state_reason: '', created_at: '2026-12-20T09:00:00Z', summary: 'Only you.',
+  }
+  let loads = 0
+  await page.route(`**/api/sites/${id}`, (route) => {
+    loads++
+    return route.fulfill({ json: { site, viewers: [], hours: [], requests: [], versions: [], publish_level: 'on' } })
+  })
+  await page.route(`**/api/sites/${id}/publish`, (route) => route.fulfill({ json: { ...site, dlp_warnings: [{ file: 'index.html', line: 12, rule: 'AWS access key', masked: 'AKIA…' }] } }))
+  await signInAs(page, 'Microsoft', 'Dave Diaz')
+  await page.goto(`/sites/${id}`)
+  await page.getByRole('button', { name: 'Publish' }).click()
+  await expect.poll(() => loads).toBe(2)
+  await settled(page)
+  await expect(page.getByRole('status').filter({ hasText: '1 possible secret' })).toContainText('index.html line 12: AWS access key')
 })

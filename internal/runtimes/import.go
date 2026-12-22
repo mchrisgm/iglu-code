@@ -19,6 +19,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -243,6 +244,7 @@ func (s *Service) get(ctx context.Context, link *url.URL, src Source) (*http.Res
 	if s.Client != nil {
 		client = *s.Client
 	}
+	client.Transport = metrics.Transport{Next: client.Transport, System: metrics.To(metrics.Runtimes)}
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 5 {
 			return errors.New("too many redirects")

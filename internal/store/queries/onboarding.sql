@@ -11,7 +11,11 @@ RETURNING *;
 SELECT DISTINCT action FROM audit_events
 WHERE actor_user_id = @user_id AND outcome = 'success'
   AND action IN ('igloo.create', 'igloo.open', 'igloo.finish', 'site.create', 'data.attach')
-  AND NOT (action = 'igloo.create' AND details_json ? 'practice_for');
+  AND NOT (action = 'igloo.create' AND details_json ? 'practice_for')
+UNION ALL
+-- Not an audit action: a project of theirs started from a guided sample.
+SELECT 'project.sample' FROM project_setups s JOIN projects p ON p.id = s.project_id
+WHERE p.owner_id = @user_id AND s.template_id IN ('analyst-sample', 'developer-sample');
 
 -- name: MarkOnboardingSteps :one
 -- Records steps first seen done now; steps already recorded keep their time.

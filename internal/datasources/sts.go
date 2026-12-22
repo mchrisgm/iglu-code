@@ -14,6 +14,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 )
 
 // AWSKeys is a long-term AWS (or S3-compatible) access key.
@@ -81,7 +83,7 @@ func (s STS) AssumeRole(ctx context.Context, src Source, caller AWSKeys, session
 	signV4(req, []byte(body), caller, region, "sts", s.now())
 	client := s.Client
 	if client == nil {
-		client = &http.Client{Timeout: 15 * time.Second}
+		client = &http.Client{Timeout: 15 * time.Second, Transport: metrics.Transport{System: metrics.To(metrics.STS)}}
 	}
 	res, err := client.Do(req)
 	if err != nil {

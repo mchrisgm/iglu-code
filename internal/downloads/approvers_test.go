@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
+	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/store/storetest"
 )
@@ -25,7 +26,7 @@ func TestApproverRulesResolveToPeopleButNeverTheRequester(t *testing.T) {
 		t.Fatal(err)
 	}
 	ids := map[string]string{}
-	for _, name := range []string{"req", "boss", "owner", "ownown", "member", "roley", "named", "upn", "linked", "off", "gone"} {
+	for _, name := range []string{"req", "boss", "owner", "ownown", "member", "roley", "named", "upn", "linked", "off", "gone", "scoped", "elsewhere"} {
 		var id string
 		if err := pool.QueryRow(ctx, `INSERT INTO users (display_name) VALUES ($1) RETURNING id::text`, name).Scan(&id); err != nil {
 			t.Fatal(err)
@@ -52,20 +53,25 @@ func TestApproverRulesResolveToPeopleButNeverTheRequester(t *testing.T) {
 		{`INSERT INTO group_owners (group_id, user_id) VALUES ($1, $2), ($1, $3), ($4, $5)`, []any{granting, ids["owner"], ids["req"], own, ids["ownown"]}},
 		{`INSERT INTO group_members (group_id, user_id, expires_at) VALUES ($1, $2, NULL), ($3, $4, NULL), ($3, $5, now() - interval '1 day')`,
 			[]any{own, ids["req"], named, ids["member"], ids["gone"]}},
-		{`INSERT INTO identities (provider, subject, user_id, login) VALUES ('microsoft', 'upn', $1, 'Upn@Firm.Example'), ('microsoft', 'roley', $2, 'roley@firm.example')`,
-			[]any{ids["upn"], ids["roley"]}},
+		{`INSERT INTO identities (provider, subject, user_id, login) VALUES ('microsoft', 'upn', $1, 'Upn@Firm.Example'), ('microsoft', 'roley', $2, 'roley@firm.example'),
+			('microsoft', 'scoped', $3, 'scoped@firm.example'), ('microsoft', 'elsewhere', $4, 'elsewhere@firm.example')`,
+			[]any{ids["upn"], ids["roley"], ids["scoped"], ids["elsewhere"]}},
 		{`INSERT INTO group_external_links (group_id, provider, group_ref, display_name) VALUES ($1, 'microsoft', 'sg-1', 'SG-Compliance')`, []any{linked}},
 		{`INSERT INTO identities (provider, subject, user_id, login, status) VALUES ('microsoft', 'linked', $1, 'l@firm.example', 'active'), ('microsoft', 'off', $2, 'o@firm.example', 'disabled')`,
 			[]any{ids["linked"], ids["off"]}},
 		{`INSERT INTO external_groups (provider, subject, group_id, name) VALUES ('microsoft', 'linked', 'sg-1', ''), ('microsoft', 'off', 'sg-1', '')`, nil},
 		{`INSERT INTO roles (name) VALUES ('desk_head')`, nil},
 		{`INSERT INTO role_assignments (role_id, principal_type, principal_id) SELECT id, 'user', $1 FROM roles WHERE name = 'desk_head'`, []any{ids["roley"]}},
+		// A role held for the requester's group only counts; one for another group does not.
+		{`INSERT INTO role_assignments (role_id, principal_type, principal_id, scope_json)
+			SELECT r.id, 'user', x.person, jsonb_build_object('type', 'groups', 'group_ids', jsonb_build_array(x.grp))
+			FROM roles r, (VALUES ($1, $2), ($3, $4)) AS x(person, grp) WHERE r.name = 'desk_head'`, []any{ids["scoped"], own, ids["elsewhere"], named}},
 	} {
 		_, err := pool.Exec(ctx, step.sql, step.args...)
 		must(err)
 	}
 
-	s := &Service{pool: store.Route(pool), Now: time.Now}
+	s := &Service{pool: store.Route(pool), Now: time.Now, Holders: roles.New(pool).HoldersOver}
 	names := func(got []pgtype.UUID) []string {
 		var out []string
 		for _, g := range got {
@@ -81,7 +87,7 @@ func TestApproverRulesResolveToPeopleButNeverTheRequester(t *testing.T) {
 	all := Rules{Approvers: []string{"line_manager", "group_owners", "group:" + named, "group:" + linked, "role:desk_head", "user:" + ids["named"], "user:UPN@firm.example", "user:" + ids["req"]}}
 	got, err := s.approvers(ctx, ids["req"], all, []pgtype.UUID{pgUUID(granting)})
 	must(err)
-	if want := []string{"boss", "linked", "member", "named", "owner", "roley", "upn"}; !slices.Equal(names(got), want) {
+	if want := []string{"boss", "linked", "member", "named", "owner", "roley", "scoped", "upn"}; !slices.Equal(names(got), want) {
 		t.Errorf("approvers %v, want %v", names(got), want)
 	}
 	// With no granting group (the global default set approval), the owners of

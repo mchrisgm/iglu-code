@@ -16,18 +16,34 @@ import (
 // AdminSite is a site as Admin → Hosting lists it (spec §24.8).
 type AdminSite struct {
 	Site
-	OwnerName, IglooName, ExposureWhy string
-	Viewers7d                         int
+	OwnerName, IglooName, ProjectName, ExposureWhy string
+	Viewers7d                                      int
 }
 
 // Builtin are the reserved names no admin can release.
 func Builtin() []string { return slices.Clone(builtinReserved) }
 
+// Reach is whose sites a role covers.
+type Reach struct {
+	Everywhere  bool
+	CostCentres []string
+	Groups      []string
+}
+
 // All lists every site that has not ended, narrowed by filter: firm,
-// expiring (within 7 days), down, keep_awake, or empty for all.
-func (s *Service) All(ctx context.Context, filter string) ([]AdminSite, error) {
+// expiring (within 7 days), down, keep_awake, sensitive_data (the igloo has
+// confidential or restricted data attached), or empty for all.
+func (s *Service) All(ctx context.Context, filter string, reach Reach) ([]AdminSite, error) {
 	q := store.New(s.pool)
-	rows, err := q.AdminSites(ctx)
+	in := store.AdminSitesParams{Everywhere: reach.Everywhere, CostCentres: reach.CostCentres}
+	for _, g := range reach.Groups {
+		var id pgtype.UUID
+		if err := id.Scan(g); err != nil {
+			return nil, err
+		}
+		in.Groups = append(in.Groups, id)
+	}
+	rows, err := q.AdminSites(ctx, in)
 	if err != nil {
 		return nil, err
 	}
@@ -54,13 +70,14 @@ func (s *Service) All(ctx context.Context, filter string) ([]AdminSite, error) {
 			}
 			limits[r.Site.IglooID] = l
 		}
-		v := AdminSite{Site: s.view(r.Site, l.MaxExposure), OwnerName: r.OwnerName, IglooName: r.IglooName, ExposureWhy: l.ExposureWhy, Viewers7d: viewers[r.Site.ID]}
+		v := AdminSite{Site: s.view(r.Site, l.MaxExposure), OwnerName: r.OwnerName, IglooName: r.IglooName, ProjectName: r.ProjectName, ExposureWhy: l.ExposureWhy, Viewers7d: viewers[r.Site.ID]}
 		end := r.Site.ExpiresAt
 		keep := filter == "" ||
 			filter == "firm" && v.Effective == "firm" ||
 			filter == "expiring" && end.Valid && end.Time.Before(now.AddDate(0, 0, 7)) ||
 			filter == "down" && r.Site.State == "down" ||
-			filter == "keep_awake" && r.Site.KeepAwake
+			filter == "keep_awake" && r.Site.KeepAwake ||
+			filter == "sensitive_data" && r.SensitiveData
 		if keep {
 			out = append(out, v)
 		}
@@ -70,7 +87,7 @@ func (s *Service) All(ctx context.Context, filter string) ([]AdminSite, error) {
 
 // AdminView is one site as Admin → Hosting shows it.
 func (s *Service) AdminView(ctx context.Context, id string) (AdminSite, error) {
-	all, err := s.All(ctx, "")
+	all, err := s.All(ctx, "", Reach{Everywhere: true})
 	if err != nil {
 		return AdminSite{}, err
 	}
@@ -113,7 +130,7 @@ func (s *Service) Narrow(ctx context.Context, by audit.Actor, id, exposure strin
 			ID: old.ID, Name: old.Name, Port: old.Port, Folder: old.Folder, RelayPort: old.RelayPort, StaticPort: old.StaticPort,
 			ProcessJson: old.ProcessJson, Exposure: row.Exposure, AudienceJson: row.AudienceJson, ExpiresAt: row.ExpiresAt, KeepAwake: old.KeepAwake,
 			WakeOnRequest: old.WakeOnRequest, HealthPath: old.HealthPath, PassIdentity: old.PassIdentity, AllowEmbed: old.AllowEmbed,
-			CspSources: old.CspSources, WarnedAt: pgtype.Timestamptz{},
+			CspSources: old.CspSources, WarnedAt: pgtype.Timestamptz{}, IncludeCollaborators: old.IncludeCollaborators, IndexFile: old.IndexFile, SpaFallback: old.SpaFallback,
 		})
 		if err != nil {
 			return err
@@ -169,6 +186,8 @@ func hold(ig store.Igloo, l Limits, site store.Site) string {
 	switch {
 	case ig.Status == "quarantined":
 		return "Its igloo is quarantined, so the site stays suspended until the igloo is released."
+	case l.stopped:
+		return "An emergency stop covers its igloo, so the site stays suspended until IT lifts the stop."
 	case !l.Enabled:
 		return "Its owner's policies no longer allow hosting."
 	case !slices.Contains(l.Types, site.Type):

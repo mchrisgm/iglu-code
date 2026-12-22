@@ -108,7 +108,8 @@ didn't complete. Try again." A GitHub outage is never treated as a refusal.
 | `github: membership of "…": status …` | GitHub returned an unexpected error. Try again; check [githubstatus.com](https://www.githubstatus.com). |
 | `state does not match` | The person took more than ten minutes, or opened an old link. They should start again. |
 
-## Not yet available
+## Good to know
 
-Repository access and GitHub Enterprise Server addresses arrive with later releases.
-Teams are stored but grant nothing until groups can be linked to them. See [STATUS.md](../../STATUS.md).
+- To give people access through a GitHub team, link the team to an Iglu group
+  ([Groups](groups.md)).
+- Iglu talks to github.com. GitHub Enterprise Server is not supported.

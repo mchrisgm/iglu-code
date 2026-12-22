@@ -45,9 +45,15 @@ able to write too.
 1. Register another app in the same tenant (single tenant). Add the redirect URI
    `<IGLU_BASE_URL>/auth/ado-push/callback` (platform **Web**) and a client secret.
 2. Under **API permissions**, add the delegated **Azure DevOps** permission
-   **`vso.code_write`** (Code, read and write). Do not grant tenant-wide admin consent
-   unless every person in the tenant may push: each person consents on the Profile
-   page, and Iglu offers that only to people whose policies allow `source.git_push`.
+   **`vso.code_write`** (Code, read and write). If people will create Azure DevOps
+   repositories from Iglu, also add **`vso.code_manage`** (Code, read, write and
+   manage). Do not grant tenant-wide admin consent: each person consents on the Profile
+   page. Iglu offers that only to people whose policies allow `source.git_push`, or
+   allow `projects.create_repos` with an Azure DevOps repository location, and asks
+   only the second group for `vso.code_manage`. Microsoft puts it into every token from
+   this app, so the push credential in such a person's igloo can also manage (including
+   delete) the repositories Azure DevOps lets them manage. Someone who linked the app
+   before they could create repositories is asked to link it again.
 3. Put its Application (client) ID in the setting `identity.entra_push_client_id` and its
    secret in `IGLU_ENTRA_PUSH_CLIENT_SECRET`, then restart Iglu.
 
@@ -59,6 +65,24 @@ claim**, token type **ID**, and tick **`auth_time`**. It tells Iglu when the per
 last entered their credentials. Iglu asks admins to sign in again before they change
 anything, and without this claim it cannot tell that they did, so those changes will
 be refused.
+
+### Limit who may sign in
+
+Without this, anyone in your tenant can sign in to Iglu, and gets what the group *Everyone*
+gives: nothing, unless you changed it. To let in only the people you choose, have Microsoft
+check first
+([Microsoft's guide](https://learn.microsoft.com/en-us/entra/identity-platform/howto-restrict-your-app-to-a-set-of-users)):
+
+1. In the Entra admin centre, open **Enterprise apps**, then the sign-in app, then
+   **Properties**. Set **Assignment required?** to **Yes** and save.
+2. Under **Users and groups**, choose **Add user/group** and assign the groups that may use
+   Iglu. Only a group's direct members count: people in a group nested inside it are not
+   assigned.
+3. Grant tenant-wide admin consent to the sign-in app. People cannot consent for themselves
+   once assignment is required.
+
+Someone who is not assigned sees Microsoft's own error, `AADSTS50105`, and never reaches Iglu.
+Leave assignment off for the push app: each person consents to that one themselves.
 
 ## 2. Configure Iglu
 
@@ -145,8 +169,4 @@ as a `sign-in refused` warning with the request ID. Common causes:
 | `entra: redeem code: …` | Wrong or expired client secret, or the redirect URI does not match the registration. |
 | `the id token is from another tenant` | The tenant ID setting is not your tenant. |
 | `state does not match` | The person took more than ten minutes, or opened an old link. They should start again. |
-
-## Not yet available
-
-Azure DevOps access arrives with a later release. See
-[STATUS.md](../../STATUS.md).
+| `AADSTS50105` on Microsoft's own page | [Assignment is required](#limit-who-may-sign-in) and the person is not assigned. |

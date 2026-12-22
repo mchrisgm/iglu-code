@@ -43,6 +43,9 @@ plain-HTTP listener: start Iglu with `IGLU_SHORT_NAME_ADDR=:80` (bound to the in
 interface). That listener only ever answers with a redirect to
 `https://myriskapp.<web zone>/`, so the sign-in cookie and TLS stay on the full name.
 
+A short name works only on devices that search the web zone, which usually means those the firm
+manages. On other devices, a phone for example, people need the full name, so share that.
+
 ## Site names
 
 A name is 3 to 40 lowercase letters, digits and hyphens. To govern names further, add
@@ -76,13 +79,15 @@ a rule keep their names.
   types one. Apps that listen only on `127.0.0.1` work as they are: the agent relays
   its relay port (40000–40999) to them.
 - **Live folder.** The agent serves a folder under `/home/dev/work` on a port from
-  41000–41999: `index.html` for a folder, the root `index.html` for unknown paths without
-  an extension (single-page apps), never a listing, never a dotfile, and no symlink out
+  41000–41999: the site's index file (`index.html` unless changed) for a folder and, with
+  **Single-page app** on, the root one for unknown paths without an extension (published
+  snapshots follow the same two options), never a listing, never a dotfile, and no symlink out
   of the folder. Edits show at once.
 - **Managed process.** For a live port, the owner can give a command (a list of
   arguments, never a shell line), a folder and environment variables. The agent runs
   it as `iglu-site-<id>` (systemd, as `dev`), restarts it after a crash, and starts it
-  again when the igloo resumes. Its logs are in the journal.
+  again when the igloo resumes. Its logs are in the journal. The host dialog asks for the
+  folder and the variables once a start command is given.
 - Each served site gets one firewall rule: Iglu's host may reach its relay or static
   port, nothing else. Ports 22, 8080–8089, 8788 and 40000–41999 can never be hosted.
 
@@ -107,7 +112,8 @@ the igloo, each with **Preview** (the port through the owner's own workspace ses
 `/proxy/<port>/`, before anyone else can see it) and **Name it…**, the sites the igloo
 already has, and **Host a folder**. The host dialog only offers the site types, ports,
 audiences and end dates the owner's hosting settings allow, and says in one sentence who
-will be able to open the site. An owner can't find or newly name someone across an
+will be able to open the site. It also sets **Allow embedding in Iglu pages** and, for static
+sites, which of `hosting.static_csp_sources` the pages may load from. An owner can't find or newly name someone across an
 information barrier from them, and anyone already named who comes to stand across one
 can't open the site.
 
@@ -119,6 +125,18 @@ The last requests are kept in each Iglu server's memory: with more than one serv
 page shows only those served by the server that answered it. The hourly counts and the
 list of viewers cover them all.
 
+Publishing runs the data-loss scan of the owner's download rules (`dlp_scan`) over the
+files. Matches never block: the site page lists them, masked, and the `site.publish`
+audit event records them.
+
+When the igloo's downloads need approval, the button says **Ask to publish…** and the files
+wait for the owner's download approvers. See
+[Publishing a site](downloads.md#publishing-a-site).
+
+The edge checks each viewer again every 5 minutes, and at their next request after a
+change to groups, policies, grants, settings, project members, barriers, an account's
+status or their sign-in.
+
 ## What keeps a site in step
 
 Once a minute Iglu checks every site against its igloo and its owner's settings
@@ -126,7 +144,8 @@ Once a minute Iglu checks every site against its igloo and its owner's settings
 
 - A site ends, and its name goes on cooldown, when its end date passes, when it is
   revoked, or when its igloo is deleted. The owner is warned a day before the end.
-- A site is suspended while its igloo is quarantined or its owner loses hosting, the
+- A site is suspended while its igloo is quarantined, an emergency stop covers it
+  (until its freeze is lifted), or its owner loses hosting, the
   site's type, managed processes or the port, and comes back by itself once that ends.
   A suspension an admin made is only lifted by an admin.
 - A site wider than the owner's settings now allow is narrowed (audience, end date, keep
@@ -146,5 +165,12 @@ with a reason the owner is shown. `hosting.names.manage` reserves names for a te
 `site.inspect`, and tells the owner unless it is marked a security investigation.
 
 The **Sites** view filters by everything, shown to the firm, expiring within a week,
-down and kept awake. The **Names** view lists reserved names, and lets
+down, kept awake, and in igloos with confidential or restricted data attached. The **Names** view lists reserved names, and lets
 `hosting.names.manage` reserve or release one.
+
+## Training before firm-wide sharing
+
+The policy field `hosting.require_tutorials` lists tutorials a person must pass before their
+sites may be shown to the whole firm. Until then their sites are capped at Iglu users, and the
+igloo's Hosting tab says which tutorial unlocks firm-wide sharing, with a Start button. A pass
+that lapses (`learning.recert_days`) caps the site again until it is retaken.

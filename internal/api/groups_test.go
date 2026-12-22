@@ -132,6 +132,13 @@ func TestGroupsAreReadByThoseWhoMayReadThem(t *testing.T) {
 		t.Errorf("members of the parent = %s", rec.Body)
 	}
 
+	// The members as CSV (spec §13.4).
+	rec = call(s, http.MethodGet, "/api/admin/groups/"+quants.ID+"/members?format=csv", erin)
+	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/csv") ||
+		!strings.HasPrefix(rec.Body.String(), "name,upn,membership,expires_at\nDave Diaz,dave@") || !strings.Contains(rec.Body.String(), ",direct,\n") {
+		t.Errorf("members CSV = %d %v %q", rec.Code, rec.Header(), rec.Body)
+	}
+
 	// A role for one cost centre: its groups are listed and open, the others are not.
 	rec = call(s, http.MethodGet, "/api/admin/groups", nina)
 	if got := groupNames(decode[struct{ Groups []Group }](t, rec).Groups); rec.Code != http.StatusOK || !slices.Equal(got, []string{"Quant Developers"}) {

@@ -1,9 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { useLocation, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { ApiError, getJSON, sendJSON } from '../api/client'
 import { Button, Icon } from '../components'
 import { emitTutorialEvent, onTutorialEvent } from './tutorialBus'
 import { announce, completes, inline, placeOf, stepText, waits, type Tutorial, type TutorialProgress, type TutorialStep } from './tutorialView'
+import { StepVideo } from './StepVideo'
+import { blocks } from './onboardingView'
 import './tutorial.css'
 
 type Player = {
@@ -183,8 +185,9 @@ function TutorialPanel({ id, restart, onClose }: { id: string; restart: boolean;
           {announce(tutorial, place)}
         </p>
         <h2 className="tutorial__title">{step.title}</h2>
-        {step.body && <Body text={step.body} />}
+        {step.body && <Markdown className="tutorial__body" md={step.body} />}
         {step.image && <img className="tutorial__image" src={`/api/tutorial-images/${step.image}`} alt={step.image_alt ?? ''} />}
+        {step.video && <StepVideo src={step.video} caption={step.video_caption} />}
         {step.where && <p className="tutorial__where">Look at {step.where}.</p>}
         {tutorial.practice && place === 0 && <Practice tutorial={tutorial.id} />}
         <BackToStep step={step} pathname={pathname} onBack={() => step.route && navigate(step.route)} />
@@ -259,17 +262,49 @@ function Practice({ tutorial }: { tutorial: string }) {
   )
 }
 
-function Body({ text }: { text: string }) {
+/** The markdown of step bodies and the user guide, as text: paragraphs and lists, never HTML. */
+export function Markdown({ md, className }: { md: string; className: string }) {
   return (
-    <p className="tutorial__body">
-      <InlineText text={text} />
-    </p>
+    <div className={className}>
+      {blocks(md).map((b, i) => {
+        const List = b.list === 'steps' ? 'ol' : 'ul'
+        return b.list ? (
+          <List key={i}>
+            {b.items.map((item, j) => (
+              <li key={j}>
+                <InlineText text={item} />
+              </li>
+            ))}
+          </List>
+        ) : (
+          <p key={i}>
+            <InlineText text={b.items[0]} />
+          </p>
+        )
+      })}
+    </div>
   )
 }
 
-/** Text with the **bold** and `code` of tutorials and release notes, never as HTML. */
+/** Text with the **bold**, `code` and links of tutorials and release notes, never as HTML. */
 export function InlineText({ text }: { text: string }) {
-  return inline(text).map((p, i) => (p.strong ? <strong key={i}>{p.text}</strong> : p.code ? <code key={i}>{p.text}</code> : <span key={i}>{p.text}</span>))
+  return inline(text).map((p, i) =>
+    p.href?.startsWith('/') ? (
+      <Link key={i} to={p.href}>
+        {p.text}
+      </Link>
+    ) : p.href ? (
+      <a key={i} href={p.href} target="_blank" rel="noreferrer">
+        {p.text}
+      </a>
+    ) : p.strong ? (
+      <strong key={i}>{p.text}</strong>
+    ) : p.code ? (
+      <code key={i}>{p.text}</code>
+    ) : (
+      <span key={i}>{p.text}</span>
+    ),
+  )
 }
 
 /** Offers the way back when the step's element is on another page. */

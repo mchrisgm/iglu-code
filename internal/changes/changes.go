@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -596,6 +597,19 @@ func (s *Service) Stamp(ctx context.Context, r Request) error {
 		}
 	case r.Kind == "group_quota" && r.TargetID != "":
 		if err := q.StampGroupQuota(ctx, store.StampGroupQuotaParams{ChangeRequestID: id, GroupID: r.TargetID}); err != nil {
+			return fmt.Errorf("changes: stamp: %w", err)
+		}
+	case r.Kind == "runtime_version":
+		// The path is …/runtimes/{lang}/{version}/status; the target names only the language.
+		parts := strings.Split(r.Path, "/")
+		if len(parts) < 4 {
+			break
+		}
+		version, err := url.PathUnescape(parts[len(parts)-2])
+		if err != nil {
+			return fmt.Errorf("changes: stamp: %w", err)
+		}
+		if err := q.StampRuntime(ctx, store.StampRuntimeParams{ChangeRequestID: id, Lang: parts[len(parts)-3], Version: version}); err != nil {
 			return fmt.Errorf("changes: stamp: %w", err)
 		}
 	case r.Kind == "role_assignment" && r.Method == "POST" && r.TargetID != "":

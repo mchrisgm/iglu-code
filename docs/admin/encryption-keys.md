@@ -21,7 +21,17 @@ list. Each stored value records the `id` of its key.
 Back the keys up apart from the database. A database backup without them cannot give
 back the stored tokens, so people would have to sign in again, nor the internal CA's
 key, so every template would need the new CA and a rebuild, nor the agent control
-tokens, so Iglu could no longer reach the agent in any existing igloo.
+tokens, so Iglu could no longer reach the agent in any existing igloo. The names and
+addresses in the audit log, people's stored secrets and published snapshots would be
+lost for good.
+
+## The backup encryption key
+
+Igloo backups are encrypted by Proxmox before they leave the node, with the key of the
+Proxmox Backup Server storage (`/etc/pve/priv/storage/<storage>.enc` on the cluster).
+Iglu never sees it. Keep a copy outside the cluster, such as in the firm's vault or
+printed in a safe: a cluster that is lost takes its own copy with it, and no backup can be
+read without the key. See [Igloo backups](backups.md).
 
 ## Rotating a key
 
@@ -41,9 +51,11 @@ Rotate on your own schedule, and at once if a key may have leaked.
    iglu-admin rotate-keys
    ```
 
-   It prints how many stored secrets (sign-in tokens, the internal CA key and the
-   tokens Iglu presents to igloo agents) it sealed again. Run it a second time: it should
-   answer `Nothing to do`.
+   It prints how many stored values it sealed again: sign-in tokens, the internal CA key,
+   the tokens Iglu presents to igloo agents, the keys behind the audit log's personal data,
+   personal secrets, data credentials, uploaded starters, the key that signs configuration
+   exports and the files of published sites. Run it a second time: it should answer
+   `Nothing to do`.
 
 3. **Remove the old key** from `IGLU_ENC_KEYS` on every server and restart them.
 

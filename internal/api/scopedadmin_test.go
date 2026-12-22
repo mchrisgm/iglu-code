@@ -43,6 +43,7 @@ func TestARoleForACostCentreReachesItsOwnIgloosAndSites(t *testing.T) {
 	}{
 		{http.MethodGet, igloo + "/live", "", http.StatusOK},
 		{http.MethodGet, igloo + "/processes", "", http.StatusConflict},
+		{http.MethodGet, igloo + "/ports", "", http.StatusConflict},
 		{http.MethodPost, igloo + "/workspace-logs", `{"unit":"iglu-agent","reason":"helping with a fault"}`, http.StatusConflict},
 		{http.MethodPost, igloo + "/message", `{"text":"hello"}`, http.StatusOK},
 		{http.MethodPost, site + "/inspect", `{"reason":"checking a report"}`, http.StatusOK},
@@ -58,7 +59,21 @@ func TestARoleForACostCentreReachesItsOwnIgloosAndSites(t *testing.T) {
 			t.Errorf("another cost centre: %s %s = %d %s", c.method, c.path, rec.Code, rec.Body)
 		}
 	}
+	listed := func() int {
+		t.Helper()
+		rec := call(s, http.MethodGet, "/api/admin/sites", dave)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("list sites = %d %s", rec.Code, rec.Body)
+		}
+		return len(decode[ListAdminSites200JSONResponse](t, rec).Sites)
+	}
+	if n := listed(); n != 0 {
+		t.Errorf("another cost centre: %d sites listed", n)
+	}
 	run(`UPDATE users SET cost_centre = 'CC-42' WHERE display_name = 'Alice Adams'`)
+	if n := listed(); n != 1 {
+		t.Errorf("own cost centre: %d sites listed", n)
+	}
 	for _, c := range routes {
 		if rec := send(s, c.method, c.path, c.body, dave); rec.Code != c.want {
 			t.Errorf("own cost centre: %s %s = %d %s, want %d", c.method, c.path, rec.Code, rec.Body, c.want)

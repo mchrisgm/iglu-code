@@ -132,7 +132,7 @@ DELETE FROM role_assignments WHERE id = $1;
 -- of their Microsoft account, as they would be without the assignment
 -- @without (null: with every assignment). A person appears once per
 -- assignment.
-SELECT u.id, i.login
+SELECT u.id, i.login, a.scope_json
 FROM role_assignments a
 JOIN users u ON u.status = 'active'
 JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
@@ -274,3 +274,12 @@ SELECT id::text FROM down ORDER BY 1;
 
 -- name: GroupsForScope :many
 SELECT id::text, is_builtin FROM groups WHERE id = ANY(sqlc.arg(groups)::uuid[]);
+
+-- name: PrincipalGroupName :one
+-- The name of the group a role was given to: an Iglu group's, or what Entra
+-- called its own at someone's sign-in.
+SELECT coalesce(
+    (SELECT g.name FROM groups g WHERE @kind::text = 'iglu_group' AND g.id::text = @id::text),
+    (SELECT e.name FROM external_groups e WHERE @kind::text = 'entra_group' AND e.provider = 'microsoft'
+        AND e.group_id = @id::text AND e.name <> '' ORDER BY e.name LIMIT 1),
+    '')::text;

@@ -137,7 +137,7 @@ var mockCatalogue = []struct {
 }
 
 // mockSources is the data source catalogue of spec §30, each with its
-// owner. The names resolve nowhere: mock mode delivers nothing to them.
+// owner. The names resolve nowhere: mockResolve and mockGateway stand in.
 var mockSources = []struct {
 	slug, owner string
 	d           datasources.Draft
@@ -224,9 +224,9 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 	}
 	// Where developers' new repositories go and how they are named (spec §10.1).
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO naming_rules (id, name, description, applies_to, template) VALUES
-			('team-repos', 'Team repositories', 'The group, then the project.', 'repo', '{group|kebab}-{project|kebab}'),
-			('personal-repos', 'Personal repositories', 'Your user name, then the project.', 'repo', '{user}-{project|kebab|trunc:40}');
+		INSERT INTO naming_rules (id, name, description, applies_to, template, user_editable) VALUES
+			('team-repos', 'Team repositories', 'The group, then the project.', 'repo', '{group|kebab}-{project|kebab}', 'locked'),
+			('personal-repos', 'Personal repositories', 'Your user name, then the project.', 'repo', '{user}-{project|kebab|trunc:40}', 'editable_within_rules');
 		INSERT INTO repo_locations (id, name, description, provider, org, ado_project, allowed_visibilities, enabled) VALUES
 			('firm-github', 'Firm (GitHub: firm)', 'The firm''s GitHub organisation.', 'github', 'firm', '', '{private,internal}', true),
 			('quant-ado', 'Quant Research (ADO: firm / QuantResearch)', 'Quant research code.', 'azure_devops', 'firm', 'QuantResearch', '{private}', true)`); err != nil {
@@ -434,12 +434,20 @@ func seedMockPrivacy(ctx context.Context, pool *pgxpool.Pool) error {
 }
 
 // mockResolve stands in for the gateway resolver in mock mode: every name
-// under firm.example gets a fixed address in 10.20.0.0/16, the network the
-// demo allows data sources in (DATA_ALLOWED_CIDRS), and other names none.
+// under firm.example, and the demo database's, gets a fixed address in
+// 10.20.0.0/16, the network the demo allows data sources in
+// (DATA_ALLOWED_CIDRS), and other names none.
 func mockResolve(_ context.Context, host string) ([]netip.Addr, error) {
-	if !strings.HasSuffix(strings.ToLower(host), ".firm.example") {
+	// The demo database has a bare name (spec §29.3): without it, practice
+	// igloos would be told their data does not resolve.
+	if host = strings.ToLower(host); host != datasources.DemoSource && !strings.HasSuffix(host, ".firm.example") {
 		return nil, fmt.Errorf("mock mode resolves only names under firm.example, not %q", host)
 	}
-	sum := sha256.Sum256([]byte(strings.ToLower(host)))
-	return []netip.Addr{netip.AddrFrom4([4]byte{10, 20, sum[0], sum[1]%254 + 1})}, nil
+	return []netip.Addr{mockAddr(host)}, nil
+}
+
+// mockAddr is the made-up data-network address of a host.
+func mockAddr(host string) netip.Addr {
+	sum := sha256.Sum256([]byte(host))
+	return netip.AddrFrom4([4]byte{10, 20, sum[0], sum[1]%254 + 1})
 }

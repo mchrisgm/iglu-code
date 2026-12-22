@@ -200,7 +200,8 @@ WHERE auth_provider = @provider AND user_id = ANY(@user_ids::uuid[])
 SELECT u.id, u.display_name, u.status, coalesce(u.suspended_reason, '')::text AS suspended_reason,
        coalesce(u.department, '')::text AS department, coalesce(u.job_title, '')::text AS job_title,
        coalesce(u.cost_centre, '')::text AS cost_centre, u.last_login_at,
-       coalesce(m.display_name, '')::text AS merged_into
+       coalesce(m.display_name, '')::text AS merged_into,
+       EXISTS (SELECT 1 FROM break_glass b WHERE b.user_id = u.id)::bool AS break_glass
 FROM users u
 LEFT JOIN users m ON m.id = u.merged_into
 WHERE (@everywhere::bool OR u.cost_centre = ANY(@cost_centres::text[])
@@ -220,11 +221,11 @@ WHERE user_id = ANY(@user_ids::uuid[])
 ORDER BY linked_at, provider;
 
 -- name: SetADOPushLink :exec
-INSERT INTO ado_push_links (user_id, subject, refresh_token) VALUES ($1, $2, $3)
-ON CONFLICT (user_id) DO UPDATE SET subject = EXCLUDED.subject, refresh_token = EXCLUDED.refresh_token, linked_at = now();
+INSERT INTO ado_push_links (user_id, subject, refresh_token, manage) VALUES ($1, $2, $3, $4)
+ON CONFLICT (user_id) DO UPDATE SET subject = EXCLUDED.subject, refresh_token = EXCLUDED.refresh_token, manage = EXCLUDED.manage, linked_at = now();
 
 -- name: GetADOPushLink :one
-SELECT user_id, subject, refresh_token, linked_at FROM ado_push_links WHERE user_id = $1;
+SELECT user_id, subject, refresh_token, linked_at, manage FROM ado_push_links WHERE user_id = $1;
 
 -- name: SetADOPushToken :exec
 UPDATE ado_push_links SET refresh_token = $2 WHERE user_id = $1;

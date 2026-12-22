@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -12,12 +13,15 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -184,7 +188,7 @@ func TestWebSocketMessagesMarkTheIglooActiveButHeartbeatsDoNot(t *testing.T) {
 	}))
 	defer backend.Close()
 	target, _ := url.Parse(backend.URL)
-	f.Upstream = func(ig store.Igloo, _ string) http.Handler { return proxyTo(target, ig) }
+	f.Upstream = func(ig store.Igloo, app string) http.Handler { return f.proxyTo(target, ig, app) }
 	front := httptest.NewServer(f.Service)
 	defer front.Close()
 
@@ -233,7 +237,7 @@ func TestAnOpenWebSocketClosesWhenTheSessionEnds(t *testing.T) {
 	}))
 	defer backend.Close()
 	target, _ := url.Parse(backend.URL)
-	f.Upstream = func(ig store.Igloo, _ string) http.Handler { return proxyTo(target, ig) }
+	f.Upstream = func(ig store.Igloo, app string) http.Handler { return f.proxyTo(target, ig, app) }
 	front := httptest.NewServer(f.Service)
 	defer front.Close()
 
@@ -331,6 +335,76 @@ func TestJupyterDownloadsAreBlockedAtTheProxyUnlessAllowed(t *testing.T) {
 	}
 }
 
+// With downloads on, a file an app sends the browser is still held to the
+// blocked types, the size limit and the scan, and does not leave silently
+// (spec §16.1).
+func TestFilesLeavingThroughAnAppAreCheckedWhenDownloadsAreOn(t *testing.T) {
+	f := newFixture(t, Config{Domain: "ws.example", BaseURL: "https://iglu.example"})
+	secret := "TOKEN = \"ghp_" + "8kQ2mZ7xV4nR1tY6uW3pL9sD5fH0jC2bA7eG\"\n"
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Range") != "" {
+			w.WriteHeader(http.StatusPartialContent)
+		}
+		switch path.Base(r.URL.Path) {
+		case "export":
+			w.Header().Set("Content-Disposition", `attachment; filename="keys.pem"`)
+		case "big.csv":
+			_, _ = w.Write(bytes.Repeat([]byte("a"), 2<<20))
+			return
+		case "conf.txt":
+			_, _ = w.Write([]byte(secret))
+			return
+		}
+		_, _ = w.Write([]byte("hello"))
+	}))
+	t.Cleanup(backend.Close)
+	target, _ := url.Parse(backend.URL)
+	checks := downloads.New(f.pool, t.TempDir(), nil)
+	checks.Policy = func(context.Context, string) (downloads.Rules, []string, error) {
+		return downloads.Rules{MaxFileMB: 1, AllowedExtensions: []string{".csv"}, BlockedExtensions: []string{".pem"}, DLPScan: "secrets"}, nil, nil
+	}
+	f.CheckFile = checks.CheckDirect
+	var events []audit.Event
+	f.Record = func(_ context.Context, e audit.Event) {
+		if e.Action == "download.direct" {
+			events = append(events, e)
+		}
+	}
+	ig := store.Igloo{Name: "alpha", SettingsJson: []byte(`{"features.file_download":"on"}`)}
+	for _, c := range []struct {
+		app, path string
+		code      int
+		body      string
+		audited   string // outcome, or empty
+	}{
+		{"jupyterlab", "/files/notes.md", 200, "hello", "success"},
+		{"jupyterlab", "/files/conf.txt", 200, secret, "success"},
+		{"jupyterlab", "/files/a/id.PEM", 403, "blocked", "denied"},
+		{"jupyterlab", "/files/big.csv", 403, "larger than 1 MB", "denied"},
+		{"jupyterlab", "/lab/index.html", 200, "hello", ""},
+		{"rstudio", "/export", 403, "keys.pem", "denied"},
+		{"vscode", "/vscode-remote-resource?path=/home/dev/work/chart.png", 200, "hello", ""},
+		{"vscode", "/vscode-remote-resource?path=/home/dev/work/id.pem", 403, "blocked", "denied"},
+		{"vscode", "/vscode-remote-resource?path=/usr/lib/code-server/a.png&path=/home/dev/work/id.pem", 403, "blocked", "denied"},
+		{"vscode", "/vscode-remote-resource?path=/usr/lib/code-server/x.pem", 200, "hello", ""},
+	} {
+		events = nil
+		req := httptest.NewRequest("GET", c.path, nil)
+		req.Header.Set("Range", "bytes=0-1")
+		rec := httptest.NewRecorder()
+		f.proxyTo(target, ig, c.app).ServeHTTP(rec, req)
+		if rec.Code != c.code || !strings.Contains(rec.Body.String(), c.body) {
+			t.Errorf("%s %s = %d %.200q, want %d %q", c.app, c.path, rec.Code, rec.Body, c.code, c.body)
+		}
+		if c.audited == "" && len(events) > 0 || c.audited != "" && (len(events) != 1 || string(events[0].Outcome) != c.audited) {
+			t.Errorf("%s %s audited %+v, want %q", c.app, c.path, events, c.audited)
+		}
+		if strings.HasSuffix(c.path, "conf.txt") && len(events) == 1 && events[0].Details["findings"] != 1 {
+			t.Errorf("a secret on its way out is not noted: %+v", events[0].Details)
+		}
+	}
+}
+
 func TestQuarantineOrANetworkCutClosesTheWorkspace(t *testing.T) {
 	for _, halt := range []string{`status = 'quarantined'`, `network_cut_at = now()`} {
 		t.Run(halt, func(t *testing.T) {
@@ -350,7 +424,7 @@ func TestQuarantineOrANetworkCutClosesTheWorkspace(t *testing.T) {
 			}))
 			defer backend.Close()
 			target, _ := url.Parse(backend.URL)
-			f.Upstream = func(ig store.Igloo, _ string) http.Handler { return proxyTo(target, ig) }
+			f.Upstream = func(ig store.Igloo, app string) http.Handler { return f.proxyTo(target, ig, app) }
 			front := httptest.NewServer(f.Service)
 			defer front.Close()
 
@@ -423,7 +497,7 @@ func TestAQuarantineCutsAnAnswerStillStreaming(t *testing.T) {
 	}))
 	defer backend.Close()
 	target, _ := url.Parse(backend.URL)
-	f.Upstream = func(ig store.Igloo, _ string) http.Handler { return proxyTo(target, ig) }
+	f.Upstream = func(ig store.Igloo, app string) http.Handler { return f.proxyTo(target, ig, app) }
 	front := httptest.NewServer(f.Service)
 	defer front.Close()
 

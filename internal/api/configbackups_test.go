@@ -3,11 +3,13 @@ package api
 import (
 	"net/http"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 )
 
 func TestAnAuditorSeesTheNightlyBackups(t *testing.T) {
-	s, _ := authServer(t)
+	s, pool := authServer(t)
 	erin := signIn(t, s, "microsoft", "erin") // auditor: config.export
 	dave := signIn(t, s, "microsoft", "dave")
 	const path = "/api/admin/config-backups"
@@ -26,5 +28,10 @@ func TestAnAuditorSeesTheNightlyBackups(t *testing.T) {
 	got = decode[GetConfigBackups200JSONResponse](t, call(s, http.MethodGet, path, erin))
 	if len(got.Backups) != 1 || !got.Backups[0].Present || got.Backups[0].Sha256 == "" {
 		t.Fatalf("backups = %+v", got.Backups)
+	}
+	if !slices.ContainsFunc(events(t, pool), func(e string) bool {
+		return strings.HasPrefix(e, "config.backup success") && strings.Contains(e, got.Backups[0].Sha256)
+	}) {
+		t.Errorf("the backup is not audited with its hash: %v", events(t, pool))
 	}
 }

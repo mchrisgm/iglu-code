@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useOutletContext } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Entitlement, type GroupDetail, type Me, type Policy, type SettingsRegistry } from '../api/client'
 import { Button, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge } from '../components'
+import { historyPath } from './historyView'
 import { decided, fromWords } from './policyView'
 import { showValue } from './settingsView'
 import { StepUp } from './StepUp'
@@ -55,11 +56,16 @@ export function GroupPolicies({ group }: { group: GroupDetail }) {
       <section aria-labelledby="policies-heading" data-tour="group-policies">
         <div className="page__section-header">
           <h2 id="policies-heading">Policies</h2>
-          {canChange && loaded.status === 'ready' && (
-            <Button onClick={() => setAttaching(true)} data-tour="group-attach">
-              Attach a policy
-            </Button>
-          )}
+          <div className="page__actions">
+            <Link to={historyPath('group_policies', group.id)} className="btn btn--ghost" data-tour="group-policies-history">
+              History
+            </Link>
+            {canChange && loaded.status === 'ready' && (
+              <Button onClick={() => setAttaching(true)} data-tour="group-attach">
+                Attach a policy
+              </Button>
+            )}
+          </div>
         </div>
         {error && (
           <p className="notice notice--error" role="alert">

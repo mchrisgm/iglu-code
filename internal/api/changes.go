@@ -73,6 +73,54 @@ func segment(path string, n int) string {
 	return parts[n-1]
 }
 
+// inList takes the item whose fields, joined by "@", are id out of a view's
+// list; nil when there is none.
+func inList(view []byte, list, id string, fields ...string) json.RawMessage {
+	var v map[string]json.RawMessage
+	var items []json.RawMessage
+	_ = json.Unmarshal(view, &v) // not a list: nothing picked
+	_ = json.Unmarshal(v[list], &items)
+	for _, item := range items {
+		if namedBy(item, fields...) == id {
+			return item
+		}
+	}
+	return nil
+}
+
+func namedBy(item json.RawMessage, fields ...string) string {
+	var one map[string]any
+	_ = json.Unmarshal(item, &one) // our own view
+	names := make([]string, len(fields))
+	for i, f := range fields {
+		names[i], _ = one[f].(string)
+	}
+	return strings.Join(names, "@")
+}
+
+// attachedPolicies cuts a group's policies to what the list itself says: which
+// policies, not what each one sets.
+func attachedPolicies(view []byte, _ string) json.RawMessage {
+	type named struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	list := struct {
+		Policies []named `json:"policies"`
+	}{Policies: []named{}}
+	if json.Unmarshal(view, &list) != nil {
+		return nil
+	}
+	raw, _ := json.Marshal(list) // our own type
+	return raw
+}
+
+func statusOverrides(string) string { return "/api/admin/status/overrides" }
+
+func statusOverride(view []byte, path string) json.RawMessage {
+	return inList(view, "overrides", segment(path, 5), "component")
+}
+
 // governedOperations lists the operations in the spec's scope. Every other
 // operation that changes something is named in ungoverned, with the reason
 // (a test holds the two lists against the routes).
@@ -81,8 +129,9 @@ var governedOperations = map[string]governedOp{
 	"ChangePolicy": {kind: "policy", target: 4, view: own},
 	"DeletePolicy": {kind: "policy", target: 4, view: own},
 	// What a group gets is the list of its policies, so that list is the object.
-	"AttachGroupPolicy": {kind: "group_policies", target: 4, view: first(5)},
-	"DetachGroupPolicy": {kind: "group_policies", target: 4, view: first(5)},
+	"AttachGroupPolicy": {kind: "group_policies", target: 4, view: first(5), pick: attachedPolicies},
+	"DetachGroupPolicy": {kind: "group_policies", target: 4, view: first(5), pick: attachedPolicies},
+	"SetGroupPolicies":  {kind: "group_policies", target: 4, view: first(5), pick: attachedPolicies},
 	"PutOverride":       {kind: "override", target: 4, view: own},
 	"DeleteOverride":    {kind: "override", target: 4, view: own},
 	"SetGroupValue": {kind: "group_value", target: 4, view: func(path string) string {
@@ -98,19 +147,7 @@ var governedOperations = map[string]governedOp{
 	"DeleteRole":           {kind: "role", target: 4, view: own},
 	"CreateRoleAssignment": {kind: "role_assignment"},
 	"DeleteRoleAssignment": {kind: "role_assignment", target: 4, view: first(3), pick: func(view []byte, path string) json.RawMessage {
-		var list struct {
-			Assignments []json.RawMessage `json:"assignments"`
-		}
-		_ = json.Unmarshal(view, &list) // not a list: nothing picked
-		for _, a := range list.Assignments {
-			var one struct {
-				ID string `json:"id"`
-			}
-			if json.Unmarshal(a, &one) == nil && one.ID == segment(path, 4) {
-				return a
-			}
-		}
-		return nil
+		return inList(view, "assignments", segment(path, 4), "id")
 	}},
 
 	// A group's parents and external links decide who gets its policies.
@@ -124,9 +161,12 @@ var governedOperations = map[string]governedOp{
 	// Members are in scope only with admins.membership_changes_need_approval.
 	"AddGroupMembers":     {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
 	"InvitePendingMember": {kind: "pending_user", when: membershipNeedsApproval},
-	"ImportPendingUsers":  {kind: "pending_user", when: importNeedsApproval},
-	"ImportGroupMembers":  {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
-	"RemoveGroupMember":   {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
+	"RemovePendingMember": {kind: "pending_user", target: 5, view: func(path string) string {
+		return "/api/admin/groups/" + segment(path, 3) + "/members"
+	}, when: membershipNeedsApproval},
+	"ImportPendingUsers": {kind: "pending_user", when: importNeedsApproval},
+	"ImportGroupMembers": {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
+	"RemoveGroupMember":  {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
 
 	// An invitation is in scope when it gives roles, or groups while
 	// membership changes need approval (spec §4.2).
@@ -166,39 +206,17 @@ var governedOperations = map[string]governedOp{
 	// too; their authors propose them again. Give the version its own target if
 	// that proves a nuisance.
 	"SetTemplateStatus": {kind: "template_version", target: 4, view: first(3), pick: func(view []byte, path string) json.RawMessage {
-		var list struct {
-			Templates []json.RawMessage `json:"templates"`
-		}
-		_ = json.Unmarshal(view, &list) // not a list: nothing picked
-		for _, v := range list.Templates {
-			var one struct {
-				ID      string `json:"id"`
-				Version string `json:"version"`
-			}
-			if json.Unmarshal(v, &one) == nil && one.ID == segment(path, 4) && one.Version == segment(path, 6) {
-				return v
-			}
-		}
-		return nil
+		return inList(view, "templates", segment(path, 4)+"@"+segment(path, 6), "id", "version")
 	}},
 	// Publishing and blocking a runtime version (spec §12.22, §13.1).
 	// shortcut: the target names the language, as for templates.
 	"SetRuntimeStatus": {kind: "runtime_version", target: 4, view: first(3), pick: func(view []byte, path string) json.RawMessage {
-		var list struct {
-			Runtimes []json.RawMessage `json:"runtimes"`
-		}
-		_ = json.Unmarshal(view, &list) // not a list: nothing picked
-		for _, v := range list.Runtimes {
-			var one struct {
-				Lang    string `json:"lang"`
-				Version string `json:"version"`
-			}
-			if json.Unmarshal(v, &one) == nil && one.Lang == segment(path, 4) && one.Version == segment(path, 5) {
-				return v
-			}
-		}
-		return nil
+		return inList(view, "runtimes", segment(path, 4)+"@"+segment(path, 5), "lang", "version")
 	}},
+	// A component's state on the status page, set by hand. Posting an
+	// incident stays immediate, so news of one never waits (D-609).
+	"SetStatusOverride":        {kind: "status_component", target: 5, view: statusOverrides, pick: statusOverride},
+	"ClearStatusOverride":      {kind: "status_component", target: 5, view: statusOverrides, pick: statusOverride},
 	"CreateCodeQualityProfile": {kind: "code_quality_profile"},
 	"ChangeCodeQualityProfile": {kind: "code_quality_profile", target: 4, view: own},
 	"CreateAIProvider":         {kind: "ai_provider"},
@@ -218,63 +236,65 @@ var governedOperations = map[string]governedOp{
 // ungoverned names the admin operations that change something without a
 // change request, and why the spec leaves each out of four-eyes approval.
 var ungoverned = map[string]string{
-	"RevokeAdminSessions":         "ends sessions; it gives nobody anything",
-	"SignOutUser":                 "ends sessions; it gives nobody anything",
-	"SuspendUser":                 "an urgent helpdesk action on one account (§4.2)",
-	"ReinstateUser":               "the undo of suspending",
-	"MergeUser":                   "joins two accounts of one person; minimum-admin rules still apply",
-	"ErasePerson":                 "a privacy officer answers a person's legal erasure request (§21.1); blockers are checked and a certificate is audited",
-	"CheckAccess":                 "a question asked with POST; it changes nothing",
-	"RevokePendingUser":           "closes an invitation; it gives nobody anything",
-	"LookUpPendingUser":           "asks the directory again; it gives nobody anything",
-	"ExportConfig":                "reads the configuration into a bundle with POST; it changes nothing",
-	"TestPackageRegistry":         "tries a registry's connection; it changes nothing",
-	"TestDataSource":              "tries a data source's connection; it changes nothing",
-	"SetGroupOwners":              "owners manage members, which access reviews cover (§13.1)",
-	"SendIglooMessage":            "a notice to an igloo's owner; it changes no setting or access",
-	"AskToFinishGroupIgloo":       "a notice to a team igloo's owner; it changes no setting or access",
-	"SaveStopGroupIgloo":          "saves and stops one idle igloo, as idle stop does, under a setting that is itself governed",
-	"CancelQueuedIgloo":           "takes one request out of the capacity queue, as its owner may",
-	"PromoteQueuedIgloo":          "reorders the capacity queue; nothing is configured",
-	"ChangeClusterNode":           "labels steer where igloos are placed; they give nobody access",
-	"DrainClusterNode":            "maintenance has to start when the host needs it; it moves igloos and gives nobody access",
-	"ReturnClusterNode":           "returning a node only lets placement use it again",
-	"RecoverClusterNode":          "recovery cannot wait for a second approver while a node is down; it moves igloos and gives nobody access",
-	"RecoverIgloo":                "recovery cannot wait for a second approver while a node is down; it moves igloos and gives nobody access",
-	"CheckRuntimeUpdates":         "reads upstream release indexes; it changes nothing",
-	"ImportRuntime":               "adds an unpublished version no igloo can get until publishing, which is governed",
-	"PauseRuntimeRollout":         "an emergency brake on a rollout already approved with its publish; waiting for a second admin would let it spread",
-	"ResumeRuntimeRollout":        "continues a rollout already approved with its publish, to versions the policies already allow",
-	"StreamWorkspaceLogs":         "reads an igloo's logs; each session is audited with its reason and changes nothing",
-	"SetStatusOverride":           "what the status page shows; it changes no setting or access",
-	"ClearStatusOverride":         "what the status page shows; it changes no setting or access",
-	"CreateStatusIncident":        "a post on the status page; it changes no setting or access",
-	"ChangeStatusIncident":        "a post on the status page; it changes no setting or access",
-	"ValidateConfigImport":        "a dry run of an import; it keeps the upload and changes no configuration",
-	"ValidateStarterSet":          "a dry run of the starter set's import; applying it is the governed import",
-	"SetSetupStep":                "it records a setup checklist entry and changes no configuration",
-	"TestWebZone":                 "it tests DNS and TLS and records the result on the setup checklist",
-	"UploadRepoTemplateArchive":   "it stores a starter's files and changes no template; naming them in a template is governed",
-	"UploadTutorialImage":         "it stores a picture and changes no tutorial; publishing a tutorial that shows it is governed",
-	"CreateFreeze":                "an urgent operational control (§15.1); it changes no setting or access",
-	"LiftFreeze":                  "the undo of a freeze",
-	"PreviewEmergencyStop":        "a read that changes nothing",
-	"CreateEmergencyStop":         "an urgent operational control (§15.1); it changes no setting or access",
-	"RestoreEmergencyStopNetwork": "the undo of a network cut",
-	"QuarantineIgloo":             "an urgent security control (§15.2); it grants nothing",
-	"QuarantineUserIgloos":        "an urgent security control (§15.2); it grants nothing",
-	"ReleaseIgloo":                "the end of a quarantine, which only ever leaves the igloo saved",
-	"ExportForensicBundle":        "evidence written to the Iglu host; it changes nothing",
-	"DestroyIgloo":                "allowed only once the legal hold, whose removal is approved, is gone",
-	"SetQuotaExclusion":           "a count toward a quota for an igloo its owner cannot use",
-	"SetLegalHold":                "it only keeps an igloo from deletion",
-	"NarrowSite":                  "only narrows a site; waiting for a second admin would leave it open longer",
-	"AdminRevokeSite":             "only takes a site offline; waiting for a second admin would leave it open longer",
-	"SuspendSite":                 "only takes a site offline; waiting for a second admin would leave it open longer",
-	"UnsuspendSite":               "gives a site back only what its igloo's settings, which are governed, already allow",
-	"InspectSite":                 "opens one site with a reason, audited and told to its owner; it changes nothing",
-	"ReserveSiteName":             "keeps a web name from being taken; it gives no access",
-	"ReleaseSiteName":             "frees a web name; it gives no access",
+	"RevokeAdminSessions":          "ends sessions; it gives nobody anything",
+	"SignOutUser":                  "ends sessions; it gives nobody anything",
+	"SuspendUser":                  "an urgent helpdesk action on one account (§4.2)",
+	"ReinstateUser":                "the undo of suspending",
+	"MergeUser":                    "joins two accounts of one person; minimum-admin rules still apply",
+	"ExportPersonalData":           "a privacy officer answers a person's legal access request (§21.1); it is audited and changes no setting or access",
+	"ErasePerson":                  "a privacy officer answers a person's legal erasure request (§21.1); blockers are checked and a certificate is audited",
+	"CheckAccess":                  "a question asked with POST; it changes nothing",
+	"PreviewTutorial":              "a question asked with POST; it changes nothing",
+	"RevokePendingUser":            "closes an invitation; it gives nobody anything",
+	"LookUpPendingUser":            "asks the directory again; it gives nobody anything",
+	"ExportConfig":                 "reads the configuration into a bundle with POST; it changes nothing",
+	"TestPackageRegistry":          "tries a registry's connection; it changes nothing",
+	"TestDataSource":               "tries a data source's connection; it changes nothing",
+	"SetGroupOwners":               "owners manage members, which access reviews cover (§13.1)",
+	"ProvisionUserIglooDefinition": "builds what the person saved, within their own entitlements, and tells them (§13.4)",
+	"SendIglooMessage":             "a notice to an igloo's owner; it changes no setting or access",
+	"AskToFinishGroupIgloo":        "a notice to a team igloo's owner; it changes no setting or access",
+	"SaveStopGroupIgloo":           "saves and stops one idle igloo, as idle stop does, under a setting that is itself governed",
+	"CancelQueuedIgloo":            "takes one request out of the capacity queue, as its owner may",
+	"PromoteQueuedIgloo":           "reorders the capacity queue; nothing is configured",
+	"ChangeClusterNode":            "labels steer where igloos are placed; they give nobody access",
+	"DrainClusterNode":             "maintenance has to start when the host needs it; it moves igloos and gives nobody access",
+	"ReturnClusterNode":            "returning a node only lets placement use it again",
+	"RecoverClusterNode":           "recovery cannot wait for a second approver while a node is down; it moves igloos and gives nobody access",
+	"RecoverIgloo":                 "recovery cannot wait for a second approver while a node is down; it moves igloos and gives nobody access",
+	"CheckRuntimeUpdates":          "reads upstream release indexes; it changes nothing",
+	"AddRuntimeMetadata":           "adds an unpublished version with no artifact, which no igloo can get",
+	"ImportRuntime":                "adds an unpublished version no igloo can get until publishing, which is governed",
+	"PauseRuntimeRollout":          "an emergency brake on a rollout already approved with its publish; waiting for a second admin would let it spread",
+	"ResumeRuntimeRollout":         "continues a rollout already approved with its publish, to versions the policies already allow",
+	"StreamWorkspaceLogs":          "reads an igloo's logs; each session is audited with its reason and changes nothing",
+	"CreateStatusIncident":         "a post on the status page; it changes no setting or access",
+	"ChangeStatusIncident":         "a post on the status page; it changes no setting or access",
+	"ValidateConfigImport":         "a dry run of an import; it keeps the upload and changes no configuration",
+	"ValidateStarterSet":           "a dry run of the starter set's import; applying it is the governed import",
+	"SetSetupStep":                 "it records a setup checklist entry and changes no configuration",
+	"TestWebZone":                  "it tests DNS and TLS and records the result on the setup checklist",
+	"UploadRepoTemplateArchive":    "it stores a starter's files and changes no template; naming them in a template is governed",
+	"UploadTutorialImage":          "it stores a picture and changes no tutorial; publishing a tutorial that shows it is governed",
+	"CreateFreeze":                 "an urgent operational control (§15.1); it changes no setting or access",
+	"LiftFreeze":                   "the undo of a freeze",
+	"PreviewEmergencyStop":         "a read that changes nothing",
+	"CreateEmergencyStop":          "an urgent operational control (§15.1); it changes no setting or access",
+	"RestoreEmergencyStopNetwork":  "the undo of a network cut",
+	"QuarantineIgloo":              "an urgent security control (§15.2); it grants nothing",
+	"QuarantineUserIgloos":         "an urgent security control (§15.2); it grants nothing",
+	"ReleaseIgloo":                 "the end of a quarantine, which only ever leaves the igloo saved",
+	"ExportForensicBundle":         "evidence written to the Iglu host; it changes nothing",
+	"DestroyIgloo":                 "allowed only once the legal hold, whose removal is approved, is gone",
+	"SetQuotaExclusion":            "a count toward a quota for an igloo its owner cannot use",
+	"SetLegalHold":                 "it only keeps an igloo from deletion",
+	"NarrowSite":                   "only narrows a site; waiting for a second admin would leave it open longer",
+	"AdminRevokeSite":              "only takes a site offline; waiting for a second admin would leave it open longer",
+	"SuspendSite":                  "only takes a site offline; waiting for a second admin would leave it open longer",
+	"UnsuspendSite":                "gives a site back only what its igloo's settings, which are governed, already allow",
+	"InspectSite":                  "opens one site with a reason, audited and told to its owner; it changes nothing",
+	"ReserveSiteName":              "keeps a web name from being taken; it gives no access",
+	"ReleaseSiteName":              "frees a web name; it gives no access",
 
 	"ApproveChangeRequest":  "the approval itself",
 	"RejectChangeRequest":   "the approval itself",
@@ -388,9 +408,25 @@ func membershipNeedsApproval(_ context.Context, s *Server, _ string, _ []byte) (
 // being tried or applied, and the views of it.
 type replay struct {
 	session identity.Session
+	// by is the admin the request is really from when it is made in someone
+	// else's name: the audit log names them, not the person.
+	by *identity.Session
 	// trial is true when the transaction will be rolled back, so nothing
 	// may be written outside it.
 	trial bool
+	// later collects the versions an import's steps keep, to be written once
+	// its change request is known: versions cannot be changed afterwards.
+	later *[]func(changeRequest string) error
+}
+
+// keepAll writes the versions held back in rp, pointing at changeRequest.
+func (rp replay) keepAll(changeRequest string) error {
+	for _, keep := range *rp.later {
+		if err := keep(changeRequest); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type replayKey struct{}
@@ -543,7 +579,8 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	emergency := !direct && strings.EqualFold(r.Header.Get("Iglu-Change-Emergency"), "true")
 	// An import can rewrite all of governance, so it is always four-eyes
 	// (spec §13.4). Not g.always: bootstrap mode still applies it (D-222).
-	if emergency && (g.always || g.kind == "config_import") {
+	waits := g.always || g.kind == "config_import"
+	if emergency && waits {
 		WriteError(w, http.StatusForbidden, "forbidden", "Denied: this change always waits for a second approver, so it cannot be an emergency change.", nil)
 		return true
 	}
@@ -565,14 +602,14 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		reason, err = changes.CheckText("a reason for this change", reason, mode == changes.FourEyes || mode == changes.Emergency)
 	}
 	if p, ok := errors.AsType[*changes.Problem](err); ok {
-		WriteError(w, http.StatusUnprocessableEntity, p.Code, p.Message+" A second person reads it.", nil)
+		WriteError(w, http.StatusUnprocessableEntity, p.Code, p.Message+" A second person reads it.", map[string]any{"emergency": !waits}) // whether the prompt may offer one
 		return true
 	} else if err != nil {
 		WriteError(w, http.StatusUnprocessableEntity, "invalid", "The reason is not percent-encoded text.", nil)
 		return true
 	}
 
-	rp := replay{session: session, trial: mode == changes.FourEyes}
+	rp := replay{session: session, trial: mode == changes.FourEyes, later: new([]func(string) error)}
 	tx, err := s.changes.Begin(ctx)
 	if err != nil {
 		return fail("starting the transaction", err)
@@ -610,7 +647,7 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 			}
 		}
 		if err == nil {
-			err = s.keepVersion(in, g.kind, d.TargetID, d.After, rec.body.Bytes(), cr.ID, session.UserID)
+			err = errors.Join(s.keepVersion(in, g.kind, d.TargetID, d.After, rec.body.Bytes(), cr.ID, session.UserID), rp.keepAll(cr.ID))
 		}
 		if err == nil {
 			err = tx.Commit(ctx)
@@ -619,6 +656,9 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 			return fail("applying", err)
 		}
 		s.committed(ctx)
+		if !direct && (mode == changes.Off || mode == changes.Bootstrap) {
+			s.record(ctx, changeEvent("change_request.apply", cr)) // no second person saw it (§13.1)
+		}
 		if mode == changes.Emergency {
 			s.record(ctx, changeEvent("change_request.emergency", cr))
 			s.tell(ctx, s.holders(ctx, "changes.approve", session.UserID), notify.Notice{
@@ -674,6 +714,9 @@ func (s *Server) afterOf(ctx context.Context, rp replay, g governedOp, path stri
 // committed brings what the server keeps in memory up to date after a
 // change applied inside a transaction (D-201).
 func (s *Server) committed(ctx context.Context) {
+	if s.status != nil {
+		s.status.Forget()
+	}
 	if err := s.settings.Load(ctx); err != nil {
 		// The timed reload picks it up within seconds.
 		slog.ErrorContext(ctx, "settings not reloaded after a change", "event", "changes.settings_reload_failed", "error", err.Error())
@@ -697,6 +740,7 @@ var kindNames = map[string]string{ //nolint:gosec // G101: names of kinds of obj
 	"group_value": "a setting's value for a group", "settings": "settings", "role": "a role",
 	"role_assignment": "a role assignment", "group": "a group", "group_members": "a group's members", "group_quota": "a group's quotas",
 	"egress_set": "an egress set", "naming_rule": "a naming rule", "repo_location": "a repository location", "repo_template": "a repository template", "package_registry": "a package registry", "package_profile": "a package profile", "ca_bundle": "a CA bundle", "pending_user": "an invitation", "ai_provider": "an AI provider", "secret": "a secrets catalogue entry", "data_source": "a data source", "template_version": "a template version",
+	"runtime_version": "a runtime version", "status_component": "a component's state on the status page", "barrier": "an information barrier", "code_quality_profile": "a code-quality profile", "dlp_pattern": "a DLP pattern", "tutorial": "a tutorial", "legal_hold": "a legal hold",
 	"config_import": "a configuration import",
 }
 
@@ -1005,7 +1049,7 @@ func (s *Server) ApproveChangeRequest(ctx context.Context, request ApproveChange
 		// proposed it with the role active, and an approval may take
 		// longer than an activation lasts (D-202).
 		rp := replay{session: identity.Session{UserID: cr.AuthorID, DisplayName: name, Email: login,
-			AuthProvider: identity.Provider(cr.AuthorProvider), AuthenticatedAt: time.Now()}}
+			AuthProvider: identity.Provider(cr.AuthorProvider), AuthenticatedAt: time.Now()}, later: new([]func(string) error)}
 		as := roles.AsActivated(in)
 		path := cr.Path
 		if u, err := url.ParseRequestURI(cr.Path); err == nil {
@@ -1029,7 +1073,7 @@ func (s *Server) ApproveChangeRequest(ctx context.Context, request ApproveChange
 			return err
 		}
 		cr.TargetID = target
-		if err := errors.Join(s.changes.Stamp(in, cr), s.keepVersion(in, cr.Kind, target, after, rec.body.Bytes(), cr.ID, cr.AuthorID)); err != nil {
+		if err := errors.Join(s.changes.Stamp(in, cr), s.keepVersion(in, cr.Kind, target, after, rec.body.Bytes(), cr.ID, cr.AuthorID), rp.keepAll(cr.ID)); err != nil {
 			return err
 		}
 		s.record(in, changeEvent("change_request.approve", cr))

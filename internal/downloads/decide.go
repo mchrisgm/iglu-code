@@ -1,6 +1,7 @@
 package downloads
 
 import (
+	"archive/tar"
 	"archive/zip"
 	"context"
 	"encoding/json"
@@ -18,6 +19,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -45,7 +48,8 @@ func (s *Service) Decisions(ctx context.Context, id string) ([]Decision, error) 
 // Decide records an approver's decision (spec §16.2 step 6). One rejection
 // rejects the request; it is approved once approvals_needed distinct
 // approvers have approved it. Requesters never decide their own.
-func (s *Service) Decide(ctx context.Context, id, approver string, approve bool, comment string) (Request, error) {
+func (s *Service) Decide(ctx context.Context, id string, by Approver, approve bool, comment string) (Request, error) {
+	approver := by.UserID
 	comment = strings.TrimSpace(comment)
 	if len(comment) > 2000 {
 		return Request{}, invalid("comment", "Keep the comment to 2,000 characters.")
@@ -62,26 +66,23 @@ func (s *Service) Decide(ctx context.Context, id, approver string, approve bool,
 		if err != nil {
 			return err
 		}
-		may, err := q.IsDownloadApprover(ctx, store.IsDownloadApproverParams{RequestID: row.ID, UserID: pgUUID(approver)})
+		if row.RequesterID.String() == approver {
+			return &Problem{Code: "self_approval", Message: "You can't decide your own download request."}
+		}
+		named, err := q.IsDownloadApprover(ctx, store.IsDownloadApproverParams{RequestID: row.ID, UserID: pgUUID(approver)})
+		if err != nil {
+			return err
+		}
+		may, err := s.may(ctx, by, row.RequesterID.String(), named)
 		switch {
 		case err != nil:
 			return err
-		case row.RequesterID.String() == approver:
-			return &Problem{Code: "self_approval", Message: "You can't decide your own download request."}
 		case !may:
 			return errNoRequest
 		case row.Status == "pending" && !row.ExpiresAt.Time.After(s.Now()):
 			return &Problem{Code: "decided", Message: "This request has expired."}
 		case row.Status != "pending":
 			return &Problem{Code: "decided", Message: "This request is already " + row.Status + "."}
-		}
-		// Approvers are fixed when the request is made; a barrier may stand since.
-		if s.Across != nil {
-			if across, err := s.Across(ctx, row.RequesterID.String(), approver); err != nil {
-				return err
-			} else if across {
-				return errNoRequest
-			}
 		}
 		n, err := q.InsertDownloadDecision(ctx, store.InsertDownloadDecisionParams{RequestID: row.ID, ApproverID: pgUUID(approver), Approve: approve, Comment: comment})
 		if err != nil {
@@ -100,6 +101,9 @@ func (s *Service) Decide(ctx context.Context, id, approver string, approve bool,
 		}
 		var rules Rules
 		_ = requestRules(row, &rules)
+		if row.SiteID.Valid {
+			rules.LinkMaxUses = 1 // published once; until the link would expire, the sweep keeps trying
+		}
 		settled = "approved"
 		return q.DecideDownload(ctx, store.DecideDownloadParams{ID: row.ID, Status: "approved",
 			LinkExpiresAt: pgtype.Timestamptz{Time: s.Now().Add(time.Duration(max(rules.LinkExpiryHours, 1)) * time.Hour), Valid: true},
@@ -109,13 +113,25 @@ func (s *Service) Decide(ctx context.Context, id, approver string, approve bool,
 	if err != nil {
 		return Request{}, err
 	}
+	if settled != "" {
+		metrics.Downloads.WithLabelValues(settled).Inc()
+	}
 	// The decision is saved; the rest must not depend on the caller staying connected.
 	ctx = context.WithoutCancel(ctx)
 	req, err := s.Get(ctx, id)
+	if err == nil && settled == "approved" && req.SiteID != "" {
+		if err := s.publish(ctx, req, comment); err != nil {
+			slog.ErrorContext(ctx, "an approved site was not published; Iglu will try again", "event", "downloads.publish_failed", "request", id, "error", err.Error())
+		}
+		return s.Get(ctx, id)
+	}
 	if err == nil && settled != "" && s.Notify != nil {
 		n := notify.Notice{Kind: notify.DownloadDecided, Title: "Your download from " + req.IglooName + " was approved", Link: "/downloads", Body: comment}
 		if settled == "rejected" {
 			n.Title, n.Severity = "Your download from "+req.IglooName+" was rejected", "warning"
+			if req.SiteID != "" {
+				n.Title, n.Link = "Publishing your site "+req.SiteName+" was rejected", "/sites/"+req.SiteID
+			}
 		}
 		if _, nerr := s.Notify.Send(ctx, []string{req.RequesterID}, n); nerr != nil {
 			slog.WarnContext(ctx, "a requester was not told of a decision", "event", "downloads.notify_failed", "error", nerr.Error())
@@ -126,6 +142,56 @@ func (s *Service) Decide(ctx context.Context, id, approver string, approve bool,
 		slog.InfoContext(ctx, "a download request was rejected", "event", "downloads.rejected", "request", id)
 	}
 	return req, err
+}
+
+// publish puts an approved request's files on its site and tells the owner.
+// When the site refuses them there is nothing more to wait for; after an
+// error the files stay staged and the sweep tries again.
+func (s *Service) publish(ctx context.Context, req Request, comment string) error {
+	if s.Publish == nil {
+		return errors.New("downloads: nothing to publish sites with")
+	}
+	files, w := io.Pipe()
+	go func() { _ = w.CloseWithError(s.writeTar(w, req)) }()
+	why, err := s.Publish(ctx, req, files)
+	_ = files.Close() // ends the writer, whatever was read
+	if err != nil {
+		return err
+	}
+	if err := s.Unstage(ctx, req.ID); err != nil {
+		return err
+	}
+	if s.Notify == nil {
+		return nil
+	}
+	n := notify.Notice{Kind: notify.DownloadDecided, Title: "Your site " + req.SiteName + " was approved and is published", Body: comment, Link: "/sites/" + req.SiteID}
+	if why != "" {
+		n.Title, n.Body, n.Severity = "Your site "+req.SiteName+" was approved but could not be published", why, "warning"
+	}
+	if _, err := s.Notify.Send(ctx, []string{req.RequesterID}, n); err != nil {
+		slog.WarnContext(ctx, "a requester was not told their site is published", "event", "downloads.notify_failed", "error", err.Error())
+	}
+	return nil
+}
+
+// writeTar sends a request's staged files under their own names.
+func (s *Service) writeTar(w io.Writer, req Request) error {
+	tw := tar.NewWriter(w)
+	for i, f := range req.Files {
+		if err := tw.WriteHeader(&tar.Header{Name: f.Path, Mode: 0o600, Size: f.Size, Typeflag: tar.TypeReg}); err != nil {
+			return err
+		}
+		in, err := os.Open(filepath.Join(s.Dir, req.ID, strconv.Itoa(i))) //nolint:gosec // G304: a name Iglu made
+		if err != nil {
+			return fmt.Errorf("downloads: open staged file: %w", err)
+		}
+		_, err = io.Copy(tw, in)
+		_ = in.Close()
+		if err != nil {
+			return err
+		}
+	}
+	return tw.Close()
 }
 
 func requestRules(row store.DownloadRequest, rules *Rules) error {
@@ -228,9 +294,11 @@ func (s *Service) Unstage(ctx context.Context, id string) error {
 	return store.New(s.pool).UnstageDownload(ctx, pgUUID(id))
 }
 
-// Sweep expires requests without a decision (DOWNLOAD_REQUEST_TTL_HOURS)
-// and deletes staged files after download or expiry, and rejected ones
-// after 7 days (spec §16.2 steps 8 and 9). Request metadata is kept.
+// Sweep expires requests without a decision (DOWNLOAD_REQUEST_TTL_HOURS) and
+// what suspended people asked for or were given (spec §4), publishes approved
+// sites that could not go online at once, and deletes staged
+// files after download or expiry, and rejected ones after 7 days (spec §16.2
+// steps 8 and 9). Request metadata is kept.
 func (s *Service) Sweep(ctx context.Context) error {
 	now := s.Now()
 	q := store.New(s.pool)
@@ -238,10 +306,40 @@ func (s *Service) Sweep(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("downloads: expire: %w", err)
 	}
+	metrics.Downloads.WithLabelValues("expired").Add(float64(len(expired)))
 	for _, e := range expired {
+		if e.Suspended {
+			slog.InfoContext(ctx, "a suspended person's download request was ended", "event", "downloads.suspended", "request", e.ID.String())
+			if s.Audit != nil {
+				if err := s.Audit.Write(ctx, audit.Event{Action: "download.cancel", TargetType: "download", TargetID: e.ID.String(), Outcome: audit.Success,
+					Details: map[string]any{"igloo": e.IglooID.String(), "igloo_name": e.IglooName, "requester": e.RequesterID.String(), "reason": "suspended"}}); err != nil {
+					return err
+				}
+			}
+			continue
+		}
 		if s.Notify != nil {
-			_, _ = s.Notify.Send(ctx, []string{e.RequesterID.String()}, notify.Notice{Kind: notify.DownloadDecided, Title: "Your download request expired",
-				Body: "No one decided it in time. Ask again if you still need the files.", Link: "/downloads", Severity: "warning"})
+			title := "Your download request expired"
+			if e.SiteName != "" {
+				title = "Your request to publish " + e.SiteName + " expired"
+			}
+			_, _ = s.Notify.Send(ctx, []string{e.RequesterID.String()}, notify.Notice{Kind: notify.DownloadDecided, Title: title,
+				Body: "No one decided it in time. Ask again if you still need it.", Link: "/downloads", Severity: "warning"})
+		}
+	}
+	// Approved sites that could not go online when they were approved. One
+	// staged on another instance is left for that instance.
+	late, err := q.UnpublishedSiteRequests(ctx, pgtype.Timestamptz{Time: now, Valid: true})
+	if err != nil {
+		return fmt.Errorf("downloads: unpublished sites: %w", err)
+	}
+	for _, id := range late {
+		req, err := s.Get(ctx, id.String())
+		if err == nil {
+			err = s.publish(ctx, req, "")
+		}
+		if err != nil {
+			slog.WarnContext(ctx, "an approved site is still not published", "event", "downloads.publish_failed", "request", id.String(), "error", err.Error())
 		}
 	}
 	spent, err := q.SpentDownloads(ctx, store.SpentDownloadsParams{Now: pgtype.Timestamptz{Time: now, Valid: true},

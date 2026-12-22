@@ -5,11 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/prometheus/client_golang/prometheus"
+
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -62,7 +66,13 @@ func TestConsoleSendsSnapshotDeltasAndEvents(t *testing.T) {
 	done := make(chan struct{})
 	control := make(chan Control)
 	c := Console{Sampler: NewSampler(src), Send: rec.send, Every: 5 * time.Millisecond, Done: done,
-		Reach: func(context.Context) (Reach, error) { return Reach{Everywhere: true}, nil }}
+		Reach: func(context.Context) (Reach, error) { return Reach{Everywhere: true}, nil },
+		Feed: func(_ context.Context, _ Reach, after int64) ([]Event, int64, error) {
+			if after != 10 { // the start, and every tick after the one with news
+				return nil, max(after, 10), nil
+			}
+			return []Event{{Kind: "action", Action: "ops.freeze"}}, 11, nil
+		}}
 	result := make(chan error, 1)
 	go func() { result <- c.Run(context.Background(), control) }()
 
@@ -78,8 +88,17 @@ func TestConsoleSendsSnapshotDeltasAndEvents(t *testing.T) {
 	if len(d.Igloos[id.String()]) == 0 {
 		t.Fatalf("delta = %+v", d)
 	}
-	if e := rec.wait(t, "event").data.(Event); e.From != "running" || e.To != "stopping" {
+	// The audited action and the change of status, in either order.
+	kinds := map[string]Event{}
+	for range 2 {
+		e := rec.wait(t, "event").data.(Event)
+		kinds[e.Kind] = e
+	}
+	if e := kinds["status"]; e.From != "running" || e.To != "stopping" {
 		t.Fatalf("event = %+v", e)
+	}
+	if kinds["action"].Action != "ops.freeze" {
+		t.Fatalf("events = %+v", kinds)
 	}
 
 	// Without the host topic, a header change is not sent.
@@ -121,15 +140,23 @@ func TestConsoleFilterAndTopics(t *testing.T) {
 	if got, err := ParseTopics([]string{"igloos", "igloos", "events"}); err != nil || len(got) != 2 {
 		t.Errorf("ParseTopics = %v %v", got, err)
 	}
-	for _, bad := range []string{"logs:data", "alerts", ""} {
+	const id = "0c7a1f0e-3c5e-4a53-9c55-6f0f6f5f0a11"
+	if got, err := ParseTopics([]string{"logs:data", "logs:edge", "logs:egress:" + id}); err != nil || len(got) != 3 {
+		t.Errorf("log topics = %v %v", got, err)
+	}
+	for _, bad := range []string{"logs:jobs", "alerts", "", "logs:egress:", "logs:egress:quant", "logs:egress:" + strings.ToUpper(id), "logs:jobs:" + id, "igloos:" + id, "logs:egress:" + id + ":x"} {
 		if _, err := ParseTopics([]string{bad}); err == nil {
 			t.Errorf("topic %q accepted", bad)
 		}
 	}
+	if _, err := ParseTopicsIn(OwnerTopics, []string{"logs:egress:" + id}); err == nil {
+		t.Error("an owner's view follows logs")
+	}
 }
 
 func TestSeatsCapConsoles(t *testing.T) {
-	s := Seats{PerUser: 2, Total: 3}
+	open := prometheus.NewGauge(prometheus.GaugeOpts{Name: "open"})
+	s := Seats{PerUser: 2, Total: 3, Open: open}
 	a1, _ := s.Take("a")
 	if _, err := s.Take("a"); err != nil {
 		t.Fatal(err)
@@ -151,6 +178,9 @@ func TestSeatsCapConsoles(t *testing.T) {
 	if _, err := s.Take("c"); !errors.Is(err, ErrTooMany) {
 		t.Fatal("a seat was freed twice")
 	}
+	if got := metrics.Sum(open); got != 3 {
+		t.Errorf("the open gauge says %v, want 3", got)
+	}
 }
 
 func TestConsoleTailsLogsFromWhereTheyWereSubscribed(t *testing.T) {
@@ -163,8 +193,11 @@ func TestConsoleTailsLogsFromWhereTheyWereSubscribed(t *testing.T) {
 	c := Console{Sampler: NewSampler((&fakeSources{now: time.Unix(1000, 0)}).sources()), Send: rec.send, Every: 5 * time.Millisecond,
 		Topics: []string{"logs:platform", "logs:audit"},
 		Reach:  func(context.Context) (Reach, error) { return Reach{Everywhere: true}, nil },
-		Logs: func(context.Context) (map[string]LogSource, error) {
-			return map[string]LogSource{"logs:platform": platformlog.Source{Ring: ring}}, nil
+		Logs: func(_ context.Context, topic string) (LogSource, error) {
+			if topic != "logs:platform" {
+				return nil, nil
+			}
+			return platformlog.Source{Ring: ring}, nil
 		}}
 	go func() { _ = c.Run(ctx, control) }()
 
@@ -215,5 +248,19 @@ func TestConsoleSendsTheViewersActivity(t *testing.T) {
 	defer mu.Unlock()
 	if asked[0] != -1 || asked[1] != 41 {
 		t.Errorf("asked after %v", asked)
+	}
+}
+
+func TestEventsNameSitesThatChangedState(t *testing.T) {
+	with := func(states ...string) Snapshot {
+		ig := Igloo{ID: "1", Status: "running"}
+		for i, state := range states {
+			ig.Sites = append(ig.Sites, Site{ID: fmt.Sprint(i), Name: fmt.Sprintf("site%d", i), State: state})
+		}
+		return Snapshot{Igloos: []Igloo{ig}}
+	}
+	got := Events(with("live", "live"), with("live", "down", "starting"))
+	if len(got) != 1 || got[0].Kind != "site" || got[0].Name != "site1" || got[0].Igloo != "1" || got[0].From != "live" || got[0].To != "down" {
+		t.Errorf("events = %+v, want site1 going down", got)
 	}
 }

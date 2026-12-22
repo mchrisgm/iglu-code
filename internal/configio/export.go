@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/egress"
@@ -22,6 +23,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/packages"
 	"github.com/mchrisgm/iglu-code/internal/pending"
 	"github.com/mchrisgm/iglu-code/internal/policies"
+	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
@@ -31,7 +33,7 @@ import (
 
 // Kinds are the object types a bundle can hold, besides settings.
 var Kinds = []string{"policies", "groups", "roles", "role_assignments", "egress_sets", "package_registries", "package_profiles",
-	"ca_bundles", "secrets", "data_sources", "code_quality_profiles", "naming_rules", "repo_locations", "repo_templates", "ai_providers", "dlp_patterns", "templates", "access_reviews", "pending_users", "igloos", "tutorials"}
+	"ca_bundles", "secrets", "data_sources", "code_quality_profiles", "naming_rules", "repo_locations", "repo_templates", "ai_providers", "dlp_patterns", "templates", "runtimes", "access_reviews", "pending_users", "igloos", "tutorials", "projects", "status_components", "barriers", "overrides"}
 
 // Selection is what to export.
 type Selection struct {
@@ -42,6 +44,9 @@ type Selection struct {
 	PolicyVersions string `json:"policy_versions,omitempty" yaml:"policy_versions,omitempty"`
 	// GroupMembers adds each group's members added by hand.
 	GroupMembers bool `json:"group_members,omitempty" yaml:"group_members,omitempty"`
+	// StarterPacks adds the archives of the uploaded starters, with
+	// repo_templates.
+	StarterPacks bool `json:"starter_packs,omitempty" yaml:"starter_packs,omitempty"`
 	// Scoped marks a bundle that holds only the exporter's part of the
 	// organisation (spec §13.4, scoped admins).
 	Scoped bool `json:"scoped,omitempty" yaml:"scoped,omitempty"`
@@ -87,6 +92,10 @@ type Exporter struct {
 	// DataSources is the data source catalogue (spec §8.1).
 	DataSources *datasources.Catalog
 	Reviews     *accessreviews.Service
+	// Audit records the nightly backup; nil records nothing.
+	Audit *audit.Log
+	// Archives are the uploaded starters; nil exports none.
+	Archives *projects.Archives
 	// Pending is the invitations (spec §4.2); nil exports none.
 	Pending *pending.Service
 	// Entitlements fills in a single group's entitlements.
@@ -108,8 +117,21 @@ func (e *Exporter) Export(ctx context.Context, sel Selection, format string, by 
 	return e.export(ctx, sel, format, by, within, "")
 }
 
+// ExportWith is a whole export with more objects than Iglu holds, signed with
+// its key, for mock mode's bundle to try the import wizard with (spec §30).
+// extra is keyed by path without the extension, such as "groups/data-science".
+func (e *Exporter) ExportWith(ctx context.Context, sel Selection, format string, by Person, extra map[string]any) ([]byte, error) {
+	more := make([]file, 0, len(extra))
+	for path, object := range extra {
+		kind, _, _ := strings.Cut(path, "/")
+		more = append(more, file{kind: kind, path: path, object: object})
+	}
+	bundle, _, err := e.export(ctx, sel, format, by, nil, "", more...)
+	return bundle, err
+}
+
 // export is Export, of owner's igloos only when owner is set.
-func (e *Exporter) export(ctx context.Context, sel Selection, format string, by Person, within Within, owner string) ([]byte, Manifest, error) {
+func (e *Exporter) export(ctx context.Context, sel Selection, format string, by Person, within Within, owner string, more ...file) ([]byte, Manifest, error) {
 	sel, err := check(sel)
 	if err != nil {
 		return nil, Manifest{}, err
@@ -124,6 +146,7 @@ func (e *Exporter) export(ctx context.Context, sel Selection, format string, by 
 	if err != nil {
 		return nil, Manifest{}, err
 	}
+	files = append(files, more...)
 	key, err := e.Keys.Current(ctx)
 	if err != nil {
 		return nil, Manifest{}, err
@@ -177,6 +200,20 @@ func (e *Exporter) files(ctx context.Context, sel Selection, owner string, withi
 				f, err = e.pendingFiles(ctx, r, "")
 			case "tutorials":
 				f, err = e.tutorialFiles(ctx, "")
+			case "projects":
+				f, err = e.projectFiles(ctx, r)
+			case "repo_templates":
+				if f, err = e.catalogueFiles(ctx, k, r, ""); err == nil && sel.StarterPacks {
+					var packs []file
+					packs, err = e.starterPackFiles(ctx)
+					f = append(f, packs...)
+				}
+			case "barriers":
+				f, err = e.barrierFiles(ctx, r)
+			case "overrides":
+				f, err = e.overrideFiles(ctx, r)
+			case "status_components":
+				f, err = e.statusFiles(ctx)
 			case "policies":
 			default:
 				f, err = e.catalogueFiles(ctx, k, r, "")
@@ -226,6 +263,9 @@ type settingsFile struct {
 	Category string         `json:"category" yaml:"category"`
 	Name     string         `json:"name" yaml:"name"`
 	Settings map[string]any `json:"settings" yaml:"settings"`
+	// Ceilings are the global ceilings in force (spec §5.2). Always written,
+	// so that nil means a bundle made before they travelled.
+	Ceilings map[string]any `json:"ceilings" yaml:"ceilings"`
 }
 
 // settingFiles writes every global setting of the categories, with the value
@@ -245,9 +285,16 @@ func (e *Exporter) settingFiles(ctx context.Context, categories []string) ([]fil
 		f := byCategory[def.Category]
 		if f == nil {
 			c, _ := registry.CategoryByID(def.Category)
-			f = &settingsFile{Category: c.ID, Name: c.Name, Settings: map[string]any{}}
+			f = &settingsFile{Category: c.ID, Name: c.Name, Settings: map[string]any{}, Ceilings: map[string]any{}}
 			byCategory[def.Category] = f
 			out = append(out, file{kind: "settings", path: fmt.Sprintf("settings/%02d-%s", c.Order, Slug(c.Name)), object: f})
+		}
+		if v.Ceiling != nil && !def.Sensitive {
+			var ceiling any
+			if err := json.Unmarshal(v.Ceiling, &ceiling); err != nil {
+				return nil, fmt.Errorf("configio: ceiling %s: %w", v.Key, err)
+			}
+			f.Ceilings[v.Key] = ceiling
 		}
 		if def.Sensitive {
 			f.Settings[v.Key] = Redacted

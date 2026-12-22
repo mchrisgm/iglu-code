@@ -8,8 +8,11 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
+	"maps"
 	"path"
+	"slices"
 	"strconv"
 	"time"
 
@@ -62,6 +65,57 @@ func BuiltinArchive(ref string) ([]byte, error) {
 		err = zw.Close()
 	}
 	return buf.Bytes(), err
+}
+
+// AddFiles is archive with files added, but for any the starter already has:
+// the starter's own wins.
+func AddFiles(archive []byte, files map[string]string) ([]byte, error) {
+	zr, err := gzip.NewReader(bytes.NewReader(archive))
+	if err != nil {
+		return nil, fmt.Errorf("projects: read starter: %w", err)
+	}
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(zw)
+	held := map[string]bool{}
+	tr := tar.NewReader(zr)
+	for {
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return nil, fmt.Errorf("projects: read starter: %w", err)
+		}
+		if h.Typeflag == tar.TypeXGlobalHeader { // git archive's commit id, not a file
+			continue
+		}
+		held[path.Clean(h.Name)] = true
+		h.Format = tar.FormatUnknown
+		if err := tw.WriteHeader(h); err != nil {
+			return nil, fmt.Errorf("projects: copy starter: %w", err)
+		}
+		// Bounded: the archive was checked against the starter limits.
+		if _, err := io.CopyN(tw, tr, h.Size); err != nil {
+			return nil, fmt.Errorf("projects: copy starter: %w", err)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		if held[name] {
+			continue
+		}
+		body := files[name]
+		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(body)), Typeflag: tar.TypeReg}); err != nil {
+			return nil, fmt.Errorf("projects: add to starter: %w", err)
+		}
+		if _, err := io.WriteString(tw, body); err != nil {
+			return nil, fmt.Errorf("projects: add to starter: %w", err)
+		}
+	}
+	if err := errors.Join(tw.Close(), zw.Close()); err != nil {
+		return nil, fmt.Errorf("projects: write starter: %w", err)
+	}
+	return buf.Bytes(), nil
 }
 
 // Owed is the initial commit an igloo's project still owes its new

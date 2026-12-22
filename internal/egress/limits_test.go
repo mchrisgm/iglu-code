@@ -29,3 +29,18 @@ func TestAThrottledConnectionKeepsToItsRate(t *testing.T) {
 		t.Errorf("320 KiB took %v, want at least 0.2 s at 1 MB/s", took)
 	}
 }
+
+// §7.5: a changed cap reaches an igloo that is connected now.
+func TestAChangedCapAppliesToOpenConnections(t *testing.T) {
+	var l limits
+	before, release, _ := l.take("a", 2, 1000)
+	defer release()
+	after, done, ok := l.take("a", 2, 5000)
+	if !ok || after != before || after.Limit() != 5000 {
+		t.Fatalf("limit %v", after.Limit())
+	}
+	done()
+	if _, _, ok := l.take("a", 1, 5000); ok {
+		t.Error("a lowered connection cap was not applied")
+	}
+}

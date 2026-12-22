@@ -1,12 +1,15 @@
 package platformlog
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -77,7 +80,7 @@ func TestTheArchiveSavesAndReads(t *testing.T) {
 	if err := a.Flush(ctx); err != nil {
 		t.Fatal(err)
 	}
-	_, _ = fmt.Fprintf(r, `{"ts":%q,"level":"ERROR","msg":"later"}`+"\n", now.Format(time.RFC3339))
+	_, _ = fmt.Fprintf(r, `{"ts":%q,"level":"ERROR","msg":"later","igloo_id":"ig1"}`+"\n", now.Format(time.RFC3339))
 	if err := a.Flush(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -95,6 +98,12 @@ func TestTheArchiveSavesAndReads(t *testing.T) {
 	if got, _ := a.Before(ctx, now.Add(time.Second), Filter{Event: "disk."}, 10); len(got) != 1 || got[0].Event != "disk.low" {
 		t.Errorf("by event = %+v", got)
 	}
+	if got, _ := a.Before(ctx, now.Add(time.Second), Filter{Igloo: "ig1"}, 10); len(got) != 1 || got[0].Msg != "later" {
+		t.Errorf("by igloo = %+v", got)
+	}
+	if got := r.Before(0, 10, Filter{Igloo: "ig1"}.Keep()); len(got) != 1 || got[0].Msg != "later" {
+		t.Errorf("by igloo in memory = %+v", got)
+	}
 }
 
 func TestAFilteredSourceFollowsOnlyItsLines(t *testing.T) {
@@ -109,4 +118,54 @@ func TestAFilteredSourceFollowsOnlyItsLines(t *testing.T) {
 	if len(lines) != 3 || lines[0].Msg != "p2" || lines[2].Msg != "p4" || last != 10 || skipped != 2 {
 		t.Fatalf("Since = %+v last %d skipped %d", lines, last, skipped)
 	}
+}
+
+// PostgreSQL's jsonb and text refuse a NUL, and text refuses broken UTF-8;
+// one such line must not stop the archive.
+func TestALineNoDatabaseTakesIsMadeSafe(t *testing.T) {
+	r := New(10)
+	slog.New(slog.NewJSONHandler(r, nil)).Info("request", "event", "http.request", "path", "/\x00", "literal", `C:\u0000`)
+	_, _ = r.Write([]byte("panic: \x00 boom \xff\n"))
+	_, _ = r.Write([]byte(`{"msg":"` + strings.Repeat("é", maxLine) + "\"}\n")) // cut in the middle of a letter
+	lines, _, _ := r.Since(0, 10)
+	for _, l := range lines {
+		if bytes.Contains(l.Raw, []byte(`:"/\u0000`)) || strings.ContainsRune(l.Msg, 0) || !utf8.ValidString(l.Msg) || !json.Valid(l.Raw) {
+			t.Errorf("line = %q %s", l.Msg, l.Raw)
+		}
+	}
+	if !bytes.Contains(lines[0].Raw, []byte(`C:\\u0000`)) {
+		t.Errorf("text that only looks like a NUL changed: %s", lines[0].Raw)
+	}
+
+	pool := newPool(t)
+	if err := NewArchive(r, pool).Flush(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAFlushSavesEveryLineThatWaited(t *testing.T) {
+	pool := newPool(t)
+	r := New(3 * batch)
+	for i := range 2*batch + 1 {
+		_, _ = fmt.Fprintf(r, "{\"msg\":\"line %d\"}\n", i)
+	}
+	if err := NewArchive(r, pool).Flush(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := pool.QueryRow(context.Background(), "SELECT count(*) FROM platform_logs").Scan(&n); err != nil || n != 2*batch+1 {
+		t.Fatalf("saved %d lines, %v", n, err)
+	}
+}
+
+func newPool(t *testing.T) *pgxpool.Pool {
+	pool, err := pgxpool.New(t.Context(), storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := store.Prepare(t.Context(), pool); err != nil {
+		t.Fatal(err)
+	}
+	return pool
 }

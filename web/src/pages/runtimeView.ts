@@ -1,4 +1,5 @@
 import type { AvailableRuntime, RuntimeGroupUse, RuntimeRollout, RuntimeStatus, RuntimeVersion } from '../api/client'
+import { dayOf, dayText } from '../time'
 
 const names: Record<string, string> = { python: 'Python', node: 'Node.js', java: 'Java (Temurin)', go: 'Go', r: 'R', dotnet: '.NET', rust: 'Rust' }
 
@@ -38,7 +39,7 @@ const dayMs = 24 * 60 * 60 * 1000
 export function daysToEOL(eol: string | undefined, now: Date): number | undefined {
   if (!eol) return undefined
   const [y, m, d] = eol.split('-').map(Number)
-  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+  const today = Date.parse(dayOf(now))
   return Math.round((Date.UTC(y, m - 1, d) - today) / dayMs)
 }
 
@@ -106,10 +107,10 @@ export const lineOf = (version: string) => version.split(/[.+_-]/).slice(0, 2).j
 export const upgradeLabel = (lang: string, from: string, to: string) => `Upgrade ${langName(lang)} ${lineOf(from)} → ${lineOf(to)}`
 
 /** The warning a deprecated or blocked version carries, with its end of life when known. */
-export function versionWarning(status: RuntimeStatus, eol: string | undefined, format: (d: Date) => string): string | undefined {
+export function versionWarning(status: RuntimeStatus, eol: string | undefined): string | undefined {
   if (status === 'blocked') return 'Blocked: it is switched to an allowed version at a start after the grace period'
   if (status !== 'deprecated') return undefined
-  return eol ? `Deprecated, end of life ${format(new Date(`${eol}T00:00:00`))}` : 'Deprecated'
+  return eol ? `Deprecated, end of life ${dayText(eol)}` : 'Deprecated'
 }
 
 /** How far a patch rollout reaches (spec §12.22). */
@@ -120,4 +121,35 @@ export function rolloutState(r: Pick<RuntimeRollout, 'paused_reason' | 'complete
   if (r.completed_at) return { label: 'Complete', tone: 'neutral' }
   if (r.paused_reason) return { label: 'Paused', tone: 'danger' }
   return { label: 'Rolling out', tone: 'info' }
+}
+
+/** What a version can be imported for: the catalogue's languages and tools (as the server's). */
+export const catalogueLangs = ['python', 'node', 'java', 'go', 'r', 'dotnet', 'rust', 'ruff', 'prettier', 'pre-commit', 'uv', 'quarto', 'psql', 'sqlcmd', 'mariadb']
+
+export type ImportFields = { lang: string; version: string; url: string; checksum: string; signature_url: string; eol_date: string; notes: string }
+
+/** The import-from-address form as the API takes it, or what to fix in it. */
+export function importRequest(f: ImportFields): { body?: Record<string, string>; errors?: Partial<Record<keyof ImportFields, string>> } {
+  const version = f.version.trim()
+  const url = f.url.trim()
+  const signature = f.signature_url.trim()
+  const notes = f.notes.trim()
+  const sum = readChecksum(f.checksum)
+  const errors: Partial<Record<keyof ImportFields, string>> = {}
+  if (!f.lang) errors.lang = 'Choose a language or tool.'
+  if (!version) errors.version = 'Enter the version, such as 3.12.8.'
+  if (!url.startsWith('https://')) errors.url = 'Enter the artifact’s https:// address.'
+  if (!sum) errors.checksum = 'Paste a SHA-256 (64 hexadecimal characters) or a SHA-512 (128).'
+  if (signature && !signature.startsWith('https://')) errors.signature_url = 'Enter an https:// address, or leave it empty.'
+  if (!sum || Object.keys(errors).length > 0) return { errors }
+  return {
+    body: { lang: f.lang, version, url, ...sum, ...(signature && { signature_url: signature }), ...(f.eol_date && { eol_date: f.eol_date }), ...(notes && { notes }) },
+  }
+}
+
+/** The languages to send from Edit settings, or undefined while the picks match what the igloo has. */
+export function changedLanguages(current: { lang: string; version: string }[], picked: Record<string, string>): Record<string, string> | undefined {
+  const had = Object.fromEntries(current.map((l) => [l.lang, l.version]))
+  const want = { ...had, ...picked }
+  return Object.keys(want).some((lang) => (want[lang] ?? '') !== (had[lang] ?? '')) ? chosenRuntimes(want) : undefined
 }

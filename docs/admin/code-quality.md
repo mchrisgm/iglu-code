@@ -92,7 +92,10 @@ check on pull requests. The Iglu repository ships two templates:
 
 Both read the firm's files from `.iglu/code-quality/` in the repository
 (`pre-commit-config.yaml`, `ruff.toml` and `prettierrc.json`, copied from the profile page;
-Iglu's repository starters add them). They install the tool versions the igloo template
+Iglu's repository starters add them). A starter gets those, the firm's `gitleaks.toml`, and at
+the root a `ruff.toml`, `.prettierrc` and `.pre-commit-config.yaml` of the same local hooks,
+all from the profile of the person whose igloo makes the first commit; a file the starter
+already has is kept. The templates install the tool versions the igloo template
 pins, stage the pull request's changes as one commit would, and run the firm's checks the
 way the commit hook does in enforce mode, so secrets and large files are judged on the
 changes and not on the whole history. Branch protection can then require the check.

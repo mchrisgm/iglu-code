@@ -4,15 +4,21 @@ import (
 	"bytes"
 	"context"
 	"encoding/csv"
+	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
+	"github.com/mchrisgm/iglu-code/internal/hosting"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/projects"
 )
 
 // ListBarrierCrossings is the crossings register (spec §5.9).
@@ -44,15 +50,20 @@ func (s *Server) RequestBarrierCrossing(ctx context.Context, request RequestBarr
 		return RequestBarrierCrossing401JSONResponse{unauthenticated}, nil
 	}
 	b := request.Body
-	other, err := s.barriers.FindPerson(ctx, b.Counterpart)
+	other, on, err := s.linked(ctx, b.Counterpart)
+	missing := "Iglu knows nothing at that link. Give the address of an igloo, a hosted site or a project."
+	if err == nil && !strings.Contains(b.Counterpart, "/") {
+		missing = "Nobody in Iglu has that email address or sign-in name."
+		other, err = s.barriers.FindPerson(ctx, b.Counterpart)
+	}
 	if err != nil {
 		return nil, err
 	}
 	if other == "" {
-		return refused{status: http.StatusUnprocessableEntity, body: Error{Error: "invalid", Message: "Nobody in Iglu has that email address or sign-in name."},
+		return refused{status: http.StatusUnprocessableEntity, body: Error{Error: "invalid", Message: missing},
 			details: map[string]any{"field": "counterpart"}}, nil
 	}
-	c, no, err := s.requestCrossing(ctx, session.UserID, other, b.Reason, b.Days)
+	c, no, err := s.requestCrossing(ctx, session.UserID, other, b.Reason, b.Days, on...)
 	switch {
 	case err != nil:
 		return nil, err
@@ -60,6 +71,43 @@ func (s *Server) RequestBarrierCrossing(ctx context.Context, request RequestBarr
 		return *no, nil
 	}
 	return RequestBarrierCrossing201JSONResponse(c), nil
+}
+
+// linked is the owner of the igloo, project or hosted site a link leads to,
+// and that thing; "" for a link to nothing, or no link.
+func (s *Server) linked(ctx context.Context, link string) (string, []barriers.Resource, error) {
+	u, err := url.Parse(strings.TrimSpace(link))
+	if err != nil || !strings.Contains(link, "/") {
+		return "", nil, nil
+	}
+	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	if len(parts) > 1 && uuid.Validate(parts[1]) == nil {
+		switch parts[0] {
+		case "igloos":
+			if s.igloos == nil {
+				return "", nil, nil
+			}
+			ig, err := s.igloos.Get(ctx, parts[1])
+			if errors.Is(err, igloos.ErrNotFound) {
+				return "", nil, nil
+			}
+			return ig.OwnerID.String(), []barriers.Resource{{Kind: barriers.Igloo, ID: parts[1]}}, err
+		case "projects":
+			p, err := s.projects.Get(ctx, parts[1])
+			if _, missing := errors.AsType[*projects.Problem](err); missing {
+				return "", nil, nil
+			}
+			return p.OwnerID, []barriers.Resource{{Kind: barriers.Project, ID: parts[1]}}, err
+		}
+	}
+	if s.hosting == nil || u.Host == "" {
+		return "", nil, nil
+	}
+	site, err := s.hosting.At(ctx, u.Hostname())
+	if errors.Is(err, hosting.ErrNotFound) {
+		return "", nil, nil
+	}
+	return site.OwnerID.String(), []barriers.Resource{{Kind: barriers.Site, ID: site.ID.String()}}, err
 }
 
 // CreateBarrierCrossing asks for a crossing on someone's behalf.
@@ -77,8 +125,8 @@ func (s *Server) CreateBarrierCrossing(ctx context.Context, request CreateBarrie
 
 // requestCrossing stores the request, audits it and tells the approvers;
 // it answers the refusal to send instead, if any.
-func (s *Server) requestCrossing(ctx context.Context, user, other, reason string, days int) (BarrierCrossing, *refused, error) {
-	c, err := s.barriers.Request(ctx, user, other, reason, days)
+func (s *Server) requestCrossing(ctx context.Context, user, other, reason string, days int, on ...barriers.Resource) (BarrierCrossing, *refused, error) {
+	c, err := s.barriers.Request(ctx, user, other, reason, days, on...)
 	if r, no := crossingRefusal(err); no {
 		return BarrierCrossing{}, &r, nil
 	}
@@ -87,7 +135,7 @@ func (s *Server) requestCrossing(ctx context.Context, user, other, reason string
 	}
 	s.record(ctx, crossingEvent("barrier.crossing_request", c))
 	s.tell(ctx, s.holders(ctx, "barriers.cross_approve", c.User), notify.Notice{Kind: notify.CrossingPending, Link: "/admin/barriers",
-		Title: c.UserName + " asks to cross " + c.Barrier, Body: "With " + c.CounterpartName + " for " + strconv.Itoa(c.Days) + " days: " + c.Reason})
+		Title: c.UserName + " asks to cross " + c.Barrier, Body: withWhom(c) + " for " + strconv.Itoa(c.Days) + " days: " + c.Reason})
 	return crossingRow(c), nil, nil
 }
 
@@ -114,7 +162,7 @@ func (s *Server) DecideBarrierCrossing(ctx context.Context, request DecideBarrie
 	}
 	s.record(ctx, crossingEvent("barrier.crossing_"+string(request.Decision), c))
 	n := notify.Notice{Kind: notify.CrossingDecided, Link: "/profile", Title: "Your crossing of " + c.Barrier + " was " + crossingWords[request.Decision],
-		Body: "With " + c.CounterpartName + "."}
+		Body: withWhom(c) + "."}
 	if request.Decision != DecideBarrierCrossingParamsDecisionApprove {
 		n.Severity = "warning"
 	}
@@ -123,6 +171,15 @@ func (s *Server) DecideBarrierCrossing(ctx context.Context, request DecideBarrie
 	}
 	s.tell(ctx, []string{c.User}, n)
 	return DecideBarrierCrossing200JSONResponse(crossingRow(c)), nil
+}
+
+// withWhom says what a crossing opens: "With Pete Park", or "To the site
+// margins of Pete Park".
+func withWhom(c barriers.Crossing) string {
+	if c.Resource.Kind == "" {
+		return "With " + c.CounterpartName
+	}
+	return "To the " + c.Resource.Kind + " " + c.ResourceName + " of " + c.CounterpartName
 }
 
 var crossingWords = map[DecideBarrierCrossingParamsDecision]string{DecideBarrierCrossingParamsDecisionApprove: "approved", DecideBarrierCrossingParamsDecisionReject: "rejected", DecideBarrierCrossingParamsDecisionRevoke: "revoked"}
@@ -135,7 +192,7 @@ func (s *Server) ExportBarrierCrossings(ctx context.Context, _ ExportBarrierCros
 	}
 	var buf bytes.Buffer
 	w := csv.NewWriter(&buf)
-	_ = w.Write([]string{"id", "barrier", "user", "counterpart", "reason", "status", "days", "created_at", "decided_by", "decided_at", "expires_at", "note"})
+	_ = w.Write([]string{"id", "barrier", "user", "counterpart", "resource_kind", "resource", "reason", "status", "days", "created_at", "decided_by", "decided_at", "expires_at", "note"})
 	when := func(t *time.Time) string {
 		if t == nil {
 			return ""
@@ -143,7 +200,7 @@ func (s *Server) ExportBarrierCrossings(ctx context.Context, _ ExportBarrierCros
 		return t.UTC().Format(time.RFC3339)
 	}
 	for _, c := range all {
-		_ = w.Write([]string{c.ID, csvSafe(c.Barrier), csvSafe(c.UserName), csvSafe(c.CounterpartName), csvSafe(c.Reason), c.Status, strconv.Itoa(c.Days),
+		_ = w.Write([]string{c.ID, csvSafe(c.Barrier), csvSafe(c.UserName), csvSafe(c.CounterpartName), c.Resource.Kind, csvSafe(c.ResourceName), csvSafe(c.Reason), c.Status, strconv.Itoa(c.Days),
 			c.CreatedAt.UTC().Format(time.RFC3339), csvSafe(c.DecidedByName), when(c.DecidedAt), when(c.ExpiresAt), csvSafe(c.Note)})
 	}
 	w.Flush()
@@ -169,6 +226,13 @@ func crossingRow(c barriers.Crossing) BarrierCrossing {
 		User: NamedRef{Id: mustUUID(c.User), Name: c.UserName}, Counterpart: NamedRef{Id: mustUUID(c.Counterpart), Name: c.CounterpartName},
 		Reason: c.Reason, Status: BarrierCrossingStatus(c.Status), Days: c.Days, CreatedAt: c.CreatedAt, DecidedAt: c.DecidedAt,
 		Note: c.Note, ExpiresAt: c.ExpiresAt}
+	if c.Resource.Kind != "" {
+		out.Resource = &struct {
+			Id   uuid.UUID                   `json:"id"`
+			Kind BarrierCrossingResourceKind `json:"kind"`
+			Name string                      `json:"name"`
+		}{mustUUID(c.Resource.ID), BarrierCrossingResourceKind(c.Resource.Kind), c.ResourceName}
+	}
 	if id, err := uuid.Parse(c.DecidedBy); err == nil {
 		out.DecidedBy = &NamedRef{Id: id, Name: c.DecidedByName}
 	}
@@ -177,9 +241,12 @@ func crossingRow(c barriers.Crossing) BarrierCrossing {
 
 // crossingEvent records a crossing as it now stands, people by id.
 func crossingEvent(action string, c barriers.Crossing) audit.Event {
-	return audit.Event{Action: action, TargetType: "barrier_crossing", TargetID: c.ID, Outcome: audit.Success,
-		Details: map[string]any{"barrier": c.BarrierID, "user": c.User, "counterpart": c.Counterpart, "reason": c.Reason, "days": c.Days,
-			"status": c.Status, "note": c.Note}}
+	details := map[string]any{"barrier": c.BarrierID, "user": c.User, "counterpart": c.Counterpart, "reason": c.Reason, "days": c.Days,
+		"status": c.Status, "note": c.Note}
+	if c.Resource.Kind != "" {
+		details["resource_kind"], details["resource"] = c.Resource.Kind, c.Resource.ID
+	}
+	return audit.Event{Action: action, TargetType: "barrier_crossing", TargetID: c.ID, Outcome: audit.Success, Details: details}
 }
 
 var crossingRefusals = map[string]int{

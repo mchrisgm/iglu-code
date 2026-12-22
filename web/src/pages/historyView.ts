@@ -1,7 +1,7 @@
 import type { components } from '../api/schema'
 
 export type ObjectVersion = components['schemas']['ObjectVersion']
-export type VersionedKind = 'policy' | 'egress_set' | 'data_source' | 'package_registry' | 'ca_bundle' | 'package_profile' | 'code_quality_profile' | 'ai_provider' | 'naming_rule' | 'repo_location' | 'repo_template' | 'role' | 'group' | 'group_quota' | 'override' | 'setting' | 'barrier' | 'dlp_pattern' | 'tutorial'
+export type VersionedKind = 'policy' | 'egress_set' | 'data_source' | 'package_registry' | 'ca_bundle' | 'package_profile' | 'code_quality_profile' | 'ai_provider' | 'naming_rule' | 'repo_location' | 'repo_template' | 'role' | 'group' | 'group_quota' | 'override' | 'setting' | 'barrier' | 'dlp_pattern' | 'tutorial' | 'secret' | 'group_policies' | 'role_assignment' | 'template_version' | 'runtime_version' | 'status_component'
 
 type KindInfo = { noun: string; page: (id: string) => string; edit: string; history?: (id: string) => string; exports?: ExportKind }
 
@@ -15,16 +15,22 @@ export const kinds: Record<VersionedKind, KindInfo> = {
   package_profile: { noun: 'registry profile', page: (id) => `/admin/package-profiles/${id}`, edit: 'catalog.registries.manage', exports: 'package-profiles' },
   code_quality_profile: { noun: 'code-quality profile', page: (id) => `/admin/code-quality/${id}`, edit: 'settings.manage', exports: 'code-quality-profiles' },
   ai_provider: { noun: 'AI provider', page: (id) => `/admin/ai-providers/${id}`, edit: 'settings.manage', exports: 'ai-providers' },
-  naming_rule: { noun: 'naming rule', page: (id) => `/admin/naming-rules/${id}`, edit: 'catalog.projects.manage' },
-  repo_location: { noun: 'repository location', page: (id) => `/admin/repo-locations/${id}`, edit: 'catalog.projects.manage' },
-  repo_template: { noun: 'repository template', page: (id) => `/admin/repo-templates/${id}`, edit: 'catalog.projects.manage' },
+  naming_rule: { noun: 'naming rule', page: (id) => `/admin/naming-rules/${id}`, edit: 'catalog.projects.manage', exports: 'naming-rules' },
+  repo_location: { noun: 'repository location', page: (id) => `/admin/repo-locations/${id}`, edit: 'catalog.projects.manage', exports: 'repo-locations' },
+  repo_template: { noun: 'repository template', page: (id) => `/admin/repo-templates/${id}`, edit: 'catalog.projects.manage', exports: 'repo-templates' },
   role: { noun: 'role', page: (id) => `/admin/roles/${id}`, edit: 'roles.manage', exports: 'roles' },
   group: { noun: 'group', page: (id) => `/admin/groups/${id}`, edit: 'groups.manage', exports: 'groups' },
   group_quota: { noun: 'group’s quotas', page: (id) => `/admin/groups/${id}/quotas`, edit: 'groups.manage', history: (id) => `/admin/groups/${id}/quotas/changes` },
+  group_policies: { noun: 'group’s policies', page: (id) => `/admin/groups/${id}`, edit: 'policies.propose', history: (id) => `/admin/groups/${id}/policies/history` },
+  role_assignment: { noun: 'role assignment', page: () => '/admin/assignments', edit: 'roles.assign', history: (id) => `/admin/assignments/${id}/history` },
+  template_version: { noun: 'template version', page: () => '/admin/templates', edit: 'catalog.templates.manage', history: (id) => `/admin/templates/${id}/history` },
+  runtime_version: { noun: 'runtime version', page: () => '/admin/runtimes', edit: 'settings.manage', history: (id) => `/admin/runtimes/${id}/history` },
+  status_component: { noun: 'component’s state', page: () => '/admin/status', edit: 'status.manage', history: (id) => `/admin/status/${id}/history` },
   override: { noun: 'override', page: (id) => `/admin/overrides/${id}`, edit: 'policies.propose' },
   dlp_pattern: { noun: 'DLP pattern', page: (id) => `/admin/downloads/patterns/${id}`, edit: 'catalog.dlp.manage', exports: 'dlp-patterns' },
+  secret: { noun: 'secret', page: (id) => `/admin/secrets/${id}`, edit: 'catalog.secrets.manage', exports: 'secrets-catalog' },
   barrier: { noun: 'barrier', page: (id) => `/admin/barriers/${id}`, edit: 'barriers.manage' },
-  tutorial: { noun: 'tutorial', page: (id) => `/admin/learning/tutorials/${id}`, edit: 'learning.manage' },
+  tutorial: { noun: 'tutorial', page: (id) => `/admin/learning/tutorials/${id}`, edit: 'learning.manage', exports: 'tutorials' },
   setting: { noun: 'setting', page: () => '/admin/settings', edit: 'settings.manage', history: (key) => `/admin/settings/history/${key}` },
 }
 
@@ -46,6 +52,11 @@ export type ExportKind =
   | 'secrets-catalog'
   | 'templates'
   | 'access-reviews'
+  | 'naming-rules'
+  | 'repo-locations'
+  | 'repo-templates'
+  | 'tutorials'
+  | 'pending-users'
 
 /** The address that downloads one object, or one settings category, as the YAML file a bundle would hold (`GET /api/admin/{type}/{slug}/export`). */
 export function exportPath(kind: ExportKind, id: string, options: { entitlements?: boolean } = {}): string {

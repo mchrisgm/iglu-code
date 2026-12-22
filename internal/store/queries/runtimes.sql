@@ -1,7 +1,7 @@
 -- name: Runtimes :many
 -- The runtime catalogue with the igloos that use each version (spec §12.22).
 SELECT r.lang, r.version, r.status, r.artifact_ref, r.sha256, r.signature_ok, r.eol_date, r.notes,
-       r.published_at, r.published_by, r.blocked_at, r.created_at, r.scan_json, r.scanned_at,
+       r.published_at, r.published_by, r.change_request_id, r.blocked_at, r.created_at, r.scan_json, r.scanned_at,
        (SELECT count(*) FROM igloo_runtimes ir WHERE ir.lang = r.lang AND ir.version = r.version) AS igloos
 FROM runtimes r ORDER BY r.lang, r.created_at, r.version;
 
@@ -34,6 +34,13 @@ ON CONFLICT (lang, version) DO UPDATE SET artifact_ref = EXCLUDED.artifact_ref, 
     signature_ok = EXCLUDED.signature_ok, eol_date = EXCLUDED.eol_date, notes = EXCLUDED.notes,
     scan_json = EXCLUDED.scan_json, scanned_at = EXCLUDED.scanned_at
 WHERE runtimes.published_at IS NULL;
+
+-- name: AddRuntimeMetadata :execrows
+-- A version known from a configuration bundle: unpublished, with no artifact
+-- until an admin imports it (spec §13.4).
+INSERT INTO runtimes (lang, version, artifact_ref, sha256, signature_ok, eol_date, notes)
+VALUES (@lang, @version, '', @sha256, false, sqlc.narg(eol_date), @notes)
+ON CONFLICT (lang, version) DO NOTHING;
 
 -- name: RuntimeUseByGroup :many
 -- Igloos with each version installed, per group of their owners, for the
@@ -168,3 +175,8 @@ SELECT DISTINCT ri.lang, ri.from_version FROM runtime_rollout_igloos ri
 JOIN igloo_runtimes ir ON ir.igloo_id = ri.igloo_id AND ir.lang = ri.lang AND ir.version = ri.from_version
 WHERE ri.igloo_id = @igloo_id AND ri.ok AND ir.source <> 'repo'
 ORDER BY ri.lang, ri.from_version;
+
+-- name: StampRuntime :exec
+-- Names the change request behind a version published in this transaction.
+UPDATE runtimes SET change_request_id = @change_request_id
+WHERE lang = @lang AND version = @version AND published_at = now();

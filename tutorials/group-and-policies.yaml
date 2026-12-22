@@ -1,5 +1,5 @@
 id: group-and-policies
-version: 1
+version: 2
 title: Create a group and attach policies
 summary: Give a set of people what they need, through a group and its policies.
 audience: [admin]
@@ -7,16 +7,20 @@ duration_min: 6
 requires: "'groups.manage' in permissions"
 steps:
   - title: New group
-    target: group-add
+    body: "Give it a name and at least one owner. Put it under another group to pass on what that group gives."
+    target: groups-new
     where: the New group button on the Groups page
     route: /admin/groups
+    complete_when: { event: group.created }
   - title: Add people
-    target: group-add-people
+    target: group-add
     where: the Add people button on the group's page
+    complete_when: { event: group.members_added }
   - title: Attach a policy
     body: "Policies grant entitlements. Attach one, then check the result under **Effective**."
     target: group-attach
     where: the Attach policy button on the group's page
+    complete_when: { event: policy.attached }
   - title: See the effect
     target: group-effective
     where: the Effective tab on the group's page

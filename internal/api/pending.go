@@ -55,6 +55,13 @@ func (r preprovisionReach) sees(p pending.Person, user string) bool {
 	return slices.ContainsFunc(p.Groups, func(m pending.Membership) bool { return r.groups[m.GroupID] })
 }
 
+// covers is whether the caller may change or revoke an invitation: both act
+// on the whole of it, whoever made it, so one that holds a role or a group
+// outside their reach is not theirs to touch (spec §4.1).
+func (r preprovisionReach) covers(p pending.Person) bool {
+	return r.everywhere || len(p.Roles) == 0 && !slices.ContainsFunc(p.Groups, func(m pending.Membership) bool { return !r.groups[m.GroupID] })
+}
+
 // checkInvite refuses an invitation the caller may not make (spec §4.2):
 // a group outside their reach or the built-in one, a role they could not
 // give (§4.1), roles for an account the admin account rule switches off,
@@ -186,11 +193,11 @@ func scopeIn(in AssignmentScope) roles.Scope {
 	return sc
 }
 
-func pendingRow(p pending.Person) PendingUser {
+func pendingRow(p pending.Person, canChange bool) PendingUser {
 	out := PendingUser{Id: uuidOf(p.ID), Email: p.Email, GithubLogin: p.GitHubLogin, DisplayName: p.DisplayName, Department: p.Department,
 		Persona: p.Persona, WelcomeNote: p.WelcomeNote, Note: p.Note, ExpiresAt: p.ExpiresAt, InvitedByName: p.InvitedByName,
 		Status: PendingUserStatus(p.Status), ClaimedAt: p.ClaimedAt, MatchMethod: p.MatchMethod, Lookup: PendingUserLookup(p.LookupResult),
-		LastLookupAt: p.LastLookupAt, Flagged: p.Flagged(time.Now()), Version: p.Version, CreatedAt: p.CreatedAt, Groups: []PendingMembership{}, Roles: []PendingRole{}}
+		LastLookupAt: p.LastLookupAt, Flagged: p.Flagged(time.Now()), CanChange: canChange && p.Status == pending.Pending, Version: p.Version, CreatedAt: p.CreatedAt, Groups: []PendingMembership{}, Roles: []PendingRole{}}
 	if p.ActiveFrom != nil {
 		out.ActiveFrom = &openapi_types.Date{Time: *p.ActiveFrom}
 	}
@@ -240,57 +247,46 @@ func (s *Server) ListPendingUsers(ctx context.Context, _ ListPendingUsersRequest
 	out := ListPendingUsers200JSONResponse{PendingUsers: []PendingUser{}}
 	for _, p := range all {
 		if reach.sees(p, session.UserID) {
-			out.PendingUsers = append(out.PendingUsers, pendingRow(p))
+			out.PendingUsers = append(out.PendingUsers, pendingRow(p, reach.covers(p)))
 		}
 	}
 	return out, nil
 }
 
-// seenPending is the invitation id when the caller may see it.
-func (s *Server) seenPending(ctx context.Context, id string) (pending.Person, roles.Permissions, error) {
+// seenPending is the invitation id when the caller may see it, and whether
+// they may change it.
+func (s *Server) seenPending(ctx context.Context, id string) (p pending.Person, held roles.Permissions, covered bool, err error) {
 	session, held, err := s.actor(ctx)
 	if err != nil {
-		return pending.Person{}, held, err
+		return p, held, false, err
 	}
-	p, err := s.pending.Get(ctx, id)
-	if err != nil {
-		return p, held, err
+	if p, err = s.pending.Get(ctx, id); err != nil {
+		return p, held, false, err
 	}
 	reach, err := s.preprovisionReach(ctx, session.UserID, held)
 	if err != nil {
-		return p, held, err
+		return p, held, false, err
 	}
 	if !reach.sees(p, session.UserID) {
-		return p, held, pending.ErrNotFound
+		return p, held, false, pending.ErrNotFound
 	}
-	return p, held, nil
+	return p, held, reach.covers(p), nil
 }
 
-// beyond refuses to change or revoke an invitation that holds a role, or a
-// group outside the caller's reach: both act on the whole of it, whoever
-// made it (spec §4.1).
-func (s *Server) beyond(ctx context.Context, held roles.Permissions, p pending.Person) (*pending.Problem, error) {
-	session, _ := currentSession(ctx)
-	reach, err := s.preprovisionReach(ctx, session.UserID, held)
-	if err != nil || reach.everywhere {
-		return nil, err
-	}
-	if len(p.Roles) > 0 || slices.ContainsFunc(p.Groups, func(m pending.Membership) bool { return !reach.groups[m.GroupID] }) {
-		return &pending.Problem{Code: "forbidden", Message: "This invitation also gives a role or a group outside yours. Ask an admin for the whole organisation."}, nil
-	}
-	return nil, nil
-}
+// errBeyond refuses to change or revoke an invitation wider than the
+// caller's reach.
+var errBeyond = &pending.Problem{Code: "forbidden", Message: "This invitation also gives a role or a group outside yours. Ask an admin for the whole organisation."}
 
 // GetPendingUser returns one invitation.
 func (s *Server) GetPendingUser(ctx context.Context, request GetPendingUserRequestObject) (GetPendingUserResponseObject, error) {
-	p, _, err := s.seenPending(ctx, request.Pending.String())
+	p, _, covered, err := s.seenPending(ctx, request.Pending.String())
 	if r, ok := pendingRefusal(err); ok {
 		return r, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return GetPendingUser200JSONResponse(pendingRow(p)), nil
+	return GetPendingUser200JSONResponse(pendingRow(p, covered)), nil
 }
 
 // CreatePendingUser sets someone up before their first sign-in and looks
@@ -308,7 +304,7 @@ func (s *Server) CreatePendingUser(ctx context.Context, request CreatePendingUse
 	if err != nil {
 		return nil, err
 	}
-	return CreatePendingUser201JSONResponse(pendingRow(p)), nil
+	return CreatePendingUser201JSONResponse(pendingRow(p, true)), nil
 }
 
 // invite checks, stores and looks up a new invitation by user.
@@ -349,18 +345,15 @@ func (s *Server) invite(ctx context.Context, user string, held roles.Permissions
 
 // ChangePendingUser rewrites an open invitation (spec §4.2).
 func (s *Server) ChangePendingUser(ctx context.Context, request ChangePendingUserRequestObject) (ChangePendingUserResponseObject, error) {
-	was, held, err := s.seenPending(ctx, request.Pending.String())
+	was, held, covered, err := s.seenPending(ctx, request.Pending.String())
+	if err == nil && !covered {
+		err = errBeyond
+	}
 	if r, ok := pendingRefusal(err); ok {
 		return r, nil
 	}
 	if err != nil {
 		return nil, err
-	}
-	if refusal, err := s.beyond(ctx, held, was); err != nil {
-		return nil, err
-	} else if refusal != nil {
-		r, _ := pendingRefusal(refusal)
-		return r, nil
 	}
 	raw, _ := json.Marshal(request.Body) // generated from the same schema
 	var b PendingUserDraft
@@ -382,17 +375,14 @@ func (s *Server) ChangePendingUser(ctx context.Context, request ChangePendingUse
 		return nil, err
 	}
 	s.record(ctx, pendingEvent("pending_user.change", p))
-	return ChangePendingUser200JSONResponse(pendingRow(p)), nil
+	return ChangePendingUser200JSONResponse(pendingRow(p, true)), nil
 }
 
 // RevokePendingUser closes an open invitation (spec §4.2).
 func (s *Server) RevokePendingUser(ctx context.Context, request RevokePendingUserRequestObject) (RevokePendingUserResponseObject, error) {
-	p, held, err := s.seenPending(ctx, request.Pending.String())
-	if err == nil {
-		var refusal *pending.Problem
-		if refusal, err = s.beyond(ctx, held, p); refusal != nil {
-			err = refusal
-		}
+	p, _, covered, err := s.seenPending(ctx, request.Pending.String())
+	if err == nil && !covered {
+		err = errBeyond
 	}
 	if err == nil {
 		err = s.pending.Revoke(ctx, p.ID)
@@ -409,7 +399,7 @@ func (s *Server) RevokePendingUser(ctx context.Context, request RevokePendingUse
 
 // LookUpPendingUser asks the directory about an open invitation again.
 func (s *Server) LookUpPendingUser(ctx context.Context, request LookUpPendingUserRequestObject) (LookUpPendingUserResponseObject, error) {
-	p, _, err := s.seenPending(ctx, request.Pending.String())
+	p, _, covered, err := s.seenPending(ctx, request.Pending.String())
 	if err == nil && p.Status != pending.Pending {
 		err = pending.ErrStale
 	}
@@ -433,7 +423,7 @@ func (s *Server) LookUpPendingUser(ctx context.Context, request LookUpPendingUse
 	}
 	s.record(ctx, audit.Event{Action: "pending_user.lookup", TargetType: "pending_user", TargetID: p.ID, Outcome: audit.Success,
 		Details: map[string]any{"result": result, "at": time.Now().UTC()}})
-	return LookUpPendingUser200JSONResponse(pendingRow(p)), nil
+	return LookUpPendingUser200JSONResponse(pendingRow(p, covered)), nil
 }
 
 func (r refused) VisitInvitePendingMemberResponse(w http.ResponseWriter) error { return r.write(w) }
@@ -462,25 +452,35 @@ func (s *Server) InvitePendingMember(ctx context.Context, request InvitePendingM
 	if err != nil {
 		return nil, err
 	}
-	return InvitePendingMember201JSONResponse(pendingRow(p)), nil
+	reach, err := s.preprovisionReach(ctx, session.UserID, held)
+	if err != nil {
+		return nil, err
+	}
+	return InvitePendingMember201JSONResponse(pendingRow(p, reach.covers(p))), nil
 }
 
-func (s *Server) inviteInto(ctx context.Context, user string, held roles.Permissions, d pending.Draft) (pending.Person, error) {
+// checkInto is every refusal inviteInto would give for d, without changing
+// anything, and the open invitation d would join, if there is one.
+func (s *Server) checkInto(ctx context.Context, user string, held roles.Permissions, d pending.Draft) (pending.Person, bool, error) {
 	email, _ := pending.NormaliseEmail(d.Email)
 	was, open, err := s.pending.OpenFor(ctx, email)
-	if err != nil || !open {
-		if err != nil {
-			return was, err
-		}
-		return s.invite(ctx, user, held, d)
+	if err != nil {
+		return was, open, err
 	}
 	// Already invited: this group joins the invitation, checked on its own
 	// and, for barriers, with the groups it already holds.
 	if refusal, err := s.checkInvite(ctx, user, held, pending.Draft{Email: email, Groups: d.Groups}); err != nil || refusal != nil {
 		if refusal != nil {
-			return was, refusal
+			return was, open, refusal
 		}
-		return was, err
+		return was, open, err
+	}
+	if !open {
+		taken, err := s.pending.UserWithEmail(ctx, email)
+		if err == nil && taken {
+			err = pending.ErrSignedIn
+		}
+		return was, open, err
 	}
 	ids := []string{d.Groups[0].GroupID}
 	for _, m := range was.Groups {
@@ -489,11 +489,22 @@ func (s *Server) inviteInto(ctx context.Context, user string, held roles.Permiss
 	if s.barriers != nil {
 		split, err := s.barriers.Splits(ctx, ids)
 		if err != nil {
-			return was, err
+			return was, open, err
 		}
 		if len(split) > 0 {
-			return was, &pending.Problem{Code: "barrier", Message: "With the groups they are already invited into, this would put the person on both sides of the information barrier " + strings.Join(split, ", ") + ".", Field: "groups"}
+			return was, open, &pending.Problem{Code: "barrier", Message: "With the groups they are already invited into, this would put the person on both sides of the information barrier " + strings.Join(split, ", ") + ".", Field: "groups"}
 		}
+	}
+	return was, open, nil
+}
+
+func (s *Server) inviteInto(ctx context.Context, user string, held roles.Permissions, d pending.Draft) (pending.Person, error) {
+	was, open, err := s.checkInto(ctx, user, held, d)
+	if err != nil {
+		return was, err
+	}
+	if !open {
+		return s.invite(ctx, user, held, d)
 	}
 	p, err := s.pending.AddGroup(ctx, was.ID, d.Groups[0].GroupID, d.Groups[0].ExpiresAt)
 	if err != nil {
@@ -501,6 +512,41 @@ func (s *Server) inviteInto(ctx context.Context, user string, held roles.Permiss
 	}
 	s.record(ctx, pendingEvent("pending_user.change", p))
 	return p, nil
+}
+
+func (r refused) VisitRemovePendingMemberResponse(w http.ResponseWriter) error { return r.write(w) }
+
+// RemovePendingMember takes someone who has not signed in yet out of one
+// group: the owner's way back from InvitePendingMember (spec §4.2). Only an
+// invitation that then gives nothing is revoked; the rest of it stays.
+func (s *Server) RemovePendingMember(ctx context.Context, request RemovePendingMemberRequestObject) (RemovePendingMemberResponseObject, error) {
+	group := request.Group.String()
+	p, err := s.pending.Get(ctx, request.Pending.String())
+	if err == nil && (p.Status != pending.Pending || !slices.ContainsFunc(p.Groups, func(m pending.Membership) bool { return m.GroupID == group })) {
+		err = pending.ErrNotFound
+	}
+	if err == nil {
+		err = s.pending.RemoveGroup(ctx, p.ID, group)
+	}
+	if err == nil {
+		p, err = s.pending.Get(ctx, p.ID)
+	}
+	// Only once the group is off is it known that nothing is left: another
+	// admin may have added one meanwhile.
+	action := "pending_user.change"
+	if err == nil && len(p.Groups) == 0 && len(p.Roles) == 0 {
+		action, err = "pending_user.revoke", s.pending.Revoke(ctx, p.ID)
+	}
+	if r, ok := pendingRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	e := pendingEvent(action, p)
+	e.Details["removed_from"] = group
+	s.record(ctx, e)
+	return RemovePendingMember204Response{}, nil
 }
 
 func (r refused) VisitImportPendingUsersResponse(w http.ResponseWriter) error { return r.write(w) }
@@ -526,6 +572,9 @@ func (s *Server) ImportPendingUsers(ctx context.Context, request ImportPendingUs
 	}
 	out := ImportPendingUsers200JSONResponse{Rows: rows}
 	if !deref(request.Body.Apply) {
+		if err := s.lookUpRows(ctx, session.UserID, drafts, out.Rows); err != nil {
+			return nil, err
+		}
 		return out, nil
 	}
 	for _, row := range rows {
@@ -550,6 +599,32 @@ func (s *Server) ImportPendingUsers(ctx context.Context, request ImportPendingUs
 		out.Invited++
 	}
 	return out, nil
+}
+
+// lookUpRows asks the directory about each row of a preview that passed, so
+// it shows who resolved and who is new (spec §4.2). Someone who turns out to
+// use Iglu already, or to be invited under another address, is a conflict.
+func (s *Server) lookUpRows(ctx context.Context, user string, drafts []pending.Draft, rows []PendingImportRow) error {
+	for i, d := range drafts {
+		if rows[i].Status != PendingImportRowStatusOk {
+			continue
+		}
+		email, _ := pending.NormaliseEmail(d.Email)
+		found, result, err := s.pending.Look(ctx, s.directory, "", user, email)
+		if problem, ok := pendingRefusal(err); ok {
+			field := "email"
+			rows[i].Status, rows[i].Field, rows[i].Message = PendingImportRowStatusError, &field, &problem.body.Message
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		rows[i].Lookup = &result
+		if result == pending.LookupFound {
+			rows[i].DisplayName, rows[i].Department = &found.Name, &found.Department
+		}
+	}
+	return nil
 }
 
 // importRows turns parsed rows into invitations, naming groups and roles
@@ -634,7 +709,8 @@ func (s *Server) importRows(ctx context.Context, user string, held roles.Permiss
 	return drafts, rows, nil
 }
 
-// importCheck is every check invite makes but the directory lookup, plus
+// importCheck is every check invite makes but the directory lookup
+// (lookUpRows), plus
 // the file's own duplicates. A Problem with code "internal" is a failure.
 func (s *Server) importCheck(ctx context.Context, user string, held roles.Permissions, d pending.Draft, seen map[string]int, line int) *pending.Problem {
 	internal := func(err error) *pending.Problem { return &pending.Problem{Code: "internal", Message: err.Error()} }

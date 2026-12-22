@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -57,6 +58,18 @@ func TestADataRequestIsAskedForDecidedByTheOwnerAndShownAsAGrant(t *testing.T) {
 	}
 	expect("asking twice", http.MethodPost, "/api/data-access-requests", ask, dave, http.StatusConflict, "pending")
 	decision := "/api/data-access-requests/" + r.Id.String() + "/decision"
+	if _, err := pool.Exec(t.Context(), `WITH g AS (INSERT INTO groups (name) VALUES ('Traders') RETURNING id)
+		INSERT INTO group_members (group_id, user_id) SELECT g.id, $1 FROM g`, userID(t, pool, "Dave Diaz")); err != nil {
+		t.Fatal(err)
+	}
+	// Whoever decides sees the requester's groups and what will apply (§8.4).
+	queue := decode[ListDataAccessRequests200JSONResponse](t, send(s, http.MethodGet, "/api/data-access-requests", "", owner)).ToDecide
+	if len(queue) != 1 || queue[0].Context == nil || !slices.Equal(queue[0].Context.Groups, []string{"Traders"}) || queue[0].Context.Conditions == nil || len(queue[0].Context.Igloos) != 0 {
+		t.Errorf("what the owner sees: %+v", queue)
+	}
+	if mine := decode[ListDataAccessRequests200JSONResponse](t, send(s, http.MethodGet, "/api/data-access-requests", "", dave)).Mine; len(mine) != 1 || mine[0].Context != nil {
+		t.Errorf("the requester's own list: %+v", mine)
+	}
 	expect("the requester decides", http.MethodPost, decision, `{"approve":true}`, dave, http.StatusForbidden, "forbidden")
 	expect("someone else decides", http.MethodPost, decision, `{"approve":true}`, erin, http.StatusForbidden, "forbidden")
 
@@ -184,5 +197,112 @@ func TestOwnersSeeWhoHasAccessGrantDirectlyAndRevoke(t *testing.T) {
 	}
 	if actions != "data_grant.create,data_grant.revoke" {
 		t.Errorf("audited %q", actions)
+	}
+}
+
+// A data request is never routed to an approver across a barrier, and they
+// cannot decide it (spec §5.9).
+func TestADataRequestIsNotRoutedAcrossABarrier(t *testing.T) {
+	s, pool := changeServer(t)
+	dave := signIn(t, s, "microsoft", "dave")
+	owner := signIn(t, s, "microsoft", "carol")
+	research, trading := twoGroups(t, pool)
+	daveID, carolID := userID(t, pool, "Dave Diaz"), userID(t, pool, "Carol Clark")
+	if _, err := pool.Exec(t.Context(), `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2), ($3, $4)`, research, daveID, trading, carolID); err != nil {
+		t.Fatal(err)
+	}
+	var id string
+	if err := pool.QueryRow(t.Context(), `WITH b AS (INSERT INTO barriers (name, mode, enabled) VALUES ('Wall', 'block', true) RETURNING id),
+		g AS (INSERT INTO barrier_sides (barrier_id, group_id, side) SELECT id, $1::uuid, 'a' FROM b UNION ALL SELECT id, $2::uuid, 'b' FROM b),
+		d AS (INSERT INTO data_sources (slug, name, type, environment, classification, owner_user_ids, auth_modes_allowed, discoverable) VALUES ('trades-uat', 'Trades UAT', 'postgres', 'uat', 'confidential', ARRAY[$3::uuid], ARRAY['service'], true) RETURNING id)
+		INSERT INTO data_access_requests (user_id, source_id, mode, auth_mode, justification, days, approval, rule_ref)
+		SELECT $4, id, 'read', 'service', 'Reconcile', 7, 'owner', '{}' FROM d RETURNING id::text`, research, trading, carolID, daveID).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if got := decode[ListDataAccessRequests200JSONResponse](t, send(s, http.MethodGet, "/api/data-access-requests", "", owner)); len(got.ToDecide) != 0 {
+		t.Errorf("an owner across the barrier sees %+v", got.ToDecide)
+	}
+	if rec := send(s, http.MethodPost, "/api/data-access-requests/"+id+"/decision", `{"approve":true}`, owner); rec.Code != http.StatusForbidden {
+		t.Errorf("deciding across the barrier = %d %s", rec.Code, rec.Body)
+	}
+	if got := decode[ListDataAccessRequests200JSONResponse](t, send(s, http.MethodGet, "/api/data-access-requests", "", dave)); len(got.Mine) != 1 || got.Mine[0].Status != "pending" {
+		t.Errorf("the requester's list %+v", got.Mine)
+	}
+}
+
+func TestDisablingASourceTellsItsOwnersAndWhoHasItAttached(t *testing.T) {
+	s, pool := changeServer(t)
+	frank := signIn(t, s, "microsoft", "frank")
+	carol := signIn(t, s, "microsoft", "carol")
+	dave := signIn(t, s, "microsoft", "dave")
+	const src = `{"slug":"trades-uat","name":"Trades UAT","type":"postgres","environment":"uat","classification":"confidential",
+		"owners":[%q],"config":{"host":"trades.db.firm.example","database":"trades"},"auth_modes":["service"],"secrets":{"read":"trades-ro"}%s}`
+	owner := userID(t, pool, "Carol Clark")
+	if rec := send(s, http.MethodPost, "/api/admin/data-sources", fmt.Sprintf(src, owner, ""), frank); rec.Code != http.StatusCreated {
+		t.Fatalf("source = %d %s", rec.Code, rec.Body)
+	}
+	// Dave's stopped igloo has it attached.
+	daveID := userID(t, pool, "Dave Diaz")
+	for _, q := range []string{
+		`INSERT INTO templates (id, version, name, flavour, status, vmid) VALUES ('base', '1', 'Base', 'base', 'current', 9000)`,
+		`INSERT INTO igloos (owner_id, name, status, template_id, template_version) VALUES ('` + daveID + `', 'work', 'stopped', 'base', '1')`,
+		`INSERT INTO data_attachments (igloo_id, source_id, mode, auth_mode) SELECT i.id, d.id, 'read', 'service' FROM igloos i, data_sources d`,
+	} {
+		if _, err := pool.Exec(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rec := send(s, http.MethodPut, "/api/admin/data-sources/trades-uat", fmt.Sprintf(src, owner, `,"enabled":false,"version":1`), frank)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("disable = %d %s", rec.Code, rec.Body)
+	}
+	for name, who := range map[string]*http.Cookie{"the owner": carol, "who has it attached": dave} {
+		if got := send(s, http.MethodGet, "/api/notifications", "", who).Body.String(); !strings.Contains(got, "Trades UAT has been disabled") {
+			t.Errorf("%s was not told: %s", name, got)
+		}
+	}
+}
+
+func TestADiscoverableSourceNoRuleGivesIsAskedForAndTheGrantStandsOnItsOwn(t *testing.T) {
+	s, pool := changeServer(t)
+	frank := signIn(t, s, "microsoft", "frank")
+	dave := signIn(t, s, "microsoft", "dave")
+	carol := signIn(t, s, "microsoft", "carol")
+	if _, err := pool.Exec(t.Context(), `INSERT INTO settings (key, value_json) VALUES ('admins.require_four_eyes', 'false')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.settings.Load(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	const src = `{"slug":"%s","name":"%s","type":"postgres","environment":"uat","classification":"internal","discoverable":%t,
+		"owners":[%q],"config":{"host":"trades.db.firm.example","database":"trades"},"auth_modes":["service"],"secrets":{"read":"trades-ro"}}`
+	owner := userID(t, pool, "Carol Clark")
+	for slug, open := range map[string]bool{"open": true, "hidden": false} {
+		if rec := send(s, http.MethodPost, "/api/admin/data-sources", fmt.Sprintf(src, slug, slug, open, owner), frank); rec.Code != http.StatusCreated {
+			t.Fatalf("source = %d %s", rec.Code, rec.Body)
+		}
+	}
+	mine := func() []MyDataSource {
+		return decode[ListMyDataSources200JSONResponse](t, send(s, http.MethodGet, "/api/data-sources", "", dave)).Sources
+	}
+	if got := mine(); len(got) != 1 || got[0].Slug != "open" || len(got[0].Options) == 0 || got[0].Options[0].RequiresApproval != "owner" {
+		t.Fatalf("before asking %+v", got)
+	}
+	if rec := send(s, http.MethodPost, "/api/data-access-requests", `{"source":"hidden","mode":"read","justification":"x"}`, dave); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("asking for a hidden source = %d %s", rec.Code, rec.Body)
+	}
+	rec := send(s, http.MethodPost, "/api/data-access-requests", `{"source":"open","mode":"read","justification":"Month end"}`, dave)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("ask = %d %s", rec.Code, rec.Body)
+	}
+	r := decode[DataAccessRequest](t, rec)
+	if rec := send(s, http.MethodPost, "/api/data-access-requests/"+r.Id.String()+"/decision", `{"approve":true}`, carol); rec.Code != http.StatusOK {
+		t.Fatalf("approve = %d %s", rec.Code, rec.Body)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE data_sources SET discoverable = false WHERE slug = 'open'`); err != nil {
+		t.Fatal(err)
+	}
+	if got := mine(); len(got) != 1 || got[0].Grant == nil || got[0].Grant.Mode != "read" {
+		t.Errorf("after approval, unlisted %+v", got)
 	}
 }

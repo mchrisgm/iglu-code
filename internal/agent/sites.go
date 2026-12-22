@@ -126,6 +126,8 @@ func checkSites(req agentapi.SitesRequest) error {
 			return fmt.Errorf("site %s: port %d or relay %d is not allowed", s.ID, s.Port, s.Relay)
 		case s.Type == "static_live" && (!underWork(s.Folder) || s.Static < agentapi.StaticFirst || s.Static > agentapi.StaticLast || ports[s.Static] || s.Process != nil):
 			return fmt.Errorf("site %s: folder %q or port %d is not allowed", s.ID, s.Folder, s.Static)
+		case s.Index != "" && !agentapi.IndexName.MatchString(s.Index):
+			return fmt.Errorf("site %s: index file %q is not a file name", s.ID, s.Index)
 		case s.Type != "live_port" && s.Type != "static_live":
 			return fmt.Errorf("site %s: type %q is not served by the agent", s.ID, s.Type)
 		}
@@ -259,7 +261,7 @@ func (st *Sites) apply(ctx context.Context, req agentapi.SitesRequest) (agentapi
 		sv := &served{spec: s, ln: ln}
 		st.running[s.ID] = sv
 		if s.Type == "static_live" {
-			sv.srv = &http.Server{Handler: staticFolder(st.Root, s.Folder), ReadHeaderTimeout: 10 * time.Second}
+			sv.srv = &http.Server{Handler: staticFolder(st.Root, s.Folder, cmpOr(s.Index, "index.html"), !s.NoFallback), ReadHeaderTimeout: 10 * time.Second}
 			go func() { _ = sv.srv.Serve(ln) }()
 		} else {
 			go st.relay(sv, s.Port)
@@ -273,8 +275,8 @@ func (st *Sites) apply(ctx context.Context, req agentapi.SitesRequest) (agentapi
 }
 
 // listenerOf is what a site's listener depends on: a change restarts it.
-func listenerOf(s agentapi.SiteSpec) [4]any {
-	return [4]any{s.Type, s.Port, s.Relay + s.Static, s.Folder}
+func listenerOf(s agentapi.SiteSpec) [6]any {
+	return [6]any{s.Type, s.Port, s.Relay + s.Static, s.Folder, s.Index, s.NoFallback}
 }
 
 // units writes, enables and restarts managed processes' units, and removes
@@ -404,11 +406,11 @@ func (l *onlyFrom) Accept() (net.Conn, error) {
 	}
 }
 
-// staticFolder serves a live folder (spec §24.2): index.html for a folder,
-// index.html again for a missing path without an extension (single-page
-// apps), no listings, no dotfiles, and no symlink out of the folder, which
+// staticFolder serves a live folder (spec §24.2): the index file for a folder,
+// and, with fallback, the root one for a missing path without an extension
+// (single-page apps); no listings, no dotfiles, and no symlink out of the folder, which
 // is itself reached through an os.Root on dev's home under igloo (#331).
-func staticFolder(igloo, folder string) http.Handler {
+func staticFolder(igloo, folder, index string, fallback bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -427,9 +429,9 @@ func staticFolder(igloo, folder string) http.Handler {
 			return
 		}
 		defer func() { _ = root.Close() }()
-		f, fi, err := openFile(root, cmpOr(name, "."))
-		if errors.Is(err, fs.ErrNotExist) && path.Ext(name) == "" {
-			f, fi, err = openFile(root, "index.html")
+		f, fi, err := openFile(root, cmpOr(name, "."), index)
+		if fallback && errors.Is(err, fs.ErrNotExist) && path.Ext(name) == "" {
+			f, fi, err = openFile(root, index, index)
 		}
 		if err != nil {
 			http.NotFound(w, r)
@@ -440,8 +442,8 @@ func staticFolder(igloo, folder string) http.Handler {
 	})
 }
 
-// openFile opens a regular file in root, or a folder's index.html.
-func openFile(root *os.Root, name string) (*os.File, fs.FileInfo, error) {
+// openFile opens a regular file in root, or a folder's index file.
+func openFile(root *os.Root, name, index string) (*os.File, fs.FileInfo, error) {
 	f, err := root.Open(name)
 	if err != nil {
 		return nil, nil, err
@@ -449,7 +451,7 @@ func openFile(root *os.Root, name string) (*os.File, fs.FileInfo, error) {
 	fi, err := f.Stat()
 	if err == nil && fi.IsDir() {
 		_ = f.Close()
-		return openFile(root, path.Join(name, "index.html"))
+		return openFile(root, path.Join(name, index), index)
 	}
 	if err == nil && !fi.Mode().IsRegular() {
 		err = fs.ErrNotExist
@@ -526,7 +528,7 @@ func (s *Server) snapshot(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/x-tar")
 	tw := tar.NewWriter(w)
 	for _, f := range files {
-		if err := copyIn(tw, root, f.name, f.size); err != nil {
+		if err := copyIn(tw, root, f.name, f.name, f.size); err != nil {
 			slog.Error("a snapshot could not be streamed", "event", "agent.snapshot_failed", "error", err.Error())
 			panic(http.ErrAbortHandler) // the status is sent: a cut stream is how Iglu learns
 		}
@@ -539,13 +541,13 @@ func (s *Server) snapshot(w http.ResponseWriter, r *http.Request) {
 var errTooLarge = errors.New("over the snapshot's limits")
 
 // copyIn adds one file, with at most the size the walk saw.
-func copyIn(tw *tar.Writer, root *os.Root, name string, size int64) error {
+func copyIn(tw *tar.Writer, root *os.Root, name, as string, size int64) error {
 	f, err := root.Open(name)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = f.Close() }()
-	if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: size, Typeflag: tar.TypeReg}); err != nil {
+	if err := tw.WriteHeader(&tar.Header{Name: as, Mode: 0o644, Size: size, Typeflag: tar.TypeReg}); err != nil {
 		return err
 	}
 	_, err = io.CopyN(tw, f, size)

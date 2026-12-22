@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actions, badgeOf, backupScheduleText, backupTitle, blockedText, busy, editorAction, editorActionOpen, editorActionRefused, deletable, lifetimeText, moveName, practiceText, policyText, repoText, savePointKind, savePointRows, sizeText, startLabel, statusLabel, statusTone, unsavedText, restoredName, waitText, type Igloo } from './iglooView'
+import { actions, badgeOf, backupScheduleText, verifyText, backupTitle, blockedText, busy, editorAction, editorActionOpen, editorActionRefused, editorPageAction, deletable, lifetimeText, moveName, practiceText, policyText, repoText, savePointKind, savePointRows, sizeText, startLabel, statusLabel, statusTone, unsavedText, restoredName, waitText, type Igloo } from './iglooView'
 
 describe('status', () => {
   it('words every status and marks running warm, error red', () => {
@@ -128,6 +128,15 @@ describe('editor deep links', () => {
     expect(editorAction(new URLSearchParams('igloo=a&action=finish'))).toBeUndefined()
     expect(editorAction(new URLSearchParams('action=finish&source=editor'))).toBeUndefined()
   })
+  it('knows the dialogs that open on the igloo’s own page, pre-filled', () => {
+    const of = (q: string) => editorPageAction(new URLSearchParams(q))
+    expect(of('action=host-port&port=8501')).toEqual({ action: 'host-port', port: 8501, editor: false })
+    expect(of('action=rename-site&site=riskapp&source=editor')).toEqual({ action: 'rename-site', site: 'riskapp', editor: true })
+    expect(of('action=request-access&data=trades-uat&source=editor')).toEqual({ action: 'request-access', data: 'trades-uat', editor: true })
+    for (const q of ['action=host-port&port=0', 'action=host-port&port=70000', 'action=host-port&port=85x', 'action=rename-site', 'action=request-access', 'action=finish&source=editor', '']) {
+      expect(of(q)).toBeUndefined()
+    }
+  })
   it('follows the card buttons and says why not', () => {
     expect(editorActionOpen('finish', actions('running'))).toBe(true)
     expect(editorActionOpen('finish', actions('stopped'))).toBe(false)
@@ -151,5 +160,11 @@ describe('backups', () => {
     expect(backupScheduleText('daily')).toContain('every night')
     expect(restoredName('alpha')).toBe('alpha-restored')
     expect(restoredName('a'.repeat(64))).toHaveLength(64)
+  })
+})
+
+describe('verifyText', () => {
+  it('says what a verify job found, and nothing before one has looked', () => {
+    expect([verifyText('ok'), verifyText('failed'), verifyText(undefined)]).toEqual(['Verified', 'Verification failed', ''])
   })
 })

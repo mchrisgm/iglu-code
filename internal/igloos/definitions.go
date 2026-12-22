@@ -19,7 +19,9 @@ type Definition struct {
 	ID, Owner, Name, Description, Template string
 	Settings                               map[string]json.RawMessage
 	// Data are the sources it attaches once provisioned, checked then.
-	Data      []DataChoice
+	Data []DataChoice
+	// Sites are hosted again once provisioned, checked then.
+	Sites     []SiteChoice
 	CreatedAt time.Time
 }
 
@@ -31,13 +33,26 @@ func definition(r store.IglooDefinition) (Definition, error) {
 	if err := json.Unmarshal(r.SettingsJson, &d.Settings); err != nil {
 		return d, err
 	}
-	return d, json.Unmarshal(r.DataJson, &d.Data)
+	if err := json.Unmarshal(r.DataJson, &d.Data); err != nil {
+		return d, err
+	}
+	return d, json.Unmarshal(r.SitesJson, &d.Sites)
 }
 
 // DataChoice is a data source to attach, by slug (spec §8.4).
 type DataChoice struct {
 	Source string `json:"source"`
 	Mode   string `json:"mode"`
+}
+
+// SiteChoice is a site to host (spec §24). Folder is for the static types,
+// Port for a live one.
+type SiteChoice struct {
+	Name     string `json:"name"`
+	Type     string `json:"type"`
+	Port     int    `json:"port,omitempty"`
+	Folder   string `json:"folder,omitempty"`
+	Exposure string `json:"exposure"`
 }
 
 // SaveDefinition keeps d for its owner, replacing one of the same name; by
@@ -61,6 +76,21 @@ func (s *Service) SaveDefinition(ctx context.Context, by string, d Definition) (
 			return Definition{}, &Refusal{Code: "invalid", Message: "Each data source needs its slug and a mode of read or read_write."}
 		}
 	}
+	if len(d.Sites) > 50 {
+		return Definition{}, &Refusal{Code: "invalid", Message: "A definition names at most 50 sites."}
+	}
+	for _, site := range d.Sites {
+		if len(site.Name) > 64 || len(site.Type) > 32 || len(site.Folder) > 1024 || len(site.Exposure) > 16 {
+			return Definition{}, &Refusal{Code: "invalid", Message: "A site in this definition has a value that is too long."}
+		}
+	}
+	sites, err := json.Marshal(d.Sites)
+	if err != nil {
+		return Definition{}, err
+	}
+	if d.Sites == nil {
+		sites = []byte("[]")
+	}
 	data, err := json.Marshal(d.Data)
 	if err != nil {
 		return Definition{}, err
@@ -76,7 +106,7 @@ func (s *Service) SaveDefinition(ctx context.Context, by string, d Definition) (
 		settings = []byte("{}")
 	}
 	row, err := store.New(store.Route(s.pool)).SaveIglooDefinition(ctx, store.SaveIglooDefinitionParams{OwnerID: owner, Name: d.Name,
-		Description: d.Description, TemplateID: d.Template, SettingsJson: settings, DataJson: data, CreatedBy: creator})
+		Description: d.Description, TemplateID: d.Template, SettingsJson: settings, DataJson: data, SitesJson: sites, CreatedBy: creator})
 	if err != nil {
 		return Definition{}, err
 	}

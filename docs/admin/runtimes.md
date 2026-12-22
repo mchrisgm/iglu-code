@@ -6,11 +6,6 @@ side, and switch between them with mise (spec §12.22). Which versions exist is 
 Runtimes; which ones a person's igloos may use is the policy field `runtimes.allowed`,
 with `runtimes.defaults` picked first and `runtimes.auto_patch` for patch releases.
 
-This page grows as the feature does. Today the catalogue, its API, the statuses below,
-importing with checksum and signature checks and a scan, checking upstream for new
-versions, the admin page and its report are there; installing in igloos follows
-(STATUS row 20).
-
 ## The admin page
 
 **Admin → Runtimes** shows the catalogue to anyone with `policies.read`, one section per
@@ -28,6 +23,10 @@ With `settings.manage` the page also has:
   checksum, which can be replaced with one from a source you trust more. R has none
   upstream, so paste its SHA-256 (from the firm's Artifactory, say). A SHA-256 is 64
   hexadecimal characters and a SHA-512 128; the page tells them apart.
+- **Import from address**, for what the check does not offer (the tools, and versions
+  that are not the newest of their line): choose the language or tool, give the version,
+  the artifact's address on a host in `runtimes.download_hosts` and its published
+  checksum, and the signature address where upstream signs.
 - **Publish as current / supported**, **Make current / supported**, **Deprecate** and
   **Block** on each version, each confirmed in a dialog that says what changes.
   Publishing refuses a version whose scan has a fixable finding at or above
@@ -115,7 +114,7 @@ has 15 minutes.
 
 ### Signatures
 
-Three upstreams sign their releases with OpenPGP, and an import of their versions
+Four upstreams sign their releases with OpenPGP, and an import of their versions
 needs `signature_url` as well:
 
 | Language | What to give as `signature_url` | What Iglu checks |
@@ -123,11 +122,14 @@ needs `signature_url` as well:
 | Node.js | the release's `SHASUMS256.txt.asc` | the list's signature, and that it lists the artifact's file name with the given SHA-256 |
 | Java (Temurin) | the artifact's `.sig` (the `signature_link` in Adoptium's API) | a detached signature over the artifact |
 | Rust | the artifact's `.asc` | a detached signature over the artifact |
+| Go | the download address with `.asc` added | a detached signature over the artifact |
 
 The signature is checked against upstream's release keys, which ship with Iglu in
 `internal/runtimes/keys`: Node.js's `keys.list` from
 [nodejs/release-keys](https://github.com/nodejs/release-keys), Rust's
-`rust-key.gpg.ascii` and Adoptium's key from its "verify binaries" guide. A test pins
+`rust-key.gpg.ascii` and Adoptium's key from its "verify binaries" guide, and for Go Google's Linux package signing key
+(<https://dl.google.com/linux/linux_signing_key.pub>, fingerprint as on
+<https://www.google.com/linuxrepositories/>). A test pins
 their fingerprints. A release signed by a key that has since expired, or by a releaser
 added after this Iglu version, fails the check; update Iglu to pick up new keys. The
 other languages and the tools publish checksums only, so their rows show
@@ -236,6 +238,10 @@ For Python, Node.js, Java, Go and Rust (and R and .NET, below), Iglu resolves ea
   the `.mise.local.toml` Iglu wrote).
 - **No version of the language allowed**: nothing is installed; the notice says so.
 
+Pins are read after a clone Iglu makes and at every start. After changing a pin, or
+cloning by hand, **Check repository pins** (Edit settings → Languages) does the same for a
+running igloo.
+
 **R and .NET** pins are honoured too, though mise cannot switch them: the pin is resolved
 the same way, and the agent records the version for the repository in
 `/etc/iglu/pins/<repository>/<lang>`. Its wrappers for `R`, `Rscript` and `dotnet`
@@ -247,8 +253,17 @@ after Iglu's warning. Tool pins are read but not honoured: tool versions are the
 policy's.
 
 The Iglu extension
-shows the warning once it exists (STATUS row 22). An override Iglu wrote stays after the
+shows one warning for each such repository, with a button to the igloo's settings (the
+agent reports what it wrote on its socket, so the igloo needs the newer agent and
+extension). An override Iglu wrote stays after the
 pinned version becomes allowed, until the person deletes `.mise.local.toml`.
+
+### Changing an igloo's languages
+
+**Edit settings → Languages** also adds, removes or changes the languages of a running
+igloo (`PUT /api/igloos/{id}/runtimes`), within its `runtimes.allowed`. A language left
+out is removed unless a repository pinned it; a changed version keeps the old one
+installed. An igloo that runs RStudio cannot leave out R.
 
 ### Upgrading a language in an igloo
 
@@ -368,7 +383,7 @@ in `runtimes.download_hosts`; the upstream host can then come off it.
 Create each remote repository as a **Generic** remote whose URL is the upstream host's
 root (for example `https://nodejs.org`), and turn on **Propagate Query Params**: the Go
 and Adoptium indexes need their query strings. Checksums still come from the upstream
-index (through the mirror), and Node.js, Java and Rust signatures are still checked
+index (through the mirror), and Node.js, Java, Rust and Go signatures are still checked
 against the keys pinned in Iglu, so a mirror cannot swap an artifact unnoticed except
 for R, whose checksum the admin supplies.
 

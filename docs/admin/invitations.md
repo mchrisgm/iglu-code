@@ -13,7 +13,11 @@ first page they see already reflects their access.
   that part, can be seen but not changed or revoked.
 - A group owner, for their own group only: **Groups → the group → Invite by email**
   (`POST /api/groups/{id}/pending-members`). If the person already has an invitation,
-  the group is added to it.
+  the group is added to it. The dialog also takes what they will mostly do, a welcome
+  note and a GitHub login. **Remove** on a pending member's row takes the group off their
+  invitation, and revokes it if nothing else is left in it.
+- The same people can paste or upload many addresses at once with **Add people** on the
+  group's page: addresses nobody has signed in with are invited into the group.
 
 An invitation that gives roles goes through change approval when it is made. One that
 gives only groups does too while **Membership changes need approval** is on. The
@@ -28,6 +32,10 @@ revoked), what the directory said, its groups and roles, who invited them and wh
 the start date and the last lookup. An open invitation can be edited, looked up again
 or revoked, and **Copy invite message** gives a ready-to-paste note with Iglu's address,
 how to sign in and the welcome note. Iglu sends no email.
+Each ticked group has an optional date on which that membership ends; editing an
+invitation keeps the dates already set. Each ticked role has a scope (the whole
+organisation, some groups or some cost centres), shown on the invitation and kept when
+it is edited.
 
 ## Importing a CSV file
 
@@ -35,16 +43,18 @@ how to sign in and the welcome note. Iglu sends no email.
 header row and one person per row, at most 500. Columns: `email` (required), `groups`
 and `roles` (names, separated by semicolons; roles hold for the whole organisation),
 `persona`, `active_from` (YYYY-MM-DD), `expires_at` (YYYY-MM-DD, the end of that day
-UTC, or a date and time), `github_login`, `welcome_note` and `note`.
+UTC, or a date and time), `github_login`, `note` (the welcome note the person reads; `welcome_note` means the same)
+and `admin_note` (only admins see it).
 
 ```csv
 email,groups,persona,active_from
 jane.doe@firm.example,Analysts;Research,analyst,2027-01-06
 ```
 
-**Check** shows each row as ready or what to fix, and changes nothing. Iglu invites the
-people only when every row passes; a file that gives roles goes through change approval
-as a whole.
+**Check** looks each email up and shows each row as **Found in directory**, **Not found
+yet** or **Conflict** (with what to fix), and changes nothing. Iglu invites the people
+only when every row passes; the rows stay on screen afterwards until you choose
+**Done**. A file that gives roles goes through change approval as a whole.
 
 ## The directory lookup
 
@@ -74,7 +84,11 @@ The first sign-in creates the user, gives them the invitation's groups (each end
 the earlier of its own end and the invitation's) and roles, and marks it claimed, all at
 once. The audit log records `pending_user.claim` with how they were matched. Someone who
 signs in before their start date sees "Your Iglu access starts on …" with the welcome
-note, and gets their access on that day (`pending_user.start`).
+note, and gets their access on that day (`pending_user.start`). Until then
+they have `Everyone` only, but the Learn page, the welcome and the first-day path already
+follow the invited groups. With **Practice before access starts**
+(`learning.practice_before_start`) on, they can also start a practice igloo, with those
+groups' apps and the usual practice limits.
 
 Invited people show in their groups' member lists as **Not signed in yet**.
 
@@ -83,7 +97,9 @@ Invited people show in their groups' member lists as **Not signed in yet**.
 An invitation nobody signs in to is flagged **Not signed in after 60 days**, and expires
 after `identity.pending_expiry_days` (90 by default) as `pending_user.expire`. Access
 reviews of a group list its open invitations as "Invited but never signed in": removing
-one takes that group off the invitation.
+one takes that group off the invitation. A review over everything
+also lists each open invitation that pre-assigns roles, for admins to decide; removing it
+takes the roles off the invitation.
 
 When an invitation's end date passes, its groups lapse with it. If nothing else gives
 the person access (no other group, linked group, role or temporary grant), Iglu
@@ -94,5 +110,6 @@ suspends them once (`pending_user.lapse`). An admin can lift it like any suspens
 A group's **First day** settings set its members' persona (when the invitation sets
 none), a welcome message, tutorials pinned for them, and whether the guided tour is
 required. **Preview first day** on an invitation, or **First day** beside a person in
-Admin → Users, shows exactly what they see: persona, welcome screen, tutorial path and
+Admin → Users, shows exactly what they see: persona, welcome screen, the tutorial path
+(each step included or skipped with the reason, and when required training is due) and
 what they may use.

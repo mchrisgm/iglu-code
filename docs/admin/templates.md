@@ -52,9 +52,48 @@ gitleaks, mise, uv, ttyd, RStudio Server and the Oracle Instant Client. Debian a
 checked by apt against their repositories' signing keys. To move to a newer version,
 change the version and its hash together.
 
-Not yet in the image: the default runtimes for mise (they come with the runtime store),
-the firm's code-quality hooks, the credential helper and
-the `iglu-data` helpers. Each arrives with its feature.
+The image also holds what other features need: the git credential helper, the `iglu-data`
+helpers for [data sources](data-sources.md) and the tools the firm's
+[code-quality hooks](code-quality.md) run. Default language versions are baked in only when
+you ask, as below.
+
+### Baking in the default languages
+
+So new igloos start fast, bake the default language versions into the template. On the
+Iglu host, write them to a folder, then copy the folder to the node:
+
+```sh
+iglu-admin runtimes export /var/lib/iglu/template-runtimes
+```
+
+It takes every `runtimes.defaults` a policy attached to a group sets, and writes the
+newest published version each one matches, with its SHA-256. Build with
+`RUNTIMES=<folder>` and each version is unpacked into `/opt/iglu/runtimes`; igloos find
+it there and do not download it again. Without `RUNTIMES` the template has none, and
+igloos download their languages at first start.
+
+### Monthly rebuild
+
+Rebuild every flavour once a month, so templates carry the current defaults and Debian
+updates. One line per flavour in `/etc/cron.d/iglu-template-rebuild` on the node, with an
+SSH key that may run the export on the Iglu host:
+
+```sh
+0 3 1 * * root umask 077; R=/var/lib/iglu/template-runtimes; ssh <iglu host> "iglu-admin runtimes export $R" && rsync -a --delete <iglu host>:$R/ $R/ && cd /opt/iglu && RUNTIMES=$R IGLU_URL=https://<internal ip>:8788 AGENT=/opt/iglu/bin/iglu-agent CA=/etc/iglu/iglu-internal-ca.pem scripts/build-template.sh python-data >>/root/iglu-template-rebuild.log 2>&1
+```
+
+Then, for each flavour:
+
+1. **Register** the build. The log holds its enrolment key and its `iglu-admin template
+   register` command. New igloos use it from then on, because they take the newest version that
+   is not blocked.
+2. **Scan** it and import the result ([Vulnerability scans](#vulnerability-scans)).
+3. **Try it:** make an igloo, open each app, install a package, attach a data source. If
+   something is wrong, block the version, and new igloos go back to the one before.
+4. **Deprecate** the old version a few days later, in Admin → Templates. Owners of igloos on it
+   see that on the igloo's card, with a way to [move](#move-to-new-template).
+5. **Block** the old version once nobody needs it, or at once if it has a hole that matters:
+   igloos still on it are saved and stopped after the grace period.
 
 ## Seeing the versions
 
@@ -85,7 +124,8 @@ has a current version built after the one the igloo came from. When its version 
 blocked, the card warns that it will be saved and stopped at the end of
 `igloos.blocked_template_grace_days`, and once that date has passed, that it stays
 stopped. `GET /api/igloos` carries both as `template_update` and
-`template_blocked_until`.
+`template_blocked_until`. A card whose version is deprecated shows **Template version
+deprecated** (`template_deprecated`).
 
 ## Patch now
 

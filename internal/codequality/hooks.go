@@ -3,6 +3,7 @@
 package codequality
 
 import (
+	"bytes"
 	"fmt"
 	"path"
 	"slices"
@@ -88,8 +89,12 @@ func PreCommitConfig(p Profile) string {
 		hooks = append(hooks, lh)
 	}
 	doc := map[string]any{"repos": []any{map[string]any{"repo": "local", "hooks": hooks}}}
-	out, _ := yaml.Marshal(doc) // plain strings and lists always marshal
-	return "# The firm's code-quality checks (Iglu, spec §12.21). Iglu writes this file.\n" + string(out)
+	var out bytes.Buffer
+	enc := yaml.NewEncoder(&out)
+	enc.SetIndent(2)    // as prettier formats YAML, which checks a starter's copy
+	_ = enc.Encode(doc) // plain strings and lists always marshal
+	_ = enc.Close()
+	return "# The firm's code-quality checks (Iglu, spec §12.21). Iglu writes this file.\n" + out.String()
 }
 
 // Fixes is what the commit hook prints when p's checks fail: each check's

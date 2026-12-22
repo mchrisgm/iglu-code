@@ -32,6 +32,9 @@ func (s *Server) ListIglooBackups(ctx context.Context, request ListIglooBackupsR
 	out := ListIglooBackups200JSONResponse{Backups: make([]IglooBackup, len(list)), Schedule: ListIglooBackups200JSONResponseBodySchedule("off")}
 	for i, b := range list {
 		out.Backups[i] = IglooBackup{Volid: b.Volid, TakenAt: b.Time, SizeBytes: b.Size}
+		if b.Verification == "ok" || b.Verification == "failed" {
+			out.Backups[i].Verification = new(IglooBackupVerification(b.Verification))
+		}
 	}
 	var storage string
 	if err := s.settings.Decode("backup.storage", &storage); err != nil {
@@ -134,3 +137,27 @@ func (s *Server) RestoreIglooBackupAsNew(ctx context.Context, request RestoreIgl
 
 func (a answer) VisitRestoreIglooBackupResponse(w http.ResponseWriter) error      { return a.write(w) }
 func (a answer) VisitRestoreIglooBackupAsNewResponse(w http.ResponseWriter) error { return a.write(w) }
+
+// GetBackupCoverage is Admin → Backups (spec §15.3).
+func (s *Server) GetBackupCoverage(ctx context.Context, _ GetBackupCoverageRequestObject) (GetBackupCoverageResponseObject, error) {
+	out := GetBackupCoverage200JSONResponse{Igloos: []BackupCoverageIgloo{}, UnreachableNodes: []string{}}
+	if s.igloos == nil {
+		return out, nil
+	}
+	got, err := s.igloos.BackupCoverage(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out.Storage, out.TotalBytes, out.UnreachableNodes = got.Storage, got.Size, got.Unreachable
+	for _, c := range got.Igloos {
+		e := BackupCoverageIgloo{IglooId: c.ID.Bytes, Name: c.Name, OwnerName: c.Owner, Schedule: c.Schedule, Backups: c.Count, SizeBytes: c.Size, Missing: c.Missing}
+		if !c.Newest.IsZero() {
+			e.NewestAt = &c.Newest
+		}
+		if c.Verification == "ok" || c.Verification == "failed" {
+			e.Verification = new(BackupCoverageIglooVerification(c.Verification))
+		}
+		out.Igloos = append(out.Igloos, e)
+	}
+	return out, nil
+}

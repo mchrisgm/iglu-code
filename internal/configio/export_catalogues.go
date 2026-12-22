@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
@@ -12,8 +13,38 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/downloads"
+	"github.com/mchrisgm/iglu-code/internal/status"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
+
+// statusFile is a status page component set by hand (spec §13.4). The
+// components themselves are fixed, so only their overrides travel.
+type statusFile struct {
+	Component string     `json:"component" yaml:"component"`
+	State     string     `json:"state" yaml:"state"`
+	Message   string     `json:"message,omitempty" yaml:"message,omitempty"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty" yaml:"expires_at,omitempty"`
+}
+
+// StatusFile is a bundle's statusFile.
+type StatusFile = statusFile
+
+func (e *Exporter) statusFiles(ctx context.Context) ([]file, error) {
+	list, err := status.NewStore(e.Pool).Overrides(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]file, 0, len(list))
+	for _, o := range list {
+		f := &statusFile{Component: o.Component, State: string(o.State), Message: o.Message}
+		if !o.ExpiresAt.IsZero() {
+			t := o.ExpiresAt.UTC()
+			f.ExpiresAt = &t
+		}
+		out = append(out, file{kind: "status_components", path: "status-components/" + o.Component, object: f})
+	}
+	return out, nil
+}
 
 // The catalogues already have slug ids, so files are named by id.
 
@@ -175,6 +206,23 @@ type accessReviewFile struct {
 	AutoAction   string    `json:"auto_action_on_no_response" yaml:"auto_action_on_no_response"`
 }
 
+// runtimesFile is one language's part of the runtime catalogue: metadata
+// and checksums, never the artifacts (spec §13.4).
+type runtimesFile struct {
+	Lang     string           `json:"lang" yaml:"lang"`
+	Versions []runtimeVersion `json:"versions" yaml:"versions"`
+}
+
+type runtimeVersion struct {
+	Version string `json:"version" yaml:"version"`
+	// Status is empty for a version not yet published.
+	Status      string `json:"status,omitempty" yaml:"status,omitempty"`
+	Sha256      string `json:"sha256" yaml:"sha256"`
+	SignatureOK bool   `json:"signature_ok" yaml:"signature_ok"`
+	EOLDate     string `json:"eol_date,omitempty" yaml:"eol_date,omitempty"`
+	Notes       string `json:"notes,omitempty" yaml:"notes,omitempty"`
+}
+
 // catalogueFiles writes every object of kind, or only the one with id only.
 func (e *Exporter) catalogueFiles(ctx context.Context, kind string, r refs, only string) ([]file, error) {
 	var out []file
@@ -320,6 +368,34 @@ func (e *Exporter) catalogueFiles(ctx context.Context, kind string, r refs, only
 				v.BuiltAt = &at
 			}
 			f.Versions = append(f.Versions, v)
+		}
+	case "runtimes":
+		rows, err := store.New(e.Pool).Runtimes(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("configio: runtimes: %w", err)
+		}
+		byLang := map[string]*runtimesFile{}
+		for _, r := range rows {
+			if skip(r.Lang) {
+				continue
+			}
+			f := byLang[r.Lang]
+			if f == nil {
+				f = &runtimesFile{Lang: r.Lang}
+				byLang[r.Lang] = f
+				add("runtimes", r.Lang, f)
+			}
+			v := runtimeVersion{Version: r.Version, Sha256: r.Sha256, SignatureOK: r.SignatureOk, Notes: r.Notes}
+			if r.PublishedAt.Valid {
+				v.Status = r.Status
+			}
+			if r.EolDate.Valid {
+				v.EOLDate = r.EolDate.Time.Format(time.DateOnly)
+			}
+			f.Versions = append(f.Versions, v)
+		}
+		for _, f := range byLang {
+			slices.SortFunc(f.Versions, func(a, b runtimeVersion) int { return strings.Compare(a.Version, b.Version) })
 		}
 	case "access_reviews":
 		list, err := e.Reviews.List(ctx)

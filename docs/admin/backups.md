@@ -9,33 +9,39 @@ disk or the node.
 
 1. In Proxmox, add a storage that holds backups (`content` includes `backup`), such as a
    Proxmox Backup Server datastore, reachable from every node.
-2. Admin → Settings → **Cluster, backup & DR** → Igloo backups:
+2. Use a Proxmox Backup Server storage with **client-side encryption** (spec §15.3): in
+   Datacenter → Storage, open the PBS storage and, under **Encryption**, create or upload
+   a key. Keep a copy of the key outside the cluster ([Encryption
+   keys](encryption-keys.md#the-backup-encryption-key)): without it the backups cannot be
+   read. Iglu does not check whether the storage is Proxmox Backup Server or encrypted.
+3. Admin → Settings → **Cluster, backup & DR** → Igloo backups:
 
    | Setting | Default | What it does |
    |---|---|---|
    | `backup.storage` | empty | The Proxmox storage backups go to. Empty turns igloo backups off and removes Iglu's backup jobs. |
    | `backup.window` | `01:00-05:00` | The hours, in the Proxmox nodes' time, in which backups run. Igloos are spread over its hours so they do not all start at once. |
 
-3. Give people a schedule through a policy (Admin → Policies): `backup.schedule` is
+4. Give people a schedule through a policy (Admin → Policies): `backup.schedule` is
    `off`, `weekly` (Sunday) or `daily`, the most frequent of a person's groups winning, and
    `backup.retention` says how many daily, weekly and monthly backups are kept, each the
    largest of their groups.
 
 Every 10 minutes Iglu writes the backup jobs in Proxmox (Datacenter → Backup) that match:
-one job per schedule and hour of the window, named `iglu-daily-2`, `iglu-weekly-0` and so
-on, holding the igloos that belong there. It changes a job only when its contents change,
+one job per schedule, hour of the window and retention, named like `iglu-daily-2-7-4-3`
+(daily, hour 2, keeping 7 daily, 4 weekly and 3 monthly), holding the igloos that belong
+there. It changes a job only when its contents change,
 and deletes `iglu-*` jobs it no longer needs; it never touches other jobs. A new igloo
 joins a job within 10 minutes. The API token needs the backup storage and `Sys.Modify`
-on `/` (not propagated) to manage the jobs; `scripts/create-pve-token.sh` grants both when
+on `/` (not propagated) to manage the jobs; `scripts/create-proxmox-role.sh` grants both when
 given the backup storage ([Proxmox](proxmox.md#create-the-api-token)).
 
 Listing, restoring and removing backups need `VM.Backup` on the igloos and
 `Datastore.AllocateSpace` on the backup storage. Without `VM.Backup` Proxmox does not
-refuse: it lists no backups. A token made before the script granted it needs the script
-run again, with the same arguments.
+refuse: it lists no backups, and **Admin → Backups** says so. A token made before the
+script granted it needs the script run again, with the same arguments.
 
-Jobs back up in `snapshot` mode, keep the retention as Proxmox prune settings (the
-largest across the job's igloos; one backup when none is set), and leave out
+Jobs back up in `snapshot` mode, keep the retention as Proxmox prune settings (each
+igloo keeps what its owner's policy says; one backup when none is set), and leave out
 `/var/lib/iglu` and `/run/iglu`, which hold the agent's credentials. Bind mounts, such as
 network drives, are never in a backup. Quarantined igloos are not backed up.
 
@@ -76,3 +82,20 @@ the delete is refused (409 `in_use`), since that backup is all the new igloo has
 `make demo` sets `backup.storage` to `pbs-mock` and gives the Dev-Standard policy daily
 backups and Analyst-Notebook weekly ones. The fake cluster makes one backup, dated the
 night before, for each igloo a job names.
+
+## Verify the backups
+
+A backup that cannot be read back is no backup. On the Proxmox Backup Server, add a
+**verify job** for the datastore (the datastore, then **Verify Jobs → Add**) on a weekly
+schedule (spec §15.3). Iglu does not create it: its API token reaches Proxmox VE, not the
+backup server. What the job finds comes back with the backup list: each backup on an
+igloo's **Save points** tab says **Verified** or **Verification failed**, and says
+nothing until a job has looked. Other kinds of storage cannot verify.
+
+## The Backups page
+
+**Admin → Backups** (`backups.manage`, the `admin` role) lists every igloo a backup job
+may name, those with no backup in the last 48 hours first: the newest backup, how many are
+kept, what they take (before deduplication), the owner's schedule and what a verify job
+found. An igloo backed up weekly, or with backups off in its owner's policy, shows as
+having no recent backup. Restore drills and recovery targets are not built.

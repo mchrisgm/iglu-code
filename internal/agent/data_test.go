@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"maps"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -49,7 +50,7 @@ func TestApplyDataWritesConnectionFilesAndRemovesThemWhenDetached(t *testing.T) 
 		{Slug: "risk", Name: "Risk", Type: "postgres", Environment: "uat", Classification: "internal", Mode: "read_write", AuthMode: "user_password",
 			Host: "pg.firm.example", Port: 5432, Database: "risk"},
 		{Slug: "crm", Name: "CRM", Type: "mysql", Environment: "dev", Classification: "internal", Mode: "read", AuthMode: "service",
-			Host: "my.firm.example", Port: 3306, Database: "crm"},
+			Host: "my.firm.example", Port: 3306, Database: "crm", Settings: map[string]string{"tls_mode": "VERIFY_IDENTITY"}},
 		{Slug: "lake", Name: "Lake", Type: "s3", Environment: "prod", Classification: "internal", Mode: "read", AuthMode: "service",
 			Settings: map[string]string{"bucket": "lake", "region": "eu-west-2"}},
 		{Slug: "prices", Name: "Prices", Type: "http_api", Environment: "prod", Classification: "public", Mode: "read", AuthMode: "anonymous",
@@ -61,7 +62,8 @@ func TestApplyDataWritesConnectionFilesAndRemovesThemWhenDetached(t *testing.T) 
 
 	odbc := read(odbcINI)
 	for _, want := range []string{"[IGLU_SALES_DW]", "Driver = ODBC Driver 18 for SQL Server", "Server = tcp:sql01.firm.example,1433",
-		"Encrypt = strict", "ApplicationIntent = ReadOnly", "[IGLU_RISK]", "SSLmode = verify-full", "[IGLU_CRM]"} {
+		"Encrypt = strict", "ApplicationIntent = ReadOnly", "[IGLU_RISK]", "SSLmode = verify-full\npqopt = sslrootcert=/etc/ssl/certs/ca-certificates.crt\n",
+		"DATABASE = crm\nFORCETLS = 1\nSSLCA = /etc/ssl/certs/ca-certificates.crt\nSSLVERIFY = 1\n"} {
 		if !strings.Contains(odbc, want) {
 			t.Errorf("odbc.ini lacks %q:\n%s", want, odbc)
 		}
@@ -71,10 +73,10 @@ func TestApplyDataWritesConnectionFilesAndRemovesThemWhenDetached(t *testing.T) 
 		strings.Contains(inst, "MariaDB") {
 		t.Errorf("odbcinst.ini:\n%s", inst)
 	}
-	if pg := read(pgService); !strings.Contains(pg, "[risk]\nhost=pg.firm.example\nport=5432\ndbname=risk\nsslmode=verify-full\nsslrootcert=system\n") {
+	if pg := read(pgService); !strings.Contains(pg, "[risk]\nhost=pg.firm.example\nport=5432\ndbname=risk\nsslmode=verify-full\nsslrootcert=/etc/ssl/certs/ca-certificates.crt\n") {
 		t.Errorf("pg_service.conf:\n%s", pg)
 	}
-	if cnf := read(filepath.Join(mysqlConfDir, "iglu-crm.cnf")); !strings.Contains(cnf, "[client-iglu-crm]\nhost=my.firm.example") {
+	if cnf := read(filepath.Join(mysqlConfDir, "iglu-crm.cnf")); !strings.Contains(cnf, "[client-iglu-crm]\nhost=my.firm.example\nport=3306\ndatabase=crm\nssl-ca=/etc/ssl/certs/ca-certificates.crt\nssl-verify-server-cert=1\n") {
 		t.Errorf("iglu-crm.cnf:\n%s", cnf)
 	}
 	if aws := read(awsConfig); !strings.Contains(aws, "[profile iglu-lake]\ncredential_process = /usr/local/bin/iglu-data aws-credentials lake\nregion = eu-west-2\n") {
@@ -82,7 +84,7 @@ func TestApplyDataWritesConnectionFilesAndRemovesThemWhenDetached(t *testing.T) 
 	}
 	env := read(dataProfile)
 	for _, want := range []string{"export IGLU_DATA_SALES_DW_DSN='IGLU_SALES_DW'", "export IGLU_DATA_RISK_MODE='read_write'", "export IGLU_DATA_RISK_TYPE='postgres'",
-		"export IGLU_DATA_LAKE_BUCKET='lake'", "export IGLU_DATA_PRICES_URL='https://prices.firm.example/v1'", "export PGSERVICEFILE="} {
+		"export IGLU_DATA_CRM_TLS_MODE='VERIFY_IDENTITY'", "export IGLU_DATA_LAKE_BUCKET='lake'", "export IGLU_DATA_PRICES_URL='https://prices.firm.example/v1'", "export PGSERVICEFILE="} {
 		if !strings.Contains(env, want) {
 			t.Errorf("iglu-data.sh lacks %q:\n%s", want, env)
 		}
@@ -135,6 +137,49 @@ func TestApplyDataWritesConnectionFilesAndRemovesThemWhenDetached(t *testing.T) 
 	}
 	if !strings.Contains(read(odbcinstINI), "ODBC Driver 18") {
 		t.Error("a driver entry was removed")
+	}
+}
+
+func TestApplyDataLinksEachDriveIntoTheHome(t *testing.T) {
+	root := t.TempDir()
+	drives := filepath.Join(root, devHome, "drives")
+	if err := os.MkdirAll(drives, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	// What the person put there themselves is left alone.
+	if err := os.Symlink("/srv/mine", filepath.Join(drives, "mine")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(drives, "taken"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	drive := func(slug string) agentapi.DataSource {
+		return agentapi.DataSource{Slug: slug, Type: "smb", Mode: "read"}
+	}
+	links := func() map[string]string {
+		entries, err := os.ReadDir(drives)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]string{}
+		for _, e := range entries {
+			got[e.Name()], _ = os.Readlink(filepath.Join(drives, e.Name()))
+		}
+		return got
+	}
+	if err := writeData(root, []agentapi.DataSource{drive("research"), drive("taken")}); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"research": "/mnt/drives/research", "mine": "/srv/mine", "taken": ""}
+	if got := links(); !maps.Equal(got, want) {
+		t.Errorf("links %q", got)
+	}
+	if err := writeData(root, nil); err != nil {
+		t.Fatal(err)
+	}
+	delete(want, "research")
+	if got := links(); !maps.Equal(got, want) {
+		t.Errorf("after detach %q", got)
 	}
 }
 

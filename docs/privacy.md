@@ -22,6 +22,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `audit_events` | user ids, name, IP and user agent (encrypted with the person's data key), UPN HMAC, roles | The audit log | Every action | `privacy.retention_audit_days`; personal fields shredded with the data key |
 | `barrier_crossings` | user ids, reasons | Approved crossings of information barriers | The person; approvers | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `barrier_events` | user ids of both sides | Crossings and blocked attempts | Iglu | Until the person is deleted (inactive viewers, suspended people, erasure) |
+| `barrier_suspensions` | user ids of owners and those kept out | What a barrier cuts off that was shared before | Iglu | Until it no longer crosses the barrier |
 | `barriers` | a user id: who made or changed it (owner) | Information barriers | Compliance | Until the object is deleted; the id stays a bare id once the person is gone |
 | `break_glass` | user id, TOTP secret (encrypted), password hash | The emergency account | Admins | Until break-glass is removed |
 | `change_requests` | author and decider ids, reasons, before and after | Change approval | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
@@ -40,8 +41,10 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `download_approvers` | user ids | Who may decide a download request | Iglu, from the requester's policies | `privacy.retention_downloads_days` |
 | `download_decisions` | approver id, comment | Download decisions | Approvers | `privacy.retention_downloads_days`; deleted with the approver |
 | `download_requests` | requester id, justification, file names and hashes, masked findings | Download requests | The person | `privacy.retention_downloads_days` once the files are gone |
+| `egress_decisions` | user id, igloo id, host and port, allowed or refused, per-minute counts | The connection log for security investigations | The egress proxy | `privacy.retention_edge_logs_days` |
 | `egress_sets` | a user id: who made or changed it (owner) | Egress allow lists | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
-| `egress_usage` | user id, igloo id, host, per-minute counts | Metering and AI usage | The egress proxy | `privacy.retention_usage_months` |
+| `egress_usage` | user id, igloo id, host, per-minute counts | Metering and AI usage | The egress proxy | `privacy.retention_edge_logs_days`, then summed into egress_usage_hours |
+| `egress_usage_hours` | user id, igloo id, hourly counts; the host only for AI services | Metering and AI usage | egress_usage | `privacy.retention_usage_months` |
 | `git_credential_issues` | linked to an igloo, so its owner | Git credentials issued | Iglu | Until the igloo is deleted |
 | `grants` | user ids | Granted access requests | Deciders | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `group_members` | user ids | Group membership | Admins, owners, directory sync | Until the person is deleted (inactive viewers, suspended people, erasure) |
@@ -71,6 +74,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `platform_logs` | log lines can hold user and igloo ids | Iglu's own logs for the live console | Iglu | `privacy.retention_platform_logs_days` |
 | `policies` | values of settings listed below can name people | Policies | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `privacy_erasures` | user ids, certificate | Erasure requests and certificates | Privacy officers | Kept as the record of erasure |
+| `privacy_exports` | user ids of the person and of who asked | Personal data exports waiting to be downloaded | Privacy officers, the person | 24 hours, or until downloaded |
 | `project_members` | user ids | Project collaborators | Project owners | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `project_repos` | a user id: who made or changed it (who added it) | Repositories linked to projects | Project owners | Until the object is deleted; the id stays a bare id once the person is gone |
 | `project_setups` | linked to a project, so its owner | New-project setup steps | Iglu | Kept with the project |
@@ -124,7 +128,7 @@ Marked `PersonalData` in the settings registry; a test fails when a setting that
 | Audit JSONL file (AUDIT_LOG_FILE) | Every audit event with user ids, not names or addresses | Renamed daily; the SIEM's retention applies |
 | Audit archive files (AUDIT_ARCHIVE_DIR) | Purged audit events, personal fields still encrypted with data keys | The firm's archive policy; shredded keys make them pseudonymous |
 | Server log (stdout) | User and igloo ids, request paths, client IPs | The log collector's retention |
-| Download staging folder | Files people asked to download | Until the download expires |
+| Download staging folder | Files people asked to download, and personal data exports | Until the download expires or its last use |
 
 ## Records retention map
 
@@ -143,9 +147,9 @@ The last two columns are for the firm's own regulatory references and its confir
 | inactive_viewers | `privacy.retention_inactive_viewers_days` | 365 days | | |
 | suspended_users | `privacy.pseudonymise_delay_days` | 30 days | | |
 
-Command events, session recordings and download and ticket metadata have their settings
-now; their stores come with command audit and session recording (P2), download approval
-and ticketing (P2). Until then the purge report lists them as `not stored yet`.
+Command events and session recordings have their settings now; their stores come with
+command audit and session recording (P2), and the links from downloads to tickets with
+ticketing (P2). Until then the purge report lists them as `not stored yet`.
 
 ## DPIA template
 

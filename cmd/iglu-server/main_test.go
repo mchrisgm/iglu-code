@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/api"
+	"github.com/mchrisgm/iglu-code/internal/registry"
 )
 
 func TestServeAnswersAndStopsCleanlyOnCancel(t *testing.T) {
@@ -113,6 +114,23 @@ func TestLoadConfigReadsMockMode(t *testing.T) {
 	// A typo must not silently run against real systems, or silently mock them.
 	if _, problems := loadConfig(env("true")); len(problems) != 1 || !strings.Contains(problems[0], "IGLU_MOCK") {
 		t.Errorf("IGLU_MOCK=true: problems = %v, want one naming IGLU_MOCK", problems)
+	}
+}
+
+func TestLoadConfigReadsIgluDemo(t *testing.T) {
+	for _, c := range []struct {
+		mock, demo, want string
+		refused          bool
+	}{
+		{"1", "", "", false}, {"1", "1", "1", false}, {"1", "fresh", "fresh", false},
+		{"1", "yes", "", true}, {"", "1", "", true},
+	} {
+		env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_ENC_KEYS": testKeys, "IGLU_WORKSPACE_DOMAIN": "ws.iglu.firm.example",
+			"IGLU_BASE_URL": "https://iglu.firm.example", "IGLU_MOCK": c.mock, "IGLU_DEMO": c.demo}
+		cfg, problems := loadConfig(func(k string) string { return env[k] })
+		if cfg.demo != c.want || (len(problems) == 1 && strings.Contains(problems[0], "IGLU_DEMO")) != c.refused {
+			t.Errorf("IGLU_MOCK=%q IGLU_DEMO=%q: demo = %q, problems = %q", c.mock, c.demo, cfg.demo, problems)
+		}
 	}
 }
 
@@ -327,23 +345,21 @@ func TestWorkspaceConfigNeedsADomainOutsideDevelopment(t *testing.T) {
 	}
 }
 
-func TestLoadConfigReadsTheEgressLimits(t *testing.T) {
-	for _, tc := range []struct {
-		mbps, conns string
-		wantBytes   float64
-		wantConns   int
-		problem     bool
-	}{
-		{"", "", 50e6 / 8, 200, false},
-		{"100", "500", 100e6 / 8, 500, false},
-		{"0", "", 50e6 / 8, 200, true},
-		{"fast", "", 50e6 / 8, 200, true},
-		{"", "-1", 50e6 / 8, 200, true},
-	} {
-		env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_MOCK": "1", "EGRESS_MBPS_PER_IGLOO": tc.mbps, "EGRESS_MAX_CONNECTIONS_PER_IGLOO": tc.conns}
-		cfg, problems := loadConfig(func(k string) string { return env[k] })
-		if cfg.egressBytesPerSecond != tc.wantBytes || cfg.egressMaxConns != tc.wantConns || (len(problems) > 0) != tc.problem {
-			t.Errorf("mbps %q conns %q: got %v B/s %d, problems %q", tc.mbps, tc.conns, cfg.egressBytesPerSecond, cfg.egressMaxConns, problems)
+// §7.5 with §5.7: the caps are registry settings, seeded from the
+// environment at the first start, and a bad seed refuses it.
+func TestTheEgressLimitsAreSettingsSeededFromTheEnvironment(t *testing.T) {
+	for env, key := range map[string]string{"EGRESS_MBPS_PER_IGLOO": "network.egress_mbps_per_igloo", "EGRESS_MAX_CONNECTIONS_PER_IGLOO": "network.egress_max_connections_per_igloo"} {
+		def, ok := registry.Lookup(key)
+		if !ok || def.EnvSeed != env || def.Category != "network_egress" {
+			t.Fatalf("%s: %+v", key, def)
+		}
+		if raw, err := def.ParseSeed("100"); err != nil || string(raw) != "100" {
+			t.Errorf("%s=100: %s %v", env, raw, err)
+		}
+		for _, bad := range []string{"0", "-1", "fast"} {
+			if _, err := def.ParseSeed(bad); err == nil {
+				t.Errorf("%s=%s was accepted", env, bad)
+			}
 		}
 	}
 }
@@ -416,11 +432,13 @@ func TestLoadConfigReadsTheNodeHelpers(t *testing.T) {
 
 // Spec §32: the README lists every environment variable. A variable the
 // binaries read and the table leaves out is found here, not by an operator.
-func TestReadmeNamesEveryEnvironmentVariable(t *testing.T) {
+// Settings → System lists what Iglu takes from its environment too (spec §5.7).
+func TestReadmeAndSystemSettingsNameEveryEnvironmentVariable(t *testing.T) {
 	readme, err := os.ReadFile("../../README.md")
 	if err != nil {
 		t.Fatal(err)
 	}
+	system := api.Environment(func(string) string { return "" })
 	read := regexp.MustCompile(`(?:getenv|Getenv|LookupEnv)\("([A-Z][A-Z0-9_]+)"\)`)
 	for _, root := range []string{"..", "../../internal"} {
 		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -429,15 +447,53 @@ func TestReadmeNamesEveryEnvironmentVariable(t *testing.T) {
 			}
 			src, err := os.ReadFile(path) //nolint:gosec // a test reading this repository's own source
 			for _, m := range read.FindAllSubmatch(src, -1) {
-				// PATH and CI belong to the machine, not to Iglu.
-				if name := string(m[1]); name != "PATH" && name != "CI" && !strings.Contains(string(readme), "`"+name+"`") {
+				name := string(m[1])
+				if name == "PATH" || name == "CI" {
+					continue // the machine's, not Iglu's
+				}
+				if !strings.Contains(string(readme), "`"+name+"`") {
 					t.Errorf("%s reads %s, which the README's Environment table does not name", path, name)
+				}
+				if _, listed := system[name]; !listed && name != "IGLU_TEST_DATABASE_URL" {
+					t.Errorf("%s reads %s, which Settings → System does not list", path, name)
 				}
 			}
 			return err
 		})
 		if err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+func TestTheSecurityChecklistNamesTestsThatExist(t *testing.T) {
+	doc, err := os.ReadFile("../../docs/threat-model.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, list, _ := strings.Cut(string(doc), "\n## Security checklist\n")
+	list, _, _ = strings.Cut(list, "\n## ")
+	named := regexp.MustCompile("`(Test[A-Za-z0-9]+)`").FindAllStringSubmatch(list, -1)
+	if len(named) < 30 {
+		t.Fatalf("the checklist names %d tests", len(named))
+	}
+	var tests strings.Builder
+	for _, root := range []string{"..", "../../internal"} {
+		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(path, "_test.go") {
+				return err
+			}
+			src, err := os.ReadFile(path) //nolint:gosec // a test reading this repository's own source
+			tests.Write(src)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, m := range named {
+		if !strings.Contains(tests.String(), "\nfunc "+m[1]+"(") {
+			t.Errorf("docs/threat-model.md names %s, which does not exist", m[1])
 		}
 	}
 }

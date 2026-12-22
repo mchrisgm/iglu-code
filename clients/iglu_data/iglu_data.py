@@ -11,23 +11,30 @@ Iglu writes when sources are attached; ~/data/README.md lists them.
     df = iglu_data.read("trades-uat", "select 1")  # a pandas DataFrame
 
 Standard library only; the adapters use pyodbc, psycopg (or psycopg2),
-PyMySQL, SQLAlchemy, boto3, the Snowflake and Databricks connectors when
-they are installed.
+PyMySQL, oracledb, SQLAlchemy, boto3, the Snowflake and Databricks connectors
+when they are installed.
 """
 
+import base64
 import importlib
 import json
+import os
 import re
 import shlex
+import ssl
 import struct
 import subprocess
+import urllib.error
+import urllib.request
 from urllib.parse import quote
 
-__all__ = ["credential", "settings", "url", "connect", "engine", "read"]
+__all__ = ["credential", "settings", "url", "connect", "engine", "read", "test"]
+DRIVES = "/mnt/drives"
 
 HELPER = "/usr/local/bin/iglu-data"
 PROFILE = "/etc/profile.d/iglu-data.sh"
-MSSQL_DRIVER = "ODBC Driver 18 for SQL Server"
+# The igloo's trust store in one file, with the firm's CAs.
+CAS = "/etc/ssl/certs/ca-certificates.crt"
 # pyodbc's pre-connect attribute for an Entra access token (Microsoft ODBC
 # Driver for SQL Server: SQL_COPT_SS_ACCESS_TOKEN).
 SQL_COPT_SS_ACCESS_TOKEN = 1256
@@ -89,21 +96,56 @@ def _kind(s):
 
 
 def url(source):
-    """A SQLAlchemy URL for a database source authenticated by password."""
+    """A SQLAlchemy URL for a database source authenticated by password.
+
+    It names the source's own settings (its ODBC data source, service or TNS
+    entry), so its TLS rules apply. engine is safer still: it never holds the
+    password, and refuses a MySQL server that offers no TLS.
+    """
     s = settings(source)
     user, password, token, _ = _secret(source)
     if token:
         raise Error("%s signs in with a token; use iglu_data.connect or iglu_data.engine." % source)
     auth = quote(user, safe="") + (":" + quote(password, safe="") if password else "")
-    where = "%s:%s/%s" % (s.get("host", ""), s.get("port", ""), quote(s.get("database", ""), safe=""))
-    kind = _kind(s)
+    kind = s.get("type")
     if kind == "postgres":
-        return "postgresql+psycopg://%s@%s" % (auth, where)
+        return "postgresql+psycopg://%s@/?service=%s" % (auth, source)
     if kind == "mysql":
-        return "mysql+pymysql://%s@%s" % (auth, where)
-    if kind == "odbc":
-        return "mssql+pyodbc://%s@%s?driver=%s" % (auth, where, quote(MSSQL_DRIVER))
+        where = "%s:%s/%s" % (s.get("host", ""), s.get("port", ""), quote(s.get("database", ""), safe=""))
+        return "mysql+pymysql://%s@%s?%s" % (auth, where, _MYSQL_URL_TLS[_tls_mode(s)])
+    if kind == "mssql":
+        return "mssql+pyodbc://%s@%s" % (auth, s["dsn"])
+    if kind == "oracle":
+        return "oracle+oracledb://%s@IGLU_%s" % (auth, _name(source))
     raise Error("%s is not a database SQLAlchemy reaches; use iglu_data.connect." % source)
+
+
+# tls_mode as PyMySQL's options, each checked against a real server.
+_MYSQL_URL_TLS = {
+    "VERIFY_IDENTITY": "ssl_ca=%s&ssl_check_hostname=true" % CAS,
+    "VERIFY_CA": "ssl_verify_cert=1",
+    "REQUIRED": "ssl_verify_cert=0",
+}
+
+
+def _tls_mode(s):
+    mode = s.get("tls_mode", "")
+    return mode if mode in _MYSQL_URL_TLS else "VERIFY_IDENTITY"
+
+
+def _mysql(source, s, user, password, **extra):
+    pymysql = _module("pymysql")
+    mode, tls = _tls_mode(s), ssl.create_default_context()
+    tls.verify_flags &= ~ssl.VERIFY_X509_STRICT  # Python 3.13 refuses CAs that OpenSSL and the other clients take
+    tls.check_hostname = mode == "VERIFY_IDENTITY"
+    if mode == "REQUIRED":
+        tls.verify_mode = ssl.CERT_NONE
+    conn = pymysql.connect(host=s.get("host"), port=int(s.get("port", "3306")), database=s.get("database"),
+                           user=user, password=password, ssl=tls, **extra)
+    if not isinstance(conn._sock, ssl.SSLSocket):  # older PyMySQL goes on without TLS when the server offers none
+        conn.close()
+        raise Error("%s offers no encrypted connection, so Iglu did not use it." % source)
+    return conn
 
 
 def _access_token(token):
@@ -123,6 +165,10 @@ def _module(*names):
 
 def connect(source):
     """A connection, or a client for storage and APIs, signed in for you."""
+    return _connect(source)
+
+
+def _connect(source, **extra):
     s = settings(source)
     user, password, token, cred = _secret(source)
     kind = _kind(s)
@@ -136,8 +182,9 @@ def connect(source):
         pg = _module("psycopg", "psycopg2")
         return pg.connect(service=source, user=user, password=password)
     if kind == "mysql":
-        pymysql = _module("pymysql")
-        return pymysql.connect(host=s.get("host"), port=int(s.get("port", "3306")), database=s.get("database"), user=user, password=password)
+        return _mysql(source, s, user, password, **extra)
+    if kind == "oracle":
+        return _module("oracledb").connect(user=user, password=password, dsn="IGLU_" + _name(source))
     if kind == "s3":
         boto3 = _module("boto3")
         return boto3.Session(profile_name=s.get("profile", "iglu-" + source)).client("s3")
@@ -156,15 +203,102 @@ def connect(source):
 
 
 def engine(source, **kwargs):
-    """A SQLAlchemy engine; sources that sign in with a token get a fresh one per connection."""
+    """A SQLAlchemy engine. Each connection it opens comes from connect, with the source's TLS rules and a fresh credential."""
     sqlalchemy = _module("sqlalchemy")
-    s = settings(source)
-    if _kind(s) == "odbc" and s.get("auth") == "entra_token":
-        return sqlalchemy.create_engine("mssql+pyodbc://", creator=lambda: connect(source), **kwargs)
-    return sqlalchemy.create_engine(url(source), **kwargs)
+    kind, extra = settings(source).get("type"), {}
+    if kind == "postgres":
+        dialect = "postgresql+" + _module("psycopg", "psycopg2").__name__
+    elif kind == "mysql":
+        dialect, extra = "mysql+pymysql", {"client_flag": 2}  # CLIENT.FOUND_ROWS, which SQLAlchemy counts on
+    elif kind in ("mssql", "oracle"):
+        dialect = {"mssql": "mssql+pyodbc", "oracle": "oracle+oracledb"}[kind]
+    else:
+        raise Error("%s is not a database SQLAlchemy reaches; use iglu_data.connect." % source)
+    return sqlalchemy.create_engine(dialect + "://", creator=lambda: _connect(source, **extra), **kwargs)
 
 
 def read(source, query, **kwargs):
     """Run a query and return a pandas DataFrame."""
     pandas = _module("pandas")
     return pandas.read_sql(query, engine(source), **kwargs)
+
+
+class _Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None  # following would send the credential to another host
+
+
+def _request(url, method, headers):
+    """The status an HTTP server answers; its refusals are answers too."""
+    try:
+        with urllib.request.build_opener(_Stay).open(urllib.request.Request(url, method=method, headers=headers), timeout=30) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+
+
+def _check(source):
+    """Try the source once; returns what was tried, or raises."""
+    s = settings(source)
+    kind = s.get("type", "")
+    if kind in ("smb", "nfs"):
+        path = os.path.join(DRIVES, source)
+        if not os.path.ismount(path):
+            raise Error("The drive is not mounted yet. Restart the igloo to mount it.")
+        with os.scandir(path) as entries:
+            next(entries, None)
+        return "Directory listing of " + path
+    if kind == "s3":
+        connect(source).list_objects_v2(Bucket=s.get("bucket", ""), Prefix=s.get("prefix", ""), MaxKeys=1)
+        return "Listing of the bucket"
+    if kind in ("azure_blob", "adls"):
+        user, password, token, _ = _secret(source)
+        with open(s["config"], encoding="utf-8") as f:
+            conf = json.load(f)
+        base = conf.get("endpoint") or "https://%s.blob.core.windows.net" % conf.get("account", "")
+        where = "%s/%s?restype=container&comp=list&maxresults=1" % (base.rstrip("/"), quote(conf.get("container", ""), safe=""))
+        headers, secret = {"x-ms-version": "2021-08-06"}, token or password
+        if s.get("auth") == "entra_token":
+            headers["Authorization"] = "Bearer " + secret
+        elif "sig=" in secret:
+            where += "&" + secret.lstrip("?")
+        elif s.get("auth") != "anonymous":
+            raise Error("Iglu can test this source with a SAS token or your Microsoft sign-in only. Try it with your own client.")
+        status = _request(where, "GET", headers)
+        if status >= 300:
+            raise Error("The storage account answered HTTP %d." % status)
+        return "Listing of the container"
+    if kind == "http_api":
+        user, password, token, _ = _secret(source)
+        headers = {}
+        if token:
+            name = s.get("header")
+            headers[name or "Authorization"] = token if name else "Bearer " + token
+        elif user:
+            headers["Authorization"] = "Basic " + base64.b64encode(("%s:%s" % (user, password)).encode()).decode()
+        status = _request(s.get("url", ""), "HEAD", headers)
+        if status in (401, 403, 407) or status >= 500:
+            raise Error("The API answered HTTP %d." % status)
+        return "HEAD request (HTTP %d)" % status
+    conn, query = connect(source), "SELECT 1 FROM DUAL" if kind == "oracle" else "SELECT 1"
+    try:
+        cursor = conn.cursor()
+        cursor.execute(query)
+        cursor.fetchone()
+    finally:
+        conn.close()
+    return query
+
+
+def test(source):
+    """Test from the igloo: {"ok", "check", "detail"}, never holding a secret."""
+    secrets = []
+    try:
+        if settings(source).get("type") not in ("smb", "nfs"):
+            secrets = [v for k, v in credential(source).items() if not k.endswith(("_EXPIRES", "_USER")) and v]
+        return {"ok": True, "check": _check(source), "detail": ""}
+    except Exception as e:  # every driver raises its own
+        said = str(e) or type(e).__name__
+        for v in secrets:
+            said = said.replace(v, "***")
+        return {"ok": False, "check": "", "detail": said[:500]}

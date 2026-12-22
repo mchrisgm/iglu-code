@@ -7,12 +7,15 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
 
 // Host is one node's iglu-hostd as Iglu uses it. *Client is the real one;
@@ -25,10 +28,14 @@ type Host interface {
 	Unmount(ctx context.Context, d Drive) error
 	FlushFlows(ctx context.Context, f Flows) error
 	Bind(ctx context.Context, b Binds) (bool, error)
+	SetDocker(ctx context.Context, d Docker) error
 	Suspend(ctx context.Context, h Hold) error
 	Resume(ctx context.Context, h Hold) error
 	FlowCounts(ctx context.Context) (FlowCounts, error)
+	SavePointSizes(ctx context.Context) ([]SavePoints, error)
+	SetServices(ctx context.Context, s Services) (ServicesSet, error)
 	AdoptGuest(ctx context.Context, a Adopt) error
+	ViewFiles(ctx context.Context, v View) (Viewed, error)
 }
 
 // ErrNoHelper says a node has no iglu-hostd configured.
@@ -88,15 +95,21 @@ func LoadTLS(caFile, certFile, keyFile string) (*x509.CertPool, *tls.Certificate
 	return pool, &cert, nil
 }
 
-// Dial returns Hosts for the listed nodes, one client each, made once.
-func Dial(nodes map[string]string, ca *x509.CertPool, cert *tls.Certificate) Hosts {
+// Dial returns Hosts for the listed nodes, one client each, made once. wrap,
+// when set, goes around each client's transport, as the server does to count
+// failures.
+func Dial(nodes map[string]string, ca *x509.CertPool, cert *tls.Certificate, wrap func(http.RoundTripper) http.RoundTripper) Hosts {
 	clients := map[string]Host{}
 	for name, addr := range nodes {
 		var c tls.Certificate
 		if cert != nil {
 			c = *cert
 		}
-		clients[name] = NewClient(addr, ca, c)
+		client := NewClient(addr, ca, c)
+		if wrap != nil {
+			client.http.Transport = wrap(client.http.Transport)
+		}
+		clients[name] = client
 	}
 	return func(node string) (Host, error) {
 		if h, ok := clients[node]; ok {
@@ -116,13 +129,19 @@ type Fake struct {
 	binds   map[int][]Bind
 	held    map[int]map[string]bool
 	flows   FlowCounts
+	// services is what set_services last gave each node.
+	services map[string][]string
 	// OnBind, if set, hears each container's binds as they change, as
 	// Proxmox would record them.
 	OnBind func(vmid int, binds []Bind)
+	// OnDocker, if set, carries out each set_docker, as pct would.
+	OnDocker func(d Docker) error
 	// Adopted lists adoptions as "vmid:from>to"; OnAdopt, if set, carries
 	// each one out, as pmxcfs would.
 	Adopted []string
 	OnAdopt func(node string, a Adopt) error
+	// Snapshots, if set, answers SavePointSizes.
+	Snapshots func(node string) []SavePoints
 }
 
 // NewFake returns an empty Fake.
@@ -177,7 +196,7 @@ func (f *Fake) Mount(_ context.Context, m MountRequest) (string, error) {
 		return "", &Error{Status: 400, Message: "the type must be smb or nfs"}
 	}
 	if _, ok := f.mounts[path]; !ok {
-		f.mounts[path] = Mount{Path: path, Source: m.Remote, FSType: map[string]string{"smb": "cifs", "nfs": "nfs4"}[m.Type], ReadOnly: m.Mode == "ro"}
+		f.mounts[path] = Mount{Path: path, Source: m.Remote, FSType: map[string]string{"smb": "cifs", "nfs": "nfs4"}[m.Type], ReadOnly: m.Mode == "ro", FreeBytes: new(uint64(512 << 30))}
 	}
 	return path, nil
 }
@@ -221,6 +240,14 @@ func (f *Fake) Bind(_ context.Context, b Binds) (bool, error) {
 		f.OnBind(b.VMID, slices.Clone(b.Binds))
 	}
 	return changed, nil
+}
+
+// SetDocker implements Host.
+func (f *Fake) SetDocker(_ context.Context, d Docker) error {
+	if f.OnDocker == nil {
+		return nil
+	}
+	return f.OnDocker(d)
 }
 
 // Suspend implements Host. The mount point must be bound.
@@ -278,11 +305,61 @@ type fakeOn struct {
 
 func (n fakeOn) AdoptGuest(_ context.Context, a Adopt) error { return n.adopt(n.node, a) }
 
+func (n fakeOn) SavePointSizes(context.Context) ([]SavePoints, error) {
+	return n.savePoints(n.node), nil
+}
+
+// SavePointSizes on the Fake itself, outside Hosts, answers for FakeNode.
+func (f *Fake) SavePointSizes(context.Context) ([]SavePoints, error) {
+	return f.savePoints(FakeNode), nil
+}
+
+func (f *Fake) savePoints(node string) []SavePoints {
+	if f.Snapshots == nil {
+		return nil
+	}
+	return f.Snapshots(node)
+}
+
+// ViewFiles shows a made-up home, as mock mode's agent does.
+func (f *Fake) ViewFiles(_ context.Context, v View) (Viewed, error) {
+	if err := v.Check(); err != nil {
+		return Viewed{}, &Error{Status: 400, Message: err.Error()}
+	}
+	const text = "echo read from the stopped disk\n"
+	entry := agentapi.FileEntry{Name: ".bash_history", Kind: "file", Size: int64(len(text))}
+	switch {
+	case !v.Read:
+		return Viewed{Listing: &agentapi.Listing{Path: ".", Entries: []agentapi.FileEntry{entry}}}, nil
+	case v.Path == entry.Name:
+		return Viewed{File: &agentapi.FileContent{Path: entry.Name, Size: entry.Size, Text: text}}, nil
+	}
+	return Viewed{}, &Error{Status: 404, Message: "there is no such file or folder"}
+}
+
 // FlowCounts implements Host: what SetFlows last set.
 func (f *Fake) FlowCounts(context.Context) (FlowCounts, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return FlowCounts{Gateway: f.flows.Gateway, Flows: slices.Clone(f.flows.Flows)}, nil
+}
+
+// Services lists what set_services last gave a node's gateway.
+func (f *Fake) Services(node string) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.services[node])
+}
+
+// SetServices implements Host for the node the Fake answers as.
+func (f fakeOn) SetServices(_ context.Context, s Services) (ServicesSet, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.services == nil {
+		f.services = map[string][]string{}
+	}
+	f.services[f.node] = slices.Clone(s.Elements)
+	return ServicesSet{Gateway: true}, nil
 }
 
 // SetFlows sets the gateway counters FlowCounts reports.

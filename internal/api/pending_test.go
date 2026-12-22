@@ -3,10 +3,15 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
 
 // Spec §4.2: an admin sets people up by email before their first sign-in.
@@ -114,6 +119,20 @@ func TestPeopleAreSetUpBeforeTheirFirstSignIn(t *testing.T) {
 	}
 	if actions != "pending_user.invite,pending_user.invite,pending_user.invite,pending_user.change,pending_user.lookup,pending_user.revoke" {
 		t.Errorf("audited %q", actions)
+	}
+
+	// Dave may see an invitation that also reaches past his groups, not change it.
+	rec = send(s, http.MethodPost, path, fmt.Sprintf(`{"email":"both@firm.example","groups":[{"group_id":%q},{"group_id":%q}]}`, analysts, trading), carol)
+	both := decode[PendingUser](t, rec)
+	if rec.Code != http.StatusCreated || !both.CanChange {
+		t.Fatalf("invite into both = %d %s", rec.Code, rec.Body)
+	}
+	both = decode[PendingUser](t, call(s, http.MethodGet, path+"/"+both.Id.String(), dave))
+	if both.Email != "both@firm.example" || both.CanChange {
+		t.Errorf("Dave reads %+v", both)
+	}
+	if rec := send(s, http.MethodDelete, path+"/"+both.Id.String(), "", dave); rec.Code != http.StatusForbidden {
+		t.Errorf("Dave revokes it = %d %s", rec.Code, rec.Body)
 	}
 }
 
@@ -284,7 +303,7 @@ func TestGroupOwnersInviteIntoTheirGroup(t *testing.T) {
 	if got := decode[PendingUser](t, rec); rec.Code != http.StatusCreated || len(got.Groups) != 2 {
 		t.Fatalf("Dave adds Research to Sam's invitation = %d %s", rec.Code, rec.Body)
 	}
-	members := decode[ListGroupMembers200JSONResponse](t, call(s, http.MethodGet, "/api/admin/groups/"+research+"/members", dave))
+	members := decode[struct{ Pending []PendingMember }](t, call(s, http.MethodGet, "/api/admin/groups/"+research+"/members", dave))
 	if len(members.Pending) != 2 || members.Pending[0].Email != "sam@firm.example" || members.Pending[0].DisplayName != "Sam Singh" ||
 		members.Pending[0].ExpiresAt == nil || members.Pending[1].ActiveFrom == nil {
 		t.Errorf("pending members %+v", members.Pending)
@@ -395,6 +414,20 @@ func TestTheFirstDayFollowsTheGroupsOnboarding(t *testing.T) {
 	if mine.Persona != "analyst" || mine.PersonaFrom != "user" || mine.WelcomeNote != "Hi Sam." || len(mine.Welcome) != 1 {
 		t.Errorf("Sam's first day = %+v", mine)
 	}
+	// What the admin was shown is what Sam gets, step for step.
+	if got, want := mustJSON(t, mine.Tutorials), mustJSON(t, preview.Tutorials); got != want {
+		t.Errorf("Sam's steps = %s\nthe preview said %s", got, want)
+	}
+	values := func(e Entitlements) map[string]string {
+		out := map[string]string{}
+		for _, f := range e.Fields {
+			out[f.Key] = mustJSON(t, f.Value)
+		}
+		return out
+	}
+	if got, want := values(mine.Entitlements), values(preview.Entitlements); !maps.Equal(got, want) {
+		t.Errorf("Sam's entitlements = %v\nthe preview said %v", got, want)
+	}
 	if rec := call(s, http.MethodGet, "/api/admin/users/"+userID(t, pool, "Sam Singh")+"/first-day", carol); rec.Code != http.StatusOK {
 		t.Errorf("user preview = %d %s", rec.Code, rec.Body)
 	}
@@ -473,5 +506,272 @@ func TestAScopedHelperCannotUndoWhatTheyDoNotReach(t *testing.T) {
 		if got.Status != PendingUserStatusPending || got.Version != p.Version || len(got.Groups) != len(p.Groups) || len(got.Roles) != len(p.Roles) {
 			t.Errorf("%s: afterwards %+v, was %+v", c.name, got, p)
 		}
+	}
+}
+
+// Spec §4.2, §5.1: Add people on a group takes the emails of people who have
+// not signed in yet and makes them pending members, under the invite's checks.
+func TestAddPeopleInvitesThoseWhoHaveNotSignedIn(t *testing.T) {
+	s, pool := authServer(t)
+	quinn := signIn(t, s, "microsoft", "quinn") // compliance
+	carol := signIn(t, s, "microsoft", "carol")
+	dave := signIn(t, s, "microsoft", "dave") // no role
+	research, trading := twoGroups(t, pool)
+	if _, err := pool.Exec(t.Context(), `INSERT INTO group_owners (group_id, user_id) VALUES ($1, $2)`, research, userID(t, pool, "Dave Diaz")); err != nil {
+		t.Fatal(err)
+	}
+	barrier := `{"name":"Research and Trading","mode":"block","owner":"` + userID(t, pool, "Quinn Quist") + `","enabled":true,"side_a":["` + research + `"],"side_b":["` + trading + `"]}`
+	if rec := send(s, http.MethodPost, "/api/admin/barriers", barrier, quinn); rec.Code != http.StatusCreated {
+		t.Fatalf("barrier = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, "/api/groups/"+trading+"/pending-members", `{"email":"wes@firm.example"}`, carol); rec.Code != http.StatusCreated {
+		t.Fatalf("Carol invites Wes = %d %s", rec.Code, rec.Body)
+	}
+	add := func(apply bool) (GroupImport, []string) {
+		body, _ := json.Marshal(map[string]any{"format": "list", "apply": apply, "expires_at": "2099-06-30T23:59:59Z",
+			"text": "Sam@firm.example, sam@firm.example, wes@firm.example, carol@firm.example, nobody"})
+		rec := send(s, http.MethodPost, "/api/admin/groups/"+research+"/members/import", string(body), dave)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("import = %d %s", rec.Code, rec.Body)
+		}
+		out := decode[GroupImport](t, rec)
+		var got []string
+		for _, r := range out.Rows {
+			got = append(got, string(r.Status))
+		}
+		return out, got
+	}
+	want := "[will_invite duplicate cannot_invite ok not_found]"
+	if out, got := add(false); fmt.Sprint(got) != want || out.Invited != 0 || deref(out.Rows[2].Message) == "" {
+		t.Errorf("preview %v, invited %d, message %q", got, out.Invited, deref(out.Rows[2].Message))
+	}
+	if list, _ := s.pending.List(t.Context()); len(list) != 1 {
+		t.Fatalf("a preview invited: %d", len(list))
+	}
+	if out, got := add(true); fmt.Sprint(got) != want || out.Invited != 1 || out.Added != 1 {
+		t.Fatalf("apply %v, invited %d, added %d", got, out.Invited, out.Added)
+	}
+	sam, open, err := s.pending.OpenFor(t.Context(), "sam@firm.example")
+	if err != nil || !open || len(sam.Groups) != 1 || sam.Groups[0].GroupID != research || sam.Groups[0].ExpiresAt == nil || sam.DisplayName != "Sam Singh" {
+		t.Errorf("Sam = %+v (%v)", sam, err)
+	}
+	if wes, _, _ := s.pending.OpenFor(t.Context(), "wes@firm.example"); len(wes.Groups) != 1 {
+		t.Errorf("the barrier was crossed: %+v", wes.Groups)
+	}
+}
+
+// Spec §4.2: before the start date the Learn list, the path, the welcome and
+// the practice-igloo offer follow the invited groups, although the person has
+// only Everyone's access until then.
+func TestAWaitingJoinerLearnsWhatTheirGroupsWillGive(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	carol := signIn(t, s, "microsoft", "carol")
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	group := decode[Group](t, send(s, http.MethodPost, "/api/admin/groups", fmt.Sprintf(`{"name":"Quant","owners":[%q],
+		"onboarding":{"default_persona":"analyst","welcome_message":"Welcome to Quant.","tutorials":[],"tour_mandatory":true}}`,
+		userID(t, pool, "Carol Clark")), carol)).Id.String()
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO templates (id, version, name, flavour, status, vmid, apps) VALUES ('base', '1', 'Base', 'base', 'current', 9000, '{jupyterlab}');`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Quant', 'grant',
+			'{"igloos.max_igloos": 1, "workspace.apps": ["jupyterlab"]}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT $1, p.id FROM p`, group); err != nil {
+		t.Fatal(err)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/pending-users", `{"email":"sam@firm.example","active_from":"2099-01-06","groups":[{"group_id":"`+group+`"}]}`, carol); rec.Code != http.StatusCreated {
+		t.Fatalf("invite = %d %s", rec.Code, rec.Body)
+	}
+	sam := signIn(t, s, "microsoft", "sam")
+	if list := call(s, http.MethodGet, "/api/tutorials", sam).Body.String(); !strings.Contains(list, `"first-igloo"`) || !strings.Contains(list, `"notebook-basics"`) {
+		t.Errorf("Learn list: %s", list)
+	}
+	day := decode[FirstDay](t, call(s, http.MethodGet, "/api/me/first-day", sam))
+	if len(day.Welcome) != 1 || !day.TourMandatory || !slices.ContainsFunc(day.Tutorials, func(x FirstDayStep) bool { return x.Id == "first-igloo" && x.Included }) {
+		t.Errorf("first day = %+v", day)
+	}
+	welcome := decode[Onboarding](t, call(s, http.MethodGet, "/api/me/onboarding", sam))
+	if len(welcome.GroupWelcomes) != 1 || !slices.ContainsFunc(welcome.Path, func(x PathTutorial) bool { return x.Id == "first-igloo" }) {
+		t.Errorf("welcome = %+v", welcome)
+	}
+	if err := s.settings.Set(ctx, "learning.practice_before_start", json.RawMessage(`true`)); err != nil {
+		t.Fatal(err)
+	}
+	rec := send(s, http.MethodPost, "/api/practice-igloo", `{"tutorial_id":"notebook-basics"}`, sam)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("practice igloo = %d %s", rec.Code, rec.Body)
+	}
+	if apps, _ := decode[Igloo](t, rec).Settings["workspace.apps"].([]any); len(apps) != 1 || apps[0] != "jupyterlab" {
+		t.Errorf("apps = %v", apps)
+	}
+	// Nothing else is theirs until the date: no membership, no quota.
+	var n int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM group_members WHERE group_id = $1`, group).Scan(&n); err != nil || n != 0 {
+		t.Errorf("members before the start date = %d (%v)", n, err)
+	}
+}
+
+// Spec §4.2: the preview of an invitation shows the tutorials their roles and
+// their groups' data sources will give, and so does a waiting joiner's path.
+func TestThePreviewCountsInvitedRolesAndDataSources(t *testing.T) {
+	s, pool := authServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	frank := signIn(t, s, "microsoft", "frank") // manages the data catalogue
+	group, _ := twoGroups(t, pool)
+	src := fmt.Sprintf(`{"slug":"research","name":"Research share","type":"nfs","environment":"uat","classification":"internal",
+		"owners":[%q],"config":{"server":"files.firm.example","export":"/exports/research"},"auth_modes":["anonymous"]}`, userID(t, pool, "Carol Clark"))
+	if rec := send(s, http.MethodPost, "/api/admin/data-sources", src, frank); rec.Code != http.StatusCreated {
+		t.Fatalf("source = %d %s", rec.Code, rec.Body)
+	}
+	if _, err := pool.Exec(t.Context(), `
+		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Share', 'grant',
+			'{"data.data_access": [{"source": "env:uat", "mode": "read"}]}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT $1, p.id FROM p`, group); err != nil {
+		t.Fatal(err)
+	}
+	included := func(day FirstDay, id string) bool {
+		return slices.ContainsFunc(day.Tutorials, func(x FirstDayStep) bool { return x.Id == id && x.Included })
+	}
+	rec := send(s, http.MethodPost, "/api/admin/pending-users", fmt.Sprintf(`{"email":"sam@firm.example","active_from":"2099-01-06","persona":"analyst",
+		"groups":[{"group_id":%q}],"roles":[{"role_id":%q,"scope":{"type":"global"}}]}`, group, roleNamed(t, s, carol, "helpdesk").Id.String()), carol)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("invite = %d %s", rec.Code, rec.Body)
+	}
+	preview := decode[FirstDay](t, call(s, http.MethodGet, "/api/admin/pending-users/"+decode[PendingUser](t, rec).Id.String()+"/first-day", carol))
+	if !included(preview, "live-console") || !included(preview, "open-network-drive") {
+		t.Errorf("preview = %+v", preview.Tutorials)
+	}
+	sam := signIn(t, s, "microsoft", "sam")
+	if day := decode[FirstDay](t, call(s, http.MethodGet, "/api/me/first-day", sam)); !included(day, "open-network-drive") || included(day, "live-console") {
+		t.Errorf("waiting = %+v", day.Tutorials)
+	}
+}
+
+// Spec §4.2: the preview names each tutorial, shows each step as included or
+// skipped with the reason, and when required training is due.
+func TestThePreviewShowsEachStepAndTheDueDays(t *testing.T) {
+	s, pool := authServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	group, _ := twoGroups(t, pool)
+	if _, err := pool.Exec(t.Context(), `
+		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('CLI', 'grant',
+			'{"learning.required_tutorials": [{"id": "cli-localhost", "due_days": 14}], "sync.local_ide": "ssh_gateway", "hosting.local_forward": false, "features.file_upload": "on", "features.file_download": "on"}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT $1, p.id FROM p`, group); err != nil {
+		t.Fatal(err)
+	}
+	rec := send(s, http.MethodPost, "/api/admin/pending-users", `{"email":"sam@firm.example","groups":[{"group_id":"`+group+`"}]}`, carol)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("invite = %d %s", rec.Code, rec.Body)
+	}
+	day := decode[FirstDay](t, call(s, http.MethodGet, "/api/admin/pending-users/"+decode[PendingUser](t, rec).Id.String()+"/first-day", carol))
+	got := day.Tutorials[0]
+	var steps []string
+	for _, st := range got.Steps {
+		steps = append(steps, fmt.Sprintf("%s|%t|%s", st.Title, st.Included, st.Reason))
+	}
+	want := []string{"Install the CLI|true|", "Connect|true|", ".localhost names|false|Needs access this person does not have"}
+	if got.Id != "cli-localhost" || got.Title != "Use the CLI and .localhost names" || deref(got.DueDays) != 14 || !slices.Equal(steps, want) {
+		t.Errorf("%s %q due %d: %q", got.Id, got.Title, deref(got.DueDays), steps)
+	}
+}
+
+// Spec §4.2: the import's preview says which emails the directory knows,
+// which it does not yet, and which conflict, and invites nobody.
+func TestTheImportPreviewLooksEachRowUp(t *testing.T) {
+	s, _ := authServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	body := `{"csv":"email\nsam@firm.example\ntess@firm.example\ncarol@firm.example\n","apply":false}`
+	rec := send(s, http.MethodPost, "/api/admin/pending-users/import", body, carol)
+	var got []string
+	for _, r := range decode[ImportPendingUsers200JSONResponse](t, rec).Rows {
+		got = append(got, fmt.Sprintf("%s %s %q", r.Status, deref(r.Lookup), deref(r.DisplayName)))
+	}
+	if want := []string{`ok found "Sam Singh"`, `ok not_found ""`, `error  ""`}; !slices.Equal(got, want) {
+		t.Errorf("preview %q, want %q", got, want)
+	}
+	if list, _ := s.pending.List(t.Context()); len(list) != 0 {
+		t.Errorf("the preview invited %d", len(list))
+	}
+}
+
+// Spec §4.2: a group's owner takes a pending member out of their own group;
+// the invitation ends only when nothing else is left in it.
+func TestGroupOwnersRemoveAPendingMember(t *testing.T) {
+	s, pool := authServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	dave := signIn(t, s, "microsoft", "dave") // owns Research, no role
+	research, trading := twoGroups(t, pool)
+	if _, err := pool.Exec(t.Context(), `INSERT INTO group_owners (group_id, user_id) VALUES ($1, $2)`, research, userID(t, pool, "Dave Diaz")); err != nil {
+		t.Fatal(err)
+	}
+	invite := func(email, groups, roles string) PendingUser {
+		rec := send(s, http.MethodPost, "/api/admin/pending-users", `{"email":"`+email+`","groups":[`+groups+`],"roles":[`+roles+`]}`, carol)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("invite %s = %d %s", email, rec.Code, rec.Body)
+		}
+		return decode[PendingUser](t, rec)
+	}
+	in := func(g string) string { return `{"group_id":"` + g + `"}` }
+	only := invite("sam@firm.example", in(research), "")
+	both := invite("tess@firm.example", in(research)+","+in(trading), "")
+	role := invite("wes@firm.example", in(research), `{"role_id":"`+roleNamed(t, s, carol, "viewer").Id.String()+`","scope":{"type":"global"}}`)
+	remove := func(group string, p PendingUser) int {
+		return send(s, http.MethodDelete, "/api/groups/"+group+"/pending-members/"+p.Id.String(), "", dave).Code
+	}
+	if code := remove(trading, both); code != http.StatusForbidden {
+		t.Errorf("from a group Dave does not own = %d", code)
+	}
+	for _, p := range []PendingUser{only, both, role} {
+		if code := remove(research, p); code != http.StatusNoContent {
+			t.Fatalf("remove %s = %d", p.Email, code)
+		}
+	}
+	if code := remove(research, both); code != http.StatusNotFound {
+		t.Errorf("twice = %d", code)
+	}
+	for _, c := range []struct {
+		p      PendingUser
+		status string
+		groups int
+	}{{only, "revoked", 0}, {both, "pending", 1}, {role, "pending", 0}} {
+		got, err := s.pending.Get(t.Context(), c.p.Id.String())
+		if err != nil || got.Status != c.status || len(got.Groups) != c.groups || len(got.Roles) != len(c.p.Roles) {
+			t.Errorf("%s = %+v (%v)", c.p.Email, got, err)
+		}
+		if c.status == "pending" && got.Version == c.p.Version {
+			t.Errorf("%s: a stale edit could put the group back", c.p.Email)
+		}
+	}
+	var audited int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action IN ('pending_user.change', 'pending_user.revoke')`).Scan(&audited); err != nil || audited != 3 {
+		t.Errorf("audited %d (%v)", audited, err)
+	}
+}
+
+// Spec §4.2: pending members count toward a group's member number, which the
+// groups list shows as the member list counts it.
+func TestTheGroupsListCountsPendingMembers(t *testing.T) {
+	s, pool := authServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	research, trading := twoGroups(t, pool)
+	signIn(t, s, "microsoft", "dave")
+	daveID := userID(t, pool, "Dave Diaz")
+	if _, err := pool.Exec(t.Context(), `INSERT INTO group_parents (group_id, parent_group_id) VALUES ($1, $2)`, trading, research); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO group_members (group_id, user_id) VALUES ($1, $3), ($2, $3)`, research, trading, daveID); err != nil {
+		t.Fatal(err)
+	}
+	if rec := send(s, http.MethodPost, "/api/groups/"+research+"/pending-members", `{"email":"sam@firm.example"}`, carol); rec.Code != http.StatusCreated {
+		t.Fatalf("invite = %d %s", rec.Code, rec.Body)
+	}
+	got := map[string]string{}
+	for _, g := range decode[struct{ Groups []Group }](t, call(s, http.MethodGet, "/api/admin/groups", carol)).Groups {
+		got[g.Id.String()] = fmt.Sprintf("%d/%d builtin=%t", deref(g.MemberCount), deref(g.PendingCount), g.Builtin)
+	}
+	if got[research] != "2/1 builtin=false" || got[trading] != "1/0 builtin=false" {
+		t.Errorf("counts %v", got)
 	}
 }

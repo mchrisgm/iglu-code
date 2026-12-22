@@ -2,6 +2,7 @@ package igloos
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -9,6 +10,8 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/hostapi"
+	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
 // Save point names (spec §12.8): Proxmox snapshot names, so letters, digits,
@@ -248,4 +251,40 @@ func (s *Service) flush(ctx context.Context, ig Igloo) {
 	if err != nil {
 		slog.Warn("the igloo's disks were not flushed", "event", "igloo.flush_failed", "igloo_id", ig.ID.String(), "error", err.Error())
 	}
+}
+
+// MeasureSavePoints records what each igloo's save points take on its node's
+// disk, which team quotas and the cluster's committed disk count with the
+// igloo's own (spec §5.8). They grow as the igloo changes after them, so this
+// runs on a clock, not only when one is taken. A node without iglu-hostd, or
+// that does not answer, keeps what was read last.
+func (r *Reconciler) MeasureSavePoints(ctx context.Context) error {
+	q := store.New(r.svc.pool)
+	nodes, err := q.IglooNodes(ctx)
+	if err != nil {
+		return err
+	}
+	for _, node := range nodes {
+		host, err := r.Hosts.For(node)
+		if errors.Is(err, hostapi.ErrNoHelper) {
+			continue
+		}
+		var sizes []hostapi.SavePoints
+		if err == nil {
+			sizes, err = host.SavePointSizes(ctx)
+		}
+		if err != nil {
+			slog.WarnContext(ctx, "the save point sizes could not be read", "event", "igloo.save_point_sizes_failed", "node", node, "error", err.Error())
+			continue
+		}
+		now := store.RecordSavePointsParams{Node: node}
+		for _, s := range sizes {
+			now.Vmids = append(now.Vmids, int32(s.VMID)) //nolint:gosec // G115: Proxmox ids end at 999999999
+			now.Bytes = append(now.Bytes, s.Bytes)
+		}
+		if err := q.RecordSavePoints(ctx, now); err != nil {
+			return err
+		}
+	}
+	return nil
 }

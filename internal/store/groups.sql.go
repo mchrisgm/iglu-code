@@ -234,6 +234,38 @@ func (q *Queries) GroupsHeldBy(ctx context.Context, userID pgtype.UUID) ([]pgtyp
 	return items, nil
 }
 
+const holdersOfExternalGroup = `-- name: HoldersOfExternalGroup :many
+SELECT DISTINCT i.user_id
+FROM external_groups e
+JOIN identities i ON i.provider = e.provider AND i.subject = e.subject AND i.status = 'active'
+WHERE e.provider = $1 AND e.group_id = $2
+`
+
+type HoldersOfExternalGroupParams struct {
+	Provider string
+	GroupID  string
+}
+
+func (q *Queries) HoldersOfExternalGroup(ctx context.Context, arg HoldersOfExternalGroupParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, holdersOfExternalGroup, arg.Provider, arg.GroupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var user_id pgtype.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDirectMembers = `-- name: ListDirectMembers :many
 SELECT m.group_id, m.user_id, u.display_name, m.expires_at, coalesce(a.display_name, '') AS added_by
 FROM group_members m

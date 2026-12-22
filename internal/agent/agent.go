@@ -23,6 +23,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -31,6 +32,8 @@ import (
 
 // Server answers Iglu's calls.
 type Server struct {
+	// patching counts the upgrades running now, for the editors' status bar.
+	patching atomic.Int32
 	// Iglu is the only address calls are accepted from.
 	Iglu netip.Addr
 	// ControlHash is the hash of the control token Iglu was given at
@@ -50,6 +53,8 @@ type Server struct {
 	Files Files
 	// Git is how clone runs.
 	Git Git
+	// cloning holds each running clone's *gitPercent, by folder.
+	cloning sync.Map
 	// Journal reads the journal for GET /logs/stream.
 	Journal Journal
 	// Patch is how the security upgrade runs.
@@ -133,7 +138,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /apply-config", s.applyConfig)
 	mux.HandleFunc("POST /apply-secrets", s.applySecrets)
 	mux.HandleFunc("POST /apply-data", s.applyData)
+	mux.HandleFunc("GET /data/test", s.testData)
 	mux.HandleFunc("POST /clone", s.clone)
+	mux.HandleFunc("GET /clone", s.cloneProgress)
 	mux.HandleFunc("POST /init-repo", s.initRepo)
 	mux.HandleFunc("GET /pins", s.pins)
 	mux.HandleFunc("GET /disk-usage", s.diskUsage)

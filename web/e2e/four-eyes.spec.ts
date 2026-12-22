@@ -118,6 +118,31 @@ test('an admin applies an emergency change, and another reviews it', async ({ pa
   await expect(page.getByText(/^Reviewed\./)).toBeVisible()
 })
 
+test('settings sent for approval are not unsaved changes', async ({ page }) => {
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.goto('/admin/settings/admins_roles')
+  await page.getByRole('button', { name: 'Change Minimum number of admins' }).click()
+  const edit = page.getByRole('dialog', { name: 'Minimum number of admins' })
+  await edit.getByRole('textbox', { name: 'Minimum number of admins' }).fill('3')
+  await edit.getByRole('button', { name: 'Add to changes' }).click()
+  const unsaved = page.getByRole('region', { name: 'Unsaved changes' })
+  // Another settings page keeps the change; any other page would lose it.
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Projects' }).click()
+  const leave = page.getByRole('dialog', { name: 'Leave without saving?' })
+  await leave.getByRole('button', { name: 'Stay here' }).click()
+  await unsaved.getByRole('button', { name: 'Review changes' }).click()
+  await page.getByRole('dialog', { name: /^Review / }).getByRole('button', { name: 'Save 1 change' }).click()
+  const ask = page.getByRole('dialog', { name: 'Why this change?' })
+  await ask.getByRole('textbox', { name: 'Reason' }).fill('More than two admins')
+  await ask.getByRole('button', { name: 'Send for approval' }).click()
+  // The request opens at once, with nothing asked about leaving.
+  await expect(page.getByText('Sent for approval. It applies when a second approver approves it.')).toBeVisible()
+  await expect(leave).toHaveCount(0)
+  await page.getByRole('button', { name: 'Withdraw' }).click()
+  await page.getByRole('dialog', { name: 'Withdraw this change' }).getByRole('button', { name: 'Withdraw' }).click()
+  await expect(page.getByText('Withdrawn. Nothing changed.')).toBeVisible()
+})
+
 test('cancelling the reason saves nothing', async ({ page }) => {
   await signInAs(page, 'Microsoft', 'Frank Foster')
   await page.goto('/admin/egress-sets/new')

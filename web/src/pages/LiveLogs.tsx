@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, getJSON } from '../api/client'
-import { Button, Checkbox, Select, TextField } from '../components'
+import { Button, Checkbox, Select, TextField, Time } from '../components'
 import {
   highlight,
   jumpTime,
@@ -17,6 +17,7 @@ import {
   type LogSource,
 } from './liveLogs'
 import type { LogChannel, Transport } from './useLive'
+import { dateFormat } from '../time'
 
 type Page = { lines: LogLine[]; next_until?: string; next_before?: number }
 /** Where each source's next older page starts; null once there is none. */
@@ -25,18 +26,19 @@ type Cursors = Partial<Record<LogSource, string | null>>
 const pageSize = 200
 const pollEvery = 5000
 // Intl's format is a bound getter, so it can be kept on its own.
-const clockText = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format
-const dayText = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' }).format
+const clockText = dateFormat({ hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format
+const dayText = dateFormat({ dateStyle: 'medium', timeStyle: 'medium' }).format
 const sourceLabel = Object.fromEntries(logSources.map((s) => [s.key, s.label])) as Record<LogSource, string>
 
 const tag = (source: LogSource, lines: LogLine[]): Buffered[] => lines.map((l) => ({ ...l, source }))
 
 /** One page of a source, newest first: before a time or cursor, or the newest. */
-async function fetchPage(source: LogSource, from?: string): Promise<{ lines: Buffered[]; next: string | null }> {
+async function fetchPage(source: LogSource, from?: string, igloo?: string): Promise<{ lines: Buffered[]; next: string | null }> {
   const s = logSources.find((x) => x.key === source)!
   const [path, fixed] = s.path.split('?')
   const q = new URLSearchParams(fixed)
   q.set('limit', String(pageSize))
+  if (igloo) q.set('igloo', igloo)
   if (from) q.set(s.byNumber && /^\d+$/.test(from) ? 'before' : 'until', from)
   const page = await getJSON<Page>(`${path}?${q}`)
   const next = s.byNumber ? (page.next_before !== undefined ? String(page.next_before) : null) : (page.next_until ?? null)
@@ -46,9 +48,10 @@ async function fetchPage(source: LogSource, from?: string): Promise<{ lines: Buf
 /**
  * The console's live logs (spec §19.5): pick and combine sources, follow or
  * pause, filter by level, search with highlighting, jump to a time, wrap, and
- * copy or download the buffer with audit.export.
+ * copy or download the buffer with audit.export. With an igloo, only its lines.
  */
-export function LiveLogs({ logs, transport, permissions }: { logs: LogChannel; transport: Transport; permissions: string[] }) {
+export function LiveLogs({ logs, transport, permissions, igloo }: { logs: LogChannel; transport: Transport; permissions: string[]; igloo?: string }) {
+  const heading = useId()
   const offered = useMemo(() => logSources.filter((s) => permissions.includes(s.needs)), [permissions])
   const canExport = permissions.includes('audit.export')
   const [chosen, setChosen] = useState<LogSource[]>(() => offered.slice(0, 1).map((s) => s.key))
@@ -74,7 +77,7 @@ export function LiveLogs({ logs, transport, permissions }: { logs: LogChannel; t
     if (sources.length === 0) return
     setLoading(true)
     try {
-      const pages = await Promise.all(sources.map((s) => fetchPage(s, from?.[s])))
+      const pages = await Promise.all(sources.map((s) => fetchPage(s, from?.[s], igloo)))
       setLines((b) => merge(b, pages.flatMap((p) => p.lines)))
       setCursors((c) => ({ ...c, ...Object.fromEntries(sources.map((s, i) => [s, pages[i].next])) }))
       setFailure(undefined)
@@ -84,30 +87,27 @@ export function LiveLogs({ logs, transport, permissions }: { logs: LogChannel; t
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [igloo])
 
   // Follow the chosen sources on the console's connection.
-  useEffect(() => {
-    logs.topics(chosen.map(topicOf))
-    return () => logs.topics([])
-  }, [logs, chosen])
+  useEffect(() => logs.follow(chosen.map((s) => topicOf(s, igloo))), [logs, chosen, igloo])
 
   useEffect(
     () =>
       logs.listen((news) => {
         if ('refused' in news) {
-          const s = sourceOf(news.refused)
+          const s = sourceOf(news.refused, igloo)
           if (s) setRefused((r) => (r.includes(s) ? r : [...r, s]))
           return
         }
-        const s = sourceOf(news.batch.topic)
+        const s = sourceOf(news.batch.topic, igloo)
         if (!s) return
         const got = tag(s, news.batch.lines ?? [])
         if (news.batch.skipped) setSkipped((n) => n + news.batch.skipped)
         if (pausedRef.current) setPending((p) => [...p, ...got])
         else setLines((b) => merge(b, got))
       }),
-    [logs],
+    [logs, igloo],
   )
 
   // A newly chosen source starts with its newest page (unless looking at an earlier time).
@@ -132,9 +132,10 @@ export function LiveLogs({ logs, transport, permissions }: { logs: LogChannel; t
   }, [shown, paused])
 
   if (offered.length === 0) {
+    if (igloo) return null
     return (
-      <section aria-labelledby="live-logs" className="live-logs" data-tour="live-logs">
-        <h2 id="live-logs">Logs</h2>
+      <section aria-labelledby={heading} className="live-logs" data-tour="live-logs">
+        <h2 id={heading}>Logs</h2>
         <p className="live__muted">Reading logs needs ops.logs.read or audit.read for the whole organisation.</p>
       </section>
     )
@@ -196,8 +197,8 @@ export function LiveLogs({ logs, transport, permissions }: { logs: LogChannel; t
         : 'Following'
 
   return (
-    <section aria-labelledby="live-logs" className="live-logs" data-tour="live-logs">
-      <h2 id="live-logs">Logs</h2>
+    <section aria-labelledby={heading} className="live-logs" data-tour={igloo ? 'live-igloo-logs' : 'live-logs'}>
+      {igloo ? <h3 id={heading}>Logs about the igloo</h3> : <h2 id={heading}>Logs</h2>}
       <div className="filters live-logs__controls" data-tour="live-logs-controls">
         <fieldset className="live-logs__sources">
           <legend>Sources</legend>
@@ -280,9 +281,9 @@ export function LiveLogs({ logs, transport, permissions }: { logs: LogChannel; t
           <ol className="live-logs__lines">
             {shown.map((l) => (
               <li key={`${l.source}:${l.seq}:${l.ts}:${l.msg}`} className={`live-logs__line live-logs__line--${l.level.toLowerCase()}`}>
-                <time dateTime={l.ts} title={dayText(new Date(l.ts))}>
+                <Time at={l.ts} exact>
                   {clockText(new Date(l.ts))}
-                </time>
+                </Time>
                 <span className="live-logs__level">{l.level}</span>
                 {chosen.length > 1 && <span className="live-logs__source">{sourceLabel[l.source]}</span>}
                 <span className="live-logs__msg">

@@ -2,16 +2,17 @@ import { useId, useState, type FormEvent } from 'react'
 import { useLocation, useOutletContext } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Me, type PendingAccessRequest, type SettingDefinition } from '../api/client'
 import type { components } from '../api/schema'
-import { Button, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
+import { Button, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField, Time } from '../components'
 import { daysWords, decidesRequests, isDecision, type Decision } from './accessView'
-import { modeText } from './iglooDataView'
+import { contextLines, modeText } from './iglooDataView'
 import { stepUp } from './roleDraft'
 import { showValue } from './settingsView'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 import { Nudge } from './Nudge'
+import { dateFormat } from '../time'
 
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const dateTime = dateFormat({ dateStyle: 'medium', timeStyle: 'short' })
 
 type DataRequest = components['schemas']['DataAccessRequest']
 type DataRequests = { mine: DataRequest[]; to_decide: DataRequest[] }
@@ -124,9 +125,15 @@ function DataQueue({ requests, deciding, restored, onDecide, onDone }: Omit<Queu
                 {r.subpaths.length > 0 && ` · ${r.subpaths.join(', ')}`}
               </p>
               <p className="rows__source">{r.justification}</p>
+              {r.context &&
+                contextLines(r.context).map((line) => (
+                  <p key={line} className="settings__line">
+                    {line}
+                  </p>
+                ))}
               <div className="rows__meta">
                 <span>
-                  Asked <time dateTime={r.created_at}>{dateTime.format(new Date(r.created_at))}</time>
+                  Asked <Time at={r.created_at}>{dateTime.format(new Date(r.created_at))}</Time>
                   {r.rule && `, under ${r.rule.policy}`}
                 </span>
               </div>
@@ -191,7 +198,7 @@ function MyDataRequests({ requests, onWithdrawn }: { requests: DataRequest[]; on
               <p className="rows__source">{r.note || r.justification}</p>
               <div className="rows__meta">
                 <span>
-                  Asked <time dateTime={r.created_at}>{dateTime.format(new Date(r.created_at))}</time>
+                  Asked <Time at={r.created_at}>{dateTime.format(new Date(r.created_at))}</Time>
                 </span>
               </div>
             </div>
@@ -242,7 +249,7 @@ function Queue({ requests, defs, deciding, restored, onDecide, onDone }: QueuePr
                 <p className="rows__source">{r.justification}</p>
                 <div className="rows__meta">
                   <span>
-                    Asked <time dateTime={r.created_at}>{dateTime.format(new Date(r.created_at))}</time>
+                    Asked <Time at={r.created_at}>{dateTime.format(new Date(r.created_at))}</Time>
                   </span>
                 </div>
               </div>

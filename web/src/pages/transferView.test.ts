@@ -24,11 +24,18 @@ describe('the export selection', () => {
     expect(exportSelection(firstExport)).toEqual({ settings: ['all'], kinds: exportKinds.map((k) => k.id), format: 'yaml' })
   })
   it('sends only what is chosen, members only with groups', () => {
-    expect(exportSelection({ everything: false, settings: false, kinds: ['groups'], members: true, format: 'json' })).toEqual({ kinds: ['groups'], group_members: true, format: 'json' })
-    expect(exportSelection({ everything: false, settings: true, kinds: [], members: true, format: 'yaml' })).toEqual({ settings: ['all'], format: 'yaml' })
+    expect(exportSelection({ everything: false, settings: false, kinds: ['groups'], members: true, packs: false, format: 'json', categories: [], allVersions: false })).toEqual({ kinds: ['groups'], group_members: true, format: 'json' })
+    expect(exportSelection({ everything: false, settings: true, kinds: [], members: true, packs: false, format: 'yaml', categories: [], allVersions: false })).toEqual({ settings: ['all'], format: 'yaml' })
+  })
+  it('picks settings categories and every policy version', () => {
+    expect(exportKinds.map((k) => k.id)).toContain('dlp_patterns')
+    const chosen = { ...firstExport, everything: false, kinds: ['policies' as const], categories: ['identity_sessions'], allVersions: true }
+    expect(exportSelection(chosen)).toEqual({ settings: ['identity_sessions'], kinds: ['policies'], policy_versions: 'all', format: 'yaml' })
+    // Everything means every category, whatever was ticked before.
+    expect(exportSelection({ ...chosen, everything: true })?.settings).toEqual(['all'])
   })
   it('is nothing when nothing is chosen', () => {
-    expect(exportSelection({ everything: false, settings: false, kinds: [], members: false, format: 'yaml' })).toBeUndefined()
+    expect(exportSelection({ everything: false, settings: false, kinds: [], members: false, packs: false, format: 'yaml', categories: [], allVersions: false })).toBeUndefined()
   })
 })
 
@@ -46,6 +53,12 @@ describe('an import', () => {
     expect(blockers({ ...v, problems: [] }, chosen)).toEqual([])
     expect(blockers(validation(), { ...firstImport, skipped: { 'groups/trading': true, 'policies/dev': true } })).toEqual(['Nothing is chosen to import.'])
   })
+  it('keeps a Key Vault or storage name as written unless it is replaced', () => {
+    const v = validation({ mappings: [{ type: 'key_vault', ref: 'test-db', used_by: ['secrets/db'] }] })
+    expect(blockers(v, firstImport)).not.toContain('Choose a replacement for one reference this Iglu cannot find.')
+    expect(importRequest(v, firstImport).mappings).toEqual([{ type: 'key_vault', ref: 'test-db', replacement: '' }])
+  })
+
   it('builds the request, reading redacted values as JSON when they are', () => {
     const v = validation({ signature: { status: 'foreign', key_id: 'k' }, redacted: ['a.token', 'a.port'], mappings: [{ type: 'microsoft', ref: 'SG-Quant', used_by: [] }] })
     const c = { ...firstImport, strategy: 'overwrite' as const, acceptUntrusted: true, mappings: { [mappingKey(v.mappings[0])]: 'SG-Quant-2' }, values: { 'a.token': 'secret', 'a.port': '8443' } }

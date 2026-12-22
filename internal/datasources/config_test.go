@@ -17,7 +17,7 @@ func TestEachTypeIsCheckedAndSaysWhereItConnects(t *testing.T) {
 		{"mssql", Config{Host: "sql01.firm.example", Database: "Trades"}, []Target{{Host: "sql01.firm.example", Port: 1433}}},
 		{"postgres", Config{Host: "10.30.1.9", Port: 6432, Database: "risk"}, []Target{{Host: "10.30.1.9", Port: 6432}}},
 		{"oracle", Config{Host: "ora.firm.example", ServiceName: "LEDGER"}, []Target{{Host: "ora.firm.example", Port: 1521}}},
-		{"odbc_generic", Config{Host: "kdb.firm.example", Port: 5001, Driver: "KDB ODBC", DSN: map[string]string{"Timeout": "30"}}, []Target{{Host: "kdb.firm.example", Port: 5001}}},
+		{"odbc_generic", Config{Host: "kdb.firm.example", Port: 5001, Driver: "ODBC Driver 18 for SQL Server", DSN: map[string]string{"Server": "kdb.firm.example,5001", "encrypt": "yes"}}, []Target{{Host: "kdb.firm.example", Port: 5001}}},
 		{"snowflake", Config{Account: "Firm-Prod"}, []Target{{Host: "firm-prod.snowflakecomputing.com", Port: 443, Proxied: true}}},
 		{"adls", Config{Account: "firmlake", Container: "curated"}, []Target{{Host: "firmlake.dfs.core.windows.net", Port: 443, Proxied: true}}},
 		{"s3", Config{Endpoint: "https://minio.firm.example:9000", Bucket: "research"}, []Target{{Host: "minio.firm.example", Port: 9000}}},
@@ -54,7 +54,10 @@ func TestEachTypeIsCheckedAndSaysWhereItConnects(t *testing.T) {
 		{"nfs", "config.options", Config{Server: "f", Export: "/e", Options: []string{"exec"}}},
 		{"mssql", "config.encrypt", Config{Host: "h", Database: "d", Encrypt: "Optional"}},
 		{"postgres", "config.sslmode", Config{Host: "h", Database: "d", SSLMode: "disable"}},
-		{"odbc_generic", "config.dsn", Config{Host: "h", Port: 1, Driver: "x", DSN: map[string]string{"PWD": "hunter2"}}},
+		{"odbc_generic", "config.dsn", Config{Host: "h", Port: 1, Driver: "PostgreSQL Unicode", DSN: map[string]string{"PWD": "hunter2"}}},
+		{"odbc_generic", "config.driver", Config{Host: "h", Port: 1, Driver: "KDB ODBC"}},
+		{"odbc_generic", "config.dsn", Config{Host: "h", Port: 1, Driver: "PostgreSQL Unicode", DSN: map[string]string{"ConnSettings": "set role admin"}}},
+		{"odbc_generic", "config.dsn", Config{Host: "h", Port: 1, Driver: "MariaDB Unicode", DSN: map[string]string{"Encrypt": "yes"}}}, // another driver's key
 		{"s3", "config.endpoint", Config{Endpoint: "http://minio:9000", Bucket: "b"}},
 		{"http_api", "config.base_urls", Config{BaseURLs: []string{"https://me:pw@api.example"}}}, //nolint:gosec // G101: a refused address, no secret
 		{"mysql", "config.host", Config{Host: "db; rm -rf /", Database: "d"}},

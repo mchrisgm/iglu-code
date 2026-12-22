@@ -2,6 +2,9 @@ package api
 
 import (
 	"context"
+	"slices"
+
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 )
 
 // recentRequests is how much of a site's access log the drawer shows.
@@ -33,8 +36,24 @@ func (s *Server) GetIglooLiveDetail(ctx context.Context, request GetIglooLiveDet
 		return nil, err
 	}
 	out := GetIglooLiveDetail200JSONResponse{Data: make([]LiveIglooData, 0, len(d.Data)), Sites: make([]LiveIglooSite, 0, len(d.Sites))}
+	var open map[string]int
+	if s.openData != nil && s.dataSources != nil {
+		open = s.openData(ig.ID.String())
+	}
 	for _, r := range d.Data {
-		out.Data = append(out.Data, LiveIglooData{Slug: r.Slug, Name: r.Name, Prod: r.Prod, Mode: r.Mode, Connections: r.Connections})
+		row := LiveIglooData{Slug: r.Slug, Name: r.Name, Prod: r.Prod, Mode: r.Mode, Connections: r.Connections}
+		if open != nil {
+			src, err := s.dataSources.Get(ctx, r.Slug)
+			if err != nil {
+				return nil, err
+			}
+			// Only the egress proxy knows what is open; a source reached directly has no count.
+			if slices.ContainsFunc(src.Targets, func(t datasources.Target) bool { return t.Proxied }) {
+				n := open[r.Slug]
+				row.Open = &n
+			}
+		}
+		out.Data = append(out.Data, row)
 	}
 	for _, r := range d.Sites {
 		site := LiveIglooSite{Id: r.SiteID.Bytes, Name: r.Name, Exposure: LiveIglooSiteExposure(r.Exposure), State: r.State, Address: r.Address, Requests: r.Requests, Errors: r.Errors}

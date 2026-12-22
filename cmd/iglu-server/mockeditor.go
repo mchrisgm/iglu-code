@@ -1,0 +1,124 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/store"
+	"github.com/mchrisgm/iglu-code/internal/workspace"
+)
+
+// mockEditors is the mock agents' side of the editor integrations (spec §30):
+// it keeps what Iglu sends each mock igloo and serves it on a Unix socket per
+// igloo, so VS Code, JupyterLab and RStudio can be pointed at one with
+// IGLU_AGENT_SOCKET.
+type mockEditors struct {
+	dir  string // made private on first use when empty
+	mu   sync.Mutex
+	docs map[string]agentapi.EditorInfo
+	open []*http.Server
+}
+
+// dial is mockDial with the editor information kept.
+func (m *mockEditors) dial(addr netip.AddrPort, fingerprint, token string) igloos.Agent {
+	a, _ := mockDial(addr, fingerprint, token).(agentapi.Fake)
+	a.Editor = m.set
+	return a
+}
+
+// socket is where the igloo's editor socket is.
+func (m *mockEditors) socket(igloo string) string { return filepath.Join(m.dir, igloo+".sock") }
+
+func (m *mockEditors) set(info agentapi.EditorInfo) error {
+	ports, err := agentapi.Fake{}.ListeningPorts(context.Background())
+	if err != nil {
+		return err
+	}
+	info.Ports = []agentapi.EditorPort{}
+	for _, l := range ports.Ports {
+		if agentapi.Hostable(l.Port) {
+			info.Ports = append(info.Ports, agentapi.EditorPort{Port: l.Port, Process: l.Process})
+		}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.dir == "" {
+		if m.dir, err = os.MkdirTemp("", "iglu-mock-"); err != nil { // mode 0700
+			return err
+		}
+	}
+	if _, listening := m.docs[info.IglooID]; !listening {
+		if err := m.listen(info.IglooID); err != nil {
+			// The demo works without it: a long TMPDIR can pass a socket path's limit.
+			slog.Warn("no mock editor socket", "event", "mock.editor_socket_failed", "igloo_id", info.IglooID, "error", err.Error())
+		}
+	}
+	if m.docs == nil {
+		m.docs = map[string]agentapi.EditorInfo{}
+	}
+	m.docs[info.IglooID] = info
+	return nil
+}
+
+func (m *mockEditors) get(igloo string) (agentapi.EditorInfo, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	info, ok := m.docs[igloo]
+	return info, ok
+}
+
+// listen serves the reading half of the agent's socket (spec §12.20).
+func (m *mockEditors) listen(igloo string) error {
+	l, err := net.Listen("unix", m.socket(igloo))
+	if err != nil {
+		return err
+	}
+	answer := func(w http.ResponseWriter, v any) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(v)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/igloo", func(w http.ResponseWriter, _ *http.Request) {
+		info, _ := m.get(igloo)
+		answer(w, info)
+	})
+	mux.HandleFunc("POST /v1/data-test", func(w http.ResponseWriter, r *http.Request) {
+		res, _ := agentapi.Fake{}.TestData(r.Context(), "")
+		answer(w, res)
+	})
+	for _, path := range []string{"POST /v1/keep-working", "POST /v1/tutorial-event"} {
+		mux.HandleFunc(path, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	}
+	s := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	m.open = append(m.open, s)
+	go func() { _ = s.Serve(l) }()
+	slog.Info("mock editor socket", "event", "mock.editor_socket", "igloo_id", igloo, "path", m.socket(igloo))
+	return nil
+}
+
+func (m *mockEditors) close() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, s := range m.open {
+		_ = s.Close()
+	}
+}
+
+// page is the mock workspace of an igloo, showing what its socket holds.
+func (m *mockEditors) page(id string, ig store.Igloo, app string) http.Handler {
+	info, ok := m.get(id)
+	if !ok {
+		return workspace.Mock(ig, app, nil, "")
+	}
+	return workspace.Mock(ig, app, &info, m.socket(id))
+}

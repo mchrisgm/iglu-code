@@ -1,8 +1,13 @@
 package igloos
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -21,6 +26,7 @@ type RepoRef struct {
 	Repo    string `json:"repo"`
 	Branch  string `json:"branch,omitempty"`
 	Shallow bool   `json:"shallow,omitempty"`
+	Ref     string `json:"ref,omitempty"`
 }
 
 // RepoSource is what Iglu knows of the repositories a person may clone.
@@ -74,7 +80,7 @@ func (s *Service) cloneRequest(ctx context.Context, owner pgtype.UUID, ref RepoR
 	case err != nil:
 		return agentapi.CloneRequest{}, err
 	}
-	req := agentapi.CloneRequest{URL: repo.CloneURL, Dir: agentapi.DirFor(repo.Name), Branch: ref.Branch, Shallow: ref.Shallow, Authorization: auth}
+	req := agentapi.CloneRequest{URL: repo.CloneURL, Dir: agentapi.DirFor(repo.Name), Branch: ref.Branch, Shallow: ref.Shallow, Ref: ref.Ref, Authorization: auth}
 	if err := req.Check(); err != nil {
 		return req, &Refusal{Code: "bad_clone", Message: err.Error()}
 	}
@@ -89,7 +95,18 @@ func (s *Service) cloneInto(ctx context.Context, id, owner pgtype.UUID, agent Ag
 	req, err := s.cloneRequest(ctx, owner, ref)
 	var got agentapi.Cloned
 	if err == nil {
+		// Before git runs: with no network access only this opens the provider.
+		if err := q.AddIglooProvider(ctx, store.AddIglooProviderParams{ID: id, Provider: ref.Provider}); err != nil {
+			return err
+		}
+		stop := s.watchClone(ctx, id, agent, ref.Repo, req.Dir)
 		got, err = agent.Clone(ctx, req)
+		stop()
+		// An older agent refuses the whole request over a field it does not know.
+		var refused *agentapi.Refused
+		if req.Ref != "" && errors.As(err, &refused) && refused.Status == http.StatusBadRequest {
+			err = errors.New(refused.Message + " (this igloo's agent may be too old to check out a ref)")
+		}
 	}
 	if err == nil {
 		if err := event(ctx, q, id, "clone.done", map[string]any{"provider": ref.Provider, "repo": ref.Repo, "branch": ref.Branch, "dir": got.Dir}); err != nil {
@@ -111,4 +128,36 @@ func (s *Service) cloneInto(ctx context.Context, id, owner pgtype.UUID, agent Ag
 		})
 	}
 	return err
+}
+
+// watchClone writes the clone's progress on the igloo, which also restarts
+// its stuck timer. The returned func stops it and waits. An agent that does
+// not answer, an older one among them, just shows no progress.
+func (s *Service) watchClone(ctx context.Context, id pgtype.UUID, agent Agent, repo, dir string) func() {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	every := cmp.Or(s.ProgressEvery, 2*time.Second)
+	go func() {
+		defer close(done)
+		tick := time.NewTicker(every)
+		defer tick.Stop()
+		last := 0
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+			}
+			percent, err := agent.CloneProgress(ctx, dir)
+			if err != nil || percent == last {
+				continue
+			}
+			last = percent
+			err = store.New(s.pool).SetIglooDetail(ctx, store.SetIglooDetailParams{ID: id, Status: "cloning", Detail: fmt.Sprintf("Cloning %s (%d%%)", repo, percent)})
+			if err != nil && ctx.Err() == nil {
+				slog.Warn("a clone's progress was not saved", "event", "igloo.clone_progress_failed", "igloo_id", id.String(), "error", err.Error())
+			}
+		}
+	}()
+	return func() { cancel(); <-done }
 }

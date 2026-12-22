@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -27,7 +28,10 @@ var Events = []string{
 	"igloo.created", "igloo.started", "igloo.opened", "igloo.saved", "igloo.resumed",
 	"access_request.submitted", "access_request.decided", "download.requested", "download.decided",
 	"site.named", "job.scheduled", "project.created", "data_source.attached", "review.decided",
-	"change.decided", "tutorial.workspace_step",
+	"change.decided", "group.created", "group.members_added", "policy.attached", "setting.changed", "setting.group_value_set",
+	"data_source.created", "data_source.tested", "package_registry.created", "package_registry.tested",
+	"config.exported", "config.checked", "barrier.created", "barrier.crossing_decided", "person.exported", "team.asked_to_finish",
+	"emergency_stop.started", "emergency_stop.released", "tutorial.workspace_step",
 }
 
 // DefaultPassMark is the share of quiz answers, in percent, that passes a
@@ -75,6 +79,10 @@ type Step struct {
 	// ImageAlt says what it shows, for people who cannot see it.
 	Image    string `yaml:"image,omitempty" json:"image,omitempty"`
 	ImageAlt string `yaml:"image_alt,omitempty" json:"image_alt,omitempty"`
+	// Video is an https address on one of learning.video_hosts; VideoCaption
+	// says in words what it shows and says.
+	Video        string `yaml:"video,omitempty" json:"video,omitempty"`
+	VideoCaption string `yaml:"video_caption,omitempty" json:"video_caption,omitempty"`
 }
 
 // Quiz is a multiple-choice question; Answer indexes Options.
@@ -167,6 +175,15 @@ func (t Tutorial) Validate() error {
 		}
 		if s.Image == "" && s.ImageAlt != "" {
 			bad("step %d: image_alt is only for a step with an image", n)
+		}
+		if u, err := url.Parse(s.Video); s.Video != "" && (err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || len(s.Video) > 500) {
+			bad("step %d: video must be an https address", n)
+		}
+		if s.Video != "" && (strings.TrimSpace(s.VideoCaption) == "" || len(s.VideoCaption) > 5000) {
+			bad("step %d: video_caption must give the video in words, at most 5000 characters", n)
+		}
+		if s.Video == "" && s.VideoCaption != "" {
+			bad("step %d: video_caption is only for a step with a video", n)
 		}
 		if s.Route != "" && !strings.HasPrefix(s.Route, "/") {
 			bad("step %d: route must start with /", n)

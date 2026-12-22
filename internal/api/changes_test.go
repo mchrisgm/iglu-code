@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -78,7 +79,7 @@ func TestAPolicyChangeWaitsForASecondPerson(t *testing.T) {
 
 	// No reason, nothing stored; a change Iglu refuses is refused at once.
 	if rec := propose(s, http.MethodPost, "/api/admin/policies", draft, "", frank); rec.Code != http.StatusUnprocessableEntity ||
-		decode[Error](t, rec).Error != "reason_required" {
+		decode[Error](t, rec).Error != "reason_required" || !strings.Contains(rec.Body.String(), `"emergency":true`) {
 		t.Fatalf("no reason = %d %s", rec.Code, rec.Body)
 	}
 	if rec := propose(s, http.MethodPost, "/api/admin/policies", `{"name":"","kind":"grant","fields":{}}`, "x", frank); rec.Code != http.StatusUnprocessableEntity {
@@ -278,6 +279,11 @@ func TestBootstrapModeAppliesAtOnceUntilTwoCanApprove(t *testing.T) {
 	if err := pool.QueryRow(t.Context(), `SELECT string_agg(mode || ':' || status, ',' ORDER BY created_at) FROM change_requests`).Scan(&modes); err != nil ||
 		modes != "bootstrap:applied,four_eyes:pending,four_eyes:pending" {
 		t.Errorf("requests = %q (%v)", modes, err)
+	}
+	// Applying without a second person is in the audit log (spec §13.1).
+	var applied string
+	if err := pool.QueryRow(t.Context(), `SELECT string_agg(details_json->>'mode', ',') FROM audit_events WHERE action = 'change_request.apply'`).Scan(&applied); err != nil || applied != "bootstrap" {
+		t.Errorf("applied without a second person = %q (%v)", applied, err)
 	}
 }
 
@@ -562,5 +568,37 @@ func TestNobodyApprovesTheirWayIntoAGroupWithARole(t *testing.T) {
 		if rec := send(s, http.MethodPost, path, `{}`, fiona); rec.Code != http.StatusForbidden || decode[Error](t, rec).Error != "own_change" {
 			t.Errorf("%s: the beneficiary approving = %d %s", name, rec.Code, rec.Body)
 		}
+	}
+}
+
+// Spec §5.7: a group's own value for a setting is one change request, which
+// applies both the policy that holds it and its attachment to the group.
+func TestAGroupsOwnValueIsOneChangeRequest(t *testing.T) {
+	s, pool := changeServer(t)
+	frank := signIn(t, s, "microsoft", "frank")
+	carol := signIn(t, s, "microsoft", "carol")
+	signIn(t, s, "microsoft", "fiona") // two can approve: four-eyes
+	var quants string
+	if err := pool.QueryRow(t.Context(), `INSERT INTO groups (name) VALUES ('Quants') RETURNING id::text`).Scan(&quants); err != nil {
+		t.Fatal(err)
+	}
+	attached := func() string {
+		t.Helper()
+		var got string
+		if err := pool.QueryRow(t.Context(), `SELECT coalesce(string_agg(p.fields::text, ','), '') FROM group_policies gp JOIN policies p ON p.id = gp.policy_id WHERE gp.group_id = $1`, quants).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	rec := propose(s, http.MethodPost, "/api/admin/settings/igloos.max_running_igloos/group-values", fmt.Sprintf(`{"group":%q,"value":3}`, quants), "More for quants", frank)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("propose = %d %s", rec.Code, rec.Body)
+	}
+	if n := count(t, pool, "change_requests"); n != 1 || attached() != "" || len(policyNames(t, s, carol)) != 1 {
+		t.Errorf("before approval: %d requests, attached %q, policies %q", n, attached(), policyNames(t, s, carol))
+	}
+	approve(t, s, decode[proposed](t, rec).ChangeRequest, carol)
+	if n := count(t, pool, "change_requests"); n != 1 || attached() != `{"igloos.max_running_igloos": 3}` {
+		t.Errorf("after approval: %d requests, attached %q", n, attached())
 	}
 }

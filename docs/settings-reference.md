@@ -76,6 +76,22 @@ Extra help links. More links the help panel shows, such as the firm's data handl
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `learning.video_hosts`
+
+Video hosts for tutorials. The firm's own hosts a tutorial step may play a video from, such as video.firm.example. Empty means no videos.
+
+| | |
+|---|---|
+| Type | list of domain |
+| Default | `[]` |
+| Subcategory | Learning |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `learning.practice_template`
 
 Practice igloo template. The template practice igloos are made from, by template ID. Keep it small: practice igloos are for tutorials.
@@ -224,6 +240,23 @@ Learning nudges. Whether Iglu suggests a short tutorial when a person first meet
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `learning.samples`
+
+Guided samples. Whether the guided analyst and developer samples are offered as repository templates and on the getting-started checklist.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `true` |
+| Subcategory | Learning |
+| Scopes | global, policy, user_override |
+| Policy merge | or |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ## Identity & sessions
 
 ### `identity.login_providers`
@@ -279,7 +312,7 @@ Microsoft application (client) ID. The application (client) ID of Iglu's app reg
 
 ### `identity.entra_push_client_id`
 
-Azure DevOps push app (client) ID. A second Microsoft Entra app registration, used only to push to Azure DevOps from igloos. It asks for vso.code_write, and only people whose policies allow pushing link it, so everyone else's Azure DevOps tokens stay read-only. Its redirect URI is <IGLU_BASE_URL>/auth/ado-push/callback and its client secret is set in the environment as IGLU_ENTRA_PUSH_CLIENT_SECRET. Leave empty and igloos cannot push to Azure DevOps.
+Azure DevOps push app (client) ID. A second Microsoft Entra app registration, used only to push to Azure DevOps from igloos. It asks for vso.code_write, or vso.code_manage from people who may also create Azure DevOps repositories, and only those people link it, so everyone else's Azure DevOps tokens stay read-only. Its redirect URI is <IGLU_BASE_URL>/auth/ado-push/callback and its client secret is set in the environment as IGLU_ENTRA_PUSH_CLIENT_SECRET. Leave empty and igloos cannot push to Azure DevOps.
 
 | | |
 |---|---|
@@ -820,6 +853,23 @@ Stop when idle after. How long an igloo may sit unused before Iglu stops it. 0 m
 | Subcategory | Lifetime |
 | Scopes | global, policy, user_override, igloo |
 | Policy merge | max |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `igloos.naming_rule`
+
+Igloo naming rules. The naming rules new igloo names follow, by rule ID. A name must follow one of them; the first names new igloos. None means any valid name.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Templates |
+| Scopes | global, policy, user_override |
+| Policy merge | union |
 | Control | hard |
 | Restart needed | none |
 | Needs a second approver | no |
@@ -1647,6 +1697,40 @@ Igloo gateway. The igloo gateway's address on the igloo subnet: the only route o
 | Since | 0.1.0 |
 | First-start value from | the `IGLU_GATEWAY_IP` environment variable |
 
+### `network.snat_per_igloo`
+
+Gateway gives igloos one address. On, the igloo gateway translates all igloos to one address towards your services. Off, you route the igloo subnet in your network and services see each igloo's address. Apply it with iglu-admin gateway-config.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `true` |
+| Subcategory | Igloo network |
+| Scopes | global |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `SNAT_PER_IGLOO` environment variable |
+
+### `network.egress_snat_ip`
+
+Gateway's address towards your services. The one address the gateway gives igloo traffic when it translates, for service owners to allowlist. Apply it with iglu-admin gateway-config.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Igloo network |
+| Scopes | global |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `IGLU_EGRESS_SNAT_IP` environment variable |
+
 ### `network.iglu_internal_ip`
 
 Iglu address for igloos. The address on the igloo subnet where Iglu's internal listener and egress proxy answer igloos. Igloos may reach only this address, the resolver and their attached data sources; only this address may reach an igloo's agent and apps.
@@ -1697,6 +1781,40 @@ Egress blocklist. Domains no igloo may reach through the egress proxy, in any ne
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `network.egress_mbps_per_igloo`
+
+Egress bandwidth per igloo. The bandwidth each igloo gets through the egress proxy, shared by all its connections in both directions.
+
+| | |
+|---|---|
+| Type | int, min 1, max 100000, in Mbit/s |
+| Default | `50` |
+| Subcategory | Egress |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `EGRESS_MBPS_PER_IGLOO` environment variable |
+
+### `network.egress_max_connections_per_igloo`
+
+Egress connections per igloo. How many connections an igloo may hold open through the egress proxy. More are refused as too_many_connections.
+
+| | |
+|---|---|
+| Type | int, min 1, max 100000, in connections |
+| Default | `200` |
+| Subcategory | Egress |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `EGRESS_MAX_CONNECTIONS_PER_IGLOO` environment variable |
+
 ### `network.public_registry_domains`
 
 Public registry domains. The public package registries. While a person's policies do not allow public registries, igloos cannot reach these, even with open internet, and use the firm's registry profiles instead.
@@ -1705,6 +1823,22 @@ Public registry domains. The public package registries. While a person's policie
 |---|---|
 | Type | list of domain |
 | Default | `["pypi.org","files.pythonhosted.org","registry.npmjs.org","registry.yarnpkg.com","repo.anaconda.com","conda.anaconda.org","repo1.maven.org","repo.maven.apache.org","plugins.gradle.org","api.nuget.org","www.nuget.org","proxy.golang.org","sum.golang.org","crates.io","static.crates.io","index.crates.io","cloud.r-project.org","cran.r-project.org","rubygems.org","open-vsx.org","marketplace.visualstudio.com","*.vsassets.io"]` |
+| Subcategory | Egress |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `network.internal_service_cidrs`
+
+Internal registry and AI gateway networks. The internal networks package registries and AI gateways may be in. An igloo reaches an internal address through the egress proxy only when the name is a registry of its own package profiles or a domain of an AI provider it chose (a wildcard domain never does), and the address is in one of these. Empty allows none.
+
+| | |
+|---|---|
+| Type | list of cidr |
+| Default | `[]` |
 | Subcategory | Egress |
 | Scopes | global |
 | Control | hard |
@@ -1836,7 +1970,7 @@ Read-write on production. Whether any rule may give read-write access to a produ
 
 ### `data.data_access`
 
-Data access rules. Which data sources a person may attach, how, and under what conditions. Each rule names its sources with a selector such as slug:trades-uat or env:uat&class:internal; a restricted source is matched only by its slug. Rules are kept apart: any rule whose conditions an igloo meets may be used.
+Data access rules. Which data sources a person may attach, how, and under what conditions. Each rule names its sources with a selector such as slug:trades-uat or env:uat&class:internal; a restricted source is matched only by its slug. Rules are kept apart: any rule whose conditions an igloo meets may be used. Read access is enforced for drives, storage and service accounts; for a person's own or Entra sign-in to a database it is advisory, since the database's permissions decide.
 
 | | |
 |---|---|
@@ -2284,6 +2418,23 @@ Log laptop AI tool calls. Whether every call a laptop AI tool makes to Iglu is l
 
 ## Files & downloads
 
+### `downloads.request_ttl_hours`
+
+Download requests wait. How many hours a download request waits for a decision before it expires and its files are deleted. A change counts for requests made after it.
+
+| | |
+|---|---|
+| Type | int, min 1, max 720, in hours |
+| Default | `72` |
+| Subcategory | Download approval |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `IGLU_DOWNLOAD_REQUEST_TTL_HOURS` environment variable |
+
 ### `features.file_upload`
 
 File upload. Whether files may be uploaded into an igloo from the browser.
@@ -2324,7 +2475,7 @@ Download approval. How downloads are approved when file download needs approval:
 
 | | |
 |---|---|
-| Type | object: approvers (list of string, merge union); min_approvals (int, min 1, max 2, merge max); self_approve_below_kb (int, min 0, in KB, merge min); max_file_mb (int, min 1, in MB, merge max); allowed_extensions (list of string, empty means all, merge union); blocked_extensions (list of string, merge union); dlp_scan (enum (off, secrets, secrets_and_patterns), merge strictest); dlp_patterns (list of string, merge union); justification_required (bool, merge or); link_expiry_hours (int, min 1, in hours, merge max); link_max_uses (int, min 1, merge max); notify_owner_on_download (bool, merge or) |
+| Type | object: approvers (list of string, merge union); min_approvals (int, min 1, max 2, merge strictest); self_approve_below_kb (int, min 0, in KB, merge min); max_file_mb (int, min 1, in MB, merge max); allowed_extensions (list of string, empty means all, merge union); blocked_extensions (list of string, merge strictest); dlp_scan (enum (off, secrets, secrets_and_patterns), merge strictest); dlp_patterns (list of string, merge strictest); justification_required (bool, merge strictest); link_expiry_hours (int, min 1, in hours, merge max); link_max_uses (int, min 1, merge max); notify_owner_on_download (bool, merge strictest) |
 | Default | `{"allowed_extensions":[".csv",".xlsx",".png",".pdf",".txt",".md",".py",".ipynb"],"approvers":["group_owners"],"blocked_extensions":[".pem",".key",".pfx",".env",".kdbx",".sqlite",".db"],"dlp_patterns":[],"dlp_scan":"secrets","justification_required":true,"link_expiry_hours":24,"link_max_uses":1,"max_file_mb":50,"min_approvals":1,"notify_owner_on_download":false,"self_approve_below_kb":0}` |
 | Subcategory | Download approval |
 | Scopes | global, policy, user_override |
@@ -2702,6 +2853,23 @@ Longest share. How long a site may stay shared with each audience before it must
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `hosting.require_tutorials`
+
+Tutorials before firm-wide sharing. Tutorial IDs a person must have passed before their sites may be shown to the whole firm. Every group's list adds up.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Sites |
+| Scopes | global, policy, user_override |
+| Policy merge | union |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ## Jobs
 
 ### `jobs.jobs`
@@ -2773,6 +2941,70 @@ Schedules. How many job schedules a person may keep.
 | Since | 0.1.0 |
 
 ## Security & monitoring
+
+### `ops.stop_default_mode`
+
+Emergency stop: starting mode. The mode the emergency stop form starts on. The admin can still choose another.
+
+| | |
+|---|---|
+| Type | enum (save_and_stop, hard_stop, network_cut) |
+| Default | `"save_and_stop"` |
+| Subcategory | Kill switch and quarantine |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `ops.stop_freeze_message`
+
+Emergency stop: freeze message. The one-line message everyone sees while the freeze left by an emergency stop is on.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"Iglu is paused after an emergency stop. IT will lift it once it is safe."` |
+| Subcategory | Kill switch and quarantine |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `quarantine.stop_by_default`
+
+Quarantine: stop the igloo by default. Whether "also stop it" starts ticked when someone quarantines an igloo.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Kill switch and quarantine |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `quarantine.exclude_from_quota`
+
+Quarantine: leave quarantined igloos out of the owner's limit. When on, a newly quarantined igloo does not count toward its owner's igloo limit. It can be changed per igloo.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Kill switch and quarantine |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
 
 ### `hygiene.secret_rules`
 
@@ -3218,7 +3450,7 @@ Keep session recordings for. How many days desktop session recordings are kept, 
 
 ### `privacy.retention_edge_logs_days`
 
-Keep egress and edge logs for. How many days the hosting edge's per-hour request counts and each site's viewer list are kept.
+Keep egress and edge logs for. How many days the connection log, the per-minute record of the hosts each igloo connected to, the hosting edge's request counts and each site's viewer list are kept. After that only hourly totals stay, by host for AI services alone.
 
 | | |
 |---|---|
@@ -3266,7 +3498,7 @@ Keep notifications for. How many days a notification is kept, read or not.
 
 ### `privacy.retention_usage_months`
 
-Keep usage for. How many months hourly usage is kept: the egress proxy's per-igloo counts and data source usage, which metering and AI usage reports read.
+Keep usage for. How many months hourly usage is kept: each igloo's egress totals and data source usage, which metering and AI usage reports read.
 
 | | |
 |---|---|

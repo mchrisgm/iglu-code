@@ -72,8 +72,14 @@ export const configFields: Record<DataSourceType, ConfigField[]> = {
   odbc_generic: [
     host,
     { key: 'port', label: 'Port', kind: 'number', required: true },
-    { key: 'driver', label: 'Driver', kind: 'text', required: true, help: 'The name of a driver installed in the template.' },
-    { key: 'dsn', label: 'DSN settings', kind: 'pairs', help: 'One key=value per line. Never a user name or password: those come from the broker.' },
+    {
+      key: 'driver',
+      label: 'Driver',
+      kind: 'choice',
+      choices: ['ODBC Driver 18 for SQL Server', 'PostgreSQL Unicode', 'PostgreSQL ANSI', 'MariaDB Unicode', 'Oracle 23 ODBC driver'],
+      help: 'A driver installed in the template.',
+    },
+    { key: 'dsn', label: 'DSN settings', kind: 'pairs', help: 'One key=value per line, such as Server=db1. Only settings the driver is known to take. Never a user name or password: those come from the broker.' },
   ],
   snowflake: [
     { key: 'account', label: 'Account', kind: 'text', required: true, placeholder: 'myorg-myaccount' },
@@ -152,6 +158,13 @@ export const authModeNames: Record<DataAuthMode, string> = {
   user_password: 'Each person’s own sign-in',
   entra_token: 'Entra sign-in (token)',
   anonymous: 'No sign-in',
+}
+
+/** The warning under the sign-in ways (spec §8.2), or null without "No sign-in". */
+export function anonymousWarning(modes: DataAuthMode[]): string | null {
+  return modes.includes('anonymous')
+    ? 'With no sign-in, the source cannot tell who is connecting. Use it only for public APIs, or exports that limit which machines may mount them.'
+    : null
 }
 
 /** What the form holds: every value as typed. Config values are strings, or booleans for yes/no settings. */

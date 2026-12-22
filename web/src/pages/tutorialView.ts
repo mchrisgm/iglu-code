@@ -44,20 +44,21 @@ export function announce(t: Tutorial, place: number): string {
 }
 
 /** A piece of step text: plain, bold or code (the markdown tutorials use). */
-export type Inline = { text: string; strong?: boolean; code?: boolean }
+export type Inline = { text: string; strong?: boolean; code?: boolean; href?: string }
 
 /**
  * The small markdown subset step bodies use, as pieces to render as text:
- * **bold** and `code`. Anything else stays as written, so no markup from a
- * tutorial ever reaches the page as HTML.
+ * **bold**, `code` and links to an https address or a page of Iglu. Anything
+ * else stays as written, so no markup from a tutorial ever reaches the page as HTML.
  */
 export function inline(md: string): Inline[] {
   const out: Inline[] = []
-  const re = /\*\*([^*]+)\*\*|`([^`]+)`/g
+  // A path starts with one slash: "//host" and "/\host" leave the site.
+  const re = /\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\((https:\/\/[^\s)]+|\/(?![/\\])[^\s)\\]*)\)/g
   let last = 0
   for (let m = re.exec(md); m; m = re.exec(md)) {
     if (m.index > last) out.push({ text: md.slice(last, m.index) })
-    out.push(m[1] !== undefined ? { text: m[1], strong: true } : { text: m[2], code: true })
+    out.push(m[1] !== undefined ? { text: m[1], strong: true } : m[2] !== undefined ? { text: m[2], code: true } : { text: m[3], href: m[4] })
     last = m.index + m[0].length
   }
   if (last < md.length) out.push({ text: md.slice(last) })

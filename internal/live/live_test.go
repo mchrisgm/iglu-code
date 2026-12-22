@@ -21,6 +21,7 @@ type fakeSources struct {
 	calls    map[string]int
 	denies   float64
 	failNext bool
+	sessions map[string][]Session
 }
 
 func (f *fakeSources) sources() Sources {
@@ -42,7 +43,12 @@ func (f *fakeSources) sources() Sources {
 		EgressDenies: func() float64 {
 			return f.denies
 		},
-		Now: func() time.Time { return f.now },
+		Platform: func(context.Context) (Platform, error) {
+			return Platform{Nodes: map[string]NodeState{"pve1": {State: "draining", ToMove: 2}}, Running: 9, RunningCap: 10,
+				Halts: []Halt{{Kind: "freeze", Scope: "all", Message: "Upgrading."}}}, nil
+		},
+		Sessions: func() map[string][]Session { return f.sessions },
+		Now:      func() time.Time { return f.now },
 	}
 }
 
@@ -56,6 +62,8 @@ func TestSamplerRatesHistoryAndHeader(t *testing.T) {
 	f := &fakeSources{now: time.Unix(1060, 0),
 		rows:   []store.LiveIgloosRow{row(id, 101, "running"), row(queued, 0, "queued")},
 		guests: []proxmox.Resource{{VMID: 101, Node: "pve1", Status: "running", CPU: 0.25, Mem: 100, MaxMem: 400, Disk: 1, MaxDisk: 4, NetIn: 1000, NetOut: 500, Uptime: 30}}}
+	f.rows[0].Sites = []byte(`[{"id":"1","name":"up","state":"live"},{"id":"2","name":"broken","state":"down"},{"id":"3","name":"resting","state":"asleep"}]`)
+	f.sessions = map[string][]Session{id.String(): {{Kind: "browser", App: "code"}, {Kind: "browser", App: "code"}}}
 	s := NewSampler(f.sources())
 	ctx := context.Background()
 
@@ -73,6 +81,16 @@ func TestSamplerRatesHistoryAndHeader(t *testing.T) {
 	h := first.Header
 	if h.Queue != 1 || h.LoginsLastHour != 7 || len(h.Nodes) != 2 || h.Nodes[0].Name != "pve1" || h.Nodes[0].Running != 1 || len(h.Workers) != 1 {
 		t.Fatalf("header = %+v", h)
+	}
+
+	if n := h.Nodes[0]; n.State != "draining" || n.ToMove != 2 || h.Nodes[1].State != "" {
+		t.Errorf("node states = %+v", h.Nodes)
+	}
+	if h.Running != 9 || h.RunningCap != 10 || h.BrowserSessions != 2 || h.SitesUp != 1 || h.SitesDown != 1 || len(h.Halts) != 1 {
+		t.Errorf("header = %+v", h)
+	}
+	if own := first.Own(ig.OwnerID).Header; own.Running+own.RunningCap+own.BrowserSessions+own.SitesUp+own.SitesDown+len(own.Halts) != 0 || own.Halts == nil {
+		t.Errorf("an owner sees the operators' header: %+v", own)
 	}
 
 	f.now = f.now.Add(Every)

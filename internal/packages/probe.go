@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 )
 
 // ProbeResult is what test connection found (§9.1).
@@ -75,7 +77,7 @@ func Probe(ctx context.Context, r Registry, bundlePEM string) ProbeResult {
 			return nil
 		},
 	}
-	client := &http.Client{Transport: transport, Timeout: probeTimeout,
+	client := &http.Client{Transport: metrics.Transport{Next: transport, System: metrics.To(metrics.Registry)}, Timeout: probeTimeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	defer client.CloseIdleConnections()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, res.URL, nil)

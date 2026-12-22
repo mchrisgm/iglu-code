@@ -335,7 +335,13 @@ func (s *Server) ChangeStatusIncident(ctx context.Context, request ChangeStatusI
 		now := time.Now()
 		inc.ResolvedAt = &now
 	}
-	if field, problem, err := s.checkPost(ctx, &inc); err != nil {
+	// Components it already had stay valid: the page leaves its nodes out
+	// while Proxmox is away, which is when their post needs updates.
+	if in.Components == nil {
+		if field, problem := inc.Check(nil); problem != "" {
+			return bad(field, problem)
+		}
+	} else if field, problem, err := s.checkPost(ctx, &inc); err != nil {
 		return nil, err
 	} else if problem != "" {
 		return bad(field, problem)

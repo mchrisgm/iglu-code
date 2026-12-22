@@ -22,6 +22,7 @@ func (s *Server) ListMyPermissions(ctx context.Context, _ ListMyPermissionsReque
 		out.Note = new("You have been given roles, but they are not in effect: this account does not match the admin account rule (ADMIN_UPN_PATTERN). Sign in with your admin account to use them.")
 	}
 	ways := map[roles.Permission][]HeldWay{}
+	names := map[string]string{} // group id to name: a role gives many permissions
 	for _, g := range held.Grants {
 		way := HeldWay{Role: g.Role, From: g.From, PrincipalType: g.PrincipalType, Scope: scopeOut(g.Scope), How: g.How()}
 		switch g.PrincipalType {
@@ -30,6 +31,16 @@ func (s *Server) ListMyPermissions(ctx context.Context, _ ListMyPermissionsReque
 		case roles.PrincipalUser: // the person themselves
 		default:
 			way.PrincipalId = &g.PrincipalID
+			name, known := names[g.PrincipalID]
+			if !known {
+				if name, err = s.roles.GroupName(ctx, g.PrincipalType, g.PrincipalID); err != nil {
+					return nil, err
+				}
+				names[g.PrincipalID] = name
+			}
+			if name != "" {
+				way.PrincipalName = &name
+			}
 		}
 		ways[g.Permission] = append(ways[g.Permission], way)
 	}

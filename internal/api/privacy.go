@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
+	"os"
+	"slices"
 	"time"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -15,33 +18,91 @@ import (
 
 var noPerson = ErrorJSONResponse{Error: "not_found", Message: "There is no person with that id."}
 
+var noStaging = ErrorJSONResponse{Error: "unavailable", Message: "Iglu has no download staging store set up. Ask an admin to set IGLU_DOWNLOAD_STAGING_PATH."}
+
 // ExportPersonalData answers a subject access request with a person's
-// bundle (spec §21.1). The export is audited before it is sent.
+// bundle, for the officer to download from the staging store (spec §21.1).
 func (s *Server) ExportPersonalData(ctx context.Context, request ExportPersonalDataRequestObject) (ExportPersonalDataResponseObject, error) {
+	by, _ := currentSession(ctx)
 	id := request.User.String()
-	x, err := s.privacy.Collect(ctx, id, false)
-	if errors.Is(err, privacy.ErrNoPerson) {
+	out, err := s.stageExport(ctx, id, by.UserID, "iglu-personal-data-"+id[:8])
+	switch {
+	case errors.Is(err, privacy.ErrNoPerson):
 		return ExportPersonalData404JSONResponse(noPerson), nil
+	case errors.Is(err, privacy.ErrNoStaging):
+		return ExportPersonalData503JSONResponse(noStaging), nil
+	case err != nil:
+		return nil, err
+	}
+	return ExportPersonalData201JSONResponse(out), nil
+}
+
+// stageExport collects person's bundle for by and audits it.
+func (s *Server) stageExport(ctx context.Context, person, by, name string) (PersonalDataExport, error) {
+	x, err := s.privacy.Collect(ctx, person, person == by)
+	if err != nil {
+		return PersonalDataExport{}, err
+	}
+	e, err := s.privacy.Stage(ctx, x, by, name+"-"+time.Now().UTC().Format("20060102")+".zip")
+	if err != nil {
+		return PersonalDataExport{}, err
+	}
+	details := map[string]any{"export": e.ID, "audit_events": len(x.AuditEvents)}
+	if person == by {
+		details["self"] = true
+	}
+	s.record(ctx, audit.Event{Action: "privacy.export", TargetType: "user", TargetID: person, Outcome: audit.Success, Details: details})
+	return PersonalDataExport{Id: uuidOf(e.ID), File: "/api/privacy-exports/" + e.ID + "/file", FileName: e.Name, ExpiresAt: e.ExpiresAt}, nil
+}
+
+// GetPersonalDataExport is an export's link: once, for who asked for it. An
+// officer who has lost privacy.manage since loses the file with it.
+func (s *Server) GetPersonalDataExport(ctx context.Context, request GetPersonalDataExportRequestObject) (GetPersonalDataExportResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return GetPersonalDataExport401JSONResponse{ErrorJSONResponse{Error: unauthenticated.Error, Message: unauthenticated.Message}}, nil
+	}
+	gone := GetPersonalDataExport404JSONResponse{Error: "not_found", Message: "This export has been downloaded or has expired. Ask for it again."}
+	e, err := s.privacy.Export(ctx, request.Export.String(), session.UserID)
+	if errors.Is(err, privacy.ErrNoExport) {
+		return gone, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	s.record(ctx, audit.Event{Action: "privacy.export", TargetType: "user", TargetID: id, Outcome: audit.Success,
-		Details: map[string]any{"audit_events": len(x.AuditEvents)}})
-	return zipDownload{name: "iglu-personal-data-" + id[:8] + "-" + time.Now().UTC().Format("20060102") + ".zip", export: x}, nil
+	if e.SubjectID != session.UserID {
+		held, err := s.roles.Effective(ctx, session.UserID, session.Admin())
+		if err != nil {
+			return nil, err
+		}
+		if !slices.Contains(held.Names(), "privacy.manage") {
+			return gone, nil
+		}
+	}
+	f, err := s.privacy.TakeExport(ctx, e)
+	if errors.Is(err, privacy.ErrNoExport) {
+		return gone, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.record(ctx, audit.Event{Action: "privacy.export.download", TargetType: "user", TargetID: e.SubjectID, Outcome: audit.Success, Details: map[string]any{"export": e.ID}})
+	return zipDownload{name: e.Name, file: f}, nil
 }
 
-// zipDownload writes a bundle as a zip to save.
+// zipDownload sends a staged bundle as a zip to save.
 type zipDownload struct {
-	name   string
-	export privacy.Export
+	name string
+	file *os.File
 }
 
-func (z zipDownload) VisitExportPersonalDataResponse(w http.ResponseWriter) error {
+func (z zipDownload) VisitGetPersonalDataExportResponse(w http.ResponseWriter) error {
+	defer func() { _ = z.file.Close() }()
 	w.Header().Set("Content-Disposition", `attachment; filename="`+z.name+`"`)
 	w.Header().Set("Content-Type", "application/zip")
 	w.WriteHeader(http.StatusOK)
-	return privacy.WriteZip(w, z.export)
+	_, err := io.Copy(w, z.file)
+	return err
 }
 
 func erasureOut(e privacy.Erasure) Erasure {
@@ -189,22 +250,19 @@ func (s *Server) GetMyData(ctx context.Context, _ GetMyDataRequestObject) (GetMy
 	return GetMyData200JSONResponse(out), nil
 }
 
-// ExportMyData downloads the signed-in person's own bundle, without
-// command logs (spec §21.1).
+// ExportMyData stages the signed-in person's own bundle, without command
+// logs, for them to download (spec §21.1).
 func (s *Server) ExportMyData(ctx context.Context, _ ExportMyDataRequestObject) (ExportMyDataResponseObject, error) {
 	session, ok := currentSession(ctx)
 	if !ok {
 		return ExportMyData401JSONResponse{ErrorJSONResponse{Error: unauthenticated.Error, Message: unauthenticated.Message}}, nil
 	}
-	x, err := s.privacy.Collect(ctx, session.UserID, true)
+	out, err := s.stageExport(ctx, session.UserID, session.UserID, "iglu-my-data")
+	if errors.Is(err, privacy.ErrNoStaging) {
+		return ExportMyData503JSONResponse(noStaging), nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	s.record(ctx, audit.Event{Action: "privacy.export", TargetType: "user", TargetID: session.UserID, Outcome: audit.Success,
-		Details: map[string]any{"self": true, "audit_events": len(x.AuditEvents)}})
-	return zipDownload{name: "iglu-my-data-" + time.Now().UTC().Format("20060102") + ".zip", export: x}, nil
-}
-
-func (z zipDownload) VisitExportMyDataResponse(w http.ResponseWriter) error {
-	return z.VisitExportPersonalDataResponse(w)
+	return ExportMyData201JSONResponse(out), nil
 }

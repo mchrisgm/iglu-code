@@ -16,22 +16,35 @@ import (
 // same Microsoft page as AzureDevOpsScope).
 const AzureDevOpsWriteScope = "499b84ac-1321-427f-aa17-267ca6975798/vso.code_write"
 
+// AzureDevOpsManageScope also creates repositories (vso.code_manage, "Code
+// (read, write, and manage)" on the same Microsoft page).
+const AzureDevOpsManageScope = "499b84ac-1321-427f-aa17-267ca6975798/vso.code_manage"
+
 // PushApp is the second app registration, used only to push to Azure DevOps
 // (D-169, 5c). Microsoft puts every scope a person consented to on a
 // resource into each token for it, so write consent on the sign-in app would
 // reach every reader's token; only people who may push link this app.
-type PushApp struct{ p *Provider }
+// manage differs only in the scope its consent asks for.
+type PushApp struct{ p, manage *Provider }
 
 // NewPushApp returns the push app. cfg.AzureDevOps and cfg.GraphURL are not
 // used.
 func NewPushApp(cfg Config) *PushApp {
 	p := New(cfg)
 	p.oauth.Scopes = []string{oidc.ScopeOpenID, oidc.ScopeOfflineAccess, AzureDevOpsWriteScope}
-	return &PushApp{p: p}
+	m := New(cfg)
+	m.oauth.Scopes = []string{oidc.ScopeOpenID, oidc.ScopeOfflineAccess, AzureDevOpsManageScope}
+	return &PushApp{p: p, manage: m}
 }
 
 // AuthURL is where the person consents, with PKCE and a nonce as at sign-in.
-func (a *PushApp) AuthURL(state, secret string) string { return a.p.AuthURL(state, secret) }
+// manage asks for vso.code_manage in place of vso.code_write.
+func (a *PushApp) AuthURL(state, secret string, manage bool) string {
+	if manage {
+		return a.manage.AuthURL(state, secret)
+	}
+	return a.p.AuthURL(state, secret)
+}
 
 // Exchange redeems the code. It returns the account's oid, which the caller
 // must match to the person's own Microsoft account, and the refresh token.

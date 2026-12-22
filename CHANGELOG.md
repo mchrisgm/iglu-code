@@ -11,6 +11,20 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Projects can be edited after they are made: name, description, group and owner, and a new
+  repository can be created for an existing project. Someone who manages projects can give a
+  project to a new owner, for example when a person leaves.
+- The API reference is at `/api/docs` for people who hold an admin permission.
+- Settings and the role editor ask before unsaved changes are lost.
+- The admin directory shows each admin's last admin action, and "My permissions" names the
+  group a permission comes from.
+- Settings → System lists every environment variable the server reads.
+- A person kept apart by several information barriers can ask to cross them all at once.
+- A role limited to some groups can list those groups' hosted sites.
+- `iglu_external_errors_total` also counts calls to agents, `iglu-hostd`, registries, STS and
+  language downloads.
+- `make demo` starts with a full fictional firm to look around in, and `make demo-fresh` with
+  a half-finished setup wizard. **Test connection** works on the demo's data sources.
 - Tutorials (§29.3): Iglu ships a library of tutorials for every kind of user, each offered
   only when the person's entitlements allow it, with progress and quiz marks kept.
 - Learn (§29.3): the learning centre lists a person's tutorials, and the tutorial player
@@ -278,7 +292,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
   15 minutes. They grant nothing yet; linking Iglu groups to them comes later.
 - Iglu reads each person's department, job title, cost centre and manager from
   Microsoft at sign-in and every 15 minutes. Nothing uses them yet.
-- The [permissions reference](docs/permissions-reference.md) lists every permission and
+- The [permissions reference](docs/roles-and-permissions.md) lists every permission and
   the built-in roles.
 - `ROLE_MAP` gives built-in roles to Microsoft Entra groups at the first start
   ([Roles and admins](docs/admin/roles.md)). `GET /api/me` lists the permissions the
@@ -447,7 +461,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Iglu connects to Proxmox VE with an API token (`cluster.pve_*` settings and
   `IGLU_PVE_TOKEN_SECRET`). It refuses to start with an igloo storage that cannot hold
   save points, and `/readyz` reports whether Proxmox answers.
-  `scripts/create-pve-token.sh` creates the token with only the privileges Iglu needs.
+  `scripts/create-proxmox-role.sh` creates the token with only the privileges Iglu needs.
   See [Proxmox](docs/admin/proxmox.md).
 - Igloo records and container ids. At each start Iglu lists containers tagged `iglu`
   that no igloo owns (`GET /api/admin/igloos/orphans`, never deleted), and puts igloos
@@ -682,13 +696,162 @@ Iglu has no release yet. Progress towards the first one is tracked in
   version and removes the blocked one. Edit settings lists an igloo's languages and offers
   "Upgrade Python 3.12 → 3.13" for each newer allowed release line, after the
   unpushed-work check and a save point.
+- **Add people** invites email addresses that have not signed in yet, and "Override and add"
+  lets compliance cross a barrier there with a reason.
+- Invitations keep and set each membership's end date and each role's scope. Until the start
+  date, a joiner's welcome, Learn list and practice igloo follow the groups they are invited
+  to. The first-day preview shows each step, its due day and the tutorials their roles and
+  data sources bring; the CSV preview looks each person up in the directory.
+- A group's owner can take a pending member out and set their persona and welcome note.
+  Groups show member numbers, and access reviews include roles on invitations.
+- A wall crossing can open one igloo, site or project, asked for by its link. Projects
+  reached through a crossing are badged. Barriers have a report of what they cut off, and
+  owners and compliance are told when it grows.
+- New settings: the stop form's starting mode and freeze message, whether a quarantine stops
+  the igloo and leaves its owner's limit, the internal networks the egress proxy may reach
+  (`network.internal_service_cidrs`), and the per-igloo egress caps.
+- **Admin → Backups** shows each igloo's last backup and flags those without one in 48 hours,
+  with what a Proxmox Backup Server verify job found.
+- Security can read the files of a stopped, quarantined igloo (needs the new `iglu-hostd`).
+- The forensic bundle's connection log is complete and survives restarts.
+- Save points on ZFS count against disk quotas (needs the new `iglu-hostd`).
+- Igloos can reach the internal registries and AI gateways you list, and **Test connection**
+  says when they cannot.
+- `iglu-admin resolver-config` prints the internal names for the igloo resolver, with an
+  unbound sample in `deploy/`.
+- Iglu keeps the `iglu_services` set on Proxmox gateways up to date. A data source whose name
+  resolves to a new address is recorded in the audit log.
+- Admins are told when the igloo subnet is full.
+- Git push to Azure DevOps works from an igloo when the person's policy allows pushing.
+- A clone shows its progress and can check out a branch, tag or commit. A running igloo's page
+  can clone a repository, and the repository list has a refresh button.
+- New repositories carry the firm's code-quality files. A project's settings can be exported
+  as YAML, a project can be started from the new-igloo dialog, and its form offers the group,
+  shows the default branch and pre-selects the starter's template.
+- Naming rules can cover igloos and projects, and a `global` rule checks every repository
+  Iglu knows.
+- The code-server extension list follows the policy's allowlist. **Igloos need a template
+  built with the new agent.**
+- An igloo that Proxmox HA restarted on another node gets its network drives there, and
+  admins are told when that node is one placement would not have chosen.
+- Eleven more metrics, Key Vault timings, a Features row on the operations dashboard, and a
+  status page that watches the real workers.
+- The live console's header shows freezes, stops, the running limit, browser sessions and
+  site health. Its events feed says what was decided and links to it. The drawer shows an
+  igloo's own logs, its open data connections and the ports it listens on, and the log
+  viewer has data and edge sources.
+- Data sources (§8): anyone can ask a listed source's owners for access; requests can name
+  folders and igloos; approvers see the person's groups, the igloos' settings and the
+  conditions; access reviews list data grants for the sources' owners. The new-igloo dialog
+  shows each source's type, class, owners and sign-in, which rule applies and whether
+  read-only is enforced or advisory. The Data tab offers **Restart now** for a drive that
+  waits for one, and attached drives also appear at `~/drives`.
+- With `data.download_from_drives` on, the file viewer and the Downloads tab open network
+  drives; without it they refuse them.
+- A data source's own CA bundle is trusted in the igloos it is attached to.
+- Template builds can bake in the default language versions (`iglu-admin runtimes export`).
+  Admin → Runtimes imports a tool or any version from its address, and importing Go checks
+  upstream's signature.
+- The Iglu VS Code extension warns when a repository pins a version the policy does not
+  allow, and **Check repository pins** installs pinned versions without a restart.
+- Choosing RStudio also installs R. An igloo's card says when its template version is
+  deprecated.
+- Guides for platform backups, backup encryption, storage options and a network across
+  several nodes.
+- Admins can make a group in the web app, change its name, cost centre, owners and the
+  groups above it, link it to an Entra group or a GitHub team, and delete it (§5.1). Until
+  now this needed the API.
+- `iglu-admin verify-audit` checks the audit log in the database from the Iglu host, and
+  `iglu-admin orphans` lists containers that no igloo owns. Admin → Cluster lists them too
+  (§32, §12.1).
+- A container image, Docker Compose profiles for Iglu and for Prometheus with Grafana, a
+  systemd unit, and a guide to installing, upgrading and going back (§3, §32).
+- A generated reference of every policy field and how groups' values combine
+  ([docs/policy-reference.md](docs/policy-reference.md)).
+- The owner of a running igloo can test an attached data source from inside it, and copy
+  Python, R and command line snippets for it. A drive shows its folder and free space.
+- `iglu-admin gateway-config` prints the igloo gateway's rules, with source translation as the
+  settings have it.
+- An igloo's languages can be added, changed or removed in Edit settings while it runs.
+- The editor extensions list the igloo's data sources with snippets and **Test connection**,
+  the ports that listen, the sites, the required tutorials and Help. They can name a port,
+  rename a site, ask for data and open the Downloads tab, each opening Iglu pre-filled, and
+  the status bar shows the igloo's state. Mock mode serves the editor socket too.
+- **My approvals** (§16.2, §28) lists everything that waits for a person in one place:
+  access, data, downloads, sites, policy changes and wall crossings.
+- **A site can be published from an igloo whose downloads need approval** (§24.2). The owner
+  says why, the approvers see every file and who can open the site, and approving puts
+  exactly those files online.
+- With downloads on, files taken from JupyterLab, RStudio and VS Code are checked and recorded
+  like those from the Downloads tab.
+- `downloads.approve_any` works: its holders see and decide any request in their scope. How
+  long a request waits is a setting.
+- Settings made of parts, such as data rules, download approval and backup retention, have
+  proper forms with pickers instead of a JSON box, wherever they are edited (§5.7).
+- Sites (§24): a private site can include project collaborators; a static site can set its
+  index file and turn off the single-page-app answer; the host dialog sets the working
+  folder, environment, embedding and extra content sources; publishing warns about possible
+  secrets. Admin → Hosting shows the project, address and creation date and filters by
+  sensitive data. **Finish work** names the sites that will go to sleep.
+- Access reviews (§13.3) list firm-wide sites older than 30 days, and say what each group
+  gives and whether a removal is immediate.
+- Status page states set by hand need a second approver, and policy attachments, role
+  assignments, template and runtime statuses keep a history like everything else (§13.2).
+- Configuration bundles (§13.4) also carry projects, global ceilings, user overrides,
+  information barriers, pooled quotas, status page states, the runtime catalogue and, when
+  asked, uploaded starters. The export page picks settings categories and policy versions.
+  An import lists the Key Vault and storage names that nothing here uses and lets you map
+  them.
+- **Export as YAML** on secrets, naming rules, repository locations, repository templates,
+  tutorials and invitations. A group's members can be downloaded as CSV.
+- An exported igloo configuration includes its hosted sites. An admin can build a person's
+  saved igloo for them from the Users page.
+- Personal data exports include barrier crossings, access reviews, overrides, requests, role
+  activations, secret names and saved configurations (§21.1).
+- References of every audited action ([docs/audit-events.md](docs/audit-events.md)) and every
+  table ([docs/data-model.md](docs/data-model.md)), a threat model, a tutorial authoring
+  guide, and admin pages for editor integrations and restoring a configuration.
+- Two guided samples, for analysts and for developers, with a "Run a sample" step on the
+  getting-started checklist. The policy field `learning.samples` hides them per group.
+- The Dashboard has quick starts, what waits for you, sections by state, and cards that show
+  sites, attached data, the template's vulnerabilities and when an idle igloo stops. The
+  less used buttons are under **More**, with **Reset** beside them.
+- **Repos** lists what you can clone, by provider, with branches: open one in a new igloo or
+  clone it into a running one. **Shared with me** lists the sites others share with you.
+- Search finds the repositories you can clone, and for admins suspended people, held site
+  names and other people's sites, within their scope.
+- Tutorials: a step can show a video from your own hosts (`learning.video_hosts`) and has
+  lists and links; the admin tutorials check that each step happened; authors can preview a
+  draft as a person would take it; an emergency stop can be tried on practice igloos alone.
+- `hosting.require_tutorials` keeps a person's sites from the whole firm until they have
+  passed the tutorials you name.
 
 ### Changed
 
+- **Run `iglu-admin rotate-keys` once more before you remove an old encryption key.** Until now
+  it left audit keys, personal secrets, data credentials, uploaded starters, the export
+  signing key and published files on the old key. Removing that key would have lost them.
+- **Igloos with Docker need the new `iglu-hostd` on every node.** It sets `keyctl=1`, which
+  Proxmox asks for to run Docker in a container. Without it a Docker igloo keeps `nesting=1`
+  only, and the log says so. An igloo made earlier gets it at its next
+  start.
+- Changes to groups and access reviews are refused when they would leave fewer admins than
+  `admins.min_admins`. Only role assignments were checked before.
+- A change to a template, data source, registry, network set or an igloo's settings reaches
+  running igloos at once. It could take a minute.
+- An uploaded starter that no template, template version or waiting change names is deleted
+  after a day.
+- Large published files: at most 1 GB is held in memory at once, and more browsers are asked
+  to try again.
+- Changes that always need a second person no longer offer "Emergency".
+- A tutorial whose condition could never hold is refused when saved.
+- **Times now show in the firm's time zone**, and dates you type are read in it. It is UTC
+  until you set **Settings → System → Display time zone** (`IGLU_DISPLAY_TZ`).
+- Analysts get JupyterLab as the default app when no policy sets one.
 - Pages load when first opened, so the first visit downloads less than half as much. If a
   page cannot load after an upgrade, Iglu says so and offers to reload.
 - Deleting an igloo now deletes its backups too. **On Proxmox, run
-  `scripts/create-pve-token.sh` again with the same arguments**: Iglu's role gains
+  `scripts/create-proxmox-role.sh` again with the same arguments**: Iglu's role gains
   `VM.Backup`, without which Iglu sees no backups and cannot restore or remove them. The
   script keeps the token it made the first time. While a new igloo is still waiting to be
   restored from one of the backups, the delete is refused.
@@ -737,9 +900,84 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - A quarantine step that failed (network cut, agent token, secrets) can be tried again
   from the Quarantine list. The forensic bundle says that its connection log is partial.
 - An emergency stop whose server died is finished by another server after 15 minutes.
+- **Update `iglu-hostd` on every node before the server.** It gained actions (save point
+  sizes, viewing a stopped igloo's files, the gateway set) and new mount fields that an older
+  one refuses, so drives would not mount.
+- **If igloos reach data sources directly, run `IGLU_DATA=1 scripts/create-proxmox-role.sh`
+  again.** Proxmox wants `Sys.Audit` and `Sys.Modify` on `/` before Iglu may keep the
+  cluster's IPSets.
+- **An address added only to the gateway's nft set `iglu_services` is removed at the first
+  pass.** Add it to the cluster IPSet of that name first.
+- **In an import CSV, `note` is now the welcome note the person sees.** Rename the column to
+  `admin_note` for comments only admins should read.
+- Rebuild the templates: new ones load an igloo's secrets and language versions in every
+  terminal, give RStudio, JupyterLab and the terminal the firm's registries, and carry the
+  extension list.
+- `EGRESS_MBPS_PER_IGLOO` and `EGRESS_MAX_CONNECTIONS_PER_IGLOO` only seed the new settings
+  at the first start.
+- Network mode `none` allows only the source control of the igloo's own repositories.
+- Pooled team quotas count hosted sites and save points. An igloo no group's policy grants is
+  billed to its owner's pooled team.
+- People who create Azure DevOps repositories must link their account again, for one more
+  permission.
+- `{seq}` in a naming rule picks the next free number.
+- Quarantine cuts an igloo that is busy with another action and then waits for it. Drains
+  mount drives on the new node first, and move and recover quarantined igloos without
+  releasing them. A recovery no longer starts a frozen or suspended igloo.
+- `iglu-admin emergency-stop` asks for the reason when none is given.
+- SMB drives are mounted with signing required, and follow DFS referrals only when the source
+  says so. NFS drives use the source's version and `sec=`.
+- Generic ODBC sources take only known drivers and their connection keys. One outside the
+  list must be corrected at its next save.
+- Disabling a data source closes its drives at once and tells its owners and everyone who has
+  it attached.
+- App sessions end when their igloo stops, and each end is audited with its reason.
+- Personal secrets of 4 to 7 characters are flagged when committed, as whole words.
+- Owners watching their own igloos no longer use live console seats.
+- **Rebuild the templates and update running igloos' agents** for the editor changes: an older
+  agent refuses the new editor information, which fails that step until it is updated.
+- A restrict policy can no longer lower the approvals a download needs or empty the list of
+  blocked types.
+- 7z and RAR files, archives with a password, and archives nested more than three deep or
+  unpacking to more than 1 GB can no longer be downloaded: Iglu cannot check them.
+- VS Code's own **Download** menu item is off at every level. Use the igloo's Downloads tab.
+- `IGLU_DOWNLOAD_REQUEST_TTL_HOURS` only seeds a setting at the first start.
+- **Personal data exports need a staging folder** (`IGLU_DOWNLOAD_STAGING_PATH`). They wait
+  there behind a link that works once, for 24 hours.
+- Connection counts and the connection log are kept per minute for 90 days. Older counts are
+  summed per hour and name only AI services. **The first nightly purge after the upgrade
+  does this for everything older.**
+- Importing Go needs the address of its signature. **Check for updates** fills it in.
+- Setting a status page state by hand waits for a second approver when change approval is
+  on. Posting an incident does not.
+- An older Iglu refuses a configuration bundle made by this version.
+- In the API, `Me.approvals` replaces `Me.download_approvals`.
+- New migrations 00500 to 00576. They add tables and columns and fill in values; they drop
+  nothing an older server reads.
 
 ### Fixed
 
+- Iglu kept a connection open to every running igloo's agent, and opened another each minute.
+  Unused connections now close.
+- A removal from an access review that the database could not make is tried again.
+- A configuration bundle signed before the Key Vault key was rotated is no longer shown as
+  foreign.
+- The status page and System status: one person leaving a page no longer marks a healthy
+  service as failing, an odd address in a request no longer stops the log archive, and uptime
+  is counted right when a check is slow.
+- An emergency stop lists an igloo in `error` on an offline node as failed, not skipped, since
+  it may still run.
+- When your session ends under an open page, Iglu says so and links to sign-in, which brings
+  you back to that page. Pages used to say "Check your connection" for as long as they
+  stayed open.
+- Trying again after a lost connection no longer does an action twice (move, finish, clone,
+  restore, language changes), and a second click no longer sends a form twice.
+- Results stay on screen after a page loads its list again: possible secrets in a site you
+  published, and the igloos a quarantine could not reach.
+- Escape in a question on top of a dialog closes only the question.
+- An answer that arrives late no longer replaces a newer one: branches of a repository you
+  have since changed, setting checks, and notifications marked read quickly.
+- JupyterLab's Iglu sidebar no longer drops keyboard focus every 30 seconds.
 - A limit on restricted data sources (read only, extra approvers, no downloads) now applies
   to them. A request with no folders chosen keeps the folders its rule allows.
 - A restrict policy on hosting days now applies to people no grant names.
@@ -781,9 +1019,37 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - "Show older events" on an igloo's timeline stops at the first event.
 - A server no longer keeps the last requests and file lists of sites that have ended.
 - A move stops if the work folder grows past the size cap while it is copied.
+- Two starts at once can no longer pass a person's running limit.
+- Each owner's backup retention is applied, where the first of a backup job's owners decided
+  it for all.
+- Igloos use the igloo resolver (existing ones after a restart), and directly reached data
+  sources no longer go through the proxy.
+- Data sources and registries given by IP address work through the proxy.
+- A new igloo picks a data rule it meets, and says what is missing when there is none.
+- Moving an igloo to a new template keeps the personal secrets scoped to it.
+- A published runtime version names its change request.
+- The drawer says whether a data source is attached read-only or read-write.
+- A deleted igloo's site names, old names included, are held for the cooldown.
+- Removing someone's access to a site takes effect at their next request, and a site being
+  woken says so.
+- An emergency stop suspends hosted sites too, published snapshots included.
+- A suspended person's waiting download requests end, and their unused links stop working.
+- Approvers limited to a group or cost centre are asked about its download requests.
+- An import's versions and the changes applied without a second approver are recorded with
+  what applied them, and every exported file with its hash.
+- Linked-group members are listed for every reviewer of the group.
+- The site not-found page answers 404.
+- An igloo's page opened while it was stopped or starting now shows its detected servers and
+  disk usage once it runs. They stayed empty until a reload.
 
 ### Security
 
+- MySQL and PostgreSQL sources are now reached with the encryption their settings ask for.
+  Before, a MySQL connection from ODBC or Python was never encrypted, whatever `tls_mode`
+  said, the `mysql` command refused to start, and PostgreSQL with `verify-full` could not
+  connect at all. A source whose server has a wrong or missing certificate stops working
+  until the server or the source's setting is put right. Igloos get this with the next
+  template version you build.
 - Information barriers (§5.9) now also stop adding a project collaborator, opening a hosted
   site and approving a download across a barrier. These three were not checked before.
 - Inviting someone into a group that holds a role, and merging two people, now meet the same
@@ -831,4 +1097,19 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - An approver can no longer approve a change that gives them a role through a group: a
   linked Microsoft group, a nested group, or their own membership.
 - Disk usage and version pins no longer follow a work folder linked outside the home.
-
+- Information barriers cover more: admin routes on a person, admin lists, attempts at hosted
+  sites, projects, data access requests, and nesting or linking groups. People a directory
+  sync puts on both sides are reported. Actions that only take access away still work across a
+  barrier.
+- A network cut and a quarantine end connections already open and remove cached data
+  credentials.
+- A starter is pushed to a new repository only when the person's policy allows pushing.
+- Ending a data source's access for any reason closes its drives in running igloos at once.
+- Nobody can review a role they hold through a group.
+- What an igloo's own apps send to the browser passes the download checks (see Added).
+- Erasing a person also deletes the invitation they came in with.
+- An audit event is recorded even when the encryption key of the person it is about is lost.
+  It then carries the person's id and no name.
+- Every page shows a red bar while Iglu runs with `IGLU_ALLOW_INSECURE_DEV=1`.
+- A published file being downloaded stops when its viewer loses access to the site.
+- Previewing a tutorial as someone else stops at an information barrier.

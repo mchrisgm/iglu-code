@@ -1,15 +1,17 @@
 import { useState } from 'react'
-import { useOutletContext } from 'react-router'
+import { Link, useOutletContext } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Me, type TemplateStatus, type TemplateVersion } from '../api/client'
 import { Button, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge } from '../components'
 import { ExportLinks } from './History'
+import { historyPath } from './historyView'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { byTemplate, changesFrom, findings, serious, statusLabel, statusTone } from './templateView'
 import { useLoad } from './useLoad'
+import { dateFormat } from '../time'
 
 const manage = 'catalog.templates.manage'
-const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
+const day = dateFormat({ dateStyle: 'medium' }).format
 const plural = new Intl.PluralRules('en')
 const counted = (n: number, one: string, other: string) => `${n} ${plural.select(n) === 'one' ? one : other}`
 const verb: Record<TemplateStatus, string> = { current: 'Make current', deprecated: 'Deprecate', blocked: 'Block' }
@@ -90,6 +92,7 @@ export function Templates() {
                       <span>{v.agent_version ? `Agent ${v.agent_version}` : 'Agent version not recorded'}</span>
                       <span>{counted(v.igloos, 'igloo', 'igloos')}</span>
                       {v.blocked_at && <span>Blocked since {day(new Date(v.blocked_at))}</span>}
+                      <Link to={historyPath('template_version', `${t.id}@${v.version}`)}>History</Link>
                     </div>
                     <p className={serious(v) ? 'templates__findings templates__findings--serious' : 'templates__findings'}>
                       {findings(v)}

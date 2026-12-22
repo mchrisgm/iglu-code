@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fill, idleText, limitsSummary, nearlyFull, parseLimit, teamLine, useText } from './quotaView'
+import { fill, idleText, limits, limitsSummary, nearlyFull, parseLimit, teamLine, useText } from './quotaView'
 
 describe('quota words', () => {
   it('says how much of a limit is used, or that there is none', () => {
@@ -23,6 +23,11 @@ describe('quota words', () => {
     expect(parseLimit('-1')).toBeUndefined()
     expect(parseLimit('2.5')).toBeUndefined()
     expect(parseLimit('1000001')).toBeUndefined()
+  })
+  it('counts hosted sites, and not yet team templates', () => {
+    const usage = { running_cores: 1, running_memory_gb: 2, running_igloos: 1, total_disk_gb: 40, gpus: 0, sites: 3 }
+    expect(limits.find((l) => l.key === 'sites')?.used?.(usage)).toBe(3)
+    expect(limits.find((l) => l.key === 'team_templates')?.used).toBeUndefined()
   })
   it('says how long an igloo has been idle', () => {
     expect(idleText(2)).toBe('In use')

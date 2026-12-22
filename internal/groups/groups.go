@@ -70,7 +70,20 @@ type Problem struct{ Code, Message string }
 func (p *Problem) Error() string { return "groups: " + p.Code + ": " + p.Message }
 
 // Service reads and changes groups.
-type Service struct{ pool *store.DB }
+type Service struct {
+	pool *store.DB
+	// KeepAdmins, when set, runs a change that can take people out of a
+	// group, and refuses it when it leaves too few admins (spec §4.1).
+	KeepAdmins func(ctx context.Context, tx pgx.Tx, change func() error) error
+}
+
+// leaving runs a change that can take people out of a group.
+func (s *Service) leaving(ctx context.Context, tx pgx.Tx, change func() error) error {
+	if s.KeepAdmins == nil {
+		return change()
+	}
+	return s.KeepAdmins(ctx, tx, change)
+}
 
 // New returns a Service on pool.
 func New(pool *pgxpool.Pool) *Service { return &Service{pool: store.Route(pool)} }
@@ -307,17 +320,23 @@ func (s *Service) save(ctx context.Context, id string, version int, d Draft) (Gr
 	if err != nil {
 		return Group{}, fmt.Errorf("groups: %w", err)
 	}
-	for _, step := range []func() error{
-		func() error { return q.DeleteGroupOwners(ctx, key) },
-		func() error { return q.AddGroupOwners(ctx, store.AddGroupOwnersParams{GroupID: key, Users: owners}) },
-		func() error { return q.DeleteGroupParents(ctx, key) },
-		func() error {
-			return q.AddGroupParents(ctx, store.AddGroupParentsParams{GroupID: key, Parents: parents})
-		},
-	} {
-		if err := step(); err != nil {
-			return Group{}, fmt.Errorf("groups: %w", err)
+	err = s.leaving(ctx, tx, func() error {
+		for _, step := range []func() error{
+			func() error { return q.DeleteGroupOwners(ctx, key) },
+			func() error { return q.AddGroupOwners(ctx, store.AddGroupOwnersParams{GroupID: key, Users: owners}) },
+			func() error { return q.DeleteGroupParents(ctx, key) },
+			func() error {
+				return q.AddGroupParents(ctx, store.AddGroupParentsParams{GroupID: key, Parents: parents})
+			},
+		} {
+			if err := step(); err != nil {
+				return fmt.Errorf("groups: %w", err)
+			}
 		}
+		return nil
+	})
+	if err != nil {
+		return Group{}, err
 	}
 
 	// The nesting is judged as stored, so the check and the answer cannot differ.
@@ -468,7 +487,8 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	} else if n > 0 {
 		return &Problem{"is_side", fmt.Sprintf("%s is the barrier side of a data source. Give that source another side first.", all[key.String()].Name)}
 	}
-	if err := q.DeleteGroup(ctx, key); err != nil {
+	err = s.leaving(ctx, tx, func() error { return q.DeleteGroup(ctx, key) }) // members inherit its parents' roles
+	if err != nil {
 		// A barrier's side names the group with a restricting foreign key (§5.9).
 		if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.ConstraintName == "barrier_sides_group_id_fkey" {
 			return &Problem{"in_barrier", fmt.Sprintf("%s is on a side of an information barrier. Take it out of the barrier first.", all[key.String()].Name)}

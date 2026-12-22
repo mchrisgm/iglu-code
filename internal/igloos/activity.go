@@ -69,6 +69,7 @@ func (r *Reconciler) countFlows(ctx context.Context, targets []store.ReconcileTa
 	if len(read) == 0 {
 		return
 	}
+	var traffic []datasources.Traffic
 	err := pgx.BeginFunc(ctx, r.svc.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		rows, err := q.DataFlowReads(ctx)
@@ -84,7 +85,6 @@ func (r *Reconciler) countFlows(ctx context.Context, targets []store.ReconcileTa
 		// record of them (an upgrade); a first flow that began while the
 		// server was down then loses what it sent before this read.
 		begins := !r.flowsPrimed && len(rows) == 0
-		var traffic []datasources.Traffic
 		var reads store.AddDataFlowReadsParams
 		for k, f := range seen {
 			reads.Nodes, reads.IglooIps, reads.TargetIps = append(reads.Nodes, k.node), append(reads.IglooIps, k.igloo), append(reads.TargetIps, k.target)
@@ -124,4 +124,5 @@ func (r *Reconciler) countFlows(ctx context.Context, targets []store.ReconcileTa
 		return
 	}
 	r.flowsPrimed = true
+	r.Activity.Log.Direct(traffic)
 }

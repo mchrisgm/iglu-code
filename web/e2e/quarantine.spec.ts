@@ -25,7 +25,7 @@ const held = {
 test('security reads the quarantined igloos and releases one', async ({ page }, testInfo) => {
   const sent: string[] = []
   let igloos = [held]
-  await page.route('**/api/admin/quarantine', (route) => route.fulfill({ json: { igloos } }))
+  await page.route('**/api/admin/quarantine', (route) => route.fulfill({ json: { igloos, stop_by_default: false } }))
   await page.route(`**/api/admin/igloos/${id}/release`, (route) => {
     sent.push(route.request().postData() ?? '')
     igloos = []
@@ -138,4 +138,21 @@ test('the owner sees that the igloo is under review and cannot open, start or de
   expect((await scan(page)).violations).toEqual([])
   expect(await overflow(page)).toBe(0)
   await shot(page, 'igloo-under-review', testInfo.project.name)
+})
+
+test('what a quarantine of a person could not do stays on the page, with the other forms', async ({ page }) => {
+  await page.route('**/api/admin/users/*/quarantine', (route) =>
+    route.fulfill({ json: { quarantined: [held], failed: [{ name: 'research-box', error: 'The node did not answer' }] } }),
+  )
+  await signInAs(page, 'Microsoft', 'Harry Hill')
+  await page.goto('/admin/operations')
+  const form = page.getByRole('form', { name: 'Quarantine a person’s igloos' })
+  await form.getByLabel('Find a person').fill('Maya')
+  await form.getByRole('combobox', { name: 'Person' }).selectOption({ label: 'Maya Moore' })
+  await form.getByLabel('Reason').fill('Case 41')
+  const reloaded = page.waitForResponse((r) => r.request().method() === 'GET' && r.url().endsWith('/api/admin/quarantine'))
+  await form.getByRole('button', { name: 'Quarantine every igloo' }).click()
+  await reloaded
+  await settled(page)
+  await expect(form.getByRole('status')).toContainText('Not quarantined: research-box: The node did not answer.')
 })

@@ -22,6 +22,10 @@ func TestStateGauges(t *testing.T) {
 			GroupQuotas:       map[string]map[string]float64{"Technology": {"running_cores": 0.5}},
 			CapacityCommitted: map[string]float64{"cpu": 0.75},
 			HostUsage:         map[string]float64{"disk": 0.25},
+			ChangeRequests:    map[string]int{"pending": 2},
+			Drives:            map[string]int{"mounted": 3},
+			Sites:             []SiteCount{{Exposure: "firm", State: "live", Sites: 1}},
+			Nodes:             map[string]string{"pve1": "draining"},
 		}, nil
 	})
 	want := `
@@ -53,6 +57,26 @@ iglu_capacity_committed_ratio{resource="cpu"} 0.75
 # HELP iglu_host_usage_ratio How much of the cluster's cpu, memory and igloo storage is in use, as last sampled (spec §12.9).
 # TYPE iglu_host_usage_ratio gauge
 iglu_host_usage_ratio{resource="disk"} 0.25
+# HELP iglu_change_requests Configuration change requests in each status (spec §13.1).
+# TYPE iglu_change_requests gauge
+iglu_change_requests{status="applied"} 0
+iglu_change_requests{status="approved"} 0
+iglu_change_requests{status="expired"} 0
+iglu_change_requests{status="pending"} 2
+iglu_change_requests{status="rejected"} 0
+iglu_change_requests{status="withdrawn"} 0
+# HELP iglu_drive_mounts Network drives attached to running igloos, by state (spec §8.5).
+# TYPE iglu_drive_mounts gauge
+iglu_drive_mounts{state="mounted"} 3
+# HELP iglu_node_state Each compute node's state: 1 for the state it is in, 0 for the others (spec §15.3).
+# TYPE iglu_node_state gauge
+iglu_node_state{node="pve1",state="active"} 0
+iglu_node_state{node="pve1",state="draining"} 1
+iglu_node_state{node="pve1",state="maintenance"} 0
+iglu_node_state{node="pve1",state="offline"} 0
+# HELP iglu_sites Hosted sites that have not ended, by exposure and state (spec §24).
+# TYPE iglu_sites gauge
+iglu_sites{exposure="firm",state="live"} 1
 # HELP iglu_group_quota_used_ratio How much of each pooled limit a group with quotas uses, 0 to 1 and more when over (spec §5.8).
 # TYPE iglu_group_quota_used_ratio gauge
 iglu_group_quota_used_ratio{group="Technology",resource="running_cores"} 0.5
@@ -72,9 +96,27 @@ iglu_worker_last_run_timestamp{worker="never"} 0
 iglu_worker_last_run_timestamp{worker="reconcile"} 1.7e+09
 `
 	if err := testutil.GatherAndCompare(m.Registry, strings.NewReader(want),
-		"iglu_agent_versions", "iglu_igloos", "iglu_capacity_committed_ratio", "iglu_host_usage_ratio", "iglu_group_quota_used_ratio", "iglu_igloos_by_template", "iglu_queue_length", "iglu_ready", "iglu_worker_last_run_timestamp"); err != nil {
+		"iglu_agent_versions", "iglu_igloos", "iglu_capacity_committed_ratio", "iglu_host_usage_ratio", "iglu_group_quota_used_ratio", "iglu_igloos_by_template", "iglu_queue_length", "iglu_ready", "iglu_worker_last_run_timestamp",
+		"iglu_change_requests", "iglu_drive_mounts", "iglu_node_state", "iglu_sites", "iglu_backup_age_seconds_max"); err != nil {
 		t.Error(err)
 	}
+}
+
+func TestTheBackupAgeCountsFromTheOldestNewestBackup(t *testing.T) {
+	m := New(func(context.Context) (State, error) { return State{OldestBackup: time.Now().Add(-3 * time.Hour)}, nil })
+	got, err := m.Registry.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range got {
+		if f.GetName() == "iglu_backup_age_seconds_max" {
+			if v := f.GetMetric()[0].GetGauge().GetValue(); v < 3*3600 || v > 3*3600+60 {
+				t.Errorf("age = %v s, want three hours", v)
+			}
+			return
+		}
+	}
+	t.Error("iglu_backup_age_seconds_max is not published")
 }
 
 // A failing database must fail the scrape, not report zero igloos.

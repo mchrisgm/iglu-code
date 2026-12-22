@@ -365,7 +365,7 @@ func (s *Service) mayDecide(ctx context.Context, q *store.Queries, tx pgx.Tx, re
 // days later, counted from the next Monday for one made at a weekend.
 //
 // shortcut: Saturdays and Sundays are the only days off; public holidays
-// count as business days until a holiday calendar exists.
+// count as business days. Add a calendar setting if a firm asks for one.
 func EscalatesAt(t time.Time) time.Time {
 	weekend := func(t time.Time) bool { return t.Weekday() == time.Saturday || t.Weekday() == time.Sunday }
 	if weekend(t) {

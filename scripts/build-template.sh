@@ -12,6 +12,8 @@
 #   DATA_HELPER the iglu-data binary (default: bin/iglu-data beside AGENT)
 #   CA          the internal CA certificate (iglu-admin internal-ca > iglu-internal-ca.pem)
 #   CLIENTS     the editor integrations, built by make clients (default: bin/clients)
+#   RUNTIMES    optional: a folder written by "iglu-admin runtimes export", whose
+#               language versions are baked into the template
 #
 # and optionally VMID (default: the next free id), STORAGE (local-lvm),
 # BRIDGE (vmbr0; the build needs the internet through it, with DHCP),
@@ -50,6 +52,8 @@ ADDIN=$CLIENTS/igluaddin.tar.gz
 HOOKS=$HERE/deploy/template/iglu-hooks/pre-commit
 WHEEL=$(find "$CLIENTS" -maxdepth 1 -name 'jupyterlab_iglu-*-py3-none-any.whl' 2>/dev/null | sort -V | tail -n 1)
 { [ -r "$VSIX" ] && [ -r "$ADDIN" ] && [ -n "$WHEEL" ]; } || die "no editor integrations in $CLIENTS; run make clients first"
+RUNTIMES=${RUNTIMES:-}
+[ -z "$RUNTIMES" ] || [ -r "$RUNTIMES/runtimes.list" ] || die "$RUNTIMES has no runtimes.list; write it with iglu-admin runtimes export"
 TEMPLATE_ID=${TEMPLATE_ID:-$FLAVOUR}
 case $TEMPLATE_ID in [a-z0-9]*) ;; *) die "TEMPLATE_ID must start with a lower-case letter or digit" ;; esac
 case $TEMPLATE_ID in *[!a-z0-9-]*) die "TEMPLATE_ID may hold lower-case letters, digits and hyphens" ;; esac
@@ -103,6 +107,12 @@ for f in "$WORK/build.env" "$WORK/enrol.key" "$PROVISION" "$AGENT" "$CA" "$VSIX"
 	[ "$f" = "$AGENT" ] && name=iglu-agent
 	pct push "$VMID" "$f" "/root/iglu-build/$name" --perms 0600
 done
+if [ -n "$RUNTIMES" ]; then
+	pct exec "$VMID" -- install -d -m 0700 /root/iglu-build/runtimes
+	for f in runtimes.list $(awk '{print $3}' "$RUNTIMES/runtimes.list"); do
+		pct push "$VMID" "$RUNTIMES/$f" "/root/iglu-build/runtimes/$f" --perms 0600
+	done
+fi
 pct exec "$VMID" -- sh /root/iglu-build/provision.sh
 mkdir -p "$DEST"
 pct pull "$VMID" /root/iglu-build/manifest.json "$DEST/manifest.json"

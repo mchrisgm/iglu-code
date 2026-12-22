@@ -14,8 +14,8 @@ export function MyCrossings() {
     <section aria-labelledby="my-crossings-heading" data-tour="profile-crossings">
       <h2 id="my-crossings-heading">Information barriers</h2>
       <p className="settings__help">
-        If your firm keeps your team apart from another, someone across that barrier is hidden from you. Ask for a wall crossing to work with them for up to 30
-        days; compliance decides.
+        If your firm keeps your team apart from another, someone across that barrier is hidden from you. Ask for a wall crossing to work with them, or to reach
+        one thing of theirs, for up to 30 days; compliance decides.
       </p>
       {loaded.status === 'loading' && <Skeleton label="Loading your crossings" lines={2} />}
       {loaded.status === 'error' && (
@@ -64,8 +64,8 @@ function AskCrossing({ onClose, onSent }: { onClose: () => void; onSent: () => v
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const p: typeof problems = {}
-    if (!form.counterpart.trim()) p.counterpart = 'Give their email address or sign-in name.'
-    if (!form.reason.trim()) p.reason = 'Say why you need to work together.'
+    if (!form.counterpart.trim()) p.counterpart = 'Give an email address, a sign-in name or a link.'
+    if (!form.reason.trim()) p.reason = 'Say why you need it.'
     const days = daysProblem(form.days)
     if (days) p.days = days
     setProblems(p)
@@ -93,12 +93,12 @@ function AskCrossing({ onClose, onSent }: { onClose: () => void; onSent: () => v
     >
       <form id={formId} className="page__form" onSubmit={submit} noValidate>
         <TextField
-          label="Who you need to work with"
+          label="Who or what you need"
           value={form.counterpart}
-          maxLength={320}
+          maxLength={2000}
           autoComplete="off"
           spellCheck={false}
-          help="Their email address or sign-in name: people across a barrier don’t show in searches."
+          help="A person’s email address or sign-in name, to work with them. Or the link to one igloo, hosted site or project, to reach only that."
           error={problems.counterpart}
           onChange={(e) => set({ counterpart: e.target.value })}
           required

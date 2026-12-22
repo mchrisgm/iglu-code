@@ -12,7 +12,7 @@ export const groupName: Record<SearchType, string> = {
   igloo: 'Your igloos',
   project: 'Projects',
   repo: 'Repositories',
-  site: 'Your sites',
+  site: 'Sites',
   site_name: 'Reserved names',
   data_source: 'Data sources',
   person: 'People',
@@ -34,7 +34,7 @@ export type Act =
   | { kind: 'help'; section: string }
   | { kind: 'request'; source: string }
   | { kind: 'copy'; text: string }
-  | { kind: 'new-igloo' }
+  | { kind: 'new-igloo'; repo?: { provider: 'github' | 'azure_devops'; full_name: string } }
   | { kind: 'finish-all' }
 
 /** One choice in the palette, with the keyboard path Enter takes. */
@@ -53,12 +53,20 @@ export function resultOptions(r: SearchResult): Option[] {
     case 'site':
       return [
         ...(r.address ? [{ ...base, key: `${key}:open`, label: `Open site ${r.title}`, act: { kind: 'site', address: r.address } } as Option] : []),
-        { ...base, key, label: r.address ? `Manage site ${r.title}` : r.title, act: { kind: 'go', to: r.link ?? `/sites/${r.id}` } },
+        // No page: another person's site that a scoped admin may only open.
+        ...(r.link ? [{ ...base, key, label: r.address ? `Manage site ${r.title}` : r.title, act: { kind: 'go', to: r.link } } as Option] : []),
       ]
     case 'help':
       return [{ ...base, key, label: r.title, detail: 'Help', act: { kind: 'help', section: r.id } }]
     case 'setting_category':
       return [{ ...base, key, label: `Go to Settings → ${r.title}`, detail: undefined, act: { kind: 'go', to: r.link! } }]
+    case 'repo':
+      // A repository of no project: from the person's provider list (spec §29.2).
+      if (!r.link) {
+        const provider = r.id.startsWith('azure_devops ') ? 'azure_devops' : 'github'
+        return [{ ...base, key, label: `Open ${r.title} in a new igloo`, act: { kind: 'new-igloo', repo: { provider, full_name: r.title } } }]
+      }
+      break
     case 'data_source':
       if (!r.link) return [{ ...base, key, label: `Request access to ${r.title}`, act: { kind: 'request', source: r.id } }]
       break
@@ -74,10 +82,13 @@ export function staticOptions(me: Me): Option[] {
   const pages: [string, string][] = [
     ['Dashboard', '/'],
     ['Projects', '/projects'],
+    ['Repos', '/repos'],
+    ['Shared with me', '/shared'],
     ['Learn', '/learn'],
     ['Profile', '/profile'],
     ['Notifications', '/notifications'],
     ...(seesRequests(me) ? ([['Requests', '/requests']] as [string, string][]) : []),
+    ...(me.approvals > 0 ? ([['My approvals', '/approvals']] as [string, string][]) : []),
     ...(me.review_items > 0 ? ([['Reviews', '/reviews']] as [string, string][]) : []),
     ...adminSections.filter((s) => opens(me, s)).map((s): [string, string] => [`Admin → ${s.name}`, s.to]),
   ]

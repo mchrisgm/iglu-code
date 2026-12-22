@@ -42,6 +42,8 @@ var (
 
 // patch runs the security upgrade and answers with the packages it changed.
 func (s *Server) patch(w http.ResponseWriter, r *http.Request) {
+	s.patching.Add(1)
+	defer s.patching.Add(-1)
 	changed, err := s.Patch.patch(r.Context())
 	if err != nil {
 		slog.Error("the security upgrade failed", "event", "agent.patch_failed", "error", err.Error())

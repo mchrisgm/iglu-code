@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"strings"
 	"time"
@@ -153,6 +154,13 @@ func (l *Log) row(ctx context.Context, q *store.Queries, e Event) (store.InsertA
 		return row, fmt.Errorf("audit: malformed actor ID: %w", err)
 	}
 	key, err := l.userKey(ctx, q, row.ActorUserID)
+	if unreadable(err) {
+		// The keyring lost the key that sealed this person's. The event counts
+		// more than the name: it keeps their id and reads as "Unreadable".
+		slog.ErrorContext(ctx, "audit event written without the person's name and address: their key cannot be opened with IGLU_ENC_KEYS",
+			"event", "audit.key_unreadable", "action", e.Action, "user_id", e.Actor.UserID)
+		return row, nil
+	}
 	if err != nil {
 		return row, err
 	}
@@ -173,11 +181,22 @@ func (l *Log) row(ctx context.Context, q *store.Queries, e Event) (store.InsertA
 		}
 	}
 	if e.Actor.UPN != "" {
-		if row.ActorUpnHmac, err = l.UPNIndex(ctx, q, e.Actor.UPN); err != nil {
+		row.ActorUpnHmac, err = l.UPNIndex(ctx, q, e.Actor.UPN)
+		if unreadable(err) {
+			slog.ErrorContext(ctx, "audit event written without its sign-in name index: the key cannot be opened with IGLU_ENC_KEYS",
+				"event", "audit.key_unreadable", "action", e.Action, "user_id", e.Actor.UserID)
+			return row, nil
+		}
+		if err != nil {
 			return row, err
 		}
 	}
 	return row, nil
+}
+
+// unreadable reports a stored key sealed with one IGLU_ENC_KEYS no longer has.
+func unreadable(err error) bool {
+	return errors.Is(err, keyring.ErrOpen) || errors.Is(err, keyring.ErrUnknownKey)
 }
 
 // userKey returns the person's data key, making one on first use.

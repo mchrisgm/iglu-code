@@ -10,7 +10,7 @@ export type Control =
   | { kind: 'pick'; options: string[]; locked: boolean }
   | { kind: 'hidden' }
 
-// shortcut: objects (VM sizes, runtimes) and data access rules take their defaults; their controls land with VMs, runtimes and data sources (P1).
+// Languages and data access have their own parts of the dialog. shortcut: VM sizes take their defaults until VM igloos exist (§12.18, P2).
 const drawn = (def: SettingDefinition) => def.type !== 'object' && def.elem !== 'object' && def.key !== 'igloos.allowed_templates'
 
 export function control(def: SettingDefinition, ent: unknown): Control {
@@ -59,6 +59,18 @@ export function suggestName(from: string, taken: string[]): string {
   let name = fit(base, 64)
   for (let n = 2; taken.includes(name) || !nameRule.test(name); n++) name = `${fit(base, 64 - `-${n}`.length)}-${n}`
   return name
+}
+
+/** The preview that names a new igloo by the person's naming rule: {name} is the repository's, {project} the project's (spec §10.1). */
+export function ruledName(rule: string, from: string, project?: string) {
+  const name = suggestName(from, [])
+  return { rule, name, project: project || name }
+}
+
+/** How the dialog goes on once a project is made in it (spec §10.1): it clones the project's repositories, or starts blank. */
+export function startOfProject<P extends 'github' | 'azure_devops'>(repos: { provider: P; full_name: string }[], max: number) {
+  const rows = repos.slice(0, max).map((r, id) => ({ id, provider: r.provider, repo: r.full_name }))
+  return { from: rows.length ? ('clone' as const) : ('blank' as const), rows }
 }
 
 export type Drawn = { def: SettingDefinition; control: Exclude<Control, { kind: 'hidden' }> }
@@ -138,4 +150,33 @@ export function withShippedApps(settings: Record<string, unknown>, shipped: stri
   const apps = settings['workspace.apps']
   if (!shipped || !Array.isArray(apps)) return settings
   return { ...settings, 'workspace.apps': apps.filter((a) => shipped.includes(String(a))) }
+}
+
+/** RStudio is picked and ships, but no R version is offered, so it cannot start (spec §12.15). */
+export function rstudioWithoutR(apps: unknown, shipped: string[] | undefined, languages: { lang: string }[]): boolean {
+  return Array.isArray(apps) && apps.includes('rstudio') && (!shipped || shipped.includes('rstudio')) && !languages.some((l) => l.lang === 'r')
+}
+
+/** How far a clone has got, from the status detail the server writes while git receives (spec §10). */
+export function cloneProgress(detail: string | undefined): number | undefined {
+  const m = /^Cloning .+ \((\d{1,3})%\)$/.exec(detail ?? '')
+  return m ? Math.min(Number(m[1]), 100) : undefined
+}
+
+/** The template the dialog opens on: the project's starter's suggestion when the person may use it (spec §10.1). */
+export const startTemplate = (usable: { id: string }[], suggested?: string) => (usable.find((t) => t.id === suggested) ?? usable[0])?.id ?? ''
+
+/** What a quick start (spec §29.1) fills in: its template, and its app when allowed. */
+export function quickStart(
+  what: 'notebook' | 'code' | undefined,
+  templates: { id: string; for_analysts: boolean }[],
+  apps: unknown,
+): { template?: string; app?: string } {
+  if (!what) return {}
+  const notebook = what === 'notebook'
+  const app = notebook ? 'jupyterlab' : 'vscode'
+  return {
+    template: (templates.find((t) => t.for_analysts === notebook) ?? templates[0])?.id,
+    app: Array.isArray(apps) && apps.includes(app) ? app : undefined,
+  }
 }

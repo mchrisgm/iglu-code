@@ -840,8 +840,30 @@ func (q *Queries) PersonForAccess(ctx context.Context, id pgtype.UUID) (PersonFo
 	return i, err
 }
 
+const principalGroupName = `-- name: PrincipalGroupName :one
+SELECT coalesce(
+    (SELECT g.name FROM groups g WHERE $1::text = 'iglu_group' AND g.id::text = $2::text),
+    (SELECT e.name FROM external_groups e WHERE $1::text = 'entra_group' AND e.provider = 'microsoft'
+        AND e.group_id = $2::text AND e.name <> '' ORDER BY e.name LIMIT 1),
+    '')::text
+`
+
+type PrincipalGroupNameParams struct {
+	Kind string
+	ID   string
+}
+
+// The name of the group a role was given to: an Iglu group's, or what Entra
+// called its own at someone's sign-in.
+func (q *Queries) PrincipalGroupName(ctx context.Context, arg PrincipalGroupNameParams) (string, error) {
+	row := q.db.QueryRow(ctx, principalGroupName, arg.Kind, arg.ID)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const roleHolders = `-- name: RoleHolders :many
-SELECT u.id, i.login
+SELECT u.id, i.login, a.scope_json
 FROM role_assignments a
 JOIN users u ON u.status = 'active'
 JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
@@ -867,8 +889,9 @@ type RoleHoldersParams struct {
 }
 
 type RoleHoldersRow struct {
-	ID    pgtype.UUID
-	Login string
+	ID        pgtype.UUID
+	Login     string
+	ScopeJson []byte
 }
 
 // The active people who can use one of the roles right now, for the whole
@@ -890,7 +913,7 @@ func (q *Queries) RoleHolders(ctx context.Context, arg RoleHoldersParams) ([]Rol
 	var items []RoleHoldersRow
 	for rows.Next() {
 		var i RoleHoldersRow
-		if err := rows.Scan(&i.ID, &i.Login); err != nil {
+		if err := rows.Scan(&i.ID, &i.Login, &i.ScopeJson); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

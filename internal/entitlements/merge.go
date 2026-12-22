@@ -351,10 +351,16 @@ func rank(def registry.Definition, a, b any, higher bool) any {
 func str(v any) string { s, _ := v.(string); return s }
 
 // strictest keeps a requirement's stricter value: true for a boolean, the
-// later place in Allowed for an enum.
+// larger number, everything either list names, and the later place in Allowed
+// for an enum.
 func strictest(def registry.Definition, a, b any) any {
-	if def.Type == registry.TypeBool {
+	switch def.Type {
+	case registry.TypeBool:
 		return truthy(a) || truthy(b)
+	case registry.TypeInt, registry.TypeNumber:
+		return pick(def, a, b, true)
+	case registry.TypeList:
+		return union(def, a, b)
 	}
 	return rank(def, a, b, true)
 }
@@ -399,9 +405,9 @@ func intersect(def registry.Definition, a, b any) any {
 
 // parts merges two objects part by part. b's parts are applied to a's; a
 // part only a has stays as it is, and a part only b has is added when add
-// is set (a grant) but not by a cap, which must never open anything. The one
-// exception is a part where 0 or missing means no limit: a cap sets it, or it
-// would not cap at all.
+// is set (a grant) but not by a cap, which must never open anything. The
+// exceptions are a part where 0 or missing means no limit, which a cap sets or
+// it would not cap at all, and a requirement, which opens nothing.
 func parts(def registry.Definition, a, b any, add bool, merge func(registry.Definition, any, any) any) any {
 	x, _ := a.(map[string]any)
 	y, _ := b.(map[string]any)
@@ -417,7 +423,7 @@ func parts(def registry.Definition, a, b any, add bool, merge func(registry.Defi
 			continue // a part the registry does not know
 		case had:
 			out[k] = merge(part, old, v)
-		case add || part.ZeroIsUnlimited:
+		case add || part.ZeroIsUnlimited || part.Merge == registry.MergeStrictest:
 			out[k] = v
 		}
 	}

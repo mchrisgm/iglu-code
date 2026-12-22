@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -140,6 +141,38 @@ func (p *Progress) Training(ctx context.Context, userID string, cat Catalogue, f
 			}
 		}
 		out = append(out, s)
+	}
+	return out, nil
+}
+
+// Required is the tutorials a person's policies require, in that order, and
+// whether their pass counts now, for the editors' Learn panel (spec §12.20).
+func (p *Progress) Required(ctx context.Context, userID string, fields Fields) ([]agentapi.EditorTutorial, error) {
+	got, err := fields.For(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	f := Facts{Entitlements: map[string]json.RawMessage{}}
+	for k, v := range got {
+		f.Entitlements[k] = v.Value
+	}
+	out := []agentapi.EditorTutorial{}
+	required := RequiredOf(f)
+	if len(required) == 0 {
+		return out, nil
+	}
+	cat, err := p.Catalogue(ctx)
+	if err != nil {
+		return nil, err
+	}
+	progress, err := p.Of(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range required {
+		if t, ok := cat[r.ID]; ok {
+			out = append(out, agentapi.EditorTutorial{ID: t.ID, Title: Fill(t.Title, f), Required: true, Done: Current(t, progress[t.ID], RecertOf(f), time.Now())})
+		}
 	}
 	return out, nil
 }

@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/mchrisgm/iglu-code/internal/audit"
+	"maps"
 	"net/http"
+	"slices"
 
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 )
 
@@ -124,6 +126,49 @@ func (s *Server) DetachGroupPolicy(ctx context.Context, request DetachGroupPolic
 	return DetachGroupPolicy204Response{}, nil
 }
 
+// SetGroupPolicies makes a group's policies the ones named, as a roll back
+// does (spec §13.2). It runs in the change's transaction, so a refusal
+// part way changes nothing.
+func (s *Server) SetGroupPolicies(ctx context.Context, request SetGroupPoliciesRequestObject) (SetGroupPoliciesResponseObject, error) {
+	group := request.Group.String()
+	now, err := s.policies.OfGroup(ctx, group)
+	if r, ok := policyRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	want := map[string]bool{}
+	for _, id := range request.Body.Policies {
+		want[id.String()] = true
+	}
+	step := func(action, policy string, do func(context.Context, string, string) error) error {
+		if err := do(ctx, group, policy); err != nil {
+			return err
+		}
+		s.record(ctx, audit.Event{Action: action, TargetType: "group", TargetID: group, Outcome: audit.Success, Details: map[string]any{"policy": policy}})
+		return nil
+	}
+	for _, p := range now {
+		if !want[p.ID] && err == nil {
+			err = step("policy.detach", p.ID, s.policies.Detach)
+		}
+		delete(want, p.ID)
+	}
+	for _, id := range slices.Sorted(maps.Keys(want)) {
+		if err == nil {
+			err = step("policy.attach", id, s.policies.Attach)
+		}
+	}
+	if r, ok := policyRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return SetGroupPolicies204Response{}, nil
+}
+
 // policyEvent records a policy as it now stands, every field included.
 func policyEvent(action string, p policies.Policy) audit.Event {
 	return audit.Event{Action: action, TargetType: "policy", TargetID: p.ID, Outcome: audit.Success,
@@ -208,6 +253,7 @@ func (r refused) VisitGetGroupEffectiveSettingsResponse(w http.ResponseWriter) e
 }
 func (r refused) VisitAttachGroupPolicyResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitDetachGroupPolicyResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitSetGroupPoliciesResponse(w http.ResponseWriter) error  { return r.write(w) }
 
 // GetSettingUsage lists the groups that set a policy field (spec §5.7).
 func (s *Server) GetSettingUsage(ctx context.Context, request GetSettingUsageRequestObject) (GetSettingUsageResponseObject, error) {

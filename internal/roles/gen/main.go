@@ -12,7 +12,7 @@ import (
 
 func main() {
 	if len(os.Args) != 2 {
-		log.Fatal("usage: gen <path to permissions-reference.md>")
+		log.Fatal("usage: gen <path to roles-and-permissions.md>")
 	}
 	// 0644: the reference is public documentation in the repository.
 	if err := os.WriteFile(os.Args[1], []byte(roles.Reference()), 0o644); err != nil { //nolint:gosec // G306: see above

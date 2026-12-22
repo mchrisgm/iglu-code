@@ -1,9 +1,11 @@
 import { Fragment, useEffect, useState } from 'react'
 import { ApiError, getJSON, sendJSON, type AdminUser } from '../api/client'
-import { Button, ButtonLink, Checkbox, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
+import { Button, Checkbox, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
 import { erasureText, periodText, purgeSummary, type Erasure, type ErasureCheck, type PurgeRun, type RetentionPeriod } from './privacyView'
+import { PersonalDataExport } from './PersonalDataExport'
 import { useLoad } from './useLoad'
 import { usersPath } from './userView'
+import { timeZone } from '../time'
 
 /** Admin → Privacy (spec §21.1): subject access exports, erasure, and the nightly purge's reports. */
 export function AdminPrivacy() {
@@ -19,9 +21,9 @@ export function AdminPrivacy() {
         <FindPerson chosen={person} onChoose={setPerson} />
         {person && (
           <div className="page__actions">
-            <ButtonLink href={`/api/admin/users/${person.id}/personal-data`} download data-tour="privacy-export">
+            <PersonalDataExport key={person.id} path={`/api/admin/users/${person.id}/personal-data`} data-tour="privacy-export">
               Export personal data
-            </ButtonLink>
+            </PersonalDataExport>
             <Button variant="danger" onClick={() => setErasing(person)} data-tour="privacy-erase">
               Erase…
             </Button>
@@ -214,7 +216,7 @@ function Erasures() {
                   <StatusBadge tone={e.finished_at ? 'info' : 'running'}>{e.finished_at ? 'Erased' : 'In progress'}</StatusBadge>
                 </div>
                 <div className="rows__meta">
-                  Asked {new Date(e.requested_at).toLocaleString('en-GB')} · {erasureText(e)}
+                  Asked {new Date(e.requested_at).toLocaleString('en-GB', { timeZone: timeZone() })} · {erasureText(e)}
                 </div>
               </li>
             ))}

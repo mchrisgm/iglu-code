@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/capacity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -196,8 +197,16 @@ func (s *Server) ListClusterNodeIgloos(ctx context.Context, request ListClusterN
 	if s.igloos == nil {
 		return out, nil
 	}
+	session, _ := currentSession(ctx)
+	barred, err := s.barredThings(ctx, session)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.igloos.OnNode(ctx, request.Node)
 	for _, r := range rows {
+		if barred(r.OwnerID.String(), barriers.Igloo, r.ID.String()) {
+			r.Name, r.OwnerName = barrierHidden, barrierHidden
+		}
 		out.Igloos = append(out.Igloos, NodeIgloo{Id: r.ID.Bytes, Name: r.Name, OwnerName: r.OwnerName, Status: r.Status})
 	}
 	return out, err

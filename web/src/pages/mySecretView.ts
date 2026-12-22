@@ -1,4 +1,5 @@
 import type { PersonalSecret } from '../api/client'
+import { dayOf, endOfDay } from '../time'
 
 /** The secret as the form edits it. The value is never loaded, only typed. */
 export type SecretDraft = {
@@ -13,10 +14,6 @@ export type SecretDraft = {
   expires: string
 }
 
-const pad = (n: number) => String(n).padStart(2, '0')
-/** A date as the YYYY-MM-DD a date input holds, in local time. */
-export const dayOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-
 export function draftOf(s: PersonalSecret | undefined): SecretDraft {
   return {
     name: s?.name ?? '',
@@ -25,13 +22,12 @@ export function draftOf(s: PersonalSecret | undefined): SecretDraft {
     delivery: s?.delivery ?? 'env',
     everywhere: !s?.igloo_ids,
     igloos: s?.igloo_ids ?? [],
-    expires: s?.expires_at ? dayOf(new Date(s.expires_at)) : '',
+    expires: dayOf(s?.expires_at),
   }
 }
 
 /** The request body. A value goes only when one was typed: when changing, that rotates the secret. */
 export function bodyOf(d: SecretDraft) {
-  const [y, m, day] = d.expires.split('-').map(Number)
   return {
     name: d.name.trim().toUpperCase(),
     ...(d.value ? { value: d.value } : {}),
@@ -39,7 +35,7 @@ export function bodyOf(d: SecretDraft) {
     delivery: d.delivery,
     igloo_ids: d.everywhere ? null : d.igloos,
     // A secret lasts through the day it expires on.
-    expires_at: d.expires ? new Date(y, m - 1, day, 23, 59, 59).toISOString() : null,
+    expires_at: endOfDay(d.expires) ?? null,
   }
 }
 

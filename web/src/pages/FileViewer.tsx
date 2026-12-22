@@ -1,14 +1,15 @@
 import { useState } from 'react'
 import { ApiError, getJSON } from '../api/client'
 import type { components } from '../api/schema'
-import { Button, Dialog, ErrorState, Skeleton } from '../components'
+import { Button, Dialog, ErrorState, Skeleton, Time } from '../components'
 import { useLoad } from './useLoad'
+import { dateFormat } from '../time'
 
 type Folder = components['schemas']['IglooFolder']
 type File = components['schemas']['IglooFile']
 
 const sizeText = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).toFixed(1)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`)
-const shortTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
+const shortTime = dateFormat({ dateStyle: 'medium', timeStyle: 'short' }).format
 const failure = (e: unknown) => (e instanceof ApiError && e.detail) || 'Check your connection and try again.'
 
 /** Security's read-only view of a quarantined igloo's home (spec §15.2). Each file opened is audited. */
@@ -61,7 +62,7 @@ function Listing({ igloo, path, open }: { igloo: string; path: string; open: (pa
               <div className="rows__title">
                 {e.kind === 'dir' || e.kind === 'file' ? (
                   <Button variant="ghost" onClick={() => open(at(e.name), e.kind === 'dir')}>
-                    {e.kind === 'dir' ? `${e.name}/` : e.name}
+                    {e.name === '@drives' ? 'Network drives/' : e.kind === 'dir' ? `${e.name}/` : e.name}
                   </Button>
                 ) : (
                   <span>
@@ -72,7 +73,7 @@ function Listing({ igloo, path, open }: { igloo: string; path: string; open: (pa
               <div className="rows__meta">
                 {e.kind === 'file' && <span>{sizeText(e.size)}</span>}
                 <span>
-                  Changed <time dateTime={e.modified}>{shortTime(new Date(e.modified))}</time>
+                  Changed <Time at={e.modified}>{shortTime(new Date(e.modified))}</Time>
                 </span>
               </div>
             </div>

@@ -1,10 +1,12 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -142,7 +144,8 @@ func (s *Server) PreviewName(ctx context.Context, request PreviewNameRequestObje
 	}
 	vars.Now = time.Now()
 	vars.Seq = 1
-	vars.Project, vars.Name = deref(b.Project), deref(b.Name)
+	// {name} is the project's name unless one is sent, as at create.
+	vars.Project, vars.Name = deref(b.Project), cmp.Or(deref(b.Name), deref(b.Project))
 	if g, ok := pickGroup(groups, b.Group); ok {
 		vars.Group = g.Name
 		if vars.CostCentre == "" {
@@ -190,18 +193,102 @@ func (s *Server) PreviewName(ctx context.Context, request PreviewNameRequestObje
 	if err != nil {
 		return nil, err
 	}
+	if !taken {
+		if taken, err = s.usedInIglu(ctx, rule, out.Name); err != nil {
+			return nil, err
+		}
+	}
 	if !taken && loc != nil {
 		taken = s.providerHas(ctx, session.UserID, *loc, out.Name, &out)
 	}
-	if taken {
-		out.Available = false
-		// shortcut: one suggestion, not checked for being free in turn;
-		// the person previews it again.
-		if next, err := naming.Suggest(rule, vars); err == nil {
-			out.Suggestion = &next
+	if !taken {
+		return out, nil
+	}
+	used := func(name string) (bool, error) {
+		if taken, err := s.usedInIglu(ctx, rule, name); taken || err != nil {
+			return taken, err
 		}
+		return s.namingRules.Taken(ctx, rule.AppliesTo, person, name)
+	}
+	if loc != nil {
+		used = s.repoUsed(ctx, session.UserID, *loc, rule)
+	}
+	next, _, ok := freeAfter(rule, vars, provider, used)
+	switch {
+	case ok && b.Edited == nil && numbered(rule):
+		// {seq} is the next free number, so this is the generated name.
+		out.Name, out.Generated = next, &next
+	case ok:
+		out.Available, out.Suggestion = false, &next
+	default:
+		out.Available = false
 	}
 	return out, nil
+}
+
+// seqTries caps the walk for the next free number.
+const seqTries = 100
+
+func numbered(r naming.Rule) bool { return strings.Contains(r.Template, "{seq") }
+
+// freeAfter walks the names naming.Suggest gives after vars' until used says
+// one is free. It stops on an error, or a name that breaks the rule.
+func freeAfter(rule naming.Rule, vars naming.Vars, provider string, used func(string) (bool, error)) (string, naming.Vars, bool) {
+	for range seqTries - 1 {
+		next, err := naming.Suggest(rule, vars)
+		if err != nil || len(rule.Check(next, provider)) > 0 {
+			break
+		}
+		vars.Seq++
+		taken, err := used(next)
+		if err != nil {
+			break
+		}
+		if !taken {
+			return next, vars, true
+		}
+	}
+	return "", vars, false
+}
+
+// usedInIglu says whether a global repository rule's name is one Iglu has
+// linked or made anywhere.
+func (s *Server) usedInIglu(ctx context.Context, rule naming.Rule, name string) (bool, error) {
+	if rule.AppliesTo != "repo" || rule.Uniqueness != "global" || s.projects == nil {
+		return false, nil
+	}
+	return s.projects.RepoNameUsed(ctx, name)
+}
+
+// repoUsed says whether a repository name is in use at loc, asking the
+// provider as the person. Names on their repository list (cached) need no
+// request of their own.
+func (s *Server) repoUsed(ctx context.Context, userID string, loc projects.Location, rule naming.Rule) func(string) (bool, error) {
+	var listed map[string]bool
+	return func(name string) (bool, error) {
+		if taken, err := s.usedInIglu(ctx, rule, name); taken || err != nil {
+			return taken, err
+		}
+		if s.source == nil {
+			return false, nil
+		}
+		if listed == nil {
+			listed = map[string]bool{}
+			// A list that cannot be read only costs more requests.
+			repos, _, err := s.source.Repos(ctx, userID, false)
+			if err == nil {
+				for _, r := range repos {
+					if r.Provider == loc.Provider && strings.EqualFold(r.Org, loc.Org) && strings.EqualFold(r.Project, loc.ADOProject) {
+						listed[strings.ToLower(r.Name)] = true
+					}
+				}
+			}
+		}
+		if listed[strings.ToLower(name)] {
+			return true, nil
+		}
+		return s.source.Exists(ctx, userID, loc.Provider, loc.Org, loc.ADOProject, name)
+	}
 }
 
 // previewLocation is a repository location the person may create in, or

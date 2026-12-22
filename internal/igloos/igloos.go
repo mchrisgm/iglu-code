@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -47,7 +48,9 @@ type Service struct {
 	keys  *keyring.Keyring
 	// First and Last bound the container ids igloos may use.
 	First, Last int
-	Now         func() time.Time
+	// oldestBackup is a time.Time: what MeasureBackups last found.
+	oldestBackup atomic.Value
+	Now          func() time.Time
 	// Queued, if set, is called after an igloo is queued, so a provisioner
 	// takes it at once.
 	Queued func()
@@ -74,6 +77,9 @@ type Service struct {
 	Entitlements Entitlements
 	// Repos, if set, says which repositories an owner may clone and how.
 	Repos RepoSource
+	// ProgressEvery is how often a running clone's progress is read; unset,
+	// every two seconds.
+	ProgressEvery time.Duration
 	// Secrets, if set, reads the catalogue secrets igloos get (spec §12.10);
 	// unset, igloos get none.
 	Secrets *secrets.Delivery
@@ -94,6 +100,9 @@ type Service struct {
 		Send(ctx context.Context, users []string, n notify.Notice) (int, error)
 		SendOnce(ctx context.Context, key string, users []string, n notify.Notice) (bool, error)
 	}
+	// Admins, if set, lists who is told of platform trouble, such as a full
+	// igloo subnet (spec §7.1).
+	Admins func(ctx context.Context) ([]string, error)
 	// Frozen, if set, returns the message of a freeze in force that covers an
 	// owner's igloo made from a template, or "" (spec §15.1).
 	Frozen func(ctx context.Context, owner pgtype.UUID, template string) (string, error)

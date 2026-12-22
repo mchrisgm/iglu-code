@@ -24,12 +24,12 @@ any component.
 |---|---|---|
 | Sign-in | the Entra readiness check fails | the `sessions` or `entitlements` worker is silent or failing; Entra or Graph calls fail often |
 | Workspaces | the Proxmox check fails, or every compute node is offline | `provisioner` or `reconciler` is silent or failing; Proxmox calls fail often; a node is offline |
-| Hosting | as Workspaces | `reconciler` is silent or failing; Proxmox calls fail often; a node is offline |
-| Data access | | (its workers join when data sources arrive) |
+| Hosting | as Workspaces | `reconciler`, `site-lifecycle` or `site-health` is silent or failing; Proxmox calls fail often; a node is offline |
+| Data access | | `reconciler`, which checks and delivers data sources, is silent or failing; Key Vault calls fail often |
 | Git access | | `token-refresh` is silent or failing; GitHub or Azure DevOps calls fail often |
 | Package downloads | the egress proxy is not listening | `egress-recheck` is silent or failing |
 | Egress | the egress proxy is not listening | `egress-recheck` or `egress-usage` is silent or failing |
-| Backups | | (its worker joins when igloo backups arrive) |
+| Backups | | `backup-jobs` is silent or failing; Proxmox calls fail often |
 | Compute node 1…N | that node is offline | |
 
 Every component is down while the database check fails. "Fail often" means at least 3
@@ -80,10 +80,14 @@ curl -X PUT https://iglu.example.internal/api/admin/status/components/egress/ove
   -d '{"state":"maintenance","message":"Firewall work until 14:00","expires_at":"2026-12-21T14:00:00Z"}'
 ```
 
-`DELETE` on the same address clears it. Both are audited (`status.override_set`,
+`DELETE` on the same address clears it. Both go through
+[change approval](change-approval.md): with two approvers in Iglu, the state shows once
+a second person approves it. To tell people something at once, post an incident instead;
+an admin can also apply the state as an emergency. Both are audited (`status.override_set`,
 `status.override_cleared`) and need a sign-in from the last few minutes. The message is
 public: never put a name, an igloo or an address in it. Admin → Status page does the
 same from a form, and lists the overrides in force (`GET /api/admin/status/overrides`).
+**History** beside a component lists the states set for it, and can put an old one back.
 
 An override wins over everything else; a post in force wins over the worked-out state.
 

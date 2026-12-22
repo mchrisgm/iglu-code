@@ -65,6 +65,16 @@ func (s *Server) ListIglooSites(ctx context.Context, request ListIglooSitesReque
 		return nil, err
 	}
 	out := ListIglooSites200JSONResponse{Sites: []Site{}, Limits: limits(l)}
+	if len(l.Locked) > 0 {
+		locked, err := s.gateTutorials(ctx, ig.OwnerID.String(), l.Locked)
+		if err != nil {
+			return nil, err
+		}
+		for i := range locked {
+			locked[i].Passed = false // the limits say these are still to pass
+		}
+		out.Limits.LockedTutorials = &locked
+	}
 	for _, site := range sites {
 		out.Sites = append(out.Sites, s.siteOut(ctx, site))
 	}
@@ -170,6 +180,17 @@ func (s *Server) GetSite(ctx context.Context, request GetSiteRequestObject) (Get
 			sv.Added, sv.Changed, sv.Removed = &v.Added, &v.Changed, &v.Removed
 		}
 		out.Versions = append(out.Versions, sv)
+	}
+	if d.Level != "" {
+		out.PublishLevel = new(SiteDetailPublishLevel(d.Level))
+	}
+	if w := d.Waiting; w != nil {
+		out.Waiting = &struct {
+			CreatedAt time.Time          `json:"created_at"`
+			ExpiresAt time.Time          `json:"expires_at"`
+			Files     int                `json:"files"`
+			Id        openapi_types.UUID `json:"id"`
+		}{w.CreatedAt.Time, w.ExpiresAt.Time, int(w.FileCount), w.ID.Bytes}
 	}
 	return out, nil
 }
@@ -294,6 +315,9 @@ func draft(in SiteDraft) hosting.Draft {
 	}
 	d.KeepAwake, d.WakeOnRequest = deref(in.KeepAwake), deref(in.WakeOnRequest)
 	d.PassIdentity, d.AllowEmbed = deref(in.PassIdentity), deref(in.AllowEmbed)
+	d.IncludeCollaborators = deref(in.IncludeCollaborators)
+	d.IndexFile = deref(in.IndexFile)
+	d.NoFallback = in.SpaFallback != nil && !*in.SpaFallback
 	if in.HealthPath != nil {
 		d.HealthPath = *in.HealthPath
 	}
@@ -309,7 +333,7 @@ func (s *Server) siteOut(ctx context.Context, site hosting.Site) Site {
 		Id: site.ID.Bytes, IglooId: site.IglooID.Bytes, OwnerId: site.OwnerID.Bytes, Name: site.Name, Address: site.Address, Type: site.Type,
 		Exposure: site.Exposure, EffectiveExposure: site.Effective, Audience: SiteAudience{Users: []openapi_types.UUID{}, Groups: []openapi_types.UUID{}},
 		KeepAwake: site.KeepAwake, WakeOnRequest: site.WakeOnRequest, HealthPath: site.HealthPath, PassIdentity: site.PassIdentity,
-		AllowEmbed: site.AllowEmbed, CspSources: site.CSP, State: site.State, StateReason: site.StateReason, CreatedAt: site.CreatedAt.Time,
+		AllowEmbed: site.AllowEmbed, CspSources: site.CSP, IncludeCollaborators: &site.IncludeCollaborators, IndexFile: &site.IndexFile, SpaFallback: &site.SpaFallback, State: site.State, StateReason: site.StateReason, CreatedAt: site.CreatedAt.Time,
 	}
 	if site.Port.Valid {
 		out.Port = new(int(site.Port.Int32))
@@ -333,6 +357,13 @@ func (s *Server) siteOut(ctx context.Context, site hosting.Site) Site {
 	if site.LiveVersion.Valid {
 		out.LiveVersion = new(int(site.LiveVersion.Int32))
 	}
+	if len(site.Warnings) > 0 {
+		warnings := make([]DownloadFinding, len(site.Warnings))
+		for i, f := range site.Warnings {
+			warnings[i] = DownloadFinding{File: f.File, Rule: f.Rule, Line: f.Line, Masked: f.Masked}
+		}
+		out.DlpWarnings = &warnings
+	}
 	var groupNames []string
 	for _, u := range site.Audience.Users {
 		var id pgtype.UUID
@@ -352,6 +383,9 @@ func (s *Server) siteOut(ctx context.Context, site hosting.Site) Site {
 		}
 	}
 	out.Summary = hosting.Summary(site.Effective, groupNames, len(site.Audience.Users), site.ExpiresAt.Time)
+	if site.IncludeCollaborators && site.Effective == "private" {
+		out.Summary = strings.Replace(out.Summary, "only you", "you and the project's collaborators", 1)
+	}
 	return out
 }
 
@@ -359,7 +393,7 @@ func limits(l hosting.Limits) HostingLimits {
 	out := HostingLimits{Enabled: l.Enabled, Types: orEmpty(l.Types), ManagedProcesses: l.ManagedProcesses, MaxExposure: l.MaxExposure,
 		Audience: l.Audience, AudienceGroups: orEmpty(l.AudienceGroups), Ports: orEmpty(l.Ports), MaxSites: l.MaxSites, Sites: l.Sites,
 		MaxDays: l.MaxDays, KeepAwake: l.KeepAwake, WakeOnRequest: l.WakeOnRequest, DefaultExposure: l.DefaultExposure,
-		CspSources: orEmpty(l.CSPSources), Zone: l.Zone}
+		CspSources: orEmpty(l.CSPSources), Zone: l.Zone, InProject: l.InProject}
 	if l.ExposureWhy != "" {
 		out.ExposureWhy = &l.ExposureWhy
 	}
@@ -514,9 +548,16 @@ func (s *Server) PublishSite(ctx context.Context, request PublishSiteRequestObje
 		}
 		return stream, err
 	}
-	updated, err := s.hosting.Publish(ctx, s.auditActor(ctx, session), site.ID.String(), fetch)
+	reason := ""
+	if request.Body != nil {
+		reason = deref(request.Body.Justification)
+	}
+	updated, waiting, err := s.hosting.Publish(ctx, s.auditActor(ctx, session), site.ID.String(), reason, fetch)
 	if body, refused := siteRefusal(err); refused {
 		return PublishSite409JSONResponse(body), nil
+	}
+	if r, refused := s.downloadRefused(ctx, err, site.IglooID.String(), site.Name); refused {
+		return r, nil
 	}
 	if unreachable {
 		slog.WarnContext(ctx, "a snapshot could not be copied from the igloo", "event", "site.publish_failed", "error", err.Error())
@@ -524,6 +565,10 @@ func (s *Server) PublishSite(ctx context.Context, request PublishSiteRequestObje
 	}
 	if err != nil {
 		return nil, err
+	}
+	if waiting != nil {
+		s.record(ctx, downloadEvent("download.request", *waiting))
+		return PublishSite202JSONResponse(downloadRow(*waiting)), nil
 	}
 	return PublishSite200JSONResponse(s.siteOut(ctx, updated)), nil
 }
@@ -602,4 +647,37 @@ func (s *Server) StreamSiteLogs(ctx context.Context, request StreamSiteLogsReque
 	}
 	s.streamUnit(ctx, ig, "iglu-site-"+site.ID.String(), time.Time{})
 	return nil, nil
+}
+
+// ListSharedSites is "Shared with me": others' sites the person may open.
+func (s *Server) ListSharedSites(ctx context.Context, _ ListSharedSitesRequestObject) (ListSharedSitesResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return ListSharedSites401JSONResponse{unauthenticated}, nil
+	}
+	var out ListSharedSites200JSONResponse
+	out.Sites = make([]struct {
+		Address  string                                          `json:"address"`
+		Exposure ListSharedSites200JSONResponseBodySitesExposure `json:"exposure"`
+		Id       openapi_types.UUID                              `json:"id"`
+		Name     string                                          `json:"name"`
+		Owner    string                                          `json:"owner"`
+	}, 0)
+	if s.hosting == nil {
+		return out, nil
+	}
+	sites, err := s.hosting.Shared(ctx, session.UserID)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range sites {
+		out.Sites = append(out.Sites, struct {
+			Address  string                                          `json:"address"`
+			Exposure ListSharedSites200JSONResponseBodySitesExposure `json:"exposure"`
+			Id       openapi_types.UUID                              `json:"id"`
+			Name     string                                          `json:"name"`
+			Owner    string                                          `json:"owner"`
+		}{Address: v.Address, Exposure: ListSharedSites200JSONResponseBodySitesExposure(v.Effective), Id: v.ID.Bytes, Name: v.Name, Owner: v.Owner})
+	}
+	return out, nil
 }

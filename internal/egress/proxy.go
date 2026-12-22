@@ -3,12 +3,14 @@ package egress
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/netip"
+	"slices"
 	"strconv"
 	"time"
 
@@ -53,6 +55,11 @@ type Proxy struct {
 	// bandwidth they share, both ways together (§7.5). 0 means no limit.
 	MaxConns       int
 	BytesPerSecond float64
+	// Limits, if set, gives both as the settings are now.
+	Limits func() (maxConns int, bytesPerSecond float64)
+	// Never are the igloo subnet and Iglu's own addresses: no name leads
+	// there, whatever the rules say.
+	Never []netip.Prefix
 
 	limits limits
 	open   openConns
@@ -109,7 +116,11 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	bandwidth, release, ok := p.limits.take(ig.ID, p.MaxConns, p.BytesPerSecond)
+	maxConns, bytesPerSecond := p.MaxConns, p.BytesPerSecond
+	if p.Limits != nil {
+		maxConns, bytesPerSecond = p.Limits()
+	}
+	bandwidth, release, ok := p.limits.take(ig.ID, maxConns, bytesPerSecond)
 	if !ok {
 		p.refuse(ctx, w, ig, host, port, DenyTooManyConnections)
 		return
@@ -132,25 +143,64 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // publicAddrs resolves host and refuses it when any answer is not a public
-// address, so that no name (or rebinding trick) leads into the firm. An
-// attached data source's target may answer inside the data networks.
+// address, so that no name (or rebinding trick) leads into the firm. The
+// hosts and networks of internalAllowed are the exceptions.
 func (p *Proxy) publicAddrs(ctx context.Context, rules Rules, host string, port int) ([]netip.Addr, string) {
 	resolve := p.Resolve
 	if resolve == nil {
-		resolve = func(ctx context.Context, host string) ([]netip.Addr, error) {
-			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
-		}
+		resolve = lookup
 	}
-	addrs, err := resolve(ctx, host)
+	var addrs []netip.Addr
+	var err error
+	if a, ok := literal(host); ok {
+		addrs = []netip.Addr{a}
+	} else {
+		addrs, err = resolve(ctx, host)
+	}
 	if err != nil || len(addrs) == 0 {
 		return nil, DenyUnresolved
 	}
 	for _, a := range addrs {
-		if !Public(a) && !rules.internalAllowed(host, port, a) {
+		if Forbidden(a, p.Never) || !Public(a) && !rules.internalAllowed(host, port, a) {
 			return nil, DenyInternal
 		}
 	}
 	return addrs, ""
+}
+
+// Forbidden reports addresses no rule opens: this host, the link (and so a
+// cloud's metadata service), multicast, and those in never.
+func Forbidden(a netip.Addr, never []netip.Prefix) bool {
+	a = a.Unmap().WithZone("")
+	return a.IsLoopback() || a.IsLinkLocalUnicast() || a.IsLinkLocalMulticast() || a.IsMulticast() || a.IsUnspecified() ||
+		slices.ContainsFunc(never, func(p netip.Prefix) bool { return p.Contains(a) })
+}
+
+// Unreachable says why igloos cannot reach host because of where it resolves,
+// or nothing: a registry or gateway address outside networks
+// (network.internal_service_cidrs) answers this server but not them. A name
+// that does not resolve here says nothing.
+func Unreachable(ctx context.Context, resolve func(context.Context, string) ([]netip.Addr, error), host string, networks, never []netip.Prefix) string {
+	if resolve == nil {
+		resolve = lookup
+	}
+	addrs, err := resolve(ctx, host)
+	if err != nil {
+		return ""
+	}
+	for _, a := range addrs {
+		switch {
+		case Forbidden(a, never):
+			return fmt.Sprintf("Igloos cannot reach %s: it resolves to %s, which the egress proxy always refuses (loopback, link-local, the igloo subnet or Iglu itself).", host, a.Unmap())
+		case !Public(a) && !slices.ContainsFunc(networks, func(p netip.Prefix) bool { return p.Contains(a.Unmap()) }):
+			return fmt.Sprintf("Igloos cannot reach %s: it resolves to the internal address %s, outside Internal registry and AI gateway networks (network.internal_service_cidrs).", host, a.Unmap())
+		}
+	}
+	return ""
+}
+
+func lookup(ctx context.Context, host string) ([]netip.Addr, error) {
+	return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 }
 
 // upstream is where an allowed request goes, and what it is counted against.

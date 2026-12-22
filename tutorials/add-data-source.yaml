@@ -1,5 +1,5 @@
 id: add-data-source
-version: 1
+version: 2
 title: Add a data source and test it
 summary: Register a database or drive, test it, and say who may use it.
 audience: [admin]
@@ -13,9 +13,11 @@ steps:
   - title: Fill it in
     target: data-source-form
     where: the data source form
+    complete_when: { event: data_source.created }
   - title: Test it
     target: data-source-test
     where: the Test button on the data source's page
+    complete_when: { event: data_source.tested }
   - title: Grant access
     target: data-source-grant
     where: the Grant access button on the data source's page

@@ -42,9 +42,12 @@ sites.
 - **Allowed pattern**, **shortest** and **longest**, **letter case** and **reserved
   words** check the result. Each provider's own rules for repository names are checked
   as well.
-- **Must be unique** within the provider organisation, or across all of Iglu.
-- When the name is taken and the template has no `{seq}`, Iglu offers the next free
-  name, joined with the rule's **separator** (`name-2`).
+- **Must be unique** within the provider organisation, or across all of Iglu: every
+  repository any project has linked or had made. That tells a person such a name is in
+  use, whoever's project it is.
+- `{seq}` is the next free number. When a name is taken and the template has no `{seq}`,
+  Iglu offers the next free name, joined with the rule's **separator** (`name-2`). It
+  tries at most 100 names.
 - **People may change the name**: *locked* uses the generated name as it is;
   *editable within the rule* lets people change it, keeping the template's fixed start
   (for `quant-{project}`, `quant-`).
@@ -52,6 +55,13 @@ sites.
 While you edit a rule, the **Example** box renders it for a project name and a person
 you pick, and shows what breaks the rule. The same check runs for everyone through
 `POST /api/naming/preview`.
+
+**Igloo names** follow the rules a policy lists in `igloos.naming_rule`, and **project
+names** the project rules among `projects.naming_rules`. A name must follow one of them,
+with locked and editable meaning what they do for
+[site names](hosting.md). The new-igloo dialog suggests a name from the first rule.
+Practice igloos and names that already exist are exempt; with no rule any valid name
+will do.
 
 A rule that a policy names cannot be deleted. Remove it from those policies first.
 
@@ -80,7 +90,9 @@ Data analysis, Streamlit app, FastAPI service and React + Vite app, each with a
   stored encrypted with the platform keyring under its SHA-256, which becomes the
   template's reference. Uploading alone changes no template.
 - **A template repository**: `owner/repo` on GitHub, or `org/project/repo` on Azure
-  DevOps. Into a GitHub location, GitHub copies a GitHub template repository itself.
+  DevOps. Into a GitHub location, GitHub copies a GitHub template repository itself. That is
+  the only combination Iglu can use today: an Azure DevOps source, or any template
+  repository with an Azure DevOps location, is refused and not offered on the form.
 
 Write `{{project}}`, `{{repo}}`, `{{package}}` (the repository name in snake case),
 `{{owner_name}}`, `{{owner_email}}` or `{{year}}` in file contents or file names, and
@@ -90,6 +102,10 @@ The starter is committed **by the person's first running igloo for the project**
 the person, and pushed through Iglu's credential broker ([Git
 credentials](git-credentials.md)). Until then the project page says the starter is
 waiting for an igloo.
+
+An upload that no template ends up using is deleted after a day. One that a template used
+is kept while an earlier version of that template, or a change waiting for approval, names
+it.
 
 ## What happens when someone makes a project
 
@@ -106,15 +122,35 @@ waiting for an igloo.
    repository, and the project page warns when a collaborator cannot.
 
 **New igloo for this project** opens the igloo dialog with the project's repositories
-ready to clone. The dashboard groups igloo cards by project.
+ready to clone. The dashboard groups igloo cards by project. **Export settings** on the
+project page downloads its repositories, collaborators, igloos and sites as YAML; the
+file is a record and cannot be imported.
 
 Everything above is audited: `project.create`, `project.repo_create`, `project.team_add`,
 `project.initial_commit`, `project.repo_add`, `project.repo_remove`,
-`project.members_change`, `project.archive`, and the starter download.
+`project.members_change`, `project.archive`, `project.export_settings`, and the starter download.
+
+## A new repository for an existing project
+
+**New repository** on the project's page (`POST /api/projects/{id}/create-repo`) makes one
+as the person asking, with their policies, exactly as for a new project. The page's setup
+steps follow the newest repository, so it is refused while the last one has a failed or
+waiting step.
+
+## Changing the owner
+
+On the project's page, **Change owner** gives the project to someone else. Its owner can
+do it, and so can someone with `catalog.projects.manage` (tick **Show everyone's projects**
+on the Projects page to find it), for an archived project too. The new owner must be an
+active user whose policies allow projects, with room under `projects.max_projects` if the
+project is open, and no information barrier between them and the current owner or a
+collaborator. The old owner stays as a collaborator, unless their account is suspended or
+being erased. The repositories, and who may open them at the provider, do not change.
 
 ## Mock mode
 
 `make demo` seeds two naming rules (`team-repos`, `personal-repos`), two locations
 (`firm-github` and `quant-ado`) and a **Projects-Dev** policy on Developers, so Alice
-can make a project at once. Mock repositories are created in memory and named
+can make a project at once. It adds two of her projects, a `quant-{project|kebab}` rule
+that no policy offers yet, and a `{name}` rule for sites. Mock repositories are created in memory and named
 `taken-…` collide, to show a suggestion.

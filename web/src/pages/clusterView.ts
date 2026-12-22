@@ -3,6 +3,7 @@ import type { components } from '../api/schema'
 export type ClusterNode = components['schemas']['ClusterNode']
 export type ClusterNodes = { nodes: ClusterNode[]; can_manage: boolean }
 export type NodeIgloo = components['schemas']['NodeIgloo']
+export type Orphan = components['schemas']['IglooOrphan']
 
 /** A node's state as a badge (spec §15.3). */
 export const nodeState = (state: ClusterNode['state']): { label: string; tone: 'running' | 'neutral' | 'info' | 'danger' } =>

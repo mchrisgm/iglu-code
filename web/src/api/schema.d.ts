@@ -60,6 +60,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/docs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * This file as one page, for reading.
+         * @description Only for a signed-in person who holds at least one admin permission
+         *     (spec §28); routes tagged internal are left out.
+         */
+        get: operations["getApiDocs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/status": {
         parameters: {
             query?: never;
@@ -427,6 +448,38 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /**
+         * Change a project's name, description or group.
+         * @description For its owner or a holder of `catalog.projects.manage`, as for
+         *     archiving. What is left out stays; an empty `group` clears it. A new
+         *     name must meet the owner's project naming rules, and a new group must
+         *     be one of the owner's. The slug does not change. 409 `archived`.
+         */
+        patch: operations["changeProject"];
+        trace?: never;
+    };
+    "/api/projects/{project}/owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Give a project another owner.
+         * @description For its owner or a holder of `catalog.projects.manage`, archived or
+         *     not. The new owner must be an active user with `projects.enabled` and,
+         *     for an open project, room under `projects.max_projects` (409 `limit`),
+         *     and may not stand across an information barrier from the current
+         *     owner or a collaborator (403 `barrier`). The old owner stays as a
+         *     collaborator unless suspended or being erased.
+         */
+        put: operations["changeProjectOwner"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -446,6 +499,28 @@ export interface paths {
          *     `nothing_to_retry` when no step failed.
          */
         post: operations["retryProjectSetup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a project's settings as a YAML file.
+         * @description The project's repositories, collaborators, igloos and sites, for
+         *     whoever may open the project page (spec §10.1). It is a record to
+         *     keep: projects are not part of configuration import.
+         */
+        get: operations["exportProject"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -495,6 +570,31 @@ export interface paths {
          * @description The repository itself stays at the provider.
          */
         delete: operations["removeProjectRepo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/create-repo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a new repository for a project.
+         * @description For its owner or a holder of `catalog.projects.manage`, made as that
+         *     person with their policies: the checks, naming rules, starters and
+         *     retry of `POST /api/projects` with `new_repo`. The project's one setup
+         *     record follows the newest repository, so 409 `setup_unfinished` while
+         *     the last one has a failed or waiting step. 409 `name_taken` with a
+         *     `suggestion`; the project is left as it was.
+         */
+        post: operations["createProjectRepo"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -920,6 +1020,29 @@ export interface paths {
          * @description By the owner, or an admin with `igloos.control` for the owner. Audited as `data.detach`.
          */
         delete: operations["detachIglooData"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/data/{source}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Try an attached source from inside the igloo.
+         * @description Only the igloo's owner, while it runs: the agent uses the delivered
+         *     files and the owner's credential, from the data broker, to run
+         *     SELECT 1, a directory listing or a HEAD request (spec §8.4). `ok` is
+         *     false with the reason when the source refuses. Audited as `data.test`.
+         */
+        post: operations["testIglooData"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1554,6 +1677,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/runtimes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change the languages of a running igloo.
+         * @description `runtimes` (language to version) becomes the igloo's languages (spec
+         *     §12.22). A new one must be allowed by the igloo's `runtimes.allowed`,
+         *     else 409 `not_entitled`; one the igloo has may stay as it is. A
+         *     language left out is removed, unless a repository pinned it, and a
+         *     changed version keeps the old one installed. 409 `r_needed` when the
+         *     igloo runs RStudio and R is left out. 202 with the igloo in `saving`,
+         *     then `running`. Only a running igloo. Audited as `igloo.runtime.set`.
+         *     Who may, and `Idempotency-Key`, as for start.
+         */
+        put: operations["setIglooRuntimes"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/languages/{lang}/upgrade": {
         parameters: {
             query?: never;
@@ -1578,6 +1728,31 @@ export interface paths {
          *     may, and `Idempotency-Key`, as for start.
          */
         post: operations["upgradeIglooLanguage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/languages/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a running igloo's repository pins again.
+         * @description "Check repository pins" (spec §12.22): reads the version pins of the
+         *     repositories in the igloo and installs the allowed versions, as at a
+         *     start, for a pin changed or a repository cloned since. Answers 202
+         *     with the igloo once done; 409 for one that is not running or whose
+         *     pins cannot be read. Audited as `igloo.refresh_languages`. Who may,
+         *     and `Idempotency-Key`, as for start.
+         */
+        post: operations["refreshIglooLanguages"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1756,13 +1931,37 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        get?: never;
+        put?: never;
         /**
-         * Download everything Iglu holds about me.
+         * Export everything Iglu holds about me.
          * @description The same zip a privacy officer's export gives (`export.json` and
          *     `summary.html`), never with command logs or recordings (spec §21.1).
-         *     Audited as `privacy.export` with `self`.
+         *     It waits in the download staging store: `file` downloads it once,
+         *     within 24 hours, with the caller's session. Audited as
+         *     `privacy.export` with `self`. 503 while no staging store is set up.
          */
-        get: operations["exportMyData"];
+        post: operations["exportMyData"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/privacy-exports/{export}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a personal data export.
+         * @description Only for whoever asked for the export, once, within 24 hours (spec
+         *     §21.1); an export of someone else still needs `privacy.manage`. The
+         *     file is deleted after it. Audited as `privacy.export.download`.
+         */
+        get: operations["getPersonalDataExport"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1779,10 +1978,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Export my igloo configurations and presets as a signed bundle.
+         * Export my igloo configurations, presets and projects as a signed bundle.
          * @description Spec §13.4: a zip like an admin's configuration bundle, holding only
          *     the caller's igloo configurations (`igloos/<owner>/<name>.yaml`) and
-         *     new-igloo presets (`presets/<owner>/<name>.yaml`), with a signed
+         *     new-igloo presets (`presets/<owner>/<name>.yaml`) and the projects they
+         *     own (`projects/<slug>.yaml`), with a signed
          *     manifest whose selection names the owner.
          */
         get: operations["exportMyConfiguration"];
@@ -2296,6 +2496,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/igloos/{id}/ports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The ports a running igloo listens on.
+         * @description The live console drawer's listening ports (spec §19.5), from the
+         *     agent's `GET /ps`, each with the name of the process that holds it and
+         *     nothing else of it. Needs `ops.live.view` for the owner's part of the
+         *     organisation. 409 when the igloo is not running, 502 when its agent
+         *     does not answer.
+         */
+        get: operations["getIglooPorts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/igloos/{id}/live": {
         parameters: {
             query?: never;
@@ -2494,7 +2718,7 @@ export interface paths {
          *     `/api/admin/live`, for any signed-in person, scoped to the igloos
          *     they own. The snapshot and deltas carry only their igloos, with no
          *     host header, node or address. Topics are `igloos` and `events`
-         *     (site status and job logs arrive with sites and jobs). Needs the
+         *     (job logs arrive with jobs). Needs the
          *     session cookie and an `Origin` naming this server. Counts against
          *     the same 10 per person and 100 in all; closes with 1008 when the
          *     session ends.
@@ -2616,6 +2840,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/tutorials/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A draft tutorial as one person would take it.
+         * @description Live preview as a person (spec §29.3): whether they are offered it, and
+         *     its steps with those that do not apply left out and variables filled
+         *     from their access. Nothing is saved. Needs `learning.manage`; for
+         *     anyone but yourself, `roles.read` over them too.
+         */
+        post: operations["previewTutorial"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/tutorials/{tutorial}": {
         parameters: {
             query?: never;
@@ -2668,9 +2915,12 @@ export interface paths {
          *     sends `{"type":"activity","data":{"event","target_type","target_id"}}`
          *     for the person's own actions that complete tutorial steps (spec
          *     §29.3), such as `igloo.saved`. The client sends
-         *     `{"type":"subscribe","topics":[...]}` (topics `igloos`, `host`,
-         *     `events`, `activity`; alerts and logs arrive with their features) and
-         *     `{"type":"visibility","hidden":true|false}`. At most 10 consoles per
+         *     `{"type":"subscribe","topics":[...]}` and
+         *     `{"type":"visibility","hidden":true|false}`. Topics are `igloos`,
+         *     `host`, `events`, `activity`, and `logs:platform`, `logs:provisioning`,
+         *     `logs:egress`, `logs:data`, `logs:edge` and `logs:audit`, each also
+         *     for one igloo as `logs:<source>:<igloo id>`; a log topic the person
+         *     may not read is answered with `error` naming it. At most 10 consoles per
          *     person and 100 in all. The server rechecks the session and the
          *     permission every minute and closes with 1008 when either is gone.
          */
@@ -2693,13 +2943,13 @@ export interface paths {
         /**
          * Iglu's own log lines, newest first.
          * @description The live console's Platform log source (spec §19.5). Needs
-         *     `ops.logs.read` for the whole organisation, as lines name anyone.
-         *     Without `until` the newest lines come from memory (the last 50,000);
-         *     with it, lines older than that time from `platform_logs` (7 days).
-         *     `next_until` asks for the page before. New lines arrive on the
-         *     console's `logs:platform` topic. `event` keeps lines whose event
-         *     starts with it: `provision.` is the Provisioning source, whose new
-         *     lines arrive on `logs:provisioning`.
+         *     `ops.logs.read` for the whole organisation, as lines name anyone, or
+         *     with `igloo` for that igloo's owner. Without `until` the newest lines
+         *     come from memory (the last 50,000); with it, lines older than that
+         *     time from `platform_logs` (7 days). `next_until` asks for the page
+         *     before. New lines arrive on the console's `logs:platform` topic.
+         *     `event` keeps lines whose event starts with it: `provision.` is the
+         *     Provisioning source, whose new lines arrive on `logs:provisioning`.
          */
         get: operations["listPlatformLogs"];
         put?: never;
@@ -2720,13 +2970,62 @@ export interface paths {
         /**
          * Egress proxy decisions, newest first.
          * @description The live console's Egress log source (spec §19.5): allow and deny
-         *     decisions, sampled at no more than 200 lines a second and kept in
-         *     memory (the last 10,000 lines). Needs `ops.logs.read` for the whole
-         *     organisation. `before` is a line number from `next_before`; `until`
-         *     a time to jump to. New lines arrive on the console's `logs:egress`
-         *     topic.
+         *     decisions; refusals are WARN. New lines arrive on `logs:egress`.
+         *     Kept in memory only (the last 10,000 lines, at most 200 a second).
+         *     Needs `ops.logs.read` for the whole organisation, or with `igloo` for
+         *     that igloo's owner.
          */
         get: operations["listEgressLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/logs/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Data credentials and connections, newest first.
+         * @description The live console's Data log source (spec §19.5): each credential the
+         *     broker issued or refused (WARN), and connections to attached data
+         *     sources, never a credential's value. New lines arrive on `logs:data`.
+         *     Kept in memory only (the last 10,000 lines, at most 200 a second).
+         *     Needs `ops.logs.read` for the whole organisation, or with `igloo` for
+         *     that igloo's owner.
+         */
+        get: operations["listDataLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/logs/edge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Requests to hosted sites, newest first.
+         * @description The live console's Edge log source (spec §19.5): each request a site
+         *     answered, its path without the query; answers of 500 and above are
+         *     WARN. New lines arrive on `logs:edge`.
+         *     Kept in memory only (the last 10,000 lines, at most 200 a second).
+         *     Needs `ops.logs.read` for the whole organisation, or with `igloo` for
+         *     that igloo's owner.
+         */
+        get: operations["listEdgeLogs"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2745,8 +3044,8 @@ export interface paths {
         /**
          * Audit events as log lines, newest first.
          * @description The live console's Audit log source (spec §19.5). Needs `audit.read`.
-         *     `before` is an event number from `next_before`; `until` a time to
-         *     jump to. New events arrive on the console's `logs:audit` topic.
+         *     With `igloo`, the events done to that igloo. New events arrive on the
+         *     console's `logs:audit` topic.
          */
         get: operations["listAuditLogLines"];
         put?: never;
@@ -3409,6 +3708,111 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/naming-rules/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a naming rule as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned.
+         */
+        get: operations["exportNamingRule"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/repo-locations/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a repository location as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned.
+         */
+        get: operations["exportRepoLocation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/repo-templates/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a repository template as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned.
+         */
+        get: operations["exportRepoTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/tutorials/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a custom tutorial as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned.
+         */
+        get: operations["exportTutorial"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/pending-users/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export an invitation as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned.
+         */
+        get: operations["exportPendingUser"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/ai-providers/{slug}/export": {
         parameters: {
             query?: never;
@@ -3560,6 +3964,30 @@ export interface paths {
          */
         post: operations["invitePendingMember"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group}/pending-members/{pending}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take someone who has not signed in yet out of a group.
+         * @description For group owners (spec §4.2): owning the group, or `users.preprovision`
+         *     for its part of the organisation, and a sign-in from the last few
+         *     minutes. The group leaves the invitation; an invitation left with no
+         *     group and no role is revoked. 404 when no open invitation with that id
+         *     is into the group.
+         */
+        delete: operations["removePendingMember"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3834,6 +4262,28 @@ export interface paths {
          *     409 `builtin_group` for a built-in group.
          */
         patch: operations["changeGroup"];
+        trace?: never;
+    };
+    "/api/admin/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Which igloos have a recent backup, and what backups take.
+         * @description Every igloo a backup job may name, with its newest backup on the backup
+         *     storage; `missing` marks one with none in the last 48 hours (spec §15.3).
+         *     Needs `backups.manage`.
+         */
+        get: operations["getBackupCoverage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/admin/cluster": {
@@ -4406,7 +4856,13 @@ export interface paths {
          *     groups above it are not listed.
          */
         get: operations["listGroupPolicies"];
-        put?: never;
+        /**
+         * Make a group's policies exactly these.
+         * @description Needs `policies.propose` for the group and a sign-in from the last few
+         *     minutes. Attaches the policies named that are not on the group and
+         *     takes off the others, all or none. 404 when a policy no longer exists.
+         */
+        put: operations["setGroupPolicies"];
         /**
          * Attach a policy to a group.
          * @description Needs `policies.propose` for the group and a sign-in from the last few
@@ -5131,6 +5587,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/barriers/{id}/suspended": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a barrier suspends that was shared before it stood in the way.
+         * @description Needs `barriers.manage` (spec §5.9). The hosted sites, projects and
+         *     data sources whose audience, collaborators or users the barrier now
+         *     cuts, newest first. Worked out when a barrier is saved and every 15
+         *     minutes; an entry goes once nothing of it crosses the barrier.
+         */
+        get: operations["listBarrierSuspensions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/data-access-report": {
         parameters: {
             query?: never;
@@ -5655,18 +6134,20 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        get?: never;
+        put?: never;
         /**
          * Export everything Iglu holds about a person.
          * @description Needs `privacy.manage` (spec §21.1, a subject access request). A zip
          *     of `export.json`, every section of the person's records and the
          *     audit events where they acted or were the target, and
          *     `summary.html`, the same as readable tables. Command events and
-         *     session recordings are not stored yet; the bundle says so. Each
-         *     export is audited (`privacy.export`).
+         *     session recordings are not stored yet; the bundle says so. The
+         *     zip waits in the download staging store: `file` downloads it once,
+         *     within 24 hours, with the caller's session. Each export is audited
+         *     (`privacy.export`). 503 while no staging store is set up.
          */
-        get: operations["exportPersonalData"];
-        put?: never;
-        post?: never;
+        post: operations["exportPersonalData"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5701,6 +6182,52 @@ export interface paths {
          *     deleted, which Iglu finishes on its own within minutes.
          */
         post: operations["erasePerson"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user}/igloo-definitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A person's saved igloo definitions, by name.
+         * @description Needs `igloos.control` for the person's part of the organisation.
+         *     Igloo configurations imported and not built yet (spec §13.4).
+         */
+        get: operations["listUserIglooDefinitions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user}/igloo-definitions/{id}/provision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make an igloo for a person from one of their saved definitions.
+         * @description Needs `igloos.control` for the person's part of the organisation, and
+         *     a recent sign-in. Works and answers as
+         *     `POST /api/me/igloo-definitions/{id}/provision` does for the person:
+         *     their entitlements, limits and naming rule decide, not yours. The
+         *     igloo is theirs, they get a notice, and the audit log names you. 409
+         *     `suspended` when the person is suspended.
+         */
+        post: operations["provisionUserIglooDefinition"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6195,10 +6722,10 @@ export interface paths {
          * Store the person's own credential for a source.
          * @description The password is sealed with Iglu's keyring and never shown again; it
          *     leaves Iglu only through the data broker, into the igloo's tmpfs.
-         *     With `remember: false` nothing is stored: Iglu keeps it in memory
-         *     until this session ends. 403 `not_allowed` when the source does not
-         *     take personal credentials; 404 `not_found`; 422 `invalid` naming the
-         *     field.
+         *     With `remember: false` it is kept, sealed the same way, only until
+         *     this session ends, in a table no backup holds. 403 `not_allowed`
+         *     when the source does not take personal credentials; 404 `not_found`;
+         *     422 `invalid` naming the field.
          */
         put: operations["putMyDataCredential"];
         post?: never;
@@ -6226,9 +6753,11 @@ export interface paths {
         get: operations["listMyBarrierCrossings"];
         put?: never;
         /**
-         * Ask to cross an information barrier to work with someone.
+         * Ask to cross an information barrier to work with someone, or to reach one thing of theirs.
          * @description Spec §5.9. `counterpart` is the other person's email address, UPN or
-         *     sign-in name, since people across a barrier are hidden from pickers.
+         *     sign-in name, since people across a barrier are hidden from pickers;
+         *     or the link to one igloo, hosted site or project of theirs, and the
+         *     crossing then opens only that.
          *     The crossing waits for a `barriers.cross_approve` holder. 409
          *     `not_needed`, `not_crossable` or `duplicate` as for the admin route;
          *     422 `invalid` names the field.
@@ -6467,8 +6996,9 @@ export interface paths {
          *     person, so it is checked against their entitlements now and answered
          *     as that route answers (422 `settings_not_allowed`, 409 `name_taken`,
          *     `igloo_limit`, `template_blocked` …). Once the igloo is queued the
-         *     definition is deleted. 404 `not_found` when the person has no
-         *     definition with that id.
+         *     definition is deleted, and its sites are hosted through the site
+         *     route; any it refuses are listed in `sites_not_hosted`. 404
+         *     `not_found` when the person has no definition with that id.
          */
         post: operations["provisionIglooDefinition"];
         delete?: never;
@@ -6690,7 +7220,13 @@ export interface paths {
          */
         get: operations["listRuntimes"];
         put?: never;
-        post?: never;
+        /**
+         * Record a runtime version without its artifact.
+         * @description Needs `settings.manage`. A configuration import uses it (spec §13.4):
+         *     the version is added unpublished, with no artifact and no scan, so it
+         *     cannot be published or installed until an admin imports its artifact.
+         */
+        post: operations["addRuntimeMetadata"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6867,8 +7403,7 @@ export interface paths {
          *     is audited as `runtime.block` and starts its grace period, counted
          *     from the first time it was blocked (spec §12.22). Publishing needs
          *     the import's vulnerability scan, with no fixable finding at or above
-         *     `templates.vuln_block_severity` (409 `not_scanned` or `vulnerable`). Until change
-         *     approval (spec §13.1) exists the change applies at once.
+         *     `templates.vuln_block_severity` (409 `not_scanned` or `vulnerable`).
          */
         put: operations["setRuntimeStatus"];
         post?: never;
@@ -7509,7 +8044,9 @@ export interface paths {
          *     the igloo's secrets, takes a live `forensic-<time>` snapshot (and,
          *     with `stop`, stops it and takes a second), sets legal hold and the
          *     status `quarantined`. A step that fails is listed in `problems` and
-         *     the rest still apply. 409 `busy` while another action runs. Audited as
+         *     the rest still apply. An igloo busy with another action is cut off at
+         *     once and waited for, up to ten minutes; 409 `busy` if it has not
+         *     settled by then, with the network cut left on. Audited as
          *     `igloo.quarantine`.
          */
         post: operations["quarantineIgloo"];
@@ -7531,8 +8068,9 @@ export interface paths {
         /**
          * Quarantine every igloo a person has.
          * @description As quarantining one igloo, for each of the person's igloos with a
-         *     container that is not moving. Igloos busy with another action are
-         *     listed in `failed` to try again.
+         *     container. An igloo busy with another action is cut off at once and
+         *     waited for; one that does not settle is listed in `failed` to try
+         *     again.
          */
         post: operations["quarantineUserIgloos"];
         delete?: never;
@@ -7861,6 +8399,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My approvals.
+         * @description Everything that waits for the caller's decision, oldest first (spec
+         *     §16.2, §28): requests for more access, data sources and downloads,
+         *     change requests, and crossings of information barriers. `link` opens
+         *     the page that decides it.
+         */
+        get: operations["listApprovals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/approvals/downloads": {
         parameters: {
             query?: never;
@@ -8074,6 +8635,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sites/shared": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The sites others have shared with the signed-in person.
+         * @description "Shared with me" (spec §29): others' sites the person may open now,
+         *     by the site's audience, its igloo's limits and information barriers.
+         */
+        get: operations["listSharedSites"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sites/{site}": {
         parameters: {
             query?: never;
@@ -8171,9 +8753,15 @@ export interface paths {
          *     encrypted site storage, and the edge serves that version even while
          *     the igloo is stopped. Publishing copies data out of the igloo, so it
          *     follows the igloo's `features.file_download` level: 409
-         *     `download_off` when it is off, `download_approval` when it needs
-         *     approval. Other 409 codes: `type`, `suspended`, `folder`,
-         *     `igloo_unavailable`. Audited as `site.publish`.
+         *     `download_off` when it is off. When it needs approval, the files wait
+         *     as a download request (202) for the same approvers, checks and rules
+         *     as a download, except that allowed file types do not apply and no
+         *     request approves itself. Approving it makes them the live version; a
+         *     newer request to publish the site replaces a waiting one. 422
+         *     `blocked` and `invalid`, and 409 `no_approvers` and `unavailable`, as
+         *     for `POST /api/igloos/{id}/downloads`. Other 409 codes: `type`,
+         *     `suspended`, `folder`, `igloo_unavailable`. Audited as `site.publish`,
+         *     and as `download.request` when it waits.
          */
         post: operations["publishSite"];
         delete?: never;
@@ -8231,9 +8819,11 @@ export interface paths {
         };
         /**
          * Every hosted site, for Admin → Hosting.
-         * @description Needs `hosting.read_all` (spec §24.8). `filter` narrows the list:
+         * @description Needs `hosting.read_all` (spec §24.8). A role limited to part of the
+         *     organisation lists the sites of the people in it. `filter` narrows the list:
          *     `firm` (shown to the whole firm), `expiring` (ends within 7 days),
-         *     `down`, `keep_awake`, or empty for all. Viewers count the people who
+         *     `down`, `keep_awake`, `sensitive_data` (the igloo has confidential or restricted
+         *     data attached), or empty for all. Viewers count the people who
          *     opened each site in the last 7 days.
          */
         get: operations["listAdminSites"];
@@ -8442,6 +9032,10 @@ export interface components {
             image?: string;
             /** @description What the image shows, in words. */
             image_alt?: string;
+            /** @description An https address of a video, on one of learning.video_hosts. */
+            video?: string;
+            /** @description The video in words. */
+            video_caption?: string;
             /** @description The event that completes the step and the values it must carry; absent means the step completes on Next. */
             complete_when?: {
                 [key: string]: string;
@@ -8544,7 +9138,7 @@ export interface components {
         };
         OnboardingStep: {
             /** @enum {string} */
-            id: "create" | "open" | "finish" | "site" | "data";
+            id: "create" | "open" | "sample" | "finish" | "site" | "data";
             done: boolean;
             /** Format: date-time */
             done_at?: string;
@@ -8675,6 +9269,12 @@ export interface components {
             decided: number;
             removed: number;
         };
+        GroupEntitlement: {
+            key: string;
+            label: string;
+            unit?: string;
+            value: unknown;
+        };
         AccessReviewItem: {
             /** Format: uuid */
             id: string;
@@ -8687,11 +9287,17 @@ export interface components {
              * @description How the person has the access. `external_member` is for information only. `pending_member` is someone invited into the group who never signed in; `user_name` is then their email.
              * @enum {string}
              */
-            subject_type: "membership" | "external_member" | "override" | "grant" | "role_assignment" | "barrier_crossing" | "pending_member";
-            /** @description The group of a membership, the person of an override, or the grant, role assignment or wall crossing. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`. */
+            subject_type: "membership" | "external_member" | "override" | "grant" | "role_assignment" | "barrier_crossing" | "pending_member" | "data_grant" | "site";
+            /** @description The group of a membership, the person of an override, or the grant, role assignment, wall crossing, data access grant or hosted site. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`; with no group, the item is the roles the invitation pre-assigns. */
             subject_id: string;
             /** @description For a wall crossing (spec §5.9), with whom and across which barrier. */
             crossing_detail?: string;
+            /** @description For a data access grant (spec §8.1), the source and the access. */
+            data_detail?: string;
+            /** @description On a reviewer's membership items, the settings the group changes from what everyone has (spec §13.3). */
+            group_entitlements?: components["schemas"]["GroupEntitlement"][];
+            /** @description For a hosted site shared firm-wide (spec §24), its name. */
+            site_detail?: string;
             /** Format: uuid */
             group_id?: string;
             group_name?: string;
@@ -8809,6 +9415,10 @@ export interface components {
             image?: string;
             /** @description What the image shows, in words; needed with an image. */
             image_alt?: string;
+            /** @description An https address of a video, on one of learning.video_hosts. */
+            video?: string;
+            /** @description The video in words; needed with a video. */
+            video_caption?: string;
         };
         WorkspaceTutorial: {
             id: string;
@@ -8942,6 +9552,12 @@ export interface components {
             disk_read: number;
             disk_write: number;
         };
+        IglooPort: {
+            port: number;
+            address: string;
+            /** @description The process's name, or empty when the agent could not tell. */
+            process: string;
+        };
         IglooProcesses: {
             processes: {
                 pid: number;
@@ -8966,6 +9582,16 @@ export interface components {
             /** @description The process's name, or empty when the agent could not tell. */
             process: string;
             bound_to_localhost: boolean;
+        };
+        /** @enum {string} */
+        LogSeverity: "DEBUG" | "INFO" | "WARN" | "ERROR";
+        LogPage: {
+            lines: components["schemas"]["LogLine"][];
+            /**
+             * Format: int64
+             * @description Ask for the page before with `before`; absent on the last one.
+             */
+            next_before?: number;
         };
         /** @description One log line of the live console (spec §19.5). */
         LogLine: {
@@ -9006,6 +9632,31 @@ export interface components {
             /** Format: double */
             egressDeniesPerMinute: number;
             loginsLastHour: number;
+            /** @description Igloos that count against the running limit, on every node. */
+            running: number;
+            /** @description capacity.max_running_igloos_global; 0 is no limit. */
+            runningCap: number;
+            /** @description Open workspace tabs and editors. */
+            browserSessions: number;
+            /** @description Hosted sites that answer. */
+            sitesUp: number;
+            /** @description Hosted sites whose igloo or port does not answer. */
+            sitesDown: number;
+            /** @description Emergency stops still running, then the freezes in force. */
+            halts: components["schemas"]["LiveHalt"][];
+        };
+        LiveHalt: {
+            /** @enum {string} */
+            kind: "freeze" | "emergency_stop";
+            /** @enum {string} */
+            scope: "all" | "groups" | "templates" | "users" | "tag";
+            /** @description How many groups, templates, people or tags it covers; 0 for all. */
+            targets: number;
+            /** @description A freeze's message; empty for one on named people. */
+            message: string;
+            /** @description The igloos an emergency stop is done with. */
+            finished: number;
+            total: number;
         };
         LiveNode: {
             name: string;
@@ -9028,6 +9679,13 @@ export interface components {
             diskMax: number;
             /** @description Igloos running on the node. */
             running: number;
+            /**
+             * @description What Iglu does with the node: active, draining, maintenance or
+             *     offline; empty for one it has not sampled yet.
+             */
+            state: string;
+            /** @description Igloos a draining node still has to move. */
+            toMove: number;
         };
         LiveWorker: {
             name: string;
@@ -9117,6 +9775,8 @@ export interface components {
             templateBlocked: boolean;
             /** @description Its latest repository clone failed. */
             setupFailed: boolean;
+            /** @description A tutorial's practice igloo (spec §29.3). */
+            practice: boolean;
         };
         LiveIglooDetail: {
             data: components["schemas"]["LiveIglooData"][];
@@ -9126,13 +9786,19 @@ export interface components {
             slug: string;
             name: string;
             prod: boolean;
-            /** @description read or write. */
+            /** @description read or read_write. */
             mode: string;
             /**
              * Format: int64
              * @description Connections counted this hour.
              */
             connections: number;
+            /**
+             * @description Connections open now through the egress proxy. Left out for a
+             *     source igloos reach directly, whose open connections only the
+             *     gateway sees.
+             */
+            open?: number;
         };
         LiveIglooSite: {
             /** Format: uuid */
@@ -9237,6 +9903,11 @@ export interface components {
             repo: string;
             /** @description The branch to check out; the repository's default when left out. */
             branch?: string;
+            /**
+             * @description A commit, tag or ref such as `refs/pull/12/head`, checked out
+             *     after the clone. It cannot start with `-`.
+             */
+            ref?: string;
             /** @description Clone only the latest commit (`--depth 1`), for large repositories. */
             shallow?: boolean;
         };
@@ -9347,6 +10018,11 @@ export interface components {
             published_at?: string;
             /** Format: uuid */
             published_by?: string;
+            /**
+             * Format: uuid
+             * @description The change request that published it, when change approval was on.
+             */
+            change_request_id?: string;
             /** @description Where the artifact is in the runtime store. */
             artifact_ref: string;
             /** @description The artifact's SHA-256, checked against upstream's published checksum at import. */
@@ -9498,8 +10174,17 @@ export interface components {
              *     any new igloo (spec §8.4, §13.4).
              */
             data: components["schemas"]["IglooDataChoice"][];
+            /** @description Sites hosted again once it is provisioned, checked then (spec §24). */
+            sites: components["schemas"]["IglooDefinitionSite"][];
             /** Format: date-time */
             created_at: string;
+        };
+        IglooDefinitionSite: {
+            name: string;
+            type: string;
+            port?: number;
+            folder?: string;
+            exposure: string;
         };
         IglooPreset: {
             /** Format: uuid */
@@ -9522,6 +10207,7 @@ export interface components {
             };
         };
         IglooChoices: {
+            naming_rule?: components["schemas"]["NamingRule"];
             /**
              * @description The AI providers the person may give an igloo (spec §12.11):
              *     enabled, allowed by their policies and, in gateway-only mode,
@@ -9634,7 +10320,7 @@ export interface components {
             username: string;
             password: string;
             /**
-             * @description False keeps it in memory for this session only.
+             * @description False keeps it only until this session ends.
              * @default true
              */
             remember: boolean;
@@ -9738,6 +10424,8 @@ export interface components {
         ProjectSetup: {
             location: string;
             template?: string;
+            /** @description The igloo template the starter suggests (spec §10.1). */
+            igloo_template?: string;
             provider: components["schemas"]["SourceProvider"];
             full_name: string;
             /** @enum {string} */
@@ -9757,6 +10445,14 @@ export interface components {
          */
         SetupStep: "done" | "failed" | "pending" | "skipped";
         ProjectDetail: components["schemas"]["Project"] & {
+            /** @description The wall crossing that lets the caller see someone else's project (spec §5.9). */
+            crossing?: components["schemas"]["BarrierCrossing"];
+            /**
+             * @description Each collaborator and repository where the provider would not
+             *     let the collaborator clone, for those who may change the
+             *     project (spec §10.1); empty for anyone else.
+             */
+            access_warnings?: components["schemas"]["ProjectAccessWarning"][];
             setup?: components["schemas"]["ProjectSetup"];
             repos: {
                 provider: components["schemas"]["SourceProvider"];
@@ -9801,6 +10497,8 @@ export interface components {
             /** @description The person may link repositories, archive and (with can_share) set collaborators. */
             can_manage: boolean;
             can_share: boolean;
+            /** @description The person may give the project another owner; unlike can_manage, also once archived. */
+            can_change_owner?: boolean;
         };
         ProjectAccessWarning: {
             member: components["schemas"]["NamedRef"];
@@ -9845,6 +10543,31 @@ export interface components {
             taken_at: string;
             /** Format: int64 */
             size_bytes: number;
+            /**
+             * @description What a Proxmox Backup Server verify job last found; absent when none has looked.
+             * @enum {string}
+             */
+            verification?: "ok" | "failed";
+        };
+        BackupCoverageIgloo: {
+            /** Format: uuid */
+            igloo_id: string;
+            name: string;
+            owner_name: string;
+            /** @description The owner's backup.schedule (off */
+            schedule: string;
+            backups: number;
+            /** Format: int64 */
+            size_bytes: number;
+            /** Format: date-time */
+            newest_at?: string;
+            /** @description No backup in the last 48 hours. */
+            missing: boolean;
+            /**
+             * @description What a verify job last found of the newest backup.
+             * @enum {string}
+             */
+            verification?: "ok" | "failed";
         };
         SavePoint: {
             name: string;
@@ -9880,6 +10603,17 @@ export interface components {
              * @description When it gives up (capacity.queue_timeout_minutes).
              */
             until: string;
+        };
+        IglooSiteChip: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            address: string;
+            /** @description The narrower of the site's own and what its igloo allows. */
+            exposure: string;
+            /** @description Whether the igloo's project may open it too. */
+            include_collaborators: boolean;
+            state: string;
         };
         Igloo: {
             /**
@@ -9939,8 +10673,24 @@ export interface components {
             error: string;
             template_id: string;
             template_version: string;
+            /** @description The igloo's hosted sites, in `GET /api/igloos` only. */
+            sites?: components["schemas"]["IglooSiteChip"][];
+            /** @description The data sources attached to the igloo, in `GET /api/igloos` only. */
+            data?: string[];
+            /**
+             * @description The newest scan of the igloo's template version, when it found
+             *     critical or high ones; in `GET /api/igloos` only.
+             */
+            template_vulnerabilities?: components["schemas"]["SeverityCounts"];
+            /**
+             * Format: date-time
+             * @description When a running igloo is stopped unless used; in `GET /api/igloos` only.
+             */
+            idle_stop_at?: string;
             /** @description A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none. */
             template_update?: string;
+            /** @description Its template version is deprecated, so the Dashboard says so (spec §12.7); absent unless deprecated. */
+            template_deprecated?: boolean;
             /**
              * Format: date-time
              * @description Its template version is blocked; when the grace period ends and it is saved and stopped (spec §12.7). Absent unless blocked.
@@ -9984,6 +10734,8 @@ export interface components {
             }[];
             /** @description True when every external system is simulated (spec §30). */
             mock: boolean;
+            /** @description True when Iglu runs with `IGLU_ALLOW_INSECURE_DEV=1`, which every page says (spec §31). */
+            insecure_dev?: boolean;
         };
         ConfigBackups: {
             /** @description Where nightly backups go; empty when there are none. */
@@ -10015,9 +10767,12 @@ export interface components {
             mirror?: boolean;
             mappings?: {
                 /** @enum {string} */
-                type: "user" | "microsoft" | "github";
+                type: "user" | "microsoft" | "github" | "key_vault" | "storage";
                 ref: string;
-                /** @description A person's UPN or a group's id to use instead; empty leaves the reference out. */
+                /**
+                 * @description A person's UPN or a group's id to use instead; empty leaves the reference out. For a Key Vault
+                 *     secret (`key_vault`) or a Proxmox storage (`storage`), the name here; empty keeps it as written.
+                 */
                 replacement: string;
             }[];
             /** @description Values for redacted settings, by key. A redacted setting left out keeps its value here. */
@@ -10059,10 +10814,14 @@ export interface components {
                 /** @enum {string} */
                 action: "create" | "update" | "unchanged" | "delete";
             }[];
-            /** @description People (`user`), Entra groups (`microsoft`) and GitHub teams (`github`) this Iglu cannot find. */
+            /**
+             * @description People (`user`), Entra groups (`microsoft`) and GitHub teams (`github`) this Iglu cannot find, which need a
+             *     choice; and the names of Key Vault secrets (`key_vault`) and Proxmox storages (`storage`) nothing here uses
+             *     yet, which are kept as written unless replaced.
+             */
             mappings: {
                 /** @enum {string} */
-                type: "user" | "microsoft" | "github";
+                type: "user" | "microsoft" | "github" | "key_vault" | "storage";
                 ref: string;
                 used_by: string[];
             }[];
@@ -10097,9 +10856,11 @@ export interface components {
             /** @description Settings categories to include, by id, or `all`. */
             settings?: string[];
             /** @description Object types to include. */
-            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "dlp_patterns" | "naming_rules" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "access_reviews" | "pending_users" | "igloos" | "tutorials")[];
+            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "dlp_patterns" | "naming_rules" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "runtimes" | "access_reviews" | "pending_users" | "igloos" | "tutorials" | "projects" | "status_components" | "barriers" | "overrides")[];
             /** @description With `groups`, add each group's members added by hand. */
             group_members?: boolean;
+            /** @description With `repo_templates`, add each uploaded starter's archive. */
+            starter_packs?: boolean;
             /**
              * @description Each policy's current version only, or its whole history.
              * @enum {string}
@@ -10138,6 +10899,10 @@ export interface components {
              *     the choice only: the server checks again.
              */
             emergency_changes: boolean;
+            /** @description The IANA zone to show dates and times in (`system.display_tz`). */
+            display_tz?: string;
+            /** @description True when Iglu runs with `IGLU_ALLOW_INSECURE_DEV=1`, which every page says (spec §31). */
+            insecure_dev?: boolean;
             /**
              * Format: date
              * @description For someone set up before their first sign-in who signed in before
@@ -10158,10 +10923,29 @@ export interface components {
              */
             data_requests?: number;
             /**
-             * @description How many waiting download requests (spec §16.2) this person may
-             *     still decide, which shows the Approvals link.
+             * @description How many requests of every kind wait for this person's decision
+             *     (`GET /api/approvals`), which shows the Approvals link.
              */
-            download_approvals: number;
+            approvals: number;
+        };
+        Approval: {
+            /** @enum {string} */
+            kind: "access" | "data" | "download" | "publish" | "change" | "crossing";
+            /** Format: uuid */
+            id: string;
+            /** @description Who asks. */
+            requester: string;
+            /**
+             * @description What it is about: the setting's label, the data source, how many
+             *     files from which igloo, the site to publish, the change's
+             *     operation, or the barrier.
+             */
+            subject: string;
+            reason: string;
+            /** Format: date-time */
+            created_at: string;
+            /** @description The page that decides it. */
+            link: string;
         };
         Identity: {
             provider: components["schemas"]["ProviderID"];
@@ -10229,8 +11013,14 @@ export interface components {
             field?: string;
             groups: string[];
             roles: string[];
-            /** @description After `apply`, what the directory said (found, not_found, failed). */
+            /**
+             * @description What the directory said (found, not_found, failed), before and
+             *     after `apply`; absent on a row that needs fixing.
+             */
             lookup?: string;
+            /** @description From the directory, when found. */
+            display_name?: string;
+            department?: string;
         };
         PendingMember: {
             /** Format: uuid */
@@ -10307,8 +11097,19 @@ export interface components {
         };
         FirstDayStep: {
             id: string;
+            /** @description The id again when the library holds no such tutorial. */
+            title: string;
             included: boolean;
             reason: string;
+            /** @description For required training, the days after the first sign-in it is due in. */
+            due_days?: number;
+            /** @description The tutorial's steps, each as this person would get it. */
+            steps: {
+                title: string;
+                included: boolean;
+                /** @description Why it is left out; empty when included. */
+                reason: string;
+            }[];
         };
         PendingUser: {
             /** Format: uuid */
@@ -10341,6 +11142,11 @@ export interface components {
             lookup: "" | "found" | "not_found" | "failed";
             /** @description Open for 60 days or more without a sign-in (spec §4.2). It expires after `identity.pending_expiry_days`. */
             flagged: boolean;
+            /**
+             * @description Whether you may edit or revoke it. A helper limited to some groups
+             *     may not when it also gives a role or a group outside theirs.
+             */
+            can_change: boolean;
             /** Format: date-time */
             last_lookup_at?: string;
             version: number;
@@ -10420,6 +11226,11 @@ export interface components {
             admin_sessions: number;
             /**
              * Format: date-time
+             * @description The newest audit event they made with a role held that changed or exported something as an admin; absent when the log holds none.
+             */
+            last_admin_action_at?: string;
+            /**
+             * Format: date-time
              * @description When one of those sessions was last used. Left out when there is none.
              */
             last_active_at?: string;
@@ -10472,6 +11283,8 @@ export interface components {
             principal_type: string;
             /** @description The group's id; absent for `user` and `emergency_list`. */
             principal_id?: string;
+            /** @description The group's name; absent when there is none to give. */
+            principal_name?: string;
             scope: components["schemas"]["AssignmentScope"];
             /** @description The same in words, as Check access explains it. */
             how: string;
@@ -10577,6 +11390,12 @@ export interface components {
             ip?: string;
             user_agent?: string;
         };
+        ProvisionedIgloo: components["schemas"]["Igloo"] & {
+            sites_not_hosted?: {
+                name: string;
+                message: string;
+            }[];
+        };
         AdminUser: {
             /** Format: uuid */
             id: string;
@@ -10608,6 +11427,11 @@ export interface components {
              *     the button only: the route checks again, for both people.
              */
             can_merge: boolean;
+            /**
+             * @description How many saved igloo definitions of theirs you may build for them;
+             *     0 when you may not.
+             */
+            saved_definitions: number;
         };
         SystemStatus: {
             /** @description Iglu's version, as built. */
@@ -10737,6 +11561,38 @@ export interface components {
              *     gives: numbers and enums set in policies, and objects of them.
              */
             has_ceiling: boolean;
+            /** @description For an object with fixed parts, each part. */
+            fields?: components["schemas"]["SettingPart"][];
+            values?: components["schemas"]["SettingPart"];
+            /** @description For an object with free names, what a name is, such as a language name. */
+            key_label?: string;
+            item?: components["schemas"]["SettingPart"];
+        };
+        /**
+         * @description One part of a setting whose value is an object or a list of objects,
+         *     described as a setting is: `fields` are an object's fixed parts,
+         *     `values` what each free name holds, `item` one entry of a list.
+         */
+        SettingPart: {
+            key: string;
+            label: string;
+            /** @enum {string} */
+            type: "bool" | "int" | "number" | "duration" | "enum" | "list" | "object" | "string" | "regex" | "cidr" | "domain" | "cron" | "naming_template" | "secret_ref";
+            elem?: string;
+            /** Format: double */
+            min?: number;
+            /** Format: double */
+            max?: number;
+            allowed?: string[];
+            unit?: string;
+            /** @description Only when true; the part must be given. */
+            required?: boolean;
+            /** @description Only when true; an empty list allows everything. */
+            empty_means_all?: boolean;
+            fields?: components["schemas"]["SettingPart"][];
+            values?: components["schemas"]["SettingPart"];
+            key_label?: string;
+            item?: components["schemas"]["SettingPart"];
         };
         /**
          * @description Give `value`, or `reset` to go back to the built-in default. With
@@ -11093,7 +11949,9 @@ export interface components {
         /**
          * @description What a group and every group below it use now. Cores, memory, igloos
          *     and GPUs count igloos holding host resources; disk counts every igloo
-         *     that still has a disk, at its allocated size.
+         *     that still has a disk, at its allocated size plus what its save points
+         *     take; sites counts the hosted sites of those igloos that have not
+         *     ended.
          */
         QuotaUsage: {
             running_cores: number;
@@ -11101,6 +11959,7 @@ export interface components {
             running_igloos: number;
             total_disk_gb: number;
             gpus: number;
+            sites: number;
         };
         GroupQuota: components["schemas"]["QuotaLimits"] & {
             group: components["schemas"]["NamedRef"];
@@ -11354,6 +12213,13 @@ export interface components {
             /** @description The groups nested under this one. */
             children: components["schemas"]["NamedRef"][];
             onboarding: components["schemas"]["GroupOnboarding"];
+            /**
+             * @description On the groups list only, and not for a built-in group: how many
+             *     the member list holds, pending members included (spec §4.2).
+             */
+            member_count?: number;
+            /** @description How many of `member_count` have not signed in yet. */
+            pending_count?: number;
         };
         /** @description How the group shapes its new members' first day (spec §4.2, §29.1). */
         GroupOnboarding: {
@@ -11381,6 +12247,8 @@ export interface components {
             onboarding?: components["schemas"]["GroupOnboarding"];
         };
         GroupChange: {
+            /** @description For barriers.manage holders, when a new parent crosses a barrier. */
+            barrier_override_reason?: string;
             /** @description The group's version when it was read. */
             version: number;
             name?: string;
@@ -11395,6 +12263,8 @@ export interface components {
         GroupImport: {
             /** @description How many people were added or given the new end; 0 for a preview. */
             added: number;
+            /** @description How many people who have not signed in yet became pending members; 0 for a preview. */
+            invited: number;
             rows: components["schemas"]["GroupImportRow"][];
         };
         GroupImportRow: {
@@ -11403,11 +12273,17 @@ export interface components {
             /**
              * @description `ok` will be added; `already_member` is a member by hand already
              *     and gets the new end; `duplicate` names someone an earlier entry
-             *     names; `not_found` matches nobody who has signed in to Iglu;
+             *     names; `will_invite` is an email nobody has signed in with, which
+             *     becomes a pending member (spec §4.2); `cannot_invite` is one that
+             *     may not be invited, for the reason in `message`; `not_found`
+             *     matches nobody who has signed in to Iglu and is not invited (not an
+             *     email, or the caller may not pre-provision into the group);
              *     `ambiguous` matches more than one person.
              * @enum {string}
              */
-            status: "ok" | "already_member" | "duplicate" | "not_found" | "ambiguous";
+            status: "ok" | "already_member" | "duplicate" | "not_found" | "ambiguous" | "will_invite" | "cannot_invite";
+            /** @description Why an email cannot be invited. */
+            message?: string;
             user?: components["schemas"]["NamedRef"];
         };
         /**
@@ -11695,6 +12571,26 @@ export interface components {
             reason: string;
             /** Format: date-time */
             attached_at: string;
+            /**
+             * Format: int64
+             * @description A drive's free space, when its node has it mounted and it answers.
+             */
+            free_bytes?: number;
+            /** @description Ways to use the source, ready to paste; none holds a secret. */
+            snippets: components["schemas"]["IglooDataSnippet"][];
+        };
+        IglooDataSnippet: {
+            label: string;
+            code: string;
+        };
+        IglooDataTest: {
+            ok: boolean;
+            /** @description What was tried, such as SELECT 1. */
+            check: string;
+            /** @description Why it failed. */
+            detail: string;
+            /** Format: int64 */
+            latency_ms: number;
         };
         DataSourceProbe: {
             /** @description host:port */
@@ -11819,6 +12715,21 @@ export interface components {
             note: string;
             /** Format: date-time */
             created_at: string;
+            context?: components["schemas"]["DataRequestContext"];
+        };
+        /** @description What approvers weigh a request by (spec §8.4). Only on requests waiting for the reader. */
+        DataRequestContext: {
+            /** @description The requester's groups. */
+            groups: string[];
+            /** @description The igloos the source is to be attached to. */
+            igloos: {
+                name: string;
+                network_mode: string;
+                file_download: string;
+                command_audit: boolean;
+            }[];
+            /** @description The conditions that will apply; all must hold. Empty when the rule is gone. */
+            conditions: components["schemas"]["DataConditions"][];
         };
         /** @description The firm's ruff and prettier configs and the checks igloos run on commit (spec §12.21). */
         CodeQualityProfile: {
@@ -11912,7 +12823,20 @@ export interface components {
             justification: string;
             /** @enum {string} */
             status: "pending" | "approved" | "rejected" | "expired";
+            /** @description Every file; in a list of requests, the first 20. */
             files: components["schemas"]["DownloadFile"][];
+            file_count: number;
+            /**
+             * @description Set for a request to publish a snapshot site (spec §24.2):
+             *     approving it puts the files on this site, and gives no link.
+             */
+            site?: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                /** @description Who can open the site now, while it exists; only when one request is read. */
+                summary?: string;
+            };
             /** Format: int64 */
             total_bytes: number;
             findings: components["schemas"]["DownloadFinding"][];
@@ -12195,17 +13119,27 @@ export interface components {
             actor: components["schemas"]["NamedRef"];
             other: components["schemas"]["NamedRef"];
             /** @enum {string} */
-            purpose: "inspect" | "approve" | "find" | "membership";
+            purpose: "inspect" | "approve" | "find" | "membership" | "site_view" | "site_share";
             /** Format: date-time */
             at: string;
         };
-        /** @description A time-boxed crossing of an information barrier between two people (spec §5.9). */
+        /** @description A time-boxed crossing of an information barrier between two people, or by one to a resource of the other's (spec §5.9). */
         BarrierCrossing: {
             /** Format: uuid */
             id: string;
             barrier: components["schemas"]["NamedRef"];
             user: components["schemas"]["NamedRef"];
+            /** @description The person on the other side; for a crossing to a resource, its owner. */
             counterpart: components["schemas"]["NamedRef"];
+            /** @description The one igloo, hosted site or project the crossing opens. Left out for a crossing between the two people. */
+            resource?: {
+                /** @enum {string} */
+                kind: "igloo" | "site" | "project";
+                /** Format: uuid */
+                id: string;
+                /** @description Empty once the resource is gone. */
+                name: string;
+            };
             reason: string;
             /** @enum {string} */
             status: "pending" | "approved" | "expired" | "rejected" | "revoked";
@@ -12237,6 +13171,23 @@ export interface components {
             version: number;
             /** Format: date-time */
             updated_at: string;
+        };
+        /** @description Something shared before a barrier stood in the way, and the people it now keeps out (spec §5.9). */
+        BarrierSuspension: {
+            /** @enum {string} */
+            kind: "site" | "project" | "data_source";
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description Names of the people it belongs to. */
+            owners: string[];
+            /** @description Names of the people the barrier keeps from it. */
+            people: string[];
+            /**
+             * Format: date-time
+             * @description When Iglu first found it crossing the barrier.
+             */
+            since: string;
         };
         BarrierDraft: {
             /** @description 1 to 100 characters, unique whatever the case. */
@@ -12476,6 +13427,10 @@ export interface components {
             available: boolean;
             allowed: boolean;
             linked: boolean;
+            /** @description Their policies let them create Azure DevOps repositories, which the link must also allow. */
+            manage_wanted: boolean;
+            /** @description The link allows creating Azure DevOps repositories. */
+            manage: boolean;
             /** Format: date-time */
             linked_at?: string;
         };
@@ -12544,6 +13499,15 @@ export interface components {
             session_recording: string;
             /** @description How many times an admin opened this igloo's workspace logs. */
             log_reads: number;
+        };
+        PersonalDataExport: {
+            /** Format: uuid */
+            id: string;
+            /** @description Where to download it, once. */
+            file: string;
+            file_name: string;
+            /** Format: date-time */
+            expires_at: string;
         };
         MyData: {
             /** @description How many records of each kind Iglu holds about you. */
@@ -12887,6 +13851,12 @@ export interface components {
             health_path?: string;
             /** @description Send the viewer's UPN and name to the app as X-Iglu-Viewer. */
             pass_identity?: boolean;
+            /** @description A private site of an igloo in a project also opens for the project's collaborators. */
+            include_collaborators?: boolean;
+            /** @description Static types; the file a folder answers with. Empty means index.html. */
+            index_file?: string;
+            /** @description Static types; a missing path without an extension answers with the root index file. On unless false. */
+            spa_fallback?: boolean;
             /** @description Let Iglu's own pages frame the site. */
             allow_embed?: boolean;
             csp_sources?: string[];
@@ -12928,6 +13898,9 @@ export interface components {
             health_path: string;
             pass_identity: boolean;
             allow_embed: boolean;
+            include_collaborators?: boolean;
+            index_file?: string;
+            spa_fallback?: boolean;
             csp_sources: string[];
             /** @description live, starting, down, asleep, waking, paused, expired, revoked or suspended. */
             state: string;
@@ -12937,11 +13910,23 @@ export interface components {
             created_at: string;
             /** @description Who can open it, in plain words. */
             summary: string;
+            /**
+             * @description Only in the answer to publish: DLP matches in the files just published, under
+             *     the owner's download rules. They only warn (spec §24.2).
+             */
+            dlp_warnings?: components["schemas"]["DownloadFinding"][];
         };
         HostingLimits: {
+            /** @description The igloo is in a project, so a private site may include its collaborators. */
+            in_project: boolean;
             enabled: boolean;
             types: string[];
             managed_processes: boolean;
+            /**
+             * @description Tutorials still to pass before sites may be shown to the whole firm
+             *     (`hosting.require_tutorials`, spec §29.3).
+             */
+            locked_tutorials?: components["schemas"]["GateTutorial"][];
             max_exposure: string;
             exposure_why?: string;
             /** @description same_group, groups or any_user. */
@@ -12991,6 +13976,25 @@ export interface components {
             /** @description The last requests, newest first. */
             requests: components["schemas"]["SiteRequest"][];
             versions: components["schemas"]["SiteVersion"][];
+            /**
+             * @description For a published snapshot, the igloo's download level, which
+             *     publishing follows.
+             * @enum {string}
+             */
+            publish_level?: "off" | "approval" | "on";
+            /** @description A publish that waits for approval, if there is one. */
+            waiting?: {
+                /**
+                 * Format: uuid
+                 * @description The download request.
+                 */
+                id: string;
+                files: number;
+                /** Format: date-time */
+                created_at: string;
+                /** Format: date-time */
+                expires_at: string;
+            };
         };
         SiteRequest: {
             /** Format: date-time */
@@ -13019,6 +14023,8 @@ export interface components {
         AdminSite: components["schemas"]["Site"] & {
             owner_name: string;
             igloo_name: string;
+            /** @description The igloo's project, or empty. */
+            project_name: string;
             viewers_7d: number;
             exposure_why: string;
         };
@@ -13087,6 +14093,17 @@ export interface components {
         };
     };
     parameters: {
+        /** @description A line number from `next_before`, for the page before it. */
+        LogBefore: number;
+        /** @description A time to jump to; only older lines. */
+        LogUntil: string;
+        /** @description The lowest level shown. */
+        LogLevel: components["schemas"]["LogSeverity"];
+        /** @description Text found anywhere in the line (in an audit event, in its details), any case. */
+        LogText: string;
+        /** @description Only the lines about this igloo. New ones arrive on the console's `logs:<source>:<igloo id>` topic. */
+        LogIgloo: string;
+        LogLimit: number;
         TutorialID: string;
         PendingID: string;
         RolloutLang: string;
@@ -13116,8 +14133,12 @@ export interface components {
          *     organisation may (403 `forbidden`), and only with a reason.
          */
         ChangeEmergency: boolean;
-        VersionedKind: "policy" | "egress_set" | "naming_rule" | "repo_location" | "repo_template" | "package_registry" | "ca_bundle" | "package_profile" | "code_quality_profile" | "ai_provider" | "role" | "group" | "override" | "secret" | "data_source" | "setting" | "barrier" | "dlp_pattern";
-        /** @description The object's id (for an override, the person's; for a setting, its key). */
+        VersionedKind: "policy" | "egress_set" | "naming_rule" | "repo_location" | "repo_template" | "package_registry" | "ca_bundle" | "package_profile" | "code_quality_profile" | "ai_provider" | "role" | "group" | "override" | "secret" | "data_source" | "setting" | "barrier" | "dlp_pattern" | "tutorial" | "group_quota" | "group_policies" | "role_assignment" | "template_version" | "runtime_version" | "status_component";
+        /**
+         * @description The object's id. For an override it is the person's, for a setting its
+         *     key, for a group's policies or quotas the group's, and for a template
+         *     or runtime version `<template or language>@<version>`.
+         */
         VersionedObject: string;
         VersionNumber: number;
         ChangeRequestId: string;
@@ -13215,6 +14236,28 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    getApiDocs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     getStatusPage: {
@@ -13645,6 +14688,76 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    changeProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    description?: string;
+                    /** @description A group's id, or empty for none. */
+                    group?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The changed project. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    changeProjectOwner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    owner: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The project under its new owner. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     retryProjectSetup: {
         parameters: {
             query?: never;
@@ -13669,6 +14782,31 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    exportProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The project's file, to save. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/yaml": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     archiveProject: {
@@ -13755,6 +14893,38 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    createProjectRepo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewProjectRepo"];
+            };
+        };
+        responses: {
+            /** @description The project with its new repository and setup steps. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            502: components["responses"]["Error"];
         };
     };
     setProjectMembers: {
@@ -14329,6 +15499,33 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    testIglooData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the igloo saw. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IglooDataTest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     getIgloo: {
@@ -15161,6 +16358,49 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    setIglooRuntimes: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    runtimes: {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     upgradeIglooLanguage: {
         parameters: {
             query?: never;
@@ -15187,6 +16427,41 @@ export interface operations {
                 };
             };
         };
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    refreshIglooLanguages: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description The igloo as it is now. */
             202: {
@@ -15398,6 +16673,30 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description The bundle is ready to download. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalDataExport"];
+                };
+            };
+            401: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    getPersonalDataExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                export: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
             /** @description The bundle, as a file to save. */
             200: {
                 headers: {
@@ -15409,6 +16708,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     exportMyConfiguration: {
@@ -16230,6 +17530,35 @@ export interface operations {
             502: components["responses"]["Error"];
         };
     };
+    getIglooPorts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ports, lowest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ports: components["schemas"]["IglooPort"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
     getIglooLiveDetail: {
         parameters: {
             query?: never;
@@ -16609,6 +17938,44 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    previewTutorial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    document: components["schemas"]["TutorialDocument"];
+                    /**
+                     * Format: uuid
+                     * @description Whose access to use; yourself when left out.
+                     */
+                    user?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description What they would see. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Whether `requires` holds for them. */
+                        offered: boolean;
+                        steps: components["schemas"]["TutorialStep"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
     getAdminTutorial: {
         parameters: {
             query?: never;
@@ -16752,14 +18119,17 @@ export interface operations {
     listPlatformLogs: {
         parameters: {
             query?: {
-                until?: string;
+                /** @description A time to jump to; only older lines. */
+                until?: components["parameters"]["LogUntil"];
                 /** @description The start of the lines' event, such as `provision.`. */
                 event?: string;
                 /** @description The lowest level shown. */
-                level?: "DEBUG" | "INFO" | "WARN" | "ERROR";
-                /** @description Text found anywhere in the line, any case. */
-                q?: string;
-                limit?: number;
+                level?: components["parameters"]["LogLevel"];
+                /** @description Text found anywhere in the line (in an audit event, in its details), any case. */
+                q?: components["parameters"]["LogText"];
+                /** @description Only the lines about this igloo. New ones arrive on the console's `logs:<source>:<igloo id>` topic. */
+                igloo?: components["parameters"]["LogIgloo"];
+                limit?: components["parameters"]["LogLimit"];
             };
             header?: never;
             path?: never;
@@ -16788,13 +18158,17 @@ export interface operations {
     listEgressLogs: {
         parameters: {
             query?: {
-                before?: number;
-                until?: string;
-                /** @description The lowest level shown (refusals are WARN). */
-                level?: "DEBUG" | "INFO" | "WARN" | "ERROR";
-                /** @description Text found anywhere in the line, any case. */
-                q?: string;
-                limit?: number;
+                /** @description A line number from `next_before`, for the page before it. */
+                before?: components["parameters"]["LogBefore"];
+                /** @description A time to jump to; only older lines. */
+                until?: components["parameters"]["LogUntil"];
+                /** @description The lowest level shown. */
+                level?: components["parameters"]["LogLevel"];
+                /** @description Text found anywhere in the line (in an audit event, in its details), any case. */
+                q?: components["parameters"]["LogText"];
+                /** @description Only the lines about this igloo. New ones arrive on the console's `logs:<source>:<igloo id>` topic. */
+                igloo?: components["parameters"]["LogIgloo"];
+                limit?: components["parameters"]["LogLimit"];
             };
             header?: never;
             path?: never;
@@ -16808,11 +18182,77 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        lines: components["schemas"]["LogLine"][];
-                        /** Format: int64 */
-                        next_before?: number;
-                    };
+                    "application/json": components["schemas"]["LogPage"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listDataLogs: {
+        parameters: {
+            query?: {
+                /** @description A line number from `next_before`, for the page before it. */
+                before?: components["parameters"]["LogBefore"];
+                /** @description A time to jump to; only older lines. */
+                until?: components["parameters"]["LogUntil"];
+                /** @description The lowest level shown. */
+                level?: components["parameters"]["LogLevel"];
+                /** @description Text found anywhere in the line (in an audit event, in its details), any case. */
+                q?: components["parameters"]["LogText"];
+                /** @description Only the lines about this igloo. New ones arrive on the console's `logs:<source>:<igloo id>` topic. */
+                igloo?: components["parameters"]["LogIgloo"];
+                limit?: components["parameters"]["LogLimit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of lines. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogPage"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listEdgeLogs: {
+        parameters: {
+            query?: {
+                /** @description A line number from `next_before`, for the page before it. */
+                before?: components["parameters"]["LogBefore"];
+                /** @description A time to jump to; only older lines. */
+                until?: components["parameters"]["LogUntil"];
+                /** @description The lowest level shown. */
+                level?: components["parameters"]["LogLevel"];
+                /** @description Text found anywhere in the line (in an audit event, in its details), any case. */
+                q?: components["parameters"]["LogText"];
+                /** @description Only the lines about this igloo. New ones arrive on the console's `logs:<source>:<igloo id>` topic. */
+                igloo?: components["parameters"]["LogIgloo"];
+                limit?: components["parameters"]["LogLimit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of lines. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogPage"];
                 };
             };
             400: components["responses"]["Error"];
@@ -16823,11 +18263,15 @@ export interface operations {
     listAuditLogLines: {
         parameters: {
             query?: {
-                before?: number;
-                until?: string;
-                /** @description Text found in the details, any case. */
-                q?: string;
-                limit?: number;
+                /** @description A line number from `next_before`, for the page before it. */
+                before?: components["parameters"]["LogBefore"];
+                /** @description A time to jump to; only older lines. */
+                until?: components["parameters"]["LogUntil"];
+                /** @description Text found anywhere in the line (in an audit event, in its details), any case. */
+                q?: components["parameters"]["LogText"];
+                /** @description Only the lines about this igloo. New ones arrive on the console's `logs:<source>:<igloo id>` topic. */
+                igloo?: components["parameters"]["LogIgloo"];
+                limit?: components["parameters"]["LogLimit"];
             };
             header?: never;
             path?: never;
@@ -16841,11 +18285,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        lines: components["schemas"]["LogLine"][];
-                        /** Format: int64 */
-                        next_before?: number;
-                    };
+                    "application/json": components["schemas"]["LogPage"];
                 };
             };
             400: components["responses"]["Error"];
@@ -17586,6 +19026,136 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    exportNamingRule: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    exportRepoLocation: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    exportRepoTemplate: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    exportTutorial: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    exportPendingUser: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     exportAIProvider: {
         parameters: {
             query?: {
@@ -17806,6 +19376,48 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    removePendingMember: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                group: string;
+                pending: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ChangeProposed"];
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     listPendingUsers: {
@@ -18336,6 +19948,34 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    getBackupCoverage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The coverage. An empty `storage` means backups are off. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        storage: string;
+                        igloos: components["schemas"]["BackupCoverageIgloo"][];
+                        /** Format: int64 */
+                        total_bytes: number;
+                        unreachable_nodes: string[];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     listClusterNodes: {
@@ -18901,7 +20541,10 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["GroupLink"];
+                "application/json": components["schemas"]["GroupLink"] & {
+                    /** @description For barriers.manage holders, when the link crosses a barrier. */
+                    barrier_override_reason?: string;
+                };
             };
         };
         responses: {
@@ -18965,7 +20608,10 @@ export interface operations {
     };
     listGroupMembers: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `csv` downloads name, UPN, membership (direct, derived or invited) and expiry. */
+                format?: "json" | "csv";
+            };
             header?: never;
             path: {
                 group: string;
@@ -18977,9 +20623,11 @@ export interface operations {
             /** @description The members. */
             200: {
                 headers: {
+                    "Content-Disposition"?: string;
                     [name: string]: unknown;
                 };
                 content: {
+                    "text/csv": string;
                     "application/json": {
                         members: components["schemas"]["GroupMember"][];
                         /**
@@ -19207,6 +20855,52 @@ export interface operations {
                         policies: components["schemas"]["Policy"][];
                     };
                 };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    setGroupPolicies: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    policies: string[];
+                };
+            };
+        };
+        responses: {
+            202: components["responses"]["ChangeProposed"];
+            /** @description The group has these policies. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
@@ -20952,6 +22646,33 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    listBarrierSuspensions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What is suspended. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        suspended: components["schemas"]["BarrierSuspension"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
     getDataAccessReport: {
         parameters: {
             query?: {
@@ -22268,19 +23989,19 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The bundle, as a file to save. */
-            200: {
+            /** @description The bundle is ready to download. */
+            201: {
                 headers: {
-                    "Content-Disposition"?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/zip": string;
+                    "application/json": components["schemas"]["PersonalDataExport"];
                 };
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
         };
     };
     checkErasure: {
@@ -22340,6 +24061,63 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    listUserIglooDefinitions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The definitions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        definitions: components["schemas"]["IglooDefinition"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    provisionUserIglooDefinition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo, queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvisionedIgloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
         };
     };
     suspendUser: {
@@ -23431,7 +25209,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Igloo"];
+                    "application/json": components["schemas"]["ProvisionedIgloo"];
                 };
             };
             400: components["responses"]["Error"];
@@ -23516,6 +25294,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description A removal takes effect when it is decided (`admins.review_remove_immediately`), not when the review closes. */
+                        removes_at_once: boolean;
                         items: components["schemas"]["AccessReviewItem"][];
                     };
                 };
@@ -23720,6 +25500,38 @@ export interface operations {
             403: components["responses"]["Error"];
         };
     };
+    addRuntimeMetadata: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    lang: string;
+                    version: string;
+                    sha256: string;
+                    /** Format: date */
+                    eol_date?: string;
+                    notes?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Recorded. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     importRuntime: {
         parameters: {
             query?: never;
@@ -23912,7 +25724,23 @@ export interface operations {
     setRuntimeStatus: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
             path: {
                 lang: string;
                 version: string;
@@ -23936,6 +25764,7 @@ export interface operations {
                     "application/json": components["schemas"]["RuntimeVersion"];
                 };
             };
+            202: components["responses"]["ChangeProposed"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
@@ -24201,7 +26030,11 @@ export interface operations {
             header?: never;
             path: {
                 kind: components["parameters"]["VersionedKind"];
-                /** @description The object's id (for an override, the person's; for a setting, its key). */
+                /**
+                 * @description The object's id. For an override it is the person's, for a setting its
+                 *     key, for a group's policies or quotas the group's, and for a template
+                 *     or runtime version `<template or language>@<version>`.
+                 */
                 object: components["parameters"]["VersionedObject"];
             };
             cookie?: never;
@@ -24228,7 +26061,11 @@ export interface operations {
             header?: never;
             path: {
                 kind: components["parameters"]["VersionedKind"];
-                /** @description The object's id (for an override, the person's; for a setting, its key). */
+                /**
+                 * @description The object's id. For an override it is the person's, for a setting its
+                 *     key, for a group's policies or quotas the group's, and for a template
+                 *     or runtime version `<template or language>@<version>`.
+                 */
                 object: components["parameters"]["VersionedObject"];
                 version: components["parameters"]["VersionNumber"];
             };
@@ -24272,7 +26109,11 @@ export interface operations {
             };
             path: {
                 kind: components["parameters"]["VersionedKind"];
-                /** @description The object's id (for an override, the person's; for a setting, its key). */
+                /**
+                 * @description The object's id. For an override it is the person's, for a setting its
+                 *     key, for a group's policies or quotas the group's, and for a template
+                 *     or runtime version `<template or language>@<version>`.
+                 */
                 object: components["parameters"]["VersionedObject"];
                 version: components["parameters"]["VersionNumber"];
             };
@@ -24724,6 +26565,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /**
+                         * @description The mode the form starts on (ops.stop_default_mode).
+                         * @enum {string}
+                         */
+                        default_mode: "save_and_stop" | "hard_stop" | "network_cut";
                         stops: components["schemas"]["EmergencyStop"][];
                     };
                 };
@@ -24868,6 +26714,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description Whether a quarantine stops the igloo unless told not to (quarantine.stop_by_default). */
+                        stop_by_default: boolean;
                         igloos: components["schemas"]["QuarantinedIgloo"][];
                     };
                 };
@@ -25279,7 +27127,23 @@ export interface operations {
     setStatusOverride: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
             path: {
                 /** @description A component's id, such as `egress` or `node-2`. */
                 component: components["parameters"]["StatusComponentId"];
@@ -25292,6 +27156,7 @@ export interface operations {
             };
         };
         responses: {
+            202: components["responses"]["ChangeProposed"];
             /** @description The override is in force. */
             204: {
                 headers: {
@@ -25308,7 +27173,23 @@ export interface operations {
     clearStatusOverride: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
             path: {
                 /** @description A component's id, such as `egress` or `node-2`. */
                 component: components["parameters"]["StatusComponentId"];
@@ -25317,6 +27198,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            202: components["responses"]["ChangeProposed"];
             /** @description The override is gone. */
             204: {
                 headers: {
@@ -25421,6 +27303,29 @@ export interface operations {
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
             502: components["responses"]["Error"];
+        };
+    };
+    listApprovals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What waits. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        approvals: components["schemas"]["Approval"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
         };
     };
     listDownloadApprovals: {
@@ -25690,6 +27595,37 @@ export interface operations {
             401: components["responses"]["Error"];
         };
     };
+    listSharedSites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sites, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        sites: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            owner: string;
+                            /** @enum {string} */
+                            exposure: "private" | "iglu_users" | "firm";
+                            address: string;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
     getSite: {
         parameters: {
             query?: never;
@@ -25825,7 +27761,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the files need to leave the igloo, for the approvers. */
+                    justification?: string;
+                };
+            };
+        };
         responses: {
             /** @description The site, serving the new version. */
             200: {
@@ -25836,9 +27779,19 @@ export interface operations {
                     "application/json": components["schemas"]["Site"];
                 };
             };
+            /** @description The files wait for approval; the site is as it was. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadRequest"];
+                };
+            };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
             502: components["responses"]["Error"];
         };
     };

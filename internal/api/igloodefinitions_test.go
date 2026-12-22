@@ -91,3 +91,113 @@ func TestASettingsFileBecomesASavedDefinitionToProvision(t *testing.T) {
 		t.Fatalf("delete again = %d", rec.Code)
 	}
 }
+
+func TestADefinitionsSitesAreHostedWhenItIsProvisioned(t *testing.T) {
+	s, pool := authServer(t)
+	alice := signIn(t, s, "microsoft", "alice")
+	igloo := hostingIgloo(t, s, pool)
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO templates (id, version, name, flavour, status, vmid) VALUES ('base', '1', 'Base', 'base', 'current', 9000);
+		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Developers', 'grant',
+			'{"igloos.max_igloos": 3, "igloos.max_running_igloos": 3, "igloos.cores": 4, "igloos.allowed_templates": ["base"]}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone';
+		UPDATE igloos SET template_id = 'base'`); err != nil {
+		t.Fatal(err)
+	}
+	if rec := send(s, http.MethodPost, "/api/igloos/"+igloo+"/sites", `{"name":"pricing","type":"live_port","port":8501}`, alice); rec.Code != http.StatusCreated {
+		t.Fatalf("site = %d %s", rec.Code, rec.Body)
+	}
+	file := call(s, http.MethodGet, "/api/igloos/"+igloo+"/export-settings", alice).Body.String()
+	if !strings.Contains(file, "name: pricing") || !strings.Contains(file, "port: 8501") {
+		t.Fatalf("the file has no sites: %s", file)
+	}
+	// Under another name, with one site whose name is still taken.
+	file = strings.Replace(file, "name: risk\n", "name: risk-copy\n", 1)
+	file = strings.Replace(file, "sites:\n", "sites:\n  - {name: pricing-copy, type: live_port, port: 8502, exposure: private}\n", 1)
+	d := decode[IglooDefinition](t, sendYAML(s, "/api/igloos/import-settings", file, alice))
+	if len(d.Sites) != 2 {
+		t.Fatalf("definition sites = %+v from %s", d.Sites, file)
+	}
+	rec := send(s, http.MethodPost, "/api/me/igloo-definitions/"+d.Id.String()+"/provision", "", alice)
+	if rec.Code != http.StatusAccepted || !strings.Contains(rec.Body.String(), `"sites_not_hosted":[{"message":`) || !strings.Contains(rec.Body.String(), `"name":"pricing"}]`) {
+		t.Fatalf("provision = %d %s", rec.Code, rec.Body)
+	}
+	var hosted string
+	if err := pool.QueryRow(t.Context(), `SELECT s.name FROM sites s JOIN igloos i ON i.id = s.igloo_id WHERE i.name = 'risk-copy'`).Scan(&hosted); err != nil || hosted != "pricing-copy" {
+		t.Fatalf("hosted = %q, %v", hosted, err)
+	}
+}
+
+func TestAnAdminBuildsSomeonesSavedIgloo(t *testing.T) {
+	s, pool := changeServer(t)
+	alice, nina := signIn(t, s, "microsoft", "alice"), signIn(t, s, "microsoft", "nina")
+	carol := signIn(t, s, "microsoft", "carol")
+	ctx := t.Context()
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO templates (id, version, name, flavour, status, vmid) VALUES ('base', '1', 'Base', 'base', 'current', 9000);
+		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Developers', 'grant',
+			'{"igloos.max_igloos": 1, "igloos.max_running_igloos": 1, "igloos.cores": 4, "igloos.allowed_templates": ["base"]}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone'`); err != nil {
+		t.Fatal(err)
+	}
+	ninaID, carolID := userID(t, pool, "Nina Nash"), userID(t, pool, "Carol Clark")
+	save := func(name, cores string) string {
+		var id string
+		if err := pool.QueryRow(ctx, `INSERT INTO igloo_definitions (owner_id, name, template_id, settings_json)
+			VALUES ($1, $2, 'base', jsonb_build_object('igloos.cores', $3::int)) RETURNING id::text`, ninaID, name, cores).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	lab, big := save("ninas-lab", "2"), save("big-lab", "16")
+	path := "/api/admin/users/" + ninaID + "/igloo-definitions"
+
+	// Without igloos.control over her, her definitions are not theirs to see or build.
+	for _, who := range []*http.Cookie{alice, nina} {
+		if rec := call(s, http.MethodGet, path, who); rec.Code != http.StatusForbidden {
+			t.Fatalf("list without igloos.control = %d %s", rec.Code, rec.Body)
+		}
+		if rec := send(s, http.MethodPost, path+"/"+lab+"/provision", "", who); rec.Code != http.StatusForbidden {
+			t.Fatalf("build without igloos.control = %d %s", rec.Code, rec.Body)
+		}
+	}
+	if list := decode[ListUserIglooDefinitions200JSONResponse](t, call(s, http.MethodGet, path, carol)); len(list.Definitions) != 2 {
+		t.Fatalf("Nina's definitions = %+v", list)
+	}
+	// The count beside her name is what the button on the Users page shows by.
+	if users := decode[ListUsers200JSONResponse](t, call(s, http.MethodGet, "/api/admin/users?q=nina", carol)); len(users.Users) != 1 || users.Users[0].SavedDefinitions != 2 {
+		t.Fatalf("users = %+v", users)
+	}
+	// Nina's entitlements decide, whoever builds.
+	if rec := send(s, http.MethodPost, path+"/"+big+"/provision", "", carol); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("beyond Nina's entitlements = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, path+"/"+lab+"/provision", "", carol); rec.Code != http.StatusAccepted {
+		t.Fatalf("build = %d %s", rec.Code, rec.Body)
+	}
+	// The igloo is Nina's; the audit log names Carol for both events, and Nina is told.
+	var owner string
+	if err := pool.QueryRow(ctx, `SELECT owner_id::text FROM igloos WHERE name = 'ninas-lab'`).Scan(&owner); err != nil || owner != ninaID {
+		t.Fatalf("owner = %q %v", owner, err)
+	}
+	for _, action := range []string{"igloo.create", "igloo_definition.provision"} {
+		var actor, of string
+		if err := pool.QueryRow(ctx, `SELECT actor_user_id::text, details_json->>'owner' FROM audit_events WHERE action = $1`, action).Scan(&actor, &of); err != nil || actor != carolID || of != ninaID {
+			t.Fatalf("%s: actor %q, owner %q, %v", action, actor, of, err)
+		}
+	}
+	var told int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM notifications WHERE user_id = $1 AND kind = 'igloo.admin_message'`, ninaID).Scan(&told); err != nil || told != 1 {
+		t.Fatalf("Nina was told %d times, %v", told, err)
+	}
+	if rec := send(s, http.MethodPost, path+"/"+lab+"/provision", "", carol); rec.Code != http.StatusNotFound {
+		t.Fatalf("build again = %d", rec.Code)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE users SET status = 'suspended', suspended_at = now(), suspended_reason = 'manual' WHERE id = $1`, ninaID); err != nil {
+		t.Fatal(err)
+	}
+	if rec := send(s, http.MethodPost, path+"/"+big+"/provision", "", carol); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "suspended") {
+		t.Fatalf("for a suspended person = %d %s", rec.Code, rec.Body)
+	}
+}

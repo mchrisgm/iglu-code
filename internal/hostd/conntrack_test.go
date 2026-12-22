@@ -16,6 +16,8 @@ func TestConntrackFlushEndsTheIgloosFlowsToTheTarget(t *testing.T) {
 	}{
 		"one service": {hostapi.Flows{Igloo: "10.77.0.23", Target: "10.20.1.5", Protocol: "tcp", Port: 1433},
 			"conntrack -D -f ipv4 -s 10.77.0.23 -d 10.20.1.5 -p tcp --dport 1433"},
+		"every flow of an igloo": {hostapi.Flows{Igloo: "10.77.0.23"},
+			"conntrack -D -f ipv4 -s 10.77.0.23"},
 		"every flow to a target": {hostapi.Flows{Igloo: "10.77.0.23", Target: "10.20.1.5"},
 			"conntrack -D -f ipv4 -s 10.77.0.23 -d 10.20.1.5"},
 		"ipv6": {hostapi.Flows{Igloo: "fd00:77::23", Target: "fd00:20::5", Protocol: "udp", Port: 53},
@@ -54,6 +56,7 @@ func TestConntrackFlushRefusesWhatIsNotOneIglooAndOneTarget(t *testing.T) {
 		"mixed families":         func(f *hostapi.Flows) { f.Target = "fd00::5" },
 		"an unknown protocol":    func(f *hostapi.Flows) { f.Protocol = "icmp" },
 		"a port without one":     func(f *hostapi.Flows) { f.Protocol = "" },
+		"a port with no target":  func(f *hostapi.Flows) { f.Target = "" },
 		"a port out of range":    func(f *hostapi.Flows) { f.Port = 70000 },
 		"an option in the ip":    func(f *hostapi.Flows) { f.Igloo = "-F" },
 	} {

@@ -23,14 +23,13 @@ SELECT * FROM capacity_nodes WHERE online ORDER BY node FOR UPDATE;
 
 -- name: ClusterCommitment :one
 -- What igloos have taken across the cluster: cores and memory of running
--- igloos (or on their way to running), disk of every igloo that has one.
--- shortcut: disk is the size given to each igloo, not rootfs plus its
--- snapshots, as for team quotas (D-234).
+-- igloos (or on their way to running), disk of every igloo that has one with
+-- its save points, as for team quotas (D-605).
 WITH counted AS (
     SELECT status, status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined') AS running,
            coalesce((settings_json->>'igloos.cores')::int, 0) AS cores,
            coalesce((settings_json->>'igloos.memory_mb')::int, 0) AS memory_mb,
-           coalesce((settings_json->>'igloos.disk_gb')::int, 0) AS disk_gb
+           coalesce((settings_json->>'igloos.disk_gb')::int, 0) + ceil(save_points_bytes / 1073741824.0)::int AS disk_gb
     FROM igloos
 )
 SELECT coalesce(sum(cores) FILTER (WHERE running), 0)::int AS cores,
@@ -128,7 +127,7 @@ ORDER BY active_at, i.id LIMIT @top;
 -- committed. Offline is a node not seen online since @offline_before.
 SELECT n.node, n.cores, n.memory_mb, n.storage_gb, n.storage_used_gb, n.labels, n.gpus, n.storage_ids, n.last_seen,
        n.state_reason, n.state_at, n.drain_at, n.drain_note, n.recover_at,
-       (count(i.id) FILTER (WHERE i.status IN ('running', 'stopped', 'saved', 'moving', 'starting', 'configuring', 'stopping', 'saving', 'restoring')))::int AS to_move,
+       (count(i.id) FILTER (WHERE i.status IN ('running', 'stopped', 'saved', 'moving', 'starting', 'configuring', 'stopping', 'saving', 'restoring', 'quarantined')))::int AS to_move,
        (CASE WHEN n.last_seen IS NULL OR n.last_seen < @offline_before THEN 'offline' ELSE n.state END)::text AS state,
        count(i.id)::int AS igloos,
        count(i.id) FILTER (WHERE i.status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined'))::int AS running,

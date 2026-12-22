@@ -19,7 +19,6 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/forensics"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
-	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
 
@@ -60,8 +59,9 @@ func TestSecurityWritesASignedForensicBundleOfAQuarantinedIgloo(t *testing.T) {
 		t.Errorf("without a path = %d %s", rec.Code, rec.Body)
 	}
 	s.forensics.Dir = dir
-	s.forensics.EgressLog = platformlog.New(10_000)
-	if _, err := s.forensics.EgressLog.Write([]byte(`{"ts":"2026-12-21T10:00:00Z","msg":"allowed","igloo_id":"another"}` + "\n")); err != nil {
+	// The connection log is in the database, so a restart or a second server loses nothing.
+	if _, err := pool.Exec(ctx, `INSERT INTO egress_decisions (igloo_id, user_id, host, port, reason, minute, count)
+		SELECT id, owner_id, 'evil.example', 443, 'not_allowed', '2026-12-21T10:00:00Z', 3 FROM igloos WHERE id::text = $1`, id); err != nil {
 		t.Fatal(err)
 	}
 	rec := send(s, http.MethodPost, base+"/forensic-export", `{"reason":"Case 41"}`, harry)
@@ -89,11 +89,11 @@ func TestSecurityWritesASignedForensicBundleOfAQuarantinedIgloo(t *testing.T) {
 	if m.IglooID != id || m.Reason != "Case 41" || len(m.Files) != len(files)-2 {
 		t.Errorf("manifest %+v, %d files in the tar", m, len(files))
 	}
-	// The proxy's lines are one server's memory, so the bundle says it is partial.
-	if !slices.ContainsFunc(m.NotIncluded, func(n forensics.Missing) bool {
-		return n.What == "connection log" && strings.Contains(n.Why, "only") && strings.Contains(n.Why, "2026-12-21 10:00 UTC")
-	}) {
+	if slices.ContainsFunc(m.NotIncluded, func(n forensics.Missing) bool { return n.What == "connection log" }) {
 		t.Errorf("not_included %+v", m.NotIncluded)
+	}
+	if c := string(files["connections.json"]); !strings.Contains(c, "evil.example") || !strings.Contains(c, "not_allowed") {
+		t.Errorf("connections.json %s", c)
 	}
 	for _, f := range m.Files {
 		sum := sha256.Sum256(files[f.Path])
@@ -101,7 +101,7 @@ func TestSecurityWritesASignedForensicBundleOfAQuarantinedIgloo(t *testing.T) {
 			t.Errorf("%s does not match its hash", f.Path)
 		}
 	}
-	for _, want := range []string{"igloo.json", "save-points.json", "events.json", "audit.json", "egress.json"} {
+	for _, want := range []string{"igloo.json", "save-points.json", "events.json", "audit.json", "egress.json", "connections.json"} {
 		if _, ok := files[want]; !ok {
 			t.Errorf("no %s", want)
 		}

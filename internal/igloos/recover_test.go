@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/hostapi"
@@ -99,6 +101,11 @@ func TestALocalDiskWithoutABackupIsNotRecovered(t *testing.T) {
 		t.Fatalf("recovering a stopped igloo into a full cluster = %v", err)
 	}
 	f.exec(t, `DELETE FROM igloos WHERE id = $1`, other)
+	f.Frozen = func(context.Context, pgtype.UUID, string) (string, error) { return "stop all", nil }
+	if _, err := f.RecoverIgloo(ctx, id.String(), audit.Event{}); !errors.As(err, &refused) || refused.Code != "frozen" {
+		t.Fatalf("recovering from a backup under a freeze = %v", err)
+	}
+	f.Frozen = nil
 	ig, err := f.RecoverIgloo(ctx, id.String(), audit.Event{})
 	if err != nil || ig.Status != "moving" {
 		t.Fatalf("recover = %s, %v", ig.Status, err)
@@ -108,5 +115,33 @@ func TestALocalDiskWithoutABackupIsNotRecovered(t *testing.T) {
 	c, _ := f.fake.Container(vmid)
 	if ig.Status != "starting" || ig.Node != "pve2" || c.Node != "pve2" || c.Status != "running" || !ig.RestoreFrom.Valid {
 		t.Errorf("after recovery from the backup: %s (%s) on %q, container %s on %q", ig.Status, ig.Error, ig.Node, c.Status, c.Node)
+	}
+}
+
+func TestAQuarantinedIglooIsRecoveredFromSharedStorageAndStaysStopped(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20300, 20399)
+	f.Internal = testNetwork.Internal
+	id := f.built(t, &dialled{})
+	f.fake.ShareStorage()
+	f.fake.AddNode("pve2", 32, 128)
+	f.Settings = settingsMap{"cluster.pve_storage": "local-zfs", "ha.auto_recover": true}
+	helper := hostapi.NewFake()
+	helper.OnAdopt = func(node string, a hostapi.Adopt) error { return f.fake.Adopt(a.VMID, node) }
+	f.Drives = &datasources.Drives{Hosts: helper.Hosts()}
+	by := audit.Event{Actor: audit.Actor{UserID: f.owner}}
+	if _, err := f.Quarantine(ctx, id.String(), "Beaconing", false, by); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, last_seen, storage_ids, shared_storage_ids)
+		VALUES ('pve-mock', true, 32, 131072, 1000, 0, now(), now() - interval '5 minutes', '{local-zfs}', '{local-zfs}'),
+		       ('pve2', true, 32, 131072, 1000, 0, now(), now(), '{local-zfs}', '{local-zfs}')`)
+	if _, err := f.RecoverIgloo(ctx, id.String(), by); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	ig, _ := f.Get(ctx, id.String())
+	if ig.Status != "quarantined" || ig.Node != "pve2" || len(helper.Adopted) != 1 {
+		t.Fatalf("after recovery: %s (%s) on %q, adopted %v", ig.Status, ig.Error, ig.Node, helper.Adopted)
 	}
 }

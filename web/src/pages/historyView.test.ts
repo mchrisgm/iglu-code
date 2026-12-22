@@ -22,6 +22,15 @@ describe('history', () => {
     expect(historyPath('setting', 'igloos.cores')).toBe('/admin/settings/history/igloos.cores')
   })
 
+  it('keeps a secrets catalogue entry’s history under its page, with its export', () => {
+    expect(historyPath('secret', 'db-password')).toBe('/admin/secrets/db-password/history')
+    expect(kinds.secret.exports).toBe('secrets-catalog')
+  })
+
+  it('exports the projects catalogues and tutorials from their pages', () => {
+    expect([kinds.naming_rule.exports, kinds.repo_location.exports, kinds.repo_template.exports, kinds.tutorial.exports]).toEqual(['naming-rules', 'repo-locations', 'repo-templates', 'tutorials'])
+  })
+
   it('names the object from a version', () => {
     expect(nameIn({ name: 'Developers' })).toBe('Developers')
     expect(nameIn({ user: 'dave@firm.example' })).toBe('dave@firm.example')

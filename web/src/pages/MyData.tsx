@@ -1,8 +1,9 @@
 import { Fragment } from 'react'
 import { Link } from 'react-router'
 import { getJSON } from '../api/client'
-import { ButtonLink, EmptyState, ErrorState, Skeleton, StatusBadge } from '../components'
+import { EmptyState, ErrorState, Skeleton, StatusBadge } from '../components'
 import { holdLabels, periodText, type MyData as MyDataT } from './privacyView'
+import { PersonalDataExport } from './PersonalDataExport'
 import { useLoad } from './useLoad'
 
 /** My data (spec §21.1): what Iglu holds about you, the monitoring on your igloos, how long things are kept, and where. */
@@ -41,9 +42,9 @@ function MyDataBody({ data }: { data: MyDataT }) {
         </dl>
         <p className="settings__help">Download all of it as JSON with a readable summary. Command logs are never part of your own download.</p>
         <div>
-          <ButtonLink href="/api/me/data/export" download data-tour="my-data-download">
+          <PersonalDataExport path="/api/me/data/export" data-tour="my-data-download">
             Download my data
-          </ButtonLink>
+          </PersonalDataExport>
         </div>
       </section>
       <section aria-labelledby="monitoring-heading" data-tour="my-data-monitoring">

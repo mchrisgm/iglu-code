@@ -9,7 +9,7 @@ import (
 var builtinOrder = []string{"viewer", "auditor", "command_auditor", "helpdesk", "security", "finance",
 	"policy_admin", "approver", "compliance", "privacy_officer", "admin"}
 
-// Reference renders docs/permissions-reference.md: every permission by
+// Reference renders docs/roles-and-permissions.md: every permission by
 // category, then the built-in roles.
 func Reference() string {
 	var b strings.Builder

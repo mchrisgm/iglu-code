@@ -10,6 +10,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/prometheus/client_golang/prometheus"
+
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
 )
 
@@ -22,6 +25,9 @@ const (
 	MaxPerUser = 10
 	// MaxTotal caps everyone's consoles together.
 	MaxTotal = 100
+	// MaxOwnTotal caps everyone's views of their own igloos together, so a
+	// flood of them cannot take the server down.
+	MaxOwnTotal = 2000
 	// recheckEvery is how often a console checks its viewer may still watch.
 	recheckEvery = time.Minute
 	// heartbeatEvery keeps proxies from closing a quiet connection.
@@ -32,17 +38,16 @@ const (
 	MaxLogLines = 400
 )
 
-// Topics a console may subscribe to now. Alerts and the other log sources
-// arrive with their features; until then subscribing to them is refused,
-// not silently empty.
-var topics = []string{"igloos", "host", "events", "activity", "logs:platform", "logs:audit", "logs:egress", "logs:provisioning"}
+// Topics a console may subscribe to now, each log topic also for one igloo
+// as logs:<source>:<igloo id>. Alerts arrive with their feature; until then
+// subscribing to them is refused, not silently empty.
+var topics = []string{"igloos", "host", "events", "activity", "logs:platform", "logs:audit", "logs:egress", "logs:provisioning", "logs:data", "logs:edge"}
 
 // DefaultTopics are what a console gets before it asks for any.
 var DefaultTopics = []string{"igloos", "host", "events"}
 
 // OwnerTopics are an owner's live view's topics, and its default: their
-// igloos' stats and events. Site status and job logs arrive with sites and
-// jobs.
+// igloos' stats, and the events of igloos and sites. Job logs arrive with jobs.
 var OwnerTopics = []string{"igloos", "events", "activity"}
 
 // ParseTopics checks a console's topics.
@@ -52,7 +57,7 @@ func ParseTopics(asked []string) ([]string, error) { return ParseTopicsIn(topics
 func ParseTopicsIn(allowed, asked []string) ([]string, error) {
 	out := make([]string, 0, len(asked))
 	for _, t := range asked {
-		if !slices.Contains(allowed, t) {
+		if source, igloo := LogTopic(t); !slices.Contains(allowed, source) || source != t && !canonical(igloo) {
 			return nil, fmt.Errorf("unknown or unavailable topic %q; topics are %s", t, strings.Join(allowed, ", "))
 		}
 		if !slices.Contains(out, t) {
@@ -62,27 +67,57 @@ func ParseTopicsIn(allowed, asked []string) ([]string, error) {
 	return out, nil
 }
 
-// Event is something that happened between two samples, for the events
-// feed: for now an igloo changing status.
+// LogTopic splits a log topic for one igloo, logs:<source>:<igloo id>, into
+// the source's topic and the id; any other topic has no id.
+func LogTopic(topic string) (source, igloo string) {
+	if parts := strings.SplitN(topic, ":", 3); len(parts) == 3 && parts[0] == "logs" {
+		return parts[0] + ":" + parts[1], parts[2]
+	}
+	return topic, ""
+}
+
+// canonical reports an igloo id written as log lines write it.
+func canonical(id string) bool {
+	u, err := uuid.Parse(id)
+	return err == nil && u.String() == id
+}
+
+// Event is something that happened, for the events feed: an igloo that went
+// from one status to another (Kind status), a site that did (Kind site), or
+// an audited action (Kind action) on the object of type Target.
 type Event struct {
 	At    time.Time `json:"at"`
-	Igloo string    `json:"igloo"`
+	Igloo string    `json:"igloo,omitempty"`
 	Name  string    `json:"name"`
 	Kind  string    `json:"kind"`
 	From  string    `json:"from,omitempty"`
 	To    string    `json:"to,omitempty"`
+	// Action, Detail, Target and ID are an action's: Detail is the word that
+	// completes it, such as approved.
+	Action string `json:"action,omitempty"`
+	Detail string `json:"detail,omitempty"`
+	Target string `json:"target,omitempty"`
+	ID     string `json:"id,omitempty"`
 }
 
-// Events are the status changes from prev to next.
+// Events are the changes of igloos' and sites' states from prev to next.
 func Events(prev, next Snapshot) []Event {
-	was := make(map[string]string, len(prev.Igloos))
+	was, sites := make(map[string]string, len(prev.Igloos)), map[string]string{}
 	for _, ig := range prev.Igloos {
 		was[ig.ID] = ig.Status
+		for _, s := range ig.Sites {
+			sites[s.ID] = s.State
+		}
 	}
 	var out []Event
 	for _, ig := range next.Igloos {
 		if from, ok := was[ig.ID]; ok && from != ig.Status {
 			out = append(out, Event{At: next.SampledAt, Igloo: ig.ID, Name: ig.Name, Kind: "status", From: from, To: ig.Status})
+		}
+		for _, s := range ig.Sites {
+			if from, ok := sites[s.ID]; ok && from != s.State {
+				out = append(out, Event{At: next.SampledAt, Igloo: ig.ID, Name: s.Name, Kind: "site", From: from, To: s.State})
+			}
 		}
 	}
 	return out
@@ -121,9 +156,10 @@ type Console struct {
 	// Reach is whose igloos the viewer sees, asked at the start and every
 	// minute; ErrLost ends the console.
 	Reach func(ctx context.Context) (Reach, error)
-	// Logs are the log sources the viewer may read, by topic, asked with
-	// Reach. Nil means none.
-	Logs func(ctx context.Context) (map[string]LogSource, error)
+	// Logs is the log source behind a topic, nil when the viewer may not
+	// read it; asked once a topic is subscribed to, and again after each
+	// Reach. A nil Logs has none.
+	Logs func(ctx context.Context, topic string) (LogSource, error)
 	// Send writes one message: its type and its data.
 	Send   func(ctx context.Context, kind string, data any) error
 	Topics []string
@@ -131,6 +167,9 @@ type Console struct {
 	// Every, HiddenOften and Recheck override DeltaEvery, HiddenEvery and
 	// the minute between checks of the viewer (tests).
 	Every, HiddenOften, Recheck time.Duration
+	// Feed reads the audited actions of the events feed after a cursor, as
+	// Sampler.Feed does; nil sends none, as for an owner's own view.
+	Feed func(ctx context.Context, reach Reach, after int64) ([]Event, int64, error)
 	// Done ends the console when the server stops.
 	Done <-chan struct{}
 	// Activity reads the viewer's own actions after a cursor, for the
@@ -150,10 +189,7 @@ func (c Console) Run(ctx context.Context, control <-chan Control) error {
 	if err != nil {
 		return err
 	}
-	logs := &logTail{cursors: map[string]int64{}, refused: map[string]bool{}}
-	if logs.sources, err = c.logSources(ctx); err != nil {
-		return err
-	}
+	logs := &logTail{sources: map[string]LogSource{}, cursors: map[string]int64{}, refused: map[string]bool{}}
 	prev, err := c.Sampler.For(ctx, reach)
 	if err != nil {
 		if err := c.unavailable(ctx); err != nil {
@@ -165,6 +201,12 @@ func (c Console) Run(ctx context.Context, control <-chan Control) error {
 	var acted int64
 	if c.Activity != nil {
 		if _, acted, err = c.Activity(ctx, -1); err != nil {
+			return err
+		}
+	}
+	var fed int64
+	if c.Feed != nil {
+		if _, fed, err = c.Feed(ctx, reach, -1); err != nil {
 			return err
 		}
 	}
@@ -200,9 +242,7 @@ func (c Console) Run(ctx context.Context, control <-chan Control) error {
 			if reach, err = c.Reach(ctx); err != nil {
 				return err
 			}
-			if logs.sources, err = c.logSources(ctx); err != nil {
-				return err
-			}
+			clear(logs.sources)
 		case <-tick.C:
 			if sentLogs, err := logs.send(ctx, c); err != nil {
 				return err
@@ -223,21 +263,39 @@ func (c Console) Run(ctx context.Context, control <-chan Control) error {
 				prev, sent = next, time.Now()
 				continue
 			}
-			if d := c.filter(Diff(prev, next)); !d.Empty() {
-				if err := c.Send(ctx, "delta", d); err != nil {
-					return err
+			// Comparing encodes every igloo twice, and samples come less often
+			// than ticks. A changed reach waits for the next sample in prev.
+			sampled := !next.SampledAt.Equal(prev.SampledAt)
+			if sampled {
+				if d := c.filter(Diff(prev, next)); !d.Empty() {
+					if err := c.Send(ctx, "delta", d); err != nil {
+						return err
+					}
+					sent = time.Now()
 				}
-				sent = time.Now()
 			}
 			if slices.Contains(c.Topics, "events") {
-				for _, e := range Events(prev, next) {
+				var events []Event
+				if sampled {
+					events = Events(prev, next)
+				}
+				if c.Feed != nil {
+					var acts []Event
+					if acts, fed, err = c.Feed(ctx, reach, fed); err != nil {
+						return err
+					}
+					events = append(events, acts...)
+				}
+				for _, e := range events {
 					if err := c.Send(ctx, "event", e); err != nil {
 						return err
 					}
 					sent = time.Now()
 				}
 			}
-			prev = next
+			if sampled {
+				prev = next
+			}
 			if c.Activity != nil && slices.Contains(c.Topics, "activity") {
 				var items []any
 				if items, acted, err = c.Activity(ctx, acted); err != nil {
@@ -260,35 +318,46 @@ func (c Console) Run(ctx context.Context, control <-chan Control) error {
 	}
 }
 
-func (c Console) logSources(ctx context.Context) (map[string]LogSource, error) {
-	if c.Logs == nil {
-		return nil, nil
-	}
-	return c.Logs(ctx)
-}
-
 // logTail follows a console's log topics from where each was subscribed.
 type logTail struct {
-	sources map[string]LogSource
+	sources map[string]LogSource // as Logs answered, nil when refused
 	cursors map[string]int64
 	refused map[string]bool
+}
+
+func (t *logTail) source(ctx context.Context, c Console, topic string) (LogSource, error) {
+	src, asked := t.sources[topic]
+	if asked || c.Logs == nil {
+		return src, nil
+	}
+	src, err := c.Logs(ctx, topic)
+	if err != nil {
+		return nil, err
+	}
+	t.sources[topic] = src
+	return src, nil
 }
 
 // send sends each subscribed source's new lines, and says whether it sent
 // anything. A topic the viewer may not read is refused once, by message.
 func (t *logTail) send(ctx context.Context, c Console) (bool, error) {
 	sent := false
-	for topic := range t.cursors {
+	for topic := range t.sources { // unsubscribed: start afresh if asked again
 		if !slices.Contains(c.Topics, topic) {
-			delete(t.cursors, topic) // unsubscribed: start afresh if asked again
+			delete(t.sources, topic)
+			delete(t.cursors, topic)
+			delete(t.refused, topic)
 		}
 	}
 	for _, topic := range c.Topics {
 		if !strings.HasPrefix(topic, "logs:") {
 			continue
 		}
-		src, ok := t.sources[topic]
-		if !ok {
+		src, err := t.source(ctx, c, topic)
+		if err != nil {
+			return sent, err
+		}
+		if src == nil {
 			if !t.refused[topic] {
 				t.refused[topic] = true
 				sent = true
@@ -342,13 +411,17 @@ func (c Console) filter(d Delta) Delta {
 // consoles open.
 var ErrTooMany = errors.New("live: too many consoles open")
 
-// Seats counts open consoles against MaxPerUser and MaxTotal.
+// Seats counts open consoles against MaxPerUser and MaxTotal. Owners' views
+// of their own igloos have their own Seats, so neither can use up the
+// other's (spec §19.5: 100 consoles, not 100 open igloo pages).
 type Seats struct {
 	mu      sync.Mutex
 	total   int
 	perUser map[string]int
-	// PerUser and Total override the limits (tests).
+	// PerUser and Total override the limits.
 	PerUser, Total int
+	// Open follows how many are held, for the metrics; nil follows nothing.
+	Open prometheus.Gauge
 }
 
 // Take holds a seat for user until the returned func is called.
@@ -364,12 +437,18 @@ func (s *Seats) Take(user string) (func(), error) {
 	}
 	s.total++
 	s.perUser[user]++
+	if s.Open != nil {
+		s.Open.Inc()
+	}
 	var once sync.Once
 	return func() {
 		once.Do(func() {
 			s.mu.Lock()
 			defer s.mu.Unlock()
 			s.total--
+			if s.Open != nil {
+				s.Open.Dec()
+			}
 			if s.perUser[user]--; s.perUser[user] == 0 {
 				delete(s.perUser, user)
 			}

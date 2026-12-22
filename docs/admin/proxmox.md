@@ -9,7 +9,8 @@ cluster. Until `cluster.pve_url` is set Iglu runs, but no igloo can be created.
 - **Storage.** Igloo disks need a storage that holds snapshots and clones, because save
   points are snapshots: ZFS (`zfspool`), LVM-thin (`lvmthin`) or Ceph RBD (`rbd`).
   Directory storage and plain NFS cannot. Iglu checks the storage's type when it starts
-  and refuses to start with any other kind.
+  and refuses to start with any other kind. Only on ZFS do save points count against
+  disk quotas ([Capacity](capacity.md)).
 - **A resource pool** for igloos, `iglu` unless you choose another name. Put the igloo
   templates in it too, so the token can clone them.
 - **A range of container ids** kept clear of other guests, `20000-29999` by default.
@@ -19,7 +20,7 @@ cluster. Until `cluster.pve_url` is set Iglu runs, but no igloo can be created.
 On any node, as root:
 
 ```sh
-scripts/create-pve-token.sh iglu local-zfs vmbr1   # pool, storage, igloo bridge
+scripts/create-proxmox-role.sh iglu local-zfs vmbr1   # pool, storage, igloo bridge
 ```
 
 It creates the user `iglu@pve`, the role `IgluProvisioner` and the token
@@ -36,9 +37,16 @@ igloos use an SDN VNet instead of a plain bridge, grant the role on
 token may read, and follows only the tasks it started itself.
 
 For [igloo backups](backups.md), pass the backup storage as a fourth argument
-(`scripts/create-pve-token.sh iglu local-zfs vmbr1 pbs`). The role is then also granted
+(`scripts/create-proxmox-role.sh iglu local-zfs vmbr1 pbs`). The role is then also granted
 on `/storage/<backup storage>`, and a second role, `IgluBackupJobs`, gives `Sys.Modify` on
 `/` without propagation: Proxmox checks exactly that to change the cluster's backup jobs.
+
+For [data sources](data-sources.md) that igloos reach directly, such as databases and
+network drives, run it with `IGLU_DATA=1` in front. A third role, `IgluDataSources`, gives
+`Sys.Audit` and `Sys.Modify` on `/` without propagation: Proxmox checks those to read and
+change the cluster's IPSets, where Iglu keeps the addresses igloos may reach
+(`iglu_services`). They also cover the rest of the cluster firewall and the backup jobs, so
+leave them out when no data source is attached directly.
 
 Proxmox lets only `root@pam` set bind mounts, which a token cannot do, so drive mounts
 (§8.5) are set by `iglu-hostd` on the node, not through this token.
@@ -71,8 +79,8 @@ Each time Iglu starts it compares the cluster with its igloo records, once Proxm
 answers (it tries again every minute until then):
 
 - A container tagged `iglu` that no igloo owns is an **orphan**. Iglu lists it
-  (`GET /api/admin/igloos/orphans`, needs `cluster.manage`) and logs it, and never
-  deletes it. Decide on Proxmox whether to keep or remove it.
+  under Admin → Cluster (needs `cluster.manage`) and in `iglu-admin orphans`, logs it,
+  and never deletes it. Decide on Proxmox whether to keep or remove it.
 - An igloo whose container is gone is put in error with "container missing".
 - An igloo stuck in a transitional state (creating, starting, stopping and so on) for
   over 15 minutes is put in error. This one is also checked every minute while Iglu runs.
@@ -93,10 +101,10 @@ size, address, MAC and tags, its disk grown, its firewall closed and started. It
 waits in "starting" until it checks in. Each step's duration is in the igloo's event
 log; a step that fails puts the igloo in error with the reason.
 
-Templates must be unprivileged containers: Iglu refuses a privileged one. Proxmox lets
-an API token set only the `nesting` feature flag, so igloos with docker get
-`nesting=1` and not yet `keyctl=1`
-([#128](https://github.com/mchrisgm/iglu-code/issues/128)).
+Templates must be unprivileged containers: Iglu refuses a privileged one. Igloos with
+docker get the feature flags `nesting=1` and `keyctl=1`. Proxmox lets an API token set only
+`nesting`, so [`iglu-hostd`](iglu-hostd.md) sets `keyctl` on the node. On a node without
+it, docker may not start containers; the log then has `igloo.keyctl_missing`.
 
 ## Templates and enrolment
 
@@ -269,8 +277,9 @@ A save point is a Proxmox snapshot of the igloo's disk: files, installed tools a
 configuration, not running programs. `base` is taken after the first configure and is
 what Reset goes back to. Named save points are `save-<UTC time>` with an optional note;
 the owner's `saving.save_points_max` caps how many an igloo keeps (0, the default,
-allows none). Autosaves (`auto-…`) and forensic snapshots (`forensic-…`) come with
-their features.
+allows none). Iglu itself takes autosaves (`auto-…`), when it stops an igloo or on the
+schedule in `saving.autosave_interval_hours`, and forensic snapshots (`forensic-…`), when
+one is [quarantined](operations.md#quarantine).
 
 - **Snapshot** (`POST /api/igloos/{id}/snapshot`): the agent flushes the disks, then
   Proxmox takes the snapshot. On a running igloo it is crash-consistent.

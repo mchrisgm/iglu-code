@@ -91,6 +91,11 @@ func (d *Delivery) Deliver(ctx context.Context, iglooID, owner, template string,
 			return nil, nil, err
 		}
 		status, reason := StatusOf(no)
+		if src.ID == "" { // disabled or gone: its type still says whether a drive is bound
+			if src, err = d.Checker.Catalog.Get(ctx, at.Source); err != nil {
+				return nil, nil, err
+			}
+		}
 		var r Reach
 		if status == "attached" {
 			if r, err = d.reach(ctx, src, allowed); err != nil {
@@ -109,9 +114,9 @@ func (d *Delivery) Deliver(ctx context.Context, iglooID, owner, template string,
 				status, reason = "error", DriveUnavailable
 			}
 		}
-		// A barrier closes a bound drive now, not at the next stop (§5.9).
-		shut := status == "outside_hours" || no != nil && no.Code == "barred"
-		if shut && IsDrive(src.Type) && drives != nil {
+		// A drive the person may not use now is closed now, not at the next
+		// stop, whatever the reason (§5.9, §8.1).
+		if no != nil && IsDrive(src.Type) && drives != nil {
 			if st := drives[src.Slug]; st.Bound {
 				st.Suspend = true
 				drives[src.Slug] = st
@@ -126,11 +131,6 @@ func (d *Delivery) Deliver(ctx context.Context, iglooID, owner, template string,
 			}
 		}
 		if status != at.Status || reason != at.StatusReason {
-			if src.ID == "" { // gone from the catalogue: it stays listed as expired
-				if src, err = d.Checker.Catalog.Get(ctx, at.Source); err != nil {
-					return nil, nil, err
-				}
-			}
 			if err := d.Checker.Access.setStatus(ctx, iglooID, src.ID, status, reason); err != nil {
 				return nil, nil, err
 			}
@@ -279,17 +279,76 @@ func (a *Access) setStatus(ctx context.Context, iglooID, sourceID, status, reaso
 	return nil
 }
 
-// Proxied lists the HTTPS targets of the igloo's attached sources as egress
-// allowlist entries: the host, with its port when that is not 443. It goes
+// Proxied gives the HTTPS targets of the igloo's attached sources as egress
+// allowlist entries: the host, with its port when that is not 443, each with
+// its source's slug (the first one's, when sources share a target). It goes
 // by the status the reconcile loop last recorded, so an attachment that
 // ended stops working within a pass.
-func (c *Checker) Proxied(ctx context.Context, iglooID string) ([]string, error) {
+func (c *Checker) Proxied(ctx context.Context, iglooID string) (map[string]string, error) {
 	targets, err := c.proxied(ctx, iglooID)
-	out := make([]string, 0, len(targets))
+	out := make(map[string]string, len(targets))
 	for _, t := range targets {
-		out = append(out, t.entry)
+		if _, ok := out[t.entry]; !ok {
+			out[t.entry] = t.slug
+		}
 	}
 	return out, err
+}
+
+// Direct lists the hosts of the igloo's attached sources that it reaches
+// without the egress proxy, for its no_proxy (spec §7.5). Drives are the
+// node's to reach. It goes by the last recorded status, as Proxied does.
+func (c *Checker) Direct(ctx context.Context, iglooID string) ([]string, error) {
+	attached, err := c.Access.Attachments(ctx, iglooID)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, at := range attached {
+		if at.Status != "attached" {
+			continue
+		}
+		src, err := c.Catalog.Get(ctx, at.Source)
+		if errors.Is(err, errNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range src.Targets {
+			if src.Enabled && !t.Proxied && !IsDrive(src.Type) {
+				out = append(out, t.Host)
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
+// CABundles are the CA bundles of the igloo's attached sources, which its
+// trust store needs for their TLS (spec §8.1).
+func (c *Checker) CABundles(ctx context.Context, iglooID string) ([]string, error) {
+	attached, err := c.Access.Attachments(ctx, iglooID)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, at := range attached {
+		if at.Status != "attached" {
+			continue
+		}
+		src, err := c.Catalog.Get(ctx, at.Source)
+		if errors.Is(err, errNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if src.Enabled && src.Config.CABundle != "" {
+			out = append(out, src.Config.CABundle)
+		}
+	}
+	return out, nil
 }
 
 // proxiedTarget is one allowlist entry of an attached source.

@@ -1,6 +1,7 @@
 import { useLocation } from 'react-router'
 import { Button, ButtonLink, Dialog } from '../components'
 import { stepUp } from './roleDraft'
+import { leavingToSignIn } from './useLeaveGuard'
 
 /**
  * Shown when the server wants a sign-in from the last few minutes before a
@@ -21,7 +22,10 @@ export function StepUp({ open, onClose, draft }: { open: boolean; onClose: () =>
             variant="primary"
             href="/auth/login/microsoft?fresh=true"
             data-tour="step-up-sign-in"
-            onClick={() => stepUp.remember(sessionStorage, pathname, draft)}
+            onClick={() => {
+              stepUp.remember(sessionStorage, pathname, draft)
+              leavingToSignIn()
+            }}
           >
             Sign in again
           </ButtonLink>

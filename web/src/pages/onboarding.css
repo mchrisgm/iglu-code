@@ -137,7 +137,8 @@
 }
 
 .help__body p,
-.help__body ul {
+.help__body ul,
+.help__body ol {
   margin: 0;
 }
 

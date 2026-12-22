@@ -3,6 +3,7 @@ package downloads
 import (
 	"archive/zip"
 	"bytes"
+	"compress/zlib"
 	"image"
 	"image/color"
 	"image/png"
@@ -70,6 +71,15 @@ func TestPreviewsShowTextTablesThumbnailsAndPageCounts(t *testing.T) {
 	pages, err := preview(put("p", []byte(pdf)), File{Path: "deck.pdf", MIME: "application/pdf"})
 	if err != nil || pages.Kind != "pdf" || pages.Pages != 3 || pages.Lines != nil {
 		t.Errorf("pdf %+v %v", pages, err)
+	}
+	// Most PDFs keep their page tree in a compressed object stream.
+	var objects bytes.Buffer
+	zlw := zlib.NewWriter(&objects)
+	_, _ = zlw.Write([]byte("1 0 2 40 << /Type /Catalog /Pages 2 0 R >> << /Type /Pages /Kids [3 0 R] /Count 12 >>"))
+	_ = zlw.Close()
+	packed := "%PDF-1.7\n5 0 obj\n<< /Type /ObjStm /N 2 /First 9 /Filter /FlateDecode /Length 99 >>\nstream\r\n" + objects.String() + "\nendstream\nendobj\n"
+	if got, err := preview(put("q", []byte(packed)), File{Path: "deck.pdf", MIME: "application/pdf"}); err != nil || got.Pages != 12 {
+		t.Errorf("a PDF with object streams %+v %v", got, err)
 	}
 	bin, err := preview(put("b", []byte{0, 1, 2}), File{Path: "x.bin", MIME: "application/octet-stream", Size: 3})
 	if err != nil || bin.Kind != "none" {

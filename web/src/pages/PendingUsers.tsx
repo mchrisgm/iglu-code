@@ -1,16 +1,20 @@
 import { FirstDayPreview } from './FirstDay'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Group, type Me, type PendingUser, type Role } from '../api/client'
 import { Button, Checkbox, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { scopeText } from './assignmentView'
+import { ScopeGroups } from './GiveRole'
+import { ExportLinks } from './History'
 import { ImportInvitations } from './PendingImport'
 import { dayText, directoryBadge, flaggedText, inviteBodyOf, personaText, inviteDraftOf, inviteMessage, statusText, type InviteDraft } from './pendingView'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
+import { timeZone } from '../time'
 
 const path = '/api/admin/pending-users'
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const when = (iso: string) => new Date(iso).toLocaleString(undefined, { timeZone: timeZone(), dateStyle: 'medium', timeStyle: 'short' })
 const back = (
   <Link to="/admin/users/pending" className="page__back">
     All invitations
@@ -141,6 +145,7 @@ function PendingView({ id }: { id: string }) {
 }
 
 function Invitation({ invite, choices, onSaved, notice, setNotice }: { invite?: PendingUser; choices: Choices; onSaved: () => void; notice?: string; setNotice: (text?: string) => void }) {
+  const me = useOutletContext<Me>()
   const navigate = useNavigate()
   const [draft, setDraft] = useState<InviteDraft | undefined>(() => (invite ? undefined : inviteDraftOf()))
   const [busy, setBusy] = useState(false)
@@ -194,8 +199,8 @@ function Invitation({ invite, choices, onSaved, notice, setNotice }: { invite?: 
     if (draft) setDraft({ ...draft, ...patch })
     if (field) setError(undefined)
   }
-  const toggle = (list: string[], id: string, on: boolean) => (on ? [...list, id] : list.filter((x) => x !== id))
   const open = invite?.status === 'pending'
+  const names = new Map(choices.groups.map((g) => [g.id, g.name]))
   const badge = invite && directoryBadge(invite)
   return (
     <main className="page">
@@ -207,12 +212,15 @@ function Invitation({ invite, choices, onSaved, notice, setNotice }: { invite?: 
             <Button onClick={copy} data-tour="pending-copy">
               Copy invite message
             </Button>
-            <Button onClick={() => setDraft(inviteDraftOf(invite))} data-tour="pending-edit">
-              Edit
-            </Button>
+            {invite.can_change && (
+              <Button onClick={() => setDraft(inviteDraftOf(invite))} data-tour="pending-edit">
+                Edit
+              </Button>
+            )}
           </div>
         )}
       </div>
+      {invite && me.permissions.includes('config.export') && <ExportLinks kind="pending-users" id={invite.id} />}
       {notice && (
         <p className="notice" role="status">
           {notice}
@@ -253,17 +261,78 @@ function Invitation({ invite, choices, onSaved, notice, setNotice }: { invite?: 
             {choices.groups.length === 0 ? (
               <p className="field__help">You look after no groups.</p>
             ) : (
-              choices.groups.map((g) => <Checkbox key={g.id} label={g.name} checked={draft.groups.includes(g.id)} onChange={(e) => edit({ groups: toggle(draft.groups, g.id, e.target.checked) })} />)
+              choices.groups.map((g) => {
+                const chosen = draft.groups.find((m) => m.group_id === g.id)
+                return (
+                  <Fragment key={g.id}>
+                    <Checkbox
+                      label={g.name}
+                      checked={!!chosen}
+                      onChange={(e) => edit({ groups: e.target.checked ? [...draft.groups, { group_id: g.id }] : draft.groups.filter((m) => m.group_id !== g.id) })}
+                    />
+                    {chosen && (
+                      <TextField
+                        label={`Membership in ${g.name} ends`}
+                        type="date"
+                        help="Optional."
+                        value={chosen.expires_at?.slice(0, 10) ?? ''}
+                        onChange={(e) =>
+                          edit({ groups: draft.groups.map((m) => (m.group_id === g.id ? { group_id: g.id, expires_at: e.target.value ? `${e.target.value}T23:59:59Z` : undefined } : m)) })
+                        }
+                      />
+                    )}
+                  </Fragment>
+                )
+              })
             )}
             {fieldError('groups') && <p className="field__error">{fieldError('groups')}</p>}
           </fieldset>
           {choices.roles.length > 0 && (
             <fieldset className="checks">
-              <legend>Roles, for the whole organisation</legend>
+              <legend>Roles</legend>
               <p className="field__help">An invitation that gives roles is sent for approval.</p>
-              {choices.roles.map((r) => (
-                <Checkbox key={r.id} label={r.name} checked={draft.roles.includes(r.id)} onChange={(e) => edit({ roles: toggle(draft.roles, r.id, e.target.checked) })} />
-              ))}
+              {choices.roles.map((r) => {
+                const chosen = draft.roles.find((x) => x.role_id === r.id)
+                const set = (change: Partial<NonNullable<typeof chosen>>) => edit({ roles: draft.roles.map((x) => (x.role_id === r.id ? { ...x, ...change } : x)) })
+                return (
+                  <Fragment key={r.id}>
+                    <Checkbox
+                      label={r.name}
+                      checked={!!chosen}
+                      onChange={(e) => edit({ roles: e.target.checked ? [...draft.roles, { role_id: r.id, scope: { type: 'global' } }] : draft.roles.filter((x) => x.role_id !== r.id) })}
+                    />
+                    {chosen && (
+                      <>
+                        <Select
+                          label={`Where ${r.name} counts`}
+                          value={chosen.scope.type}
+                          onChange={(e) => set({ scope: { type: e.target.value as typeof chosen.scope.type }, centres: undefined })}
+                        >
+                          <option value="global">The whole organisation</option>
+                          <option value="groups">Some groups</option>
+                          <option value="cost_centres">Some cost centres</option>
+                        </Select>
+                        {chosen.scope.type === 'groups' && (
+                          <>
+                            <ScopeGroups legend={`Groups ${r.name} counts for`} groups={choices.groups} chosen={chosen.scope.group_ids ?? []} onChange={(group_ids) => set({ scope: { ...chosen.scope, group_ids } })} />
+                            <Checkbox label="Include the groups below" checked={chosen.scope.include_descendants ?? false} onChange={(e) => set({ scope: { ...chosen.scope, include_descendants: e.target.checked } })} />
+                          </>
+                        )}
+                        {chosen.scope.type === 'cost_centres' && (
+                          <TextField
+                            label={`Cost centres ${r.name} counts for`}
+                            help="Separate them with commas. For example CC-100, CC-200."
+                            value={chosen.centres ?? chosen.scope.values?.join(', ') ?? ''}
+                            autoComplete="off"
+                            spellCheck={false}
+                            onChange={(e) => set({ centres: e.target.value })}
+                          />
+                        )}
+                      </>
+                    )}
+                  </Fragment>
+                )
+              })}
               {fieldError('roles') && <p className="field__error">{fieldError('roles')}</p>}
             </fieldset>
           )}
@@ -285,7 +354,7 @@ function Invitation({ invite, choices, onSaved, notice, setNotice }: { invite?: 
               <dt>Groups</dt>
               <dd>{invite.groups.length === 0 ? 'None' : invite.groups.map((g) => g.group_name + (g.expires_at ? ` (until ${when(g.expires_at)})` : '')).join(', ')}</dd>
               <dt>Roles</dt>
-              <dd>{invite.roles.length === 0 ? 'None' : invite.roles.map((r) => r.role_name).join(', ')}</dd>
+              <dd>{invite.roles.length === 0 ? 'None' : invite.roles.map((r) => `${r.role_name} (${scopeText(r.scope, names)})`).join('; ')}</dd>
               <dt>Sign-in</dt>
               <dd>{invite.github_login ? `GitHub as ${invite.github_login}` : 'Microsoft'}</dd>
               <dt>Starts</dt>
@@ -333,10 +402,13 @@ function Invitation({ invite, choices, onSaved, notice, setNotice }: { invite?: 
                   <Button loading={busy} onClick={() => act('lookup')} data-tour="pending-lookup">
                     Look up again
                   </Button>
-                  <Button variant="danger" loading={busy} onClick={() => act('revoke')} data-tour="pending-revoke">
-                    Revoke
-                  </Button>
+                  {invite?.can_change && (
+                    <Button variant="danger" loading={busy} onClick={() => act('revoke')} data-tour="pending-revoke">
+                      Revoke
+                    </Button>
+                  )}
                 </div>
+                {!invite?.can_change && <p className="page__hint">This invitation also gives a role or a group outside yours, so only an admin for the whole organisation can edit or revoke it.</p>}
               </>
             )}
           </>

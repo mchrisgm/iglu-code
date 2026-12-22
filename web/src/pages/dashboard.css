@@ -149,3 +149,66 @@
 .dashboard__group h2 {
   margin: 0 0 var(--space-3);
 }
+
+.dashboard__quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.igloo__more {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  min-width: 12rem;
+  margin-top: var(--space-1);
+  padding: var(--space-1);
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-overlay);
+}
+
+.igloo__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.igloo__chip,
+.igloo__vuln {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.igloo__dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--color-danger-solid);
+}
+
+.igloo__dot--up {
+  background: var(--color-success-solid);
+}
+
+.igloo__dot--down {
+  background: var(--color-text-secondary);
+}
+
+.dashboard__state {
+  margin: var(--space-3) 0 var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.dashboard__pending {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

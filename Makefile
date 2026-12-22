@@ -13,7 +13,7 @@ COMPOSE := docker compose -f deploy/docker-compose.yml
 TEST_DB_DEFAULT := postgres://iglu:iglu@127.0.0.1:5432/iglu?sslmode=disable
 export IGLU_TEST_DATABASE_URL ?= $(TEST_DB_DEFAULT)
 
-.PHONY: build lint test audit generate db-up db-down web-deps web-build demo clients-deps clients
+.PHONY: build lint test audit generate db-up db-down web-deps web-build demo demo-fresh clients-deps clients
 
 build: web-build ## Static binaries in ./bin, with the web app embedded
 	go build $(GOFLAGS_BUILD) -o bin/ ./cmd/...
@@ -44,22 +44,34 @@ web-build: web-deps ## Compile web/ into internal/webui/dist
 	npm --prefix web run build
 
 lint: generate web-build ## golangci-lint (with gosec and gofmt); generated code must be current
-	@git diff --exit-code -- '*.gen.go' '*.sql.go' internal/store/db.go internal/store/models.go docs/settings-reference.md docs/privacy.md web/src/api/schema.d.ts || \
+	@git diff --exit-code -- '*.gen.go' '*.sql.go' internal/store/db.go internal/store/models.go README.md docs/settings-reference.md docs/policy-reference.md docs/roles-and-permissions.md docs/tutorial-authoring.md docs/privacy.md web/src/api/schema.d.ts || \
 		{ echo "generated code is out of date: commit the result of 'make generate'"; exit 1; }
 	@golangci-lint version 2>/dev/null | grep -q "version $(GOLANGCI_LINT_VERSION) " || \
 		{ echo "golangci-lint $(GOLANGCI_LINT_VERSION) is required: https://golangci-lint.run/docs/welcome/install/"; exit 1; }
 	golangci-lint run ./...
 	npm --prefix web run typecheck
 
-demo: db-up build ## Iglu in mock mode on http://localhost:8787/, with nothing external but Postgres
+# Mock mode's published values, not secrets (cmd/iglu-server/mockseed.go).
+DEMO_ENV := IGLU_MOCK=1 DATA_ALLOWED_CIDRS=10.20.0.0/16 IGLU_ALLOW_PATH_WORKSPACES=1
+FRESH_DB := postgres://iglu:iglu@127.0.0.1:5432/iglu_demo_fresh?sslmode=disable
+
+demo: db-up build ## Iglu in mock mode with demo data on http://localhost:8787/, with nothing external but Postgres
+	DEMO_MARKET_DATA_ADMIN_PASSWORD=mock-demo-admin DEMO_MARKET_DATA_READER_PASSWORD=mock-demo-reader \
+		$(COMPOSE) --profile demo-data up -d --wait demo-market-data
 	@echo "Iglu demo (mock mode): open http://localhost:8787/"
-	IGLU_MOCK=1 DATA_ALLOWED_CIDRS=10.20.0.0/16 IGLU_ALLOW_PATH_WORKSPACES=1 IGLU_DATABASE_URL='$(TEST_DB_DEFAULT)' ./bin/iglu-server
+	$(DEMO_ENV) IGLU_DEMO=1 IGLU_DATABASE_URL='$(TEST_DB_DEFAULT)' ./bin/iglu-server
+
+demo-fresh: db-up build ## The demo as a new installation: setup wizard half done, on its own database
+	$(COMPOSE) exec -T db psql -U iglu -tAc "SELECT 1 FROM pg_database WHERE datname = 'iglu_demo_fresh'" | grep -q 1 \
+		|| $(COMPOSE) exec -T db createdb -U iglu iglu_demo_fresh
+	@echo "Iglu demo (mock mode, new installation): open http://localhost:8787/"
+	$(DEMO_ENV) IGLU_DEMO=fresh IGLU_DATABASE_URL='$(FRESH_DB)' ./bin/iglu-server
 
 db-up: ## Start the development Postgres and wait until it is healthy
 	$(COMPOSE) up -d --wait db
 
 db-down: ## Stop the development Postgres and discard its data
-	$(COMPOSE) down --volumes
+	$(COMPOSE) --profile demo-data down --volumes
 
 ifeq ($(IGLU_TEST_DATABASE_URL),$(TEST_DB_DEFAULT))
 test: db-up

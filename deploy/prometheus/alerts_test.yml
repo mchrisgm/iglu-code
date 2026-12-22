@@ -53,6 +53,9 @@ tests:
         values: '0x80'
       - series: 'iglu_worker_last_run_timestamp{worker="reconciler",instance="iglu:443"}'
         values: '0+60x80'
+      # The daily worker is not late after an hour.
+      - series: 'iglu_worker_last_run_timestamp{worker="site-access-summary",instance="iglu:443"}'
+        values: '0x80'
     alert_rule_test:
       - eval_time: 65m
         alertname: IgluWorkerStale
@@ -62,7 +65,7 @@ tests:
         exp_alerts:
           - exp_labels: { severity: warning, worker: reminders, instance: "iglu:443" }
             exp_annotations:
-              summary: Iglu's "reminders" worker has not finished a pass in over an hour
+              summary: Iglu's "reminders" worker has not finished a pass for 1h 11m 0s
               description: Admin, System status shows the worker's last successful run; the server log has its errors.
 
   # 10% of Proxmox requests fail.

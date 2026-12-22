@@ -16,13 +16,16 @@ Settings → Privacy & records sets how long each kind of data is kept:
 | Audit log | `privacy.retention_audit_days` | 2555 days (7 years) | Audit events, archived to `AUDIT_ARCHIVE_DIR` before deletion |
 | Command events | `privacy.retention_command_events_days` | 180 days | Commands recorded by command audit (comes with command audit, P2) |
 | Session recordings | `privacy.retention_recordings_days` | 180 days | Desktop recordings (comes with session recording, P2) |
-| Egress and edge logs | `privacy.retention_edge_logs_days` | 90 days | Hosted sites' hourly request counts and viewer lists |
+| Egress and edge logs | `privacy.retention_edge_logs_days` | 90 days | The connection log, the per-minute record of the hosts each igloo connected to, hosted sites' request counts and viewer lists |
 | Platform logs | `privacy.retention_platform_logs_days` | 7 days | Iglu's own log lines kept for the live console |
 | Notifications | `privacy.retention_notifications_days` | 365 days | Every notification, read or not |
-| Usage | `privacy.retention_usage_months` | 25 months | Egress proxy counts, data source usage and credential issuances |
+| Usage | `privacy.retention_usage_months` | 25 months | Each igloo's egress per hour, data source usage and credential issuances |
 | Download and ticket metadata | `privacy.retention_downloads_days` | 2555 days | Download requests and decisions, purged once their files are gone; ticket links come with ticketing |
 | Inactive viewers | `privacy.retention_inactive_viewers_days` | 365 days | Accounts with no igloos, groups or roles, after their last sign-in or site visit |
 | Suspended people | `identity.suspended_delete_days` + `privacy.pseudonymise_delay_days` | 14 + 30 days | Accounts suspended that long, once their igloos are gone |
+
+Older egress counts are not deleted at once: the job sums them per igloo and hour and
+drops the host names, except those of AI services, whose usage reports go back 13 months.
 
 ## The nightly purge job
 
@@ -43,17 +46,24 @@ are reported as `not stored yet`.
 ## Subject access requests
 
 A person with `privacy.manage` (the `privacy_officer` role; admins do not hold it) opens
-Admin → Privacy, finds the person and chooses **Export personal data**. Iglu downloads a
-zip with two files:
+Admin → Privacy, finds the person and chooses **Export personal data**. Iglu gathers a
+zip, puts it in the download staging store (`IGLU_DOWNLOAD_STAGING_PATH`; without one,
+exports are refused) and starts the download. The link works once, within 24 hours, only
+for whoever asked, and only while they hold `privacy.manage`; the file is deleted after
+it. The zip holds two files:
 
 - `export.json`: every section in full, machine-readable.
 - `summary.html`: the same data as readable tables.
 
-It covers the profile, identities, groups and groups owned, roles, sessions, igloos,
-requests they made or decided (access, change and data access), data access grants,
-daily usage, notifications, hosted sites and sites visited, and every audit event where
-they acted or were the target. Command events and session recordings are not stored yet;
-the bundle lists what it leaves out and why. Each export is audited as `privacy.export`.
+It covers the profile, the invitation they came in with, identities, groups and groups
+owned, roles and role activations, overrides, sessions, igloos and saved configurations,
+requests they made or decided (access, change, data access, downloads and barrier
+crossings), access reviews about or by them, data access grants, the names of their
+secrets and data source sign-ins (never the values), AI policy acknowledgements, daily
+usage, the connection log, notifications, hosted sites and sites visited, and every
+audit event where they acted or were the target. Command events and session recordings are not stored yet;
+the bundle lists what it leaves out and why. Each export is audited as `privacy.export`,
+and its download as `privacy.export.download`.
 
 ## Erasure requests
 
@@ -64,8 +74,8 @@ Admin → Privacy → **Erase** first lists anything that stops the erasure:
 - an igloo in use (its owner or an admin saves, transfers or stops it first);
 - the break-glass account;
 - groups the person owns (give them another owner);
-- projects the person owns. Projects cannot change owner yet
-  ([#317](https://github.com/mchrisgm/iglu-code/issues/317)), so such an erasure waits.
+- projects the person owns, archived ones too (give them another owner with
+  [Change owner](projects.md#changing-the-owner)).
 
 With nothing in the way, Iglu suspends the person and deletes their igloos. Within a
 few minutes of the last igloo going, it deletes their account and personal records,

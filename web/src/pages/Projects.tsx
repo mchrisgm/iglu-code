@@ -1,23 +1,20 @@
-import { useEffect, useId, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
-import { ApiError, getJSON, sendJSON } from '../api/client'
-import type { components } from '../api/schema'
-import { Button, Dialog, EmptyState, ErrorState, Select, Skeleton, TextField } from '../components'
+import { useId, useRef, useState, type FormEvent } from 'react'
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
+import { ApiError, getJSON, sendJSON, type Me } from '../api/client'
+import { Button, ButtonLink, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, TextField, StatusBadge } from '../components'
 import { NewIgloo } from './NewIgloo'
 import { PersonPicker } from './PersonPicker'
-import { activityText, newProjectBody, setupSummary, stepText, type Project, type ProjectChoices, type ProjectDetail, type ProjectDraft, type RepoRef } from './projectView'
+import { Choice, mayCreateRepos, NewRepoFields, ProjectFields, providerName, useProjectForm } from './ProjectFields'
+import { activityText, editProjectBody, setupSummary, shownFields, stepText, type Project, type ProjectChoices, type ProjectDetail, type RepoRef } from './projectView'
 import './shell.css'
 import { useLoad } from './useLoad'
+import { dateFormat, timeZone } from '../time'
 
-type NamePreview = components['schemas']['NamePreview']
-type Repo = components['schemas']['Repo']
 
-const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
+const when = dateFormat({ dateStyle: 'medium' }).format
 /** People to share a project with (spec §10.1): two letters of a name first. */
 const findPeople = (q: string) =>
   q.trim().length < 2 ? Promise.resolve([]) : getJSON<{ people: { id: string; name: string }[] }>(`/api/projects/people?q=${encodeURIComponent(q.trim())}`).then((r) => r.people)
-type AccessWarning = components['schemas']['ProjectAccessWarning']
-const providerName = (p: string) => (p === 'azure_devops' ? 'Azure DevOps' : 'GitHub')
 const back = (
   <Link to="/projects" className="page__back">
     All projects
@@ -26,7 +23,11 @@ const back = (
 
 /** Projects (spec §10.1): the person's projects and those shared with them. */
 export function Projects() {
-  const loaded = useLoad(() => Promise.all([getJSON<{ projects: Project[] }>('/api/projects'), getJSON<ProjectChoices>('/api/projects/choices')]))
+  // Those who manage projects can reach anyone's, to change its owner.
+  const me = useOutletContext<Me | undefined>()
+  const every = useRef(false)
+  const [showAll, setShowAll] = useState(false)
+  const loaded = useLoad(() => Promise.all([getJSON<{ projects: Project[] }>(every.current ? '/api/projects?all=true' : '/api/projects'), getJSON<ProjectChoices>('/api/projects/choices')]))
   const choices = loaded.status === 'ready' ? loaded.data[1] : undefined
   const newButton = choices?.enabled && (
     <Link to="/projects/new" className="btn btn--primary" data-tour="project-new">
@@ -40,6 +41,17 @@ export function Projects() {
         {loaded.status === 'ready' && loaded.data[0].projects.length > 0 && newButton}
       </div>
       <p className="page__hint">A project keeps a piece of work’s repositories, igloos and sites together, and who works on it.</p>
+      {me?.permissions.includes('catalog.projects.manage') && (
+        <Checkbox
+          label="Show everyone’s projects"
+          checked={showAll}
+          onChange={(e) => {
+            every.current = e.target.checked
+            setShowAll(e.target.checked)
+            loaded.retry()
+          }}
+        />
+      )}
       {loaded.status === 'loading' && <Skeleton label="Loading your projects" lines={5} />}
       {loaded.status === 'error' && (
         <ErrorState title="Unable to load your projects" onRetry={loaded.retry}>
@@ -104,6 +116,9 @@ function ProjectView({ project: p, onChanged, onReload }: { project: ProjectDeta
   const [busy, setBusy] = useState('')
   const [making, setMaking] = useState(false)
   const [archiving, setArchiving] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [handing, setHanding] = useState(false)
+  const [owner, setOwner] = useState('')
   const base = `/api/projects/${p.id}`
   const run = (what: string, request: Promise<ProjectDetail>) => {
     setBusy(what)
@@ -125,6 +140,11 @@ function ProjectView({ project: p, onChanged, onReload }: { project: ProjectDeta
       {back}
       <div className="page__section-header">
         <h1>{p.name}</h1>
+        {p.crossing && (
+          <span data-tour="project-crossing" title={`${p.crossing.barrier.name}: ${p.crossing.reason}`}>
+            <StatusBadge tone="info">{`Wall crossing until ${new Date(p.crossing.expires_at ?? '').toLocaleDateString(undefined, { timeZone: timeZone() })}`}</StatusBadge>
+          </span>
+        )}
         {!p.archived_at && (
           <Button variant="primary" icon="plus" onClick={() => setMaking(true)} data-tour="project-new-igloo">
             New igloo for this project
@@ -168,7 +188,7 @@ function ProjectView({ project: p, onChanged, onReload }: { project: ProjectDeta
           )}
         </section>
       )}
-      <Repos project={p} busy={busy} run={run} />
+      <Repos project={p} busy={busy} run={run} onChanged={onChanged} />
       <section aria-label="Igloos">
         <h2>Igloos</h2>
         {p.igloos.length === 0 ? (
@@ -220,13 +240,61 @@ function ProjectView({ project: p, onChanged, onReload }: { project: ProjectDeta
           </ul>
         )}
       </section>
-      {p.can_manage && !p.archived_at && (
-        <p className="page__actions">
+      <p className="page__actions">
+        {p.can_manage && !p.archived_at && (
+          <Button onClick={() => setEditing(true)} data-tour="project-edit">
+            Edit
+          </Button>
+        )}
+        {p.can_change_owner && (
+          <Button onClick={() => setHanding(true)} data-tour="project-change-owner">
+            Change owner
+          </Button>
+        )}
+        <ButtonLink href={`${base}/export`} download variant="ghost" data-tour="project-export">
+          Export settings
+        </ButtonLink>
+        {p.can_manage && !p.archived_at && (
           <Button variant="danger" onClick={() => setArchiving(true)} data-tour="project-archive">
             Archive project
           </Button>
-        </p>
+        )}
+      </p>
+      {editing && (
+        <EditProject
+          project={p}
+          onClose={() => setEditing(false)}
+          onSaved={(r) => {
+            setEditing(false)
+            onChanged(r)
+          }}
+        />
       )}
+      <Dialog
+        open={handing}
+        onClose={() => setHanding(false)}
+        title={`Change the owner of ${p.name}`}
+        footer={
+          <>
+            <Button onClick={() => setHanding(false)}>Cancel</Button>
+            <Button
+              variant="primary"
+              disabled={!owner || owner === p.owner.id}
+              loading={busy === 'owner'}
+              onClick={() => {
+                setHanding(false)
+                setOwner('')
+                run('owner', sendJSON<ProjectDetail>('PUT', `${base}/owner`, { owner }))
+              }}
+            >
+              Change owner
+            </Button>
+          </>
+        }
+      >
+        <p>{p.owner.name} stays as a collaborator, unless their account is suspended or being erased.</p>
+        {handing && <PersonPicker label="New owner" value={owner} onChange={setOwner} find={findPeople} />}
+      </Dialog>
       <Dialog
         open={archiving}
         onClose={() => setArchiving(false)}
@@ -254,6 +322,7 @@ function ProjectView({ project: p, onChanged, onReload }: { project: ProjectDeta
           project={{
             id: p.id,
             name: p.name,
+            template: p.setup?.igloo_template,
             repos: p.repos.map((r) => ({
               provider: r.provider,
               full_name: r.full_name,
@@ -270,14 +339,77 @@ function ProjectView({ project: p, onChanged, onReload }: { project: ProjectDeta
   )
 }
 
+function EditProject({ project: p, onClose, onSaved }: { project: ProjectDetail; onClose: () => void; onSaved: (p: ProjectDetail) => void }) {
+  const formId = useId()
+  const [edit, setEdit] = useState({ name: p.name, description: p.description, group: p.group?.id ?? '' })
+  const [problem, setProblem] = useState<{ field?: string; text: string }>()
+  const [sending, setSending] = useState(false)
+  // The groups on offer are the reader's, so only the owner is offered them.
+  const choices = useLoad(() => getJSON<ProjectChoices>('/api/projects/choices'))
+  const own = p.mine && choices.status === 'ready' ? choices.data.groups : []
+  const groups = p.group && !own.some((g) => g.id === p.group?.id) ? [p.group, ...own] : own
+  const change = (patch: Partial<typeof edit>) => {
+    setEdit({ ...edit, ...patch })
+    setProblem(undefined)
+  }
+  const failed = (field: string) => (problem?.field === field ? problem.text : undefined)
+  const save = (e: FormEvent) => {
+    e.preventDefault()
+    const body = editProjectBody(p, edit)
+    if (!body) return onClose()
+    setSending(true)
+    sendJSON<ProjectDetail>('PATCH', `/api/projects/${p.id}`, body).then(onSaved, (err: unknown) => {
+      setSending(false)
+      const { detail, details } = err instanceof ApiError ? err : new ApiError(0)
+      setProblem({ field: typeof details.field === 'string' ? details.field : undefined, text: detail || 'Unable to save. Check your connection and try again.' })
+    })
+  }
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Edit project"
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" type="submit" form={formId} loading={sending} disabled={!edit.name.trim()} data-tour="project-edit-save">
+            Save
+          </Button>
+        </>
+      }
+    >
+      <form id={formId} className="page__form" onSubmit={save} noValidate>
+        <TextField label="Name" value={edit.name} maxLength={100} onChange={(e) => change({ name: e.target.value })} error={failed('name')} required />
+        <TextField label="Description" value={edit.description} maxLength={500} onChange={(e) => change({ description: e.target.value })} error={failed('description')} />
+        {groups.length > 0 && (
+          <Select label="Group" value={edit.group} onChange={(e) => change({ group: e.target.value })} help="Who the project is for." error={failed('group')}>
+            <option value="">No group</option>
+            {groups.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
+            ))}
+          </Select>
+        )}
+        {problem && !['name', 'description', 'group'].includes(problem.field ?? '') && (
+          <p className="notice notice--error" role="alert">
+            {problem.text}
+          </p>
+        )}
+      </form>
+    </Dialog>
+  )
+}
+
 type Part = {
   project: ProjectDetail
   busy: string
   run: (what: string, r: Promise<ProjectDetail>) => void
 }
 
-function Repos({ project: p, busy, run }: Part) {
+function Repos({ project: p, busy, run, onChanged }: Part & { onChanged: (p: ProjectDetail) => void }) {
   const [adding, setAdding] = useState(false)
+  const [making, setMaking] = useState(false)
   const [provider, setProvider] = useState<RepoRef['provider']>('github')
   const [fullName, setFullName] = useState('')
   const base = `/api/projects/${p.id}/repos`
@@ -297,12 +429,29 @@ function Repos({ project: p, busy, run }: Part) {
     <section aria-label="Repositories">
       <div className="page__section-header">
         <h2>Repositories</h2>
-        {p.can_manage && !adding && (
-          <Button onClick={() => setAdding(true)} data-tour="project-add-repo">
-            Add repository
-          </Button>
+        {p.can_manage && (
+          <div className="page__actions">
+            {!adding && (
+              <Button onClick={() => setAdding(true)} data-tour="project-add-repo">
+                Add repository
+              </Button>
+            )}
+            <Button onClick={() => setMaking(true)} data-tour="project-create-repo">
+              New repository
+            </Button>
+          </div>
         )}
       </div>
+      {making && (
+        <CreateRepo
+          project={p}
+          onClose={() => setMaking(false)}
+          onCreated={(r) => {
+            setMaking(false)
+            onChanged(r)
+          }}
+        />
+      )}
       {adding && (
         <form className="page__form" onSubmit={add} aria-label="Add a repository">
           <Select label="Provider" value={provider} onChange={(e) => setProvider(e.target.value as RepoRef['provider'])}>
@@ -356,22 +505,60 @@ function Repos({ project: p, busy, run }: Part) {
   )
 }
 
+function CreateRepo({ project, onClose, onCreated }: { project: ProjectDetail; onClose: () => void; onCreated: (p: ProjectDetail) => void }) {
+  const loaded = useLoad(() => getJSON<ProjectChoices>('/api/projects/choices'))
+  return (
+    <Dialog open onClose={onClose} title={`New repository for ${project.name}`}>
+      {loaded.status === 'loading' ? (
+        <Skeleton label="Loading what you may choose" lines={4} />
+      ) : loaded.status === 'error' ? (
+        <ErrorState title="Unable to load what you may choose" onRetry={loaded.retry}>
+          Check your connection and try again.
+        </ErrorState>
+      ) : !mayCreateRepos(loaded.data) ? (
+        <p>Your policies don’t let you create repositories here. Ask whoever looks after your group’s policies.</p>
+      ) : (
+        <CreateRepoForm project={project} choices={loaded.data} onCreated={onCreated} />
+      )}
+    </Dialog>
+  )
+}
+
+function CreateRepoForm({ project, choices, onCreated }: { project: ProjectDetail; choices: ProjectChoices; onCreated: (p: ProjectDetail) => void }) {
+  const form = useProjectForm(choices, onCreated, 'new', project)
+  const { problem, sending, submit } = form
+  return (
+    <form
+      className="page__form"
+      onSubmit={(e) => {
+        e.preventDefault()
+        submit()
+      }}
+      noValidate
+    >
+      <NewRepoFields form={form} />
+      {problem && !problem.suggestion && !shownFields.includes(problem.field ?? '') && (
+        <p className="notice notice--error" role="alert">
+          {problem.text}
+        </p>
+      )}
+      <p className="page__actions">
+        <Button variant="primary" type="submit" loading={sending} data-tour="project-create-repo-save">
+          Create repository
+        </Button>
+      </p>
+    </form>
+  )
+}
+
 function Members({ project: p, busy, run }: Part) {
   const [adding, setAdding] = useState('')
-  const [warnings, setWarnings] = useState<AccessWarning[]>([])
-  const save = (ids: string[]) =>
-    run(
-      'members',
-      sendJSON<ProjectDetail & { warnings: AccessWarning[] }>('PUT', `/api/projects/${p.id}/members`, { members: ids }).then((r) => {
-        setWarnings(r.warnings)
-        return r
-      }),
-    )
+  const save = (ids: string[]) => run('members', sendJSON<ProjectDetail>('PUT', `/api/projects/${p.id}/members`, { members: ids }))
   return (
     <section aria-label="Collaborators">
       <h2>Collaborators</h2>
       <p className="settings__help">Collaborators see the project and can make igloos for it. Access to each repository is still decided by its provider.</p>
-      {warnings.map((w) => (
+      {(p.access_warnings ?? []).map((w) => (
         <p key={`${w.member.id} ${w.repo}`} className="notice" role="status">
           {w.message}
         </p>
@@ -411,18 +598,6 @@ function Members({ project: p, busy, run }: Part) {
   )
 }
 
-const emptyDraft: ProjectDraft = {
-  name: '',
-  description: '',
-  from: 'new',
-  location: '',
-  rule: '',
-  name_edit: '',
-  template: '',
-  visibility: '',
-  repos: [],
-}
-
 /** New project (spec §10.1): start from a new repository, existing ones, or nothing. */
 export function NewProject() {
   const loaded = useLoad(() => getJSON<ProjectChoices>('/api/projects/choices'))
@@ -456,269 +631,51 @@ export function NewProject() {
 function ProjectForm({ choices }: { choices: ProjectChoices }) {
   const navigate = useNavigate()
   const formId = useId()
-  const canCreate = choices.create_repos && choices.locations.length > 0 && choices.naming_rules.length > 0
-  const [d, setD] = useState<ProjectDraft>({
-    ...emptyDraft,
-    from: canCreate ? 'new' : 'existing',
-    location: choices.locations[0]?.id ?? '',
-    rule: choices.naming_rules[0]?.id ?? '',
-  })
-  const [preview, setPreview] = useState<NamePreview>()
-  const [problem, setProblem] = useState<{
-    field?: string
-    text: string
-    suggestion?: string
-  }>()
-  const [sending, setSending] = useState(false)
-  const edit = (patch: Partial<ProjectDraft>) => {
-    setD({ ...d, ...patch })
-    setProblem(undefined)
-  }
-  const location = choices.locations.find((l) => l.id === d.location)
-  const rule = choices.naming_rules.find((r) => r.id === d.rule)
-  const visibilities = (location?.allowed_visibilities ?? ['private']).filter((v) => v === 'private' || choices.allowed_visibility === 'internal')
-
-  // The live name preview (spec §10.1): rendered and checked at the provider a moment after the last change.
-  useEffect(() => {
-    if (d.from !== 'new' || !d.name.trim() || !d.location) return setPreview(undefined)
-    const timer = setTimeout(() => {
-      sendJSON<NamePreview>('POST', '/api/naming/preview', {
-        rule: d.rule || undefined,
-        project: d.name.trim(),
-        location: d.location,
-        edited: d.name_edit.trim() || undefined,
-      }).then(setPreview, () => setPreview(undefined))
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [d.from, d.name, d.location, d.rule, d.name_edit])
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    setSending(true)
-    setProblem(undefined)
-    sendJSON<ProjectDetail>('POST', '/api/projects', newProjectBody(d)).then(
-      (p) => navigate(`/projects/${p.id}`),
-      (err: unknown) => {
-        setSending(false)
-        const { code, detail, details } = err instanceof ApiError ? err : new ApiError(0)
-        if (code === 'name_taken')
-          return setProblem({
-            field: 'repo_name',
-            text: detail,
-            suggestion: typeof details.suggestion === 'string' ? details.suggestion : undefined,
-          })
-        setProblem({
-          field: typeof details.field === 'string' ? details.field : undefined,
-          text: detail || 'Unable to make the project. Check your connection and try again.',
-        })
-      },
-    )
-  }
-  const failed = (field: string) => (problem?.field === field ? problem.text : undefined)
+  const form = useProjectForm(choices, (p) => navigate(`/projects/${p.id}`))
+  const { canCreate, d, edit, sending, ready, submit } = form
   return (
     <main className="page">
       {back}
       <h1>New project</h1>
-      <form id={formId} className="page__form" onSubmit={submit} noValidate data-tour="project-form">
-        <TextField label="Name" value={d.name} maxLength={100} onChange={(e) => edit({ name: e.target.value, ...(rule?.user_editable !== 'editable_within_rules' && { name_edit: '' }) })} error={failed('name')} required />
-        <TextField label="Description" value={d.description} maxLength={500} help="Optional. Say what the work is." onChange={(e) => edit({ description: e.target.value })} />
-        <fieldset className="checks" data-tour="project-start-from">
-          <legend>Start from</legend>
-          {canCreate && (
+      <form
+        id={formId}
+        className="page__form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          submit()
+        }}
+        noValidate
+        data-tour="project-form"
+      >
+        <ProjectFields form={form}>
+          <fieldset className="checks" data-tour="project-start-from">
+            <legend>Start from</legend>
+            {canCreate && (
+              <Choice
+                name={formId}
+                checked={d.from === 'new'}
+                onChange={() => edit({ from: 'new' })}
+                label="A new repository"
+                note="Iglu creates it for you at the provider, named by your firm’s rules."
+              />
+            )}
             <Choice
               name={formId}
-              checked={d.from === 'new'}
-              onChange={() => edit({ from: 'new' })}
-              label="A new repository"
-              note="Iglu creates it for you at the provider, named by your firm’s rules."
+              checked={d.from === 'existing'}
+              onChange={() => edit({ from: 'existing' })}
+              label="Existing repositories"
+              note="Repositories you can already reach."
             />
-          )}
-          <Choice
-            name={formId}
-            checked={d.from === 'existing'}
-            onChange={() => edit({ from: 'existing' })}
-            label="Existing repositories"
-            note="Repositories you can already reach."
-          />
-          <Choice name={formId} checked={d.from === 'blank'} onChange={() => edit({ from: 'blank' })} label="Nothing yet" note="Add repositories and igloos later." />
-        </fieldset>
-        {d.from === 'new' && (
-          <div className="page__form" data-tour="project-new-repo">
-            <Select
-              label="Where"
-              value={d.location}
-              onChange={(e) => edit({ location: e.target.value, visibility: '' })}
-              help={location?.description || undefined}
-              error={failed('location')}
-            >
-              {choices.locations.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </Select>
-            {choices.naming_rules.length > 1 && (
-              <Select label="Naming rule" value={d.rule} onChange={(e) => edit({ rule: e.target.value, name_edit: '' })} error={failed('naming_rule')}>
-                {choices.naming_rules.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </Select>
-            )}
-            {rule?.user_editable === 'editable_within_rules' ? (
-              <TextField
-                label="Repository name"
-                value={d.name_edit || preview?.name || ''}
-                spellCheck={false}
-                help={preview?.prefix ? `It must start with ${preview.prefix}.` : 'You may change the generated name within the rule.'}
-                onChange={(e) => edit({ name_edit: e.target.value })}
-                error={failed('repo_name') || failed('name_edit')}
-              />
-            ) : (
-              <p className="field__help" aria-live="polite" data-tour="project-name-preview">
-                Repository name: <strong>{preview?.name || '…'}</strong>
-              </p>
-            )}
-            {preview && <NameCheck preview={preview} />}
-            {problem?.suggestion && (
-              <p className="notice" role="status">
-                {problem.text}{' '}
-                <Button variant="ghost" onClick={() => edit({ name_edit: problem.suggestion! })}>
-                  Use {problem.suggestion}
-                </Button>
-              </p>
-            )}
-            {choices.git_push && choices.templates.length > 0 ? (
-              <Select
-                label="Starter"
-                value={d.template}
-                onChange={(e) => edit({ template: e.target.value })}
-                help="Committed as you from your first igloo for the project."
-                error={failed('template')}
-              >
-                <option value="">No starter: an empty repository</option>
-                {choices.templates.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </Select>
-            ) : (
-              <p className="settings__help">Starters need permission to push from igloos, which your policies don’t give. The repository starts empty.</p>
-            )}
-            {visibilities.length > 1 && (
-              <Select
-                label="Visibility"
-                value={d.visibility || location?.default_visibility || 'private'}
-                onChange={(e) =>
-                  edit({
-                    visibility: e.target.value as ProjectDraft['visibility'],
-                  })
-                }
-              >
-                {visibilities.map((v) => (
-                  <option key={v} value={v}>
-                    {v === 'private' ? 'Private' : 'Internal to the organisation'}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </div>
-        )}
-        {d.from === 'existing' && <RepoPicker picked={d.repos} onChange={(repos) => edit({ repos })} />}
-        {problem && !problem.field && !problem.suggestion && (
-          <p className="notice notice--error" role="alert">
-            {problem.text}
-          </p>
-        )}
+            <Choice name={formId} checked={d.from === 'blank'} onChange={() => edit({ from: 'blank' })} label="Nothing yet" note="Add repositories and igloos later." />
+          </fieldset>
+        </ProjectFields>
         <p className="page__actions">
           <Button onClick={() => navigate('/projects')}>Cancel</Button>
-          <Button variant="primary" type="submit" loading={sending} disabled={!d.name.trim() || (d.from === 'existing' && d.repos.length === 0)} data-tour="project-create">
+          <Button variant="primary" type="submit" loading={sending} disabled={!ready} data-tour="project-create">
             {d.from === 'new' ? 'Create project and repository' : 'Create project'}
           </Button>
         </p>
       </form>
     </main>
-  )
-}
-
-function NameCheck({ preview }: { preview: NamePreview }) {
-  if (preview.violations.length > 0) {
-    return (
-      <ul className="notice notice--error" role="alert">
-        {preview.violations.map((v) => (
-          <li key={v.code}>{v.message}</li>
-        ))}
-      </ul>
-    )
-  }
-  if (!preview.available) {
-    return (
-      <p className="notice notice--error" role="alert">
-        {preview.provider_message || 'That name is taken.'}
-        {preview.suggestion && ` Try ${preview.suggestion}.`}
-      </p>
-    )
-  }
-  return (
-    <p className="field__help" role="status">
-      {preview.provider_checked ? 'Free at the provider.' : preview.provider_message || 'Not checked at the provider yet.'}
-    </p>
-  )
-}
-
-function RepoPicker({ picked, onChange }: { picked: RepoRef[]; onChange: (r: RepoRef[]) => void }) {
-  const loaded = useLoad(() => getJSON<{ repos: Repo[] }>('/api/repos'))
-  if (loaded.status === 'loading') return <Skeleton label="Loading your repositories" lines={3} />
-  if (loaded.status === 'error') {
-    return (
-      <ErrorState title="Unable to load your repositories" onRetry={loaded.retry}>
-        Check your connection and try again.
-      </ErrorState>
-    )
-  }
-  if (loaded.data.repos.length === 0) return <EmptyState title="No repositories you can reach">Sign in with GitHub or Microsoft on your Profile page to see yours.</EmptyState>
-  const has = (r: Repo) => picked.some((p) => p.provider === r.provider && p.full_name === r.full_name)
-  return (
-    <fieldset className="checks" data-tour="project-existing-repos">
-      <legend>Repositories</legend>
-      {loaded.data.repos.map((r) => (
-        <div className="check" key={r.provider + r.full_name}>
-          <input
-            id={`repo-${r.provider}-${r.full_name}`}
-            type="checkbox"
-            className="check__box"
-            checked={has(r)}
-            onChange={(e) =>
-              onChange(
-                e.target.checked
-                  ? [...picked, { provider: r.provider, full_name: r.full_name }]
-                  : picked.filter((p) => !(p.provider === r.provider && p.full_name === r.full_name)),
-              )
-            }
-          />
-          <label className="check__label" htmlFor={`repo-${r.provider}-${r.full_name}`}>
-            {r.full_name}
-          </label>
-          <p className="check__note">{providerName(r.provider)}</p>
-        </div>
-      ))}
-    </fieldset>
-  )
-}
-
-function Choice({ name, checked, onChange, label, note }: { name: string; checked: boolean; onChange: () => void; label: string; note: string }) {
-  const id = useId()
-  return (
-    <div className="check">
-      <input id={id} type="radio" className="check__box" name={name} checked={checked} onChange={onChange} aria-describedby={`${id}-note`} />
-      <label className="check__label" htmlFor={id}>
-        {label}
-      </label>
-      <p id={`${id}-note`} className="check__note">
-        {note}
-      </p>
-    </div>
   )
 }

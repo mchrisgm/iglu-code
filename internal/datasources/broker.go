@@ -60,6 +60,8 @@ type Broker struct {
 	Roles RoleAssumer
 	AWS   AWSKeys
 	Now   func() time.Time
+	// Log, if set, writes each answer to the live console's Data source.
+	Log *EventLog
 }
 
 // Tokens gives an access token for scope acting as the person, and when it
@@ -84,6 +86,12 @@ var (
 // Issue checks that r may use the source with slug now and returns its
 // credential, recording the issuance. The value is never logged.
 func (b *Broker) Issue(ctx context.Context, r Requester, slug, purpose string) (Issue, error) {
+	c, err := b.issue(ctx, r, slug, purpose)
+	b.Log.answered(r, slug, purpose, c, err)
+	return c, err
+}
+
+func (b *Broker) issue(ctx context.Context, r Requester, slug, purpose string) (Issue, error) {
 	if !purposeWord.MatchString(purpose) {
 		return Issue{}, invalid("purpose", "Name the purpose in one lower-case word, such as connect.")
 	}

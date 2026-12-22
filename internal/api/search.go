@@ -11,6 +11,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/search"
+	"github.com/mchrisgm/iglu-code/internal/source"
 )
 
 // adminSearch is the permission that lets an admin find each type of object,
@@ -25,11 +26,13 @@ var adminSearch = map[string]roles.Permission{
 	search.Template:        "policies.read",
 	search.DataSource:      "policies.read",
 	search.ChangeRequest:   "policies.read",
+	search.Site:            "hosting.read_all",
+	search.SiteName:        "hosting.names.manage",
 }
 
 // globalOnly are the types whose admin pages need the permission for the
 // whole organisation.
-var globalOnly = []string{search.Setting, search.SettingCategory, search.Role, search.Template, search.ChangeRequest}
+var globalOnly = []string{search.Setting, search.SettingCategory, search.Role, search.Template, search.ChangeRequest, search.SiteName}
 
 // Search finds what the signed-in person may see (spec §29.2).
 func (s *Server) Search(ctx context.Context, req SearchRequestObject) (SearchResponseObject, error) {
@@ -51,7 +54,10 @@ func (s *Server) Search(ctx context.Context, req SearchRequestObject) (SearchRes
 		if err != nil {
 			return nil, err
 		}
-		results, err := s.searchResults(ctx, session, hits)
+		if hits, err = s.viewableSites(ctx, session.UserID, access.SharedSites, hits); err != nil {
+			return nil, err
+		}
+		results, err := s.searchResults(ctx, session, access.SharedSites, hits)
 		if err != nil {
 			return nil, err
 		}
@@ -69,7 +75,10 @@ func (s *Server) Search(ctx context.Context, req SearchRequestObject) (SearchRes
 	if err != nil {
 		return nil, err
 	}
-	results, err := s.searchResults(ctx, session, hits)
+	if hits, err = s.viewableSites(ctx, session.UserID, access.SharedSites, hits); err != nil {
+		return nil, err
+	}
+	results, err := s.searchResults(ctx, session, access.SharedSites, hits)
 	if err != nil {
 		return nil, err
 	}
@@ -79,6 +88,11 @@ func (s *Server) Search(ctx context.Context, req SearchRequestObject) (SearchRes
 		}
 		g := &out.Groups[len(out.Groups)-1]
 		g.Results = append(g.Results, results[i])
+	}
+	if only == "" || only == search.Repo {
+		if err := s.addProviderRepos(ctx, session.UserID, *p.Q, limit, &out); err != nil {
+			return nil, err
+		}
 	}
 	return Search200JSONResponse(out), nil
 }
@@ -182,12 +196,41 @@ func (s *Server) searchAccess(ctx context.Context, session identity.Session) (se
 			}
 		}
 	}
+	if s.hosting != nil {
+		if a.SharedSites, err = s.hosting.SharedIDs(ctx, session.UserID); err != nil {
+			return a, err
+		}
+	}
 	return a, nil
+}
+
+// viewableSites drops others' sites the person may not open after all: the
+// query knows a site's audience, not its igloo's limits (spec §29).
+func (s *Server) viewableSites(ctx context.Context, userID string, shared []string, hits []search.Hit) ([]search.Hit, error) {
+	gone := map[string]int{}
+	out := hits[:0]
+	for _, h := range hits {
+		if h.Type == search.Site && !h.Admin && slices.Contains(shared, h.ID) {
+			may, err := s.hosting.MayViewID(ctx, h.ID, userID)
+			if err != nil {
+				return nil, err
+			}
+			if !may {
+				gone[h.Type]++
+				continue
+			}
+		}
+		out = append(out, h)
+	}
+	for i := range out {
+		out[i].Total -= gone[out[i].Type]
+	}
+	return out, nil
 }
 
 // searchResults are hits as the API gives them: where each leads, and an
 // igloo's status or a site's address for the palette's actions.
-func (s *Server) searchResults(ctx context.Context, session identity.Session, hits []search.Hit) ([]SearchResult, error) {
+func (s *Server) searchResults(ctx context.Context, session identity.Session, shared []string, hits []search.Hit) ([]SearchResult, error) {
 	var igloos []string
 	for _, h := range hits {
 		if h.Type == search.Igloo {
@@ -198,10 +241,25 @@ func (s *Server) searchResults(ctx context.Context, session identity.Session, hi
 	if err != nil {
 		return nil, err
 	}
+	// Admin → Hosting lists sites only for the whole organisation's reach.
+	allSites := false
+	if s.roles != nil {
+		held, err := s.roles.Effective(ctx, session.UserID, session.Admin())
+		if err != nil {
+			return nil, err
+		}
+		allSites, _, _ = held.Reach("hosting.read_all")
+	}
 	out := make([]SearchResult, 0, len(hits))
 	for _, h := range hits {
 		r := SearchResult{Type: SearchType(h.Type), Id: h.ID, Title: h.Title, Subtitle: h.Subtitle, Pinned: h.Pinned}
 		r.Link = optional(searchLink(h))
+		if h.Type == search.Site && h.Admin && !allSites {
+			r.Link = nil // their site's address is all a scoped admin can open
+		}
+		if h.Type == search.Site && !h.Admin && slices.Contains(shared, h.ID) {
+			r.Link = nil // the page for a site is its owner's
+		}
 		switch h.Type {
 		case search.Igloo:
 			r.Status = optional(status[h.ID])
@@ -223,7 +281,15 @@ func searchLink(h search.Hit) string {
 	case search.Igloo:
 		return "/igloos/" + esc(h.ID)
 	case search.Site:
+		if h.Admin {
+			return "/admin/hosting"
+		}
 		return "/sites/" + esc(h.ID)
+	case search.SiteName:
+		if h.Admin {
+			return "/admin/hosting?view=names"
+		}
+		return ""
 	case search.Project:
 		return "/projects/" + esc(h.ID)
 	case search.Repo:
@@ -257,4 +323,46 @@ func searchLink(h search.Hit) string {
 		return "/admin/changes/" + esc(h.ID)
 	}
 	return ""
+}
+
+// addProviderRepos adds the repositories in the caller's cached provider
+// lists (spec §29.2). One linked to a project is left to the index, and the
+// rest have no page: the palette opens New igloo with them.
+func (s *Server) addProviderRepos(ctx context.Context, userID, typed string, limit int, out *SearchResults) error {
+	_, words := search.Query(typed)
+	if s.source == nil || words == "" {
+		return nil
+	}
+	repos, err := s.source.Cached(ctx, userID)
+	if err != nil {
+		return err
+	}
+	at := slices.IndexFunc(out.Groups, func(g SearchGroup) bool { return string(g.Type) == search.Repo })
+	linked := map[string]bool{}
+	if at >= 0 {
+		for _, r := range out.Groups[at].Results {
+			linked[r.Title] = true
+		}
+	}
+	for _, repo := range repos {
+		name := strings.ToLower(repo.FullName)
+		if linked[repo.FullName] || slices.ContainsFunc(strings.Fields(words), func(w string) bool { return !strings.Contains(name, w) }) {
+			continue
+		}
+		if at < 0 {
+			at = len(out.Groups)
+			out.Groups = append(out.Groups, SearchGroup{Type: SearchType(search.Repo), Results: []SearchResult{}})
+		}
+		g := &out.Groups[at]
+		g.Total++
+		if len(g.Results) < min(max(limit, 1), 50) {
+			host := "GitHub"
+			if repo.Provider == source.AzureDevOps {
+				host = "Azure DevOps"
+			}
+			g.Results = append(g.Results, SearchResult{Type: SearchType(search.Repo), Id: repo.Provider + " " + repo.FullName,
+				Title: repo.FullName, Subtitle: host + " repository"})
+		}
+	}
+	return nil
 }

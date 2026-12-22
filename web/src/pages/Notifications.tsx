@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { getJSON, sendJSON } from '../api/client'
-import { Button, Checkbox, EmptyState, ErrorState, Skeleton, StatusBadge } from '../components'
+import { Button, Checkbox, EmptyState, ErrorState, Skeleton, StatusBadge, Time } from '../components'
 import { announceUnread, severityTone, type Notification, type NotificationKind } from './notificationView'
 import { useLoad } from './useLoad'
+import { dateFormat } from '../time'
 
 type Page = { notifications: Notification[]; unread: number; next_before?: string }
 
-const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
+const when = dateFormat({ dateStyle: 'medium', timeStyle: 'short' }).format
 
 /** Everything Iglu told this person, newest first, and which kinds they hear about (spec §22). */
 export function Notifications() {
@@ -22,7 +23,8 @@ export function Notifications() {
     return sendJSON<{ unread: number }>('POST', '/api/notifications/read', ids ? { ids } : {}).then(({ unread }) => {
       const now = new Date().toISOString()
       const hit = (n: Notification) => !n.read_at && (!ids || ids.includes(n.id))
-      setPage({ ...shown, unread, notifications: shown.notifications.map((n) => (hit(n) ? { ...n, read_at: now } : n)) })
+      // From the newest page, so two marked quickly both stay read.
+      setPage((p = shown) => ({ ...p, unread, notifications: p.notifications.map((n) => (hit(n) ? { ...n, read_at: now } : n)) }))
       announceUnread(unread)
     })
   }
@@ -38,7 +40,7 @@ export function Notifications() {
     setOlder('busy')
     getJSON<Page>(`/api/notifications?before=${encodeURIComponent(shown.next_before)}`).then(
       (more) => {
-        setPage({ ...more, notifications: [...shown.notifications, ...more.notifications] })
+        setPage((p = shown) => ({ ...more, notifications: [...p.notifications, ...more.notifications] }))
         setOlder('idle')
       },
       () => setOlder('failed'),
@@ -123,7 +125,7 @@ function NoticeRow({ notice: n, onRead }: { notice: Notification; onRead: () => 
         </div>
         {n.body && <p className="rows__source">{n.body}</p>}
         <div className="rows__meta">
-          <time dateTime={n.created_at}>{when(new Date(n.created_at))}</time>
+          <Time at={n.created_at}>{when(new Date(n.created_at))}</Time>
         </div>
       </div>
       {unread && (

@@ -40,6 +40,8 @@ var policyFields = []Definition{
 		Type: TypeInt, Default: 30, Min: zero, Unit: "days", ZeroIsUnlimited: true, Category: "igloos_resources", Subcategory: "Lifetime", Merge: MergeMax, Control: ControlHard, Scopes: igloo}),
 	policy(Definition{Key: "igloos.idle_stop_minutes", Label: "Stop when idle after", Help: "How long an igloo may sit unused before Iglu stops it. 0 means it is never stopped for being idle.",
 		Type: TypeInt, Default: 60, Min: zero, Unit: "minutes", ZeroIsUnlimited: true, Category: "igloos_resources", Subcategory: "Lifetime", Merge: MergeMax, Control: ControlHard, Scopes: igloo}),
+	policy(Definition{Key: "igloos.naming_rule", Label: "Igloo naming rules", Help: "The naming rules new igloo names follow, by rule ID. A name must follow one of them; the first names new igloos. None means any valid name.",
+		Type: TypeList, Elem: TypeString, Default: []string{}, Category: "igloos_resources", Subcategory: "Templates", Merge: MergeUnion, Control: ControlHard}),
 	policy(Definition{Key: "igloos.allowed_templates", Label: "Templates", Help: "The templates igloos may be made from, by template ID.",
 		Type: TypeList, Elem: TypeString, Default: []string{}, Category: "igloos_resources", Subcategory: "Templates", Merge: MergeUnion, Control: ControlHard, Scopes: igloo}),
 
@@ -253,6 +255,9 @@ var policyFields = []Definition{
 			{Key: "firm", Label: "The whole firm", Type: TypeInt, Min: zero, Unit: "days", ZeroIsUnlimited: true, Merge: MergeMax},
 		}, Default: map[string]any{}, Category: "hosting_web_names", Subcategory: "Sites", Merge: MergeFieldwise, Control: ControlHard}),
 
+	policy(Definition{Key: "hosting.require_tutorials", Label: "Tutorials before firm-wide sharing", Help: "Tutorial IDs a person must have passed before their sites may be shown to the whole firm. Every group's list adds up.",
+		Type: TypeList, Elem: TypeString, Default: []string{}, Category: "hosting_web_names", Subcategory: "Sites", Merge: MergeUnion, Control: ControlHard}),
+
 	// Languages and code quality.
 	policy(Definition{Key: "runtimes.allowed", Label: "Language versions", Help: "The versions of each language an igloo may use, as versions or patterns such as 3.12.*.",
 		Type: TypeObject, KeyPattern: langKey, KeyLabel: "language name", Values: &Definition{Key: "versions", Label: "Versions", Type: TypeList, Elem: TypeString, Merge: MergeUnion},
@@ -289,8 +294,10 @@ var policyFields = []Definition{
 		Type: TypeBool, Default: true, Category: "general", Subcategory: "Learning", Merge: MergeOr, Control: ControlHard}),
 	policy(Definition{Key: "learning.nudges", Label: "Learning nudges", Help: "Whether Iglu suggests a short tutorial when a person first meets a feature.",
 		Type: TypeBool, Default: true, Category: "general", Subcategory: "Learning", Merge: MergeOr, Control: ControlHard}),
+	policy(Definition{Key: "learning.samples", Label: "Guided samples", Help: "Whether the guided analyst and developer samples are offered as repository templates and on the getting-started checklist.",
+		Type: TypeBool, Default: true, Category: "general", Subcategory: "Learning", Merge: MergeOr, Control: ControlHard}),
 	// Data access (§8.3) and download approval (§16.1).
-	policy(Definition{Key: "data.data_access", Label: "Data access rules", Help: "Which data sources a person may attach, how, and under what conditions. Each rule names its sources with a selector such as slug:trades-uat or env:uat&class:internal; a restricted source is matched only by its slug. Rules are kept apart: any rule whose conditions an igloo meets may be used.",
+	policy(Definition{Key: "data.data_access", Label: "Data access rules", Help: "Which data sources a person may attach, how, and under what conditions. Each rule names its sources with a selector such as slug:trades-uat or env:uat&class:internal; a restricted source is matched only by its slug. Rules are kept apart: any rule whose conditions an igloo meets may be used. Read access is enforced for drives, storage and service accounts; for a person's own or Entra sign-in to a database it is advisory, since the database's permissions decide.",
 		Type: TypeList, Elem: TypeObject, Item: &Definition{Key: "rule", Label: "Rule", Type: TypeObject, Fields: []Definition{
 			dataSource,
 			{Key: "mode", Label: "Mode", Type: TypeEnum, Allowed: dataModes},
@@ -311,20 +318,21 @@ var policyFields = []Definition{
 		Scopes: []Scope{ScopePolicy}, Restart: RestartNone, Since: "0.1.0"},
 	policy(Definition{Key: "data.download_from_drives", Label: "Download from drives", Help: "Whether files on attached network drives may be downloaded, under the same download rules as the igloo.",
 		Type: TypeBool, Default: false, Category: "data_access", Subcategory: "Drives", Merge: MergeOr, Control: ControlHard}),
+	// Its strictest parts are requirements: a restrict policy adds to them.
 	policy(Definition{Key: "features.download_approval", PersonalData: "approvers named as user:<sign-in name>", Label: "Download approval", Help: "How downloads are approved when file download needs approval: who approves, how many, which files, and the scanning applied.",
 		Type: TypeObject, Fields: []Definition{
 			{Key: "approvers", Label: "Approvers", Type: TypeList, Elem: TypeString, Pattern: `^(group_owners|line_manager|role:[a-z][a-z0-9_]*|group:[0-9a-f-]{36}|user:\S+)$`, Merge: MergeUnion},
-			{Key: "min_approvals", Label: "Approvals needed", Type: TypeInt, Min: one, Max: new(2.0), Merge: MergeMax},
+			{Key: "min_approvals", Label: "Approvals needed", Type: TypeInt, Min: one, Max: new(2.0), Merge: MergeStrictest},
 			{Key: "self_approve_below_kb", Label: "Self-approve below", Type: TypeInt, Min: zero, Unit: "KB", Merge: MergeMin},
 			{Key: "max_file_mb", Label: "Largest file", Type: TypeInt, Min: one, Unit: "MB", Merge: MergeMax},
 			{Key: "allowed_extensions", Label: "Allowed file types", Type: TypeList, Elem: TypeString, Pattern: extension, EmptyMeansAll: true, Merge: MergeUnion},
-			{Key: "blocked_extensions", Label: "Blocked file types", Type: TypeList, Elem: TypeString, Pattern: extension, Merge: MergeUnion},
+			{Key: "blocked_extensions", Label: "Blocked file types", Type: TypeList, Elem: TypeString, Pattern: extension, Merge: MergeStrictest},
 			{Key: "dlp_scan", Label: "Scan", Type: TypeEnum, Allowed: []string{"off", "secrets", "secrets_and_patterns"}, Merge: MergeStrictest},
-			{Key: "dlp_patterns", Label: "Scan patterns", Type: TypeList, Elem: TypeString, Merge: MergeUnion},
-			{Key: "justification_required", Label: "Reason required", Type: TypeBool, Merge: MergeOr},
+			{Key: "dlp_patterns", Label: "Scan patterns", Type: TypeList, Elem: TypeString, Merge: MergeStrictest},
+			{Key: "justification_required", Label: "Reason required", Type: TypeBool, Merge: MergeStrictest},
 			{Key: "link_expiry_hours", Label: "Link lasts", Type: TypeInt, Min: one, Unit: "hours", Merge: MergeMax},
 			{Key: "link_max_uses", Label: "Link uses", Type: TypeInt, Min: one, Merge: MergeMax},
-			{Key: "notify_owner_on_download", Label: "Tell the owner", Type: TypeBool, Merge: MergeOr},
+			{Key: "notify_owner_on_download", Label: "Tell the owner", Type: TypeBool, Merge: MergeStrictest},
 		}, Default: map[string]any{
 			"approvers": []string{"group_owners"}, "min_approvals": 1, "self_approve_below_kb": 0, "max_file_mb": 50,
 			"allowed_extensions": []string{".csv", ".xlsx", ".png", ".pdf", ".txt", ".md", ".py", ".ipynb"},

@@ -66,6 +66,7 @@
 /* Hour, day or week: one choice of three, pressed state shown by fill. */
 .segmented {
   display: inline-flex;
+  flex-wrap: wrap;
   padding: 2px;
   border: 1px solid var(--color-border-control);
   border-radius: var(--radius-control);

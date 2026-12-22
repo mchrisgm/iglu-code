@@ -46,6 +46,17 @@ func (q *Queries) DeletePerson(ctx context.Context, userID pgtype.UUID) (int64, 
 	return result.RowsAffected(), nil
 }
 
+const deletePersonInvitations = `-- name: DeletePersonInvitations :exec
+DELETE FROM pending_users WHERE claimed_user_id = $1
+`
+
+// The invitation a person signed in with names them, and deleting them would
+// only empty its claimed_user_id.
+func (q *Queries) DeletePersonInvitations(ctx context.Context, userID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deletePersonInvitations, userID)
+	return err
+}
+
 const deletePersonRoleAssignments = `-- name: DeletePersonRoleAssignments :exec
 DELETE FROM role_assignments WHERE principal_type = 'user' AND principal_id = $1::text
 `
@@ -53,6 +64,18 @@ DELETE FROM role_assignments WHERE principal_type = 'user' AND principal_id = $1
 func (q *Queries) DeletePersonRoleAssignments(ctx context.Context, userID string) error {
 	_, err := q.db.Exec(ctx, deletePersonRoleAssignments, userID)
 	return err
+}
+
+const deletePrivacyExport = `-- name: DeletePrivacyExport :execrows
+DELETE FROM privacy_exports WHERE id = $1
+`
+
+func (q *Queries) DeletePrivacyExport(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deletePrivacyExport, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const erasureBlockers = `-- name: ErasureBlockers :many
@@ -122,6 +145,32 @@ func (q *Queries) Erasures(ctx context.Context, maxRows int32) ([]PrivacyErasure
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const expirePrivacyExports = `-- name: ExpirePrivacyExports :many
+WITH gone AS (DELETE FROM privacy_exports WHERE expires_at <= $1::timestamptz)
+SELECT id FROM privacy_exports WHERE expires_at > $1::timestamptz
+`
+
+// Drops the expired exports and returns the ids of the rest.
+func (q *Queries) ExpirePrivacyExports(ctx context.Context, now pgtype.Timestamptz) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, expirePrivacyExports, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -259,6 +308,37 @@ func (q *Queries) IgloosToErase(ctx context.Context, userID pgtype.UUID) ([]Iglo
 	return items, nil
 }
 
+const insertPrivacyExport = `-- name: InsertPrivacyExport :one
+INSERT INTO privacy_exports (subject_id, requested_by, file_name, expires_at)
+VALUES ($1, $2, $3, $4) RETURNING id, subject_id, requested_by, file_name, created_at, expires_at
+`
+
+type InsertPrivacyExportParams struct {
+	SubjectID   pgtype.UUID
+	RequestedBy pgtype.UUID
+	FileName    string
+	ExpiresAt   pgtype.Timestamptz
+}
+
+func (q *Queries) InsertPrivacyExport(ctx context.Context, arg InsertPrivacyExportParams) (PrivacyExport, error) {
+	row := q.db.QueryRow(ctx, insertPrivacyExport,
+		arg.SubjectID,
+		arg.RequestedBy,
+		arg.FileName,
+		arg.ExpiresAt,
+	)
+	var i PrivacyExport
+	err := row.Scan(
+		&i.ID,
+		&i.SubjectID,
+		&i.RequestedBy,
+		&i.FileName,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
 const latestPurgeRuns = `-- name: LatestPurgeRuns :many
 SELECT day, started_at, finished_at, report_json FROM privacy_purge_runs ORDER BY day DESC LIMIT $1
 `
@@ -385,7 +465,7 @@ SELECT json_build_object(
   'search', (SELECT json_build_object(
       'pinned', (SELECT coalesce(json_agg(json_build_object('type', p.object_type, 'id', p.object_id) ORDER BY p.object_type, p.object_id), '[]') FROM search_pins p WHERE p.user_id = $1),
       'recent', (SELECT coalesce(json_agg(json_build_object('type', r.object_type, 'id', r.object_id, 'used_at', r.used_at) ORDER BY r.used_at DESC), '[]') FROM search_recent r WHERE r.user_id = $1))),
-  'downloads', (SELECT coalesce(json_agg(json_build_object('igloo', d.igloo_name, 'justification', d.justification, 'status', d.status, 'files', d.files, 'created_at', d.created_at, 'decided_at', d.decided_at) ORDER BY d.created_at), '[]')
+  'downloads', (SELECT coalesce(json_agg(json_build_object('igloo', d.igloo_name, 'site', d.site_name, 'justification', d.justification, 'status', d.status, 'files', d.files, 'created_at', d.created_at, 'decided_at', d.decided_at) ORDER BY d.created_at), '[]')
       FROM download_requests d WHERE d.requester_id = $1),
   'download_decisions', (SELECT coalesce(json_agg(json_build_object('igloo', d.igloo_name, 'approve', x.approve, 'comment', x.comment, 'decided_at', x.decided_at) ORDER BY x.decided_at), '[]')
       FROM download_decisions x JOIN download_requests d ON d.id = x.request_id WHERE x.approver_id = $1),
@@ -403,9 +483,40 @@ SELECT json_build_object(
       FROM data_access_requests r JOIN data_sources d ON d.id = r.source_id WHERE $1 IN (r.user_id, r.owner_decided_by, r.manager_decided_by)),
   'data_access_grants', (SELECT coalesce(json_agg(json_build_object('source', d.name, 'mode', g.mode, 'approved_at', g.approved_at, 'expires_at', g.expires_at, 'revoked_at', g.revoked_at) ORDER BY g.approved_at), '[]')
       FROM data_access_grants g JOIN data_sources d ON d.id = g.source_id WHERE g.user_id = $1),
+  'overrides', (SELECT coalesce(json_agg(json_build_object('settings', o.fields, 'reason', o.reason, 'expires_at', o.expires_at, 'created_at', o.created_at) ORDER BY o.created_at), '[]')
+      FROM user_overrides o WHERE o.user_id = $1),
+  'access_grants', (SELECT coalesce(json_agg(json_build_object('field', g.field, 'value', g.value, 'created_at', g.created_at, 'expires_at', g.expires_at) ORDER BY g.created_at), '[]')
+      FROM grants g WHERE g.user_id = $1),
+  'role_activations', (SELECT coalesce(json_agg(json_build_object('role', r.name, 'reason', ra.reason, 'activated_at', ra.activated_at, 'expires_at', ra.expires_at) ORDER BY ra.activated_at), '[]')
+      FROM role_activations ra JOIN role_assignments a ON a.id = ra.assignment_id JOIN roles r ON r.id = a.role_id WHERE ra.user_id = $1),
+  'barrier_crossings', (SELECT coalesce(json_agg(json_build_object('barrier', b.name, 'reason', c.reason, 'status', c.status, 'days', c.days, 'created_at', c.created_at, 'decided_at', c.decided_at, 'decision_note', c.decision_note, 'expires_at', c.expires_at, 'requested_by_them', c.user_id = $1, 'decided_by_them', c.approved_by = $1) ORDER BY c.created_at), '[]')
+      FROM barrier_crossings c JOIN barriers b ON b.id = c.barrier_id WHERE c.user_id = $1 OR c.approved_by = $1),
+  'access_reviews', (SELECT coalesce(json_agg(json_build_object('campaign', c.name, 'subject_type', i.subject_type, 'group', g.name, 'decision', i.decision, 'reason', i.reason, 'decided_at', i.decided_at, 'about_them', i.user_id = $1, 'decided_by_them', i.decided_by = $1) ORDER BY c.created_at, i.id), '[]')
+      FROM access_review_items i JOIN access_review_campaigns c ON c.id = i.campaign_id LEFT JOIN groups g ON g.id = i.group_id
+      WHERE $1 IN (i.user_id, i.reviewer_id, i.decided_by)),
+  'ai_policy_acknowledgements', (SELECT coalesce(json_agg(json_build_object('provider', a.provider_id, 'text', a.text, 'acknowledged_at', a.acknowledged_at) ORDER BY a.acknowledged_at), '[]')
+      FROM ai_policy_acks a WHERE a.user_id = $1),
+  -- Names only: a secret's value, or a source's password, is never exported.
+  'personal_secrets', (SELECT coalesce(json_agg(json_build_object('name', p.name, 'description', p.description, 'delivery', p.delivery, 'created_at', p.created_at, 'rotated_at', p.rotated_at, 'expires_at', p.expires_at) ORDER BY p.name), '[]')
+      FROM personal_secrets p WHERE p.user_id = $1),
+  'data_sign_ins', (SELECT coalesce(json_agg(json_build_object('source', d.name, 'username', dc.username, 'updated_at', dc.updated_at) ORDER BY d.name), '[]')
+      FROM data_credentials dc JOIN data_sources d ON d.id = dc.source_id WHERE dc.user_id = $1),
+  'data_credentials_issued', (SELECT coalesce(json_agg(json_build_object('source', d.name, 'purpose', di.purpose, 'issued_at', di.issued_at) ORDER BY di.issued_at), '[]')
+      FROM data_credential_issues di JOIN data_sources d ON d.id = di.source_id WHERE di.user_id = $1),
+  'azure_devops_link', (SELECT json_build_object('subject', l.subject, 'linked_at', l.linked_at) FROM ado_push_links l WHERE l.user_id = $1),
+  'saved_configurations', (SELECT coalesce(json_agg(json_build_object('name', x.name, 'kind', x.kind, 'description', x.description, 'settings', x.settings, 'saved_at', x.at) ORDER BY x.at), '[]')
+      FROM (SELECT d.name, 'igloo' AS kind, d.description, d.settings_json AS settings, d.created_at AS at FROM igloo_definitions d WHERE d.owner_id = $1
+            UNION ALL SELECT p.name, 'preset', '', p.settings, p.updated_at FROM igloo_presets p WHERE p.user_id = $1) x),
+  'muted_notifications', (SELECT coalesce(json_agg(n.kind ORDER BY n.kind), '[]') FROM notification_mutes n WHERE n.user_id = $1),
+  'invitation', (SELECT coalesce(json_agg(json_build_object('email', p.email_normalised, 'directory_id', p.resolved_oid, 'github_login', p.github_login, 'display_name', p.display_name, 'department', p.department, 'persona', p.persona, 'welcome_note', p.welcome_note, 'note', p.note, 'status', p.status, 'created_at', p.created_at, 'claimed_at', p.claimed_at) ORDER BY p.created_at), '[]')
+      FROM pending_users p WHERE p.claimed_user_id = $1),
   'usage', (SELECT coalesce(json_agg(json_build_object('day', x.day, 'egress_connections', x.connections, 'egress_bytes_up', x.up, 'egress_bytes_down', x.down) ORDER BY x.day), '[]')
-      FROM (SELECT date_trunc('day', e.minute)::date AS day, sum(e.connections) AS connections, sum(e.bytes_up) AS up, sum(e.bytes_down) AS down
-            FROM egress_usage e WHERE e.user_id = $1 GROUP BY 1) x),
+      FROM (SELECT date_trunc('day', e.at)::date AS day, sum(e.connections) AS connections, sum(e.bytes_up) AS up, sum(e.bytes_down) AS down
+            FROM (SELECT minute AS at, connections, bytes_up, bytes_down FROM egress_usage WHERE user_id = $1
+                  UNION ALL SELECT hour, connections, bytes_up, bytes_down FROM egress_usage_hours WHERE user_id = $1) e GROUP BY 1) x),
+  'connection_log', (SELECT coalesce(json_agg(json_build_object('day', x.day, 'host', x.host, 'port', x.port, 'refused_because', x.reason, 'connections', x.count) ORDER BY x.day, x.host, x.port, x.reason), '[]')
+      FROM (SELECT date_trunc('day', ed.minute)::date AS day, ed.host, ed.port, ed.reason, sum(ed.count) AS count
+            FROM egress_decisions ed WHERE ed.user_id = $1 GROUP BY 1, 2, 3, 4) x),
   'data_usage', (SELECT coalesce(json_agg(json_build_object('day', x.day, 'source', x.source, 'connections', x.connections, 'bytes_up', x.up, 'bytes_down', x.down) ORDER BY x.day, x.source), '[]')
       FROM (SELECT date_trunc('day', du.hour)::date AS day, s.name AS source, sum(du.connections) AS connections, sum(du.bytes_up) AS up, sum(du.bytes_down) AS down
             FROM data_usage du JOIN data_sources s ON s.id = du.source_id WHERE du.user_id = $1 GROUP BY 1, 2) x),
@@ -426,6 +537,31 @@ func (q *Queries) PersonalData(ctx context.Context, userID pgtype.UUID) ([]byte,
 	var data []byte
 	err := row.Scan(&data)
 	return data, err
+}
+
+const privacyExport = `-- name: PrivacyExport :one
+SELECT id, subject_id, requested_by, file_name, created_at, expires_at FROM privacy_exports WHERE id = $1 AND requested_by = $2 AND expires_at > $3
+`
+
+type PrivacyExportParams struct {
+	ID          pgtype.UUID
+	RequestedBy pgtype.UUID
+	Now         pgtype.Timestamptz
+}
+
+// An export its requester may still download.
+func (q *Queries) PrivacyExport(ctx context.Context, arg PrivacyExportParams) (PrivacyExport, error) {
+	row := q.db.QueryRow(ctx, privacyExport, arg.ID, arg.RequestedBy, arg.Now)
+	var i PrivacyExport
+	err := row.Scan(
+		&i.ID,
+		&i.SubjectID,
+		&i.RequestedBy,
+		&i.FileName,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+	)
+	return i, err
 }
 
 const purgeDataIssues = `-- name: PurgeDataIssues :execrows
@@ -493,21 +629,42 @@ func (q *Queries) PurgeDownloadRequests(ctx context.Context, arg PurgeDownloadRe
 	return result.RowsAffected(), nil
 }
 
-const purgeEgressUsage = `-- name: PurgeEgressUsage :execrows
-DELETE FROM egress_usage WHERE (igloo_id, host, minute) IN (
-    SELECT e.igloo_id, e.host, e.minute FROM egress_usage e
+const purgeEgressDecisions = `-- name: PurgeEgressDecisions :execrows
+DELETE FROM egress_decisions WHERE (igloo_id, host, port, reason, minute) IN (
+    SELECT e.igloo_id, e.host, e.port, e.reason, e.minute FROM egress_decisions e
     WHERE e.minute < $1
       AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND (h.id = e.igloo_id OR h.owner_id = e.user_id))
     LIMIT $2)
 `
 
-type PurgeEgressUsageParams struct {
+type PurgeEgressDecisionsParams struct {
 	Before  pgtype.Timestamptz
 	MaxRows int32
 }
 
-func (q *Queries) PurgeEgressUsage(ctx context.Context, arg PurgeEgressUsageParams) (int64, error) {
-	result, err := q.db.Exec(ctx, purgeEgressUsage, arg.Before, arg.MaxRows)
+func (q *Queries) PurgeEgressDecisions(ctx context.Context, arg PurgeEgressDecisionsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeEgressDecisions, arg.Before, arg.MaxRows)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const purgeEgressUsageHours = `-- name: PurgeEgressUsageHours :execrows
+DELETE FROM egress_usage_hours WHERE (igloo_id, user_id, host, hour) IN (
+    SELECT e.igloo_id, e.user_id, e.host, e.hour FROM egress_usage_hours e
+    WHERE e.hour < $1
+      AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND (h.id = e.igloo_id OR h.owner_id = e.user_id))
+    LIMIT $2)
+`
+
+type PurgeEgressUsageHoursParams struct {
+	Before  pgtype.Timestamptz
+	MaxRows int32
+}
+
+func (q *Queries) PurgeEgressUsageHours(ctx context.Context, arg PurgeEgressUsageHoursParams) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeEgressUsageHours, arg.Before, arg.MaxRows)
 	if err != nil {
 		return 0, err
 	}
@@ -613,6 +770,48 @@ func (q *Queries) PurgeSiteViewers(ctx context.Context, arg PurgeSiteViewersPara
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const rollUpEgressUsage = `-- name: RollUpEgressUsage :one
+WITH gone AS (
+    DELETE FROM egress_usage WHERE (igloo_id, host, minute) IN (
+        SELECT e.igloo_id, e.host, e.minute FROM egress_usage e
+        WHERE e.minute < date_trunc('hour', $1::timestamptz)
+          AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND (h.id = e.igloo_id OR h.owner_id = e.user_id))
+        LIMIT $2)
+    RETURNING igloo_id, user_id, host, minute, connections, bytes_up, bytes_down
+), kept AS (
+    INSERT INTO egress_usage_hours AS u (igloo_id, user_id, host, hour, connections, bytes_up, bytes_down)
+    SELECT g.igloo_id, g.user_id,
+           CASE WHEN g.host = ANY($3::text[]) OR EXISTS (SELECT 1 FROM unnest($4::text[]) AS s WHERE right(g.host, length(s)) = s) THEN g.host ELSE '' END AS kept_host,
+           date_trunc('hour', g.minute) AS at, sum(g.connections), sum(g.bytes_up), sum(g.bytes_down)
+    FROM gone g GROUP BY g.igloo_id, g.user_id, kept_host, at
+    ON CONFLICT (igloo_id, user_id, host, hour) DO UPDATE SET connections = u.connections + excluded.connections,
+        bytes_up = u.bytes_up + excluded.bytes_up, bytes_down = u.bytes_down + excluded.bytes_down
+)
+SELECT count(*) FROM gone
+`
+
+type RollUpEgressUsageParams struct {
+	Before   pgtype.Timestamptz
+	MaxRows  int32
+	Hosts    []string
+	Suffixes []string
+}
+
+// Turns old per-minute egress counts into hourly ones and says how many rows
+// went. Only hosts of the given names and wildcard suffixes (AI services)
+// keep their name.
+func (q *Queries) RollUpEgressUsage(ctx context.Context, arg RollUpEgressUsageParams) (int64, error) {
+	row := q.db.QueryRow(ctx, rollUpEgressUsage,
+		arg.Before,
+		arg.MaxRows,
+		arg.Hosts,
+		arg.Suffixes,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const stagedDownloadsOf = `-- name: StagedDownloadsOf :many

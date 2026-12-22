@@ -10,6 +10,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -96,9 +97,6 @@ func (s *Service) AddMembers(ctx context.Context, group, actor string, users []s
 }
 
 // RemoveMember takes away a membership that was added by hand.
-//
-// shortcut: admins.min_admins is not checked when this takes the admin role
-// away from someone who held it through the group; see issue #78.
 func (s *Service) RemoveMember(ctx context.Context, group, user string) error {
 	_, _, key, err := s.find(ctx, group, true)
 	if err != nil {
@@ -106,14 +104,18 @@ func (s *Service) RemoveMember(ctx context.Context, group, user string) error {
 	}
 	var person pgtype.UUID
 	_ = person.Scan(user) // an id that is none matches no row
-	n, err := store.New(s.pool).DeleteGroupMember(ctx, store.DeleteGroupMemberParams{GroupID: key, UserID: person})
-	if err != nil {
-		return fmt.Errorf("groups: %w", err)
-	}
-	if n == 0 {
-		return &Problem{"not_direct", "This person was not added to the group by hand. Someone who is a member through a linked group stays until the link is removed."}
-	}
-	return nil
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		return s.leaving(ctx, tx, func() error {
+			n, err := store.New(tx).DeleteGroupMember(ctx, store.DeleteGroupMemberParams{GroupID: key, UserID: person})
+			if err != nil {
+				return fmt.Errorf("groups: %w", err)
+			}
+			if n == 0 {
+				return &Problem{"not_direct", "This person was not added to the group by hand. Someone who is a member through a linked group stays until the link is removed."}
+			}
+			return nil
+		})
+	})
 }
 
 // AddLink links a group to an Entra group or a GitHub team. Linking the same
@@ -160,14 +162,18 @@ func (s *Service) RemoveLink(ctx context.Context, group, provider, ref string) e
 	if provider == "microsoft" {
 		ref = strings.ToLower(ref) // the one spelling AddLink stores
 	}
-	n, err := store.New(s.pool).DeleteGroupLink(ctx, store.DeleteGroupLinkParams{GroupID: key, Provider: provider, GroupRef: ref})
-	if err != nil {
-		return fmt.Errorf("groups: %w", err)
-	}
-	if n == 0 {
-		return &Problem{"not_found", "The group has no such link."}
-	}
-	return nil
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		return s.leaving(ctx, tx, func() error {
+			n, err := store.New(tx).DeleteGroupLink(ctx, store.DeleteGroupLinkParams{GroupID: key, Provider: provider, GroupRef: ref})
+			if err != nil {
+				return fmt.Errorf("groups: %w", err)
+			}
+			if n == 0 {
+				return &Problem{"not_found", "The group has no such link."}
+			}
+			return nil
+		})
+	})
 }
 
 // Links lists a group's links, by provider and id.
@@ -347,6 +353,73 @@ func (s *Service) Above(ctx context.Context, group string) ([]string, error) {
 		for _, parent := range g.Parents {
 			todo = append(todo, parent.ID)
 		}
+	}
+	return out, nil
+}
+
+// MemberCounts is how many people Members lists for each group made by
+// hand, from one read of every membership.
+func (s *Service) MemberCounts(ctx context.Context) (map[string]int, error) {
+	q := store.New(s.pool)
+	all, err := load(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	var keys []pgtype.UUID
+	for id, g := range all {
+		var key pgtype.UUID
+		if _ = key.Scan(id); !g.Builtin {
+			keys = append(keys, key)
+		}
+	}
+	direct, err := q.ListDirectMembers(ctx, keys)
+	if err != nil {
+		return nil, fmt.Errorf("groups: %w", err)
+	}
+	linked, err := q.ListLinkedMembers(ctx, keys)
+	if err != nil {
+		return nil, fmt.Errorf("groups: %w", err)
+	}
+	own := map[string][]string{}
+	for _, m := range direct {
+		own[m.GroupID.String()] = append(own[m.GroupID.String()], m.UserID.String())
+	}
+	for _, m := range linked {
+		own[m.GroupID.String()] = append(own[m.GroupID.String()], m.UserID.String())
+	}
+	out := map[string]int{}
+	for id, g := range all {
+		if g.Builtin {
+			continue
+		}
+		// The group and every group below it, as in Members.
+		people, seen := map[string]bool{}, map[string]bool{id: true}
+		for todo := []string{id}; len(todo) > 0; todo = todo[1:] {
+			for _, user := range own[todo[0]] {
+				people[user] = true
+			}
+			for _, child := range all[todo[0]].Children {
+				if !seen[child.ID] {
+					seen[child.ID] = true
+					todo = append(todo, child.ID)
+				}
+			}
+		}
+		out[id] = len(people)
+	}
+	return out, nil
+}
+
+// HoldersOf lists who holds a sign-in provider's group, by id: who a link to
+// it would make members.
+func (s *Service) HoldersOf(ctx context.Context, provider, ref string) ([]string, error) {
+	ids, err := store.New(s.pool).HoldersOfExternalGroup(ctx, store.HoldersOfExternalGroupParams{Provider: provider, GroupID: ref})
+	if err != nil {
+		return nil, fmt.Errorf("groups: %w", err)
+	}
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = id.String()
 	}
 	return out, nil
 }

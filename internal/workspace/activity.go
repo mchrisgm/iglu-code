@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"mime"
 	"net"
 	"net/http"
 	"net/url"
@@ -190,7 +191,7 @@ func (s *Service) refusal(ctx context.Context, ig store.Igloo, app, rest string,
 		// JupyterLab hands out whole files at /files/, converted notebooks at
 		// /nbconvert/ and any of them with ?download (spec §12.15). Opening a
 		// file to work on it reads /api/contents, which stays.
-		if !downloads(ig) && (strings.HasPrefix(p, "/files/") || strings.HasPrefix(p, "/nbconvert/") || query.Has("download")) {
+		if !downloadsOn(ig) && (strings.HasPrefix(p, "/files/") || strings.HasPrefix(p, "/nbconvert/") || query.Has("download")) {
 			return "Downloading files is not part of your access, so this file cannot be downloaded here."
 		}
 		return ""
@@ -203,7 +204,7 @@ func (s *Service) refusal(ctx context.Context, ig store.Igloo, app, rest string,
 			return "Previewing ports is not part of your access. Ask for hosting to use it."
 		}
 	}
-	if strings.HasSuffix(p, "/vscode-remote-resource") && !downloads(ig) {
+	if strings.HasSuffix(p, "/vscode-remote-resource") && !downloadsOn(ig) {
 		// VS Code serves any file named by path here; with downloads off only
 		// code-server's own files, such as built-in extensions' icons, may go.
 		files := query["path"]
@@ -214,12 +215,50 @@ func (s *Service) refusal(ctx context.Context, ig store.Igloo, app, rest string,
 	return ""
 }
 
+// leaves says whether an app's answer is a file of the owner's going to their
+// browser, its name, and whether it is saved there rather than shown.
+func leaves(app string, res *http.Response) (name string, saved, ok bool) {
+	if res.StatusCode != http.StatusOK || res.Request == nil || res.Request.Method == http.MethodHead {
+		return "", false, false
+	}
+	p := path.Clean("/" + res.Request.URL.Path)
+	if d := res.Header.Get("Content-Disposition"); isAttachment(d) {
+		name = path.Base(p)
+		if _, params, err := mime.ParseMediaType(d); err == nil && params["filename"] != "" {
+			name = path.Base(params["filename"])
+		}
+		return name, true, true
+	}
+	lower := strings.ToLower(p)
+	switch {
+	case app == "jupyterlab" && (strings.HasPrefix(lower, "/files/") || strings.HasPrefix(lower, "/nbconvert/")):
+		return path.Base(p), true, true
+	case app == "vscode" && strings.HasSuffix(lower, "/vscode-remote-resource"):
+		files := res.Request.URL.Query()["path"]
+		if len(files) == 0 {
+			return "", false, false
+		}
+		file := path.Clean(files[len(files)-1])
+		own := len(files) == 1 && (strings.HasPrefix(file, codeServerFiles) || strings.HasPrefix(file, extensionFiles))
+		return path.Base(file), false, !own
+	}
+	return "", false, false
+}
+
+func isAttachment(disposition string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(disposition)), "attachment")
+}
+
+// extensionFiles is where code-server keeps the owner's extensions, whose
+// icons and pages it serves like any other file.
+const extensionFiles = "/home/dev/.local/share/code-server/extensions/"
+
 // codeServerFiles is where code-server is installed in Iglu's templates.
 const codeServerFiles = "/usr/lib/code-server/"
 
-// downloads says whether ig's settings let files leave it freely. With
+// downloadsOn says whether ig's settings let files leave it freely. With
 // approval the only way out is Iglu's Downloads panel (spec §16).
-func downloads(ig store.Igloo) bool {
+func downloadsOn(ig store.Igloo) bool {
 	var v struct {
 		Download string `json:"features.file_download"`
 	}

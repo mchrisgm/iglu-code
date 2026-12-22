@@ -38,6 +38,9 @@ func TestMockIgloosEnrolAndRun(t *testing.T) {
 	if err := registerMockTemplate(ctx, pool); err != nil {
 		t.Fatalf("a restart cannot register the mock template again: %v", err)
 	}
+	if _, err := mockPerson(ctx, pool, "alice"); err != nil {
+		t.Fatal(err)
+	}
 	for range 2 {
 		if err := seedMockRuntimes(ctx, pool); err != nil {
 			t.Fatalf("the mock runtime catalogue: %v", err)
@@ -48,6 +51,28 @@ func TestMockIgloosEnrolAndRun(t *testing.T) {
 		FROM runtimes`).Scan(&published, &blocked); err != nil || published != len(mockRuntimes)-1 || blocked != 1 {
 		t.Errorf("mock runtimes: %d published, %d blocked, %v", published, blocked, err)
 	}
+	subnet := network.Config{
+		Subnet: netip.MustParsePrefix("10.77.0.0/24"), Bridge: "vmbr1", Gateway: netip.MustParseAddr("10.77.0.1"),
+		Internal: netip.MustParseAddr("10.77.0.2"), DNS: netip.MustParseAddr("10.77.0.1"),
+	}
+	p := igloos.NewProvisioner(svc, subnet, "", "")
+	svc.Dial = mockDial
+	// The demo's igloo inside a blocked version's grace period (spec §30) builds too.
+	if _, err := p.Next(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := bootMockAgents(ctx, pool, svc); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Next(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var demo string
+	if err := pool.QueryRow(ctx, `SELECT i.status || ' ' || ir.version || i.error FROM igloos i
+		JOIN igloo_runtimes ir ON ir.igloo_id = i.id JOIN runtimes r ON r.lang = ir.lang AND r.version = ir.version
+		WHERE r.status = 'blocked' AND r.blocked_at BETWEEN now() - interval '7 days' AND now() - interval '1 day'`).Scan(&demo); err != nil || demo != "running 3.12.7" {
+		t.Errorf("the demo igloo on a blocked version = %q, %v; want running 3.12.7", demo, err)
+	}
 	var id string
 	err = pool.QueryRow(ctx, `WITH u AS (INSERT INTO users (display_name) VALUES ('Olga') RETURNING id)
 		INSERT INTO igloos (owner_id, name, template_id, template_version, settings_json)
@@ -56,12 +81,6 @@ func TestMockIgloosEnrolAndRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	subnet := network.Config{
-		Subnet: netip.MustParsePrefix("10.77.0.0/24"), Bridge: "vmbr1", Gateway: netip.MustParseAddr("10.77.0.1"),
-		Internal: netip.MustParseAddr("10.77.0.2"), DNS: netip.MustParseAddr("10.77.0.1"),
-	}
-	p := igloos.NewProvisioner(svc, subnet, "", "")
-	svc.Dial = mockDial
 	status := func() string {
 		var s, reason string
 		if err := pool.QueryRow(ctx, "SELECT status, error FROM igloos WHERE id = $1", id).Scan(&s, &reason); err != nil {

@@ -25,6 +25,23 @@ test('sign in through the mock picker, then sign out', async ({ page }) => {
   await expect(page).toHaveURL(/\/sign-in$/)
 })
 
+test('a session that ends under an open page says so and leads back to the page', async ({ page }) => {
+  await signInAs(page, 'Microsoft', 'Alice Adams')
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+  expect(await page.evaluate(async () => (await fetch('/auth/logout', { method: 'POST' })).ok)).toBe(true)
+  await page.getByRole('link', { name: 'Projects' }).click()
+  const ended = page.getByRole('alert').filter({ hasText: 'Your session has ended' })
+  await expect(ended).toBeVisible()
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  await ended.getByRole('link', { name: 'Sign in again' }).click()
+  await page.getByRole('link', { name: 'Sign in with Microsoft' }).click()
+  await page.getByRole('link', { name: 'Alice Adams' }).click()
+  await expect(page).toHaveURL(/\/projects$/)
+  await expect(page.getByRole('heading', { name: 'Projects', level: 1 })).toBeVisible()
+  await expect(ended).toBeHidden()
+})
+
 test('the GitHub picker lists only people with a GitHub account', async ({ page }) => {
   await signInAs(page, 'GitHub', 'Hugo Hale')
   await expect(page.locator('[data-tour="user-menu"]')).toContainText('Hugo Hale')
@@ -74,6 +91,27 @@ test('sign-in says so when no provider is turned on', async ({ page }) => {
   await page.route('**/auth/providers', (route) => route.fulfill({ json: { providers: [], mock: false } }))
   await page.goto('/sign-in')
   await expect(page.getByRole('heading', { name: 'Sign-in isn’t set up yet' })).toBeVisible()
+})
+
+test('every page says so while the safety checks are off', async ({ page }, testInfo) => {
+  // The answer is fetched first: a route that fetches can outlive the page it answers.
+  const insecure = async (path: string) => {
+    const real = await (await page.request.get(path)).json()
+    await page.route(`**${path}`, (route) => route.fulfill({ json: { ...real, insecure_dev: true } }))
+  }
+  const bar = page.getByText('Insecure development mode')
+  await insecure('/auth/providers')
+  await page.goto('/sign-in')
+  await expect(bar).toBeVisible()
+  await settled(page)
+  if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/insecure-sign-in-${testInfo.project.name}.png` })
+  expect((await scan(page)).violations).toEqual([])
+  await signInAs(page, 'Microsoft', 'Bob')
+  await expect(bar).toBeHidden()
+  await insecure('/api/me')
+  await page.goto('/profile')
+  await expect(bar).toBeVisible()
+  expect(await overflow(page)).toBe(0)
 })
 
 test('the mock picker does not exist for an unknown provider', async ({ page }) => {

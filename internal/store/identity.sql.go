@@ -279,7 +279,7 @@ func (q *Queries) EnableIdentity(ctx context.Context, arg EnableIdentityParams) 
 }
 
 const getADOPushLink = `-- name: GetADOPushLink :one
-SELECT user_id, subject, refresh_token, linked_at FROM ado_push_links WHERE user_id = $1
+SELECT user_id, subject, refresh_token, linked_at, manage FROM ado_push_links WHERE user_id = $1
 `
 
 func (q *Queries) GetADOPushLink(ctx context.Context, userID pgtype.UUID) (AdoPushLink, error) {
@@ -290,6 +290,7 @@ func (q *Queries) GetADOPushLink(ctx context.Context, userID pgtype.UUID) (AdoPu
 		&i.Subject,
 		&i.RefreshToken,
 		&i.LinkedAt,
+		&i.Manage,
 	)
 	return i, err
 }
@@ -566,7 +567,8 @@ const listUsers = `-- name: ListUsers :many
 SELECT u.id, u.display_name, u.status, coalesce(u.suspended_reason, '')::text AS suspended_reason,
        coalesce(u.department, '')::text AS department, coalesce(u.job_title, '')::text AS job_title,
        coalesce(u.cost_centre, '')::text AS cost_centre, u.last_login_at,
-       coalesce(m.display_name, '')::text AS merged_into
+       coalesce(m.display_name, '')::text AS merged_into,
+       EXISTS (SELECT 1 FROM break_glass b WHERE b.user_id = u.id)::bool AS break_glass
 FROM users u
 LEFT JOIN users m ON m.id = u.merged_into
 WHERE ($1::bool OR u.cost_centre = ANY($2::text[])
@@ -598,6 +600,7 @@ type ListUsersRow struct {
 	CostCentre      string
 	LastLoginAt     pgtype.Timestamptz
 	MergedInto      string
+	BreakGlass      bool
 }
 
 // People for the admin area, by name: the whole organisation (@everywhere)
@@ -631,6 +634,7 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 			&i.CostCentre,
 			&i.LastLoginAt,
 			&i.MergedInto,
+			&i.BreakGlass,
 		); err != nil {
 			return nil, err
 		}
@@ -834,18 +838,24 @@ func (q *Queries) ReinstateUserByHand(ctx context.Context, id pgtype.UUID) (int6
 }
 
 const setADOPushLink = `-- name: SetADOPushLink :exec
-INSERT INTO ado_push_links (user_id, subject, refresh_token) VALUES ($1, $2, $3)
-ON CONFLICT (user_id) DO UPDATE SET subject = EXCLUDED.subject, refresh_token = EXCLUDED.refresh_token, linked_at = now()
+INSERT INTO ado_push_links (user_id, subject, refresh_token, manage) VALUES ($1, $2, $3, $4)
+ON CONFLICT (user_id) DO UPDATE SET subject = EXCLUDED.subject, refresh_token = EXCLUDED.refresh_token, manage = EXCLUDED.manage, linked_at = now()
 `
 
 type SetADOPushLinkParams struct {
 	UserID       pgtype.UUID
 	Subject      string
 	RefreshToken []byte
+	Manage       bool
 }
 
 func (q *Queries) SetADOPushLink(ctx context.Context, arg SetADOPushLinkParams) error {
-	_, err := q.db.Exec(ctx, setADOPushLink, arg.UserID, arg.Subject, arg.RefreshToken)
+	_, err := q.db.Exec(ctx, setADOPushLink,
+		arg.UserID,
+		arg.Subject,
+		arg.RefreshToken,
+		arg.Manage,
+	)
 	return err
 }
 

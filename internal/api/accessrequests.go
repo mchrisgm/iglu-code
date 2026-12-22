@@ -130,8 +130,7 @@ func (s *Server) DecideAccessRequest(ctx context.Context, request DecideAccessRe
 	if err != nil {
 		return nil, err
 	}
-	// shortcut: no reconcile of the requester's igloos until igloos exist
-	// (the igloo rows, issue #108).
+	// Storing the grant wakes the reconcile loop, through the triggers on overrides (migration 00019).
 	s.tellRequester(ctx, r)
 	s.record(ctx, audit.Event{Action: "access_request.decide", TargetType: "access_request", TargetID: r.ID, Outcome: audit.Success,
 		Details: map[string]any{"status": r.Status, "field": r.Field, "value": r.Value, "days": r.Days, "note": r.Note, "grant_expires_at": r.GrantExpiresAt}})

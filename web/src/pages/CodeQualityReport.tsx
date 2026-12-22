@@ -4,9 +4,8 @@ import { EmptyState, ErrorState, Skeleton } from '../components'
 import './shell.css'
 import { blocksByGroup } from './codeQualityView'
 import { useLoad } from './useLoad'
+import { dayText } from '../time'
 
-const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
-const date = (d: string) => day(new Date(`${d}T00:00:00`))
 const plural = new Intl.PluralRules('en')
 const commits = (n: number) => `${n} blocked ${plural.select(n) === 'one' ? 'commit' : 'commits'}`
 
@@ -33,7 +32,7 @@ export function CodeQualityReport() {
         ))}
       {loaded.status === 'ready' && (
         <section className="templates__group" aria-labelledby="blocks-groups" data-tour="code-quality-report">
-          <h2 id="blocks-groups">Since {date(loaded.data.since)}</h2>
+          <h2 id="blocks-groups">Since {dayText(loaded.data.since)}</h2>
           {loaded.data.rows.length === 0 ? (
             <EmptyState title="No commits blocked">Nothing was blocked in the last 12 weeks. Blocks count here once a policy sets code-quality checks to enforce.</EmptyState>
           ) : (
@@ -45,7 +44,7 @@ export function CodeQualityReport() {
                 <ul className="rows" aria-label={`Blocked commits in ${g.name} by week`}>
                   {g.weeks.map((w) => (
                     <li key={w.week} className="rows__title">
-                      <span>Week of {date(w.week)}</span>
+                      <span>Week of {dayText(w.week)}</span>
                       <span className="settings__help">{commits(w.blocks)}</span>
                     </li>
                   ))}

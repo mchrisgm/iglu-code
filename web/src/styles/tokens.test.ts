@@ -52,6 +52,7 @@ const pairs: [fg: string, bg: string, min: number][] = [
   ['--color-running-text', '--color-running-subtle', TEXT],
   ['--color-running-mark', '--color-running-subtle', UI],
   ['--color-neutral-subtle-text', '--color-neutral-subtle', TEXT],
+  ['--color-success-subtle-text', '--color-success-subtle', TEXT],
   ['--color-danger-text', '--color-bg-page', TEXT],
   ['--color-danger-text', '--color-bg-surface', TEXT],
   ['--color-danger-subtle-text', '--color-danger-subtle', TEXT],

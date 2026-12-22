@@ -7,10 +7,16 @@ people inside them.
 
 ## The page
 
-- **Header**: one card per Proxmox node with CPU, memory and disk bars and the igloos
-  running there, and a platform card with the provisioning queue, egress requests refused
-  in the last minute, sign-ins in the last hour and a dot per background worker (a hollow
-  dot for silent, a square for failing, so state is not told by colour alone).
+- **Header**: first, whatever is halted: each emergency stop still running, with how many
+  of its igloos are done, and each freeze in force, with its message and how much it
+  covers. A freeze on named people shows only how many there are. Then one card per
+  Proxmox node with its state (online, draining and how many igloos are left to move,
+  maintenance, or what Proxmox calls it when it is not online), CPU, memory and disk bars
+  and the igloos running there. The platform card has the igloos running against
+  `capacity.max_running_igloos_global` (when one is set), the provisioning queue, open
+  browser sessions, hosted sites up and down, egress requests refused in the last minute,
+  sign-ins in the last hour and a dot per background worker (a hollow dot for silent, a
+  square for failing, so state is not told by colour alone).
 - **Igloos**: a table of every igloo you can reach, with each owner's primary group
   under their name. Sort by any column (click its header), search by name, owner or
   address, app or site name, and filter by status, group (any of the owner's groups),
@@ -22,10 +28,10 @@ people inside them.
   group, template and node, charts of CPU, memory, network and disk I/O every 5 seconds
   from the igloo's agent for as long as the panel is open (when the agent does not answer,
   or the igloo is not running, the Proxmox charts for the last hour, day or week instead),
-  disk usage by folder, and what happened to it. With `ops.logs.read_workspace` it also
-  lists the 15 busiest processes over the last second (user, CPU, memory, and the command
-  line with passwords, tokens and the igloo's secrets masked, cut to 120 characters) and
-  the listening ports with the process holding each; **Refresh** asks again. From
+  disk usage by folder, the ports it listens on with the process behind each, and what
+  happened to it. With `ops.logs.read_workspace` it also lists the 15 busiest processes
+  over the last second (user, CPU, memory, and the command line with passwords, tokens and
+  the igloo's secrets masked, cut to 120 characters); **Refresh** asks again. From
   there you can **Start**, **Stop** or **Save and stop** it (`igloos.control` for the
   owner, and a sign-in from the last few minutes), or **Message the owner**: they get a
   notice with your name and the text, linked to the igloo, and you are told if they muted
@@ -40,7 +46,12 @@ people inside them.
   to a second admin first.
   With more than one Iglu server, the open browsers, the Who has it open column and a
   site's last requests show only what one server has seen.
-- **Events**: status changes as they happen, newest first.
+- **Events**: what happens while the page is open, newest first, each linked to its
+  object: igloos changing status, new igloos, hosted sites going up or down, made, ended or
+  expired, decided access, data and download requests, change requests, freezes, emergency
+  stops, quarantines and legal holds. A role limited to some cost centres or groups sees
+  the events about its own people, and freezes and emergency stops; change requests are
+  for a role over everyone. The feed does not say who did it: that is in the audit log.
 - The line under the title says how the page is connected (live, streaming or polling)
   and when the numbers were sampled. When Proxmox cannot be read it says so and keeps
   the last numbers.
@@ -66,10 +77,6 @@ runs: CPU (share of its cores), memory,
 network in and out (bytes a second), and disk (share used), with the last ten minutes of
 CPU and memory.
 
-The header has each Proxmox node (CPU, memory, disk, igloos running), the provisioning
-queue, each background worker's health (ok, failing or silent), egress requests refused
-in the last minute, and sign-ins in the last hour.
-
 Not shown yet, because the features behind them are not built: running jobs, SSH, tunnel,
 desktop and collaboration sessions (and killing them), alerts, GPU utilisation and
 support access ([#322](https://github.com/mchrisgm/iglu-code/issues/322)).
@@ -89,15 +96,16 @@ The console keeps one live connection per tab:
 
 - **WebSocket** `wss://<IGLU_BASE_URL>/api/admin/live`. On connect Iglu sends the
   snapshot, then only what changed every 2 seconds (every 15 seconds while the tab is
-  hidden), and an event when an igloo changes status. The page subscribes to the topics
-  `igloos`, `host` and `events`; alerts arrive with their feature. A client may also
-  subscribe to `logs:platform`, `logs:provisioning`, `logs:egress` and `logs:audit`
-  (below).
+  hidden), and an event when an igloo or a site changes state or something is approved,
+  frozen, stopped or quarantined (read from the audit log every 2 seconds). The page
+  subscribes to the topics `igloos`, `host` and `events`; alerts arrive with their
+  feature. A client may also subscribe to the log topics (below).
 - **Server-Sent Events** `/api/admin/live/stream`, when a proxy blocks WebSockets.
 - **Polling** `GET /api/admin/live/snapshot` every 5 seconds, when neither works.
 
 A person may have 10 consoles open and everyone together 100; more are refused until
-one closes. Each connection checks every minute that its session and permission still
+one closes. People watching their own igloo's page are counted apart (10 each, 2,000
+together), so they never keep an operator out. Each connection checks every minute that its session and permission still
 hold, and closes when they do not.
 
 If a reverse proxy sits in front of Iglu, let it upgrade WebSockets on `/api/admin/live`
@@ -105,14 +113,21 @@ and not buffer `/api/admin/live/stream` (Iglu sends `X-Accel-Buffering: no` for 
 
 ## Logs
 
-Four log sources follow on the same connection, from the moment of subscribing:
+Six log sources follow on the same connection, from the moment of subscribing:
 
 | Topic | What it carries | Needs |
 |---|---|---|
 | `logs:platform` | Iglu's own JSON log lines | `ops.logs.read`, granted globally |
 | `logs:provisioning` | The platform lines whose event starts `provision.`: each step of building or updating an igloo, its start, finish and failure | `ops.logs.read`, granted globally |
 | `logs:egress` | The egress proxy's allow and deny decisions (refusals are WARN), written at most 200 a second; the server keeps the last 10,000 in memory | `ops.logs.read`, granted globally |
+| `logs:data` | Each data credential issued or refused (never its value), each connection through the egress proxy to an attached data source, and every minute how many new connections the igloo gateway counted to sources reached directly. At most 200 a second; the last 10,000 are kept in memory | `ops.logs.read`, granted globally |
+| `logs:edge` | Each request to a hosted site: method, site, path without its query string, status, time taken and who asked (answers from 500 up are WARN). At most 200 a second; the last 10,000 are kept in memory | `ops.logs.read`, granted globally |
 | `logs:audit` | Audit events as lines (actor, action, target, outcome; no IP or user agent) | `audit.read`, granted globally |
+
+Add an igloo's id to follow only the lines about it, such as
+`logs:egress:3f0c…`. For that, the permission may also come from a role scoped to the
+igloo's owner, their group or their cost centre. For your own igloo it must be the whole
+organisation: the lines can say who is looking into it.
 
 A connection that asks for a topic its role does not grant gets one `error` message
 (`forbidden`, with the topic) and nothing more for that topic. Each tick sends at most
@@ -129,8 +144,12 @@ The server keeps its last 50,000 log lines in memory, and copies them to the
   Provisioning source.
 - `GET /api/admin/logs/egress?before=&until=&level=&q=&limit=`: egress decisions from
   memory, with `next_before`. Decisions over the 200-a-second limit are not kept.
+- `GET /api/admin/logs/data` and `GET /api/admin/logs/edge`: the same for the Data and
+  Edge sources.
 - `GET /api/admin/logs/audit?before=&until=&q=&limit=`: the audit log as lines, with
   `next_before`.
+
+Each takes `igloo=` for the lines about one igloo.
 
 ### The Logs section
 
@@ -151,7 +170,8 @@ lines, then follows new ones.
 The viewer keeps the newest 2,000 lines. When the page has fallen back to polling, it
 reads the newest lines every 5 seconds instead of following them.
 
-Data and Edge logs come with data sources and hosted sites.
+An igloo's drawer has the same viewer as **Logs about the igloo**, with only the lines
+that name it, for people who may read them (see the table above).
 
 ### Logs inside an igloo
 

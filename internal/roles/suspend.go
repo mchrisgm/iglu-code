@@ -15,8 +15,8 @@ var errNoPerson = &Problem{"not_found", "There is no such person."}
 
 // Suspend suspends a person by hand on behalf of actorID and ends their
 // sessions (spec §4). It refuses to take away one of the last admins.
-// shortcut: suspension only keeps them out; their jobs, shares and igloos
-// are dealt with when those features exist (D-035).
+// Their igloos and download requests are dealt with by the passes that see
+// them suspended, whoever suspended them (D-035).
 func (s *Service) Suspend(ctx context.Context, actorID, userID string) error {
 	var id pgtype.UUID
 	if id.Scan(userID) != nil {
@@ -61,6 +61,32 @@ func (s *Service) Suspend(ctx context.Context, actorID, userID string) error {
 	}
 	if err != nil {
 		return fmt.Errorf("roles: suspend: %w", err)
+	}
+	return nil
+}
+
+// KeepAdmins runs change, which takes people out of a group, inside tx. It
+// refuses when the group gave the admin role to one of the last admins (spec
+// §4.1), and the caller then rolls tx back.
+func (s *Service) KeepAdmins(ctx context.Context, tx pgx.Tx, change func() error) error {
+	// One at a time, so two changes cannot each leave "enough" admins.
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", syncLock); err != nil {
+		return fmt.Errorf("roles: keep admins: %w", err)
+	}
+	q := store.New(tx)
+	before, err := s.admins(ctx, q, pgtype.UUID{})
+	if err != nil {
+		return err
+	}
+	if err := change(); err != nil {
+		return err
+	}
+	after, err := s.admins(ctx, q, pgtype.UUID{})
+	if err != nil {
+		return err
+	}
+	if minimum := s.minAdmins(); len(after) < minimum && len(after) < len(before) {
+		return &Problem{"min_admins", fmt.Sprintf("Iglu needs at least %d people with the admin role (MIN_ADMINS), and this would leave %d. Give the admin role to someone else first.", minimum, len(after))}
 	}
 	return nil
 }
@@ -154,4 +180,21 @@ func wasMerged(ctx context.Context, q *store.Queries, id pgtype.UUID) error {
 		return &Problem{"conflict", "They were merged into someone else, who is the one to suspend or reinstate."}
 	}
 	return errNoPerson
+}
+
+// MicrosoftAccount reports whether a person can sign in with Microsoft,
+// without which no session of theirs holds a role.
+func (s *Service) MicrosoftAccount(ctx context.Context, userID string) (bool, error) {
+	var id pgtype.UUID
+	if id.Scan(userID) != nil {
+		return false, &Problem{"not_found", "There is no such person."}
+	}
+	person, err := store.New(s.pool).PersonForAccess(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, &Problem{"not_found", "There is no such person."}
+	}
+	if err != nil {
+		return false, fmt.Errorf("roles: person: %w", err)
+	}
+	return person.Microsoft, nil
 }

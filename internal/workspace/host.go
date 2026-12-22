@@ -140,7 +140,7 @@ func (s *Service) exchange(w http.ResponseWriter, r *http.Request, short, app st
 	}
 	token, sum, err := secret()
 	if err == nil {
-		err = s.endExpired(ctx, now)
+		err = s.EndSessions(ctx)
 	}
 	if err == nil {
 		err = q.InsertWorkspaceSession(ctx, store.InsertWorkspaceSessionParams{
@@ -167,16 +167,38 @@ func (s *Service) exchange(w http.ResponseWriter, r *http.Request, short, app st
 	http.Redirect(w, r, s.prefix(at)+next, http.StatusSeeOther)
 }
 
-// endExpired deletes workspace sessions past their end and audits each
-// app session that ended (spec §12.15).
-// shortcut: they are swept at the next exchange, so the audit time can trail the session's end; "until" says when it ended.
-func (s *Service) endExpired(ctx context.Context, now time.Time) error {
-	ended, err := store.New(s.pool).DeleteExpiredWorkspaceSessions(ctx, at(now))
+// EndSessions ends the app sessions that expired or whose igloo stopped,
+// and audits each (spec §12.15). It runs on a timer and at each exchange.
+// shortcut: an igloo stopped and resumed, or deleted, between two runs ends its
+// sessions unlogged; hook the igloo actions if that matters.
+func (s *Service) EndSessions(ctx context.Context) error {
+	ended, err := store.New(s.pool).DeleteEndedWorkspaceSessions(ctx, at(s.Now()))
 	for _, e := range ended {
-		s.record(ctx, audit.Event{Actor: audit.Actor{UserID: e.UserID.String()}, Action: "igloo.app.session_end", TargetType: "igloo",
-			TargetID: e.IglooID.String(), Outcome: audit.Success, Details: map[string]any{"app": e.App, "until": e.ExpiresAt.Time, "reason": "expired"}})
+		reason := "stopped"
+		if e.Expired {
+			reason = "expired"
+		}
+		s.ended(ctx, e.UserID, e.IglooID, e.App, e.ExpiresAt.Time, reason)
 	}
 	return err
+}
+
+// SignedOut ends the app sessions of the sign-in kept under key, before the
+// sign-in's own row takes them with it. A failure is logged: signing out goes on.
+func (s *Service) SignedOut(ctx context.Context, key []byte) {
+	ended, err := store.New(s.pool).DeleteSignInWorkspaceSessions(ctx, key)
+	if err != nil {
+		slog.ErrorContext(ctx, "app sessions were not ended at sign-out", "event", "workspace.end_failed", "error", err.Error())
+		return
+	}
+	for _, e := range ended {
+		s.ended(ctx, e.UserID, e.IglooID, e.App, e.ExpiresAt.Time, "sign_out")
+	}
+}
+
+func (s *Service) ended(ctx context.Context, user, igloo pgtype.UUID, app string, until time.Time, reason string) {
+	s.record(ctx, audit.Event{Actor: audit.Actor{UserID: user.String()}, Action: "igloo.app.session_end", TargetType: "igloo",
+		TargetID: igloo.String(), Outcome: audit.Success, Details: map[string]any{"app": app, "until": until, "reason": reason}})
 }
 
 func (s *Service) record(ctx context.Context, e audit.Event) {
@@ -285,29 +307,40 @@ func lists(values []string, token string) bool {
 	return false
 }
 
-// Proxy proxies to the igloo's app on its port, HTTP and WebSocket, without
+// proxy proxies to the igloo's app on its port, HTTP and WebSocket, without
 // the browser's cookies or credentials (spec §20, §12.15).
-func Proxy(ig store.Igloo, app string) http.Handler {
-	return proxyTo(&url.URL{Scheme: "http", Host: netip.AddrPortFrom(*ig.Ip, uint16(agentapi.AppPorts[app])).String()}, ig) //nolint:gosec // fixed ports below 8090
+func (s *Service) proxy(ig store.Igloo, app string) http.Handler {
+	return s.proxyTo(&url.URL{Scheme: "http", Host: netip.AddrPortFrom(*ig.Ip, uint16(agentapi.AppPorts[app])).String()}, ig, app) //nolint:gosec // fixed ports below 8090
 }
 
-func proxyTo(target *url.URL, ig store.Igloo) http.Handler {
+func (s *Service) proxyTo(target *url.URL, ig store.Igloo, app string) http.Handler {
 	return &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
 			pr.SetXForwarded()
 			pr.Out.Header.Del("Cookie")
 			pr.Out.Header.Del("Authorization")
+			pr.Out.Header.Del("Range") // a file is checked whole, or its parts could slip past
+			if app != "vscode" || strings.HasSuffix(strings.ToLower(pr.Out.URL.Path), "/vscode-remote-resource") {
+				pr.Out.Header.Del("Accept-Encoding") // so it arrives as it is, not compressed
+			}
 		},
 		ModifyResponse: func(res *http.Response) error {
-			if !downloads(ig) && strings.HasPrefix(strings.ToLower(strings.TrimSpace(res.Header.Get("Content-Disposition"))), "attachment") {
-				return errDownload
+			if !downloadsOn(ig) {
+				if isAttachment(res.Header.Get("Content-Disposition")) {
+					return errDownload("Downloading files is not part of your access.")
+				}
+				return nil
 			}
-			return nil
+			name, saved, ok := leaves(app, res)
+			if !ok || s.CheckFile == nil {
+				return nil
+			}
+			return s.checked(res, ig, app, name, saved)
 		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-			if errors.Is(err, errDownload) {
-				render(w, http.StatusForbidden, blocked, map[string]string{"Why": "Downloading files is not part of your access."})
+			if why, ok := errors.AsType[errDownload](err); ok {
+				render(w, http.StatusForbidden, blocked, map[string]string{"Why": string(why)})
 				return
 			}
 			slog.WarnContext(r.Context(), "a workspace could not be reached", "event", "workspace.unreachable", "igloo_id", ig.ID.String(), "error", err.Error())
@@ -316,8 +349,37 @@ func proxyTo(target *url.URL, ig store.Igloo) http.Handler {
 	}
 }
 
-// errDownload stops a download that the igloo's settings forbid.
-var errDownload = errors.New("workspace: downloads are off")
+// errDownload stops a download that the igloo's settings or its owner's
+// download rules forbid, with the reason.
+type errDownload string
+
+func (e errDownload) Error() string { return "workspace: a download was refused: " + string(e) }
+
+// checked holds an app's answer to the download rules that apply even when
+// downloads are on (spec §16.1), and records it when the file is saved,
+// refused or looks like it holds a secret, so none leaves silently.
+func (s *Service) checked(res *http.Response, ig store.Igloo, app, name string, saved bool) error {
+	ctx := res.Request.Context()
+	passed, err := s.CheckFile(ctx, ig.OwnerID.String(), name, res.Body)
+	if err != nil {
+		return err
+	}
+	e := audit.Event{Actor: audit.Actor{UserID: ig.OwnerID.String()}, Action: "download.direct", TargetType: "igloo", TargetID: ig.ID.String(), Outcome: audit.Success,
+		Details: map[string]any{"app": app, "file": name, "bytes": passed.Size, "findings": passed.Findings}}
+	if passed.Refused != "" {
+		e.Outcome, e.Details = audit.Denied, map[string]any{"app": app, "file": name, "reason": passed.Refused}
+	}
+	if saved || passed.Refused != "" || passed.Findings > 0 {
+		s.record(context.WithoutCancel(ctx), e)
+	}
+	if passed.Refused != "" {
+		return errDownload(name + " cannot be downloaded: " + passed.Refused)
+	}
+	_ = res.Body.Close()
+	res.Body, res.ContentLength = passed.Body, passed.Size
+	res.Header.Set("Content-Length", strconv.FormatInt(passed.Size, 10))
+	return nil
+}
 
 func (s *Service) about(ig store.Igloo) map[string]string {
 	return map[string]string{"Name": ig.Name, "Status": ig.Status, "Dashboard": s.cfg.BaseURL + "/?igloo=" + ig.ID.String()}
@@ -336,7 +398,7 @@ func (s *Service) page(w http.ResponseWriter, status int, t *template.Template, 
 	render(w, status, t, data)
 }
 
-func render(w http.ResponseWriter, status int, t *template.Template, data map[string]string) {
+func render(w http.ResponseWriter, status int, t *template.Template, data any) {
 	var body bytes.Buffer
 	if err := t.Execute(&body, data); err != nil {
 		http.Error(w, http.StatusText(status), status)

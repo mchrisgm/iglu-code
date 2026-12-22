@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
-import { ApiError, deleteJSON, getJSON, sendJSON } from '../api/client'
+import { useEffect, useState } from 'react'
+import { ApiError, deleteJSON, getJSON, sendJSON, sendOnce } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, Dialog, ErrorState, Icon, Skeleton, TextField } from '../components'
-import { backupScheduleText, backupTitle, deletable, restoredName, savePointKind, savePointRows, unsavedText, type Igloo } from './iglooView'
+import { backupScheduleText, verifyText, backupTitle, deletable, restoredName, savePointKind, savePointRows, unsavedText, type Igloo } from './iglooView'
+import { dateFormat } from '../time'
 
 type UnsavedRepo = components['schemas']['UnsavedRepo']
 type SavePoint = components['schemas']['SavePoint']
 type IglooBackup = components['schemas']['IglooBackup']
 type Backups = { backups: IglooBackup[]; schedule: 'off' | 'daily' | 'weekly' }
 
-const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
+const when = dateFormat({ dateStyle: 'medium', timeStyle: 'short' }).format
 
 /** What the person is about to do to one save point, once they have picked it. */
 type Pending = { point: SavePoint; verb: 'restore' | 'delete'; discards?: string[] }
@@ -22,7 +23,7 @@ type BackupPending = { backup: IglooBackup; verb: 'restore'; discards: string[] 
  * igloo), reset to base, or delete (spec §12.6, §12.8). Restoring and
  * deleting are confirmed first, naming what is lost.
  */
-export function SavePoints({ igloo, onClose, onChanged, onCreated }: { igloo: Igloo; onClose: () => void; onChanged: (i: Igloo) => void; onCreated: () => void }) {
+export function SavePoints({ igloo, reset, onClose, onChanged, onCreated }: { igloo: Igloo; /** Go straight to resetting to base, with its confirmation. */ reset?: boolean; onClose: () => void; onChanged: (i: Igloo) => void; onCreated: () => void }) {
   const [points, setPoints] = useState<SavePoint[]>()
   const [backups, setBackups] = useState<Backups>()
   const [backing, setBacking] = useState<BackupPending>()
@@ -32,7 +33,7 @@ export function SavePoints({ igloo, onClose, onChanged, onCreated }: { igloo: Ig
   const [unsaved] = useUnsaved(igloo)
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState('')
-  const key = useRef(crypto.randomUUID())
+  const [send] = useState(sendOnce)
   const resuming = igloo.status === 'saved'
 
   const load = () => {
@@ -60,15 +61,10 @@ export function SavePoints({ igloo, onClose, onChanged, onCreated }: { igloo: Ig
     if (!backing) return
     setSending(true)
     setProblem('')
-    const headers = { 'Idempotency-Key': key.current }
-    const again = (e: ApiError) => {
-      key.current = crypto.randomUUID()
-      fail(e)
-    }
     if (backing.verb === 'restore') {
-      sendJSON<Igloo>('POST', `/api/igloos/${igloo.id}/backups/restore`, { volid: backing.backup.volid, confirm: true }, headers).then(onChanged, again)
+      send<Igloo>('POST', `/api/igloos/${igloo.id}/backups/restore`, { volid: backing.backup.volid, confirm: true }).then(onChanged, fail)
     } else {
-      sendJSON<Igloo>('POST', `/api/igloos/${igloo.id}/backups/restore-as-new`, { volid: backing.backup.volid, name: newName.trim() }, headers).then(onCreated, again)
+      send<Igloo>('POST', `/api/igloos/${igloo.id}/backups/restore-as-new`, { volid: backing.backup.volid, name: newName.trim() }).then(onCreated, fail)
     }
   }
 
@@ -89,6 +85,11 @@ export function SavePoints({ igloo, onClose, onChanged, onCreated }: { igloo: Ig
     })
   }
 
+  const base = reset ? points?.find((p) => p.kind === 'base') : undefined
+  useEffect(() => {
+    if (base) pickRestore(base)
+  }, [base?.name])
+
   const confirm = () => {
     if (!pending) return
     setSending(true)
@@ -96,11 +97,8 @@ export function SavePoints({ igloo, onClose, onChanged, onCreated }: { igloo: Ig
     const done =
       pending.verb === 'delete'
         ? deleteJSON<Igloo>(`/api/igloos/${igloo.id}/save-points/${encodeURIComponent(pending.point.name)}`)
-        : sendJSON<Igloo>('POST', rollback(pending.point), { name: pending.point.name, confirm: true }, { 'Idempotency-Key': key.current })
-    done.then(onChanged, (e: ApiError) => {
-      key.current = crypto.randomUUID()
-      fail(e)
-    })
+        : send<Igloo>('POST', rollback(pending.point), { name: pending.point.name, confirm: true })
+    done.then(onChanged, fail)
   }
 
   const go = pending && (pending.verb === 'delete' ? 'Delete save point' : resuming ? 'Resume from here' : 'Restore')
@@ -245,6 +243,7 @@ export function SavePoints({ igloo, onClose, onChanged, onCreated }: { igloo: Ig
                         <span className="rows__title">{backupTitle(new Date(b.taken_at))}</span>
                         <span className="rows__meta">
                           <span>{Number((b.size_bytes / 2 ** 30).toFixed(1))} GB</span>
+                          {b.verification && <span>{verifyText(b.verification)}</span>}
                         </span>
                       </div>
                       <div className="save-point__actions">

@@ -75,6 +75,27 @@ test('an admin reads the runtime catalogue, checks upstream and imports R with i
   await expect(rollout).toContainText('Rolling out')
 })
 
+test('an admin imports a tool version from its address', async ({ page }, testInfo) => {
+  // One project imports, so the projects never race over the shared mock.
+  test.skip(testInfo.project.name !== 'desktop')
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.goto('/admin/runtimes')
+  await page.getByRole('button', { name: 'Import from address' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Import from address' })
+  await dialog.getByRole('button', { name: 'Import' }).click()
+  await expect(dialog).toContainText('Choose a language or tool.')
+  const link = 'https://github.com/astral-sh/uv/releases/download/0.99.0/uv-x86_64-unknown-linux-gnu.tar.gz'
+  await dialog.getByLabel('Language or tool').selectOption('uv')
+  await dialog.getByLabel('Version').fill('0.99.0')
+  await dialog.getByLabel('Artifact address').fill(link)
+  await dialog.getByLabel('Published checksum').fill(createHash('sha256').update(`iglu mock runtime ${link}`).digest('hex'))
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  await dialog.getByRole('button', { name: 'Import' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(versionRow(page, 'uv', '0.99.0')).toContainText('Not published')
+})
+
 test('an auditor reads runtimes but cannot change or import them', async ({ page }) => {
   await signInAs(page, 'Microsoft', 'Erin Evans')
   await page.goto('/admin/runtimes')

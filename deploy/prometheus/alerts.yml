@@ -53,13 +53,16 @@ groups:
           description: Requests to the Proxmox API got no answer or a 5xx answer for 10 minutes. Igloos may fail to start, stop or report statistics.
 
       - alert: IgluWorkerStale
-        # The slowest worker runs every 15 minutes; an hour without a clean pass is stuck.
-        expr: time() - iglu_worker_last_run_timestamp > 3600
+        # Every worker runs at least once an hour except the daily one, and one
+        # that waits on a connection reports the present while it is connected.
+        expr: |
+          time() - iglu_worker_last_run_timestamp{worker!="site-access-summary"} > 3600
+            or time() - iglu_worker_last_run_timestamp{worker="site-access-summary"} > 25 * 3600
         for: 10m
         labels:
           severity: warning
         annotations:
-          summary: Iglu's "{{ $labels.worker }}" worker has not finished a pass in over an hour
+          summary: Iglu's "{{ $labels.worker }}" worker has not finished a pass for {{ $value | humanizeDuration }}
           description: Admin, System status shows the worker's last successful run; the server log has its errors.
 
       - alert: IgluDiskCeiling

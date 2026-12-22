@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/mchrisgm/iglu-code/internal/configio"
+	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 )
 
@@ -76,9 +78,10 @@ func (im *importer) call(path, operation, method, target string, body any) (*rec
 	if g, ok := governedOperations[operation]; ok {
 		u := strings.SplitN(target, "?", 2)[0]
 		after, id := im.s.afterOf(im.ctx, im.rp, g, u, b, rec, segment(u, g.target))
-		if err := im.s.keepVersion(im.ctx, g.kind, id, after, rec.body.Bytes(), "", im.rp.session.UserID); err != nil {
-			return nil, err
-		}
+		ctx, answer := im.ctx, rec.body.Bytes()
+		*im.rp.later = append(*im.rp.later, func(changeRequest string) error {
+			return im.s.keepVersion(ctx, g.kind, id, after, answer, changeRequest, im.rp.session.UserID)
+		})
 	}
 	return rec, nil
 }
@@ -154,10 +157,10 @@ func (im *importer) run(objects []configio.Object) error {
 		{"package_profiles", im.catalogues("package_profiles")}, {"egress_sets", im.catalogues("egress_sets")}, {"secrets", im.catalogues("secrets")},
 		{"code_quality_profiles", im.catalogues("code_quality_profiles")}, {"ai_providers", im.catalogues("ai_providers")}, {"dlp_patterns", im.catalogues("dlp_patterns")},
 		{"naming_rules", im.catalogues("naming_rules")}, {"repo_locations", im.catalogues("repo_locations")},
-		{"repo_templates", im.catalogues("repo_templates")},
+		{"repo_template_archives", im.starterPacks}, {"repo_templates", im.catalogues("repo_templates")},
 		{"settings", im.settings}, {"tutorial_images", im.tutorialImages}, {"tutorials", im.tutorials}, {"policies", im.policies}, {"roles", im.roles}, {"groups", im.groups},
 		{"data_sources", im.catalogues("data_sources")}, {"role_assignments", im.assignments},
-		{"templates", im.templates}, {"access_reviews", im.accessReviews}, {"pending_users", im.pendingUsers}, {"igloos", im.igloos}, {"presets", im.presets}} {
+		{"templates", im.templates}, {"runtimes", im.runtimes}, {"access_reviews", im.accessReviews}, {"pending_users", im.pendingUsers}, {"barriers", im.barriers}, {"overrides", im.overrides}, {"igloos", im.igloos}, {"presets", im.presets}, {"projects", im.projects}, {"status_components", im.statusOverrides}} {
 		if err := step.apply(byKind[step.kind]); err != nil {
 			return err
 		}
@@ -171,12 +174,19 @@ func (im *importer) run(objects []configio.Object) error {
 func (im *importer) settings(objects []configio.Object) error {
 	var changes []SettingChange
 	var paths []string
+	current, err := im.s.settings.Ceilings(im.ctx)
+	if err != nil {
+		return err
+	}
 	for _, o := range objects {
 		action := im.decide(o.Path)
 		if action == "" {
 			continue
 		}
 		f := o.Value.(*configio.SettingsFile)
+		if f.Ceilings != nil {
+			changes = append(changes, ceilingChanges(f, current)...)
+		}
 		for key, value := range f.Settings {
 			if value == configio.Redacted {
 				if value = im.values[key]; value == nil {
@@ -191,7 +201,7 @@ func (im *importer) settings(objects []configio.Object) error {
 		im.note(o.Path, action)
 		paths = append(paths, o.Path)
 	}
-	slices.SortFunc(changes, func(a, b SettingChange) int { return strings.Compare(a.Key, b.Key) })
+	slices.SortStableFunc(changes, func(a, b SettingChange) int { return strings.Compare(a.Key, b.Key) })
 	for len(changes) > 0 { // the route takes 100 at a time
 		n := min(len(changes), 100)
 		if _, err := im.call(strings.Join(paths, ", "), "ChangeSettings", http.MethodPatch, "/api/admin/settings", ChangeSettingsJSONBody{Changes: changes[:n]}); err != nil {
@@ -200,6 +210,33 @@ func (im *importer) settings(objects []configio.Object) error {
 		changes = changes[n:]
 	}
 	return nil
+}
+
+// ceilingChanges makes a category's ceilings those of its file: sets the
+// ones that differ and removes the ones it does not have.
+func ceilingChanges(f *configio.SettingsFile, current map[string]json.RawMessage) []SettingChange {
+	yes := true
+	var out []SettingChange
+	for key, want := range f.Ceilings {
+		var now any
+		if raw, ok := current[key]; !ok || json.Unmarshal(raw, &now) != nil || !sameValue(now, want) {
+			out = append(out, SettingChange{Key: key, Ceiling: &yes, Value: want})
+		}
+	}
+	for key := range current {
+		if def, ok := registry.Lookup(key); ok && def.Category == f.Category && f.Ceilings[key] == nil {
+			out = append(out, SettingChange{Key: key, Ceiling: &yes, Reset: &yes})
+		}
+	}
+	return out
+}
+
+// sameValue compares by JSON spelling: a bundle's YAML numbers are ints, the
+// database's are floats.
+func sameValue(a, b any) bool {
+	x, err := json.Marshal(a)
+	y, err2 := json.Marshal(b)
+	return err == nil && err2 == nil && bytes.Equal(x, y)
 }
 
 // copyName is the name of a bundle's object kept beside Iglu's, and its
@@ -416,6 +453,9 @@ func (im *importer) groups(objects []configio.Object) error {
 			}
 		}
 		if err := im.groupPolicies(p.o.Path, id, f, replace); err != nil {
+			return err
+		}
+		if err := im.groupQuotas(p.o.Path, id, f, replace); err != nil {
 			return err
 		}
 	}
@@ -666,7 +706,7 @@ func (im *importer) deletes() error {
 		}
 	}
 	order := map[string]int{"role-assignments": 0, "data-sources": 0, "groups": 1, "roles": 2, "policies": 3, "package-profiles": 4,
-		"package-registries": 5, "ca-bundles": 6, "egress-sets": 7, "secrets": 8, "naming-rules": 9, "repo-locations": 9, "tutorials": 10}
+		"package-registries": 5, "ca-bundles": 6, "egress-sets": 7, "secrets": 8, "naming-rules": 9, "repo-locations": 9, "tutorials": 10, "status-components": 11, "overrides": 0}
 	slices.SortFunc(paths, func(a, b string) int {
 		fa, fb := strings.SplitN(a, "/", 2)[0], strings.SplitN(b, "/", 2)[0]
 		if order[fa] != order[fb] {
@@ -700,6 +740,18 @@ func (im *importer) deletes() error {
 			}
 		case "tutorials":
 			if _, err := im.call(path, "DeleteTutorial", http.MethodDelete, "/api/admin/tutorials/"+slug, nil); err != nil {
+				return err
+			}
+		case "overrides":
+			id, err := im.overrideHeld(slug)
+			if err != nil {
+				return err
+			}
+			if _, err := im.call(path, "DeleteOverride", http.MethodDelete, "/api/admin/overrides/"+id, nil); err != nil {
+				return err
+			}
+		case "status-components":
+			if _, err := im.call(path, "ClearStatusOverride", http.MethodDelete, "/api/admin/status/components/"+slug+"/override", nil); err != nil {
 				return err
 			}
 		case "package-profiles", "package-registries", "ca-bundles", "egress-sets", "secrets", "data-sources", "naming-rules", "repo-locations":

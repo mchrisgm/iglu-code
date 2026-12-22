@@ -127,6 +127,11 @@
   color: var(--color-accent-subtle-text);
 }
 
+.badge--success {
+  background: var(--color-success-subtle);
+  color: var(--color-success-subtle-text);
+}
+
 .badge--danger {
   background: var(--color-danger-subtle);
   color: var(--color-danger-subtle-text);
@@ -276,6 +281,11 @@
   display: grid;
   gap: var(--space-4);
   padding: var(--space-3) var(--space-4) 0;
+}
+
+/* No footer below it to keep the edge away. */
+.dialog__body:last-child {
+  padding-bottom: var(--space-4);
 }
 
 .dialog__footer {

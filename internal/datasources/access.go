@@ -515,6 +515,19 @@ func grantOf(g store.DataAccessGrant, slug string) (Grant, error) {
 	return out, nil
 }
 
+// Groups are the names of the groups a person is in.
+func (a *Access) Groups(ctx context.Context, userID string) ([]string, error) {
+	var id pgtype.UUID
+	if err := id.Scan(userID); err != nil {
+		return nil, fmt.Errorf("datasources: groups: %w", err)
+	}
+	names, err := store.New(a.pool).MemberGroupNames(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("datasources: groups: %w", err)
+	}
+	return names, nil
+}
+
 // Names returns the display names of the people ids name.
 func (a *Access) Names(ctx context.Context, ids []string) (map[string]string, error) {
 	keys := make([]pgtype.UUID, 0, len(ids))

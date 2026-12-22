@@ -46,13 +46,11 @@ type Check struct {
 	IglooID string // empty for an igloo still being made
 }
 
-// View works out userID's data options and grants now.
-func (c *Checker) View(ctx context.Context, userID string) (View, error) {
+// ViewOf is the options these rule fields give someone with no grants: what
+// an invited person will be offered (spec §4.2). Barriers are not applied,
+// there being no person yet to stand on a side.
+func (c *Checker) ViewOf(ctx context.Context, fields map[string]entitlements.Field) (View, error) {
 	var v View
-	fields, err := c.Fields.For(ctx, userID)
-	if err != nil {
-		return v, err
-	}
 	rules, err := RulesOf(fields["data.data_access"])
 	if err != nil {
 		return v, err
@@ -65,6 +63,19 @@ func (c *Checker) View(ctx context.Context, userID string) (View, error) {
 		return v, err
 	}
 	v.Options = Options(v.Sources, rules, limits, GuardrailsFrom(c.Decode))
+	return v, nil
+}
+
+// View works out userID's data options and grants now.
+func (c *Checker) View(ctx context.Context, userID string) (View, error) {
+	fields, err := c.Fields.For(ctx, userID)
+	if err != nil {
+		return View{}, err
+	}
+	v, err := c.ViewOf(ctx, fields)
+	if err != nil {
+		return v, err
+	}
 	if v.Barred, err = c.Access.Barred(ctx, userID, v.Sources...); err != nil {
 		return v, err
 	}
@@ -73,6 +84,18 @@ func (c *Checker) View(ctx context.Context, userID string) (View, error) {
 		return v, err
 	}
 	v.Grants = map[string]Grant{}
+	// A grant a request for a discoverable source gave stands on its own: it
+	// stays when a policy later covers the source or it stops being listed.
+	limits, err := LimitsOf(fields["data.data_access_restrict"])
+	if err != nil {
+		return v, err
+	}
+	for _, src := range v.Sources {
+		if slices.ContainsFunc(grants, func(g Grant) bool { return g.Source == src.Slug && g.Rule != nil && *g.Rule == openRequest }) &&
+			!slices.ContainsFunc(v.Options[src.Slug], func(o Option) bool { return o.From == openRequest }) {
+			v.Options[src.Slug] = append(v.Options[src.Slug], openOptions(src, limits, GuardrailsFrom(c.Decode))...)
+		}
+	}
 	for _, src := range v.Sources {
 		for _, g := range grants {
 			if g.Source == src.Slug && src.Enabled && !v.Barred[src.Slug] && Usable(g, src, v.Options[src.Slug]) {

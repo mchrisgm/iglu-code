@@ -91,6 +91,17 @@ func (f *Fake) Protect(volid string, on bool) {
 	}
 }
 
+// Verify records what a verify job found of a backup, for tests.
+func (f *Fake) Verify(volid, state string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i := range f.backups {
+		if f.backups[i].Volid == volid {
+			f.backups[i].Verification = state
+		}
+	}
+}
+
 // DeleteBackup implements API: it is done at once, so there is no task, and a
 // protected backup is refused.
 func (f *Fake) DeleteBackup(_ context.Context, node, storage, volid string) (string, error) {
@@ -128,7 +139,7 @@ func (f *Fake) Backups(_ context.Context, node, storage string, vmid int) ([]Bac
 	}
 	var out []Backup
 	for _, b := range f.backups {
-		if b.VMID == vmid && b.storage == storage {
+		if (vmid == 0 || b.VMID == vmid) && b.storage == storage {
 			out = append(out, b.Backup)
 		}
 	}

@@ -7,6 +7,12 @@ SELECT * FROM config_signing_keys WHERE retired_at IS NULL;
 INSERT INTO config_signing_keys (id, public_key, private_key_sealed) VALUES (@id, @public_key, @private_key_sealed)
 ON CONFLICT DO NOTHING;
 
+-- name: RememberSigningKey :exec
+-- The public half of a Key Vault key, kept as a retired key: Iglu never signs
+-- with this row, and the private half stays in the vault.
+INSERT INTO config_signing_keys (id, public_key, private_key_sealed, retired_at) VALUES (@id, @public_key, '', now())
+ON CONFLICT DO NOTHING;
+
 -- name: UserPrincipalNames :many
 -- How a bundle names people: the Microsoft sign-in name, else the address.
 SELECT u.id, coalesce((SELECT i.login FROM identities i WHERE i.user_id = u.id AND i.provider = 'microsoft' ORDER BY i.linked_at LIMIT 1),
@@ -29,6 +35,12 @@ ORDER BY owner_id, name, id;
 SELECT a.igloo_id, s.slug, a.mode FROM data_attachments a JOIN data_sources s ON s.id = a.source_id
 WHERE sqlc.narg(owner_id)::uuid IS NULL OR a.igloo_id IN (SELECT id FROM igloos WHERE owner_id = sqlc.narg(owner_id))
 ORDER BY a.igloo_id, s.slug;
+
+-- name: IglooSiteConfigurations :many
+-- The sites each igloo hosts now, everyone's or one person's.
+SELECT igloo_id, name, type, port, folder, exposure, audience_json FROM sites
+WHERE ended_at IS NULL AND (sqlc.narg(owner_id)::uuid IS NULL OR owner_id = sqlc.narg(owner_id))
+ORDER BY igloo_id, name;
 
 -- name: PresetConfigurations :many
 -- Everyone's new-igloo presets, or one person's.
@@ -76,10 +88,10 @@ UPDATE config_imports SET status = 'applied', change_request_id = @change_reques
 WHERE id = @id;
 
 -- name: SaveIglooDefinition :one
-INSERT INTO igloo_definitions (owner_id, name, description, template_id, settings_json, data_json, created_by)
-VALUES (@owner_id, @name, @description, @template_id, @settings_json, @data_json, sqlc.narg(created_by))
+INSERT INTO igloo_definitions (owner_id, name, description, template_id, settings_json, data_json, sites_json, created_by)
+VALUES (@owner_id, @name, @description, @template_id, @settings_json, @data_json, @sites_json, sqlc.narg(created_by))
 ON CONFLICT (owner_id, name) DO UPDATE SET description = excluded.description, template_id = excluded.template_id,
-    settings_json = excluded.settings_json, data_json = excluded.data_json, created_by = excluded.created_by, created_at = now()
+    settings_json = excluded.settings_json, data_json = excluded.data_json, sites_json = excluded.sites_json, created_by = excluded.created_by, created_at = now()
 RETURNING *;
 
 -- name: IglooDefinitionsOf :many

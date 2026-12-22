@@ -43,6 +43,10 @@ manifest's `apps`, which `iglu-admin template register` stores on the template:
 | `data-plus` | `vscode`, `jupyterlab`, `rstudio`, `terminal` |
 
 ttyd is the release's static binary, pinned by SHA-256, because Debian 12 has no package.
+RStudio needs R, which comes from the [runtime store](runtimes.md): an igloo that runs
+RStudio gets the policy's default R, or the newest allowed, even when its owner chose
+none. With no R published for them, the dialog warns that RStudio will not start.
+
 RStudio Server is Posit's Ubuntu 22.04 package, pinned by SHA-256. Its own root service is
 masked, since the agent runs `rserver` as `dev`, and it finds R through the runtime
 wrapper `/opt/iglu/runtimes/.wrappers/R` (`rsession-which-r`), so it uses the igloo's R
@@ -101,7 +105,8 @@ lists the rest, and marks those that are not running. Both go through
 ticket or session cookie for one app is refused on another app's address, and an address
 for an app the igloo does not run answers 404. Opening is audited as `igloo.open` with the
 app, the start of the app session as `igloo.app.session_start` and its end as
-`igloo.app.session_end`.
+`igloo.app.session_end` with its reason: `expired`, `stopped` (the igloo stopped; open the
+app again from Iglu after it resumes) or `sign_out`. A check each minute ends them.
 
 ## Mock mode
 

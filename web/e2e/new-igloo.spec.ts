@@ -87,9 +87,11 @@ test('the new-igloo dialog offers only what the person may choose and follows th
   await page.keyboard.press('Escape')
   const discard = page.getByRole('dialog', { name: 'Discard this igloo?' })
   await expect(discard).toBeVisible()
-  await discard.getByRole('button', { name: 'Keep editing' }).click()
+  // Escape again closes the question alone, and the choices behind it stay.
+  await page.keyboard.press('Escape')
   await expect(discard).toBeHidden()
   await expect(dialog).toBeVisible()
+  await expect(cores).toHaveValue('2')
 
   await create.click()
   const making = page.getByRole('dialog', { name: 'Making pricing' })

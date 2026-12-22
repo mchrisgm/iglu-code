@@ -4,4 +4,6 @@ setup:
   - name: Install dependencies
     run: ["uv", "sync"]
 sites:
-  - { label: "{{project}}", port: 8501, start: ["uv", "run", "streamlit", "run", "app.py", "--server.port", "8501"] }
+  - label: "{{project}}"
+    port: 8501
+    start: ["uv", "run", "streamlit", "run", "app.py", "--server.port", "8501"]

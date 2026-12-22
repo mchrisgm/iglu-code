@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -26,6 +27,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -79,10 +81,13 @@ type Service struct {
 	// Hosting says whether a person may host, which previewing ports needs
 	// (spec §20, hosting.enabled). Nil means nobody may.
 	Hosting func(ctx context.Context, userID string) bool
-	Now     func() time.Time
-	mu      sync.Mutex
-	known   map[string]*visit // by cookie hash
-	swept   time.Time         // when known was last swept
+	// CheckFile holds a file an app sends its owner's browser to the download
+	// rules, when the igloo's downloads are on (spec §16.1). Nil checks nothing.
+	CheckFile func(ctx context.Context, owner, name string, body io.Reader) (downloads.Passed, error)
+	Now       func() time.Time
+	mu        sync.Mutex
+	known     map[string]*visit // by cookie hash
+	swept     time.Time         // when known was last swept
 	// liveRecheck is how often an open WebSocket is checked again, so signing
 	// out or halting the igloo closes the socket within that time.
 	liveRecheck time.Duration
@@ -181,7 +186,7 @@ func AppsOf(ig store.Igloo) []string {
 // New returns a Service proxying to each igloo's apps.
 func New(pool *pgxpool.Pool, sessions Sessions, cfg Config) *Service {
 	s := &Service{pool: pool, sessions: sessions, cfg: cfg, Now: time.Now, known: map[string]*visit{}, liveRecheck: socketRecheck, active: map[pgtype.UUID]time.Time{}, sockets: map[*watched]OpenSession{}}
-	s.Upstream = Proxy
+	s.Upstream = s.proxy
 	return s
 }
 

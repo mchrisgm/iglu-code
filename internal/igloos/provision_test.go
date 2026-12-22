@@ -8,13 +8,18 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/datasources"
+	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/metrics/metricstest"
 	"github.com/mchrisgm/iglu-code/internal/network"
+	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
+	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -129,6 +134,7 @@ func TestAQueuedIglooIsBuiltIsolatedAndStarted(t *testing.T) {
 		"description": "Iglu igloo " + id.String() + " owner olga@firm.example",
 		"tags":        "iglu;iglu-" + short + ";owner-" + strings.ReplaceAll(f.owner, "-", "")[:8],
 		"net0":        "name=eth0,bridge=vmbr1,hwaddr=" + strings.ToUpper(network.MAC(id).String()) + ",ip=10.77.0.3/24,gw=10.77.0.1,firewall=1",
+		"nameserver":  "10.77.0.1",
 	}
 	for k, v := range want {
 		if got := ct.Config.Get(k); got != v {
@@ -159,6 +165,34 @@ func TestAQueuedIglooIsBuiltIsolatedAndStarted(t *testing.T) {
 	}
 }
 
+// §7.1: a full subnet tells the admins once an hour, not only the owner.
+func TestAFullSubnetAlertsTheAdminsOnceAnHour(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	p := f.provisioning(t)
+	p.network.Subnet = netip.MustParsePrefix("10.77.0.0/30") // the gateway, Iglu and the broadcast: nothing left
+	var admin string
+	if err := f.pool.QueryRow(ctx, `INSERT INTO users (display_name) VALUES ('Ada') RETURNING id::text`).Scan(&admin); err != nil {
+		t.Fatal(err)
+	}
+	f.Notices = notify.New(f.pool)
+	f.Admins = func(context.Context) ([]string, error) { return []string{admin}, nil }
+	f.Now = func() time.Time { return time.Date(2026, 3, 2, 9, 30, 0, 0, time.UTC) }
+	for _, name := range []string{"one", "two"} {
+		id := f.queue(t, name, "2026.12.1", size(1, 2048, 10, false))
+		if _, err := p.Next(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if status, reason := f.statusOf(t, id); status != "error" || !strings.Contains(reason, "no free addresses") {
+			t.Fatalf("status %s (%s)", status, reason)
+		}
+	}
+	var got int
+	if err := f.pool.QueryRow(ctx, "SELECT count(*) FROM notifications WHERE user_id = $1 AND kind = $2", admin, notify.AddressPoolFull).Scan(&got); err != nil || got != 1 {
+		t.Errorf("admin alerts %d, %v", got, err)
+	}
+}
+
 func TestDockerTurnsOnNestingAndSwapStopsAt4GB(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, 20000, 20099)
@@ -170,6 +204,35 @@ func TestDockerTurnsOnNestingAndSwapStopsAt4GB(t *testing.T) {
 	ct, _ := f.fake.Container(20000)
 	if ct.Config.Get("features") != "nesting=1" || ct.Config.Get("swap") != "4096" {
 		t.Errorf("features %q, swap %s", ct.Config.Get("features"), ct.Config.Get("swap"))
+	}
+}
+
+// Proxmox lets no API token set keyctl, which docker needs (spec §12.2).
+func TestTheNodesHelperSetsKeyctlForDockerAndClearsItWithDocker(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	p := f.provisioning(t)
+	helper := hostapi.NewFake()
+	helper.OnDocker = func(d hostapi.Docker) error { return f.fake.SetDocker(d.VMID, d.On) }
+	broker := &datasources.Broker{Vault: secrets.Fake{},
+		Checker: &datasources.Checker{Catalog: datasources.NewCatalog(f.pool, func() []netip.Prefix { return nil }), Access: datasources.NewAccess(f.pool), Fields: driveRules{}, Decode: func(string, any) error { return nil }}}
+	f.Drives = &datasources.Drives{Hosts: helper.Hosts(), Broker: broker}
+	id := f.queue(t, "builder", "2026.12.1", size(4, 8192, 40, true))
+	if _, err := p.Next(ctx); err != nil {
+		t.Fatal(err)
+	}
+	features := func() string { ct, _ := f.fake.Container(20000); return ct.Config.Get("features") }
+	if got := features(); got != "nesting=1,keyctl=1" {
+		t.Fatalf("features %q with docker", got)
+	}
+
+	ig, _ := f.Get(ctx, id.String())
+	ig.SettingsJson = []byte(`{"igloos.cores": 2, "igloos.memory_mb": 4096, "igloos.disk_gb": 40, "features.docker": false}`)
+	if err := f.resize(ctx, ig); err != nil {
+		t.Fatal(err)
+	}
+	if ct, _ := f.fake.Container(20000); features() != "" || ct.Config.Get("cores") != "2" {
+		t.Errorf("without docker: features %q, cores %s", features(), ct.Config.Get("cores"))
 	}
 }
 
@@ -305,5 +368,19 @@ func TestACheckedInIglooIsFinishedBeforeTheNextOneIsBuilt(t *testing.T) {
 	}
 	if status, _ := f.statusOf(t, queued); status != "queued" {
 		t.Errorf("the queued igloo is %s, want it to wait", status)
+	}
+}
+
+// A practice igloo is tagged so an emergency stop's tag scope can drill on
+// practice igloos alone (spec §29.3).
+func TestAPracticeIglooIsTagged(t *testing.T) {
+	ip := netip.MustParseAddr("10.77.0.3")
+	plan := store.ProvisionPlanRow{OwnerID: pgtype.UUID{Valid: true}, ShortID: pgtype.Text{String: "abc", Valid: true}, Ip: &ip}
+	for practice, want := range map[bool]bool{true: true, false: false} {
+		plan.Practice = practice
+		tags := containerConfig(testNetwork, plan, sizes{}, nil).Get("tags")
+		if strings.Contains(tags, ";iglu-practice") != want {
+			t.Errorf("practice %v: tags %q", practice, tags)
+		}
 	}
 }

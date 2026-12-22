@@ -100,9 +100,10 @@ export function SearchPage() {
               {g.results.map((r) => (
                 <li key={r.id} className="rows__split">
                   <ResultLink result={r} onAsk={(slug) => askFor(slug).then((got) => (typeof got === 'string' ? setSaid(got) : setAsking(got)))} />
-                  <Button variant="ghost" aria-pressed={r.pinned} onClick={() => pin(r)} aria-label={`${r.pinned ? 'Unpin' : 'Pin'} ${r.title}`}>
+                  {/* A provider repository of no project is not in the index, so it cannot be pinned. */}
+                  {(r.type !== 'repo' || r.link) && <Button variant="ghost" aria-pressed={r.pinned} onClick={() => pin(r)} aria-label={`${r.pinned ? 'Unpin' : 'Pin'} ${r.title}`}>
                     {r.pinned ? 'Unpin' : 'Pin'}
-                  </Button>
+                  </Button>}
                 </li>
               ))}
             </ul>
@@ -125,6 +126,15 @@ function ResultLink({ result, onAsk }: { result: SearchResult; onAsk: (slug: str
       <div>
         <Link className="rows__title" to={a.to} onClick={() => remember(main)}>
           {result.title}
+        </Link>
+        {meta}
+      </div>
+    )
+  if (a.kind === 'new-igloo')
+    return (
+      <div>
+        <Link className="rows__title" to="/" state={{ newIgloo: true, repo: a.repo }}>
+          {main.label}
         </Link>
         {meta}
       </div>

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { getJSON } from '../api/client'
-import { Button, Checkbox, ErrorState, Select, Skeleton } from '../components'
+import { Button, Checkbox, ErrorState, Icon, Select, Skeleton } from '../components'
 import { AskForData } from './AskForData'
-import { askable, attachable, kindOf, lockedBy, modeText, notesOf, optionFor, unmetBy, type GateTutorial, type MySource } from './iglooDataView'
-import { useTutorialPlayer } from './TutorialPlayer'
+import { askable, attachable, cardFacts, kindOf, lockedBy, modeStrength, modeText, notesOf, optionFor, ruleLines, unmetBy, type GateTutorial, type MySource } from './iglooDataView'
+import { Locked } from './Locked'
 import { useLoad } from './useLoad'
 import './igloo-page.css'
 
@@ -22,6 +22,7 @@ type Props = {
 }
 
 const kinds = ['Drives', 'Databases', 'Storage', 'APIs'] as const
+const kindIcons = { Drives: 'drive', Databases: 'database', Storage: 'storage', APIs: 'api' } as const
 
 /**
  * The new-igloo dialog's Data section (spec §8.6): the sources a person may
@@ -32,7 +33,6 @@ const kinds = ['Drives', 'Databases', 'Storage', 'APIs'] as const
 export function NewIglooData({ template, settings, fixable, picks, onPicks, onFix, onAsked }: Props) {
   const loaded = useLoad(() => getJSON<{ sources: MySource[]; tutorials: GateTutorial[] }>('/api/data-sources'))
   const [asking, setAsking] = useState<MySource>()
-  const { start } = useTutorialPlayer()
   // Tick the auto-attach sources once, when the list first arrives.
   const seeded = useRef(false)
   useEffect(() => {
@@ -68,8 +68,11 @@ export function NewIglooData({ template, settings, fixable, picks, onPicks, onFi
               {here.map((s) => {
                 const a = now.get(s.slug)
                 const mode = picks[s.slug]
-                const option = mode && optionFor(s, mode)
+                const tutorials = loaded.data.tutorials ?? []
+                const option = mode && optionFor(s, mode, (o) => unmetBy(o.conditions, template, settings).length === 0 && lockedBy(o.conditions, tutorials).length === 0)
                 const unmet = option ? unmetBy(option.conditions, template, settings) : []
+                const auth = option?.auth_mode ?? s.grant?.auth_mode
+                const strength = mode && auth ? modeStrength(s.type, auth, mode) : null
                 return (
                   <li key={s.slug} className="data-list__item">
                     <div className="data-list__head">
@@ -89,6 +92,9 @@ export function NewIglooData({ template, settings, fixable, picks, onPicks, onFi
                       )}
                       <span className={s.environment === 'prod' ? 'env env--prod' : 'env'}>{s.environment.toUpperCase()}</span>
                     </div>
+                    <p className="igloo-page__muted">
+                      <Icon name={kindIcons[kind]} /> {cardFacts(s, option || undefined).join(' · ')}
+                    </p>
                     {s.description && <p className="igloo-page__muted">{s.description}</p>}
                     {a && mode && a.modes.length > 1 && (
                       <Select label={`Access to ${s.name}`} value={mode} onChange={(e) => onPicks({ ...picks, [s.slug]: e.target.value as Mode })}>
@@ -99,9 +105,14 @@ export function NewIglooData({ template, settings, fixable, picks, onPicks, onFi
                         ))}
                       </Select>
                     )}
-                    {a && mode && (
-                      <p className="igloo-page__muted">{[modeText(mode), option ? `From ${option.rule.policy}` : 'Your approved access'].join(' · ')}</p>
-                    )}
+                    {a &&
+                      mode &&
+                      (option ? [modeText(mode), ...ruleLines(option)] : [modeText(mode), 'Your approved access']).map((line) => (
+                        <p key={line} className="igloo-page__muted">
+                          {line}
+                        </p>
+                      ))}
+                    {a && strength && <p className="igloo-page__muted">{strength}</p>}
                     {unmet.map((u) => (
                       <p key={u.text} className="data-unmet">
                         {u.text}{' '}
@@ -112,15 +123,7 @@ export function NewIglooData({ template, settings, fixable, picks, onPicks, onFi
                         )}
                       </p>
                     ))}
-                    {option &&
-                      lockedBy(option.conditions, loaded.data.tutorials ?? []).map((g) => (
-                        <p key={g.id} className="data-unmet" data-tour={`data-locked-${g.id}`}>
-                          Complete {g.title} to unlock.{' '}
-                          <Button variant="ghost" onClick={() => start(g.id)}>
-                            Start
-                          </Button>
-                        </p>
-                      ))}
+                    {option && <Locked tutorials={lockedBy(option.conditions, tutorials)} />}
                     {option &&
                       notesOf(option.conditions).map((n) => (
                         <p key={n} className="igloo-page__muted">

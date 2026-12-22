@@ -13,15 +13,15 @@ import (
 
 // Resources are the pooled limits a ratio can be taken of, as the metric's
 // resource label names them.
-var Resources = []string{"running_cores", "running_memory_gb", "running_igloos", "total_disk_gb", "gpus"}
+var Resources = []string{"running_cores", "running_memory_gb", "running_igloos", "total_disk_gb", "gpus", "sites"}
 
 // Ratios are how much of each of its limits a group uses, by resource; a
 // resource with no limit is left out, and a limit of 0 reads 1 once anything
 // uses it.
 func Ratios(l Limits, u Usage) map[string]float64 {
 	out := map[string]float64{}
-	for i, used := range []float64{float64(u.RunningCores), float64(u.RunningMemoryMB) / 1024, float64(u.RunningIgloos), float64(u.TotalDiskGB), float64(u.GPUs)} {
-		limit := []*int{l.RunningCores, l.RunningMemoryGB, l.RunningIgloos, l.TotalDiskGB, l.GPUs}[i]
+	for i, used := range []float64{float64(u.RunningCores), float64(u.RunningMemoryMB) / 1024, float64(u.RunningIgloos), float64(u.TotalDiskGB), float64(u.GPUs), float64(u.Sites)} {
+		limit := []*int{l.RunningCores, l.RunningMemoryGB, l.RunningIgloos, l.TotalDiskGB, l.GPUs, l.Sites}[i]
 		switch {
 		case limit == nil:
 		case *limit == 0 && used > 0:
@@ -86,7 +86,7 @@ func (s *Service) Sample(ctx context.Context, now time.Time, notices Notifier) e
 		k, _ := key(g.Group) // read from the table
 		if err := q.InsertGroupQuotaSample(ctx, store.InsertGroupQuotaSampleParams{GroupID: k, At: at,
 			RunningCores: int32(u.RunningCores), RunningMemoryMb: int32(u.RunningMemoryMB), RunningIgloos: int32(u.RunningIgloos), //nolint:gosec // sums of bounded sizes
-			TotalDiskGb: int32(u.TotalDiskGB), Gpus: int32(u.GPUs)}); err != nil { //nolint:gosec // sums of bounded sizes
+			TotalDiskGb: int32(u.TotalDiskGB), Gpus: int32(u.GPUs), Sites: int32(u.Sites)}); err != nil { //nolint:gosec // sums of bounded sizes
 			return fmt.Errorf("quotas: sample: %w", err)
 		}
 	}
@@ -118,7 +118,7 @@ func (s *Service) warnHot(ctx context.Context, now time.Time, all []Quota, notic
 		low := map[string]float64{}
 		for _, r := range samples {
 			ratios := Ratios(g.Limits, Usage{RunningCores: int(r.RunningCores), RunningMemoryMB: int(r.RunningMemoryMb),
-				RunningIgloos: int(r.RunningIgloos), TotalDiskGB: int(r.TotalDiskGb), GPUs: int(r.Gpus)})
+				RunningIgloos: int(r.RunningIgloos), TotalDiskGB: int(r.TotalDiskGb), GPUs: int(r.Gpus), Sites: int(r.Sites)})
 			for res, v := range ratios {
 				if m, seen := low[res]; !seen || v < m {
 					low[res] = v
@@ -141,10 +141,14 @@ func (s *Service) warnHot(ctx context.Context, now time.Time, all []Quota, notic
 			if len(users) == 0 {
 				continue
 			}
+			body := "New igloos and starts for the team wait once the pool is full. Ask people to finish idle igloos, or ask an admin for a larger quota."
+			if res == "sites" {
+				body = "A new site is refused once the pool is full. Ask people to end sites they no longer need, or ask an admin for a larger quota."
+			}
 			if _, err := notices.SendOnce(ctx, "group_quota:"+g.Group+"/"+res+":"+now.UTC().Format("2006-01-02"), users, notify.Notice{
 				Kind: notify.GroupQuotaHigh, Severity: "warning", Link: "/admin/groups/" + g.Group,
 				Title: fmt.Sprintf("%s has used %d%% or more of its %s for an hour", g.GroupName, int(Hot*100), resourceWords[res]),
-				Body:  "New igloos and starts for the team wait once the pool is full. Ask people to finish idle igloos, or ask an admin for a larger quota.",
+				Body:  body,
 			}); err != nil {
 				return err
 			}
@@ -154,7 +158,7 @@ func (s *Service) warnHot(ctx context.Context, now time.Time, all []Quota, notic
 }
 
 var resourceWords = map[string]string{
-	"running_cores": "cores", "running_memory_gb": "memory", "running_igloos": "running igloos", "total_disk_gb": "disk", "gpus": "GPUs",
+	"running_cores": "cores", "running_memory_gb": "memory", "running_igloos": "running igloos", "total_disk_gb": "disk", "gpus": "GPUs", "sites": "hosted sites",
 }
 
 // Point is a group's use in one hour, the highest sample of it.
@@ -176,7 +180,7 @@ func (s *Service) History(ctx context.Context, group string, since time.Time) ([
 	out := make([]Point, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, Point{At: r.Hour.Time, Usage: Usage{RunningCores: int(r.RunningCores), RunningMemoryMB: int(r.RunningMemoryMb),
-			RunningIgloos: int(r.RunningIgloos), TotalDiskGB: int(r.TotalDiskGb), GPUs: int(r.Gpus)}})
+			RunningIgloos: int(r.RunningIgloos), TotalDiskGB: int(r.TotalDiskGb), GPUs: int(r.Gpus), Sites: int(r.Sites)}})
 	}
 	return out, nil
 }

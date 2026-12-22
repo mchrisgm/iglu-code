@@ -56,6 +56,10 @@ func (s *Server) liveReach(ctx context.Context, session identity.Session) (live.
 	if !reach.Everywhere && len(reach.CostCentres)+len(reach.Groups) == 0 {
 		return live.Reach{}, live.ErrLost
 	}
+	// Admin inspection across an information barrier needs a crossing (spec §5.9).
+	if reach.Barred, err = s.barred(ctx, session); err != nil {
+		return live.Reach{}, err
+	}
 	return reach, nil
 }
 
@@ -90,14 +94,8 @@ func (s *Server) liveConsole(ctx context.Context, session identity.Session, send
 			}
 			return reach, err
 		},
-		// Asked right after Reach, so with the session it has just read.
-		Logs: func(ctx context.Context) (map[string]live.LogSource, error) {
-			held, err := s.roles.Effective(ctx, session.UserID, session.Admin())
-			if err != nil {
-				return nil, err
-			}
-			return s.liveLogs(ctx, held), nil
-		},
+		Feed: s.live.Feed,
+		Logs: func(ctx context.Context, topic string) (live.LogSource, error) { return s.liveLog(ctx, session, topic) },
 	}
 }
 
@@ -182,7 +180,7 @@ func (s *Server) GetOwnLiveSocket(ctx context.Context, _ GetOwnLiveSocketRequest
 	if s.live == nil {
 		return GetOwnLiveSocket503JSONResponse{Error: "statistics_unavailable", Message: "Live figures need Proxmox, which is not connected."}, nil
 	}
-	leave, err := s.liveSeats.Take(session.UserID)
+	leave, err := s.ownSeats.Take(session.UserID)
 	if err != nil {
 		return GetOwnLiveSocket429JSONResponse(tooManyConsoles), nil
 	}

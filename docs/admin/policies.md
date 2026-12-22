@@ -49,8 +49,8 @@ An override's page shows who changed it last, and has **Edit** and **Remove**.
 - `DELETE /api/admin/overrides/{user}` removes it.
 
 Reading needs `policies.read` and changing needs `policies.propose`, both for the
-person's part of the organisation. In P0 a change applies at once; approval by a
-second person comes with change requests (spec §13.1).
+person's part of the organisation. A change waits for a second person's approval where
+[change approval](change-approval.md) asks for one.
 
 ## Access requests and temporary grants
 
@@ -136,8 +136,8 @@ came through.
 | Decide an access request | Owning a group the requester is in; or, once it has waited two business days or no one else owns their groups, `access_requests.decide` for the requester. |
 
 The `viewer` role reads policies and `policy_admin` changes them. Every change needs
-a sign-in from the last few minutes, like other admin changes. In P0 a change
-applies at once; four-eyes approval of policy changes comes with change requests.
+a sign-in from the last few minutes, like other admin changes, and goes through
+[change approval](change-approval.md) before it applies.
 
 ## The routes
 

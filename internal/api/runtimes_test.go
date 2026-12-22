@@ -240,3 +240,33 @@ func TestARuntimeStatusChangeWaitsForApproval(t *testing.T) {
 		t.Errorf("approve = %d %s, status %q", rec.Code, rec.Body, status())
 	}
 }
+
+// A published version names the change request that published it (spec §12.22).
+func TestAPublishedRuntimeVersionNamesItsChangeRequest(t *testing.T) {
+	s, pool := changeServer(t)
+	s.runtimes = runtimes.New(pool)
+	carol := signIn(t, s, "microsoft", "carol")
+	fiona := signIn(t, s, "microsoft", "fiona") // approver
+	if _, err := pool.Exec(t.Context(), `INSERT INTO runtimes (lang, version, sha256, scan_json, scanned_at)
+		VALUES ('python', '3.12.8', '', '{"scanner":"trivy","counts":{},"fixable":{},"top":[]}', now())`); err != nil {
+		t.Fatal(err)
+	}
+	change := func(status string) string {
+		t.Helper()
+		rec := propose(s, http.MethodPut, "/api/admin/runtimes/python/3.12.8/status", `{"status":"`+status+`"}`, "Ready", carol)
+		if rec.Code != http.StatusAccepted {
+			t.Fatalf("propose = %d %s", rec.Code, rec.Body)
+		}
+		id := decode[proposed](t, rec).ChangeRequest.Id.String()
+		if rec := send(s, http.MethodPost, "/api/admin/change-requests/"+id+"/approve", `{}`, fiona); rec.Code != http.StatusOK {
+			t.Fatalf("approve = %d %s", rec.Code, rec.Body)
+		}
+		return id
+	}
+	published := change("current")
+	change("supported") // a later change does not take its place
+	list := decode[ListRuntimes200JSONResponse](t, send(s, http.MethodGet, "/api/admin/runtimes", "", carol)).Runtimes
+	if len(list) != 1 || list[0].ChangeRequestId == nil || list[0].ChangeRequestId.String() != published {
+		t.Fatalf("published by request %s, listed %+v", published, list)
+	}
+}

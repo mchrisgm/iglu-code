@@ -69,3 +69,7 @@ func (c *Client) ApplyRuntimes(ctx context.Context, req RuntimesRequest) (Runtim
 	long.Timeout = RuntimesTimeout
 	return out, c.call(ctx, &long, http.MethodPost, "/runtimes/apply", req, &out)
 }
+
+// RuntimesList is the index of an exported runtime folder, one "lang version
+// sha256" line per artifact, each stored beside it under its SHA-256 (§12.7).
+const RuntimesList = "runtimes.list"

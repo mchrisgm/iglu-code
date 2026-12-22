@@ -1,8 +1,7 @@
 # Configuration export
 
 Everything an admin configures can leave Iglu as a **bundle**, a zip file you
-can keep, compare or move to another Iglu (spec §13.4). Import arrives in a
-later release.
+can keep, compare or [import](#import) into another Iglu (spec §13.4).
 
 ## Export
 
@@ -12,7 +11,7 @@ for the whole organisation). Its JSON body chooses what goes in:
 | Field | Values |
 |---|---|
 | `settings` | Settings category ids, or `all` |
-| `kinds` | `policies`, `groups`, `roles`, `role_assignments`, `egress_sets`, `package_registries`, `package_profiles`, `ca_bundles`, `secrets`, `data_sources`, `code_quality_profiles`, `naming_rules`, `repo_locations`, `repo_templates`, `ai_providers`, `templates`, `access_reviews`, `pending_users`, `igloos`, `tutorials` |
+| `kinds` | `policies`, `groups`, `roles`, `role_assignments`, `egress_sets`, `package_registries`, `package_profiles`, `ca_bundles`, `secrets`, `data_sources`, `code_quality_profiles`, `naming_rules`, `repo_locations`, `repo_templates`, `ai_providers`, `templates`, `runtimes`, `access_reviews`, `pending_users`, `igloos`, `tutorials`, `projects`, `status_components`, `barriers`, `overrides` |
 | `group_members` | `true` adds each group's members added by hand |
 | `policy_versions` | `current` (default) or `all`, which adds every policy's history |
 | `format` | `yaml` (default) or `json` |
@@ -39,6 +38,9 @@ role-assignments/desk-lead.yaml
 - People are named by their Microsoft sign-in name (UPN). Entra group IDs and
   GitHub teams are kept as they are, to be mapped when importing into another
   tenant.
+- A settings file also holds the category's global ceilings (`ceilings`). An import
+  sets them and removes the ones the file does not have; a bundle made before ceilings
+  travelled has no `ceilings` and leaves them alone.
 - Each settings file holds every setting of its category with the value in
   force, defaults included.
 - A group file has its owners, parent groups, linked Entra groups and GitHub
@@ -89,7 +91,8 @@ counts and the bundle's SHA-256.
 ## Export as YAML
 
 Policy, group, role, egress set, data source, registry, registry profile and
-CA bundle pages, every settings category, each template on Admin → Templates and each
+CA bundle, naming rule, repository location, repository template, custom tutorial and
+invitation pages, every settings category, each template on Admin → Templates and each
 access review carry **Export as YAML** for people with `config.export`. It
 downloads that one object's file, the same file a bundle would hold, unsigned.
 A group also offers **Export with entitlements**, which adds what its members
@@ -99,8 +102,9 @@ given to.
 The address is `GET /api/admin/{type}/{slug}/export`, with `type` one of
 `settings` (the slug is a category id), `policies`, `groups`, `roles`,
 `role-assignments` (the role's slug), `egress-sets`, `data-sources`, `package-registries`,
-`package-profiles`, `ca-bundles`, `code-quality-profiles`, `ai-providers`, `secrets-catalog`, `templates` or
-`access-reviews`. The slug is the one a bundle uses; the object's id works
+`package-profiles`, `ca-bundles`, `code-quality-profiles`, `ai-providers`, `secrets-catalog`, `templates`,
+`naming-rules`, `repo-locations`, `repo-templates`, `tutorials`, `pending-users` or
+`access-reviews`. A tutorial's file names its pictures; the pictures travel in a bundle only. The slug is the one a bundle uses; the object's id works
 too. Optional
 `format=json`, `group_members=true`, `entitlements=true` and
 `policy_versions=all`. Each download is in the audit log as
@@ -142,12 +146,56 @@ are never exported.
 Anyone can export their own: **Export settings** on an igloo's page
 (`GET /api/igloos/{id}/export-settings`) gives that igloo's file, and
 **Export my configuration** on Profile (`GET /api/me/export`) a signed bundle
-of their igloos and presets, its manifest naming them as `owner`.
+of their igloos, their presets and the projects they own, its manifest naming
+them as `owner`.
+
+## Starter packs
+
+With `repo_templates`, `starter_packs: true` adds the archive of each uploaded
+starter, `repo-template-archives/<sha256>.yaml`, as base64. An import stores
+each one, checked as an upload is, before the templates that name them.
+Without the option a template travels without its archive, and the same
+archive must be uploaded in the other Iglu first. The nightly backup does not
+add starter packs.
+
+## Quotas, barriers and overrides
+
+A group's file holds its pooled quotas as `quotas` (empty for none).
+`barriers/<name>.yaml` is an information barrier, its sides by group slug and
+its owner by UPN. `overrides/<upn>.yaml` is a user override in force. An
+import writes each through its admin route, so barriers need
+`barriers.manage` there as anywhere. Barriers have no delete, so
+mirror mode leaves them; it does remove an override the bundle lacks. A
+bundle made before quotas travelled leaves them as they are.
+
+## Status page
+
+The `status_components` object type is one file per component set by hand,
+`status-components/<component>.yaml`: state, message and end time. The
+components themselves are fixed, and posted incidents and maintenance are
+history, so neither is in a bundle. An import sets the override through the
+status page's own route and skips one whose end has passed. Mirror mode clears
+an override the bundle does not have.
+
+## Projects
+
+The `projects` object type is one file per open project,
+`projects/<slug>.yaml`: name, description, owner and collaborators by UPN,
+group by slug, and the linked repositories. Archived projects, a project's
+igloos and its sites are not in it.
+
+An import writes the project record, its collaborators and its repository
+links exactly as the file says. It makes no repository at the provider and
+gives nobody access there. The owner's project limit and naming rules are not
+applied, so a restore brings back every project. An information barrier
+between the owner and a collaborator stops the import. Mirror mode never
+deletes a project. Each project written is audited as `project.import`.
 
 ## The admin page
 
 Admin → Settings → **Configuration export & import** has both halves. Holders
-of `config.export` pick "Everything", or settings and object types, a format,
+of `config.export` pick "Everything", or settings categories and object types,
+current or every policy version, a format,
 and whether groups carry their hand-added members, then download the bundle.
 Holders of `config.import` upload a bundle and see its signature, problems,
 warnings and what it would create, update or delete (unchanged objects are
@@ -176,12 +224,14 @@ which only a global admin holds. It reports:
 - **Mappings**: people (by UPN), Entra groups and GitHub teams this Iglu cannot
   find, with the files that name them. The import asks for a replacement for
   each. An Entra group or GitHub team counts as found once someone holding it
-  has signed in, or a group already links it.
+  has signed in, or a group already links it. Key Vault secret names (in the
+  secrets catalogue, registries, data sources and settings) and Proxmox
+  storage names that nothing here uses yet are listed too.
 - **Objects**: each file against this Iglu's configuration now, as `create`,
   `update` or `unchanged`. A policy's version number and history do not count
   as a change. Objects here but not in the bundle are listed as `delete`;
   only mirror mode applies those, and never for settings, templates, igloo
-  configurations or presets, nor for a scoped or personal bundle, which holds
+  configurations, presets or projects, nor for a scoped or personal bundle, which holds
   only part of each kind.
 - **Redacted**: sensitive settings the bundle could not carry, to fill in.
 
@@ -204,6 +254,9 @@ after 30 days. Each dry run is audited as `config.import_validate`.
 - **A replacement for every mapping**: a person who has signed in, by UPN; a
   group's id; or empty to leave the reference out. A group left with no
   owner is owned by the person importing.
+- **A replacement for a Key Vault or storage name**, where this Iglu's vault
+  or cluster names it differently. These need no choice: a name with no
+  replacement is kept as the bundle has it.
 - **Values for redacted settings**; one left out keeps its value here.
 - **`accept_untrusted`**, the extra confirmation a `foreign` or `unsigned`
   bundle needs.
@@ -237,8 +290,15 @@ It also passes over a review that removes unanswered access and would have
 less than 7 days left to answer.
 Invitations come back through the invitation routes, with every check, the
 directory lookup and change approval; one already open for the email is
-changed. Mirror mode never deletes settings, templates, access reviews,
-invitations, igloos or presets.
+changed. Mirror mode never deletes settings, templates, runtimes, access
+reviews, invitations, igloos, presets or projects.
+
+The **runtime catalogue** is one file per language, `runtimes/<lang>.yaml`:
+version, status, checksum, signature result, end-of-life date and notes,
+never the artifacts. An import adds only the versions Iglu lacks,
+unpublished and without their artifacts, so no igloo can get one until an
+admin imports the artifact on **Admin → Runtimes** and publishes it. No
+status is applied, and a version Iglu already has is left as it is.
 
 An igloo configuration is never built by an import, and an igloo Iglu has
 is never touched. Each one becomes a **saved definition** for its owner (one
@@ -248,6 +308,12 @@ same name (`keep_both`: "<name> (imported)"); an owner's limit of five still
 holds.
 
 ## Saved definitions
+
+An igloo's file also lists the sites it hosts: name, type, port or folder and
+exposure. A site's managed process and named audience stay behind, so a site
+shown to named people comes back `private`. Provisioning the definition hosts
+each site through the ordinary route; one it refuses (for example a name
+already taken) is reported on the Dashboard and not tried again.
 
 A saved definition is an igloo that has not been built. Its owner sees it
 in `GET /api/me/igloo-definitions` and either provisions it
@@ -259,6 +325,14 @@ queued. The data sources it attaches (`data` in the file) are checked then,
 as for any new igloo: one the owner may not attach answers 422
 `data_not_allowed` and the definition stays. A definition named like one of the owner's igloos cannot be
 provisioned until that igloo is renamed or deleted.
+
+An admin can build one for them. With `igloos.control` for the person's part
+of the organisation, **Admin → Users** shows **Saved igloos** beside someone
+who has any; **Build** (`POST
+/api/admin/users/{id}/igloo-definitions/{id}/provision`) does what their own
+Provision would, by the person's entitlements and limits, never the admin's.
+The igloo is theirs, a notice tells them, and the audit log names the admin
+on `igloo_definition.provision` and `igloo.create`.
 
 The Dashboard lists a person's saved definitions under its igloos, each with
 **Provision** and **Delete**; Profile → Your configuration has **Import an
@@ -278,8 +352,8 @@ settings, every object type, every policy version and hand-added group
 members) there once a day, named `iglu-config-YYYYMMDD-HHMMSS.zip`. The
 folder is made with mode 0700 and each file with 0600; a file is written
 beside its final name and renamed, so a backup is never half written. Each
-backup is recorded like an export, by "Iglu (nightly backup)", without an
-audit event (it changes nothing), and the server logs `config.backup`.
+backup is recorded like an export, by "Iglu (nightly backup)", and audited as
+`config.backup` with its hash.
 
 After each backup Iglu deletes its own backups in the folder older than
 **Keep nightly backups for** (`configio.backup_retention_days`, 90 days by

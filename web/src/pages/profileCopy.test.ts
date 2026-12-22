@@ -69,6 +69,7 @@ it('says who a role was given to and what it was inherited from', () => {
   expect(givenTo(way)).toBe('Given to you')
   expect(givenTo({ ...way, principal_type: 'entra_group', principal_id: 'g-1' })).toBe('Given to Entra group g-1')
   expect(givenTo({ ...way, principal_type: 'iglu_group', principal_id: 'analysts' })).toBe('Given to group analysts')
+  expect(givenTo({ ...way, principal_type: 'iglu_group', principal_id: 'g-2', principal_name: 'Desk' })).toBe('Given to group Desk')
   expect(givenTo({ ...way, principal_type: 'emergency_list' })).toBe('From the emergency admin list')
   expect(inheritedFrom(way)).toEqual([])
   expect(inheritedFrom({ ...way, from: ['helpdesk', 'viewer'] })).toEqual(['helpdesk', 'viewer'])

@@ -72,8 +72,9 @@ export const isActivation = (value: unknown): value is Activation => {
 
 /** Who the role behind a permission was given to (spec §4.1, "Explanations"). */
 export function givenTo(way: HeldWay): string {
-  if (way.principal_type === 'entra_group') return `Given to Entra group ${way.principal_id}`
-  if (way.principal_type === 'iglu_group') return `Given to group ${way.principal_id}`
+  const group = way.principal_name ?? way.principal_id
+  if (way.principal_type === 'entra_group') return `Given to Entra group ${group}`
+  if (way.principal_type === 'iglu_group') return `Given to group ${group}`
   return way.principal_type === 'emergency_list' ? 'From the emergency admin list' : 'Given to you'
 }
 

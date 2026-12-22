@@ -3,6 +3,7 @@ package igloos
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/url"
 	"time"
 
@@ -12,7 +13,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
-// editorInfo is what the editor extensions in t read on the agent's socket
+// editorInfo is what the editor extensions in t, a running igloo, read on the agent's socket
 // (spec §12.20): no credentials, and deep links for every action with side
 // effects, so those run in the browser under the user's own session.
 func (r *Reconciler) editorInfo(t store.ReconcileTargetsRow, settings []byte) (agentapi.EditorInfo, error) {
@@ -33,17 +34,26 @@ func (r *Reconciler) editorInfo(t store.ReconcileTargetsRow, settings []byte) (a
 	page := r.svc.BaseURL + "/igloos/" + url.PathEscape(id)
 	deep := func(action string) string { return page + "?action=" + action + "&source=editor" }
 	info := agentapi.EditorInfo{
-		IglooID: id, Name: t.Name, Template: t.TemplateID, TemplateVersion: t.TemplateVersion,
+		IglooID: id, Name: t.Name, Status: "running", Template: t.TemplateID, TemplateVersion: t.TemplateVersion,
 		Apps: apps.Apps, Cores: size.Cores, MemoryMB: size.MemoryMB, DiskGB: size.DiskGB,
 		Links: agentapi.EditorLinks{
 			Igloo: page + "?source=editor", Finish: deep("finish"), Settings: deep("settings"),
-			SavePoints: deep("save-points"),
+			SavePoints: deep("save-points"), Help: r.svc.BaseURL + "/?help=1&source=editor", HostPort: deep("host-port"), RenameSite: deep("rename-site"),
 		},
 		Sources: []agentapi.EditorSource{}, Ports: []agentapi.EditorPort{}, Sites: []agentapi.EditorSite{},
-		Jobs: []agentapi.EditorJob{}, Tutorials: []agentapi.EditorTutorial{},
+		Jobs: []agentapi.EditorJob{}, Tutorials: []agentapi.EditorTutorial{}, Discoverable: []agentapi.EditorDiscoverable{},
 	}
 	if r.notes != nil {
 		info.TemplateUpdate = r.notes(t.TemplateID, t.TemplateVersion).Update
+	}
+	var v struct {
+		Download string `json:"features.file_download"`
+	}
+	if err := json.Unmarshal(settings, &v); err != nil {
+		return agentapi.EditorInfo{}, err
+	}
+	if v.Download != "" && v.Download != "off" {
+		info.Links.Downloads = page + "?tab=downloads&source=editor"
 	}
 	idle, minutes, err := idleEnd(settings, t.LastActiveAt.Time)
 	if err != nil {
@@ -54,6 +64,22 @@ func (r *Reconciler) editorInfo(t store.ReconcileTargetsRow, settings []byte) (a
 		info.IdleStopAt = &at
 	}
 	return info, nil
+}
+
+// editorUnderReview tells the editors the igloo is under review, with no
+// data sources left. The reconcile loop passes a quarantined igloo by, so it
+// is said here; a release brings the full information back. It is only what
+// the status bar shows, so a failure is logged.
+func (s *Service) editorUnderReview(ctx context.Context, ig Igloo, agent Agent) {
+	info, err := (&Reconciler{svc: s}).editorInfo(store.ReconcileTargetsRow{ID: ig.ID, Name: ig.Name,
+		TemplateID: ig.TemplateID, TemplateVersion: ig.TemplateVersion, AppsJson: ig.AppsJson}, ig.SettingsJson)
+	if err == nil {
+		info.IdleStopAt, info.Status, info.Links.Downloads = nil, "quarantined", ""
+		err = agent.SetEditor(ctx, info)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "the editors were not told of a quarantine", "event", "igloo.editor_failed", "igloo_id", ig.ID.String(), "error", err.Error())
+	}
 }
 
 // editor sends the editor information when the agent's copy differs, and
@@ -72,6 +98,28 @@ func (r *Reconciler) editor(ctx context.Context, t store.ReconcileTargetsRow, ag
 	info, err := r.editorInfo(t, settings)
 	if err != nil {
 		return err
+	}
+	if r.Data != nil {
+		if info.Sources, err = r.Data.Editor(ctx, t.ID.String()); err != nil {
+			return err
+		}
+		askable, err := r.Data.Askable(ctx, t.OwnerID.String(), t.ID.String())
+		if err != nil {
+			return err
+		}
+		page := r.svc.BaseURL + "/igloos/" + url.PathEscape(t.ID.String())
+		for _, s := range askable {
+			info.Discoverable = append(info.Discoverable, agentapi.EditorDiscoverable{Name: s.Name, Kind: s.Type, Environment: s.Environment,
+				URL: page + "?action=request-access&data=" + url.QueryEscape(s.Slug) + "&source=editor"})
+		}
+	}
+	if r.Learning != nil {
+		if info.Tutorials, err = r.Learning.Required(ctx, t.OwnerID.String(), r.ents); err != nil {
+			return err
+		}
+		for i, x := range info.Tutorials {
+			info.Tutorials[i].URL = r.svc.BaseURL + "/learn/" + url.PathEscape(x.ID) + "?source=editor"
+		}
 	}
 	sites, err := store.New(r.svc.pool).SitesOfIgloo(ctx, t.ID)
 	if err != nil {

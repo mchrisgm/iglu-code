@@ -6,7 +6,7 @@ package registry
 
 import "slices"
 
-//go:generate go run ./gen ../../docs/settings-reference.md ../../README.md
+//go:generate go run ./gen ../../docs/settings-reference.md ../../docs/policy-reference.md ../../README.md
 
 // Type is the kind of value a setting holds.
 type Type string

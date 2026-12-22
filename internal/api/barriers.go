@@ -52,7 +52,7 @@ func (s *Server) CreateBarrier(ctx context.Context, request CreateBarrierRequest
 		return nil, err
 	}
 	s.record(ctx, barrierEvent("barrier.create", b))
-	if err := s.reportBoth(ctx, b); err != nil {
+	if err := s.reportBarrier(ctx, b); err != nil {
 		return nil, err
 	}
 	return CreateBarrier201JSONResponse(barrierRow(b)), nil
@@ -71,7 +71,7 @@ func (s *Server) ChangeBarrier(ctx context.Context, request ChangeBarrierRequest
 		return nil, err
 	}
 	s.record(ctx, barrierEvent("barrier.change", b))
-	if err := s.reportBoth(ctx, b); err != nil {
+	if err := s.reportBarrier(ctx, b); err != nil {
 		return nil, err
 	}
 	return ChangeBarrier200JSONResponse(barrierRow(b)), nil
@@ -98,6 +98,27 @@ func (s *Server) GetBarrierMembers(ctx context.Context, request GetBarrierMember
 		return out
 	}
 	return GetBarrierMembers200JSONResponse{SideA: people(m.SideA), SideB: people(m.SideB), Both: people(m.Both)}, nil
+}
+
+// ListBarrierSuspensions lists what was shared before a barrier stood in the
+// way and is now cut off.
+func (s *Server) ListBarrierSuspensions(ctx context.Context, request ListBarrierSuspensionsRequestObject) (ListBarrierSuspensionsResponseObject, error) {
+	b, err := s.barriers.Get(ctx, request.Id.String())
+	if r, ok := barrierRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	all, err := s.barriers.Suspended(ctx, b.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]BarrierSuspension, len(all))
+	for i, x := range all {
+		out[i] = BarrierSuspension{Kind: BarrierSuspensionKind(x.Kind), Id: mustUUID(x.ID), Name: x.Name, Owners: x.OwnerNames, People: x.PeopleNames, Since: x.Since}
+	}
+	return ListBarrierSuspensions200JSONResponse{Suspended: out}, nil
 }
 
 // ListBarrierEvents lists the attempts barriers stopped in the last 30 days.
@@ -193,12 +214,30 @@ func (r refused) VisitGetBarrierResponse(w http.ResponseWriter) error        { r
 func (r refused) VisitCreateBarrierResponse(w http.ResponseWriter) error     { return r.write(w) }
 func (r refused) VisitChangeBarrierResponse(w http.ResponseWriter) error     { return r.write(w) }
 func (r refused) VisitGetBarrierMembersResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitListBarrierSuspensionsResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
 
-// reportBoth tells compliance and the barrier's owner who is on both sides
-// of a barrier now in force (spec §5.9: existing objects that cross it).
-// Such people are across from everyone on either side until their groups
-// change.
-func (s *Server) reportBoth(ctx context.Context, b barriers.Barrier) error {
+// reportBarrier tells of what a barrier as it now stands does to what was
+// there before it: the people on both sides, and what it suspends.
+func (s *Server) reportBarrier(ctx context.Context, b barriers.Barrier) error {
+	if rp, ok := ctx.Value(replayKey{}).(replay); ok && rp.trial {
+		return nil // nobody is told of a change being tried
+	}
+	to := s.holders(ctx, "barriers.manage", "")
+	if b.Owner != "" && !slices.Contains(to, b.Owner) {
+		to = append(to, b.Owner)
+	}
+	if err := s.reportBoth(ctx, b, to); err != nil {
+		return err
+	}
+	return s.reportSuspended(ctx, b, to)
+}
+
+// reportBoth tells to who is on both sides of a barrier in force, once per
+// person and barrier (spec §5.9: such as those directory sync puts there).
+// They are across from everyone on either side until their groups change.
+func (s *Server) reportBoth(ctx context.Context, b barriers.Barrier, to []string) error {
 	if !b.Enabled {
 		return nil
 	}
@@ -206,18 +245,84 @@ func (s *Server) reportBoth(ctx context.Context, b barriers.Barrier) error {
 	if err != nil || len(m.Both) == 0 {
 		return err
 	}
-	people, names := make([]string, len(m.Both)), make([]string, len(m.Both))
-	for i, r := range m.Both {
-		people[i], names[i] = r.ID, r.Name
+	var fresh []string
+	for _, r := range m.Both {
+		if s.notify != nil {
+			sent, err := s.notify.SendOnce(ctx, "barrier_both:"+b.ID+":"+r.ID, to, notify.Notice{Kind: notify.BarrierReport,
+				Severity: "warning", Link: "/admin/barriers", Title: r.Name + " is on both sides of " + b.Name,
+				Body: "They can share with neither side until their groups change."})
+			if err != nil {
+				return err
+			}
+			if !sent {
+				continue
+			}
+		}
+		fresh = append(fresh, r.ID)
+	}
+	if len(fresh) > 0 {
+		s.record(ctx, audit.Event{Action: "barrier.report", TargetType: "barrier", TargetID: b.ID, Outcome: audit.Success,
+			Details: map[string]any{"both_sides": fresh}})
+	}
+	return nil
+}
+
+var suspendedWords = map[string]string{barriers.Site: "site", barriers.Project: "project", barriers.DataSource: "data source"}
+
+// reportSuspended works out what the barrier newly cuts off that was shared
+// before (spec §5.9), and tells its owners and to.
+func (s *Server) reportSuspended(ctx context.Context, b barriers.Barrier, to []string) error {
+	var exempt []string
+	if s.roles != nil {
+		var err error
+		if exempt, err = s.roles.Holders(ctx, "barriers.exempt"); err != nil {
+			return err
+		}
+	}
+	fresh, err := s.barriers.Suspend(ctx, b, exempt)
+	if err != nil || len(fresh) == 0 {
+		return err
+	}
+	list, names := make([]map[string]any, len(fresh)), make([]string, len(fresh))
+	for i, x := range fresh {
+		list[i] = map[string]any{"kind": x.Kind, "id": x.ID, "people": x.People}
+		names[i] = "the " + suspendedWords[x.Kind] + " " + x.Name
+		people := "1 person"
+		if len(x.People) > 1 {
+			people = strconv.Itoa(len(x.People)) + " people"
+		}
+		link := map[string]string{barriers.Project: "/projects/" + x.ID, barriers.DataSource: "/my-data"}[x.Kind]
+		s.tell(ctx, x.Owners, notify.Notice{Kind: notify.BarrierSuspended, Severity: "warning", Link: link,
+			Title: "An information barrier now keeps " + people + " from " + names[i],
+			Body:  "The barrier " + b.Name + " stands between them and it. Ask compliance if that is not right."})
 	}
 	s.record(ctx, audit.Event{Action: "barrier.report", TargetType: "barrier", TargetID: b.ID, Outcome: audit.Success,
-		Details: map[string]any{"both_sides": people}})
-	to := s.holders(ctx, "barriers.manage", "")
-	if b.Owner != "" && !slices.Contains(to, b.Owner) {
-		to = append(to, b.Owner)
+		Details: map[string]any{"suspended": list}})
+	const most = 5
+	body := strings.Join(names[:min(most, len(names))], ", ")
+	if len(names) > most {
+		body += " and " + strconv.Itoa(len(names)-most) + " more"
 	}
-	s.tell(ctx, to, notify.Notice{Kind: notify.BarrierReport, Severity: "warning", Link: "/admin/barriers",
-		Title: plural(len(people), "1 person is", strconv.Itoa(len(people))+" people are") + " on both sides of " + b.Name,
-		Body:  strings.Join(names, ", ") + ". They can share with neither side until their groups change."})
+	s.tell(ctx, to, notify.Notice{Kind: notify.BarrierReport, Severity: "warning", Link: "/admin/barriers/" + b.ID,
+		Title: b.Name + " cuts off what people shared before", Body: "It now keeps people on the other side from " + body + "."})
+	return nil
+}
+
+// ReportBarriers reports what is new about every barrier: a directory sync
+// that puts someone on both sides is refused nowhere, and a change of groups
+// can leave something shared across a barrier, so both are found here.
+func (s *Server) ReportBarriers(ctx context.Context) error {
+	if s.barriers == nil {
+		return nil
+	}
+	all, err := s.barriers.List(ctx)
+	if err != nil {
+		return err
+	}
+	for _, b := range all {
+		if err := s.reportBarrier(ctx, b); err != nil {
+			return err
+		}
+	}
 	return nil
 }

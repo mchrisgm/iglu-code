@@ -40,6 +40,9 @@ type NewIgloo struct {
 	BillingGroup string
 	// MaxIgloos and MaxRunning are the owner's count limits.
 	MaxIgloos, MaxRunning int
+	// Providers are the source-control providers of repositories already on
+	// the disk the igloo gets (a move or a restore), besides those of Repos.
+	Providers []string
 	// Project is the project the igloo is made for (spec §10.1); empty for
 	// none. The caller checks the owner may use it.
 	Project string
@@ -133,6 +136,11 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 	if err != nil {
 		return Igloo{}, err
 	}
+	providers := slices.Clone(n.Providers)
+	for _, ref := range n.Repos {
+		providers = append(providers, ref.Provider)
+	}
+	slices.Sort(providers)
 	var billing pgtype.UUID
 	if n.BillingGroup != "" {
 		if err := billing.Scan(n.BillingGroup); err != nil {
@@ -181,6 +189,7 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 			OwnerID: owner, Name: n.Name, Description: n.Description, TemplateID: template.ID,
 			TemplateVersion: template.Version, SettingsJson: settings, RepoRefsJson: refs, MovedFrom: movedFrom, RuntimesJson: chosen, BillingGroupID: billing,
 			ProjectID:        project,
+			ScmProviders:     slices.Compact(providers),
 			RestoreFrom:      pgtype.Text{String: n.RestoreFrom, Valid: n.RestoreFrom != ""},
 			PracticeTutorial: pgtype.Text{String: n.Practice, Valid: n.Practice != ""},
 		})
@@ -190,6 +199,11 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		}
 		if err != nil {
 			return err
+		}
+		if movedFrom.Valid {
+			if err := q.ScopePersonalSecretsToMoved(ctx, store.ScopePersonalSecretsToMovedParams{UserID: owner, MovedFrom: movedFrom, MovedTo: id}); err != nil {
+				return err
+			}
 		}
 		if wt != nil { // it waits for its team's capacity (spec §5.8)
 			ig, _, err = s.enqueue(ctx, q, id, "create", "", wt)
@@ -203,7 +217,7 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 			return err
 		}
 		by.Action, by.TargetType, by.TargetID, by.Outcome = "igloo.create", "igloo", id.String(), audit.Success
-		by.Details = map[string]any{"name": n.Name, "template": template.ID, "version": template.Version, "repos": len(n.Repos), "runtimes": n.Runtimes}
+		by.Details = map[string]any{"name": n.Name, "owner": n.Owner, "template": template.ID, "version": template.Version, "repos": len(n.Repos), "runtimes": n.Runtimes}
 		if n.MovedFrom != "" {
 			by.Details["moved_from"] = n.MovedFrom
 		}

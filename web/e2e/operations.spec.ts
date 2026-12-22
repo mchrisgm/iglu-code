@@ -64,6 +64,24 @@ test('an admin reviews an emergency stop, types its confirmation and follows it 
   await row.getByRole('button', { name: 'Restore network' }).click()
 })
 
+test('a freeze sent twice by a double click is made once', async ({ page }) => {
+  let made = 0
+  await page.route('**/api/admin/freeze', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    made++
+    await new Promise((done) => setTimeout(done, 300))
+    return route.fulfill({ status: 500, json: { error: 'internal', message: 'Not this time.' } })
+  })
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.goto('/admin/operations')
+  const form = page.getByRole('form', { name: 'Freeze' })
+  await form.getByLabel('Message').fill('Patching')
+  await form.getByLabel('Reason').fill('Patching')
+  await form.getByRole('button', { name: 'Freeze' }).dblclick()
+  await expect(form.getByRole('alert')).toContainText('Not this time.')
+  expect(made).toBe(1)
+})
+
 test('someone without ops.freeze is told why', async ({ page }) => {
   await signInAs(page, 'Microsoft', 'Dave Diaz')
   await page.goto('/admin/operations')

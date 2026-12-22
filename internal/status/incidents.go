@@ -58,8 +58,9 @@ const (
 )
 
 // Check validates a post as it would be stored, against the components the
-// page shows, and returns the field at fault with a sentence. It trims the
-// title and sets maintenance's impact.
+// page shows, and returns the field at fault with a sentence. With nil
+// components it does not judge the post's. It trims the title and sets
+// maintenance's impact.
 func (i *Incident) Check(components []Component) (field, problem string) {
 	i.Title = strings.TrimSpace(i.Title)
 	switch {
@@ -76,6 +77,9 @@ func (i *Incident) Check(components []Component) (field, problem string) {
 		i.Impact = Maintenance
 	} else if i.Impact != Degraded && i.Impact != Outage {
 		return "impact", "An incident's impact is degraded or outage."
+	}
+	if components == nil {
+		return "", ""
 	}
 	seen := map[string]bool{}
 	for _, id := range i.Components {
@@ -270,6 +274,29 @@ func (s *Store) Record(ctx context.Context, st Status) error {
 		return fmt.Errorf("status: %w", err)
 	}
 	return nil
+}
+
+// EachMinute is a worker's pass that records what current gives once in each
+// minute of the clock. The worker runs several times a minute: one that
+// waited a minute after each pass would lose the time its passes take, and
+// history counts lost minutes as down.
+func (s *Store) EachMinute(now func() time.Time, current func(context.Context) (Status, error)) func(context.Context) error {
+	var last time.Time
+	return func(ctx context.Context) error {
+		minute := now().Truncate(time.Minute)
+		if minute.Equal(last) {
+			return nil
+		}
+		st, err := current(ctx)
+		if err != nil {
+			return err
+		}
+		if err := s.Record(ctx, st); err != nil {
+			return err
+		}
+		last = minute
+		return nil
+	}
 }
 
 // Minutes is one component's measured day.

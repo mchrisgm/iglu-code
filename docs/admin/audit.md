@@ -39,7 +39,9 @@ Names, addresses and browsers are sealed with each person's own key. Once that k
 is deleted (erasure, §21.1) the person shows as `Former user #` and the start of
 their ID. The chain still verifies. If the keyring no longer holds the key that
 sealed a person's data key, their events are still listed, with the person shown as
-`Unreadable #` and the start of their ID.
+`Unreadable #` and the start of their ID. What such a person does from then on is
+still recorded, without their name, address and browser, and the server log says
+`audit.key_unreadable`: put the lost key back in `IGLU_ENC_KEYS`.
 
 ## Exporting
 
@@ -52,6 +54,10 @@ is prefixed with `'`. Each export is itself recorded as `audit.export`.
 `GET /api/admin/audit/verify` recomputes every event's hash in order and answers
 `{"ok": true, "checked": n}`, or `ok: false` with `broken_at`, the first event that
 was changed, removed or reordered. Everything from there on can no longer be trusted.
+
+`iglu-admin verify-audit` does the same from the host, for when Iglu is down or you do not want
+to rely on it: after restoring a backup, or when you suspect the server itself. It exits with 1
+when the chain is broken.
 
 ## The nightly check
 

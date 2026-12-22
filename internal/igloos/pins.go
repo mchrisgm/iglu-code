@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -143,6 +144,54 @@ func (s *Service) honourPins(ctx context.Context, id, owner pgtype.UUID, agent A
 	return event(ctx, q, id, "runtime.pin_fallback", map[string]any{"dir": dir, "pins": pins, "notes": told})
 }
 
+// RefreshPins reads the pins of every repository in a running igloo again
+// and honours them (spec §12.22), for a pin changed or a repository cloned by
+// hand since the start. by says who asked.
+func (s *Service) RefreshPins(ctx context.Context, id string, by audit.Event) (Igloo, error) {
+	ig, err := s.Get(ctx, id)
+	if err != nil {
+		return ig, err
+	}
+	if ig.Status != "running" {
+		return Igloo{}, &Busy{Status: ig.Status}
+	}
+	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
+	if err != nil {
+		return Igloo{}, err
+	}
+	by.Action, by.TargetType, by.TargetID, by.Outcome = "igloo.refresh_languages", "igloo", ig.ID.String(), audit.Success
+	by.Details = map[string]any{"owner": ig.OwnerID.String()}
+	if err := s.honourAll(ctx, ig, agent); err != nil {
+		slog.WarnContext(ctx, "repository pins could not be checked", "event", "igloo.pins_failed", "igloo_id", ig.ID.String(), "error", err.Error())
+		by.Outcome, by.Details["reason"] = audit.Failure, err.Error()
+		if auditErr := s.audit.Write(ctx, by); auditErr != nil {
+			return Igloo{}, auditErr
+		}
+		// An agent from an older template may not know the call.
+		return Igloo{}, &Refusal{Code: "pins_not_checked", Message: "The repositories' pins could not be checked. Stop and start the igloo, or move it to the newest template."}
+	}
+	return ig, s.audit.Write(ctx, by)
+}
+
+// honourAll honours the pins of every repository in the igloo.
+func (s *Service) honourAll(ctx context.Context, ig Igloo, agent Agent) error {
+	got, err := agent.Pins(ctx)
+	if err != nil {
+		return err
+	}
+	dirs := make([]string, 0, len(got.Repos))
+	for dir := range got.Repos {
+		dirs = append(dirs, dir)
+	}
+	slices.Sort(dirs)
+	for _, dir := range dirs {
+		if err := s.honourPins(ctx, ig.ID, ig.OwnerID, agent, dir, got.Repos[dir]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // rereadPins honours the pins of every repository in a started igloo
 // again, so a pin changed since the clone is installed or falls back
 // (spec §12.22, "installed on demand"). A failure is logged, not fatal:
@@ -150,20 +199,7 @@ func (s *Service) honourPins(ctx context.Context, id, owner pgtype.UUID, agent A
 // shortcut: an override Iglu wrote for a pin that is allowed now stays until
 // the person deletes .mise.local.toml; drop it here if that turns out common.
 func (s *Service) rereadPins(ctx context.Context, ig Igloo, agent Agent) {
-	got, err := agent.Pins(ctx)
-	if err == nil {
-		dirs := make([]string, 0, len(got.Repos))
-		for dir := range got.Repos {
-			dirs = append(dirs, dir)
-		}
-		slices.Sort(dirs)
-		for _, dir := range dirs {
-			if err = s.honourPins(ctx, ig.ID, ig.OwnerID, agent, dir, got.Repos[dir]); err != nil {
-				break
-			}
-		}
-	}
-	if err != nil {
+	if err := s.honourAll(ctx, ig, agent); err != nil {
 		slog.WarnContext(ctx, "repository pins could not be honoured at the start", "event", "igloo.pins_failed", "igloo_id", ig.ID.String(), "error", err.Error())
 	}
 }

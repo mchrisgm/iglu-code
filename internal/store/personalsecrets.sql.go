@@ -216,6 +216,24 @@ func (q *Queries) RotatePersonalSecret(ctx context.Context, arg RotatePersonalSe
 	return result.RowsAffected(), nil
 }
 
+const scopePersonalSecretsToMoved = `-- name: ScopePersonalSecretsToMoved :exec
+UPDATE personal_secrets SET igloo_ids = array_append(igloo_ids, $1::uuid)
+WHERE user_id = $2 AND $3::uuid = ANY(igloo_ids)
+`
+
+type ScopePersonalSecretsToMovedParams struct {
+	MovedTo   pgtype.UUID
+	UserID    pgtype.UUID
+	MovedFrom pgtype.UUID
+}
+
+// A moved igloo takes over the secrets scoped to the one it moves from
+// (spec §12.7: secrets are re-attached).
+func (q *Queries) ScopePersonalSecretsToMoved(ctx context.Context, arg ScopePersonalSecretsToMovedParams) error {
+	_, err := q.db.Exec(ctx, scopePersonalSecretsToMoved, arg.MovedTo, arg.UserID, arg.MovedFrom)
+	return err
+}
+
 const updatePersonalSecret = `-- name: UpdatePersonalSecret :one
 UPDATE personal_secrets SET description = $1, delivery = $2, igloo_ids = $3, expires_at = $4
 WHERE id = $5 AND user_id = $6

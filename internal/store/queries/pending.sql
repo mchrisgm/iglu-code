@@ -143,6 +143,13 @@ FROM pending_memberships m JOIN pending_users p ON p.id = m.pending_user_id
 WHERE m.group_id = @group_id AND p.status = 'pending'
 ORDER BY p.email_normalised;
 
+-- name: PendingMemberCounts :many
+-- How many open invitations each group has.
+SELECT m.group_id, count(*) AS n
+FROM pending_memberships m JOIN pending_users p ON p.id = m.pending_user_id
+WHERE p.status = 'pending'
+GROUP BY m.group_id;
+
 -- name: OpenPendingIDByEmail :one
 SELECT id FROM pending_users WHERE status = 'pending' AND email_normalised = @email;
 
@@ -180,9 +187,23 @@ FOR UPDATE OF p SKIP LOCKED;
 UPDATE pending_users SET lapsed_at = @now, updated_at = @now WHERE id = @id;
 
 -- name: RemovePendingMembership :execrows
--- An access review removed an invitation into a group.
-DELETE FROM pending_memberships m USING pending_users p
-WHERE p.id = m.pending_user_id AND p.status = 'pending' AND m.pending_user_id = @pending_user_id AND m.group_id = @group_id;
+-- An access review or a group's owner removed an invitation into a group. The
+-- new version stops an edit opened before from putting the group back.
+WITH gone AS (
+    DELETE FROM pending_memberships m USING pending_users p
+    WHERE p.id = m.pending_user_id AND p.status = 'pending' AND m.pending_user_id = @pending_user_id AND m.group_id = @group_id
+    RETURNING m.pending_user_id
+)
+UPDATE pending_users SET version = version + 1, updated_at = now() WHERE id IN (SELECT pending_user_id FROM gone);
+
+-- name: RemovePendingRolesReviewed :execrows
+-- An access review took the pre-assigned roles off an open invitation.
+WITH gone AS (
+    DELETE FROM pending_role_assignments r USING pending_users p
+    WHERE p.id = r.pending_user_id AND p.status = 'pending' AND r.pending_user_id = @pending_user_id
+    RETURNING r.pending_user_id
+)
+UPDATE pending_users SET version = version + 1, updated_at = now() WHERE id IN (SELECT pending_user_id FROM gone);
 
 -- name: GroupOnboardingOf :many
 -- The onboarding settings of these groups, by name (spec §4.2).
@@ -194,9 +215,16 @@ SELECT group_id FROM pending_memberships WHERE pending_user_id = @id;
 
 -- name: UserFirstDay :one
 -- A person's persona, the groups they are in, and the note on the
--- invitation they claimed, if any.
+-- invitation they claimed, if any. Before the start date of that invitation
+-- its groups count too: they are what the person is learning for (§4.2).
 SELECT coalesce(u.persona, '')::text AS persona,
-    coalesce((SELECT array_agg(g) FROM member_groups_of(u.id) AS g), '{}')::uuid[] AS group_ids,
+    coalesce((SELECT array_agg(g.id) FROM (
+        SELECT g AS id FROM member_groups_of(u.id) AS g
+        UNION
+        SELECT m.group_id FROM pending_users p JOIN pending_memberships m ON m.pending_user_id = p.id
+        WHERE p.claimed_user_id = u.id AND p.status = 'claimed' AND p.applied_at IS NULL
+            AND (m.expires_at IS NULL OR m.expires_at > now())
+    ) AS g), '{}')::uuid[] AS group_ids,
     coalesce((SELECT p.welcome_note FROM pending_users p WHERE p.claimed_user_id = u.id ORDER BY p.claimed_at DESC LIMIT 1), '')::text AS welcome_note
 FROM users u WHERE u.id = @id;
 

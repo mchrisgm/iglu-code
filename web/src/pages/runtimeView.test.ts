@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RuntimeVersion } from '../api/client'
-import { byLang, changesFrom, chosenRuntimes, rolloutState, stageLabel, daysToEOL, endingSoon, eolSoon, langName, lineOf, offeredChecksum, pickerLabel, readChecksum, upgradeLabel, usageByGroup, versionWarning } from './runtimeView'
+import { byLang, changedLanguages, changesFrom, chosenRuntimes, importRequest, rolloutState, stageLabel, daysToEOL, endingSoon, eolSoon, langName, lineOf, offeredChecksum, pickerLabel, readChecksum, upgradeLabel, usageByGroup, versionWarning } from './runtimeView'
 
 const v = (lang: string, version: string, extra: Partial<RuntimeVersion> = {}): RuntimeVersion => ({
   lang,
@@ -91,11 +91,10 @@ describe('language upgrades', () => {
   })
 
   it('warns about deprecated and blocked versions only', () => {
-    const iso = (d: Date) => d.toISOString().slice(0, 10)
-    expect(versionWarning('current', '2028-10-31', iso)).toBeUndefined()
-    expect(versionWarning('deprecated', undefined, iso)).toBe('Deprecated')
-    expect(versionWarning('deprecated', '2028-10-31', (d) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`)).toBe('Deprecated, end of life 2028-10-31')
-    expect(versionWarning('blocked', undefined, iso)).toMatch(/^Blocked/)
+    expect(versionWarning('current', '2028-10-31')).toBeUndefined()
+    expect(versionWarning('deprecated', undefined)).toBe('Deprecated')
+    expect(versionWarning('deprecated', '2028-10-31')).toMatch(/^Deprecated, end of life .*2028/)
+    expect(versionWarning('blocked', undefined)).toMatch(/^Blocked/)
   })
 })
 
@@ -106,5 +105,34 @@ describe('patch rollouts', () => {
     expect(rolloutState({ paused_reason: '', completed_at: undefined })).toEqual({ label: 'Rolling out', tone: 'info' })
     expect(rolloutState({ paused_reason: '2 of the 10 igloos it reached failed.' })).toEqual({ label: 'Paused', tone: 'danger' })
     expect(rolloutState({ paused_reason: '', completed_at: '2026-12-20T10:00:00Z' })).toEqual({ label: 'Complete', tone: 'neutral' })
+  })
+})
+
+describe('import from address', () => {
+  const sum = 'a'.repeat(64)
+  const fields = { lang: 'ruff', version: ' 0.9.0 ', url: ' https://github.com/x/ruff.tar.gz ', checksum: sum, signature_url: '', eol_date: '', notes: ' from the mirror ' }
+  it('sends only what was filled in', () => {
+    expect(importRequest(fields)).toEqual({ body: { lang: 'ruff', version: '0.9.0', url: 'https://github.com/x/ruff.tar.gz', sha256: sum, notes: 'from the mirror' } })
+  })
+  it('says what is missing or wrong', () => {
+    expect(importRequest({ ...fields, lang: '', version: '', url: 'http://x', checksum: 'abc', signature_url: 'ftp://x' }).errors).toEqual({
+      lang: expect.any(String),
+      version: expect.any(String),
+      url: expect.any(String),
+      checksum: expect.any(String),
+      signature_url: expect.any(String),
+    })
+  })
+})
+
+describe('changedLanguages', () => {
+  const has = [{ lang: 'python', version: '3.12.8' }]
+  it('is nothing until a pick differs', () => {
+    expect(changedLanguages(has, {})).toBeUndefined()
+    expect(changedLanguages(has, { python: '3.12.8', node: '' })).toBeUndefined()
+  })
+  it('keeps the others, adds, and leaves out None', () => {
+    expect(changedLanguages(has, { node: '22.12.0' })).toEqual({ python: '3.12.8', node: '22.12.0' })
+    expect(changedLanguages(has, { python: '' })).toEqual({})
   })
 })

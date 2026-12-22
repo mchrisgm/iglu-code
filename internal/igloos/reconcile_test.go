@@ -4,10 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
+	"github.com/mchrisgm/iglu-code/internal/packages"
 	"log/slog"
 	"maps"
+	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"reflect"
 	"slices"
 	"strings"
@@ -72,7 +76,7 @@ func TestReconcileAppliesChangedSettingsToTheAgentOnce(t *testing.T) {
 	if err := r.Pass(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if len(d.applied) != 1 || !reflect.DeepEqual(d.applied[0], agentapi.Config{Sudo: true, Packages: []agentapi.PackageFile{}}) {
+	if len(d.applied) != 1 || !reflect.DeepEqual(d.applied[0], agentapi.Config{Sudo: true, Packages: []agentapi.PackageFile{}, ExtensionsAllowed: map[string]bool{}}) {
 		t.Fatalf("applied %v", d.applied)
 	}
 	if err := r.Pass(ctx); err != nil {
@@ -144,6 +148,134 @@ func TestReconcileRestoresTheBaselineFirewall(t *testing.T) {
 	got := f.fixes(t, id)
 	if len(got) != 2 || got[1] != "firewall" {
 		t.Errorf("fixes %v", got)
+	}
+}
+
+// §7.4: an igloo built before it had the igloo resolver gets it.
+func TestReconcilePointsTheIglooAtTheIglooResolver(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id, _, r := f.running(t, generous)
+	vmid := f.vmidOf(t, id)
+	if err := f.fake.Configure(ctx, "pve-mock", vmid, url.Values{"nameserver": {"192.168.1.1"}}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := r.Pass(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ct, _ := f.fake.Container(vmid); ct.Config.Get("nameserver") != "10.77.0.1" {
+		t.Errorf("nameserver %q", ct.Config.Get("nameserver"))
+	}
+	if n := len(slices.DeleteFunc(f.fixes(t, id), func(w string) bool { return w != "nameserver" })); n != 1 {
+		t.Errorf("corrected %d times", n)
+	}
+}
+
+// §7.4: a name that resolves somewhere new moves its rule, and is audited.
+func TestReconcileAuditsADataNameThatResolvesElsewhere(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id, _, r := f.running(t, generous)
+	allowed := func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")} }
+	catalog, access := datasources.NewCatalog(f.pool, allowed), datasources.NewAccess(f.pool)
+	src, err := catalog.Create(ctx, "warehouse", datasources.Draft{Name: "Warehouse", Type: "postgres", Environment: "uat", Classification: "internal",
+		Owners: []string{f.owner}, Config: datasources.Config{Host: "db.firm.example", Database: "w"}, AuthModes: []string{"user_password"}, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := access.Attach(ctx, id.String(), src, datasources.Use{Mode: "read", AuthMode: "user_password"}); err != nil {
+		t.Fatal(err)
+	}
+	on := true
+	pass := func(addr string) {
+		t.Helper()
+		// A new Delivery each time: an answer is otherwise kept for five minutes.
+		r.Data = &datasources.Delivery{Allowed: allowed,
+			Checker: &datasources.Checker{Catalog: catalog, Access: access, Fields: dataRules{&on}, Decode: func(string, any) error { return nil }},
+			Resolve: func(context.Context, string) ([]netip.Addr, error) {
+				return []netip.Addr{netip.MustParseAddr(addr)}, nil
+			}}
+		if err := r.Pass(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	audited := func() []string {
+		t.Helper()
+		var got []string
+		if err := f.pool.QueryRow(ctx, `SELECT coalesce(array_agg((details_json->'changes'->>'source') || ' ' || (details_json->'changes'->>'old') || ' ' || (details_json->'changes'->>'new') ORDER BY id), '{}')
+			FROM audit_events WHERE action = 'igloo.reconcile' AND details_json->>'what' = 'data_firewall' AND target_id = $1`, id.String()).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	pass("10.20.1.5")
+	before := audited()
+	pass("10.20.1.5")
+	if got := audited(); len(got) != len(before) {
+		t.Errorf("an unchanged address was audited: %v", got)
+	}
+	pass("10.20.1.9")
+	if got := audited(); len(got) != len(before)+1 || got[len(got)-1] != `warehouse ["10.20.1.5:5432"] ["10.20.1.9:5432"]` {
+		t.Errorf("audited %q", got)
+	}
+	if slices.Contains(f.fixes(t, id), "firewall") {
+		t.Error("a re-resolved name is not drift")
+	}
+}
+
+// cluster answers only what syncServices asks of Proxmox: no IPSet rights,
+// and one node that is off.
+type cluster struct {
+	proxmox.API
+	denied bool
+}
+
+func (c cluster) IPSets(context.Context) ([]string, error) {
+	if c.denied {
+		return nil, &proxmox.Error{Kind: proxmox.Denied, Op: "GET ipset"}
+	}
+	return []string{infraIPSet, ServicesIPSet}, nil
+}
+
+func (cluster) IPSet(context.Context, string) ([]proxmox.IPSetEntry, error) {
+	return []proxmox.IPSetEntry{{CIDR: "10.20.1.5", Comment: servicesComment}}, nil
+}
+
+func (cluster) Resources(context.Context, string) ([]proxmox.Resource, error) {
+	return []proxmox.Resource{{Node: "pve1", Status: "online"}, {Node: "pve2", Status: "offline"}}, nil
+}
+
+func TestTheServicesIPSetNeedsRightsOnlyForDirectDataAndSkipsNodesThatAreOff(t *testing.T) {
+	ctx := context.Background()
+	r := &Reconciler{svc: &Service{pve: cluster{denied: true}}}
+	if err := r.syncServices(ctx); err != nil {
+		t.Errorf("with no data reached directly: %v", err)
+	}
+	r.services.at = map[netip.Addr]bool{netip.MustParseAddr("10.20.1.5"): true}
+	if err := r.syncServices(ctx); err == nil {
+		t.Error("a token that cannot open the gateway must be told")
+	}
+	r.svc.pve = cluster{}
+	var asked []string
+	gateway := hostapi.NewFake()
+	r.Hosts = func(node string) (hostapi.Host, error) {
+		asked = append(asked, node)
+		return gateway.Hosts()(node)
+	}
+	if err := r.syncServices(ctx); err != nil || !slices.Equal(asked, []string{"pve1"}) {
+		t.Errorf("gateways asked: %v, %v", asked, err)
+	}
+}
+
+// §7.2: an exclusion has no counterpart in the gateway's set, so whatever it
+// touches stays out.
+func TestGatewayElementsLeaveOutWhatTheSetCannotHold(t *testing.T) {
+	got := gatewayElements(context.Background(), []proxmox.IPSetEntry{{CIDR: "10.20.1.5"}, {CIDR: "10.30.0.0/24"},
+		{CIDR: "10.30.0.7", NoMatch: 1}, {CIDR: "dc/some-alias"}, {CIDR: "fd00::/8"}, {CIDR: "10.40.0.0/24"}})
+	if !slices.Equal(got, []string{"10.20.1.5", "10.40.0.0/24"}) {
+		t.Errorf("elements %v", got)
 	}
 }
 
@@ -289,12 +421,18 @@ func TestReconcileDeliversSecretsAgainWhenWhatIsAllowedChanges(t *testing.T) {
 
 func TestPersonalSecretsReachTheirIgloosAndFollowChanges(t *testing.T) {
 	ctx := context.Background()
+	// Every value below begins with s3cr3t, so none may turn up in a log line
+	// or a table (spec §32.6).
+	var logs bytes.Buffer
+	was := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	defer slog.SetDefault(was)
 	f := newFixture(t, 20000, 20099)
 	catalog := secrets.NewCatalog(f.pool)
 	if _, err := catalog.Create(ctx, "market-data", secrets.Draft{Name: "Market data", VaultName: "md", EnvVar: "MARKET_DATA_KEY"}); err != nil {
 		t.Fatal(err)
 	}
-	f.Secrets = &secrets.Delivery{Catalog: catalog, Vault: secrets.Fake{"md": "md"}}
+	f.Secrets = &secrets.Delivery{Catalog: catalog, Vault: secrets.Fake{"md": "s3cr3t-md"}}
 	f.Personal = secrets.NewPersonal(f.pool, f.keys)
 	e := ents{"secrets.secret_names": `["market-data"]`, "secrets.personal": "true"} //nolint:gosec // G101: secret names, no values
 	maps.Copy(e, generous)
@@ -305,10 +443,10 @@ func TestPersonalSecretsReachTheirIgloosAndFollowChanges(t *testing.T) {
 	}
 	other := "0b6d1c2e-3f4a-4b5c-8d9e-0f1a2b3c4d5e"
 	for _, p := range []secrets.PersonalDraft{
-		{Name: "MY_TOKEN", Value: "mine", Delivery: "env"},
-		{Name: "MY_PEM", Value: "pem", Delivery: "file"},
-		{Name: "ELSEWHERE", Value: "no", Delivery: "env", Igloos: []string{other}},
-		{Name: "MARKET_DATA_KEY", Value: "clash", Delivery: "env"}, // the catalogue's variable wins
+		{Name: "MY_TOKEN", Value: "s3cr3t-mine", Delivery: "env"},
+		{Name: "MY_PEM", Value: "s3cr3t-pem", Delivery: "file"},
+		{Name: "ELSEWHERE", Value: "s3cr3t-no", Delivery: "env", Igloos: []string{other}},
+		{Name: "MARKET_DATA_KEY", Value: "s3cr3t-clash", Delivery: "env"}, // the catalogue's variable wins
 	} {
 		if _, err := f.Personal.Create(ctx, f.owner, 10, p); err != nil {
 			t.Fatal(err)
@@ -318,7 +456,7 @@ func TestPersonalSecretsReachTheirIgloosAndFollowChanges(t *testing.T) {
 	if err := r.Pass(ctx); err != nil {
 		t.Fatal(err)
 	}
-	want := []agentapi.Secret{{Name: "MARKET_DATA_KEY", Value: "md"}, {Name: "MY_PEM", Value: "pem", File: true, Personal: true}, {Name: "MY_TOKEN", Value: "mine", Personal: true}}
+	want := []agentapi.Secret{{Name: "MARKET_DATA_KEY", Value: "s3cr3t-md"}, {Name: "MY_PEM", Value: "s3cr3t-pem", File: true, Personal: true}, {Name: "MY_TOKEN", Value: "s3cr3t-mine", Personal: true}}
 	if len(d.secrets) != 1 || !slices.Equal(d.secrets[0].Secrets, want) {
 		t.Fatalf("delivered %+v", d.secrets)
 	}
@@ -329,14 +467,33 @@ func TestPersonalSecretsReachTheirIgloosAndFollowChanges(t *testing.T) {
 	// A rotation reaches the igloo at the next pass, by itself.
 	list, _ := f.Personal.List(ctx, f.owner)
 	tokenID := list[slices.IndexFunc(list, func(p secrets.PersonalSecret) bool { return p.Name == "MY_TOKEN" })].ID
-	if _, rotated, err := f.Personal.Change(ctx, f.owner, tokenID, secrets.PersonalDraft{Value: "mine-2", Delivery: "env"}); err != nil || !rotated {
+	if _, rotated, err := f.Personal.Change(ctx, f.owner, tokenID, secrets.PersonalDraft{Value: "s3cr3t-mine-2", Delivery: "env"}); err != nil || !rotated {
 		t.Fatal(err)
 	}
 	if err := r.Pass(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if len(d.secrets) != 2 || !slices.Contains(d.secrets[1].Secrets, agentapi.Secret{Name: "MY_TOKEN", Value: "mine-2", Personal: true}) {
+	if len(d.secrets) != 2 || !slices.Contains(d.secrets[1].Secrets, agentapi.Secret{Name: "MY_TOKEN", Value: "s3cr3t-mine-2", Personal: true}) {
 		t.Fatalf("after the rotation %+v", d.secrets)
+	}
+
+	// An igloo that cannot be reached is logged, without what it was to get.
+	d.down = true
+	if _, _, err := f.Personal.Change(ctx, f.owner, tokenID, secrets.PersonalDraft{Value: "s3cr3t-mine-3", Delivery: "env"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	d.down, d.secrets = false, d.secrets[:2]
+	if !strings.Contains(logs.String(), id.String()) || strings.Contains(logs.String(), "s3cr3t") {
+		t.Errorf("logged: %s", logs.String())
+	}
+	var holds string
+	if err := f.pool.QueryRow(ctx, `SELECT coalesce(string_agg(table_name, ', '), '') FROM information_schema.tables
+		WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+			AND xpath_exists('//row', query_to_xml(format($q$SELECT 1 FROM %I x WHERE x::text LIKE '%%s3cr3t%%'$q$, table_name), false, false, ''))`).Scan(&holds); err != nil || holds != "" {
+		t.Errorf("a secret's value is in table %q (%v)", holds, err)
 	}
 
 	// Without secrets.personal, they are taken away.
@@ -344,7 +501,7 @@ func TestPersonalSecretsReachTheirIgloosAndFollowChanges(t *testing.T) {
 	if err := r.Pass(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if len(d.secrets) != 3 || !slices.Equal(d.secrets[2].Secrets, []agentapi.Secret{{Name: "MARKET_DATA_KEY", Value: "md"}}) {
+	if len(d.secrets) != 3 || !slices.Equal(d.secrets[2].Secrets, []agentapi.Secret{{Name: "MARKET_DATA_KEY", Value: "s3cr3t-md"}}) {
 		t.Fatalf("after the entitlement went %+v", d.secrets)
 	}
 
@@ -415,8 +572,15 @@ func TestReconcileOpensTheFirewallToAttachedDataAndClosesItWhenAccessEnds(t *tes
 	vmid := f.vmidOf(t, id)
 	allowed := func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")} }
 	catalog, access := datasources.NewCatalog(f.pool, allowed), datasources.NewAccess(f.pool)
+	// The source's own CA bundle must reach the igloo's trust store (§8.1).
+	tlsServer := httptest.NewTLSServer(nil)
+	t.Cleanup(tlsServer.Close)
+	if _, err := packages.NewCABundles(f.pool).Create(ctx, "warehouse-ca", packages.CABundleDraft{Name: "Warehouse CA",
+		PEM: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: tlsServer.Certificate().Raw}))}); err != nil {
+		t.Fatal(err)
+	}
 	src, err := catalog.Create(ctx, "warehouse", datasources.Draft{Name: "Warehouse", Type: "postgres", Environment: "uat", Classification: "internal",
-		Owners: []string{f.owner}, Config: datasources.Config{Host: "10.20.1.5", Database: "w"}, AuthModes: []string{"user_password"}, Enabled: true})
+		Owners: []string{f.owner}, Config: datasources.Config{Host: "10.20.1.5", Database: "w", CABundle: "warehouse-ca"}, AuthModes: []string{"user_password"}, Enabled: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -435,6 +599,10 @@ func TestReconcileOpensTheFirewallToAttachedDataAndClosesItWhenAccessEnds(t *tes
 	on := true
 	r.Data = &datasources.Delivery{Allowed: allowed,
 		Checker: &datasources.Checker{Catalog: catalog, Access: access, Fields: dataRules{&on}, Decode: func(string, any) error { return nil }}}
+	f.Data = &datasources.Broker{Checker: r.Data.Checker}
+	f.Internal = testNetwork.Internal
+	gateway := hostapi.NewFake()
+	r.Hosts = gateway.Hosts()
 	var flushed []hostapi.Flows
 	r.Flush = func(_ context.Context, _ string, fl hostapi.Flows) error { flushed = append(flushed, fl); return nil }
 	dataRule := func() *proxmox.Rule {
@@ -454,7 +622,7 @@ func TestReconcileOpensTheFirewallToAttachedDataAndClosesItWhenAccessEnds(t *tes
 		t.Fatalf("the data rule %+v", x)
 	}
 	// An HTTPS API goes through the egress proxy, not the firewall.
-	if hosts, err := r.Data.Checker.Proxied(ctx, id.String()); err != nil || !slices.Equal(hosts, []string{"prices.firm.example", "ticks.firm.example:8443"}) {
+	if hosts, err := r.Data.Checker.Proxied(ctx, id.String()); err != nil || !maps.Equal(hosts, map[string]string{"prices.firm.example": "prices", "ticks.firm.example:8443": "prices"}) {
 		t.Errorf("proxied %v %v", hosts, err)
 	}
 	if got := f.fixes(t, id); slices.Contains(got, "firewall") || slices.Contains(got, "data") {
@@ -474,9 +642,26 @@ func TestReconcileOpensTheFirewallToAttachedDataAndClosesItWhenAccessEnds(t *tes
 	if len(agent.data) != 1 {
 		t.Errorf("unchanged data sent again: %d", len(agent.data))
 	}
+	// §7.5: a source reached directly skips the proxy; an HTTPS API does not.
+	if got := agent.applied[len(agent.applied)-1].NoProxy; got != "localhost,127.0.0.1,::1,10.77.0.2,10.20.1.5" {
+		t.Errorf("no_proxy %q", got)
+	}
+	if got := agent.applied[len(agent.applied)-1].Packages; len(got) != 1 || got[0].Path != agentapi.CADir+"warehouse-ca-1.crt" {
+		t.Errorf("CA files %+v", got)
+	}
 	// The gateway forwards to the address; an entry added by hand stays.
 	if set, _ := f.fake.IPSet(ctx, ServicesIPSet); len(set) != 1 || set[0] != (proxmox.IPSetEntry{CIDR: "10.20.1.5", Comment: "iglu:data"}) {
 		t.Errorf("iglu_services %+v", set)
+	}
+	// §7.2: the sets are made when missing, and the gateway's follows.
+	if set, _ := f.fake.IPSet(ctx, "iglu_infra"); len(set) != 1 || set[0].CIDR != "10.77.0.2" {
+		t.Errorf("iglu_infra %+v", set)
+	}
+	if got := gateway.Services("pve-mock"); !slices.Equal(got, []string{"10.20.1.5"}) {
+		t.Errorf("the gateway was given %v", got)
+	}
+	if err := f.fake.AddToIPSet(ctx, ServicesIPSet, proxmox.IPSetEntry{CIDR: "fd00::1", Comment: "not for an IPv4 set"}); err != nil {
+		t.Fatal(err)
 	}
 	if err := f.fake.AddToIPSet(ctx, ServicesIPSet, proxmox.IPSetEntry{CIDR: "10.30.0.0/24", Comment: "by hand"}); err != nil {
 		t.Fatal(err)
@@ -492,8 +677,12 @@ func TestReconcileOpensTheFirewallToAttachedDataAndClosesItWhenAccessEnds(t *tes
 	if hosts, err := r.Data.Checker.Proxied(ctx, id.String()); err != nil || len(hosts) != 0 {
 		t.Errorf("proxied after %v %v", hosts, err)
 	}
-	if set, _ := f.fake.IPSet(ctx, ServicesIPSet); len(set) != 1 || set[0].CIDR != "10.30.0.0/24" {
+	if set, _ := f.fake.IPSet(ctx, ServicesIPSet); len(set) != 2 || set[1].CIDR != "10.30.0.0/24" {
 		t.Errorf("iglu_services after %+v", set)
+	}
+	// The detached address leaves the gateway; the hand-kept one stays.
+	if got := gateway.Services("pve-mock"); !slices.Equal(got, []string{"10.30.0.0/24"}) {
+		t.Errorf("the gateway was left with %v", got)
 	}
 	if n := len(agent.data); n != 2 || len(agent.data[1].Sources) != 0 {
 		t.Errorf("the files were not removed: %+v", agent.data)
@@ -608,8 +797,15 @@ func TestReconcileClosesDataThoughTheAgentDoesNotAnswer(t *testing.T) {
 	vmid := f.vmidOf(t, id)
 	allowed := func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")} }
 	catalog, access := datasources.NewCatalog(f.pool, allowed), datasources.NewAccess(f.pool)
+	// The source's own CA bundle must reach the igloo's trust store (§8.1).
+	tlsServer := httptest.NewTLSServer(nil)
+	t.Cleanup(tlsServer.Close)
+	if _, err := packages.NewCABundles(f.pool).Create(ctx, "warehouse-ca", packages.CABundleDraft{Name: "Warehouse CA",
+		PEM: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: tlsServer.Certificate().Raw}))}); err != nil {
+		t.Fatal(err)
+	}
 	src, err := catalog.Create(ctx, "warehouse", datasources.Draft{Name: "Warehouse", Type: "postgres", Environment: "uat", Classification: "internal",
-		Owners: []string{f.owner}, Config: datasources.Config{Host: "10.20.1.5", Database: "w"}, AuthModes: []string{"user_password"}, Enabled: true})
+		Owners: []string{f.owner}, Config: datasources.Config{Host: "10.20.1.5", Database: "w", CABundle: "warehouse-ca"}, AuthModes: []string{"user_password"}, Enabled: true})
 	if err != nil {
 		t.Fatal(err)
 	}

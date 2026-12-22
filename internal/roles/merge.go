@@ -38,6 +38,8 @@ var mergedColumns = map[string]string{
 	"data_credentials.user_id":                "deleted: the password is sealed to its person; they set it again",
 	"data_session_credentials.user_id":        "deleted with the sessions",
 	"data_credential_issues.user_id":          "moved",
+	"privacy_exports.subject_id":              "deleted: the bundle is half of the merged person",
+	"privacy_exports.requested_by":            "deleted: the user kept asks again",
 	"role_activations.user_id":                "moved",
 	"group_members.user_id":                   "moved; a group both are in keeps the later end",
 	"group_owners.user_id":                    "moved",
@@ -119,12 +121,21 @@ var mergedColumns = map[string]string{
 // Role assignments name a user as text, so they have no foreign key.
 var mergeMoves = []string{
 	"DELETE FROM sessions WHERE user_id = $1",
+	"DELETE FROM privacy_exports WHERE $1 IN (subject_id, requested_by)",
 	"DELETE FROM idempotency_keys WHERE user_id = $1",
 	"UPDATE identities SET user_id = $2 WHERE user_id = $1",
-	"INSERT INTO ado_push_links (user_id, subject, refresh_token, linked_at) SELECT $2, subject, refresh_token, linked_at FROM ado_push_links WHERE user_id = $1 ON CONFLICT DO NOTHING",
+	"INSERT INTO ado_push_links (user_id, subject, refresh_token, linked_at, manage) SELECT $2, subject, refresh_token, linked_at, manage FROM ado_push_links WHERE user_id = $1 ON CONFLICT DO NOTHING",
 	"DELETE FROM ado_push_links WHERE user_id = $1",
 	"UPDATE igloos SET owner_id = $2 WHERE owner_id = $1",
 	"UPDATE sites SET owner_id = $2 WHERE owner_id = $1",
+	// The connection counts name a user with no foreign key: they outlive one.
+	"UPDATE egress_usage SET user_id = $2 WHERE user_id = $1",
+	"UPDATE egress_decisions SET user_id = $2 WHERE user_id = $1",
+	`INSERT INTO egress_usage_hours AS u (igloo_id, user_id, host, hour, connections, bytes_up, bytes_down)
+	 SELECT igloo_id, $2, host, hour, connections, bytes_up, bytes_down FROM egress_usage_hours WHERE user_id = $1
+	 ON CONFLICT (igloo_id, user_id, host, hour) DO UPDATE SET connections = u.connections + excluded.connections,
+	     bytes_up = u.bytes_up + excluded.bytes_up, bytes_down = u.bytes_down + excluded.bytes_down`,
+	"DELETE FROM egress_usage_hours WHERE user_id = $1",
 	"UPDATE download_requests SET requester_id = $2 WHERE requester_id = $1",
 	`UPDATE download_approvers a SET user_id = $2 WHERE user_id = $1
 	 AND NOT EXISTS (SELECT 1 FROM download_approvers k WHERE k.request_id = a.request_id AND k.user_id = $2)

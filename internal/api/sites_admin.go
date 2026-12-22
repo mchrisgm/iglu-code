@@ -8,7 +8,9 @@ import (
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
+	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/hosting"
+	"github.com/mchrisgm/iglu-code/internal/roles"
 )
 
 // ListAdminSites is Admin → Hosting (spec §24.8).
@@ -20,12 +22,29 @@ func (s *Server) ListAdminSites(ctx context.Context, request ListAdminSitesReque
 	if request.Params.Filter != nil {
 		filter = *request.Params.Filter
 	}
-	all, err := s.hosting.All(ctx, filter)
+	session, held, err := s.actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var reach hosting.Reach
+	var scopes []roles.Scope
+	reach.Everywhere, reach.CostCentres, scopes = held.Reach("hosting.read_all")
+	if reach.Groups, err = s.roles.GroupsIn(ctx, scopes); err != nil {
+		return nil, err
+	}
+	all, err := s.hosting.All(ctx, filter, reach)
+	if err != nil {
+		return nil, err
+	}
+	barred, err := s.barredThings(ctx, session)
 	if err != nil {
 		return nil, err
 	}
 	out := ListAdminSites200JSONResponse{Sites: []AdminSite{}}
 	for _, a := range all {
+		if barred(a.OwnerID.String(), barriers.Site, a.ID.String()) { // admin inspection needs a crossing (spec §5.9)
+			continue
+		}
 		out.Sites = append(out.Sites, s.adminSite(ctx, a))
 	}
 	return out, nil
@@ -37,7 +56,7 @@ func (s *Server) adminSite(ctx context.Context, a hosting.AdminSite) AdminSite {
 		Process: v.Process, Exposure: v.Exposure, EffectiveExposure: v.EffectiveExposure, Audience: v.Audience, ExpiresAt: v.ExpiresAt,
 		KeepAwake: v.KeepAwake, WakeOnRequest: v.WakeOnRequest, HealthPath: v.HealthPath, PassIdentity: v.PassIdentity, AllowEmbed: v.AllowEmbed,
 		CspSources: v.CspSources, State: v.State, StateReason: v.StateReason, LiveVersion: v.LiveVersion, CreatedAt: v.CreatedAt, Summary: v.Summary,
-		OwnerName: a.OwnerName, IglooName: a.IglooName, Viewers7d: a.Viewers7d, ExposureWhy: a.ExposureWhy}
+		OwnerName: a.OwnerName, IglooName: a.IglooName, ProjectName: a.ProjectName, IncludeCollaborators: v.IncludeCollaborators, IndexFile: v.IndexFile, SpaFallback: v.SpaFallback, Viewers7d: a.Viewers7d, ExposureWhy: a.ExposureWhy}
 }
 
 // adminSiteAfter answers an admin's change with the site as it is now.

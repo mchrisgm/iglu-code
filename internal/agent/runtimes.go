@@ -408,7 +408,7 @@ func (g Git) overrides(ctx context.Context, list []agentapi.Override) []string {
 			text += strconv.Quote(o.Lang) + " = " + strconv.Quote(o.Version) + "\n"
 		}
 		env := []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C"}
-		if out, err := g.Run(ctx, []string{"sh", "-c", overrideScript, "sh", filepath.Join(g.WorkDir, dir), text}, env); err != nil {
+		if out, err := g.Run(ctx, []string{"sh", "-c", overrideScript, "sh", filepath.Join(g.WorkDir, dir), text}, env, nil); err != nil {
 			slog.WarnContext(ctx, "a repository's version override was not written", "event", "agent.override_skipped", "dir", dir, "error", err.Error(), "output", tail(out))
 			continue
 		}

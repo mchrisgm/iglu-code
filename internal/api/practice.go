@@ -35,7 +35,9 @@ func (s *Server) StartPracticeIgloo(ctx context.Context, req StartPracticeIglooR
 	if !t.Practice {
 		return StartPracticeIgloo409JSONResponse(Error{Error: "no_practice", Message: "This tutorial does not use a practice igloo."}), nil
 	}
-	ents, err := s.entitlements.For(ctx, session.UserID)
+	// Before the start date the invited groups' apps go into the practice
+	// igloo; its own limits (no network, secrets or AI) hold either way.
+	ents, _, err := s.learnerEntitlements(ctx, session.UserID)
 	if err != nil {
 		return nil, err
 	}

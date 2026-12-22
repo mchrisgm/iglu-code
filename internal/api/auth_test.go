@@ -94,12 +94,16 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 	invites := pending.New(pool)
 	invites.Settings = config
 	log := audit.New(pool, keys)
+	exports := privacy.New(pool, log, settings.New(pool))
+	exports.Staging = t.TempDir()
 	sessions.Claim = invites.ClaimHook(log)
+	access, memberships := roles.New(pool), groups.New(pool)
+	memberships.KeepAdmins = access.KeepAdmins
 	return New(Config{
 		Identity:        sessions,
-		Roles:           roles.New(pool),
+		Roles:           access,
 		Settings:        config,
-		Groups:          groups.New(pool),
+		Groups:          memberships,
 		Quotas:          quotas.New(pool),
 		Policies:        policies.New(pool),
 		EgressSets:      egress.NewSets(pool),
@@ -121,7 +125,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		Learning:        learning.NewProgress(pool),
 		Search:          search.New(pool),
 		Pending:         invites,
-		Privacy:         privacy.New(pool, log, settings.New(pool)),
+		Privacy:         exports,
 		Directory:       mock.Directory{},
 		DLPPatterns:     downloads.NewPatterns(pool),
 		Overrides:       overrides.New(pool),
@@ -131,7 +135,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 			Versions: changes.New(pool), Groups: groups.New(pool), Roles: roles.New(pool), Pool: pool, Version: "test", Now: time.Now,
 			EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool), Profiles: packages.NewProfiles(pool),
 			CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), Reviews: accessreviews.New(pool),
-			DataSources:  datasources.NewCatalog(pool, func() []netip.Prefix { return nil }),
+			DataSources: datasources.NewCatalog(pool, func() []netip.Prefix { return nil }), Audit: log,
 			Entitlements: entitlements.NewService(pool, settings.New(pool)), Pending: invites},
 		Entitlements: entitlements.NewService(pool, settings.New(pool)),
 		Audit:        log,
@@ -205,8 +209,8 @@ func TestAuthProvidersListsWhatIsEnabled(t *testing.T) {
 		t.Errorf("providers = %+v", got)
 	}
 
-	none := decode[AuthProviders](t, call(New(Config{}), http.MethodGet, "/auth/providers"))
-	if none.Providers == nil || len(none.Providers) != 0 || none.Mock {
+	none := decode[AuthProviders](t, call(New(Config{InsecureDev: true}), http.MethodGet, "/auth/providers"))
+	if none.Providers == nil || len(none.Providers) != 0 || none.Mock || !*none.InsecureDev || *got.InsecureDev {
 		t.Errorf("with nothing configured: %+v, want an empty list", none)
 	}
 }

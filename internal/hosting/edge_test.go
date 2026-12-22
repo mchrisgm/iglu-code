@@ -588,3 +588,98 @@ func TestAHaltCutsAnAnswerStillStreaming(t *testing.T) {
 		})
 	}
 }
+
+// Spec §24.6: the edge checks a viewer again at once on any relevant change,
+// not only a change to the site.
+func TestTouchChecksViewersAgainAtOnce(t *testing.T) {
+	f := newShared(t)
+	e := f.edge(f.svc, &upstream{})
+	cookie := f.bob(t, e)
+	get := func() int {
+		r := httptest.NewRequest(http.MethodGet, "https://"+sharedHost+"/", nil)
+		r.Header.Set("User-Agent", browser)
+		r.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		e.ServeHTTP(w, r)
+		return w.Code
+	}
+	if c := get(); c != http.StatusOK {
+		t.Fatalf("before: %d", c)
+	}
+	if _, err := f.pool.Exec(t.Context(), `UPDATE users SET status = 'suspended', suspended_reason = 'manual' WHERE id = $1`, f.other); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.Touch()
+	if c := get(); c != http.StatusNotFound {
+		t.Errorf("a suspended viewer after a touch: %d", c)
+	}
+}
+
+// What can take a viewer's access away is announced on the channel the server
+// listens to, so every instance checks again (spec §24.6).
+func TestSessionAndAccountChangesAreAnnounced(t *testing.T) {
+	f := newShared(t)
+	ctx := t.Context()
+	conn, err := f.pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(ctx, "LISTEN iglu_entitlements"); err != nil {
+		t.Fatal(err)
+	}
+	project := f.row(t, `INSERT INTO projects (name, slug, owner_id) VALUES ('P', 'pp', $1) RETURNING id::text`, f.owner)
+	for _, sql := range []string{
+		`DELETE FROM sessions`,
+		`UPDATE users SET status = 'suspended', suspended_reason = 'manual'`,
+		`INSERT INTO project_members (project_id, user_id) VALUES ('` + project + `', '` + f.other + `')`,
+		`INSERT INTO barriers (name, mode) VALUES ('wall', 'block')`,
+	} {
+		if _, err := f.pool.Exec(ctx, sql); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+		wait, cancel := context.WithTimeout(ctx, 2*time.Second)
+		_, err := conn.Conn().WaitForNotification(wait)
+		cancel()
+		if err != nil {
+			t.Fatalf("%s was not announced: %v", sql, err)
+		}
+	}
+}
+
+// Spec §24.6: a site whose igloo a visit is waking says so.
+func TestASiteBeingWokenIsWaking(t *testing.T) {
+	f := newShared(t)
+	ctx := t.Context()
+	f.ents[f.owner]["hosting.wake_on_request"] = json.RawMessage(`true`)
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET status = 'stopped', settings_json = settings_json || '{"hosting.wake_on_request": true}'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE sites SET wake_on_request = true, state = 'asleep'`); err != nil {
+		t.Fatal(err)
+	}
+	e := f.edge(f.svc, &upstream{})
+	e.Wake = func(context.Context, store.Site) error { return nil }
+	cookie := f.bob(t, e)
+	r := httptest.NewRequest(http.MethodGet, "https://"+sharedHost+"/", nil)
+	r.Header.Set("User-Agent", browser)
+	r.AddCookie(cookie)
+	e.ServeHTTP(httptest.NewRecorder(), r)
+	state := func() string { return mustSite(t, f.fixture, f.site.ID.String()).State }
+	if s := state(); s != "waking" {
+		t.Errorf("after the wake: %s", s)
+	}
+	f.svc.Health = func(context.Context, store.Site, store.Igloo) error { return nil }
+	for _, step := range []struct{ igloo, want string }{{"stopped", "asleep"}, {"starting", "waking"}, {"running", "live"}} {
+		if _, err := f.pool.Exec(ctx, `UPDATE igloos SET status = $1`, step.igloo); err != nil {
+			t.Fatal(err)
+		}
+		f.now = f.now.Add(time.Minute)
+		if err := f.svc.CheckHealth(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if s := state(); s != step.want {
+			t.Errorf("igloo %s: %s, want %s", step.igloo, s, step.want)
+		}
+	}
+}

@@ -192,6 +192,73 @@ func TestRenameRedirectsAndEndingHoldsTheName(t *testing.T) {
 	}
 }
 
+func TestARenamedSitesOldNameIsFreeAfterThirtyDays(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	a, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "myriskapp", Type: "live_port", Port: 8501})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.svc.Update(ctx, alice, a.ID.String(), Draft{Name: "riskboard", Port: 8501}); err != nil {
+		t.Fatal(err)
+	}
+	redirects := func() int {
+		rows, err := store.New(f.pool).Redirects(ctx, at(f.now))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(rows)
+	}
+	f.now = f.now.AddDate(0, 0, 29)
+	if n, _ := f.svc.CheckName(ctx, f.other, "", "myriskapp"); n.Available || redirects() != 1 {
+		t.Errorf("after 29 days: free %v, %d redirects", n.Available, redirects())
+	}
+	f.now = f.now.AddDate(0, 0, 2)
+	if n, _ := f.svc.CheckName(ctx, f.other, "", "myriskapp"); !n.Available || redirects() != 0 {
+		t.Errorf("after 31 days: free %v (%s), %d redirects", n.Available, n.Problem, redirects())
+	}
+}
+
+// Spec §24.3: firm means every member of the tenant, never a guest, a GitHub
+// account or someone suspended.
+func TestAFirmSiteIsForMembersOfTheFirmOnly(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET settings_json = settings_json || '{"hosting.max_exposure": "firm"}'`); err != nil {
+		t.Fatal(err)
+	}
+	site, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "myapp", Type: "live_port", Port: 8501, Exposure: "firm"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	person := func(name, provider, login, status string) string {
+		id := f.row(t, `INSERT INTO users (display_name, status, suspended_reason)
+			VALUES ($1, $2, CASE WHEN $2 = 'suspended' THEN 'manual' END) RETURNING id::text`, name, status)
+		f.row(t, `INSERT INTO identities (user_id, provider, subject, login) VALUES ($1, $2, $3, $3) RETURNING user_id::text`, id, provider, login)
+		return id
+	}
+	for _, c := range []struct {
+		who, id string
+		want    bool
+	}{
+		{"a member who has no igloos", person("Vera", "microsoft", "vera@firm.example", "active"), true},
+		{"a guest", person("Gus", "microsoft", "gus_other.example#EXT#@firm.onmicrosoft.com", "active"), false},
+		{"a GitHub account", person("Hal", "github", "hal", "active"), false},
+		{"a suspended member", person("Sue", "microsoft", "sue@firm.example", "suspended"), false},
+	} {
+		if got, err := f.svc.MayView(ctx, site.Site, c.id); err != nil || got != c.want {
+			t.Errorf("%s: %v %v", c.who, got, err)
+		}
+	}
+	// The igloo's own limit still narrows it.
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET settings_json = settings_json || '{"hosting.max_exposure": "private"}'`); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.svc.MayView(ctx, site.Site, person("Max", "microsoft", "max@firm.example", "active")); err != nil || got {
+		t.Errorf("a member, once the igloo allows private only: %v %v", got, err)
+	}
+}
+
 func TestAudienceStaysWithinTheEntitlement(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
@@ -276,8 +343,15 @@ func TestAViewerAcrossABarrierFromTheOwnerMayNotView(t *testing.T) {
 	if ok, err := f.svc.MayView(ctx, site, f.other); err != nil || !ok {
 		t.Fatalf("a named viewer with no barrier: %v, %v", ok, err)
 	}
-	f.svc.Barred = func(_ context.Context, owner, viewer string) (bool, error) {
+	f.svc.Barred = func(_ context.Context, owner, viewer string, _ ...string) (bool, error) {
 		return owner == f.owner && viewer == f.other, nil
+	}
+	var stopped []string
+	f.svc.Blocked = func(_ context.Context, actor, other, purpose string) {
+		stopped = append(stopped, purpose)
+	}
+	if _, err := f.svc.Open(ctx, audit.Actor{UserID: f.other}, []byte("key"), "test", "myapp", "/", nil); !errors.Is(err, ErrNotFound) {
+		t.Errorf("opening across a barrier: %v", err)
 	}
 	if ok, err := f.svc.MayView(ctx, site, f.other); err != nil || ok {
 		t.Errorf("a viewer across a barrier: %v, %v", ok, err)
@@ -295,6 +369,9 @@ func TestAViewerAcrossABarrierFromTheOwnerMayNotView(t *testing.T) {
 	keep := Draft{Name: "myapp", Port: int(site.Port.Int32), Exposure: "iglu_users", Audience: Audience{Users: []string{f.other}}}
 	if _, err := f.svc.Update(ctx, alice, site.ID.String(), keep); err != nil {
 		t.Errorf("saving a site that already names them: %v", err)
+	}
+	if !slices.Equal(stopped, []string{"site_view", "site_share"}) {
+		t.Errorf("recorded as blocked: %v", stopped)
 	}
 }
 
@@ -457,5 +534,68 @@ func TestASiteNameFollowsTheOwnersNamingRule(t *testing.T) {
 	}
 	if _, err := f.svc.Update(ctx, alice, old.ID.String(), Draft{Name: "salaries", Port: 8502}); code(err) != "name" {
 		t.Errorf("renaming against the rule: %v", err)
+	}
+}
+
+// A team's pooled sites limit counts its members' sites up the chain (spec §5.8).
+func TestANewSitePastTheTeamsPooledLimitIsRefused(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	tech := f.row(t, `INSERT INTO groups (name) VALUES ('Technology') RETURNING id::text`)
+	desk := f.row(t, `INSERT INTO groups (name) VALUES ('Desk') RETURNING id::text`)
+	f.row(t, `INSERT INTO group_parents (group_id, parent_group_id) VALUES ($1, $2) RETURNING group_id::text`, desk, tech)
+	f.row(t, `INSERT INTO group_quotas (group_id, sites) VALUES ($1, 1) RETURNING group_id::text`, tech)
+	f.row(t, `UPDATE igloos SET billing_group_id = $1 RETURNING id::text`, desk)
+
+	first, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "first", Type: "live_port", Port: 8501})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "second", Type: "live_port", Port: 8502}); code(err) != "team_sites" {
+		t.Fatalf("past the team's sites: %v", err)
+	}
+	// An ended site frees its place.
+	f.row(t, `UPDATE sites SET ended_at = now() WHERE id = $1 RETURNING id::text`, first.ID.String())
+	if _, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "second", Type: "live_port", Port: 8502}); err != nil {
+		t.Errorf("after ending one: %v", err)
+	}
+}
+
+// Spec §24.3: a private site is also open to the project's collaborators when
+// its owner ticks that, and to nobody else.
+func TestAPrivateSiteMayIncludeProjectCollaborators(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	draft := Draft{Name: "myapp", Type: "live_port", Port: 8501, IncludeCollaborators: true}
+	site, err := f.svc.Create(ctx, alice, f.igloo, draft)
+	if err != nil || site.IncludeCollaborators {
+		t.Fatalf("outside a project there is nobody to include: %v %v", site.IncludeCollaborators, err)
+	}
+	project := f.row(t, `INSERT INTO projects (name, slug, owner_id) VALUES ('P', 'pp', $1) RETURNING id::text`, f.owner)
+	f.row(t, `INSERT INTO project_members (project_id, user_id) VALUES ($1, $2) RETURNING user_id::text`, project, f.other)
+	f.row(t, `UPDATE igloos SET project_id = $1 WHERE id = $2 RETURNING id::text`, project, f.igloo)
+	may := func() bool {
+		t.Helper()
+		ok, err := f.svc.MayView(ctx, mustSite(t, f, site.ID.String()), f.other)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if may() {
+		t.Error("a collaborator opens a private site that does not include them")
+	}
+	if _, l, err := f.svc.Of(ctx, f.igloo); err != nil || !l.InProject {
+		t.Errorf("limits do not say the igloo is in a project: %v", err)
+	}
+	if _, err := f.svc.Update(ctx, alice, site.ID.String(), draft); err != nil {
+		t.Fatal(err)
+	}
+	if !may() {
+		t.Error("a ticked collaborator cannot open the site")
+	}
+	f.row(t, `DELETE FROM project_members WHERE user_id = $1 RETURNING user_id::text`, f.other)
+	if may() {
+		t.Error("someone no longer in the project still opens the site")
 	}
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blocks, checklistShown, doneText, firstSection, nudgeShown, paragraphs, welcomeDue, type Help, type Onboarding, type TutorialSummary } from './onboardingView'
+import { blocks, checklistShown, doneText, firstSection, helpAsked, stepIgloos, nudgeShown, paragraphs, welcomeDue, type Help, type Onboarding, type TutorialSummary } from './onboardingView'
 
 const base: Onboarding = {
   welcome: 'pending',
@@ -58,11 +58,24 @@ describe('onboarding', () => {
     expect(firstSection({ ...h, section: undefined })?.id).toBe('a')
   })
 
+  it('opens help from a link, then drops the flag from the address', () => {
+    expect(helpAsked(new URLSearchParams('help=1&source=editor&tab=hosting'))?.toString()).toBe('tab=hosting')
+    expect(helpAsked(new URLSearchParams('tab=hosting'))).toBeUndefined()
+  })
+
   it('reads the guide’s paragraphs and lists as text', () => {
     expect(blocks('One\nline.\n\n- **Open** it\n  wraps.\n- Two\n\n<b>raw</b>')).toEqual([
-      { list: false, items: ['One line.'] },
-      { list: true, items: ['**Open** it wraps.', 'Two'] },
-      { list: false, items: ['<b>raw</b>'] },
+      { items: ['One line.'] },
+      { list: 'points', items: ['**Open** it wraps.', 'Two'] },
+      { items: ['<b>raw</b>'] },
     ])
+    expect(blocks('1. Ask.\n2. Wait\n   a bit.')).toEqual([{ list: 'steps', items: ['Ask.', 'Wait a bit.'] }])
   })
+})
+
+it('points Open and Finish at an igloo that can, never a practice one', () => {
+  const can = (s: string) => ({ open: s === 'running', finish: s === 'running' })
+  const got = stepIgloos([{ id: 'p', practice: {}, status: 'running' }, { id: 'a', status: 'stopped' }, { id: 'b', status: 'running' }], can)
+  expect([got.first?.id, got.open?.id, got.finish?.id]).toEqual(['a', 'b', 'b'])
+  expect(stepIgloos([], can).open).toBeUndefined()
 })

@@ -33,7 +33,9 @@ type Worker struct {
 // records nothing.
 type Monitor struct {
 	Now  func() time.Time
-	tick time.Duration // how often Every beats while it waits
+	tick time.Duration // how often Every beats while it waits or works
+	// passLimit is how long a pass may take before Every stops beating for it.
+	passLimit time.Duration
 
 	mu      sync.Mutex
 	workers map[string]*Worker
@@ -41,7 +43,7 @@ type Monitor struct {
 
 // New returns a monitor with no workers.
 func New() *Monitor {
-	return &Monitor{Now: time.Now, tick: time.Minute, workers: map[string]*Worker{}}
+	return &Monitor{Now: time.Now, tick: time.Minute, passLimit: 15 * time.Minute, workers: map[string]*Worker{}}
 }
 
 // Register names a worker before it first beats, so a worker that never
@@ -149,12 +151,12 @@ func (m *Monitor) List() []Worker {
 }
 
 // Every runs pass at once, then every interval or when woken, until ctx
-// ends, beating at least every minute while it waits. A failed pass is
-// logged and tried again at the next turn.
+// ends, beating at least every minute. A failed pass is logged and tried
+// again at the next turn.
 func (m *Monitor) Every(ctx context.Context, name string, interval time.Duration, wake <-chan struct{}, pass func(context.Context) error) {
 	m.Register(name)
 	for {
-		err := pass(ctx)
+		err := m.run(ctx, name, pass)
 		if ctx.Err() != nil {
 			return
 		}
@@ -166,6 +168,27 @@ func (m *Monitor) Every(ctx context.Context, name string, interval time.Duration
 			return
 		}
 	}
+}
+
+// run is one pass, beating while it takes its time: some passes wait for
+// moves, backups or slow igloos, and that must not fail /readyz. A pass past
+// passLimit is stuck, so its beats end.
+func (m *Monitor) run(ctx context.Context, name string, pass func(context.Context) error) error {
+	busy, done := context.WithTimeout(ctx, m.passLimit)
+	defer done()
+	go func() {
+		tick := time.NewTicker(m.tick)
+		defer tick.Stop()
+		for {
+			select {
+			case <-busy.Done():
+				return
+			case <-tick.C:
+				m.alive(name)
+			}
+		}
+	}()
+	return pass(ctx)
 }
 
 // wait sleeps for interval, beating every tick, and reports whether to go on.

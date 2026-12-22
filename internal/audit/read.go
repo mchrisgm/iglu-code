@@ -67,10 +67,10 @@ func (l *Log) Find(ctx context.Context, f Filter, before int64, limit int) ([]En
 	return newOpener(l).entries(ctx, rows)
 }
 
-// After returns up to limit events after the event after, oldest first, for
-// the live console's Audit source (spec §19.5).
-func (l *Log) After(ctx context.Context, after int64, limit int) ([]Entry, error) {
-	p, err := l.params(ctx, Filter{})
+// After returns up to limit events matching f after the event after, oldest
+// first, for the live console's Audit source (spec §19.5).
+func (l *Log) After(ctx context.Context, f Filter, after int64, limit int) ([]Entry, error) {
+	p, err := l.params(ctx, f)
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +171,7 @@ func (o *opener) entries(ctx context.Context, rows []store.AuditEvent) ([]Entry,
 		}
 		e.ActorUserID = r.ActorUserID.String()
 		key, err := o.key(ctx, r.ActorUserID)
-		if errors.Is(err, keyring.ErrOpen) || errors.Is(err, keyring.ErrUnknownKey) {
+		if unreadable(err) {
 			// The keyring lost the key that sealed this person's: the event still counts.
 			e.ActorName = "Unreadable #" + e.ActorUserID[:8]
 			out = append(out, e)

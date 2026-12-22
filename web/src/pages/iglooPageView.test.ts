@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bytesText, charts, cleanupHint, eventFailed, eventText, liveCharts, type GraphPoint } from './iglooPageView'
+import { bytesText, charts, cleanupHint, eventFailed, eventText, liveCharts, type GraphPoint, canClone } from './iglooPageView'
 
 const point = (over: Partial<GraphPoint> = {}): GraphPoint => ({
   time: '2026-12-20T10:00:00Z',
@@ -77,5 +77,13 @@ describe('liveCharts', () => {
     expect(c[0].series[0].values).toEqual([0.1, 0.3])
     expect(c[1].max).toBe(4 * 2 ** 30)
     expect(c[3].series.map((x) => x.values[0])).toEqual([3, 4])
+  })
+})
+
+describe('canClone', () => {
+  it('is for the owner of a running igloo', () => {
+    expect(canClone('running', true)).toBe(true)
+    expect(canClone('stopped', true)).toBe(false)
+    expect(canClone('running', false)).toBe(false)
   })
 })

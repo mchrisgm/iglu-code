@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Barrier, BarrierEvent } from '../api/client'
-import { attempt, crossingBadge, daysProblem, draftOf, draftProblems } from './barrierView'
+import { attempt, crossingBadge, crossingWords, daysProblem, draftOf, draftProblems, suspendedPeople, suspensionTitle } from './barrierView'
 
 const barrier: Barrier = {
   id: 'b1',
@@ -40,6 +40,19 @@ describe('crossings and attempts', () => {
     expect(daysProblem('0')).toBeDefined()
     expect(daysProblem('31')).toBeDefined()
     expect(daysProblem('2.5')).toBeDefined()
+  })
+  it('says what a crossing opens', () => {
+    const bob = { id: 'b', name: 'Bob Brown' }
+    const pete = { id: 'p', name: 'Pete Park' }
+    expect(crossingWords({ user: bob, counterpart: pete })).toBe('Bob Brown with Pete Park')
+    expect(crossingWords({ user: bob, counterpart: pete, resource: { kind: 'site', id: 's', name: 'margins' } })).toBe('Bob Brown to Pete Park’s site margins')
+    expect(crossingWords({ user: bob, counterpart: pete, resource: { kind: 'project', id: 'x', name: '' } })).toBe('Bob Brown to Pete Park’s project (gone)')
+  })
+  it('says what a barrier cuts off, and whom from', () => {
+    expect(suspensionTitle({ kind: 'data_source', name: 'Prices', owners: ['Quinn Quist'] })).toBe('Data source Prices of Quinn Quist')
+    expect(suspensionTitle({ kind: 'site', name: 'margins', owners: [] })).toBe('Hosted site margins')
+    expect(suspendedPeople(['A', 'B'])).toBe('A, B')
+    expect(suspendedPeople(['A', 'B', 'C', 'D'], 2)).toBe('A, B and 2 more')
   })
   it('says who was stopped doing what', () => {
     const e = { actor: { id: 'e', name: 'Erin Evans' }, other: { id: 'p', name: 'Pete Park' }, purpose: 'inspect' } as BarrierEvent

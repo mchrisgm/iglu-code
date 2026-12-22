@@ -1,7 +1,7 @@
 # Groups
 
-Iglu's own groups collect people so that roles, scopes and (later) policies can be
-given to many people at once (spec §5.1). They sit beside the Entra groups and
+Iglu's own groups collect people so that roles, scopes and policies can be given to
+many people at once (spec §5.1). They sit beside the Entra groups and
 GitHub teams people sign in with, and can be linked to them.
 
 ## Finding a group
@@ -14,6 +14,23 @@ only Groups. Owning counts only when you signed in with Microsoft, like roles.
 Search by part of a name or a cost centre. Each row shows the cost centre, the
 groups it sits under, how many groups are below it and who owns it. `Everyone` is
 built in: it holds every person and cannot be changed.
+
+## Making and changing a group
+
+With `groups.manage`, **New group** makes one: a name, at least one owner (you, until you
+add others), and, if you like, a description, a cost centre and the groups it sits under.
+Its members also get what the groups above it give, and are held to their limits.
+
+A group's page then has **Edit** for the same things, **Link a group** and **Delete**:
+
+- **Link a group** ties it to an Entra group (by object ID) or a GitHub team (by its
+  number). Whoever is in that group is a member here for as long as they are in it.
+  **Unlink**, beside a link, ends those memberships at once.
+- **Delete** takes the group away with its memberships and links. A group with groups below
+  it, or one that holds a role, cannot be deleted until those are moved or taken away.
+
+Each change needs a sign-in from the last few minutes and goes through [change
+approval](change-approval.md).
 
 ## A group's page
 
@@ -37,12 +54,15 @@ hosted sites. An empty field means no pooled limit.
 An igloo counts against its billing group and **every group above it**, so a
 200-core limit on Technology also caps Quant Developers and Technology's other
 groups. Running cores, memory and GPUs count running igloos only; disk counts
-every igloo that is not archived.
+every igloo that is not archived, with what its save points take; hosted sites count every site not ended, and
+a new site past that limit is refused rather than queued.
 
 An igloo's billing group is the group whose policy gave its owner the most
-cores. Creating, starting or resuming an igloo that would take any group up that
-chain past a quota waits instead, and its owner sees "Waiting for team capacity:
-Technology is using 62 of 64 cores". Waiting requests get in first come, first
+cores. When no group's policy sets cores, it is one of the owner's own groups,
+one with a pooled quota first; this is set when the igloo is made. Creating, starting
+or resuming an igloo that would take any group up that chain past a quota waits
+instead, and its owner sees "Waiting for team capacity: Technology is using 62 of 64
+cores". Waiting requests get in first come, first
 served as the team's igloos stop: while one waits, a later request for the same pool
 waits behind it even if it would fit. The owner can cancel; a request still waiting
 after **Capacity & queue → Queue timeout** (30 minutes unless changed) fails and
@@ -73,7 +93,15 @@ room, and a waiting igloo's card says what it waits for, with **Cancel** (a new
 igloo) or **Stop waiting** (a start or resume). The Live console's **Group**
 filter narrows it to one group's igloos.
 
+**Download CSV** on a group's page saves its members: name, sign-in name, whether each
+was added by hand (`direct`), comes through a link or a group below (`derived`) or is
+`invited` and yet to sign in, and when the membership ends.
+
 ## Adding and removing members
+
+The groups list and each group's page give its member number. People
+[invited](invitations.md) who have not signed in yet count towards it and are shown
+apart, as "N not signed in yet"; they use no quota and appear in no usage figure.
 
 If you hold `groups.members.manage` for the group, or own it, its page has
 **Add people**. Paste sign-in names, email addresses or GitHub logins (one per
@@ -81,10 +109,16 @@ line or separated by commas), or pick a CSV file whose first column holds them;
 a header row is skipped. Choose an end date if the memberships should stop.
 
 **Preview** shows each entry and what will happen to it: who it adds, who is a
-member already (they get the new end date), and what is skipped because it
-names someone twice, matches nobody who has signed in to Iglu, or matches more
-than one person. **Add** then adds the people who matched. Adding people to a
-group that holds a role also needs what giving that role needs.
+member already (they get the new end date), who is invited, and what is skipped
+because it names someone twice, matches nobody who has signed in to Iglu, or
+matches more than one person. **Add** then adds the people who matched. Adding
+people to a group that holds a role also needs what giving that role needs.
+
+An email address nobody has signed in with becomes a
+[pending member](invitations.md), with the end date you chose, under the same
+checks as **Invite by email**: you must own the group or hold
+`users.preprovision` for it (without either, the address is skipped), and an
+address that would cross an information barrier is skipped with the reason.
 
 **Remove** on a member added by hand ends that membership at once. People who
 are members through a link or a group below are removed there, not here.
