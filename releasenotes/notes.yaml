@@ -22,6 +22,12 @@
   requires: "hosting.enabled"
   tutorial: host-web-app
 - version: 0.1.0
+  id: iglu-command
+  title: Your sites and ports, on your own computer
+  body: The `iglu` command opens your igloo's ports and your sites on your laptop. Get it under **Profile → Command line**.
+  requires: "hosting.local_forward"
+  tutorial: cli-localhost
+- version: 0.1.0
   id: data-sources
   title: Data sources, connected for you
   body: Attach the databases and drives you may use to an igloo, with no passwords in your code.

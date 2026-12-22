@@ -11,6 +11,10 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- The `iglu` command (§24.7), for Windows, macOS and Linux: sign a computer in from the browser,
+  open a port of your igloo or your hosted sites on it, list your igloos and start one. Policies
+  turn it on with **Local forwarding**. Admins see open tunnels in the live console and can
+  close them.
 - Projects can be edited after they are made: name, description, group and owner, and a new
   repository can be created for an existing project. Someone who manages projects can give a
   project to a new owner, for example when a person leaves.

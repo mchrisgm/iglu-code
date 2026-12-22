@@ -225,7 +225,7 @@ ids of their own that are not listed.
 | Learning Report | `learning-report-csv`, `learning-report`, `learning-tutorials` |
 | Live | `live-columns`, `live-connection`, `live-events`, `live-export`, `live-filters`, `live-halts`, `live-header`, `live-igloos`, `live-views`, `live-workers` |
 | Live Drawer | `live-actions`, `live-drawer`, `live-legal-hold`, `live-quarantine` |
-| Live Drawer Parts | `live-drawer-data`, `live-drawer-sessions`, `live-drawer-sites`, `live-revoke-site` |
+| Live Drawer Parts | `live-close-tunnel`, `live-drawer-data`, `live-drawer-sessions`, `live-drawer-sites`, `live-revoke-site` |
 | Live Logs | `live-logs-controls`, `live-logs` |
 | Merge User | `merge-user-people`, `merge-user-search`, `merge-user-submit` |
 | Mock Sign In | `mock-people` |

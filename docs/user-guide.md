@@ -185,6 +185,36 @@ To ask for something that is locked:
 What you are given ends by itself on its last day. For a data source, ask in the igloo's
 **Data** tab or the new-igloo dialog; its owner decides.
 
+**Command line** lists the computers signed in with the `iglu` command, with a button to sign
+each one out.
+
+## The iglu command
+<!-- routes: /device -->
+
+`iglu` runs on your own computer and brings an igloo's ports and your sites to it. It works
+where your profile has **Local forwarding** on.
+
+1. Download it from the link under **Profile → Command line**, unpack it, and put it in a folder
+   on your `PATH`.
+2. Run `iglu login` with your Iglu address, such as `iglu login https://iglu.firm.example`.
+3. Your browser opens and shows a code. Check that it is the one in your terminal, then choose
+   **Approve sign-in**. Refuse a code you did not ask for: someone else may be trying to sign
+   in as you.
+
+| Command | What it does |
+|---|---|
+| `iglu ls` | Lists your igloos and their sites |
+| `iglu start my-igloo` | Starts an igloo and waits until it runs |
+| `iglu forward my-igloo 8501` | Opens port 8501 of the igloo at `http://localhost:8501`. Add `:9000` for another port here |
+| `iglu up` | Opens each of your sites at its name, such as `http://myriskapp.localhost:7700` |
+| `iglu open myriskapp` | Opens the site's own address in your browser |
+| `iglu hosts` | Prints lines for your hosts file, for programs that do not know `.localhost` names |
+| `iglu logout` | Signs this computer out |
+
+`forward` and `up` run until you press Ctrl+C, and connect again by themselves when the network
+comes back. Only programs on your computer can use what they open. While one is running, your
+igloo counts as in use only when something passes through.
+
 ## My data
 <!-- routes: /my-data -->
 

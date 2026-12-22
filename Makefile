@@ -49,6 +49,8 @@ lint: generate web-build ## golangci-lint (with gosec and gofmt); generated code
 	@golangci-lint version 2>/dev/null | grep -q "version $(GOLANGCI_LINT_VERSION) " || \
 		{ echo "golangci-lint $(GOLANGCI_LINT_VERSION) is required: https://golangci-lint.run/docs/welcome/install/"; exit 1; }
 	golangci-lint run ./...
+	@# The command people run at home is built for their systems only at a release.
+	for os in windows darwin; do GOOS=$$os go vet ./cmd/iglu || exit 1; done
 	npm --prefix web run typecheck
 
 # Mock mode's published values, not secrets (cmd/iglu-server/mockseed.go).
