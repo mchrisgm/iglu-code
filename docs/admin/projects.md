@@ -80,7 +80,9 @@ Data analysis, Streamlit app, FastAPI service and React + Vite app, each with a
   stored encrypted with the platform keyring under its SHA-256, which becomes the
   template's reference. Uploading alone changes no template.
 - **A template repository**: `owner/repo` on GitHub, or `org/project/repo` on Azure
-  DevOps. Into a GitHub location, GitHub copies a GitHub template repository itself.
+  DevOps. Into a GitHub location, GitHub copies a GitHub template repository itself. That is
+  the only combination Iglu can use today: an Azure DevOps source, or any template
+  repository with an Azure DevOps location, is refused and not offered on the form.
 
 Write `{{project}}`, `{{repo}}`, `{{package}}` (the repository name in snake case),
 `{{owner_name}}`, `{{owner_email}}` or `{{year}}` in file contents or file names, and

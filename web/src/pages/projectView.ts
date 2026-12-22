@@ -59,6 +59,10 @@ export type ProjectDraft = {
   repos: RepoRef[]
 }
 
+/** Whether a starter can be used there: another repository is only copied by GitHub, from a GitHub template. */
+export const starterFits = (t: Pick<RepoTemplate, 'source' | 'ref'>, provider?: RepoLocation['provider']) =>
+  t.source !== 'template_repo' || (provider === 'github' && (t.ref ?? '').split('/').length === 2)
+
 /** The POST /api/projects body for a draft: only what the person chose. */
 export function newProjectBody(d: ProjectDraft) {
   const body: Record<string, unknown> = { name: d.name.trim() }

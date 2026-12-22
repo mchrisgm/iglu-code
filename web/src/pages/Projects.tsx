@@ -5,7 +5,7 @@ import type { components } from '../api/schema'
 import { Button, Dialog, EmptyState, ErrorState, Select, Skeleton, TextField, StatusBadge } from '../components'
 import { NewIgloo } from './NewIgloo'
 import { PersonPicker } from './PersonPicker'
-import { activityText, newProjectBody, setupSummary, stepText, type Project, type ProjectChoices, type ProjectDetail, type ProjectDraft, type RepoRef } from './projectView'
+import { activityText, newProjectBody, setupSummary, stepText, type Project, type ProjectChoices, type ProjectDetail, type ProjectDraft, type RepoRef, starterFits } from './projectView'
 import './shell.css'
 import { useLoad } from './useLoad'
 
@@ -481,6 +481,7 @@ function ProjectForm({ choices }: { choices: ProjectChoices }) {
   }
   const location = choices.locations.find((l) => l.id === d.location)
   const rule = choices.naming_rules.find((r) => r.id === d.rule)
+  const starters = choices.templates.filter((t) => starterFits(t, location?.provider))
   const visibilities = (location?.allowed_visibilities ?? ['private']).filter((v) => v === 'private' || choices.allowed_visibility === 'internal')
 
   // The live name preview (spec §10.1): rendered and checked at the provider a moment after the last change.
@@ -552,7 +553,7 @@ function ProjectForm({ choices }: { choices: ProjectChoices }) {
             <Select
               label="Where"
               value={d.location}
-              onChange={(e) => edit({ location: e.target.value, visibility: '' })}
+              onChange={(e) => edit({ location: e.target.value, visibility: '', template: '' })}
               help={location?.description || undefined}
               error={failed('location')}
             >
@@ -594,7 +595,7 @@ function ProjectForm({ choices }: { choices: ProjectChoices }) {
                 </Button>
               </p>
             )}
-            {choices.git_push && choices.templates.length > 0 ? (
+            {choices.git_push && starters.length > 0 ? (
               <Select
                 label="Starter"
                 value={d.template}
@@ -603,14 +604,14 @@ function ProjectForm({ choices }: { choices: ProjectChoices }) {
                 error={failed('template')}
               >
                 <option value="">No starter: an empty repository</option>
-                {choices.templates.map((t) => (
+                {starters.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.name}
                   </option>
                 ))}
               </Select>
             ) : (
-              <p className="settings__help">Starters need permission to push from igloos, which your policies don’t give. The repository starts empty.</p>
+              !choices.git_push && <p className="settings__help">Starters need permission to push from igloos, which your policies don’t give. The repository starts empty.</p>
             )}
             {visibilities.length > 1 && (
               <Select

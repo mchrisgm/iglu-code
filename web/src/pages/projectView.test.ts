@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activityText, byProject, newProjectBody, setupSummary, stepText, type ProjectSetup } from './projectView'
+import { activityText, byProject, newProjectBody, setupSummary, starterFits, stepText, type ProjectSetup } from './projectView'
 
 const setup = (patch: Partial<ProjectSetup>): ProjectSetup => ({
   location: 'firm-github',
@@ -50,6 +50,16 @@ describe('project setup', () => {
       text: 'Repository created and set up.',
       retry: false,
     })
+  })
+})
+
+describe('starters by location', () => {
+  it('copies another repository only as a GitHub template into GitHub', () => {
+    const github = { source: 'template_repo' as const, ref: 'firm/starter' }
+    expect(starterFits(github, 'github')).toBe(true)
+    expect(starterFits(github, 'azure_devops')).toBe(false)
+    expect(starterFits({ source: 'template_repo', ref: 'firm/proj/starter' }, 'github')).toBe(false)
+    expect(starterFits({ source: 'builtin', ref: 'blank' }, 'azure_devops')).toBe(true)
   })
 })
 

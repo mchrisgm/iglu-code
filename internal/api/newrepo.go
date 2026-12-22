@@ -82,6 +82,11 @@ func (s *Server) planRepo(ctx context.Context, userID string, ents map[string]en
 			return p, nil, err
 		}
 		p.template = &t
+		// Iglu holds no files of another repository, so only the provider
+		// can copy one.
+		if t.Source == "template_repo" && !p.generates() {
+			return p, invalidField("new_repo.template", "That starter can only be a GitHub template repository used in a GitHub location. Choose another starter."), nil
+		}
 		// Unless the provider copies it itself, an igloo pushes the first
 		// commit as the person (spec §10.1).
 		if !p.generates() && !entitled[bool](ents, "source.git_push") {

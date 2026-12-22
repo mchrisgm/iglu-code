@@ -58,6 +58,13 @@ func TestProjectWithANewRepository(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `UPDATE policies SET fields = fields || '{"source.git_push": true}' WHERE name = 'Proj'`); err != nil {
 		t.Fatal(err)
 	}
+	// Iglu copies another repository only as a GitHub template into GitHub.
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO repo_templates (id, name, source, ref) VALUES ('ado-src', 'From Azure', 'template_repo', 'firm/QuantResearch/starter');
+		UPDATE policies SET fields = fields || '{"projects.repo_templates": ["python-package", "blank", "ado-src"]}' WHERE name = 'Proj'`); err != nil {
+		t.Fatal(err)
+	}
+	expect("an Azure DevOps source", `{"name":"X","new_repo":{"location":"ds","template":"ado-src"}}`, alice, http.StatusUnprocessableEntity, "invalid")
 	expect("a location not given", `{"name":"X","new_repo":{"location":"nowhere"}}`, alice, http.StatusUnprocessableEntity, "invalid")
 	expect("a template not given", `{"name":"X","new_repo":{"location":"ds","template":"react-vite"}}`, alice, http.StatusUnprocessableEntity, "invalid")
 	expect("a rule for igloos", `{"name":"X","new_repo":{"location":"ds","naming_rule":"igloos"}}`, alice, http.StatusUnprocessableEntity, "invalid")
