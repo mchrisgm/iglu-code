@@ -127,7 +127,7 @@ func (s *SSH) apply(ctx context.Context, cfg agentapi.Config) error {
 		if out, err := s.Systemctl(ctx, "disable", "--now", sshUnit); err != nil {
 			return fmt.Errorf("systemctl disable %s: %w: %s", sshUnit, err, out)
 		}
-		return errors.Join(gone(filepath.Join(s.Root, sshKeysFile)), gone(config), gone(unit), s.reload(ctx))
+		return errors.Join(removeIfThere(filepath.Join(s.Root, sshKeysFile)), removeIfThere(config), removeIfThere(unit), s.reload(ctx))
 	}
 	if _, err := os.Stat(filepath.Join(s.Root, sshdBinary)); err != nil {
 		// The igloo works without it, so this does not stop its start.
@@ -169,7 +169,7 @@ func (s *SSH) reload(ctx context.Context) error {
 	return nil
 }
 
-func gone(name string) error {
+func removeIfThere(name string) error {
 	_, err := remove(name)
 	return err
 }
@@ -251,7 +251,7 @@ func (s *SSH) writeKeys() error {
 	s.keys = kept
 	name := filepath.Join(s.Root, sshKeysFile)
 	if len(kept) == 0 {
-		return gone(name)
+		return removeIfThere(name)
 	}
 	_, err := replace(name, b.Bytes(), 0o644)
 	return err

@@ -1,0 +1,271 @@
+/* Jobs (spec §23.4): the igloo page's Jobs tab, the job editor and My jobs. */
+.jobs,
+.jobs__section {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.jobs {
+  margin-top: var(--space-4);
+}
+
+.jobs__section :is(h3, h4) {
+  margin: 0;
+}
+
+.jobs__section > h3 {
+  margin-top: var(--space-3);
+}
+
+.jobs__section .facts code,
+.jobs__command {
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.jobs__back {
+  justify-self: start;
+}
+
+.jobs__never {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+}
+
+/* Each pair keeps the list's two columns. */
+.jobs__fact {
+  display: contents;
+}
+
+/* A run: when and how it went, its facts, then what can be done, on one line where there is room. */
+.jobs__run {
+  display: grid;
+  grid-template-columns: minmax(16rem, auto) 1fr auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  min-height: var(--control-height);
+}
+
+.jobs__run time {
+  font-variant-numeric: tabular-nums;
+}
+
+.jobs__reason {
+  margin: 0;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.jobs__open {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-3) 0 var(--space-2);
+}
+
+.jobs__open section {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.jobs__log-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.jobs__log-head p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.jobs__files {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.jobs__files li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  max-width: 36rem;
+}
+
+.jobs__files code {
+  overflow-wrap: anywhere;
+}
+
+.jobs__files span {
+  flex: none;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 48rem) {
+  .jobs__run {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* The editor: what runs beside when it runs, one above the other on a phone. */
+.job-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: var(--space-5) var(--space-6);
+  align-items: start;
+}
+
+.job-form__wide {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.job-form__side {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.job-form__section,
+.job-form__group {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.job-form :is(h3, h4) {
+  margin: 0;
+}
+
+.job-form h4 {
+  font-size: var(--text-sm);
+}
+
+.job-form__kind,
+.job-form__add {
+  justify-self: start;
+}
+
+.job-form__hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.job-form__list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.job-form__list li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-1);
+}
+
+.job-form__list input {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.job-form__pick {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.job-form__pick > .field {
+  width: 100%;
+}
+
+.job-form__picker {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+
+.job-form__picker ul {
+  display: grid;
+  max-height: 14rem;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.job-form__picker li .btn {
+  justify-content: start;
+  width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.job-form__options {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.job-form__options legend {
+  margin-bottom: var(--space-1);
+  padding: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.job-form__param {
+  display: grid;
+  grid-template-columns: 1fr minmax(7rem, auto) 1fr auto;
+  align-items: end;
+  gap: var(--space-2);
+}
+
+.job-form__when {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: var(--space-3);
+}
+
+.job-form__next {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-subtle);
+  font-size: var(--text-sm);
+}
+
+.job-form__next :is(p, ol) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 30rem) {
+  .job-form__param {
+    grid-template-columns: 1fr 1fr;
+    padding-bottom: var(--space-3);
+    border-bottom: 1px solid var(--color-border);
+  }
+}

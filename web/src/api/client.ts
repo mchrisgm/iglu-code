@@ -101,6 +101,9 @@ async function call(path: string, init?: RequestInit): Promise<Response> {
 
 export const getJSON = async <T>(path: string): Promise<T> => (await call(path)).json()
 
+/** Reads an answer that is plain text, such as a job's log. */
+export const getText = async (path: string): Promise<string> => (await call(path)).text()
+
 /** Sends a request that changes something. The server checks its Origin. */
 export const post = async (path: string): Promise<void> => {
   await call(path, { method: 'POST' })

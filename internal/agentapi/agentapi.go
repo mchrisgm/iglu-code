@@ -82,6 +82,8 @@ type Status struct {
 	// SecretEvents are the secret-scanning findings the hooks noted in the
 	// last HookBlockDays days, newest last, at most MaxSecretEvents.
 	SecretEvents []SecretEvent `json:"secret_events,omitempty"`
+	// Jobs are the runs of jobs that go on (spec §23.3).
+	Jobs []RunningJob `json:"jobs,omitempty"`
 }
 
 // DiskUsage is GET /disk-usage (spec §19.3): how much of the disk the work

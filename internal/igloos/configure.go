@@ -80,6 +80,11 @@ type Agent interface {
 	ImportSettings(ctx context.Context, files map[string]string) error
 	InstallExtension(ctx context.Context, id string) (agentapi.ExtensionInstalled, error)
 	ApplyDotfiles(ctx context.Context, req agentapi.DotfilesRequest) (agentapi.DotfilesResult, error)
+	// StartJob, CancelJob, FreezeJobs and JobLog run jobs (spec §23.3).
+	StartJob(ctx context.Context, j agentapi.JobStart) error
+	CancelJob(ctx context.Context, run string) error
+	FreezeJobs(ctx context.Context) error
+	JobLog(ctx context.Context, run string) ([]byte, error)
 }
 
 // Dialer reaches the agent at addr, trusting the certificate with the
@@ -450,6 +455,12 @@ func (s *Service) agent(id pgtype.UUID, ip *netip.Addr, pin string, sealed []byt
 		return nil, fmt.Errorf("the agent's control token cannot be opened with IGLU_ENC_KEYS: %w", err)
 	}
 	return s.Dial(netip.AddrPortFrom(*ip, agentapi.Port), pin, string(control)), nil
+}
+
+// AgentOf reaches an enrolled igloo's agent, for the features that live in
+// packages of their own.
+func (s *Service) AgentOf(ig Igloo) (Agent, error) {
+	return s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
 }
 
 // awaitAgent asks the agent for its status until it answers, for up to

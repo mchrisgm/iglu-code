@@ -226,6 +226,8 @@ SELECT i.id, i.name, i.status, i.workspace_kind, i.template_id, i.template_versi
        -- (§24.7), and the SSH gateway's connections (§26.3).
        coalesce((SELECT json_agg(json_build_object('kind', t.kind, 'id', t.id, 'app', CASE t.kind WHEN 'ssh' THEN 'SSH' ELSE coalesce(ts.name, 'port ' || t.port, 'a site') END, 'since', t.opened_at) ORDER BY t.opened_at, t.id)
                  FROM tunnels t LEFT JOIN sites ts ON ts.id = t.site_id WHERE t.igloo_id = i.id AND t.closed_at IS NULL), '[]')::jsonb AS tunnels,
+       coalesce((SELECT json_agg(json_build_object('run', r.id, 'name', j.name, 'since', r.started_at) ORDER BY r.started_at, r.id)
+                 FROM job_runs r JOIN jobs j ON j.id = r.job_id WHERE r.igloo_id = i.id AND r.status = 'running'), '[]')::jsonb AS jobs,
        EXISTS (SELECT 1 FROM templates mine JOIN templates n ON n.id = mine.id AND n.status = 'current' AND n.built_at > mine.built_at
                WHERE mine.id = i.template_id AND mine.version = i.template_version)::bool AS update_available,
        EXISTS (SELECT 1 FROM templates t WHERE t.id = i.template_id AND t.version = i.template_version AND t.status = 'blocked')::bool AS template_blocked,
@@ -260,6 +262,7 @@ type LiveIgloosRow struct {
 	DataSources     []byte
 	Sites           []byte
 	Tunnels         []byte
+	Jobs            []byte
 	UpdateAvailable bool
 	TemplateBlocked bool
 	SetupFailed     bool
@@ -299,6 +302,7 @@ func (q *Queries) LiveIgloos(ctx context.Context) ([]LiveIgloosRow, error) {
 			&i.DataSources,
 			&i.Sites,
 			&i.Tunnels,
+			&i.Jobs,
 			&i.UpdateAvailable,
 			&i.TemplateBlocked,
 			&i.SetupFailed,

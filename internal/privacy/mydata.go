@@ -20,6 +20,7 @@ var RetentionKeys = []struct{ Type, Key string }{
 	{EdgeLogs, "privacy.retention_edge_logs_days"},
 	{PlatformLogs, "privacy.retention_platform_logs_days"},
 	{Notifications, "privacy.retention_notifications_days"},
+	{JobRuns, "jobs.log_retention_days"},
 	{Usage, "privacy.retention_usage_months"},
 	{Downloads, "privacy.retention_downloads_days"},
 	{InactiveViewers, "privacy.retention_inactive_viewers_days"},

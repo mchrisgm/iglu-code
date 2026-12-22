@@ -141,6 +141,12 @@
         "category": "Iglu"
       },
       {
+        "command": "iglu.runJob",
+        "title": "Run now\u2026",
+        "icon": "$(play)",
+        "category": "Iglu"
+      },
+      {
         "command": "iglu.requestAccess",
         "title": "Request access",
         "category": "Iglu"
@@ -197,6 +203,11 @@
           "command": "iglu.namePort",
           "when": "viewItem == iglu.port",
           "group": "inline"
+        },
+        {
+          "command": "iglu.runJob",
+          "when": "viewItem == iglu.job",
+          "group": "inline"
         }
       ],
       "commandPalette": [
@@ -218,6 +229,10 @@
         },
         {
           "command": "iglu.renameSite",
+          "when": "false"
+        },
+        {
+          "command": "iglu.runJob",
           "when": "false"
         },
         {

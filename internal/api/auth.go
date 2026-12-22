@@ -423,6 +423,13 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 			return nil, err
 		}
 	}
+	if s.jobs != nil {
+		shown, err := s.jobs.Shown(ctx, session.UserID)
+		if err != nil {
+			return nil, err
+		}
+		me.Jobs = &shown
+	}
 	waiting, err := s.approvals(ctx, session)
 	if err != nil {
 		return nil, err

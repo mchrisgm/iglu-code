@@ -51,7 +51,6 @@ func TestEveryServerEventIsSent(t *testing.T) {
 	sent := map[string]bool{
 		// The app sends these itself.
 		"page.opened": true, "dialog.opened": true, "dialog.field_set": true, "palette.opened": true, "help.opened": true,
-		"job.scheduled": true, // with jobs (§23, P2)
 	}
 	for _, events := range activityEvents {
 		for _, e := range events {

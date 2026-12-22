@@ -22,6 +22,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
   open a port of your igloo or your hosted sites on it, list your igloos and start one. Policies
   turn it on with **Local forwarding**. Admins see open tunnels in the live console and can
   close them.
+- Jobs (§23): a command or a notebook runs in an igloo without a browser open, when asked or on
+  a schedule. A saved igloo starts for its job and is saved again afterwards. Each igloo has a
+  Jobs tab, **My jobs** lists all of a person's, and Finish asks what to do while jobs run.
 - Projects can be edited after they are made: name, description, group and owner, and a new
   repository can be created for an existing project. Someone who manages projects can give a
   project to a new owner, for example when a person leaves.

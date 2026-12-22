@@ -65,7 +65,7 @@ func TestTheDemoStoryIsSeededOnceAndItsIgloosRun(t *testing.T) {
 	log, ents := audit.New(pool, keys), entitlements.NewService(pool, config)
 	svc := igloos.New(pool, fake, log, keys, 20000, 20099)
 	svc.Entitlements, svc.Settings, svc.Dial = ents, config, mockDial
-	d := demo{pool: pool, igloos: svc, access: roles.New(pool),
+	d := demo{pool: pool, igloos: svc, access: roles.New(pool), jobs: newJobs(pool, config, svc, ents, log, notify.New(pool)),
 		sites: newSites(pool, keys, config, ents, log, notify.New(pool), &datasources.Checker{Catalog: datasources.NewCatalog(pool, nil), Access: datasources.NewAccess(pool), Fields: ents, Decode: config.Decode})}
 
 	fake.ShareStorage()
@@ -98,6 +98,8 @@ func TestTheDemoStoryIsSeededOnceAndItsIgloosRun(t *testing.T) {
 		`SELECT count(*) FROM sites WHERE ended_at IS NULL`:                               3,
 		`SELECT count(*) FROM sites WHERE name = 'ops-docs' AND state = 'live'`:           1,
 		`SELECT count(*) FROM site_names WHERE name = 'old-report' AND kind = 'cooldown'`: 1,
+		`SELECT count(*) FROM jobs`:                                                       3,
+		`SELECT count(*) FROM job_runs WHERE status = 'failed'`:                           1,
 		`SELECT count(*) FROM projects`:                                                   2,
 		`SELECT count(*) FROM templates WHERE status = 'blocked'`:                         1,
 		`SELECT count(*) FROM roles WHERE name IN ('team_lead', 'data_steward')`:          2,

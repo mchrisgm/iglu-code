@@ -55,13 +55,15 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `groups` | welcome messages may name people | Groups and onboarding | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `idempotency_keys` | user id, request body | Safe retries | The person's client | A day |
 | `identities` | user id, provider login, refresh token (encrypted) | Sign-in accounts | Entra ID, GitHub | Until the person is deleted (inactive viewers, suspended people, erasure) |
-| `igloo_definitions` | owner id, settings | Saved igloo configurations | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
+| `igloo_definitions` | owner id, settings, jobs | Saved igloo configurations | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `igloo_events` | linked to an igloo, so its owner | Igloo lifecycle history | Iglu | Until the igloo is deleted |
 | `igloo_personal` | linked to an igloo, so its owner | What an igloo has of its owner's editor settings and dotfiles | Iglu | Until the igloo is deleted |
 | `igloo_presets` | user id, settings | New-igloo presets | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `igloo_runtimes` | linked to an igloo, so its owner | Installed runtimes | Iglu | Until the igloo is deleted |
 | `igloos` | owner id, name, description, IP | Igloos | The person | Until deleted; suspended people's after `identity.suspended_delete_days` |
 | `ip_allocations` | linked to an igloo, so its owner | Igloo addresses | Iglu | Until the igloo is deleted |
+| `job_runs` | owner id, times, results, output file names | Job history | Iglu, the igloo's agent | jobs.log_retention_days |
+| `jobs` | owner id, name, command, notebook, parameters, variables | Jobs a person's igloo runs | The person | Until the igloo is deleted |
 | `notification_mutes` | user id, muted kinds | Notification preferences | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `notification_reminders` | reminder keys hold ids of a person's grants and secrets | Reminders already sent | Iglu | `privacy.retention_notifications_days` |
 | `notifications` | user id, title, body | Notifications | Iglu | `privacy.retention_notifications_days` |
@@ -149,6 +151,7 @@ The last two columns are for the firm's own regulatory references and its confir
 | egress_edge_logs | `privacy.retention_edge_logs_days` | 90 days | | |
 | platform_logs | `privacy.retention_platform_logs_days` | 7 days | | |
 | notifications | `privacy.retention_notifications_days` | 365 days | | |
+| job_runs | `jobs.log_retention_days` | 30 days | | |
 | usage_hourly | `privacy.retention_usage_months` | 25 months | | |
 | download_ticket_metadata | `privacy.retention_downloads_days` | 2555 days | | |
 | inactive_viewers | `privacy.retention_inactive_viewers_days` | 365 days | | |

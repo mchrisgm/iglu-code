@@ -33,6 +33,9 @@ func TestAnExportHoldsThePersonsRecordsAndAuditEvents(t *testing.T) {
 	row(t, pool, `INSERT INTO user_dotfiles (user_id, provider, repo, script, updated_at) VALUES ($1, 'github', 'ana/dotfiles', 'install.sh', now()) RETURNING repo`, ana)
 	barrier := row(t, pool, `INSERT INTO barriers (name, mode, owner_id) VALUES ('Research wall', 'block', $1) RETURNING id::text`, bob)
 	row(t, pool, `INSERT INTO barrier_crossings (barrier_id, user_id, counterpart_json, reason, days, approved_by) VALUES ($1, $2, '{}', 'Joint work', 5, $3) RETURNING id::text`, barrier, bob, ana)
+	igloo := row(t, pool, `INSERT INTO igloos (owner_id, name, status) VALUES ($1, 'quant', 'saved') RETURNING id::text`, ana)
+	job := row(t, pool, `INSERT INTO jobs (igloo_id, owner_id, name, type, argv_json, workdir, timeout_minutes) VALUES ($1, $2, 'Nightly', 'run_now', '["make","nav"]', '/home/dev/work', 5) RETURNING id::text`, igloo, ana)
+	row(t, pool, `INSERT INTO job_runs (job_id, igloo_id, owner_id, trigger, status, ended_at, igloo_was) VALUES ($1, $2, $3, 'manual', 'failed', now(), 'saved') RETURNING id::text`, job, igloo, ana)
 	if err := log.Write(ctx,
 		audit.Event{Actor: audit.Actor{UserID: ana, Display: "Ana"}, Action: "igloo.create", Outcome: audit.Success},
 		audit.Event{Actor: audit.Actor{UserID: bob, Display: "Bob"}, Action: "user.suspend", TargetType: "user", TargetID: ana, Outcome: audit.Success},
@@ -57,7 +60,7 @@ func TestAnExportHoldsThePersonsRecordsAndAuditEvents(t *testing.T) {
 	if !strings.Contains(string(x.Sections["projects"]), `"owner": false`) {
 		t.Errorf("projects = %s, want Bob's project with Ana as a collaborator", x.Sections["projects"])
 	}
-	for section, want := range map[string]string{"invitation": "ana@firm.example", "personal_secrets": "API_KEY", "editor_settings": "vscodevim.vim", "dotfiles": "ana/dotfiles", "barrier_crossings": `"decided_by_them": true`} {
+	for section, want := range map[string]string{"invitation": "ana@firm.example", "personal_secrets": "API_KEY", "editor_settings": "vscodevim.vim", "dotfiles": "ana/dotfiles", "jobs": `["make", "nav"]`, "job_runs": `"job": "Nightly"`, "barrier_crossings": `"decided_by_them": true`} {
 		if !strings.Contains(string(x.Sections[section]), want) {
 			t.Errorf("%s = %s, want %s", section, x.Sections[section], want)
 		}

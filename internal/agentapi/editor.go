@@ -33,15 +33,13 @@ type EditorInfo struct {
 	DiskGB         int      `json:"disk_gb"`
 	// IdleStopAt is when Iglu saves and stops the igloo if nobody uses it;
 	// absent when idle stop is off.
-	IdleStopAt *time.Time  `json:"idle_stop_at,omitempty"`
-	Links      EditorLinks `json:"links"`
-	// Sources, Ports, Sites, Jobs and Tutorials are empty until the data
-	// sources (§8), hosting (§24), jobs and tutorials (§29.3) features send them.
-	Sources   []EditorSource   `json:"sources"`
-	Ports     []EditorPort     `json:"ports"`
-	Sites     []EditorSite     `json:"sites"`
-	Jobs      []EditorJob      `json:"jobs"`
-	Tutorials []EditorTutorial `json:"tutorials"`
+	IdleStopAt *time.Time       `json:"idle_stop_at,omitempty"`
+	Links      EditorLinks      `json:"links"`
+	Sources    []EditorSource   `json:"sources"`
+	Ports      []EditorPort     `json:"ports"`
+	Sites      []EditorSite     `json:"sites"`
+	Jobs       []EditorJob      `json:"jobs"`
+	Tutorials  []EditorTutorial `json:"tutorials"`
 	// Discoverable are sources the owner may ask for access to (§8.4).
 	Discoverable []EditorDiscoverable `json:"discoverable"`
 	// Fallbacks are the repository pins an allowed version stands in for
@@ -116,6 +114,8 @@ type EditorJob struct {
 	Name       string     `json:"name"`
 	NextRun    *time.Time `json:"next_run,omitempty"`
 	LastResult string     `json:"last_result"`
+	// RunURL asks in the browser whether to run it now.
+	RunURL string `json:"run_url,omitempty"`
 }
 
 // EditorTutorial is a tutorial and the owner's progress in it.

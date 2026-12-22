@@ -13,6 +13,9 @@ function serviceWorker(): Plugin {
   return {
     name: 'iglu-service-worker',
     apply: 'build',
+    // After Vite's own plugins, which drop the script of a chunk that is only
+    // styles: one missing file stops the whole worker from installing.
+    enforce: 'post',
     generateBundle(_, bundle) {
       const built = Object.keys(bundle).filter((name) => /\.(js|css|woff2?|svg|png)$/.test(name))
       const fromPublic = ['offline.html', 'offline.css', ...readdirSync('public/icons').map((name) => `icons/${name}`)]

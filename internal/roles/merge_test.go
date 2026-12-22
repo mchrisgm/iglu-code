@@ -42,6 +42,10 @@ func TestMergeMovesEverythingToTheUserKept(t *testing.T) {
 	exec(t, f.pool, `INSERT INTO data_access_grants (user_id, source_id, mode, auth_mode, expires_at) SELECT $1, id, 'read', 'service', now() + interval '1 day' FROM data_sources`, gone)
 	exec(t, f.pool, "INSERT INTO egress_usage_hours (igloo_id, user_id, hour, connections) VALUES ($1, $1, date_trunc('day', now()), 2), ($1, $2, date_trunc('day', now()), 3)", kept, gone)
 
+	exec(t, f.pool, `INSERT INTO jobs (igloo_id, owner_id, name, type, argv_json, workdir, timeout_minutes)
+		SELECT id, owner_id, 'nightly', 'run_now', '["true"]', '/home/dev/work', 60 FROM igloos WHERE name = 'thesis'`)
+	exec(t, f.pool, "INSERT INTO job_runs (job_id, igloo_id, owner_id, trigger, igloo_was) SELECT id, igloo_id, owner_id, 'manual', 'running' FROM jobs")
+
 	renamed, err := f.Merge(ctx, admin, gone, kept)
 	if err != nil {
 		t.Fatalf("Merge: %v", err)
@@ -50,19 +54,20 @@ func TestMergeMovesEverythingToTheUserKept(t *testing.T) {
 		t.Errorf("renamed = %v, want %v", renamed, want)
 	}
 	for sql, want := range map[string]int{
-		"SELECT count(*) FROM identities WHERE user_id = $1":                                              2,
-		"SELECT count(*) FROM igloos WHERE owner_id = $1":                                                 4,
-		"SELECT count(*) FROM group_members WHERE user_id = $1":                                           1,
-		"SELECT count(*) FROM group_owners WHERE user_id = $1":                                            1,
-		"SELECT count(*) FROM role_assignments WHERE principal_type = 'user' AND principal_id = $1::text": 1,
-		"SELECT count(*) FROM notifications WHERE user_id = $1":                                           1,
-		"SELECT count(*) FROM notification_mutes WHERE user_id = $1":                                      1,
-		"SELECT count(*) FROM users WHERE manager_user_id = $1":                                           1,
-		"SELECT cardinality(owner_user_ids) FROM data_sources WHERE $1 = ALL(owner_user_ids)":             1,
-		"SELECT count(*) FROM data_access_requests WHERE user_id = $1 AND status = 'pending'":             1,
-		"SELECT count(*) FROM data_access_requests WHERE user_id = $1 AND status = 'withdrawn'":           1,
-		"SELECT count(*) FROM data_access_grants WHERE user_id = $1":                                      1,
-		"SELECT sum(connections) FROM egress_usage_hours WHERE user_id = $1":                              5,
+		"SELECT count(*) FROM identities WHERE user_id = $1":                                                       2,
+		"SELECT count(*) FROM igloos WHERE owner_id = $1":                                                          4,
+		"SELECT count(*) FROM group_members WHERE user_id = $1":                                                    1,
+		"SELECT count(*) FROM group_owners WHERE user_id = $1":                                                     1,
+		"SELECT count(*) FROM role_assignments WHERE principal_type = 'user' AND principal_id = $1::text":          1,
+		"SELECT count(*) FROM notifications WHERE user_id = $1":                                                    1,
+		"SELECT count(*) FROM notification_mutes WHERE user_id = $1":                                               1,
+		"SELECT count(*) FROM users WHERE manager_user_id = $1":                                                    1,
+		"SELECT cardinality(owner_user_ids) FROM data_sources WHERE $1 = ALL(owner_user_ids)":                      1,
+		"SELECT count(*) FROM data_access_requests WHERE user_id = $1 AND status = 'pending'":                      1,
+		"SELECT count(*) FROM data_access_requests WHERE user_id = $1 AND status = 'withdrawn'":                    1,
+		"SELECT count(*) FROM data_access_grants WHERE user_id = $1":                                               1,
+		"SELECT sum(connections) FROM egress_usage_hours WHERE user_id = $1":                                       5,
+		"SELECT count(*) FROM jobs j JOIN job_runs r ON r.job_id = j.id WHERE j.owner_id = $1 AND r.owner_id = $1": 1,
 	} {
 		if got := f.count(t, sql, kept); got != want {
 			t.Errorf("%s = %d, want %d", sql, got, want)

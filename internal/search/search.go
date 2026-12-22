@@ -40,6 +40,7 @@ const (
 	Role            = "role"
 	Template        = "template"
 	ChangeRequest   = "change_request"
+	Job             = "job"
 )
 
 // static are the types the server writes itself, from what ships inside it.
@@ -181,14 +182,7 @@ func (s *Service) IglooStatuses(ctx context.Context, owner string, ids []string)
 	if err := o.Scan(owner); err != nil {
 		return nil, fmt.Errorf("search: %w", err)
 	}
-	keys := make([]pgtype.UUID, 0, len(ids))
-	for _, id := range ids {
-		var k pgtype.UUID
-		if k.Scan(id) == nil {
-			keys = append(keys, k)
-		}
-	}
-	rows, err := store.New(s.pool).SearchIglooStatuses(ctx, store.SearchIglooStatusesParams{OwnerID: o, Ids: keys})
+	rows, err := store.New(s.pool).SearchIglooStatuses(ctx, store.SearchIglooStatusesParams{OwnerID: o, Ids: uuids(ids)})
 	if err != nil {
 		return nil, fmt.Errorf("search: igloo statuses: %w", err)
 	}
@@ -196,6 +190,35 @@ func (s *Service) IglooStatuses(ctx context.Context, owner string, ids []string)
 		out[r.ID.String()] = r.Status
 	}
 	return out, nil
+}
+
+// JobIgloos is the igloo of each of the jobs ids, whose page a job's result
+// opens.
+func (s *Service) JobIgloos(ctx context.Context, ids []string) (map[string]string, error) {
+	out := map[string]string{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := store.New(s.pool).SearchJobIgloos(ctx, uuids(ids))
+	if err != nil {
+		return nil, fmt.Errorf("search: jobs' igloos: %w", err)
+	}
+	for _, r := range rows {
+		out[r.ID.String()] = r.IglooID.String()
+	}
+	return out, nil
+}
+
+// uuids are the ids that are UUIDs.
+func uuids(ids []string) []pgtype.UUID {
+	keys := make([]pgtype.UUID, 0, len(ids))
+	for _, id := range ids {
+		var k pgtype.UUID
+		if k.Scan(id) == nil {
+			keys = append(keys, k)
+		}
+	}
+	return keys
 }
 
 // ErrNotFound is a result that is not in the index.

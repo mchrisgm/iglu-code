@@ -124,7 +124,7 @@ func TestDotfilesOnProfile(t *testing.T) {
 	}
 	allowSync(t, pool, `{"sync.dotfiles": true}`)
 	for in, field := range map[string]string{
-		`{"provider":"github","repo":"firm/secret"}`:                         "repo",
+		`{"provider":"github","repo":"firm/secret"}`:                          "repo",
 		`{"provider":"github","repo":"firm/app","script":"../../etc/passwd"}`: "script",
 	} {
 		rec := send(s, http.MethodPut, path, in, dave)

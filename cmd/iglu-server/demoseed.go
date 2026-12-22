@@ -32,6 +32,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/hosting"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/jobs"
 	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/mock"
 	"github.com/mchrisgm/iglu-code/internal/naming"
@@ -57,6 +58,7 @@ type demo struct {
 	igloos *igloos.Service
 	sites  *hosting.Service
 	access *roles.Service
+	jobs   *jobs.Service
 }
 
 // seedDemo writes the demo story the first time it runs on a database; after
@@ -77,7 +79,7 @@ func seedDemo(ctx context.Context, d demo) (func(context.Context) error, error) 
 		run  func(context.Context) error
 	}{
 		{"people", s.signedIn}, {"catalogues", s.catalogues}, {"templates", s.templates}, {"learning", s.learning},
-		{"policies", s.policies}, {"roles", s.roles}, {"igloos", s.igloosOf}, {"sites", s.hosted},
+		{"policies", s.policies}, {"roles", s.roles}, {"igloos", s.igloosOf}, {"sites", s.hosted}, {"jobs", s.scheduled},
 		{"projects", s.projects}, {"status", s.status},
 	} {
 		if err := step.run(ctx); err != nil {
@@ -400,6 +402,43 @@ func (s *demoStory) hosted(ctx context.Context) error {
 		case "old-report":
 			if err := s.sites.Revoke(ctx, by, site.ID.String(), "Replaced by the dashboard."); err != nil {
 				return fmt.Errorf("%s: %w", d.Name, err)
+			}
+		}
+	}
+	return nil
+}
+
+// scheduled gives alice's igloo a job of each kind (spec §23), with runs of
+// the last nights to look at.
+func (s *demoStory) scheduled(ctx context.Context) error {
+	ig, err := s.igloos.Get(ctx, s.snapshot.igloo)
+	if err != nil {
+		return err
+	}
+	by := audit.Actor{UserID: s.snapshot.owner, Display: "Alice Adams"}
+	for _, d := range []jobs.Draft{
+		{Name: "Nightly risk report", Type: jobs.Scheduled, Argv: []string{"python", "report.py", "--desk", "fx"}, Cron: "0 2 * * 1-5", TZ: "Europe/London",
+			AfterRun: "return_to_previous", Outputs: []string{"results/*.csv"}},
+		{Name: "Weekly research notebook", Type: jobs.Notebook, Notebook: agentapi.JobWork + "/notebooks/analysis.ipynb", Params: map[string]any{"desk": "fx", "days": 7.0},
+			Cron: "30 6 * * 1", TZ: "Europe/London", AfterRun: "save_and_stop"},
+		{Name: "Load trades", Type: jobs.RunNow, Argv: []string{"python", "load.py"}, TZ: "UTC", AfterRun: "keep_running", Env: map[string]string{agentapi.FakeJobExit: "2"}},
+	} {
+		d.Enabled, d.TimeoutMinutes, d.Concurrency, d.NotifyOn = true, 60, "skip", []string{"failure"}
+		j, err := s.jobs.Create(ctx, by, ig, d)
+		if err != nil {
+			return fmt.Errorf("%s: %w", d.Name, err)
+		}
+		if d.Type != jobs.Scheduled {
+			continue
+		}
+		for night, went := range []struct {
+			status, reason string
+			exit           any
+		}{{"succeeded", "", 0}, {"failed", "The program ended with exit code 1.", 1}, {"succeeded", "", 0}} {
+			at := time.Now().Add(-time.Duration(night+1) * 24 * time.Hour)
+			if _, err := s.pool.Exec(ctx, `INSERT INTO job_runs (job_id, igloo_id, owner_id, status, reason, trigger, queued_at, started_at, ended_at, settled_at, exit_code, igloo_was)
+				VALUES ($1, $2, $3, $4, $5, 'schedule', $6, $6, $7, $7, $8, 'saved')`, j.ID, ig.ID, ig.OwnerID, went.status, went.reason, at, at.Add(4*time.Minute), went.exit); err != nil {
+				return err
 			}
 		}
 	}

@@ -218,3 +218,13 @@ func IdleStopAt(ig Igloo) (time.Time, bool) {
 	end, minutes, err := idleEnd(ig.SettingsJson, ig.LastActiveAt.Time)
 	return end, err == nil && minutes > 0 && ig.Status == "running"
 }
+
+// keptAwake says whether an igloo skips its idle stop: a shared site is set
+// to keep it awake (spec §24.5), or a job runs in it (§23.3).
+func (s *Service) keptAwake(ctx context.Context, id pgtype.UUID) (bool, error) {
+	q := store.New(s.pool)
+	if kept, err := q.IglooKeptAwake(ctx, id); err != nil || kept {
+		return kept, err
+	}
+	return q.IglooHasRuns(ctx, id)
+}

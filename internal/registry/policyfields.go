@@ -189,12 +189,12 @@ var policyFields = []Definition{
 
 	// Jobs.
 	policy(Definition{Key: "jobs.jobs", Label: "Jobs", Help: "Whether a person may run jobs from their igloos: never, on demand, or on demand and on a schedule.",
-		Type: TypeEnum, Allowed: []string{"off", "run_now", "scheduled"}, Default: "off", Category: "jobs", Subcategory: "Limits", Merge: MergeMostPermissive, Control: ControlHard}),
-	policy(Definition{Key: "jobs.max_concurrent_jobs", Label: "Jobs at once", Help: "How many jobs a person may have running at the same time.",
+		Type: TypeEnum, Allowed: []string{"off", "run_now", "scheduled"}, Default: "off", Category: "jobs", Subcategory: "Limits", Merge: MergeMostPermissive, Control: ControlHard, Scopes: igloo}),
+	policy(Definition{Key: "jobs.max_concurrent_jobs", Label: "Jobs at once", Help: "How many jobs a person may have running at the same time. More wait their turn. 0 means none.",
 		Type: TypeInt, Default: 0, Min: zero, Category: "jobs", Subcategory: "Limits", Merge: MergeMax, Control: ControlHard}),
-	policy(Definition{Key: "jobs.max_job_runtime_hours", Label: "Longest job", Help: "How long one job may run.",
+	policy(Definition{Key: "jobs.max_job_runtime_hours", Label: "Longest job", Help: "How long one job may run, at most. 0 means none may.",
 		Type: TypeInt, Default: 0, Min: zero, Unit: "hours", Category: "jobs", Subcategory: "Limits", Merge: MergeMax, Control: ControlHard}),
-	policy(Definition{Key: "jobs.max_schedules", Label: "Schedules", Help: "How many job schedules a person may keep.",
+	policy(Definition{Key: "jobs.max_schedules", Label: "Schedules", Help: "How many job schedules a person may keep switched on.",
 		Type: TypeInt, Default: 0, Min: zero, Category: "jobs", Subcategory: "Limits", Merge: MergeMax, Control: ControlHard}),
 
 	// Hosting.

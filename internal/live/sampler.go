@@ -154,13 +154,14 @@ func (s *Sampler) Sample(ctx context.Context) (Snapshot, error) {
 			Template: r.TemplateID, Version: r.TemplateVersion, Node: r.Node, IP: r.Ip,
 			Quarantined: r.Quarantined, LegalHold: r.LegalHold, Practice: r.Practice, Groups: make([]Group, len(r.GroupIds)),
 			GPUs: int(r.Gpus), UpdateAvailable: r.UpdateAvailable, TemplateBlocked: r.TemplateBlocked, SetupFailed: r.SetupFailed,
-			Apps: []string{}, DataSources: []DataSource{}, Sites: []Site{}, Sessions: sessions[r.ID.String()],
+			Apps: []string{}, DataSources: []DataSource{}, Sites: []Site{}, Jobs: []JobRun{}, Sessions: sessions[r.ID.String()],
 		}
 		// The query builds these arrays itself, so they always parse.
 		_ = json.Unmarshal(r.AppsJson, &ig.Apps)
 		_ = json.Unmarshal(r.DataSources, &ig.DataSources)
 		_ = json.Unmarshal(r.Sites, &ig.Sites)
 		snap.Header.BrowserSessions += len(ig.Sessions)
+		_ = json.Unmarshal(r.Jobs, &ig.Jobs)
 		var tunnels []Session
 		_ = json.Unmarshal(r.Tunnels, &tunnels)
 		for _, t := range tunnels {

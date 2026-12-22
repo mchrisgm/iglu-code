@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"path"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -25,6 +27,8 @@ type iglooFile struct {
 	Secrets     []string       `json:"secrets,omitempty" yaml:"secrets,omitempty"`
 	Data        []iglooData    `json:"data,omitempty" yaml:"data,omitempty"`
 	Sites       []iglooSite    `json:"sites,omitempty" yaml:"sites,omitempty"`
+	// Jobs carry their variables: a job's are never secrets (spec §23.1).
+	Jobs []igloos.JobChoice `json:"jobs,omitempty" yaml:"jobs,omitempty"`
 
 	Name          string         `json:"name" yaml:"name"`
 	Description   string         `json:"description,omitempty" yaml:"description,omitempty"`
@@ -121,6 +125,18 @@ func (e *Exporter) iglooFiles(ctx context.Context, r refs, only string) ([]file,
 		}
 		sites[s.IglooID.String()] = append(sites[s.IglooID.String()], iglooSite{Name: s.Name, Type: s.Type, Port: int(s.Port.Int32), Folder: s.Folder.String, Exposure: exposure})
 	}
+	kept, err := q.IglooJobConfigurations(ctx, owner)
+	if err != nil {
+		return nil, fmt.Errorf("configio: igloo jobs: %w", err)
+	}
+	jobs := map[string][]igloos.JobChoice{}
+	for _, j := range kept {
+		c, err := jobChoice(j)
+		if err != nil {
+			return nil, fmt.Errorf("configio: job %s: %w", j.ID, err)
+		}
+		jobs[j.IglooID.String()] = append(jobs[j.IglooID.String()], c)
+	}
 	var out []file
 	used := map[string]map[string]bool{} // owner → slugs given out
 	presetsUsed := map[string]map[string]bool{}
@@ -146,6 +162,7 @@ func (e *Exporter) iglooFiles(ctx context.Context, r refs, only string) ([]file,
 		f.fromSettings(raw)
 		f.Data = data[ig.ID.String()]
 		f.Sites = sites[ig.ID.String()]
+		f.Jobs = jobs[ig.ID.String()]
 		out = append(out, file{kind: "igloos", path: path.Join("igloos", Slug(f.Owner), slug), object: f})
 	}
 	if only != "" {
@@ -171,6 +188,29 @@ func (e *Exporter) iglooFiles(ctx context.Context, r refs, only string) ([]file,
 		out = append(out, file{kind: "presets", path: path.Join("presets", Slug(f.Owner), uniqueSlug(presetsUsed, person, p.Name)), object: f})
 	}
 	return out, nil
+}
+
+func jobChoice(j store.Job) (igloos.JobChoice, error) {
+	c := igloos.JobChoice{Name: j.Name, Notebook: j.NotebookPath.String, Workdir: j.Workdir, Cron: j.ScheduleCron, TimeoutMinutes: int(j.TimeoutMinutes),
+		Concurrency: j.Concurrency, AfterRun: j.AfterRun, NotifyOn: j.NotifyOn, OutputFiles: j.OutputFiles}
+	if c.Cron != "" {
+		c.TZ = j.Tz
+	}
+	if j.StartsOn.Valid {
+		c.StartsOn = j.StartsOn.Time.Format(time.DateOnly)
+	}
+	if j.EndsOn.Valid {
+		c.EndsOn = j.EndsOn.Time.Format(time.DateOnly)
+	}
+	if j.ArgvJson != nil {
+		if err := json.Unmarshal(j.ArgvJson, &c.Run); err != nil {
+			return c, err
+		}
+	}
+	if err := json.Unmarshal(j.ParamsJson, &c.Params); err != nil {
+		return c, err
+	}
+	return c, json.Unmarshal(j.EnvJson, &c.Env)
 }
 
 // uniqueSlug is name's slug, unique among the owner's (see Slugs).

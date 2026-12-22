@@ -753,6 +753,7 @@ type Igloo struct {
 	RuntimesJson         []byte
 	ScmProviders         []string
 	SavePointsBytes      int64
+	FinishAfterJobs      []byte
 }
 
 type IglooDefinition struct {
@@ -766,6 +767,7 @@ type IglooDefinition struct {
 	CreatedAt    pgtype.Timestamptz
 	DataJson     []byte
 	SitesJson    []byte
+	JobsJson     []byte
 }
 
 type IglooEvent struct {
@@ -828,6 +830,54 @@ type IpAllocation struct {
 	IglooID     pgtype.UUID
 	AllocatedAt pgtype.Timestamptz
 	ReleasedAt  pgtype.Timestamptz
+}
+
+type Job struct {
+	ID             pgtype.UUID
+	IglooID        pgtype.UUID
+	OwnerID        pgtype.UUID
+	Name           string
+	Type           string
+	ArgvJson       []byte
+	NotebookPath   pgtype.Text
+	ParamsJson     []byte
+	Workdir        string
+	EnvJson        []byte
+	ScheduleCron   string
+	Tz             string
+	StartsOn       pgtype.Date
+	EndsOn         pgtype.Date
+	TimeoutMinutes int32
+	Concurrency    string
+	AfterRun       string
+	NotifyOn       []string
+	OutputFiles    []string
+	Enabled        bool
+	NextRunAt      pgtype.Timestamptz
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+}
+
+type JobRun struct {
+	ID              pgtype.UUID
+	JobID           pgtype.UUID
+	IglooID         pgtype.UUID
+	OwnerID         pgtype.UUID
+	Status          string
+	Reason          string
+	Trigger         string
+	DueAt           pgtype.Timestamptz
+	QueuedAt        pgtype.Timestamptz
+	StartedAt       pgtype.Timestamptz
+	EndedAt         pgtype.Timestamptz
+	ExitCode        pgtype.Int4
+	LogRef          string
+	OutputFilesJson []byte
+	HeartbeatAt     pgtype.Timestamptz
+	IglooWas        string
+	StartAskedAt    pgtype.Timestamptz
+	SentAt          pgtype.Timestamptz
+	SettledAt       pgtype.Timestamptz
 }
 
 type NamingRule struct {

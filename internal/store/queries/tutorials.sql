@@ -26,10 +26,11 @@ SELECT coalesce(max(id), 0)::bigint FROM audit_events;
 
 -- name: ActivityOf :many
 -- A person's own successful actions after an audit id, for the events that
--- complete tutorial steps (spec §29.3).
+-- complete tutorial steps (spec §29.3). A job counts once it has a schedule.
 SELECT id, action, target_type, target_id
 FROM audit_events
 WHERE actor_user_id = @actor AND id > @after AND outcome = 'success' AND action = ANY(@actions::text[])
+  AND (target_type <> 'job' OR details_json ->> 'schedule' IS NOT NULL)
 ORDER BY id
 LIMIT 50;
 

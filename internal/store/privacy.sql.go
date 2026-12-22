@@ -484,6 +484,10 @@ SELECT json_build_object(
   'dotfiles', (SELECT to_json(d) FROM (SELECT provider, repo, script, updated_at FROM user_dotfiles WHERE user_id = $1) d),
   'igloos', (SELECT coalesce(json_agg(json_build_object('name', i.name, 'status', i.status, 'legal_hold', i.legal_hold, 'created_at', i.created_at, 'last_active_at', i.last_active_at) ORDER BY i.created_at), '[]')
       FROM igloos i WHERE i.owner_id = $1),
+  'jobs', (SELECT coalesce(json_agg(json_build_object('igloo', i.name, 'name', j.name, 'type', j.type, 'command', j.argv_json, 'notebook', j.notebook_path, 'parameters', j.params_json, 'variables', j.env_json, 'schedule', nullif(j.schedule_cron, ''), 'created_at', j.created_at) ORDER BY j.created_at), '[]')
+      FROM jobs j JOIN igloos i ON i.id = j.igloo_id WHERE j.owner_id = $1),
+  'job_runs', (SELECT coalesce(json_agg(json_build_object('job', j.name, 'trigger', r.trigger, 'status', r.status, 'reason', r.reason, 'queued_at', r.queued_at, 'started_at', r.started_at, 'ended_at', r.ended_at, 'exit_code', r.exit_code, 'files', r.output_files_json) ORDER BY r.queued_at), '[]')
+      FROM job_runs r JOIN jobs j ON j.id = r.job_id WHERE r.owner_id = $1),
   'access_requests', (SELECT coalesce(json_agg(json_build_object('field', a.field, 'value', a.value, 'justification', a.justification, 'status', a.status, 'created_at', a.created_at, 'decided_at', a.decided_at, 'requested_by_them', a.user_id = $1, 'decided_by_them', a.decided_by = $1) ORDER BY a.created_at), '[]')
       FROM access_requests a WHERE a.user_id = $1 OR a.decided_by = $1),
   'change_requests', (SELECT coalesce(json_agg(json_build_object('kind', c.kind, 'target_id', c.target_id, 'reason', c.reason, 'status', c.status, 'created_at', c.created_at, 'decided_at', c.decided_at, 'authored_by_them', c.author_id = $1, 'decided_by_them', c.decided_by = $1) ORDER BY c.created_at), '[]')

@@ -46,6 +46,20 @@ func TestSearchFindsOnlyWhatTheCallerMaySee(t *testing.T) {
 	if got := find(dave, "rsk%20modl")["igloo"]; len(got) != 1 {
 		t.Errorf("a close spelling finds the igloo: %+v", got)
 	}
+	// A job leads to its igloo's Jobs tab, and only its owner finds it.
+	var job string
+	if err := pool.QueryRow(ctx, `INSERT INTO jobs (igloo_id, owner_id, name, type, workdir, timeout_minutes, argv_json)
+		SELECT id, owner_id, 'Nightly VaR', 'run_now', '/home/dev/work', 60, '["python","var.py"]' FROM igloos RETURNING id::text`).Scan(&job); err != nil {
+		t.Fatal(err)
+	}
+	if got := find(dave, "nightly")["job"]; len(got) != 1 || got[0].Subtitle != "Job" {
+		t.Errorf("Dave's jobs for nightly = %+v (only his own)", got)
+	} else if want := "/igloos/" + mine + "?tab=jobs&job=" + got[0].Id; got[0].Link == nil || *got[0].Link != want {
+		t.Errorf("the job links to %v, want %s", got[0].Link, want)
+	}
+	if got := find(quinn, "nightly")["job"]; len(got) != 0 {
+		t.Errorf("compliance finds other people's jobs: %+v", got)
+	}
 	// Projects and their repos: Dave's as a member, not Pete's own.
 	var shared, own string
 	if err := pool.QueryRow(ctx, `INSERT INTO projects (name, slug, owner_id) VALUES ('Pricing engine', 'pricing-engine', $1) RETURNING id::text`, peteID).Scan(&shared); err != nil {

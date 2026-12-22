@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -93,6 +94,8 @@ func TestOwnActionsBecomeTutorialEvents(t *testing.T) {
 		{Actor: audit.Actor{UserID: other}, Action: "igloo.finish", TargetType: "igloo", TargetID: "ig2", Outcome: audit.Success},
 		{Actor: audit.Actor{UserID: me}, Action: "igloo.start", TargetType: "igloo", TargetID: "ig1", Outcome: audit.Failure},
 		{Actor: audit.Actor{UserID: me}, Action: "igloo.delete", Outcome: audit.Success},
+		{Actor: audit.Actor{UserID: me}, Action: "job.create", TargetType: "job", TargetID: "j1", Outcome: audit.Success, Details: map[string]any{"type": "run_now"}},
+		{Actor: audit.Actor{UserID: me}, Action: "job.change", TargetType: "job", TargetID: "j1", Outcome: audit.Success, Details: map[string]any{"schedule": map[string]any{"before": nil, "after": "0 6 * * 1-5"}}},
 		{Actor: audit.Actor{UserID: me}, Action: "igloo.start", TargetType: "igloo", TargetID: "ig1", Outcome: audit.Success},
 	} {
 		s.record(ctx, e)
@@ -101,8 +104,8 @@ func TestOwnActionsBecomeTutorialEvents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []learning.Activity{{Event: "igloo.saved", TargetType: "igloo", TargetID: "ig1"}, {Event: "igloo.started", TargetType: "igloo", TargetID: "ig1"}, {Event: "igloo.resumed", TargetType: "igloo", TargetID: "ig1"}}
-	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
+	want := []learning.Activity{{Event: "igloo.saved", TargetType: "igloo", TargetID: "ig1"}, {Event: "job.scheduled", TargetType: "job", TargetID: "j1"}, {Event: "igloo.started", TargetType: "igloo", TargetID: "ig1"}, {Event: "igloo.resumed", TargetType: "igloo", TargetID: "ig1"}}
+	if !slices.Equal(got, want) {
 		t.Fatalf("activity = %+v", got)
 	}
 	if again, _, _ := p.ActivitySince(ctx, me, next); len(again) != 0 {

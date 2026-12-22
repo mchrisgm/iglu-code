@@ -58,6 +58,8 @@ var activityEvents = map[string][]string{
 	"igloo.ask_to_finish":        {"team.asked_to_finish"},
 	"ops.emergency_stop":         {"emergency_stop.started"},
 	"ops.emergency_stop_restore": {"emergency_stop.released"},
+	"job.create":                 {"job.scheduled"}, // only with a schedule: see ActivityOf
+	"job.change":                 {"job.scheduled"},
 	// A step done inside the workspace, reported by the igloo's agent;
 	// target_id is walkthrough/step.
 	"tutorial.workspace_step": {"tutorial.workspace_step"},
