@@ -221,6 +221,11 @@ func (s *Service) rollback(ctx context.Context, id, name, verb string, by audit.
 		if err := store.New(s.pool).IglooPersonalRolledBack(ctx, store.IglooPersonalRolledBackParams{IglooID: ig.ID, Reset: name == BaseSnapshot}); err != nil {
 			return err
 		}
+		if name == BaseSnapshot {
+			if err := store.New(s.pool).UndoIglooSetup(ctx, store.UndoIglooSetupParams{IglooID: ig.ID, Now: s.stamp()}); err != nil {
+				return err
+			}
+		}
 		if was == "stopped" {
 			return nil
 		}

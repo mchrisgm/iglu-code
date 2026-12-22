@@ -258,7 +258,7 @@ func (s *Server) moveIgloo(ctx context.Context, session identity.Session, id, na
 	case err != nil:
 		return answer{}, err
 	}
-	n := igloos.NewIgloo{Owner: session.UserID, Name: name, Description: old.Description, Template: old.TemplateID, MovedFrom: id, Providers: old.ScmProviders}
+	n := igloos.NewIgloo{Owner: session.UserID, Name: name, Description: old.Description, Template: old.TemplateID, MovedFrom: id, SetupFrom: id, Providers: old.ScmProviders}
 	if old.BillingGroupID.Valid {
 		n.BillingGroup = old.BillingGroupID.String() // the owner may have picked it
 	}

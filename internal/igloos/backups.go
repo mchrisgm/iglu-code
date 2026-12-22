@@ -453,7 +453,7 @@ func (s *Service) RestoreAsNew(ctx context.Context, src Igloo, volid, name strin
 		return NewIgloo{}, err
 	}
 	n := NewIgloo{Owner: src.OwnerID.String(), Name: name, Description: "Restored from a backup of " + src.Name,
-		Template: src.TemplateID, TemplateVersion: src.TemplateVersion, RestoreFrom: volid, Providers: src.ScmProviders}
+		Template: src.TemplateID, TemplateVersion: src.TemplateVersion, RestoreFrom: volid, Providers: src.ScmProviders, SetupFrom: src.ID.String()}
 	// Both columns are written by Iglu as JSON of these shapes.
 	if err := json.Unmarshal(src.SettingsJson, &n.Settings); err != nil {
 		return NewIgloo{}, err

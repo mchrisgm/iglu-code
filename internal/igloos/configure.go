@@ -104,7 +104,7 @@ func DialAgent(addr netip.AddrPort, pin, control string) Agent {
 // The chosen repositories are cloned after the snapshot, in status cloning.
 // Registries, secrets, data and sites reach the igloo from the reconcile loop,
 // the owner's extensions and dotfiles from TendPersonal, and the repository's
-// setup steps run once the igloo does (internal/reposetup).
+// setup steps run once the igloo does (TendSetup).
 func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) error {
 	svc, pve := b.p.svc, b.p.svc.pve
 	if !row.Vmid.Valid || row.Node == "" {
@@ -210,6 +210,7 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 	if err := b.move(ctx, "running"); err != nil {
 		return err
 	}
+	svc.wakeSetup()
 	// After running, so the credential broker serves the push (spec §10.1).
 	return svc.initStarter(ctx, row.ID, row.OwnerID, agent)
 }
@@ -309,6 +310,13 @@ func (s *Service) agentConfig(ctx context.Context, id, owner pgtype.UUID, settin
 	// on (spec §16.1). So FileDownloads stays off and the Downloads panel serves
 	// every level.
 	cfg := agentapi.Config{FileUploads: v.Upload == "on", Sudo: v.Sudo, Packages: []agentapi.PackageFile{}, PackagesLocked: locked, SSH: ssh}
+	setup, err := s.SetupOf(ctx, id)
+	if err != nil {
+		return cfg, err
+	}
+	if setup != nil {
+		cfg.Env = setup.Config.Env
+	}
 	if cfg.ExtensionsAllowed, err = s.extensionsAllowed(ctx, v.Extensions, v.Allowlist, v.AI, entitledAI); err != nil {
 		return cfg, err
 	}

@@ -114,13 +114,14 @@ WHERE i.status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'dele
 GROUP BY g.id, g.name ORDER BY 3 DESC, 2 LIMIT @top;
 
 -- name: IdleRunningIgloos :many
--- Running igloos nobody has used since @before and no job runs in, longest
--- idle first: candidates to stop.
+-- Running igloos nobody has used since @before and no job or setup step runs
+-- in, longest idle first: candidates to stop.
 SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.settings_json,
        i.last_active_at AS active_at
 FROM igloos i JOIN users u ON u.id = i.owner_id
 WHERE i.status = 'running' AND i.last_active_at < @before
     AND NOT EXISTS (SELECT 1 FROM job_runs r WHERE r.igloo_id = i.id AND r.ended_at IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM igloo_setup s WHERE s.igloo_id = i.id AND s.state = 'running')
 ORDER BY active_at, i.id LIMIT @top;
 
 -- name: ClusterNodes :many

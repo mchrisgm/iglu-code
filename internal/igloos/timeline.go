@@ -19,6 +19,7 @@ var TimelineKinds = []string{
 	"action.done", "action.failed", "provision.failed", "agent.enrolled", "settings.edited", "reconcile.fixed",
 	"clone.done", "clone.failed", "recovery.error", "action.runtime.upgrade", "placement", "moved", "action.move_off",
 	"settings.imported", "settings.extensions", "settings.not_saved", "settings.failed", "dotfiles.applied", "dotfiles.failed",
+	"setup.step_ended", "setup.done", "setup.extensions",
 }
 
 // TimelineEntry is one event on an igloo's timeline. Only the fields its
