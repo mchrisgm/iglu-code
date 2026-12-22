@@ -6011,6 +6011,9 @@ type Admin struct {
 	// LastActiveAt When one of those sessions was last used. Left out when there is none.
 	LastActiveAt *time.Time `json:"last_active_at,omitempty"`
 
+	// LastAdminActionAt The newest audit event they made with a role held that changed or exported something as an admin; absent when the log holds none.
+	LastAdminActionAt *time.Time `json:"last_admin_action_at,omitempty"`
+
 	// Login The sign-in name of their Microsoft account.
 	Login string `json:"login"`
 	Name  string `json:"name"`

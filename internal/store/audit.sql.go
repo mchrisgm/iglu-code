@@ -404,6 +404,49 @@ func (q *Queries) InsertUserDataKey(ctx context.Context, arg InsertUserDataKeyPa
 	return err
 }
 
+const lastAdminActions = `-- name: LastAdminActions :many
+SELECT p.id::uuid AS actor_id, e.ts
+FROM unnest($1::uuid[]) AS p(id)
+CROSS JOIN LATERAL (
+    SELECT a.ts FROM audit_events a
+    WHERE a.actor_user_id = p.id AND a.actor_roles <> '{}' AND a.outcome = 'success' AND a.action ~ $2::text
+    ORDER BY a.ts DESC LIMIT 1
+) e
+`
+
+type LastAdminActionsParams struct {
+	Actors  []pgtype.UUID
+	Pattern string
+}
+
+type LastAdminActionsRow struct {
+	ActorID pgtype.UUID
+	Ts      pgtype.Timestamptz
+}
+
+// Each person's newest successful event made with a role held whose action
+// matches. One walk back along audit_events_actor per person, so it costs
+// no more than that person's own events.
+func (q *Queries) LastAdminActions(ctx context.Context, arg LastAdminActionsParams) ([]LastAdminActionsRow, error) {
+	rows, err := q.db.Query(ctx, lastAdminActions, arg.Actors, arg.Pattern)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LastAdminActionsRow
+	for rows.Next() {
+		var i LastAdminActionsRow
+		if err := rows.Scan(&i.ActorID, &i.Ts); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lastAuditHash = `-- name: LastAuditHash :one
 SELECT hash FROM audit_events ORDER BY id DESC LIMIT 1
 `

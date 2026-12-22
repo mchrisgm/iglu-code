@@ -71,6 +71,15 @@ export function Admins() {
                       </>
                     )}
                   </span>
+                  <span data-tour="admins-last-action">
+                    {a.last_admin_action_at ? (
+                      <>
+                        Last admin action <When at={a.last_admin_action_at} />
+                      </>
+                    ) : (
+                      'No admin action on record'
+                    )}
+                  </span>
                 </div>
                 <ul className="held" aria-label={`Roles of ${a.name}`}>
                   {a.roles.map((r) => {

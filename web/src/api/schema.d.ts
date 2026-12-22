@@ -11222,6 +11222,11 @@ export interface components {
             admin_sessions: number;
             /**
              * Format: date-time
+             * @description The newest audit event they made with a role held that changed or exported something as an admin; absent when the log holds none.
+             */
+            last_admin_action_at?: string;
+            /**
+             * Format: date-time
              * @description When one of those sessions was last used. Left out when there is none.
              */
             last_active_at?: string;

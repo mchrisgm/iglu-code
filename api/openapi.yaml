@@ -18948,6 +18948,12 @@ components:
         admin_sessions:
           type: integer
           description: Their live sessions signed in with Microsoft, the only ones roles count in.
+        last_admin_action_at:
+          type: string
+          format: date-time
+          description: >-
+            The newest audit event they made with a role held that changed or
+            exported something as an admin; absent when the log holds none.
         last_active_at:
           type: string
           format: date-time

@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"slices"
 	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
 )
 
 func TestTheAdminDirectoryListsAdminsAndSignsOneOutEverywhere(t *testing.T) {
@@ -81,5 +83,50 @@ func TestTheAdminDirectoryListsAdminsAndSignsOneOutEverywhere(t *testing.T) {
 	// She still holds her role, with no session.
 	if e := list()[2]; e.Name != "Erin Evans" || e.AdminSessions != 0 || e.LastActiveAt != nil {
 		t.Errorf("Erin after = %+v", e)
+	}
+}
+
+// Issue #59: the directory says when each admin last did something as an
+// admin, from the audit log.
+func TestTheAdminDirectoryShowsTheLastAdminAction(t *testing.T) {
+	s, pool := authServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	signIn(t, s, "microsoft", "erin")
+	row := func(name string) Admin {
+		t.Helper()
+		for _, a := range decode[struct{ Admins []Admin }](t, call(s, http.MethodGet, "/api/admin/admins", carol)).Admins {
+			if a.Name == name {
+				return a
+			}
+		}
+		t.Fatalf("%s is not listed", name)
+		return Admin{}
+	}
+	// Signing in is not an admin action.
+	if a := row("Carol Clark"); a.LastAdminActionAt != nil {
+		t.Errorf("after only signing in = %v", a.LastAdminActionAt)
+	}
+	id := userID(t, pool, "Carol Clark")
+	write := func(action, outcome string, roles ...string) {
+		t.Helper()
+		if err := s.audit.Write(t.Context(), audit.Event{Actor: audit.Actor{UserID: id, Roles: roles}, Action: action, Outcome: outcome}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("settings.change", audit.Success, "admin")
+	want := row("Carol Clark").LastAdminActionAt
+	if want == nil {
+		t.Fatal("a settings change does not count")
+	}
+	// Later: something of her own, a refusal, and a change made with no role.
+	write("project.create", audit.Success, "admin")
+	write("role.activate", audit.Success, "admin")
+	write("user.suspend", audit.Denied, "admin")
+	write("group.members.add", audit.Success)
+	if got := row("Carol Clark").LastAdminActionAt; got == nil || !got.Equal(*want) {
+		t.Errorf("last admin action = %v, want %v", got, want)
+	}
+	if a := row("Erin Evans"); a.LastAdminActionAt != nil {
+		t.Errorf("Erin = %v", a.LastAdminActionAt)
 	}
 }

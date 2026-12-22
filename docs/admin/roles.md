@@ -393,6 +393,12 @@ holds a role and has signed in with Microsoft. For each person it shows:
 - the accounts they can sign in with;
 - how many admin sessions they have open (sessions signed in with Microsoft, the only
   ones roles count in) and when one was last used;
+- when they last did something as an admin: the newest successful entry in the audit log,
+  made while they held a role, that changed or exported something for others (a setting,
+  a policy, a role, a suspension, a quarantine, an export and the like). Signing in,
+  switching a role on and work on their own igloos and projects do not count, nor does
+  stopping or deleting an igloo or changing a project, which the log does not tell apart
+  from the owner's own;
 - each role, the roles it inherits, and how they hold it: given directly, through an
   Entra group, or from the [emergency admin list](#the-emergency-admin-list);
 - where the role applies and when it ends;
@@ -436,9 +442,3 @@ It is the answer for a session of theirs signed in with Microsoft right now: a
 just-in-time role counts only while it is active, and a person with no Microsoft
 account is always denied. A role limited to some cost centres allows an action only
 on a person in one of them, so name that person in step 3 to check it.
-
-## Not yet available
-
-The admin directory does not show each admin's last admin action
-([#59](https://github.com/mchrisgm/iglu-code/issues/59)). The audit log, filtered by the
-person, has it.
