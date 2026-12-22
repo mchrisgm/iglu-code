@@ -100,6 +100,8 @@ func (d *dialled) StartJob(ctx context.Context, j agentapi.JobStart) error {
 	return agentapi.Fake{}.StartJob(ctx, j)
 }
 
+func (d *dialled) RunSetup(context.Context, agentapi.SetupStep) error { return nil }
+
 func (d *dialled) CancelJob(context.Context, string) error { return nil }
 
 func (d *dialled) FreezeJobs(context.Context) error {
