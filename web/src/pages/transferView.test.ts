@@ -53,6 +53,12 @@ describe('an import', () => {
     expect(blockers({ ...v, problems: [] }, chosen)).toEqual([])
     expect(blockers(validation(), { ...firstImport, skipped: { 'groups/trading': true, 'policies/dev': true } })).toEqual(['Nothing is chosen to import.'])
   })
+  it('keeps a Key Vault or storage name as written unless it is replaced', () => {
+    const v = validation({ mappings: [{ type: 'key_vault', ref: 'test-db', used_by: ['secrets/db'] }] })
+    expect(blockers(v, firstImport)).not.toContain('Choose a replacement for one reference this Iglu cannot find.')
+    expect(importRequest(v, firstImport).mappings).toEqual([{ type: 'key_vault', ref: 'test-db', replacement: '' }])
+  })
+
   it('builds the request, reading redacted values as JSON when they are', () => {
     const v = validation({ signature: { status: 'foreign', key_id: 'k' }, redacted: ['a.token', 'a.port'], mappings: [{ type: 'microsoft', ref: 'SG-Quant', used_by: [] }] })
     const c = { ...firstImport, strategy: 'overwrite' as const, acceptUntrusted: true, mappings: { [mappingKey(v.mappings[0])]: 'SG-Quant-2' }, values: { 'a.token': 'secret', 'a.port': '8443' } }

@@ -61,8 +61,10 @@ type ObjectDiff struct {
 }
 
 // Mapping is an external reference Iglu cannot find: a person by UPN, an
-// Entra group ("microsoft") or a GitHub team ("github"). The admin chooses a
-// replacement on import.
+// Entra group ("microsoft") or a GitHub team ("github"), for which the admin
+// chooses a replacement on import; or a Key Vault secret ("key_vault") or
+// Proxmox storage ("storage") name nothing here uses yet, which is kept as
+// written unless the admin replaces it.
 type Mapping struct {
 	Type   string   `json:"type"`
 	Ref    string   `json:"ref"`
@@ -528,6 +530,61 @@ func references(o object) []reference {
 	return out
 }
 
+// NamesOnly are the mapping types that need no choice: the name is kept as
+// written when none is made.
+var NamesOnly = []string{"key_vault", "storage"}
+
+// storageSettings hold the name of a Proxmox storage.
+var storageSettings = []string{"cluster.pve_storage", "backup.storage"}
+
+// MapNames gives every Key Vault secret and Proxmox storage name an
+// object's file holds to replace, and writes back what it answers.
+func MapNames(value any, replace func(kind, name string) string) {
+	secret := func(name *string) {
+		if *name != "" {
+			*name = replace("key_vault", *name)
+		}
+	}
+	switch f := value.(type) {
+	case *registryFile:
+		secret(&f.SecretName)
+	case *secretFile:
+		secret(&f.VaultName)
+	case *dataSourceFile:
+		secret(&f.Secrets.Read)
+		secret(&f.Secrets.ReadWrite)
+	case *settingsFile:
+		for _, key := range slices.Sorted(maps.Keys(f.Settings)) {
+			name, _ := f.Settings[key].(string)
+			def, _ := registry.Lookup(key)
+			switch {
+			case name == "" || name == Redacted:
+			case def.Type == registry.TypeSecretRef:
+				f.Settings[key] = replace("key_vault", name)
+			case slices.Contains(storageSettings, key):
+				f.Settings[key] = replace("storage", name)
+			}
+		}
+	}
+}
+
+// namesHere are the Key Vault and storage names this Iglu's configuration
+// uses now.
+func (e *Exporter) namesHere(ctx context.Context) (map[reference]bool, error) {
+	files, err := e.files(ctx, Selection{Settings: []string{"all"}, Kinds: []string{"secrets", "package_registries", "data_sources"}}, "", nil)
+	if err != nil {
+		return nil, err
+	}
+	names := map[reference]bool{}
+	for _, f := range files {
+		MapNames(f.object, func(kind, name string) string {
+			names[reference{kind, name}] = true
+			return name
+		})
+	}
+	return names, nil
+}
+
 // slugOf is the slug or id a file names its object by: the last part of its path.
 func slugOf(p string) string { return path.Base(p) }
 
@@ -571,8 +628,23 @@ func (e *Exporter) check(ctx context.Context, v *Validation, objects []object) e
 	for _, g := range seen {
 		external[reference{g.Provider, g.Ref}] = true
 	}
+	known, err := e.namesHere(ctx)
+	if err != nil {
+		return err
+	}
 	mappings := map[reference]*Mapping{}
 	var order []reference
+	use := func(key reference, as, path string) {
+		mp := mappings[key]
+		if mp == nil {
+			mp = &Mapping{Type: key.kind, Ref: as}
+			mappings[key] = mp
+			order = append(order, key)
+		}
+		if !slices.Contains(mp.UsedBy, path) {
+			mp.UsedBy = append(mp.UsedBy, path)
+		}
+	}
 	var built map[string]bool // template + "\x00" + version Iglu has built
 	for _, o := range objects {
 		for _, ref := range references(o) {
@@ -587,15 +659,7 @@ func (e *Exporter) check(ctx context.Context, v *Validation, objects []object) e
 				} else if external[ref] {
 					continue
 				}
-				mp := mappings[key]
-				if mp == nil {
-					mp = &Mapping{Type: ref.kind, Ref: ref.ref}
-					mappings[key] = mp
-					order = append(order, key)
-				}
-				if !slices.Contains(mp.UsedBy, o.path) {
-					mp.UsedBy = append(mp.UsedBy, o.path)
-				}
+				use(key, ref.ref, o.path)
 			default:
 				if !have[ref.kind][ref.ref] {
 					v.Problems = append(v.Problems, fmt.Sprintf("%s refers to %s %q, which is neither in the bundle nor in this Iglu.",
@@ -603,6 +667,12 @@ func (e *Exporter) check(ctx context.Context, v *Validation, objects []object) e
 				}
 			}
 		}
+		MapNames(o.value, func(kind, name string) string {
+			if key := (reference{kind, name}); !known[key] {
+				use(key, name, o.path)
+			}
+			return name
+		})
 		switch f := o.value.(type) {
 		case *settingsFile:
 			for _, key := range slices.Sorted(maps.Keys(f.Ceilings)) {

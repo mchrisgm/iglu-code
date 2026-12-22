@@ -1,12 +1,19 @@
 import { useState } from 'react'
 import { ApiError, downloadJSON, getJSON, sendFile, sendJSON, type ConfigBackups, type ImportResult, type ImportValidation, type Me, type SettingCategory } from '../api/client'
 import { Button, Checkbox, Select, Skeleton, StatusBadge, TextField } from '../components'
-import { applies, blockers, exportKinds, exportSelection, firstExport, firstImport, importRequest, mappingKey, signatureLabel, tally, type ExportChoice, type ImportChoice } from './transferView'
+import { applies, blockers, exportKinds, exportSelection, firstExport, firstImport, importRequest, mappingKey, nameOnly, signatureLabel, tally, type ExportChoice, type ImportChoice } from './transferView'
 import { useLoad } from './useLoad'
 
 const actionWords = { create: 'Create', update: 'Update', unchanged: 'Unchanged', delete: 'Delete' } as const
 const appliedWords = { create: 'created', update: 'updated', delete: 'deleted', keep_both: 'kept beside', skip: 'passed over' } as const
-const mappingWords = { user: 'Person', microsoft: 'Entra group', github: 'GitHub team' } as const
+const mappingWords = { user: 'Person', microsoft: 'Entra group', github: 'GitHub team', key_vault: 'Key Vault secret', storage: 'Proxmox storage' } as const
+const mappingHelp = {
+  user: 'Someone who has signed in, by sign-in name.',
+  microsoft: 'The group’s id.',
+  github: 'The group’s id.',
+  key_vault: 'Nothing here uses this name yet. Change it if this Iglu’s vault names it differently.',
+  storage: 'Nothing here uses this name yet. Change it if this cluster names its storage differently.',
+} as const
 
 /** Saves a file the browser was given, under its name. */
 function save(blob: Blob, name: string) {
@@ -275,21 +282,23 @@ export function ImportReview({ validation: v, onDone }: { validation: ImportVali
               <div key={key} className="transfer__mapping">
                 <TextField
                   label={`${mappingWords[m.type]} ${m.ref}: replace with`}
-                  help={`Used by ${m.used_by.join(', ')}. ${m.type === 'user' ? 'Someone who has signed in, by sign-in name.' : 'The group’s id.'}`}
-                  value={chosen ?? ''}
-                  disabled={chosen === ''}
+                  help={`Used by ${m.used_by.join(', ')}. ${mappingHelp[m.type]}`}
+                  value={chosen ?? (nameOnly(m) ? m.ref : '')}
+                  disabled={chosen === '' && !nameOnly(m)}
                   onChange={(e) => set({ mappings: { ...choice.mappings, [key]: e.target.value } })}
                   maxLength={300}
                   spellCheck={false}
                 />
-                <Checkbox
-                  label="Leave it out"
-                  checked={chosen === ''}
-                  onChange={(e) => {
-                    const { [key]: _, ...rest } = choice.mappings
-                    set({ mappings: e.target.checked ? { ...rest, [key]: '' } : rest })
-                  }}
-                />
+                {!nameOnly(m) && (
+                  <Checkbox
+                    label="Leave it out"
+                    checked={chosen === ''}
+                    onChange={(e) => {
+                      const { [key]: _, ...rest } = choice.mappings
+                      set({ mappings: e.target.checked ? { ...rest, [key]: '' } : rest })
+                    }}
+                  />
+                )}
               </div>
             )
           })}

@@ -623,6 +623,58 @@ func TestAnImportPutsBackCeilings(t *testing.T) {
 	}
 }
 
+// Key Vault and storage names nothing here uses are listed for mapping, and
+// kept as written unless replaced (spec §13.4).
+func TestAnImportMapsKeyVaultAndStorageNames(t *testing.T) {
+	s, pool := changeServer(t)
+	carol := signIn(t, s, "microsoft", "carol") // the only approver: bootstrap mode applies at once
+	for _, id := range []string{"db-pass", "api-key"} {
+		if rec := send(s, http.MethodPost, "/api/admin/secrets", fmt.Sprintf(`{"id":%q,"name":%[1]q,"keyvault_secret_name":"test-%[1]s","env_var":%[2]q}`,
+			id, strings.ToUpper(strings.ReplaceAll(id, "-", "_"))), carol); rec.Code/100 != 2 {
+			t.Fatalf("secret = %d %s", rec.Code, rec.Body)
+		}
+	}
+	set := func(value string) {
+		t.Helper()
+		if rec := send(s, http.MethodPatch, "/api/admin/settings", `{"changes":[{"key":"backup.storage","value":"`+value+`"}]}`, carol); rec.Code != http.StatusOK {
+			t.Fatalf("setting = %d %s", rec.Code, rec.Body)
+		}
+	}
+	set("pbs-test")
+	bundle := send(s, http.MethodPost, "/api/admin/export", `{"settings":["cluster_backup_dr"],"kinds":["secrets"]}`, carol).Body.Bytes()
+	if v := decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol)); len(v.Mappings) != 0 {
+		t.Fatalf("names in use here are listed: %+v", v.Mappings)
+	}
+
+	// As if this were another Iglu: nothing uses those names.
+	set("pbs-prod")
+	if _, err := pool.Exec(t.Context(), `DELETE FROM secrets_catalog`); err != nil {
+		t.Fatal(err)
+	}
+	v := decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol))
+	var listed []string
+	for _, m := range v.Mappings {
+		listed = append(listed, string(m.Type)+" "+m.Ref)
+	}
+	slices.Sort(listed)
+	if fmt.Sprint(listed) != "[key_vault test-api-key key_vault test-db-pass storage pbs-test]" {
+		t.Fatalf("mappings = %v", listed)
+	}
+	rec := propose(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+v.Id.String()+`","strategy":"overwrite","mappings":[
+		{"type":"key_vault","ref":"test-db-pass","replacement":"prod-db-pass"},{"type":"storage","ref":"pbs-test","replacement":"pbs-prod"},
+		{"type":"key_vault","ref":"test-api-key","replacement":""}]}`, "From test", carol)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("import = %d %s", rec.Code, rec.Body)
+	}
+	var names, storage string
+	if err := pool.QueryRow(t.Context(), `SELECT string_agg(keyvault_secret_name, ',' ORDER BY id) FROM secrets_catalog`).Scan(&names); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.settings.Decode("backup.storage", &storage); err != nil || names != "test-api-key,prod-db-pass" || storage != "pbs-prod" {
+		t.Fatalf("after the import: secrets %s, storage %s, %v", names, storage, err)
+	}
+}
+
 func TestAnImportPutsBackProjects(t *testing.T) {
 	s, pool := changeServer(t)
 	s.projects = projects.New(pool)

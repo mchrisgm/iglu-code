@@ -224,7 +224,9 @@ which only a global admin holds. It reports:
 - **Mappings**: people (by UPN), Entra groups and GitHub teams this Iglu cannot
   find, with the files that name them. The import asks for a replacement for
   each. An Entra group or GitHub team counts as found once someone holding it
-  has signed in, or a group already links it.
+  has signed in, or a group already links it. Key Vault secret names (in the
+  secrets catalogue, registries, data sources and settings) and Proxmox
+  storage names that nothing here uses yet are listed too.
 - **Objects**: each file against this Iglu's configuration now, as `create`,
   `update` or `unchanged`. A policy's version number and history do not count
   as a change. Objects here but not in the bundle are listed as `delete`;
@@ -252,6 +254,9 @@ after 30 days. Each dry run is audited as `config.import_validate`.
 - **A replacement for every mapping**: a person who has signed in, by UPN; a
   group's id; or empty to leave the reference out. A group left with no
   owner is owned by the person importing.
+- **A replacement for a Key Vault or storage name**, where this Iglu's vault
+  or cluster names it differently. These need no choice: a name with no
+  replacement is kept as the bundle has it.
 - **Values for redacted settings**; one left out keeps its value here.
 - **`accept_untrusted`**, the extra confirmation a `foreign` or `unsigned`
   bundle needs.
@@ -339,8 +344,8 @@ settings, every object type, every policy version and hand-added group
 members) there once a day, named `iglu-config-YYYYMMDD-HHMMSS.zip`. The
 folder is made with mode 0700 and each file with 0600; a file is written
 beside its final name and renamed, so a backup is never half written. Each
-backup is recorded like an export, by "Iglu (nightly backup)", without an
-audit event (it changes nothing), and the server logs `config.backup`.
+backup is recorded like an export, by "Iglu (nightly backup)", and audited as
+`config.backup` with its hash.
 
 After each backup Iglu deletes its own backups in the folder older than
 **Keep nightly backups for** (`configio.backup_retention_days`, 90 days by

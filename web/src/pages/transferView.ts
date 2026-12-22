@@ -58,6 +58,9 @@ type Mapping = ImportValidation['mappings'][number]
 /** A mapping's key in the choices. */
 export const mappingKey = (m: Pick<Mapping, 'type' | 'ref'>) => `${m.type}\u0000${m.ref}`
 
+/** Whether a mapping is a name kept as written unless replaced: a Key Vault secret's or a Proxmox storage's. */
+export const nameOnly = (m: Pick<Mapping, 'type'>) => m.type === 'key_vault' || m.type === 'storage'
+
 /** What the person chose on a validated bundle. A mapping not chosen yet is absent; '' leaves the reference out. */
 export type ImportChoice = {
   skipped: Record<string, boolean>
@@ -88,7 +91,7 @@ export function blockers(v: ImportValidation, c: ImportChoice): string[] {
   const out: string[] = []
   if (v.problems.length > 0) out.push('The bundle has problems this Iglu cannot import past.')
   if (v.signature.status !== 'trusted' && !c.acceptUntrusted) out.push('Confirm that you trust where this bundle came from.')
-  const open = v.mappings.filter((m) => c.mappings[mappingKey(m)] === undefined).length
+  const open = v.mappings.filter((m) => !nameOnly(m) && c.mappings[mappingKey(m)] === undefined).length
   if (open > 0) out.push(`Choose a replacement for ${open === 1 ? 'one reference' : `${open} references`} this Iglu cannot find.`)
   if (!v.objects.some((o) => applies(o, c))) out.push('Nothing is chosen to import.')
   return out
