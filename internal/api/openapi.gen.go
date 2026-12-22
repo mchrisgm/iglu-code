@@ -2184,6 +2184,7 @@ func (e LiveIglooSiteExposure) Valid() bool {
 // Defines values for LiveSessionKind.
 const (
 	Browser LiveSessionKind = "browser"
+	Ssh     LiveSessionKind = "ssh"
 	Tunnel  LiveSessionKind = "tunnel"
 )
 
@@ -2191,6 +2192,8 @@ const (
 func (e LiveSessionKind) Valid() bool {
 	switch e {
 	case Browser:
+		return true
+	case Ssh:
 		return true
 	case Tunnel:
 		return true
@@ -9087,6 +9090,9 @@ type LiveHeader struct {
 	// SitesUp Hosted sites that answer.
 	SitesUp int `json:"sitesUp"`
 
+	// SshSessions Connections through the SSH gateway (spec §26.3).
+	SshSessions int `json:"sshSessions"`
+
 	// Tunnels Ports and sites the iglu command has open.
 	Tunnels int           `json:"tunnels"`
 	Workers *[]LiveWorker `json:"workers"`
@@ -9148,8 +9154,8 @@ type LiveIgloo struct {
 	Practice    bool `json:"practice"`
 	Quarantined bool `json:"quarantined"`
 
-	// Sessions The people using it now. Only browser sessions exist until the SSH
-	// gateway, CLI tunnels, desktops and collaboration are built.
+	// Sessions The people using it now, in a browser, through a tunnel or over
+	// SSH. Desktops and collaboration come when they are built.
 	Sessions []LiveSession `json:"sessions"`
 
 	// SetupFailed Its latest repository clone failed.
@@ -9243,10 +9249,10 @@ type LiveNode struct {
 
 // LiveSession Someone using an igloo now.
 type LiveSession struct {
-	// App The workspace app, or for a tunnel its port or site.
+	// App The workspace app, for a tunnel its port or site, and `SSH` for an SSH connection.
 	App string `json:"app"`
 
-	// Id A tunnel's id, for ending it. Browser sessions have none.
+	// Id The id of a tunnel or an SSH connection, for ending it. Browser sessions have none.
 	Id     *openapi_types.UUID `json:"id,omitempty"`
 	Kind   LiveSessionKind     `json:"kind"`
 	Since  time.Time           `json:"since"`
@@ -11487,6 +11493,23 @@ type SiteVersion struct {
 
 // SourceProvider defines model for SourceProvider.
 type SourceProvider string
+
+// SshGateway How the person's own SSH programs reach their igloos (spec §26.3).
+type SshGateway struct {
+	// Config An entry for each of those igloos for `~/.ssh/config`.
+	Config string `json:"config"`
+
+	// Fingerprint The gateway's host key, as ssh shows it on the first connection.
+	Fingerprint string `json:"fingerprint"`
+	Host        string `json:"host"`
+
+	// Igloos The person's igloos that take these connections. Each name is the user to sign in as.
+	Igloos []string `json:"igloos"`
+
+	// KnownHost The gateway's line for `~/.ssh/known_hosts`.
+	KnownHost string `json:"known_host"`
+	Port      int    `json:"port"`
+}
 
 // SshKey defines model for SshKey.
 type SshKey struct {
@@ -16789,7 +16812,7 @@ type ServerInterface interface {
 	// GetIglooTimeline What happened to an igloo, newest first.
 	// (GET /api/igloos/{id}/timeline)
 	GetIglooTimeline(w http.ResponseWriter, r *http.Request, id IglooId, params GetIglooTimelineParams)
-	// KillTunnel Close a tunnel the iglu command has into an igloo.
+	// KillTunnel Close a tunnel or an SSH connection into an igloo.
 	// (DELETE /api/igloos/{id}/tunnels/{tunnel})
 	KillTunnel(w http.ResponseWriter, r *http.Request, id IglooId, tunnel openapi_types.UUID)
 	// GetUnsavedWork Repositories in a running igloo holding work on no remote.
@@ -63050,8 +63073,11 @@ type ListMySshKeysResponseObject interface {
 }
 
 type ListMySshKeys200JSONResponse struct {
-	Allowed bool     `json:"allowed"`
-	Keys    []SshKey `json:"keys"`
+	Allowed bool `json:"allowed"`
+
+	// Gateway How the person's own SSH programs reach their igloos (spec §26.3).
+	Gateway *SshGateway `json:"gateway,omitempty"`
+	Keys    []SshKey    `json:"keys"`
 
 	// Max How many keys a person may have.
 	Max int `json:"max"`
@@ -67721,7 +67747,7 @@ type StrictServerInterface interface {
 	// GetIglooTimeline What happened to an igloo, newest first.
 	// (GET /api/igloos/{id}/timeline)
 	GetIglooTimeline(ctx context.Context, request GetIglooTimelineRequestObject) (GetIglooTimelineResponseObject, error)
-	// KillTunnel Close a tunnel the iglu command has into an igloo.
+	// KillTunnel Close a tunnel or an SSH connection into an igloo.
 	// (DELETE /api/igloos/{id}/tunnels/{tunnel})
 	KillTunnel(ctx context.Context, request KillTunnelRequestObject) (KillTunnelResponseObject, error)
 	// GetUnsavedWork Repositories in a running igloo holding work on no remote.

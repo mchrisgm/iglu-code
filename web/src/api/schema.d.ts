@@ -2229,6 +2229,7 @@ export interface paths {
          * The person's SSH public keys, for their own editor.
          * @description Profile → SSH keys (spec §26.3), the oldest first, expired ones too.
          *     `allowed` is whether the person's `sync.local_ide` is `ssh_gateway`.
+         *     `gateway` is there when it is and the gateway runs.
          */
         get: operations["listMySshKeys"];
         put?: never;
@@ -2454,11 +2455,11 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Close a tunnel the iglu command has into an igloo.
+         * Close a tunnel or an SSH connection into an igloo.
          * @description The live console's Kill (spec §19.5). For the igloo's owner, or with
-         *     `igloos.control` for the owner's part of the organisation. The tunnel
-         *     closes within 5 seconds, and that run of the command cannot open it
-         *     again. Audited as `tunnel.kill`.
+         *     `igloos.control` for the owner's part of the organisation. It closes
+         *     within 5 seconds, and that run of the iglu command cannot open it
+         *     again. Audited as `tunnel.kill` or `ssh_session.kill`.
          */
         delete: operations["killTunnel"];
         options?: never;
@@ -9927,6 +9928,8 @@ export interface components {
             browserSessions: number;
             /** @description Ports and sites the iglu command has open. */
             tunnels: number;
+            /** @description Connections through the SSH gateway (spec §26.3). */
+            sshSessions: number;
             /** @description Hosted sites that answer. */
             sitesUp: number;
             /** @description Hosted sites whose igloo or port does not answer. */
@@ -10052,8 +10055,8 @@ export interface components {
             /** @description The sites it hosts that have not ended (spec §24). */
             sites: components["schemas"]["LiveSite"][];
             /**
-             * @description The people using it now. Only browser sessions exist until the SSH
-             *     gateway, CLI tunnels, desktops and collaboration are built.
+             * @description The people using it now, in a browser, through a tunnel or over
+             *     SSH. Desktops and collaboration come when they are built.
              */
             sessions: components["schemas"]["LiveSession"][];
             quarantined: boolean;
@@ -10120,19 +10123,32 @@ export interface components {
             state: string;
             address: string;
         };
+        /** @description How the person's own SSH programs reach their igloos (spec §26.3). */
+        SshGateway: {
+            host: string;
+            port: number;
+            /** @description The gateway's host key, as ssh shows it on the first connection. */
+            fingerprint: string;
+            /** @description The gateway's line for `~/.ssh/known_hosts`. */
+            known_host: string;
+            /** @description The person's igloos that take these connections. Each name is the user to sign in as. */
+            igloos: string[];
+            /** @description An entry for each of those igloos for `~/.ssh/config`. */
+            config: string;
+        };
         /** @description Someone using an igloo now. */
         LiveSession: {
             /**
              * Format: uuid
-             * @description A tunnel's id, for ending it. Browser sessions have none.
+             * @description The id of a tunnel or an SSH connection, for ending it. Browser sessions have none.
              */
             id?: string;
             /** @enum {string} */
-            kind: "browser" | "tunnel";
+            kind: "browser" | "tunnel" | "ssh";
             /** Format: uuid */
             userId: string;
             user: string;
-            /** @description The workspace app, or for a tunnel its port or site. */
+            /** @description The workspace app, for a tunnel its port or site, and `SSH` for an SSH connection. */
             app: string;
             /** Format: date-time */
             since: string;
@@ -17458,6 +17474,7 @@ export interface operations {
                         max: number;
                         /** @description The longest a key may last. */
                         max_days: number;
+                        gateway?: components["schemas"]["SshGateway"];
                     };
                 };
             };
@@ -17770,7 +17787,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The tunnel is closing. */
+            /** @description It is closing. */
             204: {
                 headers: {
                     [name: string]: unknown;

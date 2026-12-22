@@ -73,11 +73,12 @@ type Site struct {
 }
 
 // Session is someone using an igloo now. Kind is browser, with App the
-// workspace app and Since when the oldest of their connections opened, or
-// tunnel, with App the port or site the iglu command reaches. SSH, desktop
+// workspace app and Since when the oldest of their connections opened,
+// tunnel, with App the port or site the iglu command reaches, or ssh. Desktop
 // and collaboration sessions come with those features.
 type Session struct {
-	// ID names a tunnel, for ending it; a browser session has none.
+	// ID names a tunnel or an SSH connection, for ending it; a browser
+	// session has none.
 	ID     string    `json:"id,omitempty"`
 	Kind   string    `json:"kind"`
 	UserID string    `json:"userId"`
@@ -164,6 +165,7 @@ type Header struct {
 	RunningCap      int    `json:"runningCap"`
 	BrowserSessions int    `json:"browserSessions"`
 	Tunnels         int    `json:"tunnels"`
+	SSHSessions     int    `json:"sshSessions"`
 	SitesUp         int    `json:"sitesUp"`
 	SitesDown       int    `json:"sitesDown"`
 	Halts           []Halt `json:"halts"`

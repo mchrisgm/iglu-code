@@ -3318,6 +3318,7 @@ paths:
       description: |
         Profile → SSH keys (spec §26.3), the oldest first, expired ones too.
         `allowed` is whether the person's `sync.local_ide` is `ssh_gateway`.
+        `gateway` is there when it is and the gateway runs.
       tags: [me]
       responses:
         "200":
@@ -3335,6 +3336,8 @@ paths:
                   allowed: {type: boolean}
                   max: {type: integer, description: How many keys a person may have.}
                   max_days: {type: integer, description: The longest a key may last.}
+                  gateway:
+                    $ref: "#/components/schemas/SshGateway"
         "401":
           $ref: "#/components/responses/Error"
     post:
@@ -3631,12 +3634,12 @@ paths:
   /api/igloos/{id}/tunnels/{tunnel}:
     delete:
       operationId: killTunnel
-      summary: Close a tunnel the iglu command has into an igloo.
+      summary: Close a tunnel or an SSH connection into an igloo.
       description: |
         The live console's Kill (spec §19.5). For the igloo's owner, or with
-        `igloos.control` for the owner's part of the organisation. The tunnel
-        closes within 5 seconds, and that run of the command cannot open it
-        again. Audited as `tunnel.kill`.
+        `igloos.control` for the owner's part of the organisation. It closes
+        within 5 seconds, and that run of the iglu command cannot open it
+        again. Audited as `tunnel.kill` or `ssh_session.kill`.
       tags: [igloos]
       parameters:
         - $ref: "#/components/parameters/IglooId"
@@ -3646,7 +3649,7 @@ paths:
           schema: {type: string, format: uuid}
       responses:
         "204":
-          description: The tunnel is closing.
+          description: It is closing.
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -16815,7 +16818,7 @@ components:
     LiveHeader:
       type: object
       additionalProperties: false
-      required: [nodes, queue, workers, egressDeniesPerMinute, loginsLastHour, running, runningCap, browserSessions, tunnels, sitesUp, sitesDown, halts]
+      required: [nodes, queue, workers, egressDeniesPerMinute, loginsLastHour, running, runningCap, browserSessions, tunnels, sshSessions, sitesUp, sitesDown, halts]
       properties:
         nodes:
           type: array
@@ -16847,6 +16850,9 @@ components:
         tunnels:
           type: integer
           description: Ports and sites the iglu command has open.
+        sshSessions:
+          type: integer
+          description: Connections through the SSH gateway (spec §26.3).
         sitesUp:
           type: integer
           description: Hosted sites that answer.
@@ -17053,8 +17059,8 @@ components:
         sessions:
           type: array
           description: |
-            The people using it now. Only browser sessions exist until the SSH
-            gateway, CLI tunnels, desktops and collaboration are built.
+            The people using it now, in a browser, through a tunnel or over
+            SSH. Desktops and collaboration come when they are built.
           items:
             $ref: "#/components/schemas/LiveSession"
         quarantined:
@@ -17154,6 +17160,20 @@ components:
           type: string
         address:
           type: string
+    SshGateway:
+      type: object
+      description: How the person's own SSH programs reach their igloos (spec §26.3).
+      required: [host, port, fingerprint, known_host, igloos, config]
+      properties:
+        host: {type: string}
+        port: {type: integer}
+        fingerprint: {type: string, description: "The gateway's host key, as ssh shows it on the first connection."}
+        known_host: {type: string, description: The gateway's line for `~/.ssh/known_hosts`.}
+        igloos:
+          type: array
+          description: The person's igloos that take these connections. Each name is the user to sign in as.
+          items: {type: string}
+        config: {type: string, description: An entry for each of those igloos for `~/.ssh/config`.}
     LiveSession:
       type: object
       description: Someone using an igloo now.
@@ -17162,10 +17182,10 @@ components:
         id:
           type: string
           format: uuid
-          description: A tunnel's id, for ending it. Browser sessions have none.
+          description: The id of a tunnel or an SSH connection, for ending it. Browser sessions have none.
         kind:
           type: string
-          enum: [browser, tunnel]
+          enum: [browser, tunnel, ssh]
         userId:
           type: string
           format: uuid
@@ -17173,7 +17193,7 @@ components:
           type: string
         app:
           type: string
-          description: The workspace app, or for a tunnel its port or site.
+          description: The workspace app, for a tunnel its port or site, and `SSH` for an SSH connection.
         since:
           type: string
           format: date-time

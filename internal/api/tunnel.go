@@ -48,8 +48,8 @@ func (s *Server) OpenTunnel(ctx context.Context, _ OpenTunnelRequestObject) (Ope
 	return nil, nil
 }
 
-// KillTunnel closes one of an igloo's tunnels, for its owner or an
-// administrator (spec §19.5).
+// KillTunnel closes one of an igloo's tunnels or SSH connections, for its
+// owner or an administrator (spec §19.5).
 func (s *Server) KillTunnel(ctx context.Context, request KillTunnelRequestObject) (KillTunnelResponseObject, error) {
 	session, ok := currentSession(ctx)
 	if !ok {
@@ -77,6 +77,6 @@ func (s *Server) KillTunnel(ctx context.Context, request KillTunnelRequestObject
 	}
 	details := t.Details()
 	details["owner"] = t.UserID
-	s.record(ctx, audit.Event{Action: "tunnel.kill", TargetType: "tunnel", TargetID: t.ID, Outcome: audit.Success, Details: details})
+	s.record(ctx, audit.Event{Action: t.Object() + ".kill", TargetType: t.Object(), TargetID: t.ID, Outcome: audit.Success, Details: details})
 	return KillTunnel204Response{}, nil
 }

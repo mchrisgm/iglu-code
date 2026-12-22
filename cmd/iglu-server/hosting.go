@@ -76,7 +76,7 @@ func newTunnels(ctx context.Context, pool *pgxpool.Pool, edge *hosting.Edge, rec
 	t.Lost = func(ctx context.Context, lost tunnel.Tunnel) {
 		details := lost.Details()
 		details["owner"] = lost.UserID
-		if err := log.Write(ctx, audit.Event{Actor: audit.Actor{Display: "Iglu (tunnels)"}, Action: "tunnel.close", TargetType: "tunnel", TargetID: lost.ID,
+		if err := log.Write(ctx, audit.Event{Actor: audit.Actor{Display: "Iglu (tunnels)"}, Action: lost.Object() + ".close", TargetType: lost.Object(), TargetID: lost.ID,
 			Outcome: audit.Success, Details: details}); err != nil {
 			slog.ErrorContext(ctx, "a tunnel's end was not audited", "event", "audit.write_failed", "tunnel_id", lost.ID, "error", err.Error())
 		}
