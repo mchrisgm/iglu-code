@@ -227,18 +227,18 @@ out; detaching a source deletes its cached credential at once.
 
 ## How attached data reaches an igloo
 
-Every minute the reconcile loop checks each attachment again and opens the
-igloo's firewall to the source's servers: one outgoing rule per address and
-port, marked `iglu:<igloo>:data-<slug>`. Host names are resolved and looked
-up again every five minutes. A name that does not resolve, or an address
-outside the **data networks**, opens nothing: the Data section shows the
-attachment as an error with the reason. When access ends (detached, expired,
-a rule or condition gone, outside its hours, or the source disabled) the
-rule goes within a minute and the owner is told. Connections already open
-are ended through `iglu-hostd` on the igloo's node (see
-[iglu-hostd](iglu-hostd.md#connecting-iglu)); without it they last until they
-close. An igloo whose agent does not answer still loses the rule and its
-drives; only its connection files wait until the agent answers again.
+Every minute, and at once when an attachment, a grant or a source changes, the reconcile
+loop checks each attachment again and opens the igloo's firewall to the source's
+servers: one outgoing rule per address and port, marked `iglu:<igloo>:data-<slug>`. Host
+names are resolved and looked up again every five minutes. A name that does not resolve,
+or an address outside the **data networks**, opens nothing: the Data section shows the
+attachment as an error with the reason. When access ends (detached, expired, a rule or
+condition gone, outside its hours, or the source disabled) the rule goes at once, or
+within a minute when only time has passed, and the owner is told. Connections already
+open are ended through `iglu-hostd` on the igloo's node (see
+[iglu-hostd](iglu-hostd.md#connecting-iglu)); without it they last until they close. An
+igloo whose agent does not answer still loses the rule and its drives; only its
+connection files wait until the agent answers again.
 
 Sources reached over HTTPS (Snowflake, Databricks, Azure storage, HTTPS
 APIs) open no firewall rule: the igloo's egress proxy allows their hosts in
