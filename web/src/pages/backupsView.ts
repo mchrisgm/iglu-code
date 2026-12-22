@@ -13,6 +13,10 @@ export function coverageText(igloos: CoverageIgloo[]): string {
   return `${missing} of ${igloos.length} ${missing === 1 ? 'has' : 'have'} no backup from the last 48 hours.`
 }
 
+/** Whether backups are asked for and not one is listed, though every node answered: Proxmox leaves out what its token may not see. */
+export const noneListed = ({ igloos, unreachable_nodes }: Coverage) =>
+  unreachable_nodes.length === 0 && igloos.some((i) => i.schedule !== 'off') && igloos.every((i) => i.backups === 0)
+
 /** Those without a recent backup first, then by name as the server sent them. */
 export const missingFirst = (igloos: CoverageIgloo[]) => [...igloos].sort((a, b) => Number(b.missing) - Number(a.missing))
 

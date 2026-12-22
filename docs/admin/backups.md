@@ -37,8 +37,8 @@ given the backup storage ([Proxmox](proxmox.md#create-the-api-token)).
 
 Listing, restoring and removing backups need `VM.Backup` on the igloos and
 `Datastore.AllocateSpace` on the backup storage. Without `VM.Backup` Proxmox does not
-refuse: it lists no backups. A token made before the script granted it needs the script
-run again, with the same arguments.
+refuse: it lists no backups, and **Admin → Backups** says so. A token made before the
+script granted it needs the script run again, with the same arguments.
 
 Jobs back up in `snapshot` mode, keep the retention as Proxmox prune settings (each
 igloo keeps what its owner's policy says; one backup when none is set), and leave out

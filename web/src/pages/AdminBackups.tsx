@@ -1,6 +1,6 @@
 import { getJSON } from '../api/client'
 import { EmptyState, ErrorState, Skeleton, StatusBadge } from '../components'
-import { coverageFacts, coverageText, gbText, missingFirst, type Coverage } from './backupsView'
+import { coverageFacts, coverageText, gbText, missingFirst, noneListed, type Coverage } from './backupsView'
 import { useLoad } from './useLoad'
 
 const when = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
@@ -37,6 +37,12 @@ function Report({ data }: { data: Coverage }) {
       {data.unreachable_nodes.length > 0 && (
         <p className="notice notice--error" role="alert">
           Backups could not be listed through {data.unreachable_nodes.join(', ')}, so igloos there may show none.
+        </p>
+      )}
+      {noneListed(data) && (
+        <p className="notice">
+          No backup is listed at all. If Proxmox shows some on {data.storage}, its API token lacks VM.Backup, and Proxmox leaves out what a token may not see. Run
+          scripts/create-proxmox-role.sh again with the same arguments.
         </p>
       )}
       <ul className="rows" aria-label="Igloo backups" data-tour="backups-coverage">
