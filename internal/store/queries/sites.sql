@@ -165,7 +165,9 @@ SELECT count(*) FROM users WHERE id = ANY(@ids::uuid[]) AND status = 'active';
 SELECT count(*) FROM groups WHERE id = ANY(@ids::uuid[]);
 
 -- name: AdminSites :many
-SELECT sqlc.embed(s), u.display_name AS owner_name, i.name AS igloo_name
+SELECT sqlc.embed(s), u.display_name AS owner_name, i.name AS igloo_name,
+    EXISTS (SELECT 1 FROM data_attachments a JOIN data_sources d ON d.id = a.source_id
+        WHERE a.igloo_id = i.id AND d.classification IN ('confidential', 'restricted'))::boolean AS sensitive_data
 FROM sites s JOIN users u ON u.id = s.owner_id JOIN igloos i ON i.id = s.igloo_id
 WHERE s.ended_at IS NULL ORDER BY s.name;
 

@@ -158,5 +158,5 @@ with a reason the owner is shown. `hosting.names.manage` reserves names for a te
 `site.inspect`, and tells the owner unless it is marked a security investigation.
 
 The **Sites** view filters by everything, shown to the firm, expiring within a week,
-down and kept awake. The **Names** view lists reserved names, and lets
+down, kept awake, and in igloos with confidential or restricted data attached. The **Names** view lists reserved names, and lets
 `hosting.names.manage` reserve or release one.

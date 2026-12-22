@@ -14237,7 +14237,8 @@ paths:
       description: |
         Needs `hosting.read_all` (spec §24.8). `filter` narrows the list:
         `firm` (shown to the whole firm), `expiring` (ends within 7 days),
-        `down`, `keep_awake`, or empty for all. Viewers count the people who
+        `down`, `keep_awake`, `sensitive_data` (the igloo has confidential or restricted
+        data attached), or empty for all. Viewers count the people who
         opened each site in the last 7 days.
       tags: [admin]
       parameters:

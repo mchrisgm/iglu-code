@@ -16,6 +16,7 @@ const filters = [
   { id: 'expiring', label: 'Expiring' },
   { id: 'down', label: 'Down' },
   { id: 'keep_awake', label: 'Kept awake' },
+  { id: 'sensitive_data', label: 'Sensitive data' },
 ]
 
 /** Admin → Hosting (spec §24.8): every site, with the actions that only ever narrow, and the held names. */

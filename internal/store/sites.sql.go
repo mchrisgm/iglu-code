@@ -12,15 +12,18 @@ import (
 )
 
 const adminSites = `-- name: AdminSites :many
-SELECT s.id, s.igloo_id, s.owner_id, s.name, s.type, s.port, s.folder, s.relay_port, s.static_port, s.process_json, s.exposure, s.audience_json, s.expires_at, s.keep_awake, s.wake_on_request, s.health_path, s.pass_identity, s.allow_embed, s.csp_sources, s.state, s.state_reason, s.health_failures, s.live_version, s.warned_at, s.created_at, s.updated_at, s.ended_at, s.include_collaborators, u.display_name AS owner_name, i.name AS igloo_name
+SELECT s.id, s.igloo_id, s.owner_id, s.name, s.type, s.port, s.folder, s.relay_port, s.static_port, s.process_json, s.exposure, s.audience_json, s.expires_at, s.keep_awake, s.wake_on_request, s.health_path, s.pass_identity, s.allow_embed, s.csp_sources, s.state, s.state_reason, s.health_failures, s.live_version, s.warned_at, s.created_at, s.updated_at, s.ended_at, s.include_collaborators, u.display_name AS owner_name, i.name AS igloo_name,
+    EXISTS (SELECT 1 FROM data_attachments a JOIN data_sources d ON d.id = a.source_id
+        WHERE a.igloo_id = i.id AND d.classification IN ('confidential', 'restricted'))::boolean AS sensitive_data
 FROM sites s JOIN users u ON u.id = s.owner_id JOIN igloos i ON i.id = s.igloo_id
 WHERE s.ended_at IS NULL ORDER BY s.name
 `
 
 type AdminSitesRow struct {
-	Site      Site
-	OwnerName string
-	IglooName string
+	Site          Site
+	OwnerName     string
+	IglooName     string
+	SensitiveData bool
 }
 
 func (q *Queries) AdminSites(ctx context.Context) ([]AdminSitesRow, error) {
@@ -63,6 +66,7 @@ func (q *Queries) AdminSites(ctx context.Context) ([]AdminSitesRow, error) {
 			&i.Site.IncludeCollaborators,
 			&i.OwnerName,
 			&i.IglooName,
+			&i.SensitiveData,
 		); err != nil {
 			return nil, err
 		}

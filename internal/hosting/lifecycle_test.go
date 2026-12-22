@@ -295,3 +295,31 @@ func TestAnEmergencyStopSuspendsSitesUntilItIsLifted(t *testing.T) {
 		t.Errorf("after the stop is lifted: %s", s.State)
 	}
 }
+
+// Spec §24.8: Admin → Hosting can list the sites of igloos that hold
+// confidential or restricted data, and shows each site's project.
+func TestAdminListsSitesBySensitiveDataWithTheirProject(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	if _, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "myapp", Type: "live_port", Port: 8501}); err != nil {
+		t.Fatal(err)
+	}
+	list := func(filter string) []AdminSite {
+		t.Helper()
+		got, err := f.svc.All(ctx, filter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	source := f.row(t, `INSERT INTO data_sources (slug, name, type, environment, classification, auth_modes_allowed, discoverable)
+		VALUES ('trades', 'Trades', 'postgres', 'uat', 'internal', '{anonymous}', true) RETURNING id::text`)
+	f.row(t, `INSERT INTO data_attachments (igloo_id, source_id, mode, auth_mode) VALUES ($1, $2, 'read', 'anonymous') RETURNING igloo_id::text`, f.igloo, source)
+	if n := len(list("sensitive_data")); n != 0 {
+		t.Errorf("internal data counted as sensitive: %d", n)
+	}
+	f.row(t, `UPDATE data_sources SET classification = 'restricted' RETURNING id::text`)
+	if n := len(list("sensitive_data")); n != 1 {
+		t.Errorf("sites with restricted data: %d", n)
+	}
+}

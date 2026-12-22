@@ -24,7 +24,8 @@ type AdminSite struct {
 func Builtin() []string { return slices.Clone(builtinReserved) }
 
 // All lists every site that has not ended, narrowed by filter: firm,
-// expiring (within 7 days), down, keep_awake, or empty for all.
+// expiring (within 7 days), down, keep_awake, sensitive_data (the igloo has
+// confidential or restricted data attached), or empty for all.
 func (s *Service) All(ctx context.Context, filter string) ([]AdminSite, error) {
 	q := store.New(s.pool)
 	rows, err := q.AdminSites(ctx)
@@ -60,7 +61,8 @@ func (s *Service) All(ctx context.Context, filter string) ([]AdminSite, error) {
 			filter == "firm" && v.Effective == "firm" ||
 			filter == "expiring" && end.Valid && end.Time.Before(now.AddDate(0, 0, 7)) ||
 			filter == "down" && r.Site.State == "down" ||
-			filter == "keep_awake" && r.Site.KeepAwake
+			filter == "keep_awake" && r.Site.KeepAwake ||
+			filter == "sensitive_data" && r.SensitiveData
 		if keep {
 			out = append(out, v)
 		}
