@@ -791,6 +791,56 @@
   }
 }
 
+/* Command audit: who beside where, then when and why; one column on a phone. */
+.command-audit__form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  align-items: start;
+  gap: var(--space-3) var(--space-4);
+  margin-block-end: var(--space-4);
+}
+
+.command-audit__pick {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.command-audit__reason,
+.command-audit__form > .page__actions {
+  grid-column: 1 / -1;
+}
+
+.command-audit__count {
+  margin: 0 0 var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+/* What was typed, whole: a long line wraps instead of scrolling out of sight. */
+.command-audit__line {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.command-audit__why {
+  margin: 0;
+}
+
+.command-audit__ask {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  margin-block-start: var(--space-4);
+}
+
+.command-audit__ask p {
+  margin: 0;
+}
+
 /* The bell on the navy bar, with the unread count on its corner. */
 .topbar__bell {
   position: relative;

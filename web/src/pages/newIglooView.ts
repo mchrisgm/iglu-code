@@ -102,6 +102,12 @@ export function chipFor(e: Entitlement): string | undefined {
   return undefined
 }
 
+/** Whether the commands typed in the igloo are recorded (spec §12.13): by choice, or because a policy requires it, which `from` names. */
+export function recording(settings: Record<string, unknown>, e: Entitlement | undefined): { on: boolean; from?: string } {
+  if (e?.value === 'commands') return { on: true, from: chipFor(e)?.replace('From:', 'Required by') }
+  return { on: settings['audit.command_audit'] === 'commands' }
+}
+
 export type Line = { key: string; text: string; from?: string }
 
 /** An enum value as a word: "allowlist" → "Allowlist". */

@@ -101,9 +101,9 @@ var mockPolicies = []struct {
 		"workspace.apps": []string{"jupyterlab", "rstudio", "vscode"}, "workspace.default_app": "jupyterlab",
 		"code_quality.profile": "analysts", "code_quality.mode": "warn", "hygiene.secret_scanning": "warn",
 		"backup.schedule": "weekly", "backup.retention": map[string]int{"keep_weekly": 4}}},
-	{"Contractor-Basic", "A small igloo for contractors.", policies.Grant, map[string]any{
+	{"Contractor-Basic", "A small igloo for contractors, whose terminal commands are recorded.", policies.Grant, map[string]any{
 		"igloos.max_igloos": 1, "igloos.max_running_igloos": 1, "igloos.cores": 2, "igloos.memory_mb": 4096, "igloos.disk_gb": 20,
-		"igloos.allowed_templates": []string{"base"}, "features.terminal": true, "source.providers": []string{"github"}}},
+		"igloos.allowed_templates": []string{"base"}, "features.terminal": true, "source.providers": []string{"github"}, "audit.command_audit": "commands"}},
 	{"No-Download-No-AI", "Contractors take nothing out and use no AI assistant.", policies.Restrict, map[string]any{
 		"features.file_download": "off", "ai.ai_providers": []string{}}},
 }
@@ -182,7 +182,7 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 			for _, e := range existing {
 				ids[e.Name] = e.ID
 			}
-			return errors.Join(seedMockBarrier(ctx, pool, g, ids), seedMockQuotas(ctx, pool, ids), seedMockBackups(ctx, pool), seedMockTrustedRepos(ctx, pool), seedMockPrivacy(ctx, pool), seedMockUsage(ctx, pool, ids))
+			return errors.Join(seedMockBarrier(ctx, pool, g, ids), seedMockQuotas(ctx, pool, ids), seedMockBackups(ctx, pool), seedMockTrustedRepos(ctx, pool), seedMockPrivacy(ctx, pool), seedMockCommands(ctx, pool), seedMockUsage(ctx, pool, ids))
 		}
 	}
 	// Analysts' lighter code-quality profile (spec §30): notebooks stripped and
@@ -297,7 +297,7 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 			return fmt.Errorf("mock group %s link: %w", t.Name, err)
 		}
 	}
-	return errors.Join(seedMockBarrier(ctx, pool, g, groupIDs), seedMockQuotas(ctx, pool, groupIDs), seedMockInvitations(ctx, pool, groupIDs), seedMockBackups(ctx, pool), seedMockTrustedRepos(ctx, pool), seedMockPrivacy(ctx, pool), seedMockUsage(ctx, pool, groupIDs))
+	return errors.Join(seedMockBarrier(ctx, pool, g, groupIDs), seedMockQuotas(ctx, pool, groupIDs), seedMockInvitations(ctx, pool, groupIDs), seedMockBackups(ctx, pool), seedMockTrustedRepos(ctx, pool), seedMockPrivacy(ctx, pool), seedMockCommands(ctx, pool), seedMockUsage(ctx, pool, groupIDs))
 }
 
 // seedMockInvitations is spec §30's pending people: Sam, found in the
@@ -396,23 +396,25 @@ func seedMockBarrier(ctx context.Context, pool *pgxpool.Pool, g *groups.Service,
 	return nil
 }
 
-// mockPerson is the user a mock person signs in as with Microsoft, made
-// ahead of their first sign-in so they can own a seed group.
+// mockPerson is the user a mock person signs in as with Microsoft, or with
+// GitHub when that is all they have, made ahead of their first sign-in so they
+// can own a seed group.
 func mockPerson(ctx context.Context, pool *pgxpool.Pool, code string) (string, error) {
-	for _, p := range mock.People(identity.Microsoft) {
-		if p.Code != code {
-			continue
-		}
-		var id string
-		err := pool.QueryRow(ctx, `SELECT user_id::text FROM identities WHERE provider = 'microsoft' AND subject = $1`, "mock-oid-"+code).Scan(&id)
-		if errors.Is(err, pgx.ErrNoRows) {
-			err = pool.QueryRow(ctx, `WITH u AS (INSERT INTO users (display_name) VALUES ($1) RETURNING id)
-				INSERT INTO identities (provider, subject, user_id, login) SELECT 'microsoft', $2, id, $3 FROM u RETURNING user_id::text`,
-				p.Name, "mock-oid-"+code, p.Login).Scan(&id)
-		}
-		return id, err
+	p, err := mock.IdP(identity.Microsoft).Exchange(ctx, code, "")
+	if err != nil {
+		p, err = mock.IdP(identity.GitHub).Exchange(ctx, code, "")
 	}
-	return "", fmt.Errorf("no mock person %s", code)
+	if err != nil {
+		return "", err
+	}
+	var id string
+	err = pool.QueryRow(ctx, `SELECT user_id::text FROM identities WHERE provider = $1 AND subject = $2`, string(p.Provider), p.Subject).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = pool.QueryRow(ctx, `WITH u AS (INSERT INTO users (display_name) VALUES ($1) RETURNING id)
+			INSERT INTO identities (provider, subject, user_id, login) SELECT $2, $3, id, $4 FROM u RETURNING user_id::text`,
+			p.DisplayName, string(p.Provider), p.Subject, p.Login).Scan(&id)
+	}
+	return id, err
 }
 
 // seedMockBackups points igloo backups at the Fake's backup storage and labels its second node (spec

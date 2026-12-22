@@ -759,6 +759,33 @@ func (e ClusterNodeState) Valid() bool {
 	}
 }
 
+// Defines values for CommandExportRequestStatus.
+const (
+	CommandExportRequestStatusApproved CommandExportRequestStatus = "approved"
+	CommandExportRequestStatusDeclined CommandExportRequestStatus = "declined"
+	CommandExportRequestStatusExpired  CommandExportRequestStatus = "expired"
+	CommandExportRequestStatusUsed     CommandExportRequestStatus = "used"
+	CommandExportRequestStatusWaiting  CommandExportRequestStatus = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the CommandExportRequestStatus enum.
+func (e CommandExportRequestStatus) Valid() bool {
+	switch e {
+	case CommandExportRequestStatusApproved:
+		return true
+	case CommandExportRequestStatusDeclined:
+		return true
+	case CommandExportRequestStatusExpired:
+		return true
+	case CommandExportRequestStatusUsed:
+		return true
+	case CommandExportRequestStatusWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ConfigGitDriftChange.
 const (
 	Added   ConfigGitDriftChange = "added"
@@ -7709,6 +7736,72 @@ type CodeQualityProfileDraft struct {
 	RuffToml   *string `json:"ruff_toml,omitempty"`
 }
 
+// CommandEvent defines model for CommandEvent.
+type CommandEvent struct {
+	At time.Time `json:"at"`
+
+	// Command With what the redaction rules found hidden.
+	Command string `json:"command"`
+
+	// Cwd The folder it was typed in.
+	Cwd      string             `json:"cwd"`
+	ExitCode int                `json:"exit_code"`
+	Id       openapi_types.UUID `json:"id"`
+	IglooId  openapi_types.UUID `json:"igloo_id"`
+
+	// IglooName The igloo's name at the time.
+	IglooName string `json:"igloo_name"`
+
+	// Tty The terminal.
+	Tty    string             `json:"tty"`
+	UserId openapi_types.UUID `json:"user_id"`
+
+	// UserName The igloo's owner at the time.
+	UserName string `json:"user_name"`
+}
+
+// CommandExportRequest An officer's request to include a person's typed commands in one export of their data.
+type CommandExportRequest struct {
+	Comment   string     `json:"comment"`
+	CreatedAt time.Time  `json:"created_at"`
+	DecidedAt *time.Time `json:"decided_at,omitempty"`
+
+	// DecidedByName Absent while it waits, and once the command auditor's account is gone.
+	DecidedByName *string            `json:"decided_by_name,omitempty"`
+	Id            openapi_types.UUID `json:"id"`
+	Reason        string             `json:"reason"`
+	RequestedBy   PersonRef          `json:"requested_by"`
+
+	// Status `approved` until `valid_until`; `used` once an export held the commands.
+	Status  CommandExportRequestStatus `json:"status"`
+	Subject PersonRef                  `json:"subject"`
+
+	// ValidUntil Of an `approved` request only.
+	ValidUntil *time.Time `json:"valid_until,omitempty"`
+}
+
+// CommandExportRequestStatus `approved` until `valid_until`; `used` once an export held the commands.
+type CommandExportRequestStatus string
+
+// CommandReport defines model for CommandReport.
+type CommandReport struct {
+	Events []struct {
+		At      time.Time `json:"at"`
+		Command string    `json:"command"`
+
+		// Cwd The folder it was typed in.
+		Cwd      string `json:"cwd"`
+		ExitCode int    `json:"exit_code"`
+
+		// Id The agent's own.
+		Id  openapi_types.UUID `json:"id"`
+		Tty string             `json:"tty"`
+	} `json:"events"`
+
+	// Lost How many commands the agent could not keep while Iglu did not answer. Audited as `igloo.commands_lost`.
+	Lost *int `json:"lost,omitempty"`
+}
+
 // ConfigBackups defines model for ConfigBackups.
 type ConfigBackups struct {
 	Backups []struct {
@@ -9336,7 +9429,12 @@ type Igloo struct {
 
 	// BillingGroup The team it is billed to (spec §14.2), if any.
 	BillingGroup *openapi_types.UUID `json:"billing_group,omitempty"`
-	CreatedAt    time.Time           `json:"created_at"`
+
+	// CommandsKeptDays On one igloo's page only: the commands typed in its terminals are
+	// recorded (spec §12.13), by its own setting or its owner's
+	// policies, and kept this many days. Absent when they are not.
+	CommandsKeptDays *int      `json:"commands_kept_days,omitempty"`
+	CreatedAt        time.Time `json:"created_at"`
 
 	// Crossing On one igloo read by someone other than its owner: the wall crossing
 	// (spec §5.9) that lets them reach it across an information barrier,
@@ -9466,7 +9564,10 @@ type IglooChoices struct {
 	// Billing Who a new igloo is billed to (spec §14.2).
 	Billing    *BillingChoices   `json:"billing,omitempty"`
 	Categories []SettingCategory `json:"categories"`
-	Counts     struct {
+
+	// CommandsKeptDays How long the commands typed in an igloo with command audit are kept, for the dialog's notice (spec §12.13).
+	CommandsKeptDays int `json:"commands_kept_days"`
+	Counts           struct {
 		Igloos     int `json:"igloos"`
 		MaxIgloos  int `json:"max_igloos"`
 		MaxRunning int `json:"max_running"`
@@ -11580,7 +11681,12 @@ type ProvisionedIgloo struct {
 
 	// BillingGroup The team it is billed to (spec §14.2), if any.
 	BillingGroup *openapi_types.UUID `json:"billing_group,omitempty"`
-	CreatedAt    time.Time           `json:"created_at"`
+
+	// CommandsKeptDays On one igloo's page only: the commands typed in its terminals are
+	// recorded (spec §12.13), by its own setting or its owner's
+	// policies, and kept this many days. Absent when they are not.
+	CommandsKeptDays *int      `json:"commands_kept_days,omitempty"`
+	CreatedAt        time.Time `json:"created_at"`
 
 	// Crossing On one igloo read by someone other than its owner: the wall crossing
 	// (spec §5.9) that lets them reach it across an information barrier,
@@ -14358,6 +14464,45 @@ type ExportCodeQualityProfileParams struct {
 // ExportCodeQualityProfileParamsFormat defines parameters for ExportCodeQualityProfile.
 type ExportCodeQualityProfileParamsFormat string
 
+// ListCommandEventsParams defines parameters for ListCommandEvents.
+type ListCommandEventsParams struct {
+	// User The user ID of the igloo's owner at the time. Needed without `igloo`.
+	User *openapi_types.UUID `form:"user,omitempty" json:"user,omitempty"`
+
+	// Igloo An igloo's ID, also one that is deleted. Needed without `user`.
+	Igloo *openapi_types.UUID `form:"igloo,omitempty" json:"igloo,omitempty"`
+
+	// From Commands typed at or after this time.
+	From time.Time `form:"from" json:"from"`
+
+	// To Commands typed before this time; without it, now.
+	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
+
+	// Before Only commands older than the one with this ID.
+	Before *openapi_types.UUID `form:"before,omitempty" json:"before,omitempty"`
+	Limit  *int                `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// IgluReadReason Why you are reading them, percent-encoded, 10 to 500 characters. In a header so that it stays out of addresses and access logs.
+	IgluReadReason string `json:"Iglu-Read-Reason"`
+}
+
+// ListCommandIgloosParams defines parameters for ListCommandIgloos.
+type ListCommandIgloosParams struct {
+	// User Only igloos in which this person's commands were recorded.
+	User *openapi_types.UUID `form:"user,omitempty" json:"user,omitempty"`
+
+	// Q Part of the igloo's name.
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+}
+
+// DecideCommandRequestJSONBody defines body for DecideCommandRequest for application/json ContentType.
+type DecideCommandRequestJSONBody struct {
+	Approve bool `json:"approve"`
+
+	// Comment Shown to the officer.
+	Comment *string `json:"comment,omitempty"`
+}
+
 // GetDataAccessReportParams defines parameters for GetDataAccessReport.
 type GetDataAccessReportParams struct {
 	// Owner Only sources this person owns.
@@ -16504,6 +16649,12 @@ type ListUsersParams struct {
 // ListUsersParamsStatus defines parameters for ListUsers.
 type ListUsersParamsStatus string
 
+// AskForCommandsJSONBody defines body for AskForCommands for application/json ContentType.
+type AskForCommandsJSONBody struct {
+	// Reason Why the export needs them, 10 to 500 characters. The command auditors see it.
+	Reason string `json:"reason"`
+}
+
 // GetCapacityEstimateParams defines parameters for GetCapacityEstimate.
 type GetCapacityEstimateParams struct {
 	Cores    int `form:"cores" json:"cores"`
@@ -17314,6 +17465,9 @@ type CreateCodeQualityProfileJSONRequestBody CreateCodeQualityProfileJSONBody
 // ChangeCodeQualityProfileJSONRequestBody defines body for ChangeCodeQualityProfile for application/json ContentType.
 type ChangeCodeQualityProfileJSONRequestBody ChangeCodeQualityProfileJSONBody
 
+// DecideCommandRequestJSONRequestBody defines body for DecideCommandRequest for application/json ContentType.
+type DecideCommandRequestJSONRequestBody DecideCommandRequestJSONBody
+
 // CreateDataSourceJSONRequestBody defines body for CreateDataSource for application/json ContentType.
 type CreateDataSourceJSONRequestBody CreateDataSourceJSONBody
 
@@ -17532,6 +17686,9 @@ type ChangeTutorialJSONRequestBody ChangeTutorialJSONBody
 
 // AddUsageRatesJSONRequestBody defines body for AddUsageRates for application/json ContentType.
 type AddUsageRatesJSONRequestBody = UsageRatesDraft
+
+// AskForCommandsJSONRequestBody defines body for AskForCommands for application/json ContentType.
+type AskForCommandsJSONRequestBody AskForCommandsJSONBody
 
 // MergeUserJSONRequestBody defines body for MergeUser for application/json ContentType.
 type MergeUserJSONRequestBody = MergeUser
@@ -17925,6 +18082,18 @@ type ServerInterface interface {
 	// GetCodeQualityReport Report commits the firm's code-quality checks blocked, by group and week.
 	// (GET /api/admin/code-quality/report)
 	GetCodeQualityReport(w http.ResponseWriter, r *http.Request)
+	// ListCommandEvents Read the commands typed in igloos' terminals.
+	// (GET /api/admin/command-audit)
+	ListCommandEvents(w http.ResponseWriter, r *http.Request, params ListCommandEventsParams)
+	// ListCommandIgloos Igloos with recorded commands, to choose one to read.
+	// (GET /api/admin/command-audit/igloos)
+	ListCommandIgloos(w http.ResponseWriter, r *http.Request, params ListCommandIgloosParams)
+	// ListCommandRequests Requests to include commands in a personal data export.
+	// (GET /api/admin/command-audit/requests)
+	ListCommandRequests(w http.ResponseWriter, r *http.Request)
+	// DecideCommandRequest Agree to a request for someone's commands, or decline it.
+	// (PUT /api/admin/command-audit/requests/{id})
+	DecideCommandRequest(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// GetConfigBackups The nightly configuration backups.
 	// (GET /api/admin/config-backups)
 	GetConfigBackups(w http.ResponseWriter, r *http.Request)
@@ -18570,6 +18739,12 @@ type ServerInterface interface {
 	// ListUsers List people.
 	// (GET /api/admin/users)
 	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
+	// GetCommandRequest Your latest request for a person's commands.
+	// (GET /api/admin/users/{user}/command-request)
+	GetCommandRequest(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
+	// AskForCommands Ask a command auditor to let an export hold a person's commands.
+	// (POST /api/admin/users/{user}/command-request)
+	AskForCommands(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
 	// CheckErasure What stops a person's erasure, and how far one has got.
 	// (GET /api/admin/users/{user}/erasure)
 	CheckErasure(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
@@ -21802,6 +21977,215 @@ func (siw *ServerInterfaceWrapper) GetCodeQualityReport(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetCodeQualityReport(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCommandEvents operation middleware
+func (siw *ServerInterfaceWrapper) ListCommandEvents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListCommandEventsParams
+
+	// ------------- Optional query parameter "user" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "user", r.URL.Query(), &params.User, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "user"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "igloo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "igloo", r.URL.Query(), &params.Igloo, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "igloo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "igloo", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Iglu-Read-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Read-Reason")]; found {
+		var IgluReadReason string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Read-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Read-Reason", valueList[0], &IgluReadReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Read-Reason", Err: err})
+			return
+		}
+
+		params.IgluReadReason = IgluReadReason
+
+	} else {
+		err := fmt.Errorf("Header parameter Iglu-Read-Reason is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Iglu-Read-Reason", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCommandEvents(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCommandIgloos operation middleware
+func (siw *ServerInterfaceWrapper) ListCommandIgloos(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListCommandIgloosParams
+
+	// ------------- Optional query parameter "user" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "user", r.URL.Query(), &params.User, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "user"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCommandIgloos(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCommandRequests operation middleware
+func (siw *ServerInterfaceWrapper) ListCommandRequests(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCommandRequests(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DecideCommandRequest operation middleware
+func (siw *ServerInterfaceWrapper) DecideCommandRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DecideCommandRequest(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -30255,6 +30639,58 @@ func (siw *ServerInterfaceWrapper) ListUsers(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// GetCommandRequest operation middleware
+func (siw *ServerInterfaceWrapper) GetCommandRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user" -------------
+	var user openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user", r.PathValue("user"), &user, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCommandRequest(w, r, user)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AskForCommands operation middleware
+func (siw *ServerInterfaceWrapper) AskForCommands(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user" -------------
+	var user openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user", r.PathValue("user"), &user, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AskForCommands(w, r, user)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CheckErasure operation middleware
 func (siw *ServerInterfaceWrapper) CheckErasure(w http.ResponseWriter, r *http.Request) {
 
@@ -36768,6 +37204,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/system-status", wrapper.GetSystemStatus)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/admins/{user}/revoke-sessions", wrapper.RevokeAdminSessions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/audit", wrapper.ListAuditEvents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/command-audit", wrapper.ListCommandEvents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/command-audit/igloos", wrapper.ListCommandIgloos)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/command-audit/requests", wrapper.ListCommandRequests)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/command-audit/requests/{id}", wrapper.DecideCommandRequest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/audit/export", wrapper.ExportAuditEvents)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/export", wrapper.ExportConfig)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/import", wrapper.ImportConfig)
@@ -36950,6 +37390,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/policies/{policy}", wrapper.ChangePolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/users/{user}/first-day", wrapper.PreviewUserFirstDay)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/personal-data", wrapper.ExportPersonalData)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/users/{user}/command-request", wrapper.GetCommandRequest)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/command-request", wrapper.AskForCommands)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/users/{user}/erasure", wrapper.CheckErasure)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/erasure", wrapper.ErasePerson)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/users/{user}/igloo-definitions", wrapper.ListUserIglooDefinitions)
@@ -42606,6 +43048,277 @@ func (response GetCodeQualityReport403JSONResponse) VisitGetCodeQualityReportRes
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCommandEventsRequestObject struct {
+	Params ListCommandEventsParams
+}
+
+type ListCommandEventsResponseObject interface {
+	VisitListCommandEventsResponse(w http.ResponseWriter) error
+}
+
+type ListCommandEvents200JSONResponse struct {
+	Events []CommandEvent `json:"events"`
+
+	// NextBefore Absent on the last page.
+	NextBefore *openapi_types.UUID `json:"next_before,omitempty"`
+}
+
+func (response ListCommandEvents200JSONResponse) VisitListCommandEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCommandEvents401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListCommandEvents401JSONResponse) VisitListCommandEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCommandEvents403JSONResponse Error
+
+func (response ListCommandEvents403JSONResponse) VisitListCommandEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCommandEvents422JSONResponse Error
+
+func (response ListCommandEvents422JSONResponse) VisitListCommandEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCommandIgloosRequestObject struct {
+	Params ListCommandIgloosParams
+}
+
+type ListCommandIgloosResponseObject interface {
+	VisitListCommandIgloosResponse(w http.ResponseWriter) error
+}
+
+type ListCommandIgloos200JSONResponse struct {
+	Igloos []struct {
+		Id   openapi_types.UUID `json:"id"`
+		Name string             `json:"name"`
+
+		// OwnerName Whose commands were recorded last.
+		OwnerName string `json:"owner_name"`
+	} `json:"igloos"`
+}
+
+func (response ListCommandIgloos200JSONResponse) VisitListCommandIgloosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCommandIgloos401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListCommandIgloos401JSONResponse) VisitListCommandIgloosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCommandIgloos403JSONResponse Error
+
+func (response ListCommandIgloos403JSONResponse) VisitListCommandIgloosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCommandRequestsRequestObject struct {
+}
+
+type ListCommandRequestsResponseObject interface {
+	VisitListCommandRequestsResponse(w http.ResponseWriter) error
+}
+
+type ListCommandRequests200JSONResponse struct {
+	Requests []CommandExportRequest `json:"requests"`
+}
+
+func (response ListCommandRequests200JSONResponse) VisitListCommandRequestsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCommandRequests401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListCommandRequests401JSONResponse) VisitListCommandRequestsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCommandRequests403JSONResponse Error
+
+func (response ListCommandRequests403JSONResponse) VisitListCommandRequestsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideCommandRequestRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *DecideCommandRequestJSONRequestBody
+}
+
+type DecideCommandRequestResponseObject interface {
+	VisitDecideCommandRequestResponse(w http.ResponseWriter) error
+}
+
+type DecideCommandRequest200JSONResponse CommandExportRequest
+
+func (response DecideCommandRequest200JSONResponse) VisitDecideCommandRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideCommandRequest401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DecideCommandRequest401JSONResponse) VisitDecideCommandRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideCommandRequest403JSONResponse Error
+
+func (response DecideCommandRequest403JSONResponse) VisitDecideCommandRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideCommandRequest404JSONResponse Error
+
+func (response DecideCommandRequest404JSONResponse) VisitDecideCommandRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideCommandRequest409JSONResponse Error
+
+func (response DecideCommandRequest409JSONResponse) VisitDecideCommandRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideCommandRequest422JSONResponse Error
+
+func (response DecideCommandRequest422JSONResponse) VisitDecideCommandRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -59647,6 +60360,152 @@ func (response ListUsers422JSONResponse) VisitListUsersResponse(w http.ResponseW
 	return err
 }
 
+type GetCommandRequestRequestObject struct {
+	User openapi_types.UUID `json:"user"`
+}
+
+type GetCommandRequestResponseObject interface {
+	VisitGetCommandRequestResponse(w http.ResponseWriter) error
+}
+
+type GetCommandRequest200JSONResponse struct {
+	// Request An officer's request to include a person's typed commands in one export of their data.
+	Request *CommandExportRequest `json:"request,omitempty"`
+}
+
+func (response GetCommandRequest200JSONResponse) VisitGetCommandRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCommandRequest401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetCommandRequest401JSONResponse) VisitGetCommandRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCommandRequest403JSONResponse Error
+
+func (response GetCommandRequest403JSONResponse) VisitGetCommandRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AskForCommandsRequestObject struct {
+	User openapi_types.UUID `json:"user"`
+	Body *AskForCommandsJSONRequestBody
+}
+
+type AskForCommandsResponseObject interface {
+	VisitAskForCommandsResponse(w http.ResponseWriter) error
+}
+
+type AskForCommands201JSONResponse CommandExportRequest
+
+func (response AskForCommands201JSONResponse) VisitAskForCommandsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AskForCommands401JSONResponse struct{ ErrorJSONResponse }
+
+func (response AskForCommands401JSONResponse) VisitAskForCommandsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AskForCommands403JSONResponse Error
+
+func (response AskForCommands403JSONResponse) VisitAskForCommandsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AskForCommands404JSONResponse Error
+
+func (response AskForCommands404JSONResponse) VisitAskForCommandsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AskForCommands409JSONResponse Error
+
+func (response AskForCommands409JSONResponse) VisitAskForCommandsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AskForCommands422JSONResponse Error
+
+func (response AskForCommands422JSONResponse) VisitAskForCommandsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CheckErasureRequestObject struct {
 	User openapi_types.UUID `json:"user"`
 }
@@ -74212,6 +75071,18 @@ type StrictServerInterface interface {
 	// GetCodeQualityReport Report commits the firm's code-quality checks blocked, by group and week.
 	// (GET /api/admin/code-quality/report)
 	GetCodeQualityReport(ctx context.Context, request GetCodeQualityReportRequestObject) (GetCodeQualityReportResponseObject, error)
+	// ListCommandEvents Read the commands typed in igloos' terminals.
+	// (GET /api/admin/command-audit)
+	ListCommandEvents(ctx context.Context, request ListCommandEventsRequestObject) (ListCommandEventsResponseObject, error)
+	// ListCommandIgloos Igloos with recorded commands, to choose one to read.
+	// (GET /api/admin/command-audit/igloos)
+	ListCommandIgloos(ctx context.Context, request ListCommandIgloosRequestObject) (ListCommandIgloosResponseObject, error)
+	// ListCommandRequests Requests to include commands in a personal data export.
+	// (GET /api/admin/command-audit/requests)
+	ListCommandRequests(ctx context.Context, request ListCommandRequestsRequestObject) (ListCommandRequestsResponseObject, error)
+	// DecideCommandRequest Agree to a request for someone's commands, or decline it.
+	// (PUT /api/admin/command-audit/requests/{id})
+	DecideCommandRequest(ctx context.Context, request DecideCommandRequestRequestObject) (DecideCommandRequestResponseObject, error)
 	// GetConfigBackups The nightly configuration backups.
 	// (GET /api/admin/config-backups)
 	GetConfigBackups(ctx context.Context, request GetConfigBackupsRequestObject) (GetConfigBackupsResponseObject, error)
@@ -74857,6 +75728,12 @@ type StrictServerInterface interface {
 	// ListUsers List people.
 	// (GET /api/admin/users)
 	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
+	// GetCommandRequest Your latest request for a person's commands.
+	// (GET /api/admin/users/{user}/command-request)
+	GetCommandRequest(ctx context.Context, request GetCommandRequestRequestObject) (GetCommandRequestResponseObject, error)
+	// AskForCommands Ask a command auditor to let an export hold a person's commands.
+	// (POST /api/admin/users/{user}/command-request)
+	AskForCommands(ctx context.Context, request AskForCommandsRequestObject) (AskForCommandsResponseObject, error)
 	// CheckErasure What stops a person's erasure, and how far one has got.
 	// (GET /api/admin/users/{user}/erasure)
 	CheckErasure(ctx context.Context, request CheckErasureRequestObject) (CheckErasureResponseObject, error)
@@ -77534,6 +78411,115 @@ func (sh *strictHandler) GetCodeQualityReport(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetCodeQualityReportResponseObject); ok {
 		if err := validResponse.VisitGetCodeQualityReportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListCommandEvents operation middleware
+func (sh *strictHandler) ListCommandEvents(w http.ResponseWriter, r *http.Request, params ListCommandEventsParams) {
+	var request ListCommandEventsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListCommandEvents(ctx, request.(ListCommandEventsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListCommandEvents")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListCommandEventsResponseObject); ok {
+		if err := validResponse.VisitListCommandEventsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListCommandIgloos operation middleware
+func (sh *strictHandler) ListCommandIgloos(w http.ResponseWriter, r *http.Request, params ListCommandIgloosParams) {
+	var request ListCommandIgloosRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListCommandIgloos(ctx, request.(ListCommandIgloosRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListCommandIgloos")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListCommandIgloosResponseObject); ok {
+		if err := validResponse.VisitListCommandIgloosResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListCommandRequests operation middleware
+func (sh *strictHandler) ListCommandRequests(w http.ResponseWriter, r *http.Request) {
+	var request ListCommandRequestsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListCommandRequests(ctx, request.(ListCommandRequestsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListCommandRequests")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListCommandRequestsResponseObject); ok {
+		if err := validResponse.VisitListCommandRequestsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DecideCommandRequest operation middleware
+func (sh *strictHandler) DecideCommandRequest(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request DecideCommandRequestRequestObject
+
+	request.Id = id
+
+	var body DecideCommandRequestJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DecideCommandRequest(ctx, request.(DecideCommandRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DecideCommandRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DecideCommandRequestResponseObject); ok {
+		if err := validResponse.VisitDecideCommandRequestResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -83609,6 +84595,65 @@ func (sh *strictHandler) ListUsers(w http.ResponseWriter, r *http.Request, param
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListUsersResponseObject); ok {
 		if err := validResponse.VisitListUsersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCommandRequest operation middleware
+func (sh *strictHandler) GetCommandRequest(w http.ResponseWriter, r *http.Request, user openapi_types.UUID) {
+	var request GetCommandRequestRequestObject
+
+	request.User = user
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetCommandRequest(ctx, request.(GetCommandRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCommandRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCommandRequestResponseObject); ok {
+		if err := validResponse.VisitGetCommandRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AskForCommands operation middleware
+func (sh *strictHandler) AskForCommands(w http.ResponseWriter, r *http.Request, user openapi_types.UUID) {
+	var request AskForCommandsRequestObject
+
+	request.User = user
+
+	var body AskForCommandsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AskForCommands(ctx, request.(AskForCommandsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AskForCommands")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AskForCommandsResponseObject); ok {
+		if err := validResponse.VisitAskForCommandsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

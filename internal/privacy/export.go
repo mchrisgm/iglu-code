@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"io"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -46,7 +47,7 @@ var sectionOrder = []string{"profile", "identities", "groups", "groups_owned", "
 	"sessions", "cli_sign_ins", "ssh_keys", "tunnels", "editor_settings", "dotfiles", "igloos", "saved_configurations", "jobs", "job_runs", "downloads", "download_decisions", "tutorials", "training_due", "onboarding", "search",
 	"access_requests", "change_requests", "barrier_crossings", "access_reviews", "data_access_requests", "data_access_grants",
 	"personal_secrets", "data_sign_ins", "data_credentials_issued", "azure_devops_link", "ai_policy_acknowledgements",
-	"usage", "metered", "connection_log", "data_usage", "notifications", "muted_notifications", "hosted_sites", "sites_visited"}
+	CommandEvents, "usage", "metered", "connection_log", "data_usage", "notifications", "muted_notifications", "hosted_sites", "sites_visited"}
 
 // ErrNoPerson is returned for a user ID with no account.
 var ErrNoPerson = fmt.Errorf("privacy: no such person")
@@ -75,6 +76,10 @@ func (s *Service) Collect(ctx context.Context, userID string, self bool) (Export
 	}
 	seen := map[int64]bool{}
 	add := func(e audit.Entry) error {
+		// The reason of a read may name an investigation the person must not learn of.
+		if self && e.ActorUserID != userID && strings.HasPrefix(e.Action, "command_audit.") {
+			return nil
+		}
 		if !seen[e.ID] {
 			seen[e.ID] = true
 			x.AuditEvents = append(x.AuditEvents, AuditEvent{ID: e.ID, TS: e.TS, Actor: e.ActorName, Action: e.Action,
@@ -89,7 +94,7 @@ func (s *Service) Collect(ctx context.Context, userID string, self bool) (Export
 	}
 	sort.Slice(x.AuditEvents, func(i, j int) bool { return x.AuditEvents[i].ID < x.AuditEvents[j].ID })
 	x.NotIncluded = map[string]string{
-		CommandEvents:     "Command audit is not built yet (P2); an officer's export will include them only with a command auditor's co-approval.",
+		CommandEvents:     "Included only with a command auditor's co-approval.",
 		SessionRecordings: "Session recording is not built yet (P2); an officer's export will include them only with a command auditor's co-approval.",
 		// A download of the files is subject to the person's file_download.
 		"editor_settings_files": "The text of synced editor settings may hold tokens. The person sees it on Profile, under Editor settings.",
@@ -97,8 +102,19 @@ func (s *Service) Collect(ctx context.Context, userID string, self bool) (Export
 	if self {
 		x.NotIncluded[CommandEvents] = "Command logs are never part of your own download."
 		x.NotIncluded[SessionRecordings] = "Session recordings are never part of your own download."
+		x.NotIncluded["command_audit"] = "If a command auditor read your commands, that is not listed here. Ask your privacy officer."
 	}
 	return x, nil
+}
+
+// IncludeCommands adds what the person typed in igloos, which a command
+// auditor agreed to. leftOut names what did not fit, if anything.
+func (x *Export) IncludeCommands(commands json.RawMessage, leftOut string) {
+	x.Sections[CommandEvents] = commands
+	delete(x.NotIncluded, CommandEvents)
+	if leftOut != "" {
+		x.NotIncluded[CommandEvents] = leftOut
+	}
 }
 
 // WriteZip writes the bundle as export.json and a readable summary.html.

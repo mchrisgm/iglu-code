@@ -6,6 +6,9 @@ export const warnBefore = 10 * 60_000
 /** One row of an Iglu panel. `context` names what the row's inline actions are. */
 export type Row = { label: string; description?: string; tooltip?: string; command?: { id: string; args?: unknown[] }; context?: string; icon?: string }
 
+/** The notice shown for as long as commands are recorded (spec §12.13), and what it means. */
+export const recorded = { text: 'Commands recorded', tip: 'Commands typed in this igloo’s terminals are recorded, with known secrets hidden. Command auditors can read them, and have to give a reason each time.' }
+
 const appNames: Record<string, string> = { vscode: 'VS Code', jupyterlab: 'JupyterLab', rstudio: 'RStudio', terminal: 'Terminal' }
 
 /** Minutes until the idle stop, rounded up; undefined when idle stop is off. */
@@ -54,6 +57,7 @@ export function iglooRows(info: EditorInfo): Row[] {
       tooltip: info.template_update ? `A newer version, ${info.template_update}, is available. Move to it from the igloo in Iglu.` : undefined,
       icon: info.template_update ? 'arrow-circle-up' : 'package',
     },
+    ...(info.commands_recorded ? [{ label: recorded.text, tooltip: recorded.tip, icon: 'record' }] : []),
     { label: 'Finish…', tooltip: 'Save the igloo and stop it, in Iglu', command: { id: 'iglu.finish' }, icon: 'check' },
     { label: 'Settings', tooltip: 'Change the igloo’s settings, in Iglu', command: { id: 'iglu.settings' }, icon: 'settings-gear' },
     { label: 'Save points', tooltip: 'See and use the igloo’s save points, in Iglu', command: { id: 'iglu.savePoints' }, icon: 'history' },

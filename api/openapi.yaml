@@ -4946,6 +4946,37 @@ paths:
           $ref: "#/components/responses/Error"
         "410":
           $ref: "#/components/responses/Error"
+  /internal/command-events:
+    post:
+      operationId: reportCommandEvents
+      summary: An igloo's agent reports the commands typed in its terminals.
+      description: |
+        Served only on the internal listener (spec §12.13). The agent sends
+        its token as a bearer token, from its igloo's address; anything else
+        is a bare 403. It reports every 10 s, or after 50 commands, and has
+        already hidden secrets in them; Iglu applies the redaction rules
+        again. A command sent twice is stored once. 409 when command audit
+        is not on for the igloo, on which the agent drops them, and 429 when
+        the igloo has sent more than 10,000 in an hour.
+      tags: [internal]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CommandReport"
+      responses:
+        "204":
+          description: Stored.
+        "400":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /internal/tutorial-events:
     post:
       operationId: reportTutorialEvent
@@ -5898,6 +5929,206 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/command-audit:
+    get:
+      operationId: listCommandEvents
+      summary: Read the commands typed in igloos' terminals.
+      description: |
+        Needs `command_audit.read`, which only the command auditor role has
+        (spec §12.13). Newest first, for one person, one igloo or both, up to
+        `limit` commands; pass the `next_before` of one page as `before` to
+        get the next. Every read is audited as `command_audit.read` with its
+        reason before anything is returned: a read that cannot be audited
+        fails. Commands are recorded only where a policy or the igloo's owner
+        turned command audit on, and a person can start a shell that is not
+        recorded, so what is missing here proves nothing.
+      tags: [admin]
+      parameters:
+        - name: Iglu-Read-Reason
+          in: header
+          required: true
+          description: Why you are reading them, percent-encoded, 10 to 500 characters. In a header so that it stays out of addresses and access logs.
+          schema:
+            type: string
+            maxLength: 4500
+        - name: user
+          in: query
+          description: The user ID of the igloo's owner at the time. Needed without `igloo`.
+          schema:
+            type: string
+            format: uuid
+        - name: igloo
+          in: query
+          description: An igloo's ID, also one that is deleted. Needed without `user`.
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          required: true
+          description: Commands typed at or after this time.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          description: Commands typed before this time; without it, now.
+          schema:
+            type: string
+            format: date-time
+        - name: before
+          in: query
+          description: Only commands older than the one with this ID.
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 100
+      responses:
+        "200":
+          description: The commands found.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events]
+                properties:
+                  events:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CommandEvent"
+                  next_before:
+                    type: string
+                    format: uuid
+                    description: Absent on the last page.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/command-audit/igloos:
+    get:
+      operationId: listCommandIgloos
+      summary: Igloos with recorded commands, to choose one to read.
+      description: |
+        Needs `command_audit.read`. Names only, also of igloos that are
+        deleted, by name; at most 50. The commands themselves need a reason
+        (`listCommandEvents`).
+      tags: [admin]
+      parameters:
+        - name: user
+          in: query
+          description: Only igloos in which this person's commands were recorded.
+          schema:
+            type: string
+            format: uuid
+        - name: q
+          in: query
+          description: Part of the igloo's name.
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        "200":
+          description: The igloos.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [igloos]
+                properties:
+                  igloos:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, owner_name]
+                      properties:
+                        id: {type: string, format: uuid}
+                        name: {type: string}
+                        owner_name: {type: string, description: Whose commands were recorded last.}
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/command-audit/requests:
+    get:
+      operationId: listCommandRequests
+      summary: Requests to include commands in a personal data export.
+      description: |
+        Needs `command_audit.read` (spec §21.1). Those that wait for an
+        answer first, then the newest answered, 50 in all.
+      tags: [admin]
+      responses:
+        "200":
+          description: The requests.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [requests]
+                properties:
+                  requests:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CommandExportRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/command-audit/requests/{id}:
+    put:
+      operationId: decideCommandRequest
+      summary: Agree to a request for someone's commands, or decline it.
+      description: |
+        Needs `command_audit.read` (spec §21.1). Neither the officer who asked
+        nor the person whose commands they are may answer (409), and an answer
+        is final (409). The officer is told. Audited as
+        `command_audit.export_approve` or `command_audit.export_decline`.
+      tags: [admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approve]
+              properties:
+                approve:
+                  type: boolean
+                comment:
+                  type: string
+                  description: Shown to the officer.
+                  maxLength: 500
+      responses:
+        "200":
+          description: The request with its answer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommandExportRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
   /api/admin/audit/export:
     get:
@@ -12066,9 +12297,11 @@ paths:
         Needs `privacy.manage` (spec §21.1, a subject access request). A zip
         of `export.json`, every section of the person's records and the
         audit events where they acted or were the target, and
-        `summary.html`, the same as readable tables. Command events and
-        session recordings are not stored yet; the bundle says so. The
-        zip waits in the download staging store: `file` downloads it once,
+        `summary.html`, the same as readable tables. The commands they typed
+        in igloos join it only when a command auditor agreed to the caller's
+        request (`askForCommands`), once and within 7 days; session
+        recordings are not stored yet. The bundle says what it leaves out.
+        The zip waits in the download staging store: `file` downloads it once,
         within 24 hours, with the caller's session. Each export is audited
         (`privacy.export`). 503 while no staging store is set up.
       tags: [admin]
@@ -12093,6 +12326,83 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "503":
+          $ref: "#/components/responses/Error"
+  /api/admin/users/{user}/command-request:
+    get:
+      operationId: getCommandRequest
+      summary: Your latest request for a person's commands.
+      description: |
+        Needs `privacy.manage` (spec §21.1). The caller's newest request to
+        include this person's typed commands in an export, and what became of
+        it.
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The request, if there is one.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  request:
+                    $ref: "#/components/schemas/CommandExportRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: askForCommands
+      summary: Ask a command auditor to let an export hold a person's commands.
+      description: |
+        Needs `privacy.manage` (spec §21.1). The commands a person typed are
+        in an officer's export of their data only with a command auditor's
+        agreement. Every command auditor but the person is told. A yes covers
+        the caller's next export of this person, within 7 days. 409 while an
+        earlier request waits, and for the caller's own commands. Audited as
+        `command_audit.export_ask`.
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  description: Why the export needs them, 10 to 500 characters. The command auditors see it.
+                  maxLength: 500
+      responses:
+        "201":
+          description: Asked.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommandExportRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
   /api/admin/users/{user}/erasure:
     get:
@@ -15319,8 +15629,9 @@ paths:
         Needs `forensics.export` and a recent sign-in. Writes a tar to
         `IGLU_FORENSIC_EXPORT_PATH` on the Iglu host, never to the browser:
         a signed manifest (Ed25519, SHA-256 of every file), the igloo and its
-        settings, its save points, its events, its audit events and its
-        egress. 409 `not_quarantined`, or `exports_off` when the path is not
+        settings, its save points, its events, its audit events, its
+        egress and its jobs. The commands typed in it join only when the
+        caller also holds `command_audit.read`, which is audited. 409 `not_quarantined`, or `exports_off` when the path is not
         set. Audited as `igloo.forensic_export`.
       tags: [admin]
       parameters:
@@ -19648,7 +19959,7 @@ components:
           additionalProperties: true
     IglooChoices:
       type: object
-      required: [categories, fields, templates, egress_sets, package_profiles, languages, secrets, ai_providers, ai_ack_text, counts]
+      required: [categories, fields, templates, egress_sets, package_profiles, languages, secrets, ai_providers, ai_ack_text, commands_kept_days, counts]
       properties:
         naming_rule:
           $ref: "#/components/schemas/NamingRule"
@@ -19663,6 +19974,9 @@ components:
         ai_ack_text:
           type: string
           description: What the person ticks, once per provider, before choosing it.
+        commands_kept_days:
+          type: integer
+          description: How long the commands typed in an igloo with command audit are kept, for the dialog's notice (spec §12.13).
         languages:
           type: array
           description: The languages and versions the person may give an igloo (spec §12.22), in catalogue order.
@@ -20600,6 +20914,12 @@ components:
         finish_after_jobs:
           type: boolean
           description: It finishes once its jobs have ended (`POST /api/igloos/{id}/finish` with `jobs` as `wait`); absent otherwise.
+        commands_kept_days:
+          type: integer
+          description: |
+            On one igloo's page only: the commands typed in its terminals are
+            recorded (spec §12.13), by its own setting or its owner's
+            policies, and kept this many days. Absent when they are not.
         template_update:
           type: string
           description: A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none.
@@ -26299,6 +26619,61 @@ components:
         tz:
           type: string
           description: The time zone a new schedule starts from.
+    CommandReport:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            required: [id, at, tty, cwd, exit_code, command]
+            properties:
+              id: {type: string, format: uuid, description: The agent's own.}
+              at: {type: string, format: date-time}
+              tty: {type: string, maxLength: 4096}
+              cwd: {type: string, maxLength: 4096, description: The folder it was typed in.}
+              exit_code: {type: integer, minimum: 0, maximum: 255}
+              command: {type: string, minLength: 1, maxLength: 4096}
+        lost:
+          type: integer
+          minimum: 0
+          description: How many commands the agent could not keep while Iglu did not answer. Audited as `igloo.commands_lost`.
+    CommandExportRequest:
+      type: object
+      description: An officer's request to include a person's typed commands in one export of their data.
+      required: [id, subject, requested_by, reason, status, created_at, comment]
+      properties:
+        id: {type: string, format: uuid}
+        subject:
+          $ref: "#/components/schemas/PersonRef"
+        requested_by:
+          $ref: "#/components/schemas/PersonRef"
+        reason: {type: string}
+        status:
+          type: string
+          description: "`approved` until `valid_until`; `used` once an export held the commands."
+          enum: [waiting, approved, declined, used, expired]
+        created_at: {type: string, format: date-time}
+        decided_by_name: {type: string, description: "Absent while it waits, and once the command auditor's account is gone."}
+        decided_at: {type: string, format: date-time}
+        valid_until: {type: string, format: date-time, description: "Of an `approved` request only."}
+        comment: {type: string}
+    CommandEvent:
+      type: object
+      required: [id, at, igloo_id, igloo_name, user_id, user_name, tty, cwd, exit_code, command]
+      properties:
+        id: {type: string, format: uuid}
+        at: {type: string, format: date-time}
+        igloo_id: {type: string, format: uuid}
+        igloo_name: {type: string, description: The igloo's name at the time.}
+        user_id: {type: string, format: uuid}
+        user_name: {type: string, description: The igloo's owner at the time.}
+        tty: {type: string, description: The terminal.}
+        cwd: {type: string, description: The folder it was typed in.}
+        exit_code: {type: integer}
+        command: {type: string, description: With what the redaction rules found hidden.}
     JobEvent:
       type: object
       additionalProperties: false

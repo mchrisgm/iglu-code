@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Entitlement, SettingDefinition } from '../api/client'
-import { changedSettings, chipFor, control, progress, sections, ruledName, startOfProject, suggestName, summary, withShippedApps, cloneProgress, startTemplate, rstudioWithoutR, quickStart } from './newIglooView'
+import { changedSettings, chipFor, control, progress, recording, sections, ruledName, startOfProject, suggestName, summary, withShippedApps, cloneProgress, startTemplate, rstudioWithoutR, quickStart } from './newIglooView'
 
 const def = (over: Partial<SettingDefinition>): SettingDefinition => ({
   key: 'x.y',
@@ -159,6 +159,16 @@ describe('summary', () => {
       { key: 'network.egress_sets', text: 'Egress sets' },
       { key: 'gpu.max_per_igloo', text: 'GPUs per igloo' },
     ])
+  })
+})
+
+describe('recording', () => {
+  it('follows the choice, unless a policy requires it', () => {
+    const chosen = { 'audit.command_audit': 'commands' }
+    const off = { 'audit.command_audit': 'off' }
+    expect(recording(off, ent('audit.command_audit', 'off'))).toEqual({ on: false })
+    expect(recording(chosen, ent('audit.command_audit', 'off'))).toEqual({ on: true })
+    expect(recording(off, ent('audit.command_audit', 'commands', 'Contractor-Basic'))).toEqual({ on: true, from: 'Required by Developers, policy Contractor-Basic v3' })
   })
 })
 

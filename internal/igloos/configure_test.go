@@ -419,6 +419,27 @@ func TestAgentConfigFollowsTheIgloosSettings(t *testing.T) {
 	}
 }
 
+func TestCommandAuditFollowsTheIglooAndItsOwnersPolicies(t *testing.T) {
+	ctx := t.Context()
+	for _, tc := range []struct {
+		settings string
+		policy   ents
+		want     bool
+	}{
+		{`{}`, nil, false},
+		{`{"audit.command_audit":"off"}`, ents{"audit.command_audit": `"off"`}, false},
+		{`{"audit.command_audit":"commands"}`, ents{"audit.command_audit": `"off"`}, true}, // the owner asked for it
+		{`{"audit.command_audit":"off"}`, ents{"audit.command_audit": `"commands"`}, true}, // required since the igloo was made
+	} {
+		s := &Service{Entitlements: tc.policy}
+		cfg, err := s.agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, []byte(tc.settings))
+		on, err2 := s.CommandAudit(ctx, store.Igloo{SettingsJson: []byte(tc.settings)})
+		if err != nil || err2 != nil || cfg.CommandAudit != tc.want || on != tc.want {
+			t.Errorf("%s with %v: config %v, reports taken %v (%v, %v), want %v", tc.settings, tc.policy, cfg.CommandAudit, on, err, err2, tc.want)
+		}
+	}
+}
+
 func TestAgentConfigCarriesTheProfilesFiles(t *testing.T) {
 	f := newFixture(t, 20000, 20099)
 	ctx := context.Background()

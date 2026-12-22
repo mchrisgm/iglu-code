@@ -61,6 +61,7 @@ func TestTheMockOrganisationIsSeededOnceAndGrantsWhatSection30Says(t *testing.T)
 		{"Developers", "igloos.max_running_igloos", "2"},
 		{"Analysts", "igloos.allowed_templates", `["base"]`},
 		{"Contractors", "features.file_download", `"off"`},
+		{"Contractors", "audit.command_audit", `"commands"`},
 		{"Developers", "secrets.personal", "true"},
 	} {
 		got, err := ents.ForGroup(ctx, id[c.group])

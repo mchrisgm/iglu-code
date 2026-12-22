@@ -137,6 +137,11 @@ type Config struct {
 	// editor extensions that may be installed, by lower-case id, with "*"
 	// for the rest. nil allows any. The agent adds the template's own.
 	ExtensionsAllowed map[string]bool `json:"extensions_allowed"`
+	// CommandAudit records the commands typed in the igloo's terminals (spec
+	// §12.13), and CommandRedaction is what to mask in them (NewRedactor);
+	// nil keeps DefaultRedaction.
+	CommandAudit     bool     `json:"command_audit,omitzero"`
+	CommandRedaction []string `json:"command_redaction,omitzero"`
 	// SSH runs the igloo's SSH server for Iglu's gateway (spec §26.3).
 	SSH bool `json:"ssh,omitempty"`
 	// Env are the variables the igloo's repository gives dev's shells (spec

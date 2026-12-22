@@ -100,6 +100,9 @@ func (s *Server) applyConfig(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = s.setLock(cfg.PackagesLocked)
 	}
+	if err == nil {
+		err = s.Commands.set(cfg.CommandAudit, cfg.CommandRedaction)
+	}
 	if err == nil && s.SSH != nil {
 		err = s.SSH.apply(r.Context(), cfg)
 	}

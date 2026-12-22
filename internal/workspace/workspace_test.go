@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
@@ -277,7 +278,7 @@ func TestEachAppHasItsOwnHostTicketAndCookie(t *testing.T) {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached = append(reached, app) })
 	}
 	var events []audit.Event
-	f.Record = func(_ context.Context, e audit.Event) { events = append(events, e) }
+	f.Record = func(_ context.Context, e audit.Event) error { events = append(events, e); return nil }
 	ada, id, short := f.person(t, "Ada")
 	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET apps_json = '{"apps":["jupyterlab","vscode"]}' WHERE id = $1`, id); err != nil {
 		t.Fatal(err)
@@ -333,16 +334,28 @@ func TestEachAppHasItsOwnHostTicketAndCookie(t *testing.T) {
 	}
 }
 
-// An app session's end is audited when it happens: by the timer once the
-// igloo stops or the session expires, and at sign-out (spec §12.15).
+// An app session's end is audited however it came: by the timer once the
+// igloo stops or the session expires, at sign-out, and when the igloo or the
+// sign-in it came from is deleted. The end says how long it lasted and which
+// browser had it (spec §12.13, §12.15).
 func TestAppSessionEndsAreAuditedWithTheirReason(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, Config{Domain: "ws.example", BaseURL: "https://iglu.example"})
+	f.clock = time.Now()
+	f.ClientIP = func(context.Context) netip.Addr { return netip.MustParseAddr("192.0.2.7") }
 	var events []audit.Event
-	f.Record = func(_ context.Context, e audit.Event) { events = append(events, e) }
+	f.Record = func(_ context.Context, e audit.Event) error { events = append(events, e); return nil }
 	ada, id, _ := f.person(t, "Ada")
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := f.pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// start opens an app 90 minutes before now.
 	start := func() {
 		t.Helper()
+		f.clock = f.clock.Add(-90 * time.Minute)
 		link, err := f.Open(ctx, ada, id, browser, "")
 		if err != nil {
 			t.Fatal(err)
@@ -350,26 +363,52 @@ func TestAppSessionEndsAreAuditedWithTheirReason(t *testing.T) {
 		if rec := f.do("GET", link, nil); rec.Code != http.StatusSeeOther {
 			t.Fatalf("exchange %d", rec.Code)
 		}
+		f.clock = f.clock.Add(90 * time.Minute)
 	}
-	ended := func(reason string) {
+	ended := func(reason string, lasted time.Duration) {
 		t.Helper()
+		n := len(events)
+		if err := f.EndSessions(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.EndSessions(ctx); err != nil || len(events) > n+1 {
+			t.Fatalf("an end was audited %d times, %v", len(events)-n, err)
+		}
 		last := events[len(events)-1]
-		if last.Action != "igloo.app.session_end" || last.Details["reason"] != reason || last.Details["app"] != "vscode" || last.TargetID != id {
-			t.Errorf("want an end for %s, last event %+v", reason, last)
+		secs, _ := last.Details["duration_seconds"].(int)
+		if last.Action != "igloo.app.session_end" || last.Details["reason"] != reason || last.Details["app"] != "vscode" || last.TargetID != id ||
+			last.Actor.UserID != ada.UserID || last.Actor.IP != "192.0.2.7" || last.Actor.UserAgent != browser || time.Duration(secs)*time.Second-lasted > time.Minute || lasted-time.Duration(secs)*time.Second > time.Minute {
+			t.Errorf("want an end for %s after %s, last event %+v", reason, lasted, last)
 		}
 	}
 	start()
-	if err := f.EndSessions(ctx); err != nil || len(events) != 1 {
-		t.Fatalf("a live session was ended: %v %+v", err, events)
+	if err := f.EndSessions(ctx); err != nil || len(events) != 1 || events[0].Actor.IP != "192.0.2.7" {
+		t.Fatalf("a live session was ended, or its start has no address: %v %+v", err, events)
 	}
 	f.SignedOut(ctx, ada.Key)
-	ended("sign_out")
+	if len(events) != 2 {
+		t.Fatalf("signing out was not audited at once: %+v", events)
+	}
+	ended("sign_out", 90*time.Minute)
 	start()
-	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET status = 'stopped' WHERE id = $1`, id); err != nil {
-		t.Fatal(err)
+	exec(`UPDATE igloos SET status = 'stopped' WHERE id = $1`, id)
+	ended("stopped", 90*time.Minute)
+	exec(`UPDATE igloos SET status = 'running' WHERE id = $1`, id)
+	start()
+	f.clock = f.clock.Add(9 * time.Hour)
+	kept := f.Record
+	f.Record = func(context.Context, audit.Event) error { return errors.New("the audit log is down") }
+	if err := f.EndSessions(ctx); err == nil {
+		t.Error("an end that could not be audited went unnoticed")
 	}
-	if err := f.EndSessions(ctx); err != nil {
-		t.Fatal(err)
-	}
-	ended("stopped")
+	f.Record = kept // the next run audits it
+	ended("expired", 8*time.Hour)
+	f.clock = f.clock.Add(-9 * time.Hour)
+	start()
+	exec(`DELETE FROM sessions WHERE id_hash = $1`, ada.Key) // ended everywhere, by an admin or a suspension
+	ended("sign_out", 90*time.Minute)
+	exec(`INSERT INTO sessions (id_hash, user_id, auth_provider, user_agent, created_at, last_seen_at, expires_at) VALUES ($1, $2, 'microsoft', 'test', now(), now(), now() + interval '8 hours')`, ada.Key, ada.UserID)
+	start()
+	exec(`DELETE FROM igloos WHERE id = $1`, id)
+	ended("deleted", 90*time.Minute)
 }

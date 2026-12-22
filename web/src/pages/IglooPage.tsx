@@ -6,7 +6,7 @@ import { Button, ButtonLink, Card, EmptyState, ErrorState, LineChart, Skeleton, 
 import { IglooData } from './IglooData'
 import { CloneRepo } from './CloneRepo'
 import { bytesText, canClone, charts, cleanupHint, eventFailed, eventText, type DiskUsage, type Timeframe, type TimelineEvent } from './iglooPageView'
-import { badgeOf, editorPageAction, hostDown, practiceText, sizeText, underReview, type Igloo } from './iglooView'
+import { badgeOf, editorPageAction, hostDown, practiceText, recordingText, sizeText, underReview, type Igloo } from './iglooView'
 import { cpuText, diskText, durationText, memoryText, netText, type LiveIgloo } from './liveView'
 import { useLoad } from './useLoad'
 import { useOwnLive } from './useOwnLive'
@@ -127,6 +127,11 @@ function IglooOverview({ igloo }: { igloo: Igloo }) {
       {status === 'quarantined' && (
         <p className="notice notice--error" data-tour="igloo-under-review">
           {underReview}
+        </p>
+      )}
+      {igloo.commands_kept_days !== undefined && (
+        <p className="notice" data-tour="igloo-recorded">
+          {recordingText(igloo.commands_kept_days)} {me?.id === igloo.owner_id && <Link to="/my-data">See what Iglu records about you</Link>}
         </p>
       )}
       <nav className="tabs" aria-label="Views of this igloo" data-tour="igloo-tabs">

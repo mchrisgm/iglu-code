@@ -154,7 +154,10 @@ igloo's jobs and every run of them, and `job-logs/<run>.log` each run's log, the
 read through its agent: from a stopped igloo they are missing here, and are in the
 forensic save points under `/home/dev/.iglu/jobs`. The manifest's `not_included` names
 each log that could not be read, and what the spec lists that this Iglu cannot add
-yet: command events and alerts. To check a bundle, verify `manifest.sig`
+yet: alerts. `command-events.json` holds the commands recorded in the igloo
+([command audit](command-audit.md)), only when the person exporting is also a command
+auditor (`command_audit.read`); the read is audited as `command_audit.read`. In
+anyone else's bundle `not_included` says that it is missing and why. To check a bundle, verify `manifest.sig`
 against `public_key` and compare each file's SHA-256 with the manifest.
 
 The API is `GET /api/admin/igloos/{id}/files?path=`, `GET /api/admin/igloos/{id}/file?path=`, `POST /api/admin/igloos/{id}/forensic-export`, `GET /api/admin/quarantine`, `POST /api/admin/igloos/{id}/quarantine`,
