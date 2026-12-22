@@ -89,6 +89,10 @@ func (s *Service) cloneInto(ctx context.Context, id, owner pgtype.UUID, agent Ag
 	req, err := s.cloneRequest(ctx, owner, ref)
 	var got agentapi.Cloned
 	if err == nil {
+		// Before git runs: with no network access only this opens the provider.
+		if err := q.AddIglooProvider(ctx, store.AddIglooProviderParams{ID: id, Provider: ref.Provider}); err != nil {
+			return err
+		}
 		got, err = agent.Clone(ctx, req)
 	}
 	if err == nil {

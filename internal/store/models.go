@@ -668,6 +668,7 @@ type Igloo struct {
 	NetworkCutAt         pgtype.Timestamptz
 	MovedFrom            pgtype.UUID
 	RuntimesJson         []byte
+	ScmProviders         []string
 }
 
 type IglooDefinition struct {

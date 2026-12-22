@@ -5,7 +5,8 @@ import "testing"
 var registries = []string{"pypi.org", "files.pythonhosted.org", "registry.npmjs.org", "marketplace.visualstudio.com"}
 
 func TestRulesFollowTheNetworkMode(t *testing.T) {
-	none := Rules{Mode: "none"}
+	none := Rules{Mode: "none", SCM: SCMHosts} // an igloo with repositories at both
+	blank := Rules{Mode: "none"}
 	allow := Rules{Mode: "allowlist", Domains: []string{"docs.python.org", "*.example.com", "git.example.org:8443"}}
 	open := Rules{Mode: "open", Blocklist: []string{"*.pastebin.com"}, Registries: registries}
 	for _, c := range []struct {
@@ -18,6 +19,7 @@ func TestRulesFollowTheNetworkMode(t *testing.T) {
 		{"none: source control still works", none, "github.com", 443, true},
 		{"none: Azure DevOps", none, "dev.azure.com", 443, true},
 		{"none: raw GitHub content", none, "objects.githubusercontent.com", 443, true},
+		{"none: an igloo with no repository needs no source control", blank, "github.com", 443, false},
 		{"none: anything else", none, "docs.python.org", 443, false},
 		{"none: the sign-in host is not source control", none, "login.microsoftonline.com", 443, false},
 		{"allowlist: a listed domain", allow, "docs.python.org", 443, true},

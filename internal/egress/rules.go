@@ -20,8 +20,8 @@ const (
 	DenyAIProvider     = "ai_provider_not_chosen"
 )
 
-// SCMHosts are the source-control hosts every mode allows, so cloning works
-// even with no network access (§7.5 none).
+// SCMHosts are the source-control hosts allowlist mode allows. With no
+// network access an igloo gets only those of Rules.SCM (§7.5 none).
 var SCMHosts = []string{"github.com", "*.githubusercontent.com", "dev.azure.com", "*.visualstudio.com"}
 
 // MandatoryDefaults are allowed in allowlist mode whatever the settings say.
@@ -36,6 +36,7 @@ var MandatoryDefaults = []string{
 // owner's entitlements and the global egress settings.
 type Rules struct {
 	Mode             string   // none | allowlist | open
+	SCM              []string // none mode: the hosts of the igloo's repository providers
 	Domains          []string // allowlist mode: egress sets and extra domains, as host or host:port
 	Always           []string // allowed in every mode, such as Iglu's own host
 	Blocklist        []string // global: refused in every mode, before anything else
@@ -89,7 +90,7 @@ func (r Rules) Allows(host string, port int) (bool, string) {
 	}
 	switch r.Mode {
 	case "none":
-		if matchAny(SCMHosts, host, port, false) {
+		if matchAny(r.SCM, host, port, false) {
 			return true, ""
 		}
 	case "allowlist":

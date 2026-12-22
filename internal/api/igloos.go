@@ -232,7 +232,7 @@ func (s *Server) moveIgloo(ctx context.Context, session identity.Session, id, na
 	case err != nil:
 		return answer{}, err
 	}
-	n := igloos.NewIgloo{Owner: session.UserID, Name: name, Description: old.Description, Template: old.TemplateID, MovedFrom: id}
+	n := igloos.NewIgloo{Owner: session.UserID, Name: name, Description: old.Description, Template: old.TemplateID, MovedFrom: id, Providers: old.ScmProviders}
 	// Both columns are written by Iglu as JSON of these shapes.
 	_ = json.Unmarshal(old.RepoRefsJson, &n.Repos)
 	settings := map[string]any{}

@@ -17,6 +17,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/aiproviders"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
+	"github.com/mchrisgm/iglu-code/internal/source"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -34,6 +35,12 @@ type Entitlements interface {
 // allowlist entries.
 type DataHosts func(ctx context.Context, iglooID string) ([]string, error)
 
+// providerHosts are each repository provider's hosts.
+var providerHosts = map[string][]string{
+	source.GitHub:      {"github.com", "*.githubusercontent.com"},
+	source.AzureDevOps: {"dev.azure.com", "*.visualstudio.com"},
+}
+
 // Lookup finds the igloo behind a source address and builds its rules from
 // its stored settings, its owner's entitlements, its attached data (none
 // when data is nil) and the global settings.
@@ -50,6 +57,9 @@ func Lookup(q *store.Queries, global Settings, ents Entitlements, data DataHosts
 		var stored map[string]json.RawMessage
 		if err := json.Unmarshal(row.SettingsJson, &stored); err != nil {
 			return Igloo{}, fmt.Errorf("egress: settings of %s: %w", ig.ID, err)
+		}
+		for _, p := range row.ScmProviders {
+			ig.Rules.SCM = append(ig.Rules.SCM, providerHosts[p]...)
 		}
 		var sets, profiles, chosenAI, entitledAI []string
 		fields, err := ents.For(ctx, ig.Owner)

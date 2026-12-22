@@ -12,6 +12,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/projects"
+	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
 // Starters are the initial commits projects owe their new repositories
@@ -85,6 +86,9 @@ func (s *Service) initStarter(ctx context.Context, id, owner pgtype.UUID, agent 
 	}
 	clone, err := s.cloneRequest(ctx, owner, RepoRef{Provider: owed.Provider, Repo: owed.Repo})
 	if err == nil {
+		if err := store.New(s.pool).AddIglooProvider(ctx, store.AddIglooProviderParams{ID: id, Provider: owed.Provider}); err != nil {
+			return err
+		}
 		_, err = agent.Clone(ctx, clone)
 		var refused *agentapi.Refused
 		if errors.As(err, &refused) && refused.Status == http.StatusConflict {

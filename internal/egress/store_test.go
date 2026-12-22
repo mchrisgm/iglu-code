@@ -175,6 +175,47 @@ func TestTheIgloosProfilesOpenTheirRegistryHosts(t *testing.T) {
 	}
 }
 
+// §7.5 none: only the source-control hosts the igloo's own repositories need.
+func TestNoneModeAllowsOnlyTheHostsOfTheIglooRepositories(t *testing.T) {
+	ctx := context.Background()
+	pool, err := store.Open(ctx, storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := store.Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO users (id, display_name) VALUES ('00000000-0000-4000-8000-000000000001', 'Olga')`,
+		`INSERT INTO igloos (id, owner_id, name, status, settings_json) VALUES ('00000000-0000-4000-8000-000000000a11',
+			'00000000-0000-4000-8000-000000000001', 'igloo-scm', 'running', '{"network.network_mode": "none"}')`,
+		`INSERT INTO ip_allocations (ip, igloo_id) VALUES ('10.77.0.40', '00000000-0000-4000-8000-000000000a11')`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(providers string, want map[string]bool) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `UPDATE igloos SET scm_providers = $1`, providers); err != nil {
+			t.Fatal(err)
+		}
+		ig, err := Lookup(store.New(pool), settings.New(pool), ents{}, nil)(ctx, netip.MustParseAddr("10.77.0.40"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for host, ok := range want {
+			if got, why := ig.Rules.Allows(host, 443); got != ok {
+				t.Errorf("%s with %s: %v %s", host, providers, got, why)
+			}
+		}
+	}
+	check("{}", map[string]bool{"github.com": false, "dev.azure.com": false})
+	check("{github}", map[string]bool{"github.com": true, "objects.githubusercontent.com": true, "dev.azure.com": false})
+	check("{azure_devops}", map[string]bool{"github.com": false, "dev.azure.com": true, "firm.visualstudio.com": true})
+}
+
 type aiEnts []string
 
 func (e aiEnts) For(context.Context, string) (map[string]entitlements.Field, error) {

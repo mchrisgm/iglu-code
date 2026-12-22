@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -71,6 +72,15 @@ func TestCreateQueuesAnIglooOnTheNewestTemplateVersion(t *testing.T) {
 	n.Name = "risk-model-2"
 	if _, err := f.Create(ctx, audit.Event{}, n); err != nil {
 		t.Fatal(err)
+	}
+	// A move or restore brings the providers of what is already on the disk.
+	moved := n
+	moved.Name, moved.MaxRunning, moved.MaxIgloos, moved.Providers = "risk-model-m", 9, 9, []string{"github", "azure_devops"}
+	if got, err := f.Create(ctx, audit.Event{}, moved); err != nil || !slices.Equal(got.ScmProviders, []string{"azure_devops", "github"}) {
+		t.Fatalf("providers %v, %v", got.ScmProviders, err)
+	}
+	if !slices.Equal(ig.ScmProviders, []string{"github"}) {
+		t.Errorf("providers %v", ig.ScmProviders)
 	}
 	n.Name, n.MaxRunning = "risk-model-3", 9
 	if _, err := f.Create(ctx, audit.Event{}, n); refusal(err) != "igloo_limit" {

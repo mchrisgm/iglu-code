@@ -77,6 +77,17 @@ func TestCloneIntoARunningIglooWithTheOwnersToken(t *testing.T) {
 	if got := f.events(t, id, "clone.done"); len(got) != 1 || got[0]["repo"] != "firm/app" || got[0]["dir"] != "app" {
 		t.Errorf("clone.done events %v", got)
 	}
+	// §7.5: a repository cloned later opens its provider with no network access.
+	providers := func() []string {
+		ig, err := f.Get(ctx, id.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ig.ScmProviders
+	}
+	if got := providers(); !slices.Equal(got, []string{source.GitHub}) {
+		t.Errorf("providers %v", got)
+	}
 
 	// A repository the owner may not clone, or a provider they are signed
 	// out of, is refused before anything changes.
@@ -87,6 +98,12 @@ func TestCloneIntoARunningIglooWithTheOwnersToken(t *testing.T) {
 	f.Repos = repos{signedOut: true}
 	if _, err := f.Clone(ctx, id.String(), by, RepoRef{Provider: source.GitHub, Repo: "firm/app"}); !errors.As(err, &no) || no.Code != "sign_in" {
 		t.Errorf("Clone signed out = %v", err)
+	}
+	if _, err := f.Clone(ctx, id.String(), by, RepoRef{Provider: source.AzureDevOps, Repo: "firm/app"}); err == nil {
+		t.Error("a signed-out clone went ahead")
+	}
+	if got := providers(); !slices.Equal(got, []string{source.GitHub}) {
+		t.Errorf("a refused clone opened a provider: %v", got)
 	}
 	if n := f.audits(t, "igloo.clone", "success"); n != 1 {
 		t.Errorf("refusals were audited: %d records", n)

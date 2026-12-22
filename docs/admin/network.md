@@ -190,7 +190,7 @@ What an igloo may reach depends on its **Network access** setting:
 
 | Mode | Allowed |
 |---|---|
-| `none` | Source control only: `github.com`, `*.githubusercontent.com`, `dev.azure.com`, `*.visualstudio.com` |
+| `none` | Only the source control of the igloo's own repositories: `github.com` and `*.githubusercontent.com` for GitHub, `dev.azure.com` and `*.visualstudio.com` for Azure DevOps. An igloo with no repository gets neither. Cloning one into it later (**Clone**) opens its provider |
 | `allowlist` | Source control, `login.microsoftonline.com`, the Debian security mirror, the igloo's egress sets and its extra domains |
 | `open` | Anything on ports 443 and 80 |
 
