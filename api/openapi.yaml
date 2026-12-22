@@ -11501,8 +11501,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [items]
+                required: [items, removes_at_once]
                 properties:
+                  removes_at_once:
+                    type: boolean
+                    description: A removal takes effect when it is decided (`admins.review_remove_immediately`), not when the review closes.
                   items:
                     type: array
                     items:

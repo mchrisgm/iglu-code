@@ -51,6 +51,9 @@ func TestAnOwnerReviewsTheirGroupThroughTheAPI(t *testing.T) {
 	}
 
 	mine := decode[ListMyReviews200JSONResponse](t, call(s, http.MethodGet, "/api/reviews/mine", dave))
+	if mine.RemovesAtOnce {
+		t.Fatal("removals wait for the close by default")
+	}
 	if len(mine.Items) != 1 || mine.Items[0].UserName == nil || *mine.Items[0].UserName != "Nina Nash" {
 		t.Fatalf("Dave's reviews = %+v", mine.Items)
 	}

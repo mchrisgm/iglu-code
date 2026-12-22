@@ -120,7 +120,8 @@ func (s *Server) ListMyReviews(ctx context.Context, _ ListMyReviewsRequestObject
 	if err := s.entitlementsInItems(ctx, out); err != nil {
 		return nil, err
 	}
-	return ListMyReviews200JSONResponse{Items: out}, nil
+	atOnce := s.reviews.RemoveNow != nil && s.reviews.RemoveNow(ctx)
+	return ListMyReviews200JSONResponse{Items: out, RemovesAtOnce: atOnce}, nil
 }
 
 // entitlementsInItems puts, on each item listed under a group, the settings

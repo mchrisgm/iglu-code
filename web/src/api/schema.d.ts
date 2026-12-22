@@ -24323,6 +24323,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description A removal takes effect when it is decided (`admins.review_remove_immediately`), not when the review closes. */
+                        removes_at_once: boolean;
                         items: components["schemas"]["AccessReviewItem"][];
                     };
                 };

@@ -60741,6 +60741,9 @@ type ListMyReviewsResponseObject interface {
 
 type ListMyReviews200JSONResponse struct {
 	Items []AccessReviewItem `json:"items"`
+
+	// RemovesAtOnce A removal takes effect when it is decided (`admins.review_remove_immediately`), not when the review closes.
+	RemovesAtOnce bool `json:"removes_at_once"`
 }
 
 func (response ListMyReviews200JSONResponse) VisitListMyReviewsResponse(w http.ResponseWriter) error {

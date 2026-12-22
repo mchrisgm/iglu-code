@@ -37,6 +37,16 @@ export function givesWords(item: ReviewItem): string[] {
   return (item.group_entitlements ?? []).map((e) => `${e.label}: ${showValue({ sensitive: false, unit: e.unit } as SettingDefinition, e.value)}`)
 }
 
+/** When a removal takes effect (admins.review_remove_immediately): the page's hint and the Remove dialog's words. */
+export function removalWords(atOnce: boolean): { hint: string; dialog: string } {
+  return atOnce
+    ? { hint: 'Removals take effect at once and cannot be undone here.', dialog: 'The access ends now. This cannot be undone here.' }
+    : {
+        hint: 'Removals take effect when the review closes on its due date, so you can change your mind until then.',
+        dialog: 'The access ends when the review closes. Until then you can keep it instead.',
+      }
+}
+
 /** Whether nothing shows the person used Iglu in the last 60 days: the reviewer's "inactive" filter (spec §13.3). */
 export function inactive(item: ReviewItem, now = Date.now()): boolean {
   const last = [item.last_login_at, item.last_igloo_activity_at].filter((t): t is string => !!t).map((t) => Date.parse(t))

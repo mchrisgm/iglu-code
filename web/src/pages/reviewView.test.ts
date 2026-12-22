@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byGroup, decisionWords, draftFrom, draftProblems, dueWords, filtered, givesWords, howWords, inactive, noFilter, progress, trainingWords, type ReviewItem } from './reviewView'
+import { byGroup, decisionWords, draftFrom, draftProblems, dueWords, filtered, givesWords, howWords, removalWords, inactive, noFilter, progress, trainingWords, type ReviewItem } from './reviewView'
 
 const now = Date.parse('2026-12-21T09:00:00Z')
 const day = 24 * 60 * 60 * 1000
@@ -93,4 +93,10 @@ describe('reviewView', () => {
 it('words what a group gives', () => {
   expect(givesWords(item({ group_entitlements: [{ key: 'igloos.max_running_igloos', label: 'Running igloos per person', value: 7 }] }))).toEqual(['Running igloos per person: 7'])
   expect(givesWords(item({}))).toEqual([])
+})
+
+it('says when a removal takes effect', () => {
+  expect(removalWords(true).dialog).toContain('ends now')
+  expect(removalWords(true).hint).not.toContain('change your mind')
+  expect(removalWords(false).hint).toContain('change your mind')
 })
