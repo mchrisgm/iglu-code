@@ -1,4 +1,4 @@
-# Iglu build entry points. CI runs exactly `make lint test audit`.
+# Iglu build entry points. CI runs exactly `make lint test audit`, in parts side by side.
 
 # Pinned tool versions (docs/DECISIONS.md, D-003).
 GOLANGCI_LINT_VERSION := 2.16.0
@@ -13,7 +13,7 @@ COMPOSE := docker compose -f deploy/docker-compose.yml
 TEST_DB_DEFAULT := postgres://iglu:iglu@127.0.0.1:5432/iglu?sslmode=disable
 export IGLU_TEST_DATABASE_URL ?= $(TEST_DB_DEFAULT)
 
-.PHONY: build lint test audit generate db-up db-down web-deps web-build demo demo-fresh clients-deps clients
+.PHONY: build lint test test-go test-web audit generate db-up db-down web-deps web-build demo demo-fresh clients-deps clients
 
 build: web-build ## Static binaries in ./bin, with the web app embedded
 	go build $(GOFLAGS_BUILD) -o bin/ ./cmd/...
@@ -76,10 +76,14 @@ db-down: ## Stop the development Postgres and discard its data
 	$(COMPOSE) --profile demo-data down --volumes
 
 ifeq ($(IGLU_TEST_DATABASE_URL),$(TEST_DB_DEFAULT))
-test: db-up
+test-go test-web: db-up
 endif
-test: build clients-deps ## Go tests with the race detector (which needs cgo) against real Postgres, then Vitest, then Playwright against the built server in mock mode
+test: test-go test-web ## Every test
+
+test-go: web-build ## Go tests with the race detector (which needs cgo) against real Postgres
 	CGO_ENABLED=1 go test -race ./...
+
+test-web: build clients-deps ## Vitest, Playwright against the built server in mock mode, and the editor integrations' tests
 	npm --prefix web test
 	npm --prefix web run e2e
 	npm --prefix $(VSCODE_IGLU) test
