@@ -191,13 +191,23 @@ func (s *Server) PreviewName(ctx context.Context, request PreviewNameRequestObje
 	if err != nil {
 		return nil, err
 	}
+	if !taken {
+		if taken, err = s.usedInIglu(ctx, rule, out.Name); err != nil {
+			return nil, err
+		}
+	}
 	if !taken && loc != nil {
 		taken = s.providerHas(ctx, session.UserID, *loc, out.Name, &out)
 	}
 	if !taken {
 		return out, nil
 	}
-	used := func(name string) (bool, error) { return s.namingRules.Taken(ctx, rule.AppliesTo, person, name) }
+	used := func(name string) (bool, error) {
+		if taken, err := s.usedInIglu(ctx, rule, name); taken || err != nil {
+			return taken, err
+		}
+		return s.namingRules.Taken(ctx, rule.AppliesTo, person, name)
+	}
 	if loc != nil {
 		used = s.repoUsed(ctx, session.UserID, *loc, rule)
 	}
@@ -239,12 +249,24 @@ func freeAfter(rule naming.Rule, vars naming.Vars, provider string, used func(st
 	return "", vars, false
 }
 
+// usedInIglu says whether a global repository rule's name is one Iglu has
+// linked or made anywhere.
+func (s *Server) usedInIglu(ctx context.Context, rule naming.Rule, name string) (bool, error) {
+	if rule.AppliesTo != "repo" || rule.Uniqueness != "global" || s.projects == nil {
+		return false, nil
+	}
+	return s.projects.RepoNameUsed(ctx, name)
+}
+
 // repoUsed says whether a repository name is in use at loc, asking the
 // provider as the person. Names on their repository list (cached) need no
 // request of their own.
 func (s *Server) repoUsed(ctx context.Context, userID string, loc projects.Location, rule naming.Rule) func(string) (bool, error) {
 	var listed map[string]bool
 	return func(name string) (bool, error) {
+		if taken, err := s.usedInIglu(ctx, rule, name); taken || err != nil {
+			return taken, err
+		}
 		if s.source == nil {
 			return false, nil
 		}

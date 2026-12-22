@@ -42,9 +42,12 @@ sites.
 - **Allowed pattern**, **shortest** and **longest**, **letter case** and **reserved
   words** check the result. Each provider's own rules for repository names are checked
   as well.
-- **Must be unique** within the provider organisation, or across all of Iglu.
-- When the name is taken and the template has no `{seq}`, Iglu offers the next free
-  name, joined with the rule's **separator** (`name-2`).
+- **Must be unique** within the provider organisation, or across all of Iglu: every
+  repository any project has linked or had made. That tells a person such a name is in
+  use, whoever's project it is.
+- `{seq}` is the next free number. When a name is taken and the template has no `{seq}`,
+  Iglu offers the next free name, joined with the rule's **separator** (`name-2`). It
+  tries at most 100 names.
 - **People may change the name**: *locked* uses the generated name as it is;
   *editable within the rule* lets people change it, keeping the template's fixed start
   (for `quant-{project}`, `quant-`).

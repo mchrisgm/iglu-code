@@ -354,3 +354,33 @@ func TestTheSequenceNumberIsTheNextFreeOne(t *testing.T) {
 		}
 	}
 }
+
+// A global rule keeps a repository name unused anywhere Iglu knows of, not
+// only in the location's organisation.
+func TestAGlobalNamingRuleLooksAtEveryRepositoryIgluKnows(t *testing.T) {
+	s, pool := authServer(t)
+	alice := signIn(t, s, "microsoft", "alice")
+	tokens := func(context.Context, string, string) (string, error) { return "tok", nil }
+	s.source = source.New(map[string]source.Provider{source.GitHub: source.MockProvider{Name: source.GitHub, Prefix: "tok", Made: &source.MockMade{}}}, tokens, sourceEnts{})
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO naming_rules (id, name, applies_to, template, uniqueness) VALUES ('wide', 'Global', 'repo', '{project|kebab}', 'global');
+		INSERT INTO repo_locations (id, name, provider, org, allowed_visibilities) VALUES ('loc-a', 'A', 'github', 'firm', '{private}'), ('loc-b', 'B', 'github', 'firm-ds', '{private}');
+		INSERT INTO policies (name, kind, fields) VALUES ('Proj', 'grant', '{"projects.enabled": true, "projects.max_projects": 9, "projects.create_repos": true,
+			"projects.repo_locations": ["loc-a", "loc-b"], "projects.naming_rules": ["wide"]}');
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, policies p WHERE g.name = 'Everyone' AND p.name = 'Proj'`); err != nil {
+		t.Fatal(err)
+	}
+	if rec := send(s, http.MethodPost, "/api/projects", `{"name":"Risk Lab","new_repo":{"location":"loc-a"}}`, alice); rec.Code != http.StatusCreated {
+		t.Fatalf("first = %d %s", rec.Code, rec.Body)
+	}
+	for _, body := range []string{`{"rule":"wide","project":"Risk Lab","location":"loc-b"}`, `{"rule":"wide","project":"Risk Lab"}`} {
+		prev := decode[PreviewName200JSONResponse](t, send(s, http.MethodPost, "/api/naming/preview", body, alice))
+		if prev.Available || prev.Suggestion == nil || *prev.Suggestion != "risk-lab-2" {
+			t.Errorf("preview %s = %+v", body, prev)
+		}
+	}
+	rec := send(s, http.MethodPost, "/api/projects", `{"name":"Risk Lab","new_repo":{"location":"loc-b"}}`, alice)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"suggestion":"risk-lab-2"`) {
+		t.Errorf("elsewhere = %d %s", rec.Code, rec.Body)
+	}
+}

@@ -219,6 +219,16 @@ func (s *Service) Repos(ctx context.Context, id string) ([]Repo, error) {
 	return out, nil
 }
 
+// RepoNameUsed says whether any project has a repository by this name, for
+// rules whose names are unique across Iglu (spec §10.1).
+func (s *Service) RepoNameUsed(ctx context.Context, name string) (bool, error) {
+	used, err := store.New(s.pool).RepoNameUsed(ctx, name)
+	if err != nil {
+		return false, fmt.Errorf("projects: repository name: %w", err)
+	}
+	return used, nil
+}
+
 // AddRepo links a repository; false when it was linked already.
 func (s *Service) AddRepo(ctx context.Context, id string, r Repo, by string) (bool, error) {
 	pid, _ := pgUUID(id)

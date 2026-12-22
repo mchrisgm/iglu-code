@@ -200,7 +200,10 @@ func (s *Server) createRepo(ctx context.Context, userID string, p projects.Proje
 	if plan.generates() {
 		nr.Template = plan.template.Ref
 	}
-	taken, err := s.source.Exists(ctx, userID, loc.Provider, loc.Org, loc.ADOProject, plan.name)
+	taken, err := s.usedInIglu(ctx, plan.rule, plan.name)
+	if err == nil && !taken {
+		taken, err = s.source.Exists(ctx, userID, loc.Provider, loc.Org, loc.ADOProject, plan.name)
+	}
 	suggestion := ""
 	if err == nil && taken {
 		next, vars, ok := freeAfter(plan.rule, plan.vars, loc.Provider, s.repoUsed(ctx, userID, loc, plan.rule))
