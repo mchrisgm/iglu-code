@@ -74,6 +74,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/source"
+	"github.com/mchrisgm/iglu-code/internal/sshgate"
 	"github.com/mchrisgm/iglu-code/internal/status"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/webui"
@@ -1338,6 +1339,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		UI:             webui.Files(),
 		Identity:       sessions,
 		CLITokens:      cliTokens,
+		SSHKeys:        sshgate.NewKeys(pool),
 		Tunnels:        tunnels,
 		BaseURL:        cfg.baseURL,
 		Roles:          access,

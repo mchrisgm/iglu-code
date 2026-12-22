@@ -141,7 +141,7 @@ func (s *Service) finish(ctx context.Context, row store.PrivacyErasure) (Erasure
 	now := s.now().UTC()
 	cert := map[string]any{
 		"user_id": row.UserID.String(), "requested_at": row.RequestedAt.Time.UTC(), "erased_at": now,
-		"deleted":  []string{"account", "identities", "sessions", "command-line sign-ins", "group memberships", "role assignments", "notifications", "personal secrets", "data access grants and requests", "download requests and decisions", "hosted sites", "site visits"},
+		"deleted":  []string{"account", "identities", "sessions", "command-line sign-ins", "SSH keys", "group memberships", "role assignments", "notifications", "personal secrets", "data access grants and requests", "download requests and decisions", "hosted sites", "site visits"},
 		"retained": Retained, "data_key": "destroyed",
 	}
 	if row.RequestedBy.Valid {

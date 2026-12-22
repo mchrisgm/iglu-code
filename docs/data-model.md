@@ -3453,6 +3453,26 @@ Hosted sites.
 - Unique index `sites_relay_port`: `(igloo_id, relay_port) WHERE (ended_at IS NULL)`
 - Unique index `sites_static_port`: `(igloo_id, static_port) WHERE (ended_at IS NULL)`
 
+### Table `ssh_keys`
+
+SSH keys for the person's own editor.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `user_id` | `uuid` | no |  |
+| `label` | `text` | no |  |
+| `public_key` | `text` | no |  |
+| `fingerprint` | `text` | no |  |
+| `created_at` | `timestamp with time zone` | no |  |
+| `expires_at` | `timestamp with time zone` | no |  |
+| `last_used_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `ssh_keys_user_id`: `(user_id)`
+- Unique index `ssh_keys_fingerprint_key`: `(fingerprint)`
+
 ### Table `status_days`
 
 How long each component was up on each day.

@@ -11488,6 +11488,22 @@ type SiteVersion struct {
 // SourceProvider defines model for SourceProvider.
 type SourceProvider string
 
+// SshKey defines model for SshKey.
+type SshKey struct {
+	CreatedAt time.Time `json:"created_at"`
+	Expired   bool      `json:"expired"`
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// Fingerprint As `ssh-keygen -l` shows it, `SHA256:…`.
+	Fingerprint string             `json:"fingerprint"`
+	Id          openapi_types.UUID `json:"id"`
+	Label       string             `json:"label"`
+	LastUsedAt  *time.Time         `json:"last_used_at,omitempty"`
+
+	// Type Such as `ssh-ed25519`.
+	Type string `json:"type"`
+}
+
 // StatusComponent defines model for StatusComponent.
 type StatusComponent struct {
 	// History The last 90 days, oldest first, each with its worst state; no state when not measured.
@@ -15106,6 +15122,17 @@ type ActivateMyRoleJSONBody struct {
 	Reason *string `json:"reason,omitempty"`
 }
 
+// AddMySshKeyJSONBody defines body for AddMySshKey for application/json ContentType.
+type AddMySshKeyJSONBody struct {
+	ExpiresInDays int `json:"expires_in_days"`
+
+	// Label Empty takes the key's own comment.
+	Label *string `json:"label,omitempty"`
+
+	// PublicKey The line of a .pub file: an ed25519 or ECDSA key.
+	PublicKey string `json:"public_key"`
+}
+
 // ListMockPeopleParams defines parameters for ListMockPeople.
 type ListMockPeopleParams struct {
 	Provider ProviderID `form:"provider" json:"provider"`
@@ -15643,6 +15670,9 @@ type CreatePersonalSecretJSONRequestBody = PersonalSecretDraft
 
 // ChangePersonalSecretJSONRequestBody defines body for ChangePersonalSecret for application/json ContentType.
 type ChangePersonalSecretJSONRequestBody = PersonalSecretDraft
+
+// AddMySshKeyJSONRequestBody defines body for AddMySshKey for application/json ContentType.
+type AddMySshKeyJSONRequestBody AddMySshKeyJSONBody
 
 // PreviewNameJSONRequestBody defines body for PreviewName for application/json ContentType.
 type PreviewNameJSONRequestBody = NamePreviewRequest
@@ -16891,6 +16921,15 @@ type ServerInterface interface {
 	// ListMySessions The signed-in person's live sessions.
 	// (GET /api/me/sessions)
 	ListMySessions(w http.ResponseWriter, r *http.Request)
+	// ListMySshKeys The person's SSH public keys, for their own editor.
+	// (GET /api/me/ssh-keys)
+	ListMySshKeys(w http.ResponseWriter, r *http.Request)
+	// AddMySshKey Register an SSH public key.
+	// (POST /api/me/ssh-keys)
+	AddMySshKey(w http.ResponseWriter, r *http.Request)
+	// RemoveMySshKey Remove an SSH key. Its sessions close.
+	// (DELETE /api/me/ssh-keys/{id})
+	RemoveMySshKey(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// ListMockPeople Mock mode only. The demo people who can sign in with a provider.
 	// (GET /api/mock/people)
 	ListMockPeople(w http.ResponseWriter, r *http.Request, params ListMockPeopleParams)
@@ -31006,6 +31045,60 @@ func (siw *ServerInterfaceWrapper) ListMySessions(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListMySshKeys operation middleware
+func (siw *ServerInterfaceWrapper) ListMySshKeys(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMySshKeys(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddMySshKey operation middleware
+func (siw *ServerInterfaceWrapper) AddMySshKey(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddMySshKey(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveMySshKey operation middleware
+func (siw *ServerInterfaceWrapper) RemoveMySshKey(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveMySshKey(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListMockPeople operation middleware
 func (siw *ServerInterfaceWrapper) ListMockPeople(w http.ResponseWriter, r *http.Request) {
 
@@ -32750,6 +32843,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/sessions", wrapper.ListMySessions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/cli-tokens", wrapper.ListMyCliTokens)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/cli-tokens/{id}", wrapper.RevokeMyCliToken)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/ssh-keys", wrapper.ListMySshKeys)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/ssh-keys", wrapper.AddMySshKey)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/ssh-keys/{id}", wrapper.RemoveMySshKey)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/device/code", wrapper.StartDeviceLogin)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/device/token", wrapper.GetDeviceToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/device/revoke", wrapper.RevokeDeviceToken)
@@ -62946,6 +63042,186 @@ func (response ListMySessions401JSONResponse) VisitListMySessionsResponse(w http
 	return err
 }
 
+type ListMySshKeysRequestObject struct {
+}
+
+type ListMySshKeysResponseObject interface {
+	VisitListMySshKeysResponse(w http.ResponseWriter) error
+}
+
+type ListMySshKeys200JSONResponse struct {
+	Allowed bool     `json:"allowed"`
+	Keys    []SshKey `json:"keys"`
+
+	// Max How many keys a person may have.
+	Max int `json:"max"`
+
+	// MaxDays The longest a key may last.
+	MaxDays int `json:"max_days"`
+}
+
+func (response ListMySshKeys200JSONResponse) VisitListMySshKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMySshKeys401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListMySshKeys401JSONResponse) VisitListMySshKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddMySshKeyRequestObject struct {
+	Body *AddMySshKeyJSONRequestBody
+}
+
+type AddMySshKeyResponseObject interface {
+	VisitAddMySshKeyResponse(w http.ResponseWriter) error
+}
+
+type AddMySshKey201JSONResponse SshKey
+
+func (response AddMySshKey201JSONResponse) VisitAddMySshKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddMySshKey401JSONResponse struct{ ErrorJSONResponse }
+
+func (response AddMySshKey401JSONResponse) VisitAddMySshKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddMySshKey403JSONResponse Error
+
+func (response AddMySshKey403JSONResponse) VisitAddMySshKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddMySshKey409JSONResponse Error
+
+func (response AddMySshKey409JSONResponse) VisitAddMySshKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddMySshKey422JSONResponse Error
+
+func (response AddMySshKey422JSONResponse) VisitAddMySshKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveMySshKeyRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type RemoveMySshKeyResponseObject interface {
+	VisitRemoveMySshKeyResponse(w http.ResponseWriter) error
+}
+
+type RemoveMySshKey204Response struct {
+}
+
+func (response RemoveMySshKey204Response) VisitRemoveMySshKeyResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveMySshKey401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RemoveMySshKey401JSONResponse) VisitRemoveMySshKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveMySshKey403JSONResponse Error
+
+func (response RemoveMySshKey403JSONResponse) VisitRemoveMySshKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveMySshKey404JSONResponse Error
+
+func (response RemoveMySshKey404JSONResponse) VisitRemoveMySshKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMockPeopleRequestObject struct {
 	Params ListMockPeopleParams
 }
@@ -67577,6 +67853,15 @@ type StrictServerInterface interface {
 	// ListMySessions The signed-in person's live sessions.
 	// (GET /api/me/sessions)
 	ListMySessions(ctx context.Context, request ListMySessionsRequestObject) (ListMySessionsResponseObject, error)
+	// ListMySshKeys The person's SSH public keys, for their own editor.
+	// (GET /api/me/ssh-keys)
+	ListMySshKeys(ctx context.Context, request ListMySshKeysRequestObject) (ListMySshKeysResponseObject, error)
+	// AddMySshKey Register an SSH public key.
+	// (POST /api/me/ssh-keys)
+	AddMySshKey(ctx context.Context, request AddMySshKeyRequestObject) (AddMySshKeyResponseObject, error)
+	// RemoveMySshKey Remove an SSH key. Its sessions close.
+	// (DELETE /api/me/ssh-keys/{id})
+	RemoveMySshKey(ctx context.Context, request RemoveMySshKeyRequestObject) (RemoveMySshKeyResponseObject, error)
 	// ListMockPeople Mock mode only. The demo people who can sign in with a provider.
 	// (GET /api/mock/people)
 	ListMockPeople(ctx context.Context, request ListMockPeopleRequestObject) (ListMockPeopleResponseObject, error)
@@ -78920,6 +79205,87 @@ func (sh *strictHandler) ListMySessions(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListMySessionsResponseObject); ok {
 		if err := validResponse.VisitListMySessionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMySshKeys operation middleware
+func (sh *strictHandler) ListMySshKeys(w http.ResponseWriter, r *http.Request) {
+	var request ListMySshKeysRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListMySshKeys(ctx, request.(ListMySshKeysRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMySshKeys")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMySshKeysResponseObject); ok {
+		if err := validResponse.VisitListMySshKeysResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddMySshKey operation middleware
+func (sh *strictHandler) AddMySshKey(w http.ResponseWriter, r *http.Request) {
+	var request AddMySshKeyRequestObject
+
+	var body AddMySshKeyJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AddMySshKey(ctx, request.(AddMySshKeyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddMySshKey")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddMySshKeyResponseObject); ok {
+		if err := validResponse.VisitAddMySshKeyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveMySshKey operation middleware
+func (sh *strictHandler) RemoveMySshKey(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request RemoveMySshKeyRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RemoveMySshKey(ctx, request.(RemoveMySshKeyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveMySshKey")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveMySshKeyResponseObject); ok {
+		if err := validResponse.VisitRemoveMySshKeyResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

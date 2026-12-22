@@ -1391,6 +1391,17 @@ type SiteViewer struct {
 	Unsummed  int64
 }
 
+type SshKey struct {
+	ID          pgtype.UUID
+	UserID      pgtype.UUID
+	Label       string
+	PublicKey   string
+	Fingerprint string
+	CreatedAt   pgtype.Timestamptz
+	ExpiresAt   pgtype.Timestamptz
+	LastUsedAt  pgtype.Timestamptz
+}
+
 type StatusDay struct {
 	Day         pgtype.Date
 	Component   string

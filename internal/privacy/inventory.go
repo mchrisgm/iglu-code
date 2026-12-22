@@ -112,6 +112,7 @@ var Tables = map[string]Table{
 	"search_index":             {"people's names, emails and departments, owner ids of igloos and other objects", "Global search", "Iglu, from the objects themselves", "Until the object or person is deleted"},
 	"search_pins":              {"user id, pinned results", "Pinned search results", "The person", withAccount},
 	"search_recent":            {"user id, recently opened results", "Recent search results", "The person", withAccount},
+	"ssh_keys":                 {"user id, label, public key", "SSH keys for the person's own editor", "The person", "Until the person removes it"},
 	"training_due":             {"user id, tutorials due and when", "Required training", "Policies", withAccount},
 	"tunnels":                  {"user id, igloo id, port, bytes", "Connections the iglu command opened into igloos", "The person's iglu command", "privacy.retention_usage_months"},
 	"tutorial_progress":        {"user id, tutorial steps, quiz answers and scores", "Tutorial progress and training records", "The person", withAccount},

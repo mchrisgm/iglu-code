@@ -3311,6 +3311,87 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/me/ssh-keys:
+    get:
+      operationId: listMySshKeys
+      summary: The person's SSH public keys, for their own editor.
+      description: |
+        Profile → SSH keys (spec §26.3), the oldest first, expired ones too.
+        `allowed` is whether the person's `sync.local_ide` is `ssh_gateway`.
+      tags: [me]
+      responses:
+        "200":
+          description: The keys.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [keys, allowed, max, max_days]
+                properties:
+                  keys:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/SshKey"
+                  allowed: {type: boolean}
+                  max: {type: integer, description: How many keys a person may have.}
+                  max_days: {type: integer, description: The longest a key may last.}
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: addMySshKey
+      summary: Register an SSH public key.
+      description: |
+        A Microsoft session needs a recent sign-in (403 `step_up_required`),
+        because the key opens the person's igloos for as long as it lasts. 403 `not_entitled`
+        without `sync.local_ide`; 422 `invalid` naming the field; 409
+        `too_many` or `key_taken`.
+      tags: [me]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [public_key, expires_in_days]
+              properties:
+                label: {type: string, maxLength: 100, description: "Empty takes the key's own comment."}
+                public_key: {type: string, maxLength: 4096, description: "The line of a .pub file: an ed25519 or ECDSA key."}
+                expires_in_days: {type: integer, minimum: 1, maximum: 365}
+      responses:
+        "201":
+          description: The key.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SshKey"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/me/ssh-keys/{id}:
+    delete:
+      operationId: removeMySshKey
+      summary: Remove an SSH key. Its sessions close.
+      tags: [me]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "204":
+          description: The key no longer works.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/device/code:
     post:
       operationId: startDeviceLogin
@@ -18307,6 +18388,18 @@ components:
         created_at: {type: string, format: date-time}
         last_used_at: {type: string, format: date-time}
         expires_at: {type: string, format: date-time}
+    SshKey:
+      type: object
+      required: [id, label, type, fingerprint, created_at, expires_at, expired]
+      properties:
+        id: {type: string, format: uuid}
+        label: {type: string}
+        type: {type: string, description: "Such as `ssh-ed25519`."}
+        fingerprint: {type: string, description: "As `ssh-keygen -l` shows it, `SHA256:…`."}
+        created_at: {type: string, format: date-time}
+        expires_at: {type: string, format: date-time}
+        expired: {type: boolean}
+        last_used_at: {type: string, format: date-time}
     DeviceRequest:
       type: object
       required: [user_code, machine, os, version, scopes, created_at, expires_at]

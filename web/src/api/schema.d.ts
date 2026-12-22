@@ -2218,6 +2218,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/ssh-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The person's SSH public keys, for their own editor.
+         * @description Profile → SSH keys (spec §26.3), the oldest first, expired ones too.
+         *     `allowed` is whether the person's `sync.local_ide` is `ssh_gateway`.
+         */
+        get: operations["listMySshKeys"];
+        put?: never;
+        /**
+         * Register an SSH public key.
+         * @description A Microsoft session needs a recent sign-in (403 `step_up_required`),
+         *     because the key opens the person's igloos for as long as it lasts. 403 `not_entitled`
+         *     without `sync.local_ide`; 422 `invalid` naming the field; 409
+         *     `too_many` or `key_taken`.
+         */
+        post: operations["addMySshKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/ssh-keys/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove an SSH key. Its sessions close. */
+        delete: operations["removeMySshKey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/device/code": {
         parameters: {
             query?: never;
@@ -10871,6 +10916,22 @@ export interface components {
             /** Format: date-time */
             expires_at: string;
         };
+        SshKey: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+            /** @description Such as `ssh-ed25519`. */
+            type: string;
+            /** @description As `ssh-keygen -l` shows it, `SHA256:…`. */
+            fingerprint: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            expired: boolean;
+            /** Format: date-time */
+            last_used_at?: string;
+        };
         DeviceRequest: {
             user_code: string;
             /** @description What the computer calls itself. It can say anything. */
@@ -17364,6 +17425,91 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description The token no longer works. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listMySshKeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The keys. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        keys: components["schemas"]["SshKey"][];
+                        allowed: boolean;
+                        /** @description How many keys a person may have. */
+                        max: number;
+                        /** @description The longest a key may last. */
+                        max_days: number;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    addMySshKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Empty takes the key's own comment. */
+                    label?: string;
+                    /** @description The line of a .pub file: an ed25519 or ECDSA key. */
+                    public_key: string;
+                    expires_in_days: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The key. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SshKey"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    removeMySshKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The key no longer works. */
             204: {
                 headers: {
                     [name: string]: unknown;

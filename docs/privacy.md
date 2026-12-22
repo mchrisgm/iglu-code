@@ -102,6 +102,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `site_versions` | a user id: who made or changed it | Published snapshot versions | The site's owner | Until the site is deleted |
 | `site_viewers` | user id, first and last visit | Who visited a site | The hosting edge | `privacy.retention_edge_logs_days` |
 | `sites` | owner id, audience | Hosted sites | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
+| `ssh_keys` | user id, label, public key | SSH keys for the person's own editor | The person | Until the person removes it |
 | `status_incident_updates` | a user id: who made or changed it | Status page updates | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `status_incidents` | a user id: who made or changed it | Status page incidents | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `status_overrides` | a user id: who made or changed it | Status overrides | Admins | Until they expire |
