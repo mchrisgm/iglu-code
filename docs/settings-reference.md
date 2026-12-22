@@ -2349,6 +2349,22 @@ Only through the AI gateway. When on and the gateway address is set, every AI pr
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `ai.mcp_calls_per_minute`
+
+AI tool calls a minute. How many calls the AI tools on a person's laptop may make to Iglu each minute, all their computers together. Further calls are refused until the minute is over.
+
+| | |
+|---|---|
+| Type | int, min 1, max 1000, in calls |
+| Default | `60` |
+| Subcategory | Laptop AI tools |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `ai.usage_ack_text`
 
 AI usage acknowledgement. What people tick, once for each AI provider, before they first choose it for an igloo.
@@ -2384,7 +2400,7 @@ AI providers. The AI assistants an igloo may reach, by provider ID from the cata
 
 ### `ai.mcp`
 
-Iglu for AI tools on laptops. Whether AI tools on a person's laptop may use Iglu: not at all, to read, or to act.
+Iglu for AI tools on laptops. Whether AI tools on a person's laptop may use Iglu through the iglu command: not at all, to read, or to act as well. What they read, such as igloo names and statuses, goes to the AI service the person uses.
 
 | | |
 |---|---|
@@ -2401,7 +2417,7 @@ Iglu for AI tools on laptops. Whether AI tools on a person's laptop may use Iglu
 
 ### `ai.mcp_logs`
 
-Log laptop AI tool calls. Whether every call a laptop AI tool makes to Iglu is logged. A requirement: the strictest value applies.
+Job logs for AI tools. Whether AI tools on a person's laptop may read the last 200 lines of their jobs' logs, with secrets masked. What they read goes to the AI service the person uses.
 
 | | |
 |---|---|
@@ -2409,7 +2425,7 @@ Log laptop AI tool calls. Whether every call a laptop AI tool makes to Iglu is l
 | Default | `false` |
 | Subcategory | Laptop AI tools |
 | Scopes | global, policy, user_override |
-| Policy merge | strictest |
+| Policy merge | or |
 | Control | hard |
 | Restart needed | none |
 | Needs a second approver | no |

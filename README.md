@@ -444,7 +444,7 @@ could work around it (spec §5.6). The table is generated from the settings regi
 | `hosting.local_forward` | Local forwarding | hard |
 | `ai.ai_providers` | AI providers | hard |
 | `ai.mcp` | Iglu for AI tools on laptops | hard |
-| `ai.mcp_logs` | Log laptop AI tool calls | hard |
+| `ai.mcp_logs` | Job logs for AI tools | hard |
 | `secrets.secret_names` | Secrets | hard |
 | `secrets.personal` | Personal secrets | hard |
 | `secrets.max_personal` | Personal secrets per person | hard |
