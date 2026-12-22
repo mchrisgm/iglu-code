@@ -8318,6 +8318,9 @@ type HeldWay struct {
 	// PrincipalId The group's id; absent for `user` and `emergency_list`.
 	PrincipalId *string `json:"principal_id,omitempty"`
 
+	// PrincipalName The group's name; absent when there is none to give.
+	PrincipalName *string `json:"principal_name,omitempty"`
+
 	// PrincipalType `user` (given to the person), `entra_group`, `iglu_group`, or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS.
 	PrincipalType string `json:"principal_type"`
 

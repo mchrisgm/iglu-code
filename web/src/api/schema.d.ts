@@ -11274,6 +11274,8 @@ export interface components {
             principal_type: string;
             /** @description The group's id; absent for `user` and `emergency_list`. */
             principal_id?: string;
+            /** @description The group's name; absent when there is none to give. */
+            principal_name?: string;
             scope: components["schemas"]["AssignmentScope"];
             /** @description The same in words, as Check access explains it. */
             how: string;
