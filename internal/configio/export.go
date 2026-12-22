@@ -117,8 +117,21 @@ func (e *Exporter) Export(ctx context.Context, sel Selection, format string, by 
 	return e.export(ctx, sel, format, by, within, "")
 }
 
+// ExportWith is a whole export with more objects than Iglu holds, signed with
+// its key, for mock mode's bundle to try the import wizard with (spec §30).
+// extra is keyed by path without the extension, such as "groups/data-science".
+func (e *Exporter) ExportWith(ctx context.Context, sel Selection, format string, by Person, extra map[string]any) ([]byte, error) {
+	more := make([]file, 0, len(extra))
+	for path, object := range extra {
+		kind, _, _ := strings.Cut(path, "/")
+		more = append(more, file{kind: kind, path: path, object: object})
+	}
+	bundle, _, err := e.export(ctx, sel, format, by, nil, "", more...)
+	return bundle, err
+}
+
 // export is Export, of owner's igloos only when owner is set.
-func (e *Exporter) export(ctx context.Context, sel Selection, format string, by Person, within Within, owner string) ([]byte, Manifest, error) {
+func (e *Exporter) export(ctx context.Context, sel Selection, format string, by Person, within Within, owner string, more ...file) ([]byte, Manifest, error) {
 	sel, err := check(sel)
 	if err != nil {
 		return nil, Manifest{}, err
@@ -133,6 +146,7 @@ func (e *Exporter) export(ctx context.Context, sel Selection, format string, by 
 	if err != nil {
 		return nil, Manifest{}, err
 	}
+	files = append(files, more...)
 	key, err := e.Keys.Current(ctx)
 	if err != nil {
 		return nil, Manifest{}, err

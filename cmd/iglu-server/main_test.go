@@ -117,6 +117,23 @@ func TestLoadConfigReadsMockMode(t *testing.T) {
 	}
 }
 
+func TestLoadConfigReadsIgluDemo(t *testing.T) {
+	for _, c := range []struct {
+		mock, demo, want string
+		refused          bool
+	}{
+		{"1", "", "", false}, {"1", "1", "1", false}, {"1", "fresh", "fresh", false},
+		{"1", "yes", "", true}, {"", "1", "", true},
+	} {
+		env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_ENC_KEYS": testKeys, "IGLU_WORKSPACE_DOMAIN": "ws.iglu.firm.example",
+			"IGLU_BASE_URL": "https://iglu.firm.example", "IGLU_MOCK": c.mock, "IGLU_DEMO": c.demo}
+		cfg, problems := loadConfig(func(k string) string { return env[k] })
+		if cfg.demo != c.want || (len(problems) == 1 && strings.Contains(problems[0], "IGLU_DEMO")) != c.refused {
+			t.Errorf("IGLU_MOCK=%q IGLU_DEMO=%q: demo = %q, problems = %q", c.mock, c.demo, cfg.demo, problems)
+		}
+	}
+}
+
 func TestLoadConfigChecksTheBaseURL(t *testing.T) {
 	load := func(extra map[string]string) (config, []string) {
 		env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_ENC_KEYS": testKeys, "IGLU_WORKSPACE_DOMAIN": "ws.iglu.firm.example"}

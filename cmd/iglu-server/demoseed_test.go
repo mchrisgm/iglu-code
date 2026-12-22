@@ -1,0 +1,175 @@
+package main
+
+import (
+	"context"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/capacity"
+	"github.com/mchrisgm/iglu-code/internal/configio"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
+	"github.com/mchrisgm/iglu-code/internal/egress"
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
+	"github.com/mchrisgm/iglu-code/internal/groups"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/keyring"
+	"github.com/mchrisgm/iglu-code/internal/mock"
+	"github.com/mchrisgm/iglu-code/internal/network"
+	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/packages"
+	"github.com/mchrisgm/iglu-code/internal/policies"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
+	"github.com/mchrisgm/iglu-code/internal/roles"
+	"github.com/mchrisgm/iglu-code/internal/settings"
+	"github.com/mchrisgm/iglu-code/internal/store"
+	"github.com/mchrisgm/iglu-code/internal/store/storetest"
+)
+
+func TestTheDemoStoryIsSeededOnceAndItsIgloosRun(t *testing.T) {
+	ctx, stop := context.WithTimeout(context.Background(), time.Minute)
+	defer stop()
+	pool, err := store.Open(ctx, storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	keys, err := keyring.Parse(testKeys)
+	must(err)
+	entries, err := roles.ParseRoleMap(mock.RoleMap())
+	must(err)
+	must(store.Prepare(ctx, pool))
+	must(roles.Sync(ctx, pool))
+	must(groups.Sync(ctx, pool))
+	must(policies.Sync(ctx, pool))
+	_, err = roles.ImportRoleMap(ctx, pool, entries)
+	must(err)
+	must(seedMockOrganisation(ctx, pool, keys))
+	must(store.New(pool).SeedSetting(ctx, store.SeedSettingParams{Key: "hosting.web_zone", ValueJson: []byte(`"apps.localhost"`)}))
+	config := settings.New(pool)
+	must(config.Load(ctx))
+	must(registerMockTemplate(ctx, pool))
+	must(seedMockRuntimes(ctx, pool))
+
+	fake := proxmox.NewFake(mockTemplate, demoPythonTemplate, demoBlockedTemplate)
+	log, ents := audit.New(pool, keys), entitlements.NewService(pool, config)
+	svc := igloos.New(pool, fake, log, keys, 20000, 20099)
+	svc.Entitlements, svc.Settings, svc.Dial = ents, config, mockDial
+	d := demo{pool: pool, igloos: svc, access: roles.New(pool),
+		sites: newSites(pool, keys, config, ents, log, notify.New(pool), &datasources.Checker{Catalog: datasources.NewCatalog(pool, nil), Access: datasources.NewAccess(pool), Fields: ents, Decode: config.Decode})}
+
+	fake.ShareStorage()
+	fake.AddNode("pve-mock-2", 16, 64)
+	must(capacity.New(pool).Sample(ctx, fake.Resources, proxmox.FakeStorage, time.Now()))
+	publish, err := seedDemo(ctx, d)
+	must(err)
+	if publish == nil {
+		t.Fatal("the first run seeds")
+	}
+	subnet := network.Config{
+		Subnet: netip.MustParsePrefix("10.77.0.0/24"), Bridge: "vmbr1", Gateway: netip.MustParseAddr("10.77.0.1"),
+		Internal: netip.MustParseAddr("10.77.0.2"), DNS: netip.MustParseAddr("10.77.0.1"),
+	}
+	p := igloos.NewProvisioner(svc, subnet, "", "")
+	for range 12 { // old-python and the three, each in two halves
+		_, err := p.Next(ctx)
+		must(err)
+		must(bootMockAgents(ctx, pool, svc))
+	}
+	must(publish(ctx))
+
+	count := func(query string) (n int) {
+		t.Helper()
+		must(pool.QueryRow(ctx, query).Scan(&n))
+		return n
+	}
+	for query, want := range map[string]int{
+		`SELECT count(*) FROM igloos WHERE status = 'running'`:                             4,
+		`SELECT count(*) FROM sites WHERE ended_at IS NULL`:                                3,
+		`SELECT count(*) FROM sites WHERE name = 'ops-docs' AND state = 'live'`:            1,
+		`SELECT count(*) FROM site_names WHERE name = 'old-report' AND kind = 'cooldown'`:  1,
+		`SELECT count(*) FROM projects`:                                                    2,
+		`SELECT count(*) FROM templates WHERE status = 'blocked'`:                          1,
+		`SELECT count(*) FROM roles WHERE name IN ('team_lead', 'data_steward')`:           2,
+		`SELECT count(*) FROM status_incidents WHERE resolved_at IS NOT NULL`:              1,
+		`SELECT count(*) FROM status_incidents WHERE kind = 'maintenance'`:                 1,
+		`SELECT count(*) FROM tutorial_progress`:                                           4,
+		`SELECT count(*) FROM egress_sets`:                                                 3,
+		`SELECT count(*) FROM package_registries`:                                          4,
+		`SELECT count(*) FROM package_profiles`:                                            2,
+		`SELECT count(*) FROM naming_rules WHERE id IN ('quant-repos', 'site-names')`:      2,
+	} {
+		if got := count(query); got != want {
+			t.Errorf("%s = %d, want %d", query, got, want)
+		}
+	}
+
+	// The proxy judges the mock igloos' requests by their own rules.
+	allowed, refused := 0, 0
+	proxy := &egress.Proxy{Igloo: egress.Lookup(store.New(pool), config, ents, nil), Decided: func(_ egress.Igloo, _ string, _ int, reason string) {
+		if reason == "" {
+			allowed++
+		} else {
+			refused++
+		}
+	}}
+	demoUpstream(ctx, proxy)
+	for n := range len(demoRequests) {
+		must(demoTraffic(ctx, pool, proxy, n))
+	}
+	if allowed == 0 || refused == 0 {
+		t.Errorf("demo traffic: %d allowed, %d refused; want some of each", allowed, refused)
+	}
+
+	// A second start changes nothing, and what was deleted stays deleted.
+	must(packages.NewProfiles(pool).Delete(ctx, "firm-web"))
+	again, err := seedDemo(ctx, d)
+	must(err)
+	if again != nil || count(`SELECT count(*) FROM package_profiles`) != 1 || count(`SELECT count(*) FROM igloos`) != 4 {
+		t.Error("a second start seeded again")
+	}
+
+	// The bundle is signed and holds what this instance does not.
+	exporter := &configio.Exporter{Keys: configio.NewKeys(pool, keys), Settings: config, Policies: policies.New(pool), Groups: groups.New(pool),
+		Roles: d.access, Pool: pool, Now: time.Now, EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool),
+		Profiles: packages.NewProfiles(pool)}
+	dir := t.TempDir()
+	must(writeDemoBundle(ctx, exporter, dir))
+	bundle, err := os.ReadFile(filepath.Join(dir, "iglu-demo-config.zip"))
+	must(err)
+	_, files, signed, err := configio.Read(bundle)
+	must(err)
+	if !signed || files["groups/data-science.yaml"] == nil || files["policies/data-science-sandbox.yaml"] == nil {
+		t.Errorf("bundle: signed %v, %d files", signed, len(files))
+	}
+}
+
+func TestTheDemoSetupIsHalfDoneOnce(t *testing.T) {
+	ctx := context.Background()
+	pool, err := store.Open(ctx, storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := store.Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := seedDemoFresh(ctx, pool); err != nil {
+			t.Fatal(err)
+		}
+	}
+	raw, err := store.New(pool).SetupProgress(ctx)
+	if err != nil || len(raw) == 0 {
+		t.Errorf("setup progress = %s, %v", raw, err)
+	}
+}

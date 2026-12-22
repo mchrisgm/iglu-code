@@ -184,6 +184,9 @@ type config struct {
 	databaseURL string
 	// mock replaces every external system with a simulation (spec §30).
 	mock bool
+	// demo is IGLU_DEMO, mock mode only: "1" seeds the demo story, "fresh"
+	// a half-done setup wizard (demoseed.go).
+	demo string
 	// keys encrypts tokens and other secrets before they are stored (spec §3).
 	keys *keyring.Keyring
 	// baseURL is the main origin as browsers see it, with no trailing slash.
@@ -274,6 +277,15 @@ func loadConfig(getenv func(string) string) (config, []string) {
 		cfg.mock = true
 	default:
 		problems = append(problems, fmt.Sprintf("IGLU_MOCK is %q: use 1 for mock mode, or leave it unset", v))
+	}
+	switch v := getenv("IGLU_DEMO"); {
+	case v == "":
+	case v != "1" && v != "fresh":
+		problems = append(problems, fmt.Sprintf("IGLU_DEMO is %q: use 1 for the demo data, fresh for a half-done setup, or leave it unset", v))
+	case !cfg.mock:
+		problems = append(problems, "IGLU_DEMO seeds made-up data, so it works only with IGLU_MOCK=1")
+	default:
+		cfg.demo = v
 	}
 	cfg.insecureDev = getenv("IGLU_ALLOW_INSECURE_DEV") == "1"
 	cfg.entraClientSecret = getenv("IGLU_ENTRA_CLIENT_SECRET")
@@ -607,6 +619,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	if err != nil {
 		return err
 	}
+	if fake, ok := pve.(*proxmox.Fake); ok && cfg.demo == "1" {
+		fake.AddTemplate(demoPythonTemplate)
+		fake.AddTemplate(demoBlockedTemplate)
+	}
 	var iglooNet network.Config
 	if pve != nil {
 		if iglooNet, err = loadNetwork(config.Decode); err != nil {
@@ -877,6 +893,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				}
 			},
 			Limits: egressLimits(config), Never: neverProxied(iglooNet)}
+		if cfg.demo == "1" {
+			demoUpstream(ctx, proxy)
+			go runDemoTraffic(ctx, pool, proxy)
+		}
 		openData = proxy.OpenTo
 		dataActivity := datasources.NewActivity(pool, dataCheck)
 		dataActivity.Log = dataEvents
@@ -1214,6 +1234,32 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Versions: changeRequests, Groups: groups.New(pool), Roles: access, Pool: pool, Now: time.Now,
 		EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool), Profiles: packages.NewProfiles(pool),
 		CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), DataSources: dataCatalog, Reviews: reviews, Audit: auditLog, Archives: projects.NewArchives(pool, cfg.keys), Entitlements: ents, Pending: invites}
+	// The demo story (spec §30) needs the services above.
+	switch {
+	case cfg.demo == "fresh":
+		if err := seedDemoFresh(ctx, pool); err != nil {
+			return err
+		}
+	case cfg.demo == "1" && iglooRecords != nil:
+		// Sampled now, or the demo's igloos queue until the first sample.
+		if err := room.Sample(ctx, pve.Resources, proxmox.FakeStorage, time.Now()); err != nil {
+			return err
+		}
+		publish, err := seedDemo(ctx, demo{pool: pool, igloos: iglooRecords, sites: sites, access: access})
+		if err != nil {
+			return err
+		}
+		if publish != nil {
+			go func() {
+				if err := publish(ctx); err != nil && ctx.Err() == nil {
+					slog.Error("the demo snapshot was not published", "event", "mock.demo_publish_failed", "error", err.Error())
+				}
+			}()
+		}
+		if err := writeDemoBundle(ctx, exporter, "deploy/demo"); err != nil {
+			slog.Warn("the demo configuration bundle was not written", "event", "mock.demo_bundle_failed", "error", err.Error())
+		}
+	}
 	// The nightly configuration backup (spec §13.4), when a folder is set.
 	go monitor.Every(ctx, "config-backup", 15*time.Minute, nil, func(ctx context.Context) error {
 		var dir string
