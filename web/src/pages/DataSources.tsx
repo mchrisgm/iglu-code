@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'rea
 import { ApiError, getJSON, sendJSON, type CABundle, type Me } from '../api/client'
 import { Button, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import {
+  anonymousWarning,
   authModeNames,
   authModesFor,
   bodyOf,
@@ -365,6 +366,11 @@ export function DataSourceForm({ draft, isNew, edit, failed, slugTouched, touchS
         ))}
       </fieldset>
       {failed('auth_modes') && <p className="field__error">{failed('auth_modes')}</p>}
+      {anonymousWarning(draft.auth_modes) && (
+        <p className="notice" role="status">
+          {anonymousWarning(draft.auth_modes)}
+        </p>
+      )}
       {draft.auth_modes.includes('service') && (
         <>
           <TextField

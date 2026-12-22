@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bodyOf, bytesText, configBody, draftOf, reportBySource, reportPath, slugFrom, viaText, withClassification, withType, type DataAccessHolder, type DataAccessReportRow, type DataSource } from './dataSourceView'
+import { anonymousWarning, bodyOf, bytesText, configBody, draftOf, reportBySource, reportPath, slugFrom, viaText, withClassification, withType, type DataAccessHolder, type DataAccessReportRow, type DataSource } from './dataSourceView'
 
 const me = { id: 'u1', name: 'Carol Clark' }
 
@@ -119,5 +119,10 @@ describe('the data access report', () => {
       ['a', ['p1', 'p2']],
       ['b', ['p1']],
     ])
+  })
+
+  it('warns when a source needs no sign-in', () => {
+    expect(anonymousWarning(['service', 'anonymous'])).toMatch(/cannot tell who is connecting/)
+    expect(anonymousWarning(['service'])).toBeNull()
   })
 })

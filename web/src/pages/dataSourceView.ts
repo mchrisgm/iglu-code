@@ -160,6 +160,13 @@ export const authModeNames: Record<DataAuthMode, string> = {
   anonymous: 'No sign-in',
 }
 
+/** The warning under the sign-in ways (spec §8.2), or null without "No sign-in". */
+export function anonymousWarning(modes: DataAuthMode[]): string | null {
+  return modes.includes('anonymous')
+    ? 'With no sign-in, the source cannot tell who is connecting. Use it only for public APIs, or exports that limit which machines may mount them.'
+    : null
+}
+
 /** What the form holds: every value as typed. Config values are strings, or booleans for yes/no settings. */
 export type DataSourceDraft = {
   slug: string
