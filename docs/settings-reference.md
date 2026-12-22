@@ -3084,7 +3084,7 @@ Command audit. Whether the commands typed in an igloo's terminals are recorded. 
 | Scopes | global, policy, user_override, igloo |
 | Policy merge | strictest |
 | Control | advisory |
-| Restart needed | igloo |
+| Restart needed | none |
 | Needs a second approver | yes |
 | Sensitive | no |
 | Since | 0.1.0 |
