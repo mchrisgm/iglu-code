@@ -126,6 +126,10 @@ Publishing runs the data-loss scan of the owner's download rules (`dlp_scan`) ov
 files. Matches never block: the site page lists them, masked, and the `site.publish`
 audit event records them.
 
+The edge checks each viewer again every 5 minutes, and at their next request after a
+change to groups, policies, grants, settings, project members, barriers, an account's
+status or their sign-in.
+
 ## What keeps a site in step
 
 Once a minute Iglu checks every site against its igloo and its owner's settings

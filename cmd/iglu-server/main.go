@@ -964,6 +964,14 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			}()
 		}
 	}
+	// Anything that can change who may open a site has the edge check again.
+	wake := ents.Changed
+	ents.Changed = func() {
+		sites.Touch()
+		if wake != nil {
+			wake()
+		}
+	}
 	ents.Listening = func(up bool) { monitor.Up("entitlements", up) }
 	monitor.Register("entitlements")
 	// Started once ents.Changed and ents.Listening are set, which it reads.

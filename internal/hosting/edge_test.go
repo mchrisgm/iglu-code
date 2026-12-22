@@ -588,3 +588,61 @@ func TestAHaltCutsAnAnswerStillStreaming(t *testing.T) {
 		})
 	}
 }
+
+// Spec §24.6: the edge checks a viewer again at once on any relevant change,
+// not only a change to the site.
+func TestTouchChecksViewersAgainAtOnce(t *testing.T) {
+	f := newShared(t)
+	e := f.edge(f.svc, &upstream{})
+	cookie := f.bob(t, e)
+	get := func() int {
+		r := httptest.NewRequest(http.MethodGet, "https://"+sharedHost+"/", nil)
+		r.Header.Set("User-Agent", browser)
+		r.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		e.ServeHTTP(w, r)
+		return w.Code
+	}
+	if c := get(); c != http.StatusOK {
+		t.Fatalf("before: %d", c)
+	}
+	if _, err := f.pool.Exec(t.Context(), `UPDATE users SET status = 'suspended', suspended_reason = 'manual' WHERE id = $1`, f.other); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.Touch()
+	if c := get(); c != http.StatusNotFound {
+		t.Errorf("a suspended viewer after a touch: %d", c)
+	}
+}
+
+// What can take a viewer's access away is announced on the channel the server
+// listens to, so every instance checks again (spec §24.6).
+func TestSessionAndAccountChangesAreAnnounced(t *testing.T) {
+	f := newShared(t)
+	ctx := t.Context()
+	conn, err := f.pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(ctx, "LISTEN iglu_entitlements"); err != nil {
+		t.Fatal(err)
+	}
+	project := f.row(t, `INSERT INTO projects (name, slug, owner_id) VALUES ('P', 'pp', $1) RETURNING id::text`, f.owner)
+	for _, sql := range []string{
+		`DELETE FROM sessions`,
+		`UPDATE users SET status = 'suspended', suspended_reason = 'manual'`,
+		`INSERT INTO project_members (project_id, user_id) VALUES ('` + project + `', '` + f.other + `')`,
+		`INSERT INTO barriers (name, mode) VALUES ('wall', 'block')`,
+	} {
+		if _, err := f.pool.Exec(ctx, sql); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+		wait, cancel := context.WithTimeout(ctx, 2*time.Second)
+		_, err := conn.Conn().WaitForNotification(wait)
+		cancel()
+		if err != nil {
+			t.Fatalf("%s was not announced: %v", sql, err)
+		}
+	}
+}

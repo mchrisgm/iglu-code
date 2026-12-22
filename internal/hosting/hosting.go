@@ -643,6 +643,10 @@ func changes(a, b store.Site) map[string]any {
 	return out
 }
 
+// Touch has the edge check every viewer again at its next request, for a
+// change that alters no site row: a group, a policy, a sign-out (spec §24.6).
+func (s *Service) Touch() { s.generation.Add(1) }
+
 // bump tells the edge its routes are out of date.
 func (s *Service) bump() {
 	s.generation.Add(1)
