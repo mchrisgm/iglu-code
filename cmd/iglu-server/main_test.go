@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/api"
+	"github.com/mchrisgm/iglu-code/internal/registry"
 )
 
 func TestServeAnswersAndStopsCleanlyOnCancel(t *testing.T) {
@@ -327,23 +328,21 @@ func TestWorkspaceConfigNeedsADomainOutsideDevelopment(t *testing.T) {
 	}
 }
 
-func TestLoadConfigReadsTheEgressLimits(t *testing.T) {
-	for _, tc := range []struct {
-		mbps, conns string
-		wantBytes   float64
-		wantConns   int
-		problem     bool
-	}{
-		{"", "", 50e6 / 8, 200, false},
-		{"100", "500", 100e6 / 8, 500, false},
-		{"0", "", 50e6 / 8, 200, true},
-		{"fast", "", 50e6 / 8, 200, true},
-		{"", "-1", 50e6 / 8, 200, true},
-	} {
-		env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_MOCK": "1", "EGRESS_MBPS_PER_IGLOO": tc.mbps, "EGRESS_MAX_CONNECTIONS_PER_IGLOO": tc.conns}
-		cfg, problems := loadConfig(func(k string) string { return env[k] })
-		if cfg.egressBytesPerSecond != tc.wantBytes || cfg.egressMaxConns != tc.wantConns || (len(problems) > 0) != tc.problem {
-			t.Errorf("mbps %q conns %q: got %v B/s %d, problems %q", tc.mbps, tc.conns, cfg.egressBytesPerSecond, cfg.egressMaxConns, problems)
+// §7.5 with §5.7: the caps are registry settings, seeded from the
+// environment at the first start, and a bad seed refuses it.
+func TestTheEgressLimitsAreSettingsSeededFromTheEnvironment(t *testing.T) {
+	for env, key := range map[string]string{"EGRESS_MBPS_PER_IGLOO": "network.egress_mbps_per_igloo", "EGRESS_MAX_CONNECTIONS_PER_IGLOO": "network.egress_max_connections_per_igloo"} {
+		def, ok := registry.Lookup(key)
+		if !ok || def.EnvSeed != env || def.Category != "network_egress" {
+			t.Fatalf("%s: %+v", key, def)
+		}
+		if raw, err := def.ParseSeed("100"); err != nil || string(raw) != "100" {
+			t.Errorf("%s=100: %s %v", env, raw, err)
+		}
+		for _, bad := range []string{"0", "-1", "fast"} {
+			if _, err := def.ParseSeed(bad); err == nil {
+				t.Errorf("%s=%s was accepted", env, bad)
+			}
 		}
 	}
 }

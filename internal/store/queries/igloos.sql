@@ -43,11 +43,16 @@ SELECT vmid, node, name, tags, first_seen, last_seen FROM igloo_orphans ORDER BY
 -- name: InsertIgloo :one
 -- A new igloo waits in the provision queue.
 INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json, repo_refs_json, moved_from, runtimes_json, billing_group_id, project_id, restore_from,
-                    practice, practice_tutorial)
+                    practice, practice_tutorial, scm_providers)
 VALUES (@owner_id, @name, @description, @template_id, @template_version, @settings_json, coalesce(sqlc.narg(repo_refs_json)::jsonb, '[]'),
         sqlc.narg(moved_from), coalesce(sqlc.narg(runtimes_json)::jsonb, '{}'), sqlc.narg(billing_group_id), sqlc.narg(project_id), sqlc.narg(restore_from),
-        sqlc.narg(practice_tutorial)::text IS NOT NULL, sqlc.narg(practice_tutorial))
+        sqlc.narg(practice_tutorial)::text IS NOT NULL, sqlc.narg(practice_tutorial), coalesce(sqlc.narg(scm_providers)::text[], '{}'))
 RETURNING id;
+
+-- name: AddIglooProvider :exec
+-- A clone from a provider opens its hosts to the igloo in network mode none.
+UPDATE igloos SET scm_providers = array_append(scm_providers, @provider::text)
+WHERE id = @id AND NOT @provider::text = ANY(scm_providers);
 
 -- name: ClearIglooMovedFrom :exec
 -- The work folder was not copied, so there is no old igloo to offer to delete.

@@ -1697,6 +1697,40 @@ Egress blocklist. Domains no igloo may reach through the egress proxy, in any ne
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `network.egress_mbps_per_igloo`
+
+Egress bandwidth per igloo. The bandwidth each igloo gets through the egress proxy, shared by all its connections in both directions.
+
+| | |
+|---|---|
+| Type | int, min 1, max 100000, in Mbit/s |
+| Default | `50` |
+| Subcategory | Egress |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `EGRESS_MBPS_PER_IGLOO` environment variable |
+
+### `network.egress_max_connections_per_igloo`
+
+Egress connections per igloo. How many connections an igloo may hold open through the egress proxy. More are refused as too_many_connections.
+
+| | |
+|---|---|
+| Type | int, min 1, max 100000, in connections |
+| Default | `200` |
+| Subcategory | Egress |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `EGRESS_MAX_CONNECTIONS_PER_IGLOO` environment variable |
+
 ### `network.public_registry_domains`
 
 Public registry domains. The public package registries. While a person's policies do not allow public registries, igloos cannot reach these, even with open internet, and use the firm's registry profiles instead.
@@ -1705,6 +1739,22 @@ Public registry domains. The public package registries. While a person's policie
 |---|---|
 | Type | list of domain |
 | Default | `["pypi.org","files.pythonhosted.org","registry.npmjs.org","registry.yarnpkg.com","repo.anaconda.com","conda.anaconda.org","repo1.maven.org","repo.maven.apache.org","plugins.gradle.org","api.nuget.org","www.nuget.org","proxy.golang.org","sum.golang.org","crates.io","static.crates.io","index.crates.io","cloud.r-project.org","cran.r-project.org","rubygems.org","open-vsx.org","marketplace.visualstudio.com","*.vsassets.io"]` |
+| Subcategory | Egress |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `network.internal_service_cidrs`
+
+Internal registry and AI gateway networks. The internal networks package registries and AI gateways may be in. An igloo reaches an internal address through the egress proxy only when the name is a registry of its own package profiles or a domain of an AI provider it chose (a wildcard domain never does), and the address is in one of these. Empty allows none.
+
+| | |
+|---|---|
+| Type | list of cidr |
+| Default | `[]` |
 | Subcategory | Egress |
 | Scopes | global |
 | Control | hard |

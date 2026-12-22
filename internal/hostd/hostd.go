@@ -62,6 +62,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /save_point_sizes", s.savePointSizes)
 	mux.HandleFunc("POST /adopt_guest", s.adoptGuest)
 	mux.HandleFunc("POST /view_files", s.viewFiles)
+	mux.HandleFunc("POST /set_services", s.setServices)
 	return mux
 }
 

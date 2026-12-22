@@ -97,6 +97,9 @@ type Service struct {
 		Send(ctx context.Context, users []string, n notify.Notice) (int, error)
 		SendOnce(ctx context.Context, key string, users []string, n notify.Notice) (bool, error)
 	}
+	// Admins, if set, lists who is told of platform trouble, such as a full
+	// igloo subnet (spec §7.1).
+	Admins func(ctx context.Context) ([]string, error)
 	// Frozen, if set, returns the message of a freeze in force that covers an
 	// owner's igloo made from a template, or "" (spec §15.1).
 	Frozen func(ctx context.Context, owner pgtype.UUID, template string) (string, error)

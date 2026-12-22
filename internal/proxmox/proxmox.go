@@ -70,6 +70,9 @@ type API interface {
 	// IPSet lists a cluster IPSet's entries, such as iglu_services (§7.2).
 	IPSet(ctx context.Context, name string) ([]IPSetEntry, error)
 	AddToIPSet(ctx context.Context, name string, entry IPSetEntry) error
+	// IPSets names the cluster IPSets; CreateIPSet makes an empty one.
+	IPSets(ctx context.Context) ([]string, error)
+	CreateIPSet(ctx context.Context, name string) error
 	DeleteFromIPSet(ctx context.Context, name, cidr string) error
 
 	// RRDData reads a container's statistics over a timeframe (hour, day or
@@ -135,6 +138,8 @@ type Snapshot struct {
 type IPSetEntry struct {
 	CIDR    string `json:"cidr"`
 	Comment string `json:"comment,omitempty"`
+	// NoMatch is 1 on an entry that excludes its addresses from the set.
+	NoMatch int `json:"nomatch,omitempty"`
 }
 
 // Rule is one firewall rule of a container. Empty fields match anything.
@@ -570,6 +575,26 @@ func (c *Client) IPSet(ctx context.Context, name string) ([]IPSetEntry, error) {
 	var out []IPSetEntry
 	err := c.call(ctx, http.MethodGet, "/cluster/firewall/ipset/"+url.PathEscape(name), nil, &out)
 	return out, err
+}
+
+// IPSets implements API.
+func (c *Client) IPSets(ctx context.Context) ([]string, error) {
+	var got []struct {
+		Name string `json:"name"`
+	}
+	if err := c.call(ctx, http.MethodGet, "/cluster/firewall/ipset", nil, &got); err != nil {
+		return nil, err
+	}
+	out := make([]string, len(got))
+	for i, s := range got {
+		out[i] = s.Name
+	}
+	return out, nil
+}
+
+// CreateIPSet implements API.
+func (c *Client) CreateIPSet(ctx context.Context, name string) error {
+	return c.call(ctx, http.MethodPost, "/cluster/firewall/ipset", url.Values{"name": {name}}, nil)
 }
 
 // AddToIPSet implements API.

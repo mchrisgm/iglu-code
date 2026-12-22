@@ -190,6 +190,9 @@ func (b *build) fail(ctx context.Context, err error) {
 	if dbErr == nil && n > 0 {
 		dbErr = b.event(ctx, "provision.failed", map[string]any{"step": b.step, "error": reason})
 		b.p.svc.broke(ctx, b.id, reason)
+		if errors.Is(err, network.ErrNoAddress) {
+			b.p.svc.poolFull(ctx)
+		}
 	}
 	if dbErr != nil {
 		slog.Error("the igloo's failure was not recorded; recovery will catch it", "event", "provision.record_failed", "igloo_id", b.id.String(), "error", dbErr.Error())
@@ -406,6 +409,10 @@ func containerConfig(net network.Config, plan store.ProvisionPlanRow, size sizes
 		"net0":   {network.Net0(net, *plan.Ip, plan.Mac)},
 		"onboot": {"0"},
 		"tags":   {"iglu;iglu-" + plan.ShortID.String + ";owner-" + owner},
+	}
+	// §7.4: the firewall lets DNS out to the igloo resolver alone.
+	if net.DNS.IsValid() {
+		v.Set("nameserver", net.DNS.String())
 	}
 	maps.Copy(v, sizeConfig(size, have))
 	return v

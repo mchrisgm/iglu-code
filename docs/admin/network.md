@@ -24,9 +24,40 @@ connected, if they do not fit together.
 - Each igloo gets the lowest free address in the subnet, never the network or broadcast
   address, the gateway, Iglu's address or the resolver.
 - A released address rests for 10 minutes before another igloo can have it.
-- When the subnet is full, creating an igloo fails with "No free addresses, contact IT".
+- When the subnet is full, creating an igloo fails with "No free addresses, contact IT",
+  and people who hold `roles.manage` are told, at most once an hour.
 - Each igloo also gets a fixed, locally administered MAC address made from its id, so
   the firewall's MAC filter always matches it.
+
+## The resolver
+
+Iglu sets `network.igloo_dns` as each container's name server, since the firewall lets
+DNS out to that address alone. An igloo made before this gets it at the next reconcile
+pass; Proxmox applies it when the igloo next restarts.
+
+The resolver is yours to run: it should answer public names and only the internal
+names in the data source catalogue. With unbound:
+
+1. Install [`deploy/unbound-igloo.conf`](../../deploy/unbound-igloo.conf) on the host
+   that holds `network.igloo_dns`, with your address and subnet.
+2. On the Iglu host (with `IGLU_DATABASE_URL` set), make the list of names, giving the
+   internal DNS servers that answer them:
+
+   ```sh
+   iglu-admin resolver-config -forward 10.0.0.53 > iglu-names.conf
+   ```
+
+3. Copy it to `/etc/unbound/iglu-names.conf` on the resolver, then run
+   `unbound-checkconf && systemctl reload unbound`.
+
+Make it again when the catalogue changes (a cron job or timer can). The list holds the
+host names of enabled sources that igloos reach directly, such as databases. HTTPS APIs
+go through the egress proxy and drives are mounted by the node, so they need none.
+A forwarded name also answers for names under it.
+
+Iglu resolves the names of sources reached directly every five minutes. When one moves,
+it replaces the igloo's firewall rules and writes an `igloo.reconcile` audit event
+(`what: data_firewall`) with the source and the old and new addresses.
 
 ## The firewall every igloo has
 
@@ -76,9 +107,9 @@ minute (`flow_counts`) and records each igloo's traffic per data source and hour
 zero. What was last read is kept in the database (`data_flow_reads`), so several Iglu
 servers count the same traffic once and a restart loses none. A router VM gateway is not read yet, so only proxied sources are counted there.
 
-On Proxmox, keep the same two sets as cluster IPSets in
-`/etc/pve/firewall/cluster.fw` (or **Datacenter → Firewall → IPSet**), where the
-per-igloo rules for data sources will refer to them:
+Iglu also keeps the two as Proxmox cluster IPSets
+(`/etc/pve/firewall/cluster.fw`, or **Datacenter → Firewall → IPSet**), and makes them
+when they are missing:
 
 ```
 [IPSET iglu_infra] # the Iglu host
@@ -88,8 +119,21 @@ per-igloo rules for data sources will refer to them:
 10.20.0.15
 ```
 
-Today you keep both by hand. Iglu will fill `iglu_services` from the data source
-catalogue when data sources arrive (§8).
+Each reconcile pass, Iglu puts the addresses of attached data sources in the
+`iglu_services` IPSet (entries commented `iglu:data`), then, on every node with
+iglu-hostd that has the `iglu_gateway` table, replaces the elements of the nft set
+`iglu_services` with the IPSet's (`set_services`). The nft set follows the IPSet:
+**an address you add by hand goes in the IPSet, not in the nft file**, or the next pass
+removes it from the gateway. An entry that a `nomatch` entry overlaps, an alias and an
+IPv6 address are left out. Upgrade iglu-hostd on the nodes with the server.
+
+What stays by hand:
+
+- A gateway that is a separate router VM: Iglu does not reach it. Add each data
+  source's addresses to the `iglu_services` set in its nft file (and on both of a pair).
+- `iglu_infra` in the nft file, on every gateway. Iglu only makes the IPSet of that
+  name, with `network.iglu_internal_ip`.
+- The IPSet's own entries you added.
 
 ## More than one node
 
@@ -123,7 +167,9 @@ gateway address between them:
 When it applies an igloo's settings, the agent writes `/etc/iglu/proxy.env` with
 `http_proxy`, `https_proxy`, `no_proxy` and their upper-case forms, pointing at
 `http://<network.iglu_internal_ip>:3128`. `no_proxy` holds `localhost`, `127.0.0.1`,
-`::1` and Iglu's address. It also writes `/etc/apt/apt.conf.d/80iglu-proxy`, so `apt`
+`::1`, Iglu's address and the hosts of the igloo's attached data sources that are
+reached directly (databases and S3), which follow attach and detach within a reconcile
+pass. It also writes `/etc/apt/apt.conf.d/80iglu-proxy`, so `apt`
 under `sudo` finds the proxy too. The agent's own `git clone` uses the same
 variables. The template makes code-server and login shells read the file (see
 [Proxmox](proxmox.md#the-agent)). The variables only point tools at the proxy: an
@@ -157,7 +203,7 @@ What an igloo may reach depends on its **Network access** setting:
 
 | Mode | Allowed |
 |---|---|
-| `none` | Source control only: `github.com`, `*.githubusercontent.com`, `dev.azure.com`, `*.visualstudio.com` |
+| `none` | Only the source control of the igloo's own repositories: `github.com` and `*.githubusercontent.com` for GitHub, `dev.azure.com` and `*.visualstudio.com` for Azure DevOps. An igloo with no repository gets neither. Cloning one into it later (**Clone**) opens its provider |
 | `allowlist` | Source control, `login.microsoftonline.com`, the Debian security mirror, the igloo's egress sets and its extra domains |
 | `open` | Anything on ports 443 and 80 |
 
@@ -175,15 +221,20 @@ In every mode:
 - A domain means port 443. Another port must be listed with the host, such as
   `git.example.com:8443`. `*.example.com` covers every subdomain, but not
   `example.com` itself.
-- IP addresses are refused, and so is any name that resolves to an address that is
+- A request for an IP address is refused unless that address and port are exactly an
+  attached data source's or a profile registry's; the address is then checked like a
+  resolved one. A name is refused when it resolves to an address that is
   not public (private, loopback, link-local, shared or reserved). The proxy connects
-  to the address it checked, so a name cannot be pointed inside the firm.
+  to the address it checked, so a name cannot be pointed inside the firm. The
+  exceptions are attached data sources (inside `data.allowed_cidrs`) and the
+  internal registries and AI gateways below.
 - `https://` goes through `CONNECT`; plain `http://` is forwarded without the
   igloo's address.
 - A stopped, quarantined or unknown igloo gets nothing.
-- Each igloo may hold `EGRESS_MAX_CONNECTIONS_PER_IGLOO` connections at once (200 by
-  default); more are refused as `too_many_connections`. Its connections share
-  `EGRESS_MBPS_PER_IGLOO` megabits per second (50 by default), both directions
+- Each igloo may hold **Egress connections per igloo**
+  (`network.egress_max_connections_per_igloo`, 200 by default) connections at once;
+  more are refused as `too_many_connections`. Its connections share **Egress bandwidth
+  per igloo** (`network.egress_mbps_per_igloo`) megabits per second (50 by default), both directions
   together.
 - Open connections are checked again every 30 seconds (the `egress-recheck` worker).
   One the igloo may no longer make, because its settings or its owner's entitlements

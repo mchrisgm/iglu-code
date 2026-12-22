@@ -154,6 +154,12 @@ func (s *Server) TestPackageRegistry(ctx context.Context, request TestPackageReg
 		bundle = b.PEM
 	}
 	got := packages.Probe(ctx, r, bundle)
+	// An answer to this server is no success if the egress proxy would refuse igloos.
+	if s.unreachable != nil {
+		if why := s.unreachable(ctx, r.Host); why != "" {
+			got.Reachable, got.Error = false, why
+		}
+	}
 	outcome := audit.Success
 	if !got.Reachable {
 		outcome = audit.Failure

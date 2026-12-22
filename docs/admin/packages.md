@@ -216,3 +216,15 @@ public registry block still come first, so a profile cannot open a public regist
 for igloos whose policies keep public registries closed. A changed profile reaches
 igloos with their next connection; open connections are checked again within 30
 seconds.
+
+A mirror or AI gateway on the firm's network also needs its network listed in
+**Admin → Settings → Network & egress → Internal registry and AI gateway
+networks** (`network.internal_service_cidrs`, two-person approval, empty by
+default). The egress proxy then lets an igloo reach an internal address only when
+the name is a registry of the igloo's own profiles, or a domain of an AI provider
+it chose, and the address is in the list. A wildcard AI domain (`*.example.com`)
+never leads inside: list the gateway's exact name. A name that only an egress set
+or an extra domain allows is still refused, and so are loopback, link-local, the
+igloo subnet and Iglu's own addresses. **Test connection** says when a registry
+resolves to an address igloos cannot reach. The network must also let the Iglu
+host reach the mirror, since the proxy connects from there.

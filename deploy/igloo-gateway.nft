@@ -13,8 +13,9 @@ table inet iglu_gateway {
 		elements = { 10.0.5.20 }
 	}
 
-	# Internal services igloos may reach: attached data sources (§8). Keep
-	# it the same as the Proxmox cluster IPSet of the same name.
+	# Internal services igloos may reach: attached data sources (§8). On a
+	# Proxmox node with iglu-hostd, Iglu replaces the elements with those of the
+	# cluster IPSet of the same name; elsewhere keep the two the same by hand.
 	set iglu_services {
 		type ipv4_addr; flags interval;
 		elements = { 10.20.0.15 }

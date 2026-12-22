@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/netip"
+	"net/url"
 	"reflect"
 	"slices"
 	"strings"
@@ -144,6 +145,90 @@ func TestReconcileRestoresTheBaselineFirewall(t *testing.T) {
 	got := f.fixes(t, id)
 	if len(got) != 2 || got[1] != "firewall" {
 		t.Errorf("fixes %v", got)
+	}
+}
+
+// §7.4: an igloo built before it had the igloo resolver gets it.
+func TestReconcilePointsTheIglooAtTheIglooResolver(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id, _, r := f.running(t, generous)
+	vmid := f.vmidOf(t, id)
+	if err := f.fake.Configure(ctx, "pve-mock", vmid, url.Values{"nameserver": {"192.168.1.1"}}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := r.Pass(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ct, _ := f.fake.Container(vmid); ct.Config.Get("nameserver") != "10.77.0.1" {
+		t.Errorf("nameserver %q", ct.Config.Get("nameserver"))
+	}
+	if n := len(slices.DeleteFunc(f.fixes(t, id), func(w string) bool { return w != "nameserver" })); n != 1 {
+		t.Errorf("corrected %d times", n)
+	}
+}
+
+// §7.4: a name that resolves somewhere new moves its rule, and is audited.
+func TestReconcileAuditsADataNameThatResolvesElsewhere(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id, _, r := f.running(t, generous)
+	allowed := func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")} }
+	catalog, access := datasources.NewCatalog(f.pool, allowed), datasources.NewAccess(f.pool)
+	src, err := catalog.Create(ctx, "warehouse", datasources.Draft{Name: "Warehouse", Type: "postgres", Environment: "uat", Classification: "internal",
+		Owners: []string{f.owner}, Config: datasources.Config{Host: "db.firm.example", Database: "w"}, AuthModes: []string{"user_password"}, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := access.Attach(ctx, id.String(), src, datasources.Use{Mode: "read", AuthMode: "user_password"}); err != nil {
+		t.Fatal(err)
+	}
+	on := true
+	pass := func(addr string) {
+		t.Helper()
+		// A new Delivery each time: an answer is otherwise kept for five minutes.
+		r.Data = &datasources.Delivery{Allowed: allowed,
+			Checker: &datasources.Checker{Catalog: catalog, Access: access, Fields: dataRules{&on}, Decode: func(string, any) error { return nil }},
+			Resolve: func(context.Context, string) ([]netip.Addr, error) {
+				return []netip.Addr{netip.MustParseAddr(addr)}, nil
+			}}
+		if err := r.Pass(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	audited := func() []string {
+		t.Helper()
+		var got []string
+		if err := f.pool.QueryRow(ctx, `SELECT coalesce(array_agg((details_json->'changes'->>'source') || ' ' || (details_json->'changes'->>'old') || ' ' || (details_json->'changes'->>'new') ORDER BY id), '{}')
+			FROM audit_events WHERE action = 'igloo.reconcile' AND details_json->>'what' = 'data_firewall' AND target_id = $1`, id.String()).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	pass("10.20.1.5")
+	before := audited()
+	pass("10.20.1.5")
+	if got := audited(); len(got) != len(before) {
+		t.Errorf("an unchanged address was audited: %v", got)
+	}
+	pass("10.20.1.9")
+	if got := audited(); len(got) != len(before)+1 || got[len(got)-1] != `warehouse ["10.20.1.5:5432"] ["10.20.1.9:5432"]` {
+		t.Errorf("audited %q", got)
+	}
+	if slices.Contains(f.fixes(t, id), "firewall") {
+		t.Error("a re-resolved name is not drift")
+	}
+}
+
+// §7.2: an exclusion has no counterpart in the gateway's set, so whatever it
+// touches stays out.
+func TestGatewayElementsLeaveOutWhatTheSetCannotHold(t *testing.T) {
+	got := gatewayElements(context.Background(), []proxmox.IPSetEntry{{CIDR: "10.20.1.5"}, {CIDR: "10.30.0.0/24"},
+		{CIDR: "10.30.0.7", NoMatch: 1}, {CIDR: "dc/some-alias"}, {CIDR: "fd00::/8"}, {CIDR: "10.40.0.0/24"}})
+	if !slices.Equal(got, []string{"10.20.1.5", "10.40.0.0/24"}) {
+		t.Errorf("elements %v", got)
 	}
 }
 
@@ -435,6 +520,10 @@ func TestReconcileOpensTheFirewallToAttachedDataAndClosesItWhenAccessEnds(t *tes
 	on := true
 	r.Data = &datasources.Delivery{Allowed: allowed,
 		Checker: &datasources.Checker{Catalog: catalog, Access: access, Fields: dataRules{&on}, Decode: func(string, any) error { return nil }}}
+	f.Data = &datasources.Broker{Checker: r.Data.Checker}
+	f.Internal = testNetwork.Internal
+	gateway := hostapi.NewFake()
+	r.Hosts = gateway.Hosts()
 	var flushed []hostapi.Flows
 	r.Flush = func(_ context.Context, _ string, fl hostapi.Flows) error { flushed = append(flushed, fl); return nil }
 	dataRule := func() *proxmox.Rule {
@@ -474,9 +563,23 @@ func TestReconcileOpensTheFirewallToAttachedDataAndClosesItWhenAccessEnds(t *tes
 	if len(agent.data) != 1 {
 		t.Errorf("unchanged data sent again: %d", len(agent.data))
 	}
+	// §7.5: a source reached directly skips the proxy; an HTTPS API does not.
+	if got := agent.applied[len(agent.applied)-1].NoProxy; got != "localhost,127.0.0.1,::1,10.77.0.2,10.20.1.5" {
+		t.Errorf("no_proxy %q", got)
+	}
 	// The gateway forwards to the address; an entry added by hand stays.
 	if set, _ := f.fake.IPSet(ctx, ServicesIPSet); len(set) != 1 || set[0] != (proxmox.IPSetEntry{CIDR: "10.20.1.5", Comment: "iglu:data"}) {
 		t.Errorf("iglu_services %+v", set)
+	}
+	// §7.2: the sets are made when missing, and the gateway's follows.
+	if set, _ := f.fake.IPSet(ctx, "iglu_infra"); len(set) != 1 || set[0].CIDR != "10.77.0.2" {
+		t.Errorf("iglu_infra %+v", set)
+	}
+	if got := gateway.Services("pve-mock"); !slices.Equal(got, []string{"10.20.1.5"}) {
+		t.Errorf("the gateway was given %v", got)
+	}
+	if err := f.fake.AddToIPSet(ctx, ServicesIPSet, proxmox.IPSetEntry{CIDR: "fd00::1", Comment: "not for an IPv4 set"}); err != nil {
+		t.Fatal(err)
 	}
 	if err := f.fake.AddToIPSet(ctx, ServicesIPSet, proxmox.IPSetEntry{CIDR: "10.30.0.0/24", Comment: "by hand"}); err != nil {
 		t.Fatal(err)
@@ -492,8 +595,12 @@ func TestReconcileOpensTheFirewallToAttachedDataAndClosesItWhenAccessEnds(t *tes
 	if hosts, err := r.Data.Checker.Proxied(ctx, id.String()); err != nil || len(hosts) != 0 {
 		t.Errorf("proxied after %v %v", hosts, err)
 	}
-	if set, _ := f.fake.IPSet(ctx, ServicesIPSet); len(set) != 1 || set[0].CIDR != "10.30.0.0/24" {
+	if set, _ := f.fake.IPSet(ctx, ServicesIPSet); len(set) != 2 || set[1].CIDR != "10.30.0.0/24" {
 		t.Errorf("iglu_services after %+v", set)
+	}
+	// The detached address leaves the gateway; the hand-kept one stays.
+	if got := gateway.Services("pve-mock"); !slices.Equal(got, []string{"10.30.0.0/24"}) {
+		t.Errorf("the gateway was left with %v", got)
 	}
 	if n := len(agent.data); n != 2 || len(agent.data[1].Sources) != 0 {
 		t.Errorf("the files were not removed: %+v", agent.data)

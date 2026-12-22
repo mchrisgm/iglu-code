@@ -5,7 +5,8 @@ import "testing"
 var registries = []string{"pypi.org", "files.pythonhosted.org", "registry.npmjs.org", "marketplace.visualstudio.com"}
 
 func TestRulesFollowTheNetworkMode(t *testing.T) {
-	none := Rules{Mode: "none"}
+	none := Rules{Mode: "none", SCM: SCMHosts} // an igloo with repositories at both
+	blank := Rules{Mode: "none"}
 	allow := Rules{Mode: "allowlist", Domains: []string{"docs.python.org", "*.example.com", "git.example.org:8443"}}
 	open := Rules{Mode: "open", Blocklist: []string{"*.pastebin.com"}, Registries: registries}
 	for _, c := range []struct {
@@ -18,6 +19,7 @@ func TestRulesFollowTheNetworkMode(t *testing.T) {
 		{"none: source control still works", none, "github.com", 443, true},
 		{"none: Azure DevOps", none, "dev.azure.com", 443, true},
 		{"none: raw GitHub content", none, "objects.githubusercontent.com", 443, true},
+		{"none: an igloo with no repository needs no source control", blank, "github.com", 443, false},
 		{"none: anything else", none, "docs.python.org", 443, false},
 		{"none: the sign-in host is not source control", none, "login.microsoftonline.com", 443, false},
 		{"allowlist: a listed domain", allow, "docs.python.org", 443, true},
@@ -82,6 +84,29 @@ func TestAttachedDataIsAllowedInEveryMode(t *testing.T) {
 		}
 		if ok, why := r.Allows("warehouse.firm.example", 8443); ok || why != DenyBlocklist {
 			t.Errorf("%s: the block list comes first, got %v %s", mode, ok, why)
+		}
+	}
+}
+
+// §7.5: an IP literal passes only on an exact match with a data source or a
+// profile registry.
+func TestAnIPLiteralPassesOnlyWhenListedExactly(t *testing.T) {
+	r := Rules{Mode: "open", Domains: []string{"10.0.0.7"},
+		Always: []string{"10.0.0.5", entryOf("https://[fd00::5]:8443/pypi/"), entryOf("http://10.0.0.6/")},
+		Data:   []string{"93.184.216.34:8443"}, Internal: []string{"10.0.0.5"}}
+	for _, tc := range []struct {
+		host string
+		port int
+		ok   bool
+	}{
+		{"10.0.0.5", 443, true}, {"10.0.0.5", 80, false}, {"fd00::5", 8443, true}, {"[fd00::5]", 8443, true}, {"fd00::5", 443, false},
+		{"10.0.0.6", 80, true}, {"93.184.216.34", 8443, true}, {"93.184.216.34", 443, false},
+		{"10.0.0.7", 443, false},        // a domain list is no allowed set
+		{"::ffff:10.0.0.5", 443, false}, // exact
+		{"10.0.0.50", 443, false}, {"8.8.8.8", 443, false},
+	} {
+		if ok, why := r.Allows(tc.host, tc.port); ok != tc.ok || (!ok && why != DenyIPLiteral) {
+			t.Errorf("%s:%d = %v %q", tc.host, tc.port, ok, why)
 		}
 	}
 }

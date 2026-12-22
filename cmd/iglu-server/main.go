@@ -218,10 +218,6 @@ type config struct {
 	// auditArchive is the folder purged audit events are archived to
 	// (spec §21); with none, nothing is purged.
 	auditArchive string
-	// egressMaxConns and egressBytesPerSecond limit each igloo through the
-	// egress proxy (spec §7.5).
-	egressMaxConns       int
-	egressBytesPerSecond float64
 	// metrics says who may read /metrics (spec §19.2).
 	metrics api.MetricsAccess
 	// hosts finds each Proxmox node's iglu-hostd (spec §8.5); nil when none
@@ -346,21 +342,6 @@ func loadConfig(getenv func(string) string) (config, []string) {
 			problems = append(problems, "AUDIT_ARCHIVE_DIR must be the absolute path of a folder that exists, such as /var/lib/iglu/audit-archive")
 		}
 		cfg.auditArchive = dir
-	}
-	cfg.egressMaxConns, cfg.egressBytesPerSecond = 200, 50e6/8
-	if raw := getenv("EGRESS_MBPS_PER_IGLOO"); raw != "" {
-		if mbps, err := strconv.Atoi(raw); err != nil || mbps < 1 {
-			problems = append(problems, "EGRESS_MBPS_PER_IGLOO must be a whole number of megabits per second, at least 1 (the default is 50)")
-		} else {
-			cfg.egressBytesPerSecond = float64(mbps) * 1e6 / 8
-		}
-	}
-	if raw := getenv("EGRESS_MAX_CONNECTIONS_PER_IGLOO"); raw != "" {
-		if n, err := strconv.Atoi(raw); err != nil || n < 1 {
-			problems = append(problems, "EGRESS_MAX_CONNECTIONS_PER_IGLOO must be a whole number, at least 1 (the default is 200)")
-		} else {
-			cfg.egressMaxConns = n
-		}
 	}
 	if raw := getenv("AZURE_KEYVAULT_URL"); raw != "" {
 		u, err := secrets.VaultURL(raw)
@@ -861,7 +842,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				logDecision(ig, host, port, reason)
 				connections.Decided(ig, host, port, reason)
 			},
-			MaxConns: cfg.egressMaxConns, BytesPerSecond: cfg.egressBytesPerSecond}
+			Limits: egressLimits(config), Never: neverProxied(iglooNet)}
 		dataActivity := datasources.NewActivity(pool, dataCheck)
 		writeUsage := egress.WriteUsage(store.New(pool))
 		flushUsage := usage.Flush(func(ctx context.Context, rows []egress.UsageRow) error {
@@ -896,6 +877,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		iglooRecords.Queued = provisioner.Wake
 		// Running igloos follow their settings and their owners' entitlements
 		// (spec §12.5): every minute, and at once when entitlements change.
+		iglooRecords.Admins = func(ctx context.Context) ([]string, error) { return access.Holders(ctx, "roles.manage") }
 		reconciler := igloos.NewReconciler(iglooRecords, iglooNet, ents, notices)
 		reconciler.Data = &datasources.Delivery{Checker: dataCheck, Allowed: dataNetworks(config)}
 		if cfg.mock {
@@ -1234,8 +1216,19 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Capacity:       room,
 		Policies:       policies.New(pool),
 		EgressSets:     egress.NewSets(pool), NamingRules: naming.NewRules(pool), RepoLocations: projects.NewLocations(pool), RepoTemplates: repoTemplates, Projects: projects.New(pool),
-		Barriers:        barrierSvc,
-		Registries:      packages.NewRegistries(pool),
+		Barriers:   barrierSvc,
+		Registries: packages.NewRegistries(pool),
+		Unreachable: func(ctx context.Context, host string) string {
+			// The demo and its browser tests use Iglu itself as a registry.
+			if a, err := netip.ParseAddr(host); cfg.mock && (host == "localhost" || err == nil && a.IsLoopback()) {
+				return ""
+			}
+			networks, err := egress.Networks(config, "network.internal_service_cidrs")
+			if err != nil {
+				return ""
+			}
+			return egress.Unreachable(ctx, nil, host, networks, neverProxied(iglooNet))
+		},
 		DataSources:     dataCatalog,
 		DataAccess:      dataAccess,
 		DataCredentials: dataCreds,
@@ -1535,6 +1528,45 @@ func dataNetworks(config *settings.Service) func() []netip.Prefix {
 			}
 		}
 		return out
+	}
+}
+
+// neverProxied are the addresses the egress proxy refuses whatever any list
+// says: the igloo subnet and this host's own.
+func neverProxied(n network.Config) []netip.Prefix {
+	var out []netip.Prefix
+	one := func(a netip.Addr) {
+		if a = a.Unmap(); a.IsValid() {
+			out = append(out, netip.PrefixFrom(a, a.BitLen()))
+		}
+	}
+	if n.Subnet.IsValid() {
+		out = append(out, n.Subnet)
+	}
+	one(n.Internal)
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		slog.Error("egress: this host's addresses cannot be listed", "event", "egress.own_addresses_failed", "error", err.Error())
+	}
+	for _, a := range addrs {
+		if ip, ok := a.(*net.IPNet); ok {
+			if own, ok := netip.AddrFromSlice(ip.IP); ok {
+				one(own)
+			}
+		}
+	}
+	return out
+}
+
+// egressLimits reads each igloo's egress caps as they are now (spec §7.5).
+func egressLimits(config *settings.Service) func() (int, float64) {
+	return func() (int, float64) {
+		conns, mbps := 200, 50 // the registry's defaults, kept if a read fails
+		if err := errors.Join(config.Decode("network.egress_max_connections_per_igloo", &conns),
+			config.Decode("network.egress_mbps_per_igloo", &mbps)); err != nil {
+			slog.Error("cannot read the egress caps; using the defaults", "event", "settings.read_failed", "error", err.Error())
+		}
+		return conns, float64(mbps) * 1e6 / 8
 	}
 }
 

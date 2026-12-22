@@ -69,6 +69,7 @@ const (
 	DownloadDecided       = "download.decided"
 	DownloadTaken         = "download.taken"
 	GroupQuotaHigh        = "alert.group_quota"
+	AddressPoolFull       = "alert.address_pool"
 	TrainingDue           = "training.due"
 	TrainingOverdue       = "training.overdue"
 )
@@ -135,6 +136,7 @@ var Kinds = []Kind{
 	{BreakGlassUsed, "The break-glass account switched on or used", true},
 	{ChangeApprovalAlert, "Unreviewed emergency changes, or too few approvers", true},
 	{DriveUnavailable, "A network drive you own that stopped answering for 10 minutes", true},
+	{AddressPoolFull, "No free addresses left for new igloos", false},
 }
 
 func kind(id string) (Kind, bool) {

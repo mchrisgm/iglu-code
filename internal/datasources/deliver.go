@@ -292,6 +292,36 @@ func (c *Checker) Proxied(ctx context.Context, iglooID string) ([]string, error)
 	return out, err
 }
 
+// Direct lists the hosts of the igloo's attached sources that it reaches
+// without the egress proxy, for its no_proxy (spec §7.5). Drives are the
+// node's to reach. It goes by the last recorded status, as Proxied does.
+func (c *Checker) Direct(ctx context.Context, iglooID string) ([]string, error) {
+	attached, err := c.Access.Attachments(ctx, iglooID)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, at := range attached {
+		if at.Status != "attached" {
+			continue
+		}
+		src, err := c.Catalog.Get(ctx, at.Source)
+		if errors.Is(err, errNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range src.Targets {
+			if src.Enabled && !t.Proxied && !IsDrive(src.Type) {
+				out = append(out, t.Host)
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
 // proxiedTarget is one allowlist entry of an attached source.
 type proxiedTarget struct{ entry, host, slug string }
 

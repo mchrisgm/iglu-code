@@ -390,3 +390,63 @@ func TestAnOpenTunnelEndsWhenItIsNoLongerAllowed(t *testing.T) {
 		t.Errorf("denied %q, want the ended tunnel recorded", denied)
 	}
 }
+
+// §9.4, §12.11: a registry mirror or AI gateway on the firm's network is
+// reached only by the igloo's own names, inside the listed networks.
+func TestRegistriesAndGatewaysMayBeInsideTheListedNetworksOnly(t *testing.T) {
+	rules := Rules{Mode: "allowlist", Domains: []string{"wiki.firm.example"},
+		Always: []string{"mirror.firm.example"}, Internal: []string{"mirror.firm.example", "gw.firm.example"},
+		InternalNetworks: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("127.0.0.0/8"),
+			netip.MustParsePrefix("169.254.0.0/16")}}
+	never := []netip.Prefix{netip.MustParsePrefix("10.77.0.0/22"), netip.MustParsePrefix("10.0.5.20/32")}
+	for _, tc := range []struct {
+		name, host, addr, want string
+	}{
+		{"a mirror inside the list", "mirror.firm.example", "10.1.2.3", ""},
+		{"a gateway inside the list", "gw.firm.example", "10.1.2.3", ""},
+		{"a name only a domain set allows", "wiki.firm.example", "10.1.2.3", DenyInternal},
+		{"a mirror outside the list", "mirror.firm.example", "192.168.1.1", DenyInternal},
+		{"a mirror on loopback", "mirror.firm.example", "127.0.0.1", DenyInternal},
+		{"a mirror on link-local", "mirror.firm.example", "169.254.169.254", DenyInternal},
+		{"a mirror on another igloo", "mirror.firm.example", "10.77.0.9", DenyInternal},
+		{"a mirror on Iglu's own address", "mirror.firm.example", "::ffff:10.0.5.20", DenyInternal},
+	} {
+		p := &Proxy{Never: never, Resolve: func(context.Context, string) ([]netip.Addr, error) {
+			return []netip.Addr{netip.MustParseAddr(tc.addr)}, nil
+		}}
+		if _, got := p.publicAddrs(t.Context(), rules, tc.host, 443); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+// Test connection says when igloos cannot reach what the server can.
+func TestUnreachableNamesTheInternalAddress(t *testing.T) {
+	networks := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}
+	for addr, want := range map[string]bool{"93.184.216.34": false, "10.1.2.3": false, "192.168.1.1": true, "127.0.0.1": true} {
+		resolve := func(context.Context, string) ([]netip.Addr, error) {
+			return []netip.Addr{netip.MustParseAddr(addr)}, nil
+		}
+		if got := Unreachable(t.Context(), resolve, "mirror.firm.example", networks, nil); (got != "") != want {
+			t.Errorf("%s: %q", addr, got)
+		}
+	}
+}
+
+// §7.5: a listed literal still has its address checked, and is not resolved.
+func TestAListedIPLiteralStillHasItsAddressChecked(t *testing.T) {
+	rules := Rules{Data: []string{"10.20.1.5", "127.0.0.1", "192.168.1.1"}, DataNetworks: []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")},
+		Always: []string{"[fd00::5]:8443"}, Internal: []string{"[fd00::5]:8443"}, InternalNetworks: []netip.Prefix{netip.MustParsePrefix("fd00::/8")}}
+	p := &Proxy{Resolve: func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("asked DNS") }}
+	for _, tc := range []struct {
+		host string
+		port int
+		want string
+	}{
+		{"10.20.1.5", 443, ""}, {"fd00::5", 8443, ""}, {"127.0.0.1", 443, DenyInternal}, {"192.168.1.1", 443, DenyInternal},
+	} {
+		if _, got := p.publicAddrs(t.Context(), rules, tc.host, tc.port); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.host, got, tc.want)
+		}
+	}
+}

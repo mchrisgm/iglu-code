@@ -117,6 +117,9 @@ type Config struct {
 	Barriers *barriers.Service
 	// Registries reads and changes the package registry catalogue (§9.1).
 	Registries *packages.Registries
+	// Unreachable says why igloos cannot reach a registry's host although
+	// this server can, or nothing (egress.Unreachable). Nil skips the check.
+	Unreachable func(ctx context.Context, host string) string
 	// DataSources is the data source catalogue (spec §8.1).
 	DataSources *datasources.Catalog
 	// DataAccess keeps data requests and grants (spec §8.3, §8.4).
@@ -244,6 +247,7 @@ type Server struct {
 	projects       *projects.Service
 	barriers       *barriers.Service
 	registries     *packages.Registries
+	unreachable    func(ctx context.Context, host string) string
 	dataSources    *datasources.Catalog
 	dataAccess     *datasources.Access
 	dataCheck      *datasources.Checker
@@ -332,6 +336,7 @@ func New(cfg Config) *Server {
 		projects:       cfg.Projects,
 		barriers:       cfg.Barriers,
 		registries:     cfg.Registries,
+		unreachable:    cfg.Unreachable,
 		dataSources:    cfg.DataSources,
 		dataAccess:     cfg.DataAccess,
 		dataCreds:      cfg.DataCredentials,
