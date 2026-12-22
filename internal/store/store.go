@@ -34,6 +34,10 @@ func Open(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 		// recognised as holding one, so the cause is deliberately dropped.
 		return nil, errors.New("store: the database URL is not valid")
 	}
+	// Each background pass holds one connection for its lock while it works
+	// through others. pgx's default of one per core runs out of them on a
+	// small machine, and the server hangs.
+	cfg.MaxConns = max(cfg.MaxConns, 20)
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("store: create pool: %w", err)
