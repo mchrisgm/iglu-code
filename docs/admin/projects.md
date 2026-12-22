@@ -118,11 +118,13 @@ waiting for an igloo.
    repository, and the project page warns when a collaborator cannot.
 
 **New igloo for this project** opens the igloo dialog with the project's repositories
-ready to clone. The dashboard groups igloo cards by project.
+ready to clone. The dashboard groups igloo cards by project. **Export settings** on the
+project page downloads its repositories, collaborators, igloos and sites as YAML; the
+file is a record and cannot be imported.
 
 Everything above is audited: `project.create`, `project.repo_create`, `project.team_add`,
 `project.initial_commit`, `project.repo_add`, `project.repo_remove`,
-`project.members_change`, `project.archive`, and the starter download.
+`project.members_change`, `project.archive`, `project.export_settings`, and the starter download.
 
 ## Mock mode
 

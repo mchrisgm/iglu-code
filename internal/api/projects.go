@@ -1,12 +1,13 @@
 package api
 
 import (
-	"time"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -17,6 +18,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/source"
+	"go.yaml.in/yaml/v3"
 )
 
 // projectActor is the signed-in person with whether they manage every
@@ -305,6 +307,46 @@ func (s *Server) managedProject(ctx context.Context, id string) (projects.Projec
 	return p, session, acc, manager, nil, nil
 }
 
+// ExportProject answers with what the project page lists as a YAML file
+// (spec §10.1). It reads the page's own detail, so it shows nobody more.
+func (s *Server) ExportProject(ctx context.Context, request ExportProjectRequestObject) (ExportProjectResponseObject, error) {
+	if _, ok := currentSession(ctx); !ok {
+		return ExportProject401JSONResponse{unauthenticated}, nil
+	}
+	p, session, acc, manager, err := s.projectFor(ctx, request.Project.String())
+	if ref, ok := projectsRefusal(err); ok {
+		return ref, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	d, err := s.projectDetail(ctx, p, session, acc, manager)
+	if err != nil {
+		return nil, err
+	}
+	// Through JSON, so the file has the API's field names.
+	raw, err := json.Marshal(d)
+	if err != nil {
+		return nil, err
+	}
+	var all map[string]any
+	if err := json.Unmarshal(raw, &all); err != nil {
+		return nil, err
+	}
+	out := map[string]any{}
+	for _, k := range []string{"name", "description", "owner", "repos", "members", "igloos", "sites"} {
+		out[k] = all[k]
+	}
+	out["collaborators"] = out["members"]
+	delete(out, "members")
+	body, err := yaml.Marshal(out)
+	if err != nil {
+		return nil, err
+	}
+	s.record(ctx, audit.Event{Action: "project.export_settings", TargetType: "project", TargetID: p.ID, Outcome: audit.Success, Details: map[string]any{"name": p.Name}})
+	return objectFile{format: "yaml", name: p.Name + ".yaml", body: body}, nil
+}
+
 // ArchiveProject archives a project.
 func (s *Server) ArchiveProject(ctx context.Context, request ArchiveProjectRequestObject) (ArchiveProjectResponseObject, error) {
 	if _, ok := currentSession(ctx); !ok {
@@ -513,6 +555,7 @@ func refusedP(status int, code, msg string) *refused {
 func (r refused) VisitListProjectsResponse(w http.ResponseWriter) error      { return r.write(w) }
 func (r refused) VisitCreateProjectResponse(w http.ResponseWriter) error     { return r.write(w) }
 func (r refused) VisitGetProjectResponse(w http.ResponseWriter) error        { return r.write(w) }
+func (r refused) VisitExportProjectResponse(w http.ResponseWriter) error     { return r.write(w) }
 func (r refused) VisitArchiveProjectResponse(w http.ResponseWriter) error    { return r.write(w) }
 func (r refused) VisitAddProjectRepoResponse(w http.ResponseWriter) error    { return r.write(w) }
 func (r refused) VisitRemoveProjectRepoResponse(w http.ResponseWriter) error { return r.write(w) }

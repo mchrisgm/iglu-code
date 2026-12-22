@@ -15467,6 +15467,9 @@ type ServerInterface interface {
 	// ArchiveProject Archive a project.
 	// (POST /api/projects/{project}/archive)
 	ArchiveProject(w http.ResponseWriter, r *http.Request, project openapi_types.UUID)
+	// ExportProject Download a project's settings as a YAML file.
+	// (GET /api/projects/{project}/export)
+	ExportProject(w http.ResponseWriter, r *http.Request, project openapi_types.UUID)
 	// SetProjectMembers Set a project's collaborators.
 	// (PUT /api/projects/{project}/members)
 	SetProjectMembers(w http.ResponseWriter, r *http.Request, project openapi_types.UUID)
@@ -28657,6 +28660,32 @@ func (siw *ServerInterfaceWrapper) ArchiveProject(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ExportProject operation middleware
+func (siw *ServerInterfaceWrapper) ExportProject(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportProject(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SetProjectMembers operation middleware
 func (siw *ServerInterfaceWrapper) SetProjectMembers(w http.ResponseWriter, r *http.Request) {
 
@@ -29856,6 +29885,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/projects/choices", wrapper.GetProjectChoices)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/projects/{project}", wrapper.GetProject)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/projects/{project}/retry", wrapper.RetryProjectSetup)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/projects/{project}/export", wrapper.ExportProject)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/projects/{project}/archive", wrapper.ArchiveProject)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/projects/{project}/repos", wrapper.RemoveProjectRepo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/projects/{project}/repos", wrapper.AddProjectRepo)
@@ -58568,6 +58598,76 @@ func (response ArchiveProject409JSONResponse) VisitArchiveProjectResponse(w http
 	return err
 }
 
+type ExportProjectRequestObject struct {
+	Project openapi_types.UUID `json:"project"`
+}
+
+type ExportProjectResponseObject interface {
+	VisitExportProjectResponse(w http.ResponseWriter) error
+}
+
+type ExportProject200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type ExportProject200ApplicationyamlResponse struct {
+	Body          io.Reader
+	Headers       ExportProject200ResponseHeaders
+	ContentLength int64
+}
+
+func (response ExportProject200ApplicationyamlResponse) VisitExportProjectResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/yaml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportProject401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportProject401JSONResponse) VisitExportProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportProject404JSONResponse Error
+
+func (response ExportProject404JSONResponse) VisitExportProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SetProjectMembersRequestObject struct {
 	Project openapi_types.UUID `json:"project"`
 	Body    *SetProjectMembersJSONRequestBody
@@ -61813,6 +61913,9 @@ type StrictServerInterface interface {
 	// ArchiveProject Archive a project.
 	// (POST /api/projects/{project}/archive)
 	ArchiveProject(ctx context.Context, request ArchiveProjectRequestObject) (ArchiveProjectResponseObject, error)
+	// ExportProject Download a project's settings as a YAML file.
+	// (GET /api/projects/{project}/export)
+	ExportProject(ctx context.Context, request ExportProjectRequestObject) (ExportProjectResponseObject, error)
 	// SetProjectMembers Set a project's collaborators.
 	// (PUT /api/projects/{project}/members)
 	SetProjectMembers(ctx context.Context, request SetProjectMembersRequestObject) (SetProjectMembersResponseObject, error)
@@ -72645,6 +72748,32 @@ func (sh *strictHandler) ArchiveProject(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ArchiveProjectResponseObject); ok {
 		if err := validResponse.VisitArchiveProjectResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportProject operation middleware
+func (sh *strictHandler) ExportProject(w http.ResponseWriter, r *http.Request, project openapi_types.UUID) {
+	var request ExportProjectRequestObject
+
+	request.Project = project
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportProject(ctx, request.(ExportProjectRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportProject")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportProjectResponseObject); ok {
+		if err := validResponse.VisitExportProjectResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

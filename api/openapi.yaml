@@ -594,6 +594,38 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/projects/{project}/export:
+    get:
+      operationId: exportProject
+      summary: Download a project's settings as a YAML file.
+      description: |
+        The project's repositories, collaborators, igloos and sites, for
+        whoever may open the project page (spec §10.1). It is a record to
+        keep: projects are not part of configuration import.
+      tags: [projects]
+      parameters:
+        - name: project
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The project's file, to save.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/yaml:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/projects/{project}/archive:
     post:
       operationId: archiveProject

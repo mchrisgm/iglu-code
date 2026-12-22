@@ -51,6 +51,7 @@ func TestProjects(t *testing.T) {
 
 	path := "/api/projects/" + p.Id.String()
 	expect("someone else's project", http.MethodGet, path, "", dave, http.StatusNotFound, "not_found")
+	expect("a stranger exports", http.MethodGet, path+"/export", "", dave, http.StatusNotFound, "not_found")
 	rec = send(s, http.MethodPut, path+"/members", `{"members":["`+daveID+`","`+erinID+`","`+aliceID+`"]}`, alice)
 	shared := decode[SetProjectMembers200JSONResponse](t, rec)
 	if rec.Code != http.StatusOK || len(shared.Members) != 2 || len(shared.Warnings) != 1 || shared.Warnings[0].Member.Name != "Erin Evans" {
@@ -73,6 +74,15 @@ func TestProjects(t *testing.T) {
 		t.Errorf("a manager sees %d projects", len(list.Projects))
 	}
 
+	file := send(s, http.MethodGet, path+"/export", "", alice)
+	for _, want := range []string{"name: ", "full_name: ", "collaborators:", "name: Dave Diaz", "igloos:", "sites:"} {
+		if !strings.Contains(file.Body.String(), want) {
+			t.Errorf("export lacks %q: %d %s", want, file.Code, file.Body)
+		}
+	}
+	if d := file.Header().Get("Content-Disposition"); !strings.HasPrefix(d, "attachment; filename=") {
+		t.Errorf("Content-Disposition = %q", d)
+	}
 	if got := decode[ProjectDetail](t, send(s, http.MethodPost, path+"/archive", "", alice)); got.ArchivedAt == nil || got.CanManage || len(got.Activity) < 3 {
 		t.Errorf("archived = %+v", got)
 	}
@@ -85,7 +95,7 @@ func TestProjects(t *testing.T) {
 	if err := pool.QueryRow(t.Context(), `SELECT string_agg(action, ',' ORDER BY id) FROM audit_events WHERE target_id = $1`, p.Id.String()).Scan(&actions); err != nil {
 		t.Fatal(err)
 	}
-	if actions != "project.create,project.members_change,project.repo_add,project.repo_remove,project.archive" {
+	if actions != "project.create,project.members_change,project.repo_add,project.repo_remove,project.export_settings,project.archive" {
 		t.Errorf("audited %q", actions)
 	}
 }

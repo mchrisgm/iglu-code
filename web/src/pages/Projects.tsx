@@ -2,7 +2,7 @@ import { useId, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON } from '../api/client'
 import type { components } from '../api/schema'
-import { Button, Dialog, EmptyState, ErrorState, Select, Skeleton, TextField, StatusBadge } from '../components'
+import { Button, ButtonLink, Dialog, EmptyState, ErrorState, Select, Skeleton, TextField, StatusBadge } from '../components'
 import { NewIgloo } from './NewIgloo'
 import { PersonPicker } from './PersonPicker'
 import { Choice, ProjectFields, providerName, useProjectForm } from './ProjectFields'
@@ -223,13 +223,16 @@ function ProjectView({ project: p, onChanged, onReload }: { project: ProjectDeta
           </ul>
         )}
       </section>
-      {p.can_manage && !p.archived_at && (
-        <p className="page__actions">
+      <p className="page__actions">
+        <ButtonLink href={`${base}/export`} download variant="ghost" data-tour="project-export">
+          Export settings
+        </ButtonLink>
+        {p.can_manage && !p.archived_at && (
           <Button variant="danger" onClick={() => setArchiving(true)} data-tour="project-archive">
             Archive project
           </Button>
-        </p>
-      )}
+        )}
+      </p>
       <Dialog
         open={archiving}
         onClose={() => setArchiving(false)}
