@@ -43,6 +43,9 @@ type Repo struct {
 type Provider interface {
 	Repos(ctx context.Context, token string) ([]Repo, error)
 	Branches(ctx context.Context, token string, repo Repo) ([]string, error)
+	PullRequests(ctx context.Context, token string, repo Repo) ([]PullRequest, error)
+	// ReadFile is the file at path on a ref; ErrNoFile when there is none.
+	ReadFile(ctx context.Context, token string, repo Repo, ref, path string) ([]byte, error)
 }
 
 // Tokens gives an access token that acts as the person at a provider.
@@ -79,7 +82,7 @@ type Service struct {
 	// ManageTokens gives a token that can create Azure DevOps repositories
 	// as the person, or ErrSignIn when their link does not carry that.
 	ManageTokens Tokens
-	Now        func() time.Time
+	Now          func() time.Time
 
 	mu    sync.Mutex
 	cache map[string]cached
