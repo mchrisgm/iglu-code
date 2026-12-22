@@ -835,10 +835,55 @@ How the close went so far (rows 31 and 32, 2026-12-21):
 To close P1: rows 33b and 33c. The audit report and the ship checklist are kept with the
 project's files (`audits/p1-audit.md`, `audits/p1-ship-checklist.md`).
 
-## Tiers after P1
+## P2 order of work
 
-- **P2 (scale and convenience):** scope as listed in §0. Not started. It gets its own
-  table here when P1 closes.
+Everything §0 lists for P2, dependencies first: what others measure or call comes before
+what uses it, and the two rows that touch every kind of request and session (collaboration,
+ticketing) come last. One row is one branch and one pull request, with a commit per slice.
+Mock mode, tests and docs land with the row. The issues named in a row close with it.
+
+| # | Row | Spec | Needs | State |
+|---|---|---|---|---|
+| 1 | Scheduled and long-running jobs: definitions, runs, the scheduler, the agent's job units, admission, after-run, the Jobs tab and My jobs; jobs in search, bundles and the live console ([#295](https://github.com/mchrisgm/iglu-code/issues/295), part of [#315](https://github.com/mchrisgm/iglu-code/issues/315) and [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §23, §12.9 | none | next |
+| 2 | Usage metering and chargeback: samples, hourly rows, billing group choice, rates, budgets with hard stop and top-ups, My usage, finance reports, the Dashboard widget, always-on sites and usage in access reviews ([#290](https://github.com/mchrisgm/iglu-code/issues/290), part of [#285](https://github.com/mchrisgm/iglu-code/issues/285)) | §14, §24.5 | 1 | |
+| 3 | Command auditing: the shell hook, redaction, `command_events` with its own retention, audited reads for `command_auditor`, the notices, commands in the privacy tools | §12.13 | none | |
+| 4 | Encryption-at-rest checks: the host script, `iglu-admin storage import-check`, the status card, `REQUIRE_ENCRYPTED_STORAGE`, the staging-volume check, key management docs | §18 | none | |
+| 5 | Anomaly detection and alerts: rules under change approval, evaluator and baselines, actions, the Alerts page, the webhook; alerts in search and the live console (rest of [#315](https://github.com/mchrisgm/iglu-code/issues/315), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §17 | 1, 2, 3 | |
+| 6 | Read-only sharing and support access: shares, the file viewer, "Shared with me", reasoned and time-limited support access (part of [#280](https://github.com/mchrisgm/iglu-code/issues/280) and [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.14, §20 | none | |
+| 7 | Duplicate, transfer and export, with import of a full igloo by an admin (part of [#101](https://github.com/mchrisgm/iglu-code/issues/101) and [#280](https://github.com/mchrisgm/iglu-code/issues/280)) | §25 | 1, 6 | |
+| 8 | Cold archive: archive to `PVE_ARCHIVE_STORAGE`, resume from it, expiry with warnings, legal hold | §12.8 | 7 (backup and restore path) | |
+| 9 | The user CLI: device sign-in, CLI tokens, tunnels, `.localhost` names, `iglu host` (rest of [#285](https://github.com/mchrisgm/iglu-code/issues/285), part of [#101](https://github.com/mchrisgm/iglu-code/issues/101) and [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §24.7 | none | |
+| 10 | Settings sync, dotfiles and the SSH gateway (rest of [#101](https://github.com/mchrisgm/iglu-code/issues/101), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §26.1 to §26.3 | 9 (session and port rules) | |
+| 11 | `iglu mcp`: read and action tools with previews, policy, audit and limits | §26.4 | 1, 9 | |
+| 12 | Repo-declared setup: `.iglu.yml` and the devcontainer subset, setup steps, suggested sites and jobs | §11.1 | 1 | |
+| 13 | PR environments: open pull requests on the Repos page, PR igloos, the watcher and the GitHub and Azure DevOps webhooks | §11.2 | 12 (setup steps) | |
+| 14 | Branch protection profiles for new repositories ([#309](https://github.com/mchrisgm/iglu-code/issues/309)) | §10.1 | none | |
+| 15 | Configuration as code: commits to `configio.git_repo`, drift, Propose from git | §13.4 | none | |
+| 16 | Team templates: publish, sanitise, scan, approve, version, use ([#288](https://github.com/mchrisgm/iglu-code/issues/288), part of [#280](https://github.com/mchrisgm/iglu-code/issues/280) and [#319](https://github.com/mchrisgm/iglu-code/issues/319)) | §12.16, §5.8 | 7 (clone path) | |
+| 17 | Iglu server high availability, DR targets and restore drills: leader election, shared limits, single samplers, `iglu-admin dr`, the DR runbook | §15.3 | 5, 8 | |
+| 18 | Rolling upgrades and staged agent rollout: upgrade check and rollback, signed agent updates, release channels and feature flags | §15.4 | 17 | |
+| 19 | VM igloos (Linux) and Packer-built VM templates (part of [#305](https://github.com/mchrisgm/iglu-code/issues/305)) | §12.18, §12.7 | 8 | |
+| 20 | GPU workspaces: inventory, shared, MIG and dedicated modes, placement, limits, use on graphs and in metering (rest of [#305](https://github.com/mchrisgm/iglu-code/issues/305), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.17 | 2, 5, 19 | |
+| 21 | Windows workspaces and the browser desktop: Windows agent, `guacd` tunnel, recordings, licensing ([#321](https://github.com/mchrisgm/iglu-code/issues/321), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.18, §12.7 | 3, 19 | |
+| 22 | Live collaboration: invites, watch and pair, the co-editing server, desktop sharing (rest of [#280](https://github.com/mchrisgm/iglu-code/issues/280), [#319](https://github.com/mchrisgm/iglu-code/issues/319) and [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.19 | 3, 6, 21 | |
+| 23 | Ticketing (ServiceNow and Jira) and Report a problem ([#312](https://github.com/mchrisgm/iglu-code/issues/312)) | §13.5 | 7, 16, 22 | |
+| 24 | P2 close: audit, ship checklist, fixes and the tier summary | §31 to §33 | all | |
+
+**What can run side by side.** These groups touch different packages, so each could have its
+own thread. Inside a group the order above holds.
+
+| Group | Rows | Mostly in | Migrations | Decisions |
+|---|---|---|---|---|
+| A. Running and measuring | 1, 2, 3, 5 | `internal/jobs`, `internal/usage`, `internal/alerts`, the agent | 00600 to 00699 | D-623 to D-699 |
+| B. Copies and storage | 4, 6, 7, 8, 16 | `internal/igloos`, `internal/downloads`, `internal/proxmox` | 00700 to 00799 | D-700 to D-799 |
+| C. Clients and source control | 9, 10, 11, 14, 15, 12, 13 | `cmd/iglu`, `internal/source`, `internal/projects`, `internal/configio` | 00800 to 00899 | D-800 to D-899 |
+| D. Platform | 17, 18, 19, 20, 21 | `cmd/iglu-server`, `internal/proxmox`, `internal/hostd`, `deploy/` | 00900 to 00999 | D-900 to D-999 |
+
+- Row 7 leaves job removal and copying to whichever of rows 1 and 7 lands second; the same
+  goes for rows 11 and 12 with row 1.
+- Group D starts after rows 5 and 8. Rows 22 to 24 run alone, at the end.
+- Every row edits `api/openapi.yaml`, `internal/registry` and `cmd/iglu-server/main.go`, so
+  a branch merges `origin/main` and regenerates before its pull request opens.
 
 ## Known gaps
 
