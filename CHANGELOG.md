@@ -682,6 +682,68 @@ Iglu has no release yet. Progress towards the first one is tracked in
   version and removes the blocked one. Edit settings lists an igloo's languages and offers
   "Upgrade Python 3.12 → 3.13" for each newer allowed release line, after the
   unpushed-work check and a save point.
+- **Add people** invites email addresses that have not signed in yet, and "Override and add"
+  lets compliance cross a barrier there with a reason.
+- Invitations keep and set each membership's end date and each role's scope. Until the start
+  date, a joiner's welcome, Learn list and practice igloo follow the groups they are invited
+  to. The first-day preview shows each step, its due day and the tutorials their roles and
+  data sources bring; the CSV preview looks each person up in the directory.
+- A group's owner can take a pending member out and set their persona and welcome note.
+  Groups show member numbers, and access reviews include roles on invitations.
+- A wall crossing can open one igloo, site or project, asked for by its link. Projects
+  reached through a crossing are badged. Barriers have a report of what they cut off, and
+  owners and compliance are told when it grows.
+- New settings: the stop form's starting mode and freeze message, whether a quarantine stops
+  the igloo and leaves its owner's limit, the internal networks the egress proxy may reach
+  (`network.internal_service_cidrs`), and the per-igloo egress caps.
+- **Admin → Backups** shows each igloo's last backup and flags those without one in 48 hours,
+  with what a Proxmox Backup Server verify job found.
+- Security can read the files of a stopped, quarantined igloo (needs the new `iglu-hostd`).
+- The forensic bundle's connection log is complete and survives restarts.
+- Save points on ZFS count against disk quotas (needs the new `iglu-hostd`).
+- Igloos can reach the internal registries and AI gateways you list, and **Test connection**
+  says when they cannot.
+- `iglu-admin resolver-config` prints the internal names for the igloo resolver, with an
+  unbound sample in `deploy/`.
+- Iglu keeps the `iglu_services` set on Proxmox gateways up to date. A data source whose name
+  resolves to a new address is recorded in the audit log.
+- Admins are told when the igloo subnet is full.
+- Git push to Azure DevOps works from an igloo when the person's policy allows pushing.
+- A clone shows its progress and can check out a branch, tag or commit. A running igloo's page
+  can clone a repository, and the repository list has a refresh button.
+- New repositories carry the firm's code-quality files. A project's settings can be exported
+  as YAML, a project can be started from the new-igloo dialog, and its form offers the group,
+  shows the default branch and pre-selects the starter's template.
+- Naming rules can cover igloos and projects, and a `global` rule checks every repository
+  Iglu knows.
+- The code-server extension list follows the policy's allowlist. **Igloos need a template
+  built with the new agent.**
+- An igloo that Proxmox HA restarted on another node gets its network drives there, and
+  admins are told when that node is one placement would not have chosen.
+- Eleven more metrics, Key Vault timings, a Features row on the operations dashboard, and a
+  status page that watches the real workers.
+- The live console's header shows freezes, stops, the running limit, browser sessions and
+  site health. Its events feed says what was decided and links to it. The drawer shows an
+  igloo's own logs, its open data connections and the ports it listens on, and the log
+  viewer has data and edge sources.
+- Data sources (§8): anyone can ask a listed source's owners for access; requests can name
+  folders and igloos; approvers see the person's groups, the igloos' settings and the
+  conditions; access reviews list data grants for the sources' owners. The new-igloo dialog
+  shows each source's type, class, owners and sign-in, which rule applies and whether
+  read-only is enforced or advisory. The Data tab offers **Restart now** for a drive that
+  waits for one, and attached drives also appear at `~/drives`.
+- With `data.download_from_drives` on, the file viewer and the Downloads tab open network
+  drives; without it they refuse them.
+- A data source's own CA bundle is trusted in the igloos it is attached to.
+- Template builds can bake in the default language versions (`iglu-admin runtimes export`).
+  Admin → Runtimes imports a tool or any version from its address, and importing Go checks
+  upstream's signature.
+- The Iglu VS Code extension warns when a repository pins a version the policy does not
+  allow, and **Check repository pins** installs pinned versions without a restart.
+- Choosing RStudio also installs R. An igloo's card says when its template version is
+  deprecated.
+- Guides for platform backups, backup encryption, storage options and a network across
+  several nodes.
 
 ### Changed
 
@@ -737,6 +799,40 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - A quarantine step that failed (network cut, agent token, secrets) can be tried again
   from the Quarantine list. The forensic bundle says that its connection log is partial.
 - An emergency stop whose server died is finished by another server after 15 minutes.
+- **Update `iglu-hostd` on every node before the server.** It gained actions (save point
+  sizes, viewing a stopped igloo's files, the gateway set) and new mount fields that an older
+  one refuses, so drives would not mount.
+- **If igloos reach data sources directly, run `IGLU_DATA=1 scripts/create-pve-token.sh`
+  again.** Proxmox wants `Sys.Audit` and `Sys.Modify` on `/` before Iglu may keep the
+  cluster's IPSets.
+- **An address added only to the gateway's nft set `iglu_services` is removed at the first
+  pass.** Add it to the cluster IPSet of that name first.
+- **In an import CSV, `note` is now the welcome note the person sees.** Rename the column to
+  `admin_note` for comments only admins should read.
+- Rebuild the templates: new ones load an igloo's secrets and language versions in every
+  terminal, give RStudio, JupyterLab and the terminal the firm's registries, and carry the
+  extension list.
+- `EGRESS_MBPS_PER_IGLOO` and `EGRESS_MAX_CONNECTIONS_PER_IGLOO` only seed the new settings
+  at the first start.
+- Network mode `none` allows only the source control of the igloo's own repositories.
+- Pooled team quotas count hosted sites and save points. An igloo no group's policy grants is
+  billed to its owner's pooled team.
+- People who create Azure DevOps repositories must link their account again, for one more
+  permission.
+- `{seq}` in a naming rule picks the next free number.
+- Quarantine cuts an igloo that is busy with another action and then waits for it. Drains
+  mount drives on the new node first, and move and recover quarantined igloos without
+  releasing them. A recovery no longer starts a frozen or suspended igloo.
+- `iglu-admin emergency-stop` asks for the reason when none is given.
+- SMB drives are mounted with signing required, and follow DFS referrals only when the source
+  says so. NFS drives use the source's version and `sec=`.
+- Generic ODBC sources take only known drivers and their connection keys. One outside the
+  list must be corrected at its next save.
+- Disabling a data source closes its drives at once and tells its owners and everyone who has
+  it attached.
+- App sessions end when their igloo stops, and each end is audited with its reason.
+- Personal secrets of 4 to 7 characters are flagged when committed, as whole words.
+- Owners watching their own igloos no longer use live console seats.
 
 ### Fixed
 
@@ -781,6 +877,16 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - "Show older events" on an igloo's timeline stops at the first event.
 - A server no longer keeps the last requests and file lists of sites that have ended.
 - A move stops if the work folder grows past the size cap while it is copied.
+- Two starts at once can no longer pass a person's running limit.
+- Each owner's backup retention is applied, where the first of a backup job's owners decided
+  it for all.
+- Igloos use the igloo resolver (existing ones after a restart), and directly reached data
+  sources no longer go through the proxy.
+- Data sources and registries given by IP address work through the proxy.
+- A new igloo picks a data rule it meets, and says what is missing when there is none.
+- Moving an igloo to a new template keeps the personal secrets scoped to it.
+- A published runtime version names its change request.
+- The drawer says whether a data source is attached read-only or read-write.
 
 ### Security
 
@@ -831,4 +937,11 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - An approver can no longer approve a change that gives them a role through a group: a
   linked Microsoft group, a nested group, or their own membership.
 - Disk usage and version pins no longer follow a work folder linked outside the home.
-
+- Information barriers cover more: admin routes on a person, admin lists, attempts at hosted
+  sites, projects, data access requests, and nesting or linking groups. People a directory
+  sync puts on both sides are reported. Actions that only take access away still work across a
+  barrier.
+- A network cut and a quarantine end connections already open and remove cached data
+  credentials.
+- A starter is pushed to a new repository only when the person's policy allows pushing.
+- Ending a data source's access for any reason closes its drives in running igloos at once.

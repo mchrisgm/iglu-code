@@ -10063,3 +10063,85 @@ real. D-180 to D-186 record what the fixes decided.
 - Storage other than ZFS has no such number at hand (LVM-thin shares blocks between
   volumes, Ceph needs `rbd du`), so save points there stay uncounted; the Proxmox and
   capacity guides say so.
+
+## D-606: The network and registry gaps (§7, §9, #360)
+
+- **Internal addresses the proxy may reach** are listed in
+  `network.internal_service_cidrs` (empty until an admin fills it, and a four-eyes
+  change). It opens a configured registry or AI gateway inside those networks and
+  nothing else: loopback, link-local, multicast, the igloo subnet and the server's own
+  interface addresses stay refused for every exception, data sources included. A
+  wildcard AI provider domain never leads inside. Whoever runs the DNS of a configured
+  name can point it anywhere in the listed networks on its port, so the guide says to
+  keep the list narrow. A connection already open when a network is taken off the list
+  stays open, as with `data.allowed_cidrs`.
+- **The igloo resolver.** Containers get it as their `nameserver`, existing ones at their
+  next restart. `iglu-admin resolver-config` prints the internal names it may forward:
+  only hosts of enabled sources that igloos reach directly, because proxied APIs and
+  drives need no name inside an igloo. unbound forwards a zone, so names under such a
+  host are answered too.
+- "Admin alert" for a full address pool (§7.2) means the people who hold `roles.manage`,
+  once an hour.
+- The per-igloo caps are the settings `network.egress_mbps_per_igloo` and
+  `network.egress_max_connections_per_igloo`; the environment variables only seed them,
+  as with the other seeded settings.
+- **Mode `none`** allows only the source control of the repositories an igloo was made
+  with or has cloned. A provider stays open once cloned from; a Git credential request
+  from inside the igloo opens none, or anyone in it could widen its own network.
+  Mode `allowlist` still allows both providers.
+- **The gateway's `iglu_services` set mirrors the cluster IPSet**, entries made there by
+  hand included, through `iglu-hostd` on whichever nodes are gateways. An entry added
+  only in the nft file is removed. Entries that overlap a `nomatch`, aliases and IPv6 are
+  left out. A gateway on a router VM has no `iglu-hostd` and is still kept by hand.
+- **Cluster IPSets need `Sys.Audit` and `Sys.Modify` on `/`** (`rules_modify_permissions`
+  in Proxmox's `PVE/Firewall.pm`), which is more than the rest of Iglu needs. So
+  `scripts/create-pve-token.sh` grants them only with `IGLU_DATA=1`, on `/` without
+  propagation, and an installation whose igloos reach no data source directly runs
+  without them.
+
+## D-607: The source control and project gaps (§10, §12.13, #362)
+
+- **The Azure DevOps push app asks for `vso.code_manage`** only from people who may
+  create Azure DevOps repositories, since nothing narrower creates one. Microsoft puts
+  every scope a person has agreed to into each token, so the push credential in those
+  people's igloos can also manage repositories they may manage. The sign-in guide says
+  so; keeping them apart needs a third app registration.
+- **`{seq}` is the next free number**, not a claim on one: an empty name takes it, and a
+  typed name that is taken gets the next as its suggestion.
+- **Naming rules cover igloos and projects** (`igloos.naming_rule`, and the project
+  entries of `projects.naming_rules`). Moving an igloo and restoring one as new make new
+  names, so the rule applies. Practice igloos are named by Iglu and exempt.
+- A `global` rule looks at every repository Iglu has linked or made, barriers included.
+  It can tell someone that a name exists across one, never what it is.
+- **New repositories carry the firm's code-quality files** where its CI reads them. Root
+  files are added only for hooks that run locally, and a file the starter already has
+  wins.
+- A clone's progress is kept in the igloo's status detail, with no column of its own. An
+  agent from an older template shows no bar and refuses a ref with a hint.
+- Only people who may change a project see which collaborators lack access to one of its
+  repositories.
+- nbstripout, gitleaks and pre-commit-hooks are pinned by the template and change with a
+  template build. §12.22's list of tools names none of them.
+- SOURCE-3 in #362 (who a push is made as) was settled by D-169.
+
+## D-608: The metrics, console and status gaps (§19, #367)
+
+- Owners watching their own igloos no longer take a live console seat (50, §19.5). Their
+  streams have a pool of 2,000 a server, so a busy day on the Dashboard cannot shut the
+  operations team out of the console.
+- **An igloo's logs in the drawer** show only lines about that igloo, to someone with the
+  log permission over it. One's own igloo needs the permission for the whole
+  organisation, so nobody reads the platform's lines about themselves by owning an
+  igloo.
+- Lines from data connections and the edge proxy are kept in memory for the console, like
+  the other sources, and not stored. The connection log (D-602) and the audit log are the
+  records.
+- A source reached directly shows no count of open connections: Iglu is not on that
+  path, and a zero would be wrong.
+- **The events feed is read from the audit log**, limited to a list of actions, and leaves
+  the actor out: who did it is for the audit log, which has its own permission. A change
+  request appears only to roles that cover everyone, a freeze or stop to every viewer, and
+  nothing about an owner across a barrier.
+- A freeze over named people is shown without its message, which may say why.
+- Listening ports show to everyone who may open the drawer: they say what runs, as the
+  apps do, and not what it holds.
