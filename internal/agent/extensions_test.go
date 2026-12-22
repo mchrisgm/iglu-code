@@ -15,7 +15,7 @@ func TestExtensionsKeepsThePersonsSettingsAndTheTemplatesOwn(t *testing.T) {
 	path := filepath.Join(f.Root, devHome, machineSettings)
 	read := func() (allowed map[string]bool, other string) {
 		t.Helper()
-		raw, err := os.ReadFile(path)
+		raw, err := os.ReadFile(path) //nolint:gosec // G304: the test's own file
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -72,7 +72,7 @@ func TestExtensionsKeepsThePersonsSettingsAndTheTemplatesOwn(t *testing.T) {
 	if err := f.extensions(map[string]bool{}); err != nil {
 		t.Fatal(err)
 	}
-	if raw, err := os.ReadFile(path + ".before-iglu"); err != nil || string(raw) != "// mine\n{}" {
+	if raw, err := os.ReadFile(path + ".before-iglu"); err != nil || string(raw) != "// mine\n{}" { //nolint:gosec // G304: the test's own file
 		t.Errorf("the person's file = %q, %v", raw, err)
 	}
 }

@@ -51,7 +51,7 @@ func (g *gitRun) run(_ context.Context, argv, env []string, watch io.Writer) ([]
 	if g.fail != "" {
 		return []byte("Cloning into 'x'...\n" + g.fail + "\n"), errors.New("exit status 128")
 	}
-	return nil, os.MkdirAll(argv[len(argv)-1], 0o750)
+	return nil, os.MkdirAll(argv[len(argv)-1], 0o750) //nolint:gosec // G703: the test's own folder
 }
 
 func serveGit(t *testing.T) (*agentapi.Client, *gitRun, string) {

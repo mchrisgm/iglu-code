@@ -174,7 +174,7 @@ func TestAnApprovedSiteIsPublishedByTheSweepWhenItFailedAtFirst(t *testing.T) {
 	}
 	tamper := func(body []byte) {
 		t.Helper()
-		if err := os.WriteFile(staging+"/"+req.Id.String()+"/0", body, 0o600); err != nil {
+		if err := os.WriteFile(staging+"/"+req.Id.String()+"/0", body, 0o600); err != nil { //nolint:gosec // G703: the test's own folder
 			t.Fatal(err)
 		}
 		if err := s.downloads.Sweep(t.Context()); err != nil {
