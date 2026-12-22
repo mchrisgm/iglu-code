@@ -278,6 +278,7 @@ func TestAJobIsHeldToThePoliciesAndToItsForm(t *testing.T) {
 		{"a variable for a program", change(func(d *Draft) { d.Argv = []string{"A=b", "sh"} }), "command"},
 		{"a folder outside work", change(func(d *Draft) { d.Workdir = "/etc" }), "command"},
 		{"a folder that climbs out", change(func(d *Draft) { d.Workdir = "/home/dev/work/../.ssh" }), "command"},
+		{"a variable over two lines", change(func(d *Draft) { d.Env = map[string]string{"A": "1\n2"} }), "command"},
 		{"a variable's name", change(func(d *Draft) { d.Env = map[string]string{"A B": "1"} }), "command"},
 		{"an output outside", change(func(d *Draft) { d.Outputs = []string{"../../.ssh/*"} }), "outputs"},
 		{"an absolute output", change(func(d *Draft) { d.Outputs = []string{"/etc/*"} }), "outputs"},
@@ -521,8 +522,13 @@ func TestARunWhileOneGoesIsSkippedOrQueued(t *testing.T) {
 	f.report(t, firstQueued[0], agentapi.JobEvent{Event: agentapi.JobHeartbeat})
 	f.pass(t)
 	runs, _ := f.svc.History(t.Context(), s.ID)
-	if len(runs) != 2 || runs[0].Status != "skipped" || runs[0].Reason != "skips was still running." || runs[1].Status != "running" {
+	// What is going comes first, however often it was skipped since.
+	if len(runs) != 2 || runs[1].Status != "skipped" || runs[1].Reason != "skips was still running." || runs[0].Status != "running" {
 		t.Errorf("skip: %+v", runs)
+	}
+	all, _, err := f.svc.Of(t.Context(), f.igloo)
+	if err != nil || len(all) != 2 || all[0].Last.Status != "running" || all[1].Last.Status != "running" {
+		t.Errorf("the igloo's jobs: %+v, %v", all, err)
 	}
 	runs, _ = f.svc.History(t.Context(), q.ID)
 	if len(runs) != 2 || runs[0].Status != "queued" || !strings.Contains(runs[0].Reason, "run before it") {
@@ -569,6 +575,100 @@ func TestARunWaitsForCapacityAndIsSkippedWhenNoneComes(t *testing.T) {
 	if !slices.Equal(f.did, []string{"cancel wait"}) {
 		t.Errorf("did %v", f.did)
 	}
+	// So does one whose run Iglu ends itself, once no other run needs it.
+	r, b := f.start(t, j), f.start(t, f.create(t, program("b")))
+	f.pass(t)
+	f.want(t, b, "queued", "the cluster is full")
+	if _, err := f.svc.Cancel(t.Context(), by, r.ID.String(), ""); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.did) != 1 {
+		t.Errorf("with another run waiting for the igloo: %v", f.did)
+	}
+	f.ents["jobs.jobs"] = json.RawMessage(`"off"`)
+	f.pass(t)
+	f.want(t, b, "skipped", "policies")
+	if !slices.Equal(f.did, []string{"cancel wait", "cancel wait"}) {
+		t.Errorf("did %v", f.did)
+	}
+}
+
+// Someone's own start is theirs: a run that waits along with it neither
+// takes it back nor stops the igloo after.
+func TestAnIglooSomeoneStartsIsTheirs(t *testing.T) {
+	f := newFixture(t)
+	f.status(t, "saved")
+	f.full = true
+	if _, err := f.Start(t.Context(), f.igloo.ID.String(), audit.Event{}); err != nil {
+		t.Fatal(err)
+	}
+	a, b := f.create(t, program("a")), f.create(t, program("b"))
+	r := f.start(t, a)
+	f.pass(t)
+	f.want(t, r, "queued", "the cluster is full")
+	if _, err := f.svc.Cancel(t.Context(), by, r.ID.String(), ""); err != nil || len(f.did) != 0 {
+		t.Fatalf("cancelling the run: %v, %v", f.did, err)
+	}
+	r = f.start(t, b)
+	f.pass(t)
+	if _, err := f.act(t.Context(), "admitted", f.igloo.ID.String(), "running"); err != nil {
+		t.Fatal(err)
+	}
+	f.now = f.now.Add(time.Minute)
+	f.pass(t)
+	f.want(t, r, "running", "")
+	f.report(t, r, agentapi.JobEvent{Event: agentapi.JobEnded, Result: "succeeded", ExitCode: new(0)})
+	f.pass(t)
+	if !slices.Equal(f.did, []string{"admitted"}) {
+		t.Errorf("did %v", f.did)
+	}
+}
+
+// A run due while the igloo is being saved finds it saved, and leaves it so.
+func TestAnIglooOnItsWayToSavedIsSavedAgain(t *testing.T) {
+	f := newFixture(t)
+	f.status(t, "saving")
+	r := f.start(t, f.create(t, program("a")))
+	f.pass(t)
+	f.status(t, "saved")
+	f.pass(t)
+	f.pass(t)
+	f.want(t, r, "running", "")
+	f.report(t, r, agentapi.JobEvent{Event: agentapi.JobEnded, Result: "succeeded", ExitCode: new(0)})
+	f.pass(t)
+	if !slices.Equal(f.did, []string{"start", "park"}) {
+		t.Errorf("did %v", f.did)
+	}
+}
+
+// Quarantine cuts the network first and freezes the jobs after: a run whose
+// answer was lost is not sent again in between.
+func TestNothingIsSentToAnIglooWhoseNetworkIsCut(t *testing.T) {
+	f := newFixture(t)
+	r := f.start(t, f.create(t, program("a")))
+	f.agent.err = errors.New("no route")
+	f.pass(t)
+	f.want(t, r, "starting", "")
+	f.agent.err = nil
+	f.exec(t, `UPDATE igloos SET network_cut_at = now() WHERE id = $1`, f.igloo.ID)
+	f.pass(t)
+	if len(f.agent.started) != 1 {
+		t.Errorf("it was sent %d times", len(f.agent.started))
+	}
+}
+
+func TestALegalHoldKeepsTheLogsInAllItsOwnersIgloos(t *testing.T) {
+	f := newFixture(t)
+	other := f.newIgloo(t, "held", "stopped")
+	r := f.start(t, f.create(t, program("a")))
+	f.pass(t)
+	f.report(t, r, agentapi.JobEvent{Event: agentapi.JobEnded, Result: "succeeded", ExitCode: new(0)})
+	f.exec(t, `UPDATE igloos SET legal_hold = true WHERE id = $1`, other)
+	f.start(t, f.create(t, program("b")))
+	f.pass(t)
+	if got := f.agent.started; len(got) != 2 || got[0].KeepLogDays != 30 || got[1].KeepLogDays != 0 {
+		t.Errorf("sent %+v", got)
+	}
 }
 
 func TestWhatKeepsAnIglooStoppedSkipsItsJobs(t *testing.T) {
@@ -590,6 +690,9 @@ func TestWhatKeepsAnIglooStoppedSkipsItsJobs(t *testing.T) {
 		{"suspended", "skipped", func(t *testing.T, f *fixture) {
 			f.exec(t, `UPDATE users SET status = 'suspended', suspended_reason = 'manual'`)
 		}, "suspended"},
+		{"being quarantined", "skipped", func(t *testing.T, f *fixture) {
+			f.exec(t, `UPDATE igloos SET network_cut_at = now() WHERE id = $1`, f.igloo.ID)
+		}, "network was cut"},
 		{"busy", "queued", func(t *testing.T, f *fixture) { f.status(t, "stopping") }, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -681,11 +784,18 @@ func TestAnAgentThatDoesNotAnswerIsAskedAgain(t *testing.T) {
 func TestFinishWaitsForTheJobsWhenAsked(t *testing.T) {
 	f := newFixture(t)
 	r := f.start(t, f.create(t, program("a")))
+	often := f.create(t, scheduled("often", "*/5 * * * *"))
 	f.pass(t)
 	f.exec(t, `UPDATE igloos SET finish_after_jobs = '{"note": "end of day", "keep": 3, "by": "x"}' WHERE id = $1`, f.igloo.ID)
+	f.now = f.now.Add(5 * time.Minute)
+	f.report(t, r, agentapi.JobEvent{Event: agentapi.JobHeartbeat})
 	f.pass(t)
 	if len(f.did) != 0 {
 		t.Fatalf("with a job going: %v", f.did)
+	}
+	// A schedule does not put the Finish off for ever.
+	if runs, _ := f.svc.History(t.Context(), often.ID); len(runs) != 1 || runs[0].Status != "skipped" || !strings.Contains(runs[0].Reason, "to be finished") {
+		t.Errorf("runs due meanwhile: %+v", runs)
 	}
 	f.report(t, r, agentapi.JobEvent{Event: agentapi.JobEnded, Result: "succeeded", ExitCode: new(0)})
 	f.pass(t)
@@ -717,6 +827,21 @@ func TestANotebookRunsWithPapermill(t *testing.T) {
 	}
 	f.report(t, r, agentapi.JobEvent{Event: agentapi.JobEnded, Result: "failed", ExitCode: new(127)})
 	f.want(t, r, "failed", "Papermill is not installed")
+	// Its own output takes one of the patterns an igloo accepts, and must fit one.
+	d.Name, d.Outputs = "wide", slices.Repeat([]string{"*.csv"}, 20)
+	if _, err := f.svc.Create(t.Context(), by, f.igloo, d); code(err) != "outputs" {
+		t.Errorf("20 patterns: %v", err)
+	}
+	d.Name, d.Outputs = "wide", d.Outputs[:19]
+	f.start(t, f.create(t, d))
+	f.pass(t)
+	if sent := f.agent.started[len(f.agent.started)-1]; len(sent.Outputs) != 20 || sent.Check() != nil {
+		t.Errorf("19 patterns: %d sent, %v", len(sent.Outputs), sent.Check())
+	}
+	d.Name, d.Workdir, d.Notebook = "deep", agentapi.JobWork, agentapi.JobWork+"/"+strings.Repeat("a/", 60)+strings.Repeat("b", 120)+".ipynb"
+	if _, err := f.svc.Create(t.Context(), by, f.igloo, d); code(err) != "notebook" {
+		t.Errorf("a path too long to list: %v", err)
+	}
 }
 
 func TestAJobWithARunGoingIsNotDeleted(t *testing.T) {

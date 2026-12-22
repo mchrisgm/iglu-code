@@ -73,6 +73,7 @@ CREATE TABLE job_runs (
 CREATE UNIQUE INDEX job_runs_due ON job_runs (job_id, due_at) WHERE due_at IS NOT NULL;
 CREATE INDEX job_runs_history ON job_runs (job_id, queued_at DESC);
 CREATE INDEX job_runs_open ON job_runs (igloo_id) WHERE ended_at IS NULL OR settled_at IS NULL;
+CREATE INDEX job_runs_going ON job_runs (job_id, queued_at) WHERE ended_at IS NULL;
 CREATE INDEX job_runs_owner ON job_runs (owner_id);
 
 -- "Keep running until jobs finish" (spec §12.8): the Finish to do then.

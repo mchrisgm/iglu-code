@@ -84,6 +84,8 @@ func settledAs(status string) string {
 		return "running"
 	case "stopping":
 		return "stopped"
+	case "saving": // or an autosave, after which it runs on: nothing starts it for the job then
+		return "saved"
 	}
 	return status
 }
@@ -157,26 +159,28 @@ func (s *Service) Cancel(ctx context.Context, by audit.Actor, id, why string) (R
 			reason = "Cancelled by an administrator."
 		}
 	}
-	// The igloo waits for capacity only on this run's account.
-	if r.StartAskedAt.Valid && ig.WaitAction.Valid {
-		if others, err := store.New(s.pool).OpenRunsOfIgloo(ctx, ig.ID); err != nil {
-			return Run{}, err
-		} else if len(others) == 1 {
-			var no *igloos.Refusal
-			if _, err := s.Igloos.CancelWait(ctx, ig.ID.String(), audit.Event{Actor: by}); err != nil && !errors.As(err, &no) {
-				return Run{}, err
-			}
-		}
-	}
 	ended, err := s.cut(ctx, by, r.JobRun, j, ig, "cancelled", reason)
 	return runView(ended), err
 }
 
-// cut ends a run before its own end and has the igloo stop its program. The
+// cut ends a run before its own end, takes back the start its igloo waits for
+// on its account, and has the igloo stop its program. The
 // end is recorded first: the agent's own report of it says neither who asked
 // nor why. An igloo that does not answer stops the program at its next
 // report, which is told that the run is over.
 func (s *Service) cut(ctx context.Context, by audit.Actor, r store.JobRun, j store.Job, ig store.Igloo, status, why string) (store.JobRun, error) {
+	if ig.WaitAction.Valid {
+		alone, err := store.New(s.pool).StartIsForRun(ctx, store.StartIsForRunParams{IglooID: ig.ID, ID: r.ID})
+		if err != nil {
+			return r, err
+		}
+		if alone {
+			var no *igloos.Refusal
+			if _, err := s.Igloos.CancelWait(ctx, ig.ID.String(), audit.Event{Actor: by}); err != nil && !errors.As(err, &no) {
+				return r, err
+			}
+		}
+	}
 	ended, err := s.end(ctx, by, r, j, status, why, nil, nil)
 	if err != nil || !r.SentAt.Valid || !slices.Contains([]string{"running", "saving"}, ig.Status) {
 		return ended, err

@@ -10474,7 +10474,8 @@ flags of an unprivileged container; and a container takes new flags only when it
   first. However many times were missed, one late run is made.
 - **Queue.** `concurrency: queue` holds at most five waiting runs. With `skip`, a run asked for
   by hand while another runs is refused with the reason, and one by the schedule is recorded
-  as skipped. A skipped run tells its owner at most once a day per job.
+  as skipped. A skipped run tells its owner at most once a day per job. The run that is going
+  comes first in a job's history, before any skipped since.
 
 ## D-624: How an igloo runs a job (§23.3)
 
@@ -10487,7 +10488,7 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **Lost runs.** A run whose agent has said nothing for 10 minutes is failed. An agent from
   before jobs answers 404, and its run says that the igloo needs a newer template.
 - **Frozen jobs.** Quarantine freezes the job units with the igloo and asks nothing of them, so
-  the evidence stays. The time limit goes on counting, because systemd counts it.
+  the evidence stays. It cuts the network first, and from then on no run is sent to the igloo. The time limit goes on counting, because systemd counts it.
 - **A cancel is recorded before the agent is asked**, so an igloo that does not answer cannot
   keep a run alive in Iglu. The next answer from the agent stops the unit.
 - **Only the owner** makes, changes and runs a job, and reads what it wrote. An administrator
@@ -10501,13 +10502,14 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **Admission** is the igloo's own start, with the reason `job`: quotas, capacity, the queue
   and freezes hold as for a person. The hard stop of a budget joins here with metering (P2
   row 2).
-- **`return_to_previous`** saves and stops an igloo that this job started, and leaves one that
-  ran before. If its owner opened or used it meanwhile, it stays up. The end of a job counts as
+- **`return_to_previous`** saves and stops an igloo that a job started, and leaves one that ran
+  before or that a person started while the run waited. If its owner opened or used it meanwhile, it stays up. The end of a job counts as
   use, so idle-stop waits its full time after it.
 - **0 at once, or 0 hours**, means no jobs, and the tab says which limit does it.
 - **Finish while a job runs** offers to wait for the jobs or to cancel them. Waiting is kept on
   the igloo (`finish_after_jobs`) and can be taken back. The check for unsaved work comes
-  first, before any job is cancelled.
+  first, before any job is cancelled. A schedule that comes due while the igloo waits to be
+  finished is skipped with that reason; otherwise a quick one would put the Finish off for ever.
 - **A policy that turns jobs off** hides the tab and My jobs, unless the person has jobs from
   before: those stay readable and can be deleted.
 - **A job with an open run** cannot be deleted; it is cancelled first.
@@ -10517,6 +10519,7 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **The address names the job and the run**, so a notice opens what it is about.
 - **The log** follows the run over the same newline-delimited stream as the other logs. The
   page shows at most the last 5,000 lines that match a search, out of the last 10 MB.
+- **Variables are one line each**, as the editor shows them. The agent would take more.
 - **Saving a job sends all of it.** The editor holds the whole job, and a partial change would
   need its own rules for what a missing schedule means.
 - **The notebook picker** lists folders and `.ipynb` names only, also where downloads are off:
@@ -10533,7 +10536,8 @@ flags of an unprivileged container; and a container takes new flags only when it
   runs, newest first up to 200 MB. Logs live in the igloo alone, so they are read through its
   agent; what could not be read is named in `not_included`, and stays in the forensic save
   point. This closes the part of D-328 that waited for jobs.
-- **Legal hold** keeps an owner's runs in the database and tells the agent to prune no logs.
+- **Legal hold** on any of a person's igloos keeps their runs in the database and has the
+  agents of all their igloos prune no logs.
 - **Exported igloo configurations carry their jobs**, with variables, which §23.1 defines as not
   secret, and without runs. Imported jobs are made switched off, so nothing starts on a
   schedule nobody looked at. A job the importer's policy refuses is named in `jobs_not_added`,

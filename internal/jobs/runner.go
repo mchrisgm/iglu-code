@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"path"
 	"slices"
 	"strings"
 	"time"
@@ -95,6 +94,9 @@ func (s *Service) enqueue(ctx context.Context, j store.Job, now time.Time, grace
 			if missed > 1 {
 				why = fmt.Sprintf("Iglu was not running the last %d times it was due.", missed)
 			}
+		}
+		if why == "" && ig.FinishAfterJobs != nil { // which a quick schedule would put off for ever
+			why = "Its igloo was to be finished once the jobs already running had ended."
 		}
 		if why != "" {
 			run.Status, run.Reason, run.EndedAt = "skipped", why, pgtype.Timestamptz{Time: now, Valid: true}
@@ -199,6 +201,8 @@ func (s *Service) ruledOut(ctx context.Context, o store.OpenJobRunsRow) (status,
 		return broken, "The igloo stopped before the job ended."
 	case o.JobRun.SentAt.Valid:
 		return "", ""
+	case o.Igloo.NetworkCutAt.Valid: // the first step of a quarantine
+		return "skipped", "The igloo's network was cut by IT."
 	case o.JobRun.StartAskedAt.Valid && still && !o.Igloo.WaitAction.Valid:
 		return "skipped", strings.TrimSpace("The igloo did not start. " + o.Igloo.Error)
 	}
@@ -258,10 +262,13 @@ func (s *Service) move(ctx context.Context, o store.OpenJobRunsRow, going int) e
 }
 
 // wakeIgloo starts a stopped or saved igloo for a run, through admission
-// (spec §12.9), or shows what it waits for.
+// (spec §12.9), or shows what it waits for. A start someone else asked for
+// is not the run's: it waits along.
 func (s *Service) wakeIgloo(ctx context.Context, o store.OpenJobRunsRow) error {
 	r, ig := o.JobRun, o.Igloo
+	asked := r.StartAskedAt.Valid
 	if !ig.WaitAction.Valid {
+		asked = true
 		var err error
 		ig, err = s.Igloos.Start(ctx, ig.ID.String(), audit.Event{Actor: jobActor, Details: map[string]any{"reason": "job", "job": o.Job.ID.String(), "run": r.ID.String()}})
 		var no *igloos.Refusal
@@ -281,6 +288,9 @@ func (s *Service) wakeIgloo(ctx context.Context, o store.OpenJobRunsRow) error {
 		if ig.WaitReason != "" {
 			why = "Waiting for capacity to start the igloo: " + ig.WaitReason
 		}
+	}
+	if !asked {
+		return s.waits(ctx, r, why)
 	}
 	if r.StartAskedAt.Valid && r.Reason == why {
 		return nil
@@ -303,8 +313,8 @@ func (s *Service) send(ctx context.Context, o store.OpenJobRunsRow) error {
 	if err := s.Settings.Decode("jobs.log_retention_days", &days); err != nil {
 		return err
 	}
-	if o.Igloo.LegalHold {
-		days = 0 // its logs are evidence
+	if o.OnHold {
+		days = 0 // the logs are evidence, in every igloo of the owner's
 	}
 	var size struct {
 		MemoryMB int64 `json:"igloos.memory_mb"`
@@ -315,13 +325,10 @@ func (s *Service) send(ctx context.Context, o store.OpenJobRunsRow) error {
 		// The policy may have come down since the job was saved.
 		TimeoutSeconds: min(int(j.TimeoutMinutes), l.MaxHours*60) * 60, MemoryBytes: (max(size.MemoryMB, 512) << 20) / 10 * 9}
 	if j.Type == Notebook {
-		// Beside the notebook, named for the run's start; the first pattern, so it is always listed.
-		out := strings.TrimSuffix(j.NotebookPath.String, ".ipynb") + "-" + r.QueuedAt.Time.UTC().Format("20060102-150405") + ".ipynb"
+		out := notebookOutput(j.NotebookPath.String, r.QueuedAt.Time)
 		req.Argv = papermill(j.NotebookPath.String, out, j.Workdir, j.Params)
-		if path.Dir(out) == j.Workdir {
-			req.Outputs = append([]string{escape(path.Base(out))}, req.Outputs...)
-		} else if rel, ok := strings.CutPrefix(out, j.Workdir+"/"); ok {
-			req.Outputs = append([]string{escape(rel)}, req.Outputs...)
+		if own := patternOf(out, j.Workdir); own != "" {
+			req.Outputs = append([]string{own}, req.Outputs...) // the first, so it is always listed
 		}
 	}
 	agent, err := s.Igloos.AgentOf(o.Igloo)
@@ -351,9 +358,20 @@ func (s *Service) send(ctx context.Context, o store.OpenJobRunsRow) error {
 	return err
 }
 
-// escape makes a file's name a pattern of it alone.
-func escape(name string) string {
-	return strings.NewReplacer(`\`, `\\`, `*`, `\*`, `?`, `\?`, `[`, `\[`).Replace(name)
+// notebookOutput is where a run writes its notebook: beside the one it runs,
+// named for the run's start.
+func notebookOutput(notebook string, at time.Time) string {
+	return strings.TrimSuffix(notebook, ".ipynb") + "-" + at.UTC().Format("20060102-150405") + ".ipynb"
+}
+
+// patternOf is the output pattern of one file alone, or "" for a file that is
+// not in the job's folder.
+func patternOf(file, workdir string) string {
+	rel, ok := strings.CutPrefix(file, workdir+"/")
+	if !ok {
+		return ""
+	}
+	return strings.NewReplacer(`\`, `\\`, `*`, `\*`, `?`, `\?`, `[`, `\[`).Replace(rel)
 }
 
 // finishAfter does the Finish asked for with "Keep running until jobs
@@ -438,9 +456,10 @@ func (s *Service) settleIgloo(ctx context.Context, q *store.Queries, runs []stor
 	default:
 		return nil // on its way somewhere: the next pass sees where
 	}
-	first := runs[0].JobRun
+	first, woken := runs[0].JobRun, false
 	started := pgtype.Timestamptz{}
 	for _, r := range runs {
+		woken = woken || r.JobRun.StartAskedAt.Valid
 		if r.JobRun.QueuedAt.Time.Before(first.QueuedAt.Time) {
 			first = r.JobRun
 		}
@@ -454,12 +473,14 @@ func (s *Service) settleIgloo(ctx context.Context, q *store.Queries, runs []stor
 	// The start itself counts as use, in the same moment.
 	used := ig.LastActiveAt.Time.After(started.Time.Add(time.Second))
 	by := audit.Event{Actor: jobActor, Details: map[string]any{"after_run": runs[0].AfterRun, "job": runs[0].JobRun.JobID.String(), "run": runs[0].JobRun.ID.String()}}
-	switch after := runs[0].AfterRun; {
+	// Only an igloo its jobs started goes back to where it was.
+	back := runs[0].AfterRun == "return_to_previous" && woken && !used
+	switch {
 	case ig.FinishAfterJobs != nil:
 		return nil // the Finish asked for comes first; what is left after it settles then
-	case after == "save_and_stop", after == "return_to_previous" && !used && first.IglooWas == "saved":
+	case runs[0].AfterRun == "save_and_stop", back && first.IglooWas == "saved":
 		_, err = s.Igloos.ParkAs(ctx, id.String(), "its job "+runs[0].Name+" has finished", by)
-	case after == "return_to_previous" && !used && first.IglooWas == "stopped":
+	case back && first.IglooWas == "stopped":
 		_, err = s.Igloos.Stop(ctx, id.String(), by)
 	default:
 		// It stays, and the job's end counts as its last use.

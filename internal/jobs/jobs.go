@@ -466,11 +466,22 @@ func (s *Service) check(l Limits, d Draft) (store.Job, error) {
 			row.ParamsJson = raw
 		}
 		argv = papermill(d.Notebook, "out.ipynb", row.Workdir, d.Params)
+		// What the run adds to the patterns has to pass the igloo's check too.
+		if own := patternOf(notebookOutput(d.Notebook, s.Now()), row.Workdir); len(own) > 255 {
+			return row, refuse("notebook", "The notebook's path is too long. Shorten its name, or make its folder the working folder.")
+		} else if own != "" && len(d.Outputs) == 20 {
+			return row, refuse("outputs", "A notebook job lists at most 19 patterns of output files: its own output is the first.")
+		}
 	default:
 		return row, refuse("type", "A job is run now, scheduled or a notebook.")
 	}
 	if err := agentapi.CheckJobCommand(argv, row.Workdir, d.Env); err != nil {
 		return row, refuse("command", "%s.", sentence(err))
+	}
+	for k, v := range d.Env {
+		if strings.ContainsAny(v, "\r\n") { // the editor keeps one to a line
+			return row, refuse("command", "The value of %s has a line break. Keep it on one line.", k)
+		}
 	}
 	if err := agentapi.CheckJobOutputs(d.Outputs); err != nil {
 		return row, refuse("outputs", "%s.", sentence(err))

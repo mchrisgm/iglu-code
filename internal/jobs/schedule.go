@@ -83,14 +83,19 @@ func (s Schedule) Next(after time.Time) (time.Time, bool) {
 	if s.everyHour {
 		next = s.spec.Next(after.In(s.loc))
 	} else {
-		// The clock on the wall, as if it were UTC, which skips nothing. After
-		// a repeated hour it is behind the times already run: pass those by.
-		wall := onWall(after.In(s.loc))
-		for !next.After(after) {
+		// The clock on the wall, as if it were UTC, which skips nothing, from
+		// before any hour it may have just skipped (no zone's change is above
+		// two). What has run already is passed by. A skipped time runs later
+		// than its wall says, so one after it can come first: look until the
+		// wall is as late as what was found.
+		wall := onWall(after.In(s.loc)).Add(-2 * time.Hour)
+		for next.IsZero() || wall.Before(onWall(next.In(s.loc))) {
 			if wall = s.spec.Next(wall); wall.IsZero() {
-				return time.Time{}, false
+				break
 			}
-			next = s.at(wall)
+			if at := s.at(wall); at.After(after) && (next.IsZero() || at.Before(next)) {
+				next = at
+			}
 		}
 	}
 	if next.IsZero() || !s.until.IsZero() && !next.Before(s.until) {

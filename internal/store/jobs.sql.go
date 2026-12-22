@@ -495,7 +495,11 @@ func (q *Queries) JobRunByID(ctx context.Context, id pgtype.UUID) (JobRun, error
 const jobsOfIgloo = `-- name: JobsOfIgloo :many
 SELECT jobs.id, jobs.igloo_id, jobs.owner_id, jobs.name, jobs.type, jobs.argv_json, jobs.notebook_path, jobs.params_json, jobs.workdir, jobs.env_json, jobs.schedule_cron, jobs.tz, jobs.starts_on, jobs.ends_on, jobs.timeout_minutes, jobs.concurrency, jobs.after_run, jobs.notify_on, jobs.output_files, jobs.enabled, jobs.next_run_at, jobs.created_at, jobs.updated_at, last.id AS last_id, coalesce(last.status, '') AS last_status, coalesce(last.reason, '') AS last_reason,
     last.exit_code AS last_exit_code, last.queued_at AS last_queued_at, last.ended_at AS last_ended_at
-FROM jobs LEFT JOIN LATERAL (SELECT id, job_id, igloo_id, owner_id, status, reason, trigger, due_at, queued_at, started_at, ended_at, exit_code, log_ref, output_files_json, heartbeat_at, igloo_was, start_asked_at, sent_at, settled_at FROM job_runs r WHERE r.job_id = jobs.id ORDER BY r.queued_at DESC, r.id LIMIT 1) last ON true
+FROM jobs
+LEFT JOIN LATERAL (
+    (SELECT id, job_id, igloo_id, owner_id, status, reason, trigger, due_at, queued_at, started_at, ended_at, exit_code, log_ref, output_files_json, heartbeat_at, igloo_was, start_asked_at, sent_at, settled_at FROM job_runs r WHERE r.job_id = jobs.id AND r.ended_at IS NULL ORDER BY r.queued_at, r.id LIMIT 1)
+    UNION ALL (SELECT id, job_id, igloo_id, owner_id, status, reason, trigger, due_at, queued_at, started_at, ended_at, exit_code, log_ref, output_files_json, heartbeat_at, igloo_was, start_asked_at, sent_at, settled_at FROM job_runs r WHERE r.job_id = jobs.id AND r.ended_at IS NOT NULL ORDER BY r.queued_at DESC, r.id LIMIT 1)
+    ORDER BY ended_at NULLS FIRST LIMIT 1) last ON true
 WHERE jobs.igloo_id = $1 ORDER BY lower(jobs.name)
 `
 
@@ -509,7 +513,7 @@ type JobsOfIglooRow struct {
 	LastEndedAt  pgtype.Timestamptz
 }
 
-// An igloo's jobs, each with its last run.
+// An igloo's jobs, each with the run that is going, or else its last.
 func (q *Queries) JobsOfIgloo(ctx context.Context, iglooID pgtype.UUID) ([]JobsOfIglooRow, error) {
 	rows, err := q.db.Query(ctx, jobsOfIgloo, iglooID)
 	if err != nil {
@@ -564,7 +568,10 @@ const jobsOfOwner = `-- name: JobsOfOwner :many
 SELECT jobs.id, jobs.igloo_id, jobs.owner_id, jobs.name, jobs.type, jobs.argv_json, jobs.notebook_path, jobs.params_json, jobs.workdir, jobs.env_json, jobs.schedule_cron, jobs.tz, jobs.starts_on, jobs.ends_on, jobs.timeout_minutes, jobs.concurrency, jobs.after_run, jobs.notify_on, jobs.output_files, jobs.enabled, jobs.next_run_at, jobs.created_at, jobs.updated_at, igloos.name AS igloo_name, igloos.status AS igloo_status, last.id AS last_id, coalesce(last.status, '') AS last_status,
     coalesce(last.reason, '') AS last_reason, last.exit_code AS last_exit_code, last.queued_at AS last_queued_at, last.ended_at AS last_ended_at
 FROM jobs JOIN igloos ON igloos.id = jobs.igloo_id
-LEFT JOIN LATERAL (SELECT id, job_id, igloo_id, owner_id, status, reason, trigger, due_at, queued_at, started_at, ended_at, exit_code, log_ref, output_files_json, heartbeat_at, igloo_was, start_asked_at, sent_at, settled_at FROM job_runs r WHERE r.job_id = jobs.id ORDER BY r.queued_at DESC, r.id LIMIT 1) last ON true
+LEFT JOIN LATERAL (
+    (SELECT id, job_id, igloo_id, owner_id, status, reason, trigger, due_at, queued_at, started_at, ended_at, exit_code, log_ref, output_files_json, heartbeat_at, igloo_was, start_asked_at, sent_at, settled_at FROM job_runs r WHERE r.job_id = jobs.id AND r.ended_at IS NULL ORDER BY r.queued_at, r.id LIMIT 1)
+    UNION ALL (SELECT id, job_id, igloo_id, owner_id, status, reason, trigger, due_at, queued_at, started_at, ended_at, exit_code, log_ref, output_files_json, heartbeat_at, igloo_was, start_asked_at, sent_at, settled_at FROM job_runs r WHERE r.job_id = jobs.id AND r.ended_at IS NOT NULL ORDER BY r.queued_at DESC, r.id LIMIT 1)
+    ORDER BY ended_at NULLS FIRST LIMIT 1) last ON true
 WHERE jobs.owner_id = $1 AND igloos.status <> 'deleting' ORDER BY jobs.next_run_at NULLS LAST, lower(jobs.name), jobs.id
 `
 
@@ -580,7 +587,8 @@ type JobsOfOwnerRow struct {
 	LastEndedAt  pgtype.Timestamptz
 }
 
-// Every job of a person's igloos, each with its igloo and its last run.
+// Every job of a person's igloos, each with its igloo and the run that is
+// going, or else its last.
 func (q *Queries) JobsOfOwner(ctx context.Context, ownerID pgtype.UUID) ([]JobsOfOwnerRow, error) {
 	rows, err := q.db.Query(ctx, jobsOfOwner, ownerID)
 	if err != nil {
@@ -634,7 +642,8 @@ func (q *Queries) JobsOfOwner(ctx context.Context, ownerID pgtype.UUID) ([]JobsO
 }
 
 const openJobRuns = `-- name: OpenJobRuns :many
-SELECT job_runs.id, job_runs.job_id, job_runs.igloo_id, job_runs.owner_id, job_runs.status, job_runs.reason, job_runs.trigger, job_runs.due_at, job_runs.queued_at, job_runs.started_at, job_runs.ended_at, job_runs.exit_code, job_runs.log_ref, job_runs.output_files_json, job_runs.heartbeat_at, job_runs.igloo_was, job_runs.start_asked_at, job_runs.sent_at, job_runs.settled_at, jobs.id, jobs.igloo_id, jobs.owner_id, jobs.name, jobs.type, jobs.argv_json, jobs.notebook_path, jobs.params_json, jobs.workdir, jobs.env_json, jobs.schedule_cron, jobs.tz, jobs.starts_on, jobs.ends_on, jobs.timeout_minutes, jobs.concurrency, jobs.after_run, jobs.notify_on, jobs.output_files, jobs.enabled, jobs.next_run_at, jobs.created_at, jobs.updated_at, igloos.id, igloos.owner_id, igloos.name, igloos.description, igloos.kind, igloos.workspace_kind, igloos.node, igloos.apps_json, igloos.gpu_json, igloos.pr_ref_json, igloos.template_id, igloos.template_version, igloos.vmid, igloos.ip, igloos.mac, igloos.status, igloos.status_at, igloos.status_detail, igloos.error, igloos.settings_json, igloos.settings_hash, igloos.billing_group_id, igloos.agent_token_hash, igloos.agent_cert_fingerprint, igloos.agent_version, igloos.repo_refs_json, igloos.legal_hold, igloos.quarantine_json, igloos.saved_at, igloos.archive_ref, igloos.created_at, igloos.last_active_at, igloos.expires_at, igloos.agent_control_sealed, igloos.short_id, igloos.delivered_secrets, igloos.project_id, igloos.data_files_hash, igloos.policy_versions_json, igloos.wait_action, igloos.wait_save_point, igloos.wait_group_id, igloos.wait_reason, igloos.wait_since, igloos.wait_until, igloos.wait_priority, igloos.restore_from, igloos.practice, igloos.practice_tutorial, igloos.network_cut_at, igloos.moved_from, igloos.runtimes_json, igloos.scm_providers, igloos.save_points_bytes, igloos.finish_after_jobs, users.status AS owner_status
+SELECT job_runs.id, job_runs.job_id, job_runs.igloo_id, job_runs.owner_id, job_runs.status, job_runs.reason, job_runs.trigger, job_runs.due_at, job_runs.queued_at, job_runs.started_at, job_runs.ended_at, job_runs.exit_code, job_runs.log_ref, job_runs.output_files_json, job_runs.heartbeat_at, job_runs.igloo_was, job_runs.start_asked_at, job_runs.sent_at, job_runs.settled_at, jobs.id, jobs.igloo_id, jobs.owner_id, jobs.name, jobs.type, jobs.argv_json, jobs.notebook_path, jobs.params_json, jobs.workdir, jobs.env_json, jobs.schedule_cron, jobs.tz, jobs.starts_on, jobs.ends_on, jobs.timeout_minutes, jobs.concurrency, jobs.after_run, jobs.notify_on, jobs.output_files, jobs.enabled, jobs.next_run_at, jobs.created_at, jobs.updated_at, igloos.id, igloos.owner_id, igloos.name, igloos.description, igloos.kind, igloos.workspace_kind, igloos.node, igloos.apps_json, igloos.gpu_json, igloos.pr_ref_json, igloos.template_id, igloos.template_version, igloos.vmid, igloos.ip, igloos.mac, igloos.status, igloos.status_at, igloos.status_detail, igloos.error, igloos.settings_json, igloos.settings_hash, igloos.billing_group_id, igloos.agent_token_hash, igloos.agent_cert_fingerprint, igloos.agent_version, igloos.repo_refs_json, igloos.legal_hold, igloos.quarantine_json, igloos.saved_at, igloos.archive_ref, igloos.created_at, igloos.last_active_at, igloos.expires_at, igloos.agent_control_sealed, igloos.short_id, igloos.delivered_secrets, igloos.project_id, igloos.data_files_hash, igloos.policy_versions_json, igloos.wait_action, igloos.wait_save_point, igloos.wait_group_id, igloos.wait_reason, igloos.wait_since, igloos.wait_until, igloos.wait_priority, igloos.restore_from, igloos.practice, igloos.practice_tutorial, igloos.network_cut_at, igloos.moved_from, igloos.runtimes_json, igloos.scm_providers, igloos.save_points_bytes, igloos.finish_after_jobs, users.status AS owner_status,
+    EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND h.owner_id = job_runs.owner_id) AS on_hold
 FROM job_runs JOIN jobs ON jobs.id = job_runs.job_id JOIN igloos ON igloos.id = job_runs.igloo_id JOIN users ON users.id = job_runs.owner_id
 WHERE job_runs.ended_at IS NULL ORDER BY job_runs.queued_at, job_runs.id
 `
@@ -644,9 +653,11 @@ type OpenJobRunsRow struct {
 	Job         Job
 	Igloo       Igloo
 	OwnerStatus string
+	OnHold      bool
 }
 
-// Every run that has not ended, oldest first, with its job and its igloo.
+// Every run that has not ended, oldest first, with its job and its igloo, and
+// whether any igloo of its owner is on legal hold.
 func (q *Queries) OpenJobRuns(ctx context.Context) ([]OpenJobRunsRow, error) {
 	rows, err := q.db.Query(ctx, openJobRuns)
 	if err != nil {
@@ -755,6 +766,7 @@ func (q *Queries) OpenJobRuns(ctx context.Context) ([]OpenJobRunsRow, error) {
 			&i.Igloo.SavePointsBytes,
 			&i.Igloo.FinishAfterJobs,
 			&i.OwnerStatus,
+			&i.OnHold,
 		); err != nil {
 			return nil, err
 		}
@@ -897,7 +909,7 @@ func (q *Queries) PruneJobRuns(ctx context.Context, before pgtype.Timestamptz) (
 }
 
 const runsOfJob = `-- name: RunsOfJob :many
-SELECT id, job_id, igloo_id, owner_id, status, reason, trigger, due_at, queued_at, started_at, ended_at, exit_code, log_ref, output_files_json, heartbeat_at, igloo_was, start_asked_at, sent_at, settled_at FROM job_runs WHERE job_id = $1 ORDER BY queued_at DESC, id LIMIT $2
+SELECT id, job_id, igloo_id, owner_id, status, reason, trigger, due_at, queued_at, started_at, ended_at, exit_code, log_ref, output_files_json, heartbeat_at, igloo_was, start_asked_at, sent_at, settled_at FROM job_runs WHERE job_id = $1 ORDER BY (ended_at IS NULL) DESC, queued_at DESC, id LIMIT $2
 `
 
 type RunsOfJobParams struct {
@@ -905,6 +917,8 @@ type RunsOfJobParams struct {
 	MaxRows int32
 }
 
+// What has not ended comes first: a schedule quicker than its job records many
+// skipped runs after the one that is going.
 func (q *Queries) RunsOfJob(ctx context.Context, arg RunsOfJobParams) ([]JobRun, error) {
 	rows, err := q.db.Query(ctx, runsOfJob, arg.JobID, arg.MaxRows)
 	if err != nil {
@@ -1039,7 +1053,8 @@ func (q *Queries) SetRunIglooAsked(ctx context.Context, arg SetRunIglooAskedPara
 }
 
 const setRunSent = `-- name: SetRunSent :execrows
-UPDATE job_runs SET status = 'starting', reason = '', sent_at = coalesce(sent_at, $1), log_ref = $2 WHERE id = $3 AND status IN ('queued', 'starting')
+UPDATE job_runs SET status = 'starting', reason = '', sent_at = coalesce(sent_at, $1), log_ref = $2
+WHERE job_runs.id = $3 AND job_runs.status IN ('queued', 'starting') AND EXISTS (SELECT 1 FROM igloos WHERE igloos.id = job_runs.igloo_id AND igloos.network_cut_at IS NULL)
 `
 
 type SetRunSentParams struct {
@@ -1048,7 +1063,9 @@ type SetRunSentParams struct {
 	ID     pgtype.UUID
 }
 
-// About to be sent to the agent, which starts it once however often it is asked.
+// About to be sent to the agent, which starts it once however often it is
+// asked. Never to an igloo that is being quarantined: that cuts the network
+// first, and freezes the jobs it finds after.
 func (q *Queries) SetRunSent(ctx context.Context, arg SetRunSentParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setRunSent, arg.At, arg.LogRef, arg.ID)
 	if err != nil {
@@ -1099,6 +1116,25 @@ type SettleRunsOfIglooParams struct {
 func (q *Queries) SettleRunsOfIgloo(ctx context.Context, arg SettleRunsOfIglooParams) error {
 	_, err := q.db.Exec(ctx, settleRunsOfIgloo, arg.At, arg.IglooID)
 	return err
+}
+
+const startIsForRun = `-- name: StartIsForRun :one
+SELECT (EXISTS (SELECT 1 FROM job_runs a WHERE a.igloo_id = $1 AND a.start_asked_at IS NOT NULL AND (a.ended_at IS NULL OR a.settled_at IS NULL))
+    AND NOT EXISTS (SELECT 1 FROM job_runs o WHERE o.igloo_id = $1 AND o.ended_at IS NULL AND o.id <> $2))::boolean AS last_one
+`
+
+type StartIsForRunParams struct {
+	IglooID pgtype.UUID
+	ID      pgtype.UUID
+}
+
+// Whether an igloo waits for capacity on its jobs' account, and this run is
+// the last that needs it.
+func (q *Queries) StartIsForRun(ctx context.Context, arg StartIsForRunParams) (bool, error) {
+	row := q.db.QueryRow(ctx, startIsForRun, arg.IglooID, arg.ID)
+	var last_one bool
+	err := row.Scan(&last_one)
+	return last_one, err
 }
 
 const unsettledRuns = `-- name: UnsettledRuns :many

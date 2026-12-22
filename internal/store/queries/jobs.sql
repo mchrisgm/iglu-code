@@ -23,18 +23,26 @@ SELECT * FROM jobs WHERE id = @id FOR UPDATE;
 DELETE FROM jobs WHERE id = @id;
 
 -- name: JobsOfIgloo :many
--- An igloo's jobs, each with its last run.
+-- An igloo's jobs, each with the run that is going, or else its last.
 SELECT sqlc.embed(jobs), last.id AS last_id, coalesce(last.status, '') AS last_status, coalesce(last.reason, '') AS last_reason,
     last.exit_code AS last_exit_code, last.queued_at AS last_queued_at, last.ended_at AS last_ended_at
-FROM jobs LEFT JOIN LATERAL (SELECT * FROM job_runs r WHERE r.job_id = jobs.id ORDER BY r.queued_at DESC, r.id LIMIT 1) last ON true
+FROM jobs
+LEFT JOIN LATERAL (
+    (SELECT * FROM job_runs r WHERE r.job_id = jobs.id AND r.ended_at IS NULL ORDER BY r.queued_at, r.id LIMIT 1)
+    UNION ALL (SELECT * FROM job_runs r WHERE r.job_id = jobs.id AND r.ended_at IS NOT NULL ORDER BY r.queued_at DESC, r.id LIMIT 1)
+    ORDER BY ended_at NULLS FIRST LIMIT 1) last ON true
 WHERE jobs.igloo_id = @igloo_id ORDER BY lower(jobs.name);
 
 -- name: JobsOfOwner :many
--- Every job of a person's igloos, each with its igloo and its last run.
+-- Every job of a person's igloos, each with its igloo and the run that is
+-- going, or else its last.
 SELECT sqlc.embed(jobs), igloos.name AS igloo_name, igloos.status AS igloo_status, last.id AS last_id, coalesce(last.status, '') AS last_status,
     coalesce(last.reason, '') AS last_reason, last.exit_code AS last_exit_code, last.queued_at AS last_queued_at, last.ended_at AS last_ended_at
 FROM jobs JOIN igloos ON igloos.id = jobs.igloo_id
-LEFT JOIN LATERAL (SELECT * FROM job_runs r WHERE r.job_id = jobs.id ORDER BY r.queued_at DESC, r.id LIMIT 1) last ON true
+LEFT JOIN LATERAL (
+    (SELECT * FROM job_runs r WHERE r.job_id = jobs.id AND r.ended_at IS NULL ORDER BY r.queued_at, r.id LIMIT 1)
+    UNION ALL (SELECT * FROM job_runs r WHERE r.job_id = jobs.id AND r.ended_at IS NOT NULL ORDER BY r.queued_at DESC, r.id LIMIT 1)
+    ORDER BY ended_at NULLS FIRST LIMIT 1) last ON true
 WHERE jobs.owner_id = @owner_id AND igloos.status <> 'deleting' ORDER BY jobs.next_run_at NULLS LAST, lower(jobs.name), jobs.id;
 
 -- name: CountSchedulesOf :one
@@ -58,11 +66,15 @@ RETURNING *;
 SELECT * FROM job_runs WHERE id = @id;
 
 -- name: RunsOfJob :many
-SELECT * FROM job_runs WHERE job_id = @job_id ORDER BY queued_at DESC, id LIMIT @max_rows;
+-- What has not ended comes first: a schedule quicker than its job records many
+-- skipped runs after the one that is going.
+SELECT * FROM job_runs WHERE job_id = @job_id ORDER BY (ended_at IS NULL) DESC, queued_at DESC, id LIMIT @max_rows;
 
 -- name: OpenJobRuns :many
--- Every run that has not ended, oldest first, with its job and its igloo.
-SELECT sqlc.embed(job_runs), sqlc.embed(jobs), sqlc.embed(igloos), users.status AS owner_status
+-- Every run that has not ended, oldest first, with its job and its igloo, and
+-- whether any igloo of its owner is on legal hold.
+SELECT sqlc.embed(job_runs), sqlc.embed(jobs), sqlc.embed(igloos), users.status AS owner_status,
+    EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND h.owner_id = job_runs.owner_id) AS on_hold
 FROM job_runs JOIN jobs ON jobs.id = job_runs.job_id JOIN igloos ON igloos.id = job_runs.igloo_id JOIN users ON users.id = job_runs.owner_id
 WHERE job_runs.ended_at IS NULL ORDER BY job_runs.queued_at, job_runs.id;
 
@@ -89,9 +101,18 @@ UPDATE job_runs SET status = 'queued', reason = @reason WHERE id = @id AND statu
 -- name: SetRunIglooAsked :exec
 UPDATE job_runs SET start_asked_at = @at, reason = @reason WHERE id = @id AND ended_at IS NULL;
 
+-- name: StartIsForRun :one
+-- Whether an igloo waits for capacity on its jobs' account, and this run is
+-- the last that needs it.
+SELECT (EXISTS (SELECT 1 FROM job_runs a WHERE a.igloo_id = @igloo_id AND a.start_asked_at IS NOT NULL AND (a.ended_at IS NULL OR a.settled_at IS NULL))
+    AND NOT EXISTS (SELECT 1 FROM job_runs o WHERE o.igloo_id = @igloo_id AND o.ended_at IS NULL AND o.id <> @id))::boolean AS last_one;
+
 -- name: SetRunSent :execrows
--- About to be sent to the agent, which starts it once however often it is asked.
-UPDATE job_runs SET status = 'starting', reason = '', sent_at = coalesce(sent_at, @at), log_ref = @log_ref WHERE id = @id AND status IN ('queued', 'starting');
+-- About to be sent to the agent, which starts it once however often it is
+-- asked. Never to an igloo that is being quarantined: that cuts the network
+-- first, and freezes the jobs it finds after.
+UPDATE job_runs SET status = 'starting', reason = '', sent_at = coalesce(sent_at, @at), log_ref = @log_ref
+WHERE job_runs.id = @id AND job_runs.status IN ('queued', 'starting') AND EXISTS (SELECT 1 FROM igloos WHERE igloos.id = job_runs.igloo_id AND igloos.network_cut_at IS NULL);
 
 -- name: SetRunBeat :one
 -- The agent says the run is going. Only the igloo it runs in may say so.
