@@ -3062,7 +3062,7 @@ Hide in recorded commands. Regular expressions (Go syntax) for what is hidden in
 | | |
 |---|---|
 | Type | list of regex |
-| Default | `["(?i)--?(?:password|passwd|pwd|token|secret|api[-_]?key|access[-_]?key)(?:=|\\s+)(?P\u003cvalue\u003e\"[^\"]*\"|'[^']*'|[^\\s;\u0026|]+)","(?i)\\b(?:\\w*_)?(?:password|passwd|pwd|token|secret|api[-_]?key|access[-_]?key)=(?P\u003cvalue\u003e\"[^\"]*\"|'[^']*'|[^\\s;\u0026|]+)"]` |
+| Default | `["(?i)--?(?:password|passwd|pwd|token|secret|api[-_]?key|access[-_]?key)(?:=|\\s+)(?P\u003cvalue\u003e\"[^\"]*\"|'[^']*'|[^\\s;\u0026|]+)","(?i)(?:password|passwd|pwd|token|secret|api[-_]?key|access[-_]?key)=(?P\u003cvalue\u003e\"[^\"]*\"|'[^']*'|[^\\s;\u0026|]+)","(?i)[a-z][a-z0-9+.-]*://[^\\s/:@]*:(?P\u003cvalue\u003e[^\\s/@]+)@","(?i)\\bauthorization:\\s*(?:\\w+\\s+)?(?P\u003cvalue\u003e[^\\s\"']+)"]` |
 | Subcategory | Command audit |
 | Scopes | global |
 | Policy merge | rules |

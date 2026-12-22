@@ -13,7 +13,11 @@ func TestRedactingCommands(t *testing.T) {
 		"export API_KEY=abc TOKEN=def":             "export API_KEY=[masked] TOKEN=[masked]",
 		`mysql password="two words" x`:             "mysql password=[masked] x",
 		"export PASSWORD='two words'; ls":          "export PASSWORD=[masked]; ls",
-		"make test":                                "make test",
+		"PGPASSWORD=abc psql -h db":                "PGPASSWORD=[masked] psql -h db",
+		"git clone https://me:abc@git.firm/x.git":  "git clone https://me:[masked]@git.firm/x.git",
+		`curl -H "Authorization: Bearer abc" x`:    `curl -H "Authorization: Bearer [masked]" x`,
+		"ssh me@host:22 && curl http://host:80/@a": "ssh me@host:22 && curl http://host:80/@a",
+		"make test": "make test",
 		"git commit -m 'explain the token bucket'": "git commit -m 'explain the token bucket'",
 	} {
 		if got := r.Redact(in); got != want {

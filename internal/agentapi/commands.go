@@ -46,10 +46,13 @@ const Masked = "[masked]"
 
 // DefaultRedaction are the command-audit redaction rules Iglu starts with
 // (spec §12.13): password=, token= and --password style arguments keep their
-// name and lose their value.
+// name and lose their value, as do a URL's password and an Authorization
+// header.
 var DefaultRedaction = []string{
 	`(?i)--?(?:password|passwd|pwd|token|secret|api[-_]?key|access[-_]?key)(?:=|\s+)(?P<value>"[^"]*"|'[^']*'|[^\s;&|]+)`,
-	`(?i)\b(?:\w*_)?(?:password|passwd|pwd|token|secret|api[-_]?key|access[-_]?key)=(?P<value>"[^"]*"|'[^']*'|[^\s;&|]+)`,
+	`(?i)(?:password|passwd|pwd|token|secret|api[-_]?key|access[-_]?key)=(?P<value>"[^"]*"|'[^']*'|[^\s;&|]+)`,
+	`(?i)[a-z][a-z0-9+.-]*://[^\s/:@]*:(?P<value>[^\s/@]+)@`,
+	`(?i)\bauthorization:\s*(?:\w+\s+)?(?P<value>[^\s"']+)`,
 }
 
 // Redactor masks what its rules find in a command line.
