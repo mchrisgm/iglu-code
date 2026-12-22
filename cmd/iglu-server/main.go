@@ -697,6 +697,12 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		return on
 	}
+	// Running without a second approver is audited (spec §13.1).
+	if !changeRequests.RequireFourEyes() {
+		if err := auditLog.Write(ctx, audit.Event{Action: "change_approval.off", TargetType: "setting", TargetID: "admins.require_four_eyes", Outcome: audit.Success}); err != nil {
+			slog.ErrorContext(ctx, "change approval being off was not audited", "event", "changes.audit_failed", "error", err.Error())
+		}
+	}
 	changeRequests.ExpiryDays = func() int {
 		days := 7
 		if err := config.Decode("admins.change_request_expiry_days", &days); err != nil {

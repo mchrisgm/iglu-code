@@ -58,6 +58,8 @@ changes nothing and records nothing, except a refused sign-in.
 | `policy.group_value.set` | policy | A per-group value is set from Settings. | as `policy.change`, plus `group`, `key` |
 | `override.set`, `override.delete` | user | A person's override is set or removed. | `fields`, `reason`, `expires_at`, `version` |
 | `change_request.propose` | change_request | A governed change waits for a second person (spec §13.1). The change itself is recorded under its own action when it applies. | `kind`, `target`, `operation`, `mode` |
+| `change_request.apply` | change_request | A governed change applies at once with no second person: approval is switched off, or bootstrap mode. The change itself is recorded under its own action. | `kind`, `target`, `operation`, `mode` |
+| `change_approval.off` | setting | The server started with change approval switched off (`REQUIRE_FOUR_EYES=false` or the setting); no actor. | |
 | `change_request.approve` | change_request | An approver approves it; it applies in the same transaction, recorded under its own action with its author as the actor. | `kind`, `target`, `operation`, `mode` |
 | `change_request.reject` | change_request | An approver rejects it. | `kind`, `target`, `operation`, `mode` |
 | `change_request.emergency` | change_request | An admin applies a change at once as an emergency, with a reason; the change itself is recorded under its own action. | `kind`, `target`, `operation`, `mode` |

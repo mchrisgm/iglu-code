@@ -96,6 +96,10 @@ the whole set waits together.
   `admins.require_four_eyes`) makes every change apply at once, kept as a request
   marked `off`. Switching it off is itself a change that needs approval.
 
+A change that applies with no second person (bootstrap or `off`) is audited as
+`change_request.apply`, and a server that starts with approval off records
+`change_approval.off`.
+
 ## Emergency changes
 
 Someone with the `admin` role for the whole organisation can tick "Emergency, apply

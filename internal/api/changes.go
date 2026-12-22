@@ -636,6 +636,9 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 			return fail("applying", err)
 		}
 		s.committed(ctx)
+		if !direct && (mode == changes.Off || mode == changes.Bootstrap) {
+			s.record(ctx, changeEvent("change_request.apply", cr)) // no second person saw it (§13.1)
+		}
 		if mode == changes.Emergency {
 			s.record(ctx, changeEvent("change_request.emergency", cr))
 			s.tell(ctx, s.holders(ctx, "changes.approve", session.UserID), notify.Notice{
