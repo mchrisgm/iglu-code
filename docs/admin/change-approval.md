@@ -172,7 +172,8 @@ Admin → **Access reviews** lists every review with its progress, starts a new
 one, and shows each review's items with their reviewer and decision. Reviewers
 get a **Reviews** link in the top bar while they have items, which opens their
 list grouped by group: each person's last sign-in and last igloo use, what the
-group gives them, a filter for people inactive for 60 days or more, and Keep all
+group gives them (its policies, and the settings it changes from what everyone
+has), a filter for people inactive for 60 days or more, and Keep all
 or Remove all for the items they tick.
 
 Each reviewer finds their items with `GET /api/reviews/mine` and keeps, removes

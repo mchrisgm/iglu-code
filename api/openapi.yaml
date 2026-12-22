@@ -15263,6 +15263,17 @@ components:
               type: integer
             removed:
               type: integer
+    GroupEntitlement:
+      type: object
+      required: [key, label, value]
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        unit:
+          type: string
+        value: {}
     AccessReviewItem:
       type: object
       required: [id, review_id, review_name, due_at, subject_type, subject_id]
@@ -15291,6 +15302,11 @@ components:
         data_detail:
           type: string
           description: For a data access grant (spec §8.1), the source and the access.
+        group_entitlements:
+          type: array
+          description: On a reviewer's membership items, the settings the group changes from what everyone has (spec §13.3).
+          items:
+            $ref: "#/components/schemas/GroupEntitlement"
         site_detail:
           type: string
           description: For a hosted site shared firm-wide (spec §24), its name.

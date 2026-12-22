@@ -5549,8 +5549,11 @@ type AccessReviewItem struct {
 	DeciderName *string                   `json:"decider_name,omitempty"`
 	Decision    *AccessReviewItemDecision `json:"decision,omitempty"`
 	DueAt       time.Time                 `json:"due_at"`
-	GroupId     *openapi_types.UUID       `json:"group_id,omitempty"`
-	GroupName   *string                   `json:"group_name,omitempty"`
+
+	// GroupEntitlements On a reviewer's membership items, the settings the group changes from what everyone has (spec §13.3).
+	GroupEntitlements *[]GroupEntitlement `json:"group_entitlements,omitempty"`
+	GroupId           *openapi_types.UUID `json:"group_id,omitempty"`
+	GroupName         *string             `json:"group_name,omitempty"`
 
 	// GroupPolicies The policies the item's group carries, at their current versions; what this membership gives.
 	GroupPolicies *[]PolicyVersionRef `json:"group_policies,omitempty"`
@@ -7675,6 +7678,14 @@ type GroupDraft struct {
 
 	// Parents The groups to nest it under.
 	Parents *[]openapi_types.UUID `json:"parents,omitempty"`
+}
+
+// GroupEntitlement defines model for GroupEntitlement.
+type GroupEntitlement struct {
+	Key   string  `json:"key"`
+	Label string  `json:"label"`
+	Unit  *string `json:"unit,omitempty"`
+	Value any     `json:"value"`
 }
 
 // GroupImport defines model for GroupImport.

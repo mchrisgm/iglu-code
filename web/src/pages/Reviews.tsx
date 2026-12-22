@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import { ApiError, getJSON, sendJSON, type GroupDetail } from '../api/client'
 import { Button, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
-import { byGroup, decidable, trainingWords, decisionWords, dueWords, filtered, howWords, inactive, noFilter, progress, type Filter, type ReviewItem } from './reviewView'
+import { byGroup, decidable, trainingWords, decisionWords, dueWords, filtered, givesWords, howWords, inactive, noFilter, progress, type Filter, type ReviewItem } from './reviewView'
 import './shell.css'
 import { useLoad } from './useLoad'
 
@@ -196,6 +196,16 @@ function Row({ item: i, busy, chosen, onChoose, onKeep, onRemove, onDelegate }: 
           {policies.length > 0 && <span>Gives {policies.map((p) => `${p.name} v${p.version}`).join(', ')}</span>}
           {i.decision && i.reason && <span>“{i.reason}”</span>}
         </div>
+        {givesWords(i).length > 0 && (
+          <details data-tour="review-item-gives">
+            <summary>What this group changes ({givesWords(i).length})</summary>
+            <ul>
+              {givesWords(i).map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </details>
+        )}
       </div>
       {decidable(i) && !i.applied_at && (
         <div className="page__actions">

@@ -1,4 +1,6 @@
 import type { components } from '../api/schema'
+import type { SettingDefinition } from '../api/client'
+import { showValue } from './settingsView'
 
 export type AccessReview = components['schemas']['AccessReview']
 export type AccessReviewDraft = components['schemas']['AccessReviewDraft']
@@ -28,6 +30,11 @@ export function howWords(item: ReviewItem): string {
     case 'pending_member':
       return item.group_id ? `Invited to ${item.group_name ?? 'a group'} but never signed in` : 'Invited with roles but never signed in'
   }
+}
+
+/** What the group gives beyond what everyone has, one line per setting (spec §13.3). */
+export function givesWords(item: ReviewItem): string[] {
+  return (item.group_entitlements ?? []).map((e) => `${e.label}: ${showValue({ sensitive: false, unit: e.unit } as SettingDefinition, e.value)}`)
 }
 
 /** Whether nothing shows the person used Iglu in the last 60 days: the reviewer's "inactive" filter (spec §13.3). */

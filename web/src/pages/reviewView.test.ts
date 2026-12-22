@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byGroup, decisionWords, draftFrom, draftProblems, dueWords, filtered, howWords, inactive, noFilter, progress, trainingWords, type ReviewItem } from './reviewView'
+import { byGroup, decisionWords, draftFrom, draftProblems, dueWords, filtered, givesWords, howWords, inactive, noFilter, progress, trainingWords, type ReviewItem } from './reviewView'
 
 const now = Date.parse('2026-12-21T09:00:00Z')
 const day = 24 * 60 * 60 * 1000
@@ -88,4 +88,9 @@ describe('reviewView', () => {
     expect(draftProblems({ ...form, start: '2027-02-01', due: '2027-02-08' }, at)).toEqual({})
     expect(draftProblems({ ...form, auto: 'keep' }, at)).toEqual({})
   })
+})
+
+it('words what a group gives', () => {
+  expect(givesWords(item({ group_entitlements: [{ key: 'igloos.max_running_igloos', label: 'Running igloos per person', value: 7 }] }))).toEqual(['Running igloos per person: 7'])
+  expect(givesWords(item({}))).toEqual([])
 })

@@ -8928,6 +8928,12 @@ export interface components {
             decided: number;
             removed: number;
         };
+        GroupEntitlement: {
+            key: string;
+            label: string;
+            unit?: string;
+            value: unknown;
+        };
         AccessReviewItem: {
             /** Format: uuid */
             id: string;
@@ -8947,6 +8953,8 @@ export interface components {
             crossing_detail?: string;
             /** @description For a data access grant (spec §8.1), the source and the access. */
             data_detail?: string;
+            /** @description On a reviewer's membership items, the settings the group changes from what everyone has (spec §13.3). */
+            group_entitlements?: components["schemas"]["GroupEntitlement"][];
             /** @description For a hosted site shared firm-wide (spec §24), its name. */
             site_detail?: string;
             /** Format: uuid */

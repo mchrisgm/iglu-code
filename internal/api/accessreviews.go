@@ -1,9 +1,12 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"maps"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -12,8 +15,10 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/learning"
+	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 )
 
@@ -112,7 +117,52 @@ func (s *Server) ListMyReviews(ctx context.Context, _ ListMyReviewsRequestObject
 	if err := s.trainingInItems(ctx, out); err != nil {
 		return nil, err
 	}
+	if err := s.entitlementsInItems(ctx, out); err != nil {
+		return nil, err
+	}
 	return ListMyReviews200JSONResponse{Items: out}, nil
+}
+
+// entitlementsInItems puts, on each item listed under a group, the settings
+// the group changes from what everyone has anyway (spec §13.3).
+func (s *Server) entitlementsInItems(ctx context.Context, items []AccessReviewItem) error {
+	var everyone map[string]entitlements.Field
+	gives := map[openapi_types.UUID][]GroupEntitlement{}
+	for i, it := range items {
+		if it.GroupId == nil {
+			continue
+		}
+		list, done := gives[*it.GroupId]
+		if !done {
+			var err error
+			if everyone == nil {
+				if everyone, err = s.entitlements.ForGroups(ctx, []string{}); err != nil {
+					return err
+				}
+			}
+			got, err := s.entitlements.ForGroup(ctx, it.GroupId.String())
+			if err != nil {
+				return err
+			}
+			list = []GroupEntitlement{}
+			for _, key := range slices.Sorted(maps.Keys(got)) {
+				def, ok := registry.Lookup(key)
+				if !ok || bytes.Equal(got[key].Value, everyone[key].Value) {
+					continue
+				}
+				e := GroupEntitlement{Key: key, Label: def.Label, Value: got[key].Value}
+				if def.Sensitive {
+					e.Value = "Hidden"
+				} else if def.Unit != "" {
+					e.Unit = &def.Unit
+				}
+				list = append(list, e)
+			}
+			gives[*it.GroupId] = list
+		}
+		items[i].GroupEntitlements = &list
+	}
+	return nil
 }
 
 // trainingInItems puts each person's required training beside them (spec
