@@ -2487,6 +2487,7 @@ Job history.
 - `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
 - `FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE`
 - `FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `job_runs_going`: `(job_id, queued_at) WHERE (ended_at IS NULL)`
 - Index `job_runs_history`: `(job_id, queued_at DESC)`
 - Index `job_runs_open`: `(igloo_id) WHERE ((ended_at IS NULL) OR (settled_at IS NULL))`
 - Index `job_runs_owner`: `(owner_id)`
