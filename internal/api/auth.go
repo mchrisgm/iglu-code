@@ -63,6 +63,11 @@ type sessionKey struct{}
 var uploads = map[string]string{"ValidateConfigImport": "application/zip", "ImportIglooSettings": "application/yaml", "UploadRepoTemplateArchive": "application/gzip",
 	"UploadTutorialImage": "application/octet-stream"}
 
+// deviceOperations are the iglu command's sign-in (spec §24.7), in OAuth's
+// own form encoding. A page of another site could send them, and would gain
+// nothing: they read no cookie, and act only on a code or token in the body.
+var deviceOperations = map[string]bool{"StartDeviceLogin": true, "GetDeviceToken": true, "RevokeDeviceToken": true}
+
 // guard runs for every route in api/openapi.yaml before its handler. It keeps
 // API answers out of caches, enforces the rules for requests that change
 // something (spec §4), and loads the session.
@@ -72,8 +77,12 @@ func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFu
 		// A change the server itself is trying or applying (spec §13.1): the
 		// marker is set only by run, and names whose change it is.
 		rp, replaying := ctx.Value(replayKey{}).(replay)
+		device := deviceOperations[operation]
+		cli := cliBearer(r)
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && !replaying {
-			if !sameOrigin(r) {
+			// A browser adds a cookie to another site's request, but never a
+			// CLI token, so a request with one needs no origin.
+			if !device && cli == "" && !sameOrigin(r) {
 				WriteError(w, http.StatusForbidden, "bad_origin", "This request did not come from Iglu's own pages.", nil)
 				return nil, nil
 			}
@@ -81,6 +90,8 @@ func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFu
 				want := "application/json"
 				if t, ok := uploads[operation]; ok {
 					want = t
+				} else if device {
+					want = "application/x-www-form-urlencoded"
 				}
 				if mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mediaType != want {
 					WriteError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Send the request body as "+want+".", nil)
@@ -94,6 +105,13 @@ func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFu
 		}
 		if replaying {
 			ctx = context.WithValue(ctx, sessionKey{}, rp.session)
+		} else if cli != "" {
+			session, ok := s.cliSession(ctx, w, operation, cli)
+			if !ok {
+				return nil, nil
+			}
+			ctx = audit.WithSource(context.WithValue(ctx, sessionKey{}, session), "cli")
+			noteLogUser(ctx, session.UserID)
 		} else if c, err := r.Cookie(sessionCookie); err == nil && s.identity != nil {
 			session, err := s.identity.Session(ctx, c.Value)
 			switch {

@@ -1493,6 +1493,35 @@ Change approval.
 - Index `change_requests_target`: `(kind, target_id) WHERE (status = 'pending'::text)`
 - Index `change_requests_unreviewed`: `(applied_at) WHERE ((status = 'applied'::text) AND (mode = ANY (ARRAY['emergency'::text, 'bootstrap'::text])) AND (reviewed_at IS NULL))`
 
+### Table `cli_tokens`
+
+Machines signed in with the iglu command.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `user_id` | `uuid` | no |  |
+| `scopes` | `text[]` | no |  |
+| `token_hash` | `bytea` | no |  |
+| `token_expires_at` | `timestamp with time zone` | no |  |
+| `refresh_hash` | `bytea` | no |  |
+| `spent_refresh_hash` | `bytea` | yes |  |
+| `machine` | `text` | no |  |
+| `os` | `text` | no |  |
+| `client_version` | `text` | no |  |
+| `ip` | `inet` | yes |  |
+| `created_at` | `timestamp with time zone` | no |  |
+| `last_used_at` | `timestamp with time zone` | no |  |
+| `expires_at` | `timestamp with time zone` | no |  |
+| `revoked_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `cli_tokens_user_id`: `(user_id)`
+- Unique index `cli_tokens_refresh_hash_key`: `(refresh_hash)`
+- Unique index `cli_tokens_spent_refresh_hash_key`: `(spent_refresh_hash)`
+- Unique index `cli_tokens_token_hash_key`: `(token_hash)`
+
 ### Table `code_quality_blocks`
 
 Code-quality hook blocks.
@@ -1806,6 +1835,31 @@ Data source usage.
 - `FOREIGN KEY (source_id) REFERENCES data_sources(id) ON DELETE CASCADE`
 - Index `data_usage_hour`: `(hour)`
 - Index `data_usage_source_hour`: `(source_id, hour)`
+
+### Table `device_codes`
+
+Sign-ins of the iglu command waiting for a person.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `device_hash` | `bytea` | no |  |
+| `user_code` | `text` | no |  |
+| `scopes` | `text[]` | no |  |
+| `machine` | `text` | no |  |
+| `os` | `text` | no |  |
+| `client_version` | `text` | no |  |
+| `ip` | `inet` | yes |  |
+| `created_at` | `timestamp with time zone` | no |  |
+| `expires_at` | `timestamp with time zone` | no |  |
+| `poll_seconds` | `integer` | no | `5` |
+| `last_polled_at` | `timestamp with time zone` | yes |  |
+| `user_id` | `uuid` | yes |  |
+| `approved` | `boolean` | yes |  |
+
+- `PRIMARY KEY (device_hash)`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `device_codes_expires_at`: `(expires_at)`
+- Unique index `device_codes_user_code_key`: `(user_code)`
 
 ### Table `dlp_patterns`
 

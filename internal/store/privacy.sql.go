@@ -473,6 +473,8 @@ SELECT json_build_object(
       FROM role_assignments a JOIN roles r ON r.id = a.role_id WHERE a.principal_type = 'user' AND a.principal_id = cast($1::uuid AS text)),
   'sessions', (SELECT coalesce(json_agg(json_build_object('provider', s.auth_provider, 'ip', s.ip, 'user_agent', s.user_agent, 'created_at', s.created_at, 'last_seen_at', s.last_seen_at, 'expires_at', s.expires_at) ORDER BY s.created_at), '[]')
       FROM sessions s WHERE s.user_id = $1),
+  'cli_sign_ins', (SELECT coalesce(json_agg(json_build_object('machine', c.machine, 'os', c.os, 'client_version', c.client_version, 'ip', c.ip, 'scopes', c.scopes, 'created_at', c.created_at, 'last_used_at', c.last_used_at, 'expires_at', c.expires_at) ORDER BY c.created_at), '[]')
+      FROM cli_tokens c WHERE c.user_id = $1),
   'igloos', (SELECT coalesce(json_agg(json_build_object('name', i.name, 'status', i.status, 'legal_hold', i.legal_hold, 'created_at', i.created_at, 'last_active_at', i.last_active_at) ORDER BY i.created_at), '[]')
       FROM igloos i WHERE i.owner_id = $1),
   'access_requests', (SELECT coalesce(json_agg(json_build_object('field', a.field, 'value', a.value, 'justification', a.justification, 'status', a.status, 'created_at', a.created_at, 'decided_at', a.decided_at, 'requested_by_them', a.user_id = $1, 'decided_by_them', a.decided_by = $1) ORDER BY a.created_at), '[]')

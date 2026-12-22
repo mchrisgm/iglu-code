@@ -46,6 +46,9 @@ type Limits struct {
 	DefaultExposure  string         `json:"default_exposure"`
 	CSPSources       []string       `json:"csp_sources"`
 	Zone             string         `json:"zone"`
+	// ForwardWhy says why the iglu command may not open tunnels to the
+	// igloo (spec §24.7); empty when it may.
+	ForwardWhy string `json:"forward_why,omitempty"`
 	// InProject says the igloo is in a project, so it has collaborators.
 	InProject bool `json:"in_project"`
 	// stopped says an emergency stop that is not yet lifted covers the igloo.
@@ -80,14 +83,24 @@ func (s *Service) limits(ctx context.Context, q *store.Queries, ig store.Igloo) 
 	if !slices.Contains(levels, l.MaxExposure) {
 		l.MaxExposure = "private"
 	}
-	// The igloo's own hosting settings narrow its owner's (spec §24.3).
+	var forward bool
+	read("hosting.local_forward", &forward)
+	// The igloo's own settings narrow its owner's (spec §24.3).
 	var mine struct {
+		// A tunnel carries any data, so it needs what a download does. The
+		// entitlement is held to the person's own download level already.
+		Download string  `json:"features.file_download"`
 		Exposure *string `json:"hosting.max_exposure"`
 		Audience *string `json:"hosting.audience"`
 		Awake    *string `json:"hosting.keep_awake"`
 		Wake     *bool   `json:"hosting.wake_on_request"`
 	}
 	_ = json.Unmarshal(ig.SettingsJson, &mine) // an igloo without them keeps the defaults below
+	if !forward {
+		l.ForwardWhy = "Your policies do not allow tunnels to your own computer."
+	} else if mine.Download != "on" {
+		l.ForwardWhy = "Downloads from this igloo are off or need approval, and a tunnel would get round that."
+	}
 	igloo := "private"
 	if mine.Exposure != nil && slices.Contains(levels, *mine.Exposure) {
 		igloo = *mine.Exposure
@@ -172,8 +185,9 @@ func narrowerAwake(a, b string) string {
 // Hostable says whether any site may ever use port p.
 func Hostable(p int) bool { return agentapi.Hostable(p) }
 
-// portAllowed says whether a live site may use port p (hosting.ports).
-func (l Limits) portAllowed(p int) bool {
+// PortAllowed says whether a live site or a tunnel may use port p
+// (hosting.ports).
+func (l Limits) PortAllowed(p int) bool {
 	if !Hostable(p) {
 		return false
 	}

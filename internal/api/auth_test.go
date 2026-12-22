@@ -28,6 +28,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/aiproviders"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/changes"
+	"github.com/mchrisgm/iglu-code/internal/clitoken"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
@@ -101,6 +102,8 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 	memberships.KeepAdmins = access.KeepAdmins
 	return New(Config{
 		Identity:        sessions,
+		CLITokens:       clitoken.New(pool),
+		BaseURL:         origin,
 		Roles:           access,
 		Settings:        config,
 		Groups:          memberships,

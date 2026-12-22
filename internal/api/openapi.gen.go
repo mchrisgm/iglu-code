@@ -6807,6 +6807,53 @@ type ChangeRequestMode string
 // ChangeRequestStatus defines model for ChangeRequestStatus.
 type ChangeRequestStatus string
 
+// CliIgloo defines model for CliIgloo.
+type CliIgloo struct {
+	// Forward Whether tunnels to it are allowed now, and to which ports.
+	Forward struct {
+		Allowed bool `json:"allowed"`
+
+		// Ports Ports and ranges, such as `3000-9000` (`hosting.ports`).
+		Ports []string `json:"ports"`
+
+		// Reason Why not; empty when they are.
+		Reason string `json:"reason"`
+	} `json:"forward"`
+	Id           openapi_types.UUID `json:"id"`
+	Name         string             `json:"name"`
+	Sites        []CliSite          `json:"sites"`
+	Status       string             `json:"status"`
+	StatusDetail string             `json:"status_detail"`
+}
+
+// CliSite defines model for CliSite.
+type CliSite struct {
+	Address  string             `json:"address"`
+	Exposure string             `json:"exposure"`
+	Id       openapi_types.UUID `json:"id"`
+	Name     string             `json:"name"`
+	Port     *int               `json:"port,omitempty"`
+	State    string             `json:"state"`
+	Type     string             `json:"type"`
+}
+
+// CliToken defines model for CliToken.
+type CliToken struct {
+	CreatedAt  time.Time          `json:"created_at"`
+	ExpiresAt  time.Time          `json:"expires_at"`
+	Id         openapi_types.UUID `json:"id"`
+	Ip         *string            `json:"ip,omitempty"`
+	LastUsedAt time.Time          `json:"last_used_at"`
+
+	// Machine The computer's name as it gave it; empty when it gave none.
+	Machine string   `json:"machine"`
+	Os      string   `json:"os"`
+	Scopes  []string `json:"scopes"`
+
+	// Version The iglu command's version at sign-in.
+	Version string `json:"version"`
+}
+
 // CloneRequest defines model for CloneRequest.
 type CloneRequest struct {
 	// Branch The branch to check out; the repository's default when left out.
@@ -7441,6 +7488,22 @@ type DetectedPort struct {
 
 	// Process The process's name, or empty when the agent could not tell.
 	Process string `json:"process"`
+}
+
+// DeviceRequest defines model for DeviceRequest.
+type DeviceRequest struct {
+	CreatedAt time.Time `json:"created_at"`
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// Ip The address the request came from.
+	Ip *string `json:"ip,omitempty"`
+
+	// Machine What the computer calls itself. It can say anything.
+	Machine  string   `json:"machine"`
+	Os       string   `json:"os"`
+	Scopes   []string `json:"scopes"`
+	UserCode string   `json:"user_code"`
+	Version  string   `json:"version"`
 }
 
 // DiskUsage defines model for DiskUsage.
@@ -12025,6 +12088,9 @@ type StatusComponentId = string
 // TutorialID defines model for TutorialID.
 type TutorialID = string
 
+// UserCode defines model for UserCode.
+type UserCode = string
+
 // VersionNumber defines model for VersionNumber.
 type VersionNumber = int
 
@@ -12043,6 +12109,12 @@ type ChangeProposed struct {
 
 // ExportedObject defines model for ExportedObject.
 type ExportedObject = openapi_types.File
+
+// OAuthError defines model for OAuthError.
+type OAuthError struct {
+	Error            string `json:"error"`
+	ErrorDescription string `json:"error_description"`
+}
 
 // DecideAccessRequestJSONBody defines body for DecideAccessRequest for application/json ContentType.
 type DecideAccessRequestJSONBody struct {
@@ -14616,6 +14688,37 @@ type DecideDataAccessRequestJSONBody struct {
 	Note *string `json:"note,omitempty"`
 }
 
+// StartDeviceLoginFormdataBody defines body for StartDeviceLogin for application/x-www-form-urlencoded ContentType.
+type StartDeviceLoginFormdataBody struct {
+	// ClientId `iglu-cli`.
+	ClientId      string  `form:"client_id" json:"client_id"`
+	ClientVersion *string `form:"client_version,omitempty" json:"client_version,omitempty"`
+	Machine       *string `form:"machine,omitempty" json:"machine,omitempty"`
+	Os            *string `form:"os,omitempty" json:"os,omitempty"`
+
+	// Scope `igloos:read` and `tunnel`, separated by a space. Both when left out.
+	Scope *string `form:"scope,omitempty" json:"scope,omitempty"`
+}
+
+// RevokeDeviceTokenFormdataBody defines body for RevokeDeviceToken for application/x-www-form-urlencoded ContentType.
+type RevokeDeviceTokenFormdataBody struct {
+	ClientId *string `form:"client_id,omitempty" json:"client_id,omitempty"`
+	Token    string  `form:"token" json:"token"`
+}
+
+// GetDeviceTokenFormdataBody defines body for GetDeviceToken for application/x-www-form-urlencoded ContentType.
+type GetDeviceTokenFormdataBody struct {
+	ClientId   *string `form:"client_id,omitempty" json:"client_id,omitempty"`
+	DeviceCode *string `form:"device_code,omitempty" json:"device_code,omitempty"`
+
+	// GrantType `urn:ietf:params:oauth:grant-type:device_code` or `refresh_token`.
+	GrantType    string  `form:"grant_type" json:"grant_type"`
+	RefreshToken *string `form:"refresh_token,omitempty" json:"refresh_token,omitempty"`
+
+	// Scope Ignored. A token keeps the scopes that were approved.
+	Scope *string `form:"scope,omitempty" json:"scope,omitempty"`
+}
+
 // DecideDownloadRequestJSONBody defines body for DecideDownloadRequest for application/json ContentType.
 type DecideDownloadRequestJSONBody struct {
 	Approve bool    `json:"approve"`
@@ -15440,6 +15543,15 @@ type DecideDataAccessRequestJSONRequestBody DecideDataAccessRequestJSONBody
 
 // GrantDataAccessJSONRequestBody defines body for GrantDataAccess for application/json ContentType.
 type GrantDataAccessJSONRequestBody = DataOwnerGrantDraft
+
+// StartDeviceLoginFormdataRequestBody defines body for StartDeviceLogin for application/x-www-form-urlencoded ContentType.
+type StartDeviceLoginFormdataRequestBody StartDeviceLoginFormdataBody
+
+// RevokeDeviceTokenFormdataRequestBody defines body for RevokeDeviceToken for application/x-www-form-urlencoded ContentType.
+type RevokeDeviceTokenFormdataRequestBody RevokeDeviceTokenFormdataBody
+
+// GetDeviceTokenFormdataRequestBody defines body for GetDeviceToken for application/x-www-form-urlencoded ContentType.
+type GetDeviceTokenFormdataRequestBody GetDeviceTokenFormdataBody
 
 // DecideDownloadRequestJSONRequestBody defines body for DecideDownloadRequest for application/json ContentType.
 type DecideDownloadRequestJSONRequestBody DecideDownloadRequestJSONBody
@@ -16427,6 +16539,9 @@ type ServerInterface interface {
 	// GetCapacityEstimate Whether a new igloo of this size would start now.
 	// (GET /api/capacity/estimate)
 	GetCapacityEstimate(w http.ResponseWriter, r *http.Request, params GetCapacityEstimateParams)
+	// ListCliIgloos The person's igloos and sites, as the iglu command needs them.
+	// (GET /api/cli/igloos)
+	ListCliIgloos(w http.ResponseWriter, r *http.Request)
 	// ListDataAccessRequests The signed-in person's data requests, and those waiting for them.
 	// (GET /api/data-access-requests)
 	ListDataAccessRequests(w http.ResponseWriter, r *http.Request)
@@ -16451,6 +16566,24 @@ type ServerInterface interface {
 	// RevokeDataGrant Revoke a grant in force.
 	// (DELETE /api/data-sources/{source}/grants/{id})
 	RevokeDataGrant(w http.ResponseWriter, r *http.Request, source string, id openapi_types.UUID)
+	// StartDeviceLogin `iglu login`: start a device sign-in.
+	// (POST /api/device/code)
+	StartDeviceLogin(w http.ResponseWriter, r *http.Request)
+	// GetDeviceRequest The machine that waits for approval under a code.
+	// (GET /api/device/requests/{user_code})
+	GetDeviceRequest(w http.ResponseWriter, r *http.Request, userCode UserCode)
+	// ApproveDeviceRequest Sign the waiting machine in as the signed-in person. Audited.
+	// (POST /api/device/requests/{user_code}/approve)
+	ApproveDeviceRequest(w http.ResponseWriter, r *http.Request, userCode UserCode)
+	// DenyDeviceRequest Turn the waiting machine away. Audited.
+	// (POST /api/device/requests/{user_code}/deny)
+	DenyDeviceRequest(w http.ResponseWriter, r *http.Request, userCode UserCode)
+	// RevokeDeviceToken `iglu logout`: end a sign-in with either of its tokens (RFC 7009).
+	// (POST /api/device/revoke)
+	RevokeDeviceToken(w http.ResponseWriter, r *http.Request)
+	// GetDeviceToken Trade a device code or a refresh token for a CLI token.
+	// (POST /api/device/token)
+	GetDeviceToken(w http.ResponseWriter, r *http.Request)
 	// GetApiDocs This file as one page, for reading.
 	// (GET /api/docs)
 	GetApiDocs(w http.ResponseWriter, r *http.Request)
@@ -16655,6 +16788,12 @@ type ServerInterface interface {
 	// RequestBarrierCrossing Ask to cross an information barrier to work with someone, or to reach one thing of theirs.
 	// (POST /api/me/barrier-crossings)
 	RequestBarrierCrossing(w http.ResponseWriter, r *http.Request)
+	// ListMyCliTokens The machines where the person is signed in with the iglu command.
+	// (GET /api/me/cli-tokens)
+	ListMyCliTokens(w http.ResponseWriter, r *http.Request)
+	// RevokeMyCliToken Sign one machine's iglu command out. Its tunnels close.
+	// (DELETE /api/me/cli-tokens/{id})
+	RevokeMyCliToken(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// GetMyData What Iglu holds about the signed-in person.
 	// (GET /api/me/data)
 	GetMyData(w http.ResponseWriter, r *http.Request)
@@ -27648,6 +27787,20 @@ func (siw *ServerInterfaceWrapper) GetCapacityEstimate(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// ListCliIgloos operation middleware
+func (siw *ServerInterfaceWrapper) ListCliIgloos(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCliIgloos(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListDataAccessRequests operation middleware
 func (siw *ServerInterfaceWrapper) ListDataAccessRequests(w http.ResponseWriter, r *http.Request) {
 
@@ -27820,6 +27973,126 @@ func (siw *ServerInterfaceWrapper) RevokeDataGrant(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RevokeDataGrant(w, r, source, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartDeviceLogin operation middleware
+func (siw *ServerInterfaceWrapper) StartDeviceLogin(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartDeviceLogin(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDeviceRequest operation middleware
+func (siw *ServerInterfaceWrapper) GetDeviceRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user_code" -------------
+	var userCode UserCode
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_code", r.PathValue("user_code"), &userCode, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_code", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDeviceRequest(w, r, userCode)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ApproveDeviceRequest operation middleware
+func (siw *ServerInterfaceWrapper) ApproveDeviceRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user_code" -------------
+	var userCode UserCode
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_code", r.PathValue("user_code"), &userCode, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_code", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApproveDeviceRequest(w, r, userCode)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DenyDeviceRequest operation middleware
+func (siw *ServerInterfaceWrapper) DenyDeviceRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user_code" -------------
+	var userCode UserCode
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_code", r.PathValue("user_code"), &userCode, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_code", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DenyDeviceRequest(w, r, userCode)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeDeviceToken operation middleware
+func (siw *ServerInterfaceWrapper) RevokeDeviceToken(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeDeviceToken(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDeviceToken operation middleware
+func (siw *ServerInterfaceWrapper) GetDeviceToken(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDeviceToken(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -30111,6 +30384,46 @@ func (siw *ServerInterfaceWrapper) RequestBarrierCrossing(w http.ResponseWriter,
 	handler.ServeHTTP(w, r)
 }
 
+// ListMyCliTokens operation middleware
+func (siw *ServerInterfaceWrapper) ListMyCliTokens(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyCliTokens(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeMyCliToken operation middleware
+func (siw *ServerInterfaceWrapper) RevokeMyCliToken(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeMyCliToken(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMyData operation middleware
 func (siw *ServerInterfaceWrapper) GetMyData(w http.ResponseWriter, r *http.Request) {
 
@@ -32370,6 +32683,15 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/role-activations", wrapper.ActivateMyRole)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/sessions", wrapper.EndMyOtherSessions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/sessions", wrapper.ListMySessions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/cli-tokens", wrapper.ListMyCliTokens)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/cli-tokens/{id}", wrapper.RevokeMyCliToken)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/device/code", wrapper.StartDeviceLogin)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/device/token", wrapper.GetDeviceToken)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/device/revoke", wrapper.RevokeDeviceToken)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/device/requests/{user_code}", wrapper.GetDeviceRequest)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/device/requests/{user_code}/approve", wrapper.ApproveDeviceRequest)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/device/requests/{user_code}/deny", wrapper.DenyDeviceRequest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/cli/igloos", wrapper.ListCliIgloos)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/roles", wrapper.ListRoles)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/roles", wrapper.CreateRole)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/roles/{id}", wrapper.DeleteRole)
@@ -32740,6 +33062,11 @@ type ExportedObjectApplicationyamlResponse struct {
 
 	Headers       ExportedObjectResponseHeaders
 	ContentLength int64
+}
+
+type OAuthErrorJSONResponse struct {
+	Error            string `json:"error"`
+	ErrorDescription string `json:"error_description"`
 }
 
 type ListAccessRequestsToDecideRequestObject struct {
@@ -54850,6 +55177,46 @@ func (response GetCapacityEstimate401JSONResponse) VisitGetCapacityEstimateRespo
 	return err
 }
 
+type ListCliIgloosRequestObject struct {
+}
+
+type ListCliIgloosResponseObject interface {
+	VisitListCliIgloosResponse(w http.ResponseWriter) error
+}
+
+type ListCliIgloos200JSONResponse struct {
+	Igloos []CliIgloo `json:"igloos"`
+
+	// LocalPort The `hosting.cli_local_port` setting.
+	LocalPort int `json:"local_port"`
+}
+
+func (response ListCliIgloos200JSONResponse) VisitListCliIgloosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCliIgloos401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListCliIgloos401JSONResponse) VisitListCliIgloosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListDataAccessRequestsRequestObject struct {
 }
 
@@ -55359,6 +55726,371 @@ func (response RevokeDataGrant404JSONResponse) VisitRevokeDataGrantResponse(w ht
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartDeviceLoginRequestObject struct {
+	Body *StartDeviceLoginFormdataRequestBody
+}
+
+type StartDeviceLoginResponseObject interface {
+	VisitStartDeviceLoginResponse(w http.ResponseWriter) error
+}
+
+type StartDeviceLogin200JSONResponse struct {
+	DeviceCode string `json:"device_code"`
+
+	// ExpiresIn Seconds.
+	ExpiresIn int `json:"expires_in"`
+
+	// Interval Seconds between two polls.
+	Interval                int    `json:"interval"`
+	UserCode                string `json:"user_code"`
+	VerificationUri         string `json:"verification_uri"`
+	VerificationUriComplete string `json:"verification_uri_complete"`
+}
+
+func (response StartDeviceLogin200JSONResponse) VisitStartDeviceLoginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartDeviceLogin400JSONResponse struct{ OAuthErrorJSONResponse }
+
+func (response StartDeviceLogin400JSONResponse) VisitStartDeviceLoginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.OAuthErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartDeviceLogin429JSONResponse struct {
+	Error            string `json:"error"`
+	ErrorDescription string `json:"error_description"`
+}
+
+func (response StartDeviceLogin429JSONResponse) VisitStartDeviceLoginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDeviceRequestRequestObject struct {
+	UserCode UserCode `json:"user_code"`
+}
+
+type GetDeviceRequestResponseObject interface {
+	VisitGetDeviceRequestResponse(w http.ResponseWriter) error
+}
+
+type GetDeviceRequest200JSONResponse DeviceRequest
+
+func (response GetDeviceRequest200JSONResponse) VisitGetDeviceRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDeviceRequest401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetDeviceRequest401JSONResponse) VisitGetDeviceRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDeviceRequest403JSONResponse Error
+
+func (response GetDeviceRequest403JSONResponse) VisitGetDeviceRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDeviceRequest404JSONResponse Error
+
+func (response GetDeviceRequest404JSONResponse) VisitGetDeviceRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDeviceRequest429JSONResponse Error
+
+func (response GetDeviceRequest429JSONResponse) VisitGetDeviceRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveDeviceRequestRequestObject struct {
+	UserCode UserCode `json:"user_code"`
+}
+
+type ApproveDeviceRequestResponseObject interface {
+	VisitApproveDeviceRequestResponse(w http.ResponseWriter) error
+}
+
+type ApproveDeviceRequest204Response struct {
+}
+
+func (response ApproveDeviceRequest204Response) VisitApproveDeviceRequestResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ApproveDeviceRequest401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ApproveDeviceRequest401JSONResponse) VisitApproveDeviceRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveDeviceRequest403JSONResponse Error
+
+func (response ApproveDeviceRequest403JSONResponse) VisitApproveDeviceRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveDeviceRequest404JSONResponse Error
+
+func (response ApproveDeviceRequest404JSONResponse) VisitApproveDeviceRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveDeviceRequest429JSONResponse Error
+
+func (response ApproveDeviceRequest429JSONResponse) VisitApproveDeviceRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DenyDeviceRequestRequestObject struct {
+	UserCode UserCode `json:"user_code"`
+}
+
+type DenyDeviceRequestResponseObject interface {
+	VisitDenyDeviceRequestResponse(w http.ResponseWriter) error
+}
+
+type DenyDeviceRequest204Response struct {
+}
+
+func (response DenyDeviceRequest204Response) VisitDenyDeviceRequestResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DenyDeviceRequest401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DenyDeviceRequest401JSONResponse) VisitDenyDeviceRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DenyDeviceRequest403JSONResponse Error
+
+func (response DenyDeviceRequest403JSONResponse) VisitDenyDeviceRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DenyDeviceRequest404JSONResponse Error
+
+func (response DenyDeviceRequest404JSONResponse) VisitDenyDeviceRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DenyDeviceRequest429JSONResponse Error
+
+func (response DenyDeviceRequest429JSONResponse) VisitDenyDeviceRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeDeviceTokenRequestObject struct {
+	Body *RevokeDeviceTokenFormdataRequestBody
+}
+
+type RevokeDeviceTokenResponseObject interface {
+	VisitRevokeDeviceTokenResponse(w http.ResponseWriter) error
+}
+
+type RevokeDeviceToken200Response struct {
+}
+
+func (response RevokeDeviceToken200Response) VisitRevokeDeviceTokenResponse(w http.ResponseWriter) error {
+	w.WriteHeader(200)
+	return nil
+}
+
+type RevokeDeviceToken429JSONResponse struct{ OAuthErrorJSONResponse }
+
+func (response RevokeDeviceToken429JSONResponse) VisitRevokeDeviceTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.OAuthErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDeviceTokenRequestObject struct {
+	Body *GetDeviceTokenFormdataRequestBody
+}
+
+type GetDeviceTokenResponseObject interface {
+	VisitGetDeviceTokenResponse(w http.ResponseWriter) error
+}
+
+type GetDeviceToken200JSONResponse struct {
+	AccessToken string `json:"access_token"`
+	DownloadUrl string `json:"download_url"`
+
+	// ExpiresIn Seconds.
+	ExpiresIn int `json:"expires_in"`
+
+	// MinimumVersion The oldest iglu command this server supports.
+	MinimumVersion string `json:"minimum_version"`
+	RefreshToken   string `json:"refresh_token"`
+	Scope          string `json:"scope"`
+	ServerVersion  string `json:"server_version"`
+	TokenType      string `json:"token_type"`
+}
+
+func (response GetDeviceToken200JSONResponse) VisitGetDeviceTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDeviceToken400JSONResponse struct{ OAuthErrorJSONResponse }
+
+func (response GetDeviceToken400JSONResponse) VisitGetDeviceTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.OAuthErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -60404,6 +61136,101 @@ func (response RequestBarrierCrossing422JSONResponse) VisitRequestBarrierCrossin
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyCliTokensRequestObject struct {
+}
+
+type ListMyCliTokensResponseObject interface {
+	VisitListMyCliTokensResponse(w http.ResponseWriter) error
+}
+
+type ListMyCliTokens200JSONResponse struct {
+	Tokens []CliToken `json:"tokens"`
+}
+
+func (response ListMyCliTokens200JSONResponse) VisitListMyCliTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyCliTokens401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListMyCliTokens401JSONResponse) VisitListMyCliTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeMyCliTokenRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type RevokeMyCliTokenResponseObject interface {
+	VisitRevokeMyCliTokenResponse(w http.ResponseWriter) error
+}
+
+type RevokeMyCliToken204Response struct {
+}
+
+func (response RevokeMyCliToken204Response) VisitRevokeMyCliTokenResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RevokeMyCliToken401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RevokeMyCliToken401JSONResponse) VisitRevokeMyCliTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeMyCliToken403JSONResponse Error
+
+func (response RevokeMyCliToken403JSONResponse) VisitRevokeMyCliTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeMyCliToken404JSONResponse Error
+
+func (response RevokeMyCliToken404JSONResponse) VisitRevokeMyCliTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -66211,6 +67038,9 @@ type StrictServerInterface interface {
 	// GetCapacityEstimate Whether a new igloo of this size would start now.
 	// (GET /api/capacity/estimate)
 	GetCapacityEstimate(ctx context.Context, request GetCapacityEstimateRequestObject) (GetCapacityEstimateResponseObject, error)
+	// ListCliIgloos The person's igloos and sites, as the iglu command needs them.
+	// (GET /api/cli/igloos)
+	ListCliIgloos(ctx context.Context, request ListCliIgloosRequestObject) (ListCliIgloosResponseObject, error)
 	// ListDataAccessRequests The signed-in person's data requests, and those waiting for them.
 	// (GET /api/data-access-requests)
 	ListDataAccessRequests(ctx context.Context, request ListDataAccessRequestsRequestObject) (ListDataAccessRequestsResponseObject, error)
@@ -66235,6 +67065,24 @@ type StrictServerInterface interface {
 	// RevokeDataGrant Revoke a grant in force.
 	// (DELETE /api/data-sources/{source}/grants/{id})
 	RevokeDataGrant(ctx context.Context, request RevokeDataGrantRequestObject) (RevokeDataGrantResponseObject, error)
+	// StartDeviceLogin `iglu login`: start a device sign-in.
+	// (POST /api/device/code)
+	StartDeviceLogin(ctx context.Context, request StartDeviceLoginRequestObject) (StartDeviceLoginResponseObject, error)
+	// GetDeviceRequest The machine that waits for approval under a code.
+	// (GET /api/device/requests/{user_code})
+	GetDeviceRequest(ctx context.Context, request GetDeviceRequestRequestObject) (GetDeviceRequestResponseObject, error)
+	// ApproveDeviceRequest Sign the waiting machine in as the signed-in person. Audited.
+	// (POST /api/device/requests/{user_code}/approve)
+	ApproveDeviceRequest(ctx context.Context, request ApproveDeviceRequestRequestObject) (ApproveDeviceRequestResponseObject, error)
+	// DenyDeviceRequest Turn the waiting machine away. Audited.
+	// (POST /api/device/requests/{user_code}/deny)
+	DenyDeviceRequest(ctx context.Context, request DenyDeviceRequestRequestObject) (DenyDeviceRequestResponseObject, error)
+	// RevokeDeviceToken `iglu logout`: end a sign-in with either of its tokens (RFC 7009).
+	// (POST /api/device/revoke)
+	RevokeDeviceToken(ctx context.Context, request RevokeDeviceTokenRequestObject) (RevokeDeviceTokenResponseObject, error)
+	// GetDeviceToken Trade a device code or a refresh token for a CLI token.
+	// (POST /api/device/token)
+	GetDeviceToken(ctx context.Context, request GetDeviceTokenRequestObject) (GetDeviceTokenResponseObject, error)
 	// GetApiDocs This file as one page, for reading.
 	// (GET /api/docs)
 	GetApiDocs(ctx context.Context, request GetApiDocsRequestObject) (GetApiDocsResponseObject, error)
@@ -66439,6 +67287,12 @@ type StrictServerInterface interface {
 	// RequestBarrierCrossing Ask to cross an information barrier to work with someone, or to reach one thing of theirs.
 	// (POST /api/me/barrier-crossings)
 	RequestBarrierCrossing(ctx context.Context, request RequestBarrierCrossingRequestObject) (RequestBarrierCrossingResponseObject, error)
+	// ListMyCliTokens The machines where the person is signed in with the iglu command.
+	// (GET /api/me/cli-tokens)
+	ListMyCliTokens(ctx context.Context, request ListMyCliTokensRequestObject) (ListMyCliTokensResponseObject, error)
+	// RevokeMyCliToken Sign one machine's iglu command out. Its tunnels close.
+	// (DELETE /api/me/cli-tokens/{id})
+	RevokeMyCliToken(ctx context.Context, request RevokeMyCliTokenRequestObject) (RevokeMyCliTokenResponseObject, error)
 	// GetMyData What Iglu holds about the signed-in person.
 	// (GET /api/me/data)
 	GetMyData(ctx context.Context, request GetMyDataRequestObject) (GetMyDataResponseObject, error)
@@ -74709,6 +75563,30 @@ func (sh *strictHandler) GetCapacityEstimate(w http.ResponseWriter, r *http.Requ
 	}
 }
 
+// ListCliIgloos operation middleware
+func (sh *strictHandler) ListCliIgloos(w http.ResponseWriter, r *http.Request) {
+	var request ListCliIgloosRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListCliIgloos(ctx, request.(ListCliIgloosRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListCliIgloos")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListCliIgloosResponseObject); ok {
+		if err := validResponse.VisitListCliIgloosResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListDataAccessRequests operation middleware
 func (sh *strictHandler) ListDataAccessRequests(w http.ResponseWriter, r *http.Request) {
 	var request ListDataAccessRequestsRequestObject
@@ -74926,6 +75804,189 @@ func (sh *strictHandler) RevokeDataGrant(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeDataGrantResponseObject); ok {
 		if err := validResponse.VisitRevokeDataGrantResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartDeviceLogin operation middleware
+func (sh *strictHandler) StartDeviceLogin(w http.ResponseWriter, r *http.Request) {
+	var request StartDeviceLoginRequestObject
+
+	if err := r.ParseForm(); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode formdata: %w", err))
+		return
+	}
+	var body StartDeviceLoginFormdataRequestBody
+	if err := runtime.BindForm(&body, r.Form, nil, nil); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't bind formdata: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartDeviceLogin(ctx, request.(StartDeviceLoginRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartDeviceLogin")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartDeviceLoginResponseObject); ok {
+		if err := validResponse.VisitStartDeviceLoginResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDeviceRequest operation middleware
+func (sh *strictHandler) GetDeviceRequest(w http.ResponseWriter, r *http.Request, userCode UserCode) {
+	var request GetDeviceRequestRequestObject
+
+	request.UserCode = userCode
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDeviceRequest(ctx, request.(GetDeviceRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDeviceRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDeviceRequestResponseObject); ok {
+		if err := validResponse.VisitGetDeviceRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ApproveDeviceRequest operation middleware
+func (sh *strictHandler) ApproveDeviceRequest(w http.ResponseWriter, r *http.Request, userCode UserCode) {
+	var request ApproveDeviceRequestRequestObject
+
+	request.UserCode = userCode
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ApproveDeviceRequest(ctx, request.(ApproveDeviceRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ApproveDeviceRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ApproveDeviceRequestResponseObject); ok {
+		if err := validResponse.VisitApproveDeviceRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DenyDeviceRequest operation middleware
+func (sh *strictHandler) DenyDeviceRequest(w http.ResponseWriter, r *http.Request, userCode UserCode) {
+	var request DenyDeviceRequestRequestObject
+
+	request.UserCode = userCode
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DenyDeviceRequest(ctx, request.(DenyDeviceRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DenyDeviceRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DenyDeviceRequestResponseObject); ok {
+		if err := validResponse.VisitDenyDeviceRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeDeviceToken operation middleware
+func (sh *strictHandler) RevokeDeviceToken(w http.ResponseWriter, r *http.Request) {
+	var request RevokeDeviceTokenRequestObject
+
+	if err := r.ParseForm(); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode formdata: %w", err))
+		return
+	}
+	var body RevokeDeviceTokenFormdataRequestBody
+	if err := runtime.BindForm(&body, r.Form, nil, nil); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't bind formdata: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevokeDeviceToken(ctx, request.(RevokeDeviceTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeDeviceToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeDeviceTokenResponseObject); ok {
+		if err := validResponse.VisitRevokeDeviceTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDeviceToken operation middleware
+func (sh *strictHandler) GetDeviceToken(w http.ResponseWriter, r *http.Request) {
+	var request GetDeviceTokenRequestObject
+
+	if err := r.ParseForm(); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode formdata: %w", err))
+		return
+	}
+	var body GetDeviceTokenFormdataRequestBody
+	if err := runtime.BindForm(&body, r.Form, nil, nil); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't bind formdata: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDeviceToken(ctx, request.(GetDeviceTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDeviceToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDeviceTokenResponseObject); ok {
+		if err := validResponse.VisitGetDeviceTokenResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -76843,6 +77904,56 @@ func (sh *strictHandler) RequestBarrierCrossing(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RequestBarrierCrossingResponseObject); ok {
 		if err := validResponse.VisitRequestBarrierCrossingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMyCliTokens operation middleware
+func (sh *strictHandler) ListMyCliTokens(w http.ResponseWriter, r *http.Request) {
+	var request ListMyCliTokensRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListMyCliTokens(ctx, request.(ListMyCliTokensRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyCliTokens")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyCliTokensResponseObject); ok {
+		if err := validResponse.VisitListMyCliTokensResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeMyCliToken operation middleware
+func (sh *strictHandler) RevokeMyCliToken(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request RevokeMyCliTokenRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevokeMyCliToken(ctx, request.(RevokeMyCliTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeMyCliToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeMyCliTokenResponseObject); ok {
+		if err := validResponse.VisitRevokeMyCliTokenResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

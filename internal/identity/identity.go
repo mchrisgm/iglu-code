@@ -703,8 +703,8 @@ func (s *Service) LiveSessions(ctx context.Context, provider Provider, userIDs [
 	return out, nil
 }
 
-// SignOutEverywhere ends every session of a person, and says whether there
-// is such a person.
+// SignOutEverywhere ends every session of a person, in browsers and in the
+// iglu command, and says whether there is such a person.
 func (s *Service) SignOutEverywhere(ctx context.Context, userID string) (bool, error) {
 	var id pgtype.UUID
 	if err := id.Scan(userID); err != nil {
@@ -716,6 +716,9 @@ func (s *Service) SignOutEverywhere(ctx context.Context, userID string) (bool, e
 		return false, err
 	}
 	if _, err := q.DeleteUserSessions(ctx, id); err != nil {
+		return false, fmt.Errorf("identity: sign out everywhere: %w", err)
+	}
+	if _, err := q.RevokeCLITokensOf(ctx, store.RevokeCLITokensOfParams{UserID: id, Now: timestamp(s.now())}); err != nil {
 		return false, fmt.Errorf("identity: sign out everywhere: %w", err)
 	}
 	return true, nil
