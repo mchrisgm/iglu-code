@@ -26,15 +26,16 @@ describe('formOf and draftOf', () => {
   it('starts with the default exposure and sends only what the type uses', () => {
     const f = { ...formOf(limits, { type: 'live_port', port: '8501', name: ' streamlit-8501 ' }), command: 'streamlit run app.py', keepAwake: true }
     expect(draftOf(f)).toMatchObject({ name: 'streamlit-8501', type: 'live_port', port: 8501, folder: undefined, process: { argv: ['streamlit', 'run', 'app.py'] }, exposure: 'private', keep_awake: true })
+    expect(draftOf({ ...f, workdir: ' app ', env: 'PORT=8501\n\nDEBUG' }).process).toEqual({ argv: ['streamlit', 'run', 'app.py'], workdir: 'app', env: { PORT: '8501', DEBUG: '' } })
     const folder = draftOf({ ...formOf(limits, { type: 'static_live', folder: 'site', name: 'docs' }), groups: ['g'] })
     expect(folder).toMatchObject({ port: undefined, folder: 'site', process: undefined, audience: { users: [], groups: [] } })
   })
   it('fills from a site and keeps what the form does not edit', () => {
     const site = { name: 'fx-dash', type: 'live_port', port: 8050, exposure: 'iglu_users', audience: { users: ['u'], groups: [] }, keep_awake: false, wake_on_request: true,
-      health_path: '/health', pass_identity: true, allow_embed: true, csp_sources: ['cdn.firm.internal'], process: { argv: ['python', 'app.py'], workdir: '/home/dev/work/fx' } } as unknown as Site
+      health_path: '/health', pass_identity: true, allow_embed: true, csp_sources: ['cdn.firm.internal'], process: { argv: ['python', 'app.py'], workdir: '/home/dev/work/fx', env: { A: '1=2' } } } as unknown as Site
     const f = formOf(limits, {}, site)
-    expect(f).toMatchObject({ name: 'fx-dash', port: '8050', command: 'python app.py', users: ['u'], healthPath: '/health' })
-    expect(draftOf(f, site)).toMatchObject({ allow_embed: true, csp_sources: ['cdn.firm.internal'], process: { argv: ['python', 'app.py'], workdir: '/home/dev/work/fx' }, audience: { users: ['u'], groups: [] } })
+    expect(f).toMatchObject({ workdir: '/home/dev/work/fx', env: 'A=1=2', name: 'fx-dash', port: '8050', command: 'python app.py', users: ['u'], healthPath: '/health' })
+    expect(draftOf(f, site)).toMatchObject({ allow_embed: true, csp_sources: ['cdn.firm.internal'], process: { argv: ['python', 'app.py'], workdir: '/home/dev/work/fx', env: { A: '1=2' } }, audience: { users: ['u'], groups: [] } })
   })
 })
 

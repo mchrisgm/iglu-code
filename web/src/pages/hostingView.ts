@@ -68,6 +68,8 @@ export type Form = {
   port: string
   folder: string
   command: string
+  workdir: string
+  env: string
   exposure: string
   users: string[]
   groups: string[]
@@ -88,6 +90,10 @@ export function formOf(l: HostingLimits, start: Partial<Form> = {}, site?: Site)
       port: site.port ? String(site.port) : '',
       folder: site.folder ?? '',
       command: line(site.process?.argv),
+      workdir: site.process?.workdir ?? '',
+      env: Object.entries(site.process?.env ?? {})
+        .map(([k, v]) => `${k}=${v}`)
+        .join('\n'),
       exposure: site.exposure,
       users: site.audience.users,
       groups: site.audience.groups,
@@ -105,6 +111,8 @@ export function formOf(l: HostingLimits, start: Partial<Form> = {}, site?: Site)
     port: '',
     folder: '',
     command: '',
+    workdir: '',
+    env: '',
     exposure: l.default_exposure,
     users: [],
     groups: [],
@@ -118,6 +126,18 @@ export function formOf(l: HostingLimits, start: Partial<Form> = {}, site?: Site)
   }
 }
 
+/** NAME=value lines as environment variables. A line without = is a name with an empty value. */
+export function envOf(text: string): Record<string, string> | undefined {
+  const lines = text.split('\n').filter((l) => l.trim() !== '')
+  if (lines.length === 0) return undefined
+  return Object.fromEntries(
+    lines.map((l) => {
+      const at = l.indexOf('=')
+      return at < 0 ? [l.trim(), ''] : [l.slice(0, at).trim(), l.slice(at + 1)]
+    }),
+  )
+}
+
 /** The draft the API takes for a form. An end date is the end of that day where the owner is. */
 export function draftOf(f: Form, site?: Site): SiteDraft {
   const argv = words(f.command)
@@ -126,7 +146,7 @@ export function draftOf(f: Form, site?: Site): SiteDraft {
     type: f.type,
     port: f.type === 'live_port' ? Number(f.port) : undefined,
     folder: f.type === 'live_port' ? undefined : f.folder.trim(),
-    process: f.type === 'live_port' && argv.length > 0 ? { ...site?.process, argv } : undefined,
+    process: f.type === 'live_port' && argv.length > 0 ? { argv, workdir: f.workdir.trim() || undefined, env: envOf(f.env) } : undefined,
     exposure: f.exposure,
     audience: f.exposure === 'iglu_users' ? { users: f.users, groups: f.groups } : { users: [], groups: [] },
     expires_at: f.expires ? new Date(`${f.expires}T23:59:00`).toISOString() : undefined,

@@ -85,7 +85,8 @@ a rule keep their names.
 - **Managed process.** For a live port, the owner can give a command (a list of
   arguments, never a shell line), a folder and environment variables. The agent runs
   it as `iglu-site-<id>` (systemd, as `dev`), restarts it after a crash, and starts it
-  again when the igloo resumes. Its logs are in the journal.
+  again when the igloo resumes. Its logs are in the journal. The host dialog asks for the
+  folder and the variables once a start command is given.
 - Each served site gets one firewall rule: Iglu's host may reach its relay or static
   port, nothing else. Ports 22, 8080–8089, 8788 and 40000–41999 can never be hosted.
 

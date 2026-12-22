@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError, getJSON, sendJSON } from '../api/client'
 import { Button, ButtonLink, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
@@ -193,6 +193,7 @@ export function HostDialog({ iglooId, limits, start = {}, site, onClose, onSaved
   const [groupNames, setGroupNames] = useState<string[]>([])
   const [failure, setFailure] = useState<ApiError>()
   const [saving, setSaving] = useState(false)
+  const envId = useId()
   const set = (patch: Partial<Form>) => setF((old) => ({ ...old, ...patch }))
   const check = useNameCheck(f.name, site?.id)
   const latest = latestEnd(limits, f.exposure)
@@ -246,6 +247,20 @@ export function HostDialog({ iglooId, limits, start = {}, site, onClose, onSaved
                 error={errorAt('command')}
                 help="Iglu keeps it running and restarts it if it stops, such as streamlit run app.py. Leave it empty if you start the app yourself."
               />
+            )}
+            {limits.managed_processes && f.command.trim() !== '' && (
+              <>
+                <TextField label="Working folder (optional)" value={f.workdir} onChange={(e) => set({ workdir: e.target.value })} help="A full path inside /home/dev/work." />
+                <div className="field">
+                  <label className="field__label" htmlFor={envId}>
+                    Environment variables (optional)
+                  </label>
+                  <textarea id={envId} className="field__input field__input--area" rows={3} spellCheck={false} value={f.env} aria-describedby={`${envId}-note`} onChange={(e) => set({ env: e.target.value })} />
+                  <p id={`${envId}-note`} className="field__help">
+                    One NAME=value on each line. Don’t put secrets here.
+                  </p>
+                </div>
+              </>
             )}
           </>
         ) : (
