@@ -195,3 +195,21 @@ func TestPersonalSecretsAreFlaggedIfCommitted(t *testing.T) {
 		t.Errorf("the scan folder stayed without personal secrets: %v", err)
 	}
 }
+
+// The template must load the secrets file in login shells and in
+// code-server's interactive shells (spec §12.10).
+func TestTemplateLoadsTheSecretsFile(t *testing.T) {
+	raw, err := os.ReadFile("../../deploy/template/provision.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := "[ -r /run/iglu/secrets.env ] && . /run/iglu/secrets.env"
+	for _, want := range []string{
+		"echo '" + line + "' >/etc/profile.d/iglu-secrets.sh",
+		"cat /etc/profile.d/iglu-secrets.sh >>/etc/bash.bashrc",
+	} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("provision.sh lacks %q", want)
+		}
+	}
+}

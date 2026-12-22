@@ -204,6 +204,12 @@ for f in proxy packages; do
 	printf 'set -a; [ -r /etc/iglu/%s.env ] && . /etc/iglu/%s.env; set +a\n' "$f" "$f" >/etc/profile.d/iglu-$f.sh
 done
 printf 'PATH="$PATH:/opt/mssql-tools18/bin"\n' >/etc/profile.d/iglu-mssql-tools.sh
+# The igloo's secrets (spec §12.10), for login shells; code-server's terminals
+# are interactive shells that are not, so bash.bashrc loads them too, and the
+# language versions the agent writes (§12.22).
+echo '[ -r /run/iglu/secrets.env ] && . /run/iglu/secrets.env' >/etc/profile.d/iglu-secrets.sh
+cat /etc/profile.d/iglu-secrets.sh >>/etc/bash.bashrc
+echo '[ -r /etc/profile.d/iglu-runtimes.sh ] && . /etc/profile.d/iglu-runtimes.sh' >>/etc/bash.bashrc
 
 # Debian security updates, fetched through the egress proxy the agent sets for apt.
 cat >/etc/apt/apt.conf.d/20auto-upgrades <<'APT'
