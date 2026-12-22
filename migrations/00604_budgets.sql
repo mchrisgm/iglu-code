@@ -51,6 +51,13 @@ CREATE TABLE budget_events (
     PRIMARY KEY (group_id, month, threshold)
 );
 
+-- A budget changed or topped up reaches running igloos and always-on sites at
+-- once (spec §12.5).
+CREATE TRIGGER entitlements_group_budgets AFTER INSERT OR UPDATE OR DELETE ON group_budgets
+    FOR EACH STATEMENT EXECUTE FUNCTION notify_entitlements();
+CREATE TRIGGER entitlements_budget_topups AFTER UPDATE ON budget_topups
+    FOR EACH STATEMENT EXECUTE FUNCTION notify_entitlements();
+
 -- +goose Down
 DROP TABLE budget_events;
 DROP TABLE budget_topups;

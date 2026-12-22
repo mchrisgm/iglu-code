@@ -147,6 +147,11 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 			return Igloo{}, err
 		}
 	}
+	if n.Practice == "" {
+		if err := s.withinBudget(ctx, owner, billing); err != nil {
+			return Igloo{}, err
+		}
+	}
 	var project pgtype.UUID
 	if n.Project != "" {
 		if err := project.Scan(n.Project); err != nil {

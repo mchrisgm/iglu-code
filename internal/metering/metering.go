@@ -49,7 +49,7 @@ type Service struct {
 	// HardStop says whether a person's policies stop them at a used-up budget
 	// (budget.hard_budget_stop); Finance lists who decides about a group's.
 	HardStop func(ctx context.Context, user string) (bool, error)
-	Finance  func(ctx context.Context, group string) ([]string, error)
+	Finance  func(ctx context.Context, group, costCentre string) ([]string, error)
 	Notices  *notify.Service
 	Audit    *audit.Log
 }

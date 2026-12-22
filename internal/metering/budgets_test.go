@@ -33,7 +33,7 @@ func newBudgetFixture(t *testing.T) *budgetFixture {
 	}
 	f.svc.Audit = audit.New(f.pool, keys)
 	f.svc.Notices = notify.New(f.pool)
-	f.svc.Finance = func(context.Context, string) ([]string, error) { return []string{f.finance, f.dave}, nil }
+	f.svc.Finance = func(context.Context, string, string) ([]string, error) { return []string{f.finance, f.dave}, nil }
 	f.svc.HardStop = func(context.Context, string) (bool, error) { return f.stops, nil }
 	return f
 }
@@ -235,5 +235,38 @@ func TestMoneyIsWrittenForPeople(t *testing.T) {
 		if got := Money(v.currency, v.amount); got != want {
 			t.Errorf("%s, want %s", got, want)
 		}
+	}
+}
+
+// People see how far along their team's budgets are, never the amounts (spec
+// §12.2, §29.1): what a new igloo would count against, and what theirs do.
+func TestStatusesSayHowMuchOfABudgetIsUsed(t *testing.T) {
+	ctx := t.Context()
+	f := newBudgetFixture(t)
+	f.budget(t, f.quant, 4, 50, 75, 100)
+	f.hour(t, "2026-12-10 09:00Z") // £3.09
+	f.watch(t)
+	want := func(state string, percent int, blocks bool) {
+		t.Helper()
+		got, err := f.svc.Statuses(ctx, f.owner, key(f.quant))
+		if err != nil || len(got) != 1 || got[0] != (BudgetStatus{Group: f.quant, GroupName: "Quant", MonthName: "December", State: state, Percent: percent, BlocksStarts: blocks}) {
+			t.Errorf("got %+v, %v; want %s at %d%%, blocks %v", got, err, state, percent, blocks)
+		}
+	}
+	want("near", 77, false)
+	f.budget(t, f.quant, 5, 50, 75, 100)
+	want("ok", 61, false)
+	f.budget(t, f.quant, 3, 50, 75, 100)
+	want("used_up", 103, true)
+	f.stops = false
+	want("used_up", 103, false)
+
+	mine, err := f.svc.Mine(ctx, f.owner)
+	if err != nil || mine.Month != "2026-12" || mine.MonthName != "December" || mine.Currency != "GBP" || !near(mine.Cost.Total, 3.09) || len(mine.Budgets) != 1 {
+		t.Errorf("mine %+v, %v", mine, err)
+	}
+	other, err := f.svc.Mine(ctx, f.finance)
+	if err != nil || other.Currency != "GBP" || other.Cost.Total != 0 || len(other.Budgets) != 0 {
+		t.Errorf("without igloos %+v, %v", other, err)
 	}
 }

@@ -42,6 +42,8 @@ type Budget struct {
 	Month, MonthName string
 	Currency         string
 	Spent, ToppedUp  float64
+	// Waiting says that a top-up waits for a decision.
+	Waiting bool
 	// TopUps are this month's; Budgets leaves them out.
 	TopUps []TopUp
 }
@@ -130,11 +132,16 @@ func (s *Service) budgets(ctx context.Context, groups ...pgtype.UUID) ([]Budget,
 			currency = now.Currency
 		}
 	}
+	waiting, err := store.New(s.db).PendingTopUps(ctx, month)
+	if err != nil {
+		return nil, fmt.Errorf("metering: top-ups: %w", err)
+	}
 	out := make([]Budget, len(rows))
 	for i, r := range rows {
 		b := Budget{Group: r.ID.String(), GroupName: r.Name, CostCentre: r.CostCentre, Thresholds: defaultThresholds, Version: int(r.Version),
 			UpdatedBy: text(r.UpdatedBy), UpdatedByName: r.UpdatedByName, UpdatedAt: r.UpdatedAt.Time, ChangeRequest: text(r.ChangeRequestID),
-			Month: month, MonthName: from.Format("January"), Currency: currency, Spent: r.Spent, ToppedUp: r.ToppedUp}
+			Month: month, MonthName: from.Format("January"), Currency: currency, Spent: r.Spent, ToppedUp: r.ToppedUp,
+			Waiting: slices.Contains(waiting, r.ID)}
 		if r.Amount.Valid {
 			b.Amount = &r.Amount.Float64
 		}
@@ -240,7 +247,7 @@ func (s *Service) AskTopUp(ctx context.Context, group string, amount float64, re
 		return TopUp{}, fmt.Errorf("metering: ask for a top-up: %w", err)
 	}
 	t := topUpOf(row)
-	finance, err := s.Finance(ctx, group)
+	finance, err := s.Finance(ctx, group, b.CostCentre)
 	if err != nil { // it waits on the budgets page all the same
 		slog.ErrorContext(ctx, "who decides about a budget could not be read", "event", "budget.finance_failed", "group_id", group, "error", err.Error())
 	}
@@ -356,6 +363,88 @@ func (s *Service) Stop(ctx context.Context, owner, group pgtype.UUID) (string, e
 	return "Your team's budget for " + b.MonthName + " is used up. Ask your group owner.", nil
 }
 
+// BudgetStatus is how much of a team's budget is used, without the amounts:
+// what its members may see. State is ok; near, past the last alert threshold
+// below 100%; or used_up. BlocksStarts says that their new starts wait.
+type BudgetStatus struct {
+	Group, GroupName, MonthName, State string
+	Percent                            int
+	BlocksStarts                       bool
+}
+
+// Statuses are the budgets that igloos of owner's billed to groups count
+// against, each once.
+func (s *Service) Statuses(ctx context.Context, owner string, groups ...pgtype.UUID) ([]BudgetStatus, error) {
+	var out []BudgetStatus
+	for _, g := range groups {
+		all, err := s.Above(ctx, g)
+		if err != nil {
+			return nil, err
+		}
+		for _, b := range all {
+			if slices.ContainsFunc(out, func(o BudgetStatus) bool { return o.Group == b.Group }) {
+				continue
+			}
+			st := BudgetStatus{Group: b.Group, GroupName: b.GroupName, MonthName: b.MonthName, State: "ok", Percent: b.Percent()}
+			below := slices.DeleteFunc(slices.Clone(b.Thresholds), func(t int) bool { return t >= 100 })
+			switch {
+			case b.UsedUp():
+				st.State = "used_up"
+				if st.BlocksStarts, err = s.HardStop(ctx, owner); err != nil {
+					return nil, err
+				}
+			case len(below) > 0 && st.Percent >= below[len(below)-1]:
+				st.State = "near"
+			}
+			out = append(out, st)
+		}
+	}
+	return out, nil
+}
+
+// Mine is what a person's igloos cost this month, and how the budgets they
+// count against stand (spec §14.5).
+type Mine struct {
+	Month, MonthName, Currency string
+	Cost                       Cost
+	Budgets                    []BudgetStatus
+}
+
+// Mine reads it. The cost leaves out what was used before the first rates.
+func (s *Service) Mine(ctx context.Context, user string) (Mine, error) {
+	month, err := s.ThisMonth()
+	if err != nil {
+		return Mine{}, err
+	}
+	from, to, err := s.Month(month)
+	if err != nil {
+		return Mine{}, err
+	}
+	out := Mine{Month: month, MonthName: from.Format("January")}
+	now, err := s.RatesNow(ctx)
+	if err != nil {
+		return Mine{}, err
+	}
+	if now != nil {
+		out.Currency = now.Currency
+	}
+	rows, err := s.Report(ctx, Filter{From: from, To: to, Reach: Reach{User: user}}, "month")
+	if err != nil {
+		return Mine{}, err
+	}
+	for _, r := range rows {
+		if r.Currency != "" { // one a month (D-628)
+			out.Currency, out.Cost = r.Currency, r.Cost
+		}
+	}
+	groups, err := store.New(s.db).BillingGroupsOf(ctx, key(user))
+	if err != nil {
+		return Mine{}, fmt.Errorf("metering: billing groups: %w", err)
+	}
+	out.Budgets, err = s.Statuses(ctx, user, groups...)
+	return out, err
+}
+
 // Budgeted says whether igloos billed to group count against a budget.
 func (s *Service) Budgeted(ctx context.Context, group pgtype.UUID) (bool, error) {
 	if !group.Valid {
@@ -417,7 +506,7 @@ func (s *Service) WatchBudgets(ctx context.Context) error {
 func (s *Service) crossed(ctx context.Context, b Budget, all, fresh []int) error {
 	if len(fresh) > 0 {
 		top := fresh[len(fresh)-1]
-		people, err := s.Finance(ctx, b.Group)
+		people, err := s.Finance(ctx, b.Group, b.CostCentre)
 		if err != nil {
 			return err
 		}

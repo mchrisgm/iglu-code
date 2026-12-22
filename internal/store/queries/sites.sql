@@ -232,9 +232,10 @@ UPDATE sites SET state = @state, health_failures = @health_failures, updated_at 
 WHERE id = @id AND ended_at IS NULL AND state IN ('starting', 'live', 'down', 'asleep', 'waking') AND (state <> @state OR health_failures <> @health_failures);
 
 -- name: IglooKeptAwake :one
--- Whether a shared site keeps its igloo from its idle stop (spec §24.5).
+-- Whether a shared site keeps its igloo from its idle stop (spec §24.5), or
+-- a private one where those count.
 SELECT EXISTS (SELECT 1 FROM sites WHERE igloo_id = @igloo_id AND ended_at IS NULL AND keep_awake
-    AND (exposure <> 'private' OR include_collaborators) AND state NOT IN ('paused', 'suspended'))::boolean;
+    AND (@private::boolean OR exposure <> 'private' OR include_collaborators) AND state NOT IN ('paused', 'suspended'))::boolean;
 
 
 -- name: SharedSiteCandidates :many

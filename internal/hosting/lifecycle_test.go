@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -327,4 +329,48 @@ func TestAdminListsSitesBySensitiveDataWithTheirProject(t *testing.T) {
 	if n := len(list("sensitive_data")); n != 1 {
 		t.Errorf("sites with restricted data: %d", n)
 	}
+}
+
+// An always-on igloo stays up for a private site too, as long as a budget
+// pays for it; without one it is kept awake only while a site is shared,
+// and once the budget's hard stop holds it sleeps (spec §24.5, §24.6).
+func TestAlwaysOnNeedsABudget(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	group := f.row(t, `INSERT INTO groups (name) VALUES ('Risk') RETURNING id::text`)
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET billing_group_id = $2, settings_json = settings_json || '{"hosting.keep_awake": "always_on"}' WHERE id = $1`, f.igloo, group); err != nil {
+		t.Fatal(err)
+	}
+	site, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "myriskapp", Type: "live_port", Port: 8501, KeepAwake: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	budgeted, usedUp := false, ""
+	f.svc.Budgeted = func(_ context.Context, g pgtype.UUID) (bool, error) { return budgeted && g.String() == group, nil }
+	f.svc.Budget = func(_ context.Context, owner, g pgtype.UUID) (string, error) {
+		if owner.String() != f.owner || g.String() != group {
+			t.Errorf("asked about %s and %s", owner, g)
+		}
+		return usedUp, nil
+	}
+	want := func(limit string, kept bool) {
+		t.Helper()
+		_, l, err := f.svc.Of(ctx, f.igloo)
+		if err != nil || l.KeepAwake != limit {
+			t.Errorf("limit %s, %v; want %s", l.KeepAwake, err, limit)
+		}
+		if got, err := f.svc.KeptAwake(ctx, f.igloo); got != kept || err != nil {
+			t.Errorf("kept awake %v, %v; want %v", got, err, kept)
+		}
+	}
+	want("while_shared", false)
+	budgeted = true
+	want("always_on", true)
+	usedUp = "Your team's budget for December is used up."
+	want("always_on", false)
+	if _, err := f.pool.Exec(ctx, `UPDATE sites SET keep_awake = false WHERE id = $1`, site.ID); err != nil {
+		t.Fatal(err)
+	}
+	usedUp = ""
+	want("always_on", false)
 }

@@ -361,12 +361,18 @@ func (q *Queries) EndSite(ctx context.Context, arg EndSiteParams) (Site, error) 
 
 const iglooKeptAwake = `-- name: IglooKeptAwake :one
 SELECT EXISTS (SELECT 1 FROM sites WHERE igloo_id = $1 AND ended_at IS NULL AND keep_awake
-    AND (exposure <> 'private' OR include_collaborators) AND state NOT IN ('paused', 'suspended'))::boolean
+    AND ($2::boolean OR exposure <> 'private' OR include_collaborators) AND state NOT IN ('paused', 'suspended'))::boolean
 `
 
-// Whether a shared site keeps its igloo from its idle stop (spec §24.5).
-func (q *Queries) IglooKeptAwake(ctx context.Context, iglooID pgtype.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, iglooKeptAwake, iglooID)
+type IglooKeptAwakeParams struct {
+	IglooID pgtype.UUID
+	Private bool
+}
+
+// Whether a shared site keeps its igloo from its idle stop (spec §24.5), or
+// a private one where those count.
+func (q *Queries) IglooKeptAwake(ctx context.Context, arg IglooKeptAwakeParams) (bool, error) {
+	row := q.db.QueryRow(ctx, iglooKeptAwake, arg.IglooID, arg.Private)
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err

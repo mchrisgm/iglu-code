@@ -585,6 +585,15 @@ var globalSettings = []Definition{
 		Control: ControlAdvisory, Restart: RestartNone, Since: "0.1.0",
 	},
 	{
+		Key:   "usage.budget_stop_running",
+		Label: "Stop running igloos when a budget is used up",
+		Help: "On: igloos billed to a group whose budget is used up are saved and stopped, where the owner's policy has a budget hard stop. " +
+			"Off: they keep running, and only new starts are blocked.",
+		Type: TypeBool, Default: false,
+		Category: "usage_billing", Subcategory: "Budgets", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
 		Key:   "hygiene.secret_rules",
 		Label: "Firm secret-scanning rules",
 		Help: "Rules igloos check commits and pushes with, beside gitleaks' built-in ones: each has an id, what it finds, " +

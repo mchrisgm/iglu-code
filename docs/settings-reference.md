@@ -3208,6 +3208,22 @@ Estimate: days a month. How many days a month the cost estimate in the new-igloo
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `usage.budget_stop_running`
+
+Stop running igloos when a budget is used up. On: igloos billed to a group whose budget is used up are saved and stopped, where the owner's policy has a budget hard stop. Off: they keep running, and only new starts are blocked.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Budgets |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `budget.hard_budget_stop`
 
 Stop at the budget. Whether going over a group's budget blocks new igloo starts for its members.

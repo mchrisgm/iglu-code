@@ -11,6 +11,31 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const billingGroupsOf = `-- name: BillingGroupsOf :many
+SELECT DISTINCT billing_group_id FROM igloos WHERE owner_id = $1 AND billing_group_id IS NOT NULL AND NOT practice ORDER BY 1
+`
+
+// The groups a person's igloos are billed to.
+func (q *Queries) BillingGroupsOf(ctx context.Context, ownerID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, billingGroupsOf, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var billing_group_id pgtype.UUID
+		if err := rows.Scan(&billing_group_id); err != nil {
+			return nil, err
+		}
+		items = append(items, billing_group_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const budgetEvents = `-- name: BudgetEvents :many
 SELECT group_id, month, threshold, spent, budget, at FROM budget_events WHERE month = $1
 `

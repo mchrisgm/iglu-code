@@ -37,6 +37,10 @@ WITH RECURSIVE up (group_id, depth) AS (
 SELECT b.group_id FROM group_budgets b JOIN up ON up.group_id = b.group_id
 WHERE b.amount IS NOT NULL GROUP BY b.group_id ORDER BY min(up.depth), b.group_id;
 
+-- name: BillingGroupsOf :many
+-- The groups a person's igloos are billed to.
+SELECT DISTINCT billing_group_id FROM igloos WHERE owner_id = @owner_id AND billing_group_id IS NOT NULL AND NOT practice ORDER BY 1;
+
 -- name: InsertGroupBudget :execrows
 INSERT INTO group_budgets (group_id, amount, alert_thresholds, updated_by)
 VALUES (@group_id, sqlc.narg(amount), @alert_thresholds, sqlc.narg(updated_by)) ON CONFLICT (group_id) DO NOTHING;
