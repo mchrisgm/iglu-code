@@ -1968,7 +1968,9 @@ func (e IglooWaitAction) Valid() bool {
 // Defines values for ImportRequestMappingsType.
 const (
 	ImportRequestMappingsTypeGithub    ImportRequestMappingsType = "github"
+	ImportRequestMappingsTypeKeyVault  ImportRequestMappingsType = "key_vault"
 	ImportRequestMappingsTypeMicrosoft ImportRequestMappingsType = "microsoft"
+	ImportRequestMappingsTypeStorage   ImportRequestMappingsType = "storage"
 	ImportRequestMappingsTypeUser      ImportRequestMappingsType = "user"
 )
 
@@ -1977,7 +1979,11 @@ func (e ImportRequestMappingsType) Valid() bool {
 	switch e {
 	case ImportRequestMappingsTypeGithub:
 		return true
+	case ImportRequestMappingsTypeKeyVault:
+		return true
 	case ImportRequestMappingsTypeMicrosoft:
+		return true
+	case ImportRequestMappingsTypeStorage:
 		return true
 	case ImportRequestMappingsTypeUser:
 		return true
@@ -2037,7 +2043,9 @@ func (e ImportResultAppliedAction) Valid() bool {
 // Defines values for ImportValidationMappingsType.
 const (
 	ImportValidationMappingsTypeGithub    ImportValidationMappingsType = "github"
+	ImportValidationMappingsTypeKeyVault  ImportValidationMappingsType = "key_vault"
 	ImportValidationMappingsTypeMicrosoft ImportValidationMappingsType = "microsoft"
+	ImportValidationMappingsTypeStorage   ImportValidationMappingsType = "storage"
 	ImportValidationMappingsTypeUser      ImportValidationMappingsType = "user"
 )
 
@@ -2046,7 +2054,11 @@ func (e ImportValidationMappingsType) Valid() bool {
 	switch e {
 	case ImportValidationMappingsTypeGithub:
 		return true
+	case ImportValidationMappingsTypeKeyVault:
+		return true
 	case ImportValidationMappingsTypeMicrosoft:
+		return true
+	case ImportValidationMappingsTypeStorage:
 		return true
 	case ImportValidationMappingsTypeUser:
 		return true
@@ -3970,6 +3982,8 @@ const (
 	VersionedKindDlpPattern         VersionedKind = "dlp_pattern"
 	VersionedKindEgressSet          VersionedKind = "egress_set"
 	VersionedKindGroup              VersionedKind = "group"
+	VersionedKindGroupPolicies      VersionedKind = "group_policies"
+	VersionedKindGroupQuota         VersionedKind = "group_quota"
 	VersionedKindNamingRule         VersionedKind = "naming_rule"
 	VersionedKindOverride           VersionedKind = "override"
 	VersionedKindPackageProfile     VersionedKind = "package_profile"
@@ -3978,8 +3992,13 @@ const (
 	VersionedKindRepoLocation       VersionedKind = "repo_location"
 	VersionedKindRepoTemplate       VersionedKind = "repo_template"
 	VersionedKindRole               VersionedKind = "role"
+	VersionedKindRoleAssignment     VersionedKind = "role_assignment"
+	VersionedKindRuntimeVersion     VersionedKind = "runtime_version"
 	VersionedKindSecret             VersionedKind = "secret"
 	VersionedKindSetting            VersionedKind = "setting"
+	VersionedKindStatusComponent    VersionedKind = "status_component"
+	VersionedKindTemplateVersion    VersionedKind = "template_version"
+	VersionedKindTutorial           VersionedKind = "tutorial"
 )
 
 // Valid indicates whether the value is a known member of the VersionedKind enum.
@@ -4001,6 +4020,10 @@ func (e VersionedKind) Valid() bool {
 		return true
 	case VersionedKindGroup:
 		return true
+	case VersionedKindGroupPolicies:
+		return true
+	case VersionedKindGroupQuota:
+		return true
 	case VersionedKindNamingRule:
 		return true
 	case VersionedKindOverride:
@@ -4017,9 +4040,19 @@ func (e VersionedKind) Valid() bool {
 		return true
 	case VersionedKindRole:
 		return true
+	case VersionedKindRoleAssignment:
+		return true
+	case VersionedKindRuntimeVersion:
+		return true
 	case VersionedKindSecret:
 		return true
 	case VersionedKindSetting:
+		return true
+	case VersionedKindStatusComponent:
+		return true
+	case VersionedKindTemplateVersion:
+		return true
+	case VersionedKindTutorial:
 		return true
 	default:
 		return false
@@ -4513,6 +4546,8 @@ const (
 	ListObjectVersionsParamsKindDlpPattern         ListObjectVersionsParamsKind = "dlp_pattern"
 	ListObjectVersionsParamsKindEgressSet          ListObjectVersionsParamsKind = "egress_set"
 	ListObjectVersionsParamsKindGroup              ListObjectVersionsParamsKind = "group"
+	ListObjectVersionsParamsKindGroupPolicies      ListObjectVersionsParamsKind = "group_policies"
+	ListObjectVersionsParamsKindGroupQuota         ListObjectVersionsParamsKind = "group_quota"
 	ListObjectVersionsParamsKindNamingRule         ListObjectVersionsParamsKind = "naming_rule"
 	ListObjectVersionsParamsKindOverride           ListObjectVersionsParamsKind = "override"
 	ListObjectVersionsParamsKindPackageProfile     ListObjectVersionsParamsKind = "package_profile"
@@ -4521,8 +4556,13 @@ const (
 	ListObjectVersionsParamsKindRepoLocation       ListObjectVersionsParamsKind = "repo_location"
 	ListObjectVersionsParamsKindRepoTemplate       ListObjectVersionsParamsKind = "repo_template"
 	ListObjectVersionsParamsKindRole               ListObjectVersionsParamsKind = "role"
+	ListObjectVersionsParamsKindRoleAssignment     ListObjectVersionsParamsKind = "role_assignment"
+	ListObjectVersionsParamsKindRuntimeVersion     ListObjectVersionsParamsKind = "runtime_version"
 	ListObjectVersionsParamsKindSecret             ListObjectVersionsParamsKind = "secret"
 	ListObjectVersionsParamsKindSetting            ListObjectVersionsParamsKind = "setting"
+	ListObjectVersionsParamsKindStatusComponent    ListObjectVersionsParamsKind = "status_component"
+	ListObjectVersionsParamsKindTemplateVersion    ListObjectVersionsParamsKind = "template_version"
+	ListObjectVersionsParamsKindTutorial           ListObjectVersionsParamsKind = "tutorial"
 )
 
 // Valid indicates whether the value is a known member of the ListObjectVersionsParamsKind enum.
@@ -4544,6 +4584,10 @@ func (e ListObjectVersionsParamsKind) Valid() bool {
 		return true
 	case ListObjectVersionsParamsKindGroup:
 		return true
+	case ListObjectVersionsParamsKindGroupPolicies:
+		return true
+	case ListObjectVersionsParamsKindGroupQuota:
+		return true
 	case ListObjectVersionsParamsKindNamingRule:
 		return true
 	case ListObjectVersionsParamsKindOverride:
@@ -4560,9 +4604,19 @@ func (e ListObjectVersionsParamsKind) Valid() bool {
 		return true
 	case ListObjectVersionsParamsKindRole:
 		return true
+	case ListObjectVersionsParamsKindRoleAssignment:
+		return true
+	case ListObjectVersionsParamsKindRuntimeVersion:
+		return true
 	case ListObjectVersionsParamsKindSecret:
 		return true
 	case ListObjectVersionsParamsKindSetting:
+		return true
+	case ListObjectVersionsParamsKindStatusComponent:
+		return true
+	case ListObjectVersionsParamsKindTemplateVersion:
+		return true
+	case ListObjectVersionsParamsKindTutorial:
 		return true
 	default:
 		return false
@@ -4579,6 +4633,8 @@ const (
 	GetObjectVersionParamsKindDlpPattern         GetObjectVersionParamsKind = "dlp_pattern"
 	GetObjectVersionParamsKindEgressSet          GetObjectVersionParamsKind = "egress_set"
 	GetObjectVersionParamsKindGroup              GetObjectVersionParamsKind = "group"
+	GetObjectVersionParamsKindGroupPolicies      GetObjectVersionParamsKind = "group_policies"
+	GetObjectVersionParamsKindGroupQuota         GetObjectVersionParamsKind = "group_quota"
 	GetObjectVersionParamsKindNamingRule         GetObjectVersionParamsKind = "naming_rule"
 	GetObjectVersionParamsKindOverride           GetObjectVersionParamsKind = "override"
 	GetObjectVersionParamsKindPackageProfile     GetObjectVersionParamsKind = "package_profile"
@@ -4587,8 +4643,13 @@ const (
 	GetObjectVersionParamsKindRepoLocation       GetObjectVersionParamsKind = "repo_location"
 	GetObjectVersionParamsKindRepoTemplate       GetObjectVersionParamsKind = "repo_template"
 	GetObjectVersionParamsKindRole               GetObjectVersionParamsKind = "role"
+	GetObjectVersionParamsKindRoleAssignment     GetObjectVersionParamsKind = "role_assignment"
+	GetObjectVersionParamsKindRuntimeVersion     GetObjectVersionParamsKind = "runtime_version"
 	GetObjectVersionParamsKindSecret             GetObjectVersionParamsKind = "secret"
 	GetObjectVersionParamsKindSetting            GetObjectVersionParamsKind = "setting"
+	GetObjectVersionParamsKindStatusComponent    GetObjectVersionParamsKind = "status_component"
+	GetObjectVersionParamsKindTemplateVersion    GetObjectVersionParamsKind = "template_version"
+	GetObjectVersionParamsKindTutorial           GetObjectVersionParamsKind = "tutorial"
 )
 
 // Valid indicates whether the value is a known member of the GetObjectVersionParamsKind enum.
@@ -4610,6 +4671,10 @@ func (e GetObjectVersionParamsKind) Valid() bool {
 		return true
 	case GetObjectVersionParamsKindGroup:
 		return true
+	case GetObjectVersionParamsKindGroupPolicies:
+		return true
+	case GetObjectVersionParamsKindGroupQuota:
+		return true
 	case GetObjectVersionParamsKindNamingRule:
 		return true
 	case GetObjectVersionParamsKindOverride:
@@ -4626,9 +4691,19 @@ func (e GetObjectVersionParamsKind) Valid() bool {
 		return true
 	case GetObjectVersionParamsKindRole:
 		return true
+	case GetObjectVersionParamsKindRoleAssignment:
+		return true
+	case GetObjectVersionParamsKindRuntimeVersion:
+		return true
 	case GetObjectVersionParamsKindSecret:
 		return true
 	case GetObjectVersionParamsKindSetting:
+		return true
+	case GetObjectVersionParamsKindStatusComponent:
+		return true
+	case GetObjectVersionParamsKindTemplateVersion:
+		return true
+	case GetObjectVersionParamsKindTutorial:
 		return true
 	default:
 		return false
@@ -4645,6 +4720,8 @@ const (
 	RollBackObjectVersionParamsKindDlpPattern         RollBackObjectVersionParamsKind = "dlp_pattern"
 	RollBackObjectVersionParamsKindEgressSet          RollBackObjectVersionParamsKind = "egress_set"
 	RollBackObjectVersionParamsKindGroup              RollBackObjectVersionParamsKind = "group"
+	RollBackObjectVersionParamsKindGroupPolicies      RollBackObjectVersionParamsKind = "group_policies"
+	RollBackObjectVersionParamsKindGroupQuota         RollBackObjectVersionParamsKind = "group_quota"
 	RollBackObjectVersionParamsKindNamingRule         RollBackObjectVersionParamsKind = "naming_rule"
 	RollBackObjectVersionParamsKindOverride           RollBackObjectVersionParamsKind = "override"
 	RollBackObjectVersionParamsKindPackageProfile     RollBackObjectVersionParamsKind = "package_profile"
@@ -4653,8 +4730,13 @@ const (
 	RollBackObjectVersionParamsKindRepoLocation       RollBackObjectVersionParamsKind = "repo_location"
 	RollBackObjectVersionParamsKindRepoTemplate       RollBackObjectVersionParamsKind = "repo_template"
 	RollBackObjectVersionParamsKindRole               RollBackObjectVersionParamsKind = "role"
+	RollBackObjectVersionParamsKindRoleAssignment     RollBackObjectVersionParamsKind = "role_assignment"
+	RollBackObjectVersionParamsKindRuntimeVersion     RollBackObjectVersionParamsKind = "runtime_version"
 	RollBackObjectVersionParamsKindSecret             RollBackObjectVersionParamsKind = "secret"
 	RollBackObjectVersionParamsKindSetting            RollBackObjectVersionParamsKind = "setting"
+	RollBackObjectVersionParamsKindStatusComponent    RollBackObjectVersionParamsKind = "status_component"
+	RollBackObjectVersionParamsKindTemplateVersion    RollBackObjectVersionParamsKind = "template_version"
+	RollBackObjectVersionParamsKindTutorial           RollBackObjectVersionParamsKind = "tutorial"
 )
 
 // Valid indicates whether the value is a known member of the RollBackObjectVersionParamsKind enum.
@@ -4676,6 +4758,10 @@ func (e RollBackObjectVersionParamsKind) Valid() bool {
 		return true
 	case RollBackObjectVersionParamsKindGroup:
 		return true
+	case RollBackObjectVersionParamsKindGroupPolicies:
+		return true
+	case RollBackObjectVersionParamsKindGroupQuota:
+		return true
 	case RollBackObjectVersionParamsKindNamingRule:
 		return true
 	case RollBackObjectVersionParamsKindOverride:
@@ -4692,9 +4778,19 @@ func (e RollBackObjectVersionParamsKind) Valid() bool {
 		return true
 	case RollBackObjectVersionParamsKindRole:
 		return true
+	case RollBackObjectVersionParamsKindRoleAssignment:
+		return true
+	case RollBackObjectVersionParamsKindRuntimeVersion:
+		return true
 	case RollBackObjectVersionParamsKindSecret:
 		return true
 	case RollBackObjectVersionParamsKindSetting:
+		return true
+	case RollBackObjectVersionParamsKindStatusComponent:
+		return true
+	case RollBackObjectVersionParamsKindTemplateVersion:
+		return true
+	case RollBackObjectVersionParamsKindTutorial:
 		return true
 	default:
 		return false
@@ -8655,7 +8751,8 @@ type ImportRequest struct {
 	Mappings        *[]struct {
 		Ref string `json:"ref"`
 
-		// Replacement A person's UPN or a group's id to use instead; empty leaves the reference out.
+		// Replacement A person's UPN or a group's id to use instead; empty leaves the reference out. For a Key Vault
+		// secret (`key_vault`) or a Proxmox storage (`storage`), the name here; empty keeps it as written.
 		Replacement string                    `json:"replacement"`
 		Type        ImportRequestMappingsType `json:"type"`
 	} `json:"mappings,omitempty"`
@@ -8699,7 +8796,9 @@ type ImportValidation struct {
 	// Manifest A bundle's manifest, as it was signed.
 	Manifest BundleManifest `json:"manifest"`
 
-	// Mappings People (`user`), Entra groups (`microsoft`) and GitHub teams (`github`) this Iglu cannot find.
+	// Mappings People (`user`), Entra groups (`microsoft`) and GitHub teams (`github`) this Iglu cannot find, which need a
+	// choice; and the names of Key Vault secrets (`key_vault`) and Proxmox storages (`storage`) nothing here uses
+	// yet, which are kept as written unless replaced.
 	Mappings []struct {
 		Ref    string                       `json:"ref"`
 		Type   ImportValidationMappingsType `json:"type"`
@@ -12699,6 +12798,27 @@ type AttachGroupPolicyParams struct {
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
 }
 
+// SetGroupPoliciesJSONBody defines body for SetGroupPolicies for application/json ContentType.
+type SetGroupPoliciesJSONBody struct {
+	Policies []openapi_types.UUID `json:"policies"`
+}
+
+// SetGroupPoliciesParams defines parameters for SetGroupPolicies.
+type SetGroupPoliciesParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
 // DetachGroupPolicyParams defines parameters for DetachGroupPolicy.
 type DetachGroupPolicyParams struct {
 	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
@@ -13874,6 +13994,22 @@ type SetRuntimeStatusJSONBody struct {
 	Status RuntimeStatus `json:"status"`
 }
 
+// SetRuntimeStatusParams defines parameters for SetRuntimeStatus.
+type SetRuntimeStatusParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
 // CreateCatalogSecretJSONBody defines body for CreateCatalogSecret for application/json ContentType.
 type CreateCatalogSecretJSONBody struct {
 	Classification *SecretClassification `json:"classification,omitempty"`
@@ -14070,6 +14206,38 @@ type NarrowSiteJSONBody struct {
 type InspectSiteJSONBody struct {
 	Reason                string `json:"reason"`
 	SecurityInvestigation *bool  `json:"security_investigation,omitempty"`
+}
+
+// ClearStatusOverrideParams defines parameters for ClearStatusOverride.
+type ClearStatusOverrideParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// SetStatusOverrideParams defines parameters for SetStatusOverride.
+type SetStatusOverrideParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
 }
 
 // ExportTemplateParams defines parameters for ExportTemplate.
@@ -14832,6 +15000,9 @@ type SetGroupOwnersJSONRequestBody SetGroupOwnersJSONBody
 // AttachGroupPolicyJSONRequestBody defines body for AttachGroupPolicy for application/json ContentType.
 type AttachGroupPolicyJSONRequestBody AttachGroupPolicyJSONBody
 
+// SetGroupPoliciesJSONRequestBody defines body for SetGroupPolicies for application/json ContentType.
+type SetGroupPoliciesJSONRequestBody SetGroupPoliciesJSONBody
+
 // PutGroupQuotasJSONRequestBody defines body for PutGroupQuotas for application/json ContentType.
 type PutGroupQuotasJSONRequestBody PutGroupQuotasJSONBody
 
@@ -15440,6 +15611,9 @@ type ServerInterface interface {
 	// AttachGroupPolicy Attach a policy to a group.
 	// (POST /api/admin/groups/{group}/policies)
 	AttachGroupPolicy(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params AttachGroupPolicyParams)
+	// SetGroupPolicies Make a group's policies exactly these.
+	// (PUT /api/admin/groups/{group}/policies)
+	SetGroupPolicies(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params SetGroupPoliciesParams)
 	// DetachGroupPolicy Take a policy off a group.
 	// (DELETE /api/admin/groups/{group}/policies/{policy})
 	DetachGroupPolicy(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, policy openapi_types.UUID, params DetachGroupPolicyParams)
@@ -15787,7 +15961,7 @@ type ServerInterface interface {
 	CheckRuntimeUpdates(w http.ResponseWriter, r *http.Request)
 	// SetRuntimeStatus Publish, deprecate or block a runtime version.
 	// (PUT /api/admin/runtimes/{lang}/{version}/status)
-	SetRuntimeStatus(w http.ResponseWriter, r *http.Request, lang string, version string)
+	SetRuntimeStatus(w http.ResponseWriter, r *http.Request, lang string, version string, params SetRuntimeStatusParams)
 	// ListCatalogSecrets List the secrets catalogue.
 	// (GET /api/admin/secrets)
 	ListCatalogSecrets(w http.ResponseWriter, r *http.Request)
@@ -15868,10 +16042,10 @@ type ServerInterface interface {
 	UnsuspendSite(w http.ResponseWriter, r *http.Request, site SiteId)
 	// ClearStatusOverride Go back to the worked-out state for a component.
 	// (DELETE /api/admin/status/components/{component}/override)
-	ClearStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponentId)
+	ClearStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponentId, params ClearStatusOverrideParams)
 	// SetStatusOverride Set a component's state on the status page by hand.
 	// (PUT /api/admin/status/components/{component}/override)
-	SetStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponentId)
+	SetStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponentId, params SetStatusOverrideParams)
 	// ListStatusIncidents Incidents and scheduled maintenance, open, upcoming or from the last 90 days.
 	// (GET /api/admin/status/incidents)
 	ListStatusIncidents(w http.ResponseWriter, r *http.Request)
@@ -20441,6 +20615,75 @@ func (siw *ServerInterfaceWrapper) AttachGroupPolicy(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AttachGroupPolicy(w, r, group, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetGroupPolicies operation middleware
+func (siw *ServerInterfaceWrapper) SetGroupPolicies(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "group" -------------
+	var group openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &group, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetGroupPoliciesParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetGroupPolicies(w, r, group, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -25115,8 +25358,51 @@ func (siw *ServerInterfaceWrapper) SetRuntimeStatus(w http.ResponseWriter, r *ht
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetRuntimeStatusParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.SetRuntimeStatus(w, r, lang, version)
+		siw.Handler.SetRuntimeStatus(w, r, lang, version, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -25964,8 +26250,51 @@ func (siw *ServerInterfaceWrapper) ClearStatusOverride(w http.ResponseWriter, r 
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ClearStatusOverrideParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ClearStatusOverride(w, r, component)
+		siw.Handler.ClearStatusOverride(w, r, component, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -25990,8 +26319,51 @@ func (siw *ServerInterfaceWrapper) SetStatusOverride(w http.ResponseWriter, r *h
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetStatusOverrideParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.SetStatusOverride(w, r, component)
+		siw.Handler.SetStatusOverride(w, r, component, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -31621,6 +31993,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}/effective-settings", wrapper.GetGroupEffectiveSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}/policies", wrapper.ListGroupPolicies)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/groups/{group}/policies", wrapper.AttachGroupPolicy)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/groups/{group}/policies", wrapper.SetGroupPolicies)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/groups/{group}/policies/{policy}", wrapper.DetachGroupPolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-profiles", wrapper.ListPackageProfiles)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/package-profiles", wrapper.CreatePackageProfile)
@@ -40160,6 +40533,80 @@ func (response AttachGroupPolicy403JSONResponse) VisitAttachGroupPolicyResponse(
 type AttachGroupPolicy404JSONResponse Error
 
 func (response AttachGroupPolicy404JSONResponse) VisitAttachGroupPolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetGroupPoliciesRequestObject struct {
+	Group  openapi_types.UUID `json:"group"`
+	Params SetGroupPoliciesParams
+	Body   *SetGroupPoliciesJSONRequestBody
+}
+
+type SetGroupPoliciesResponseObject interface {
+	VisitSetGroupPoliciesResponse(w http.ResponseWriter) error
+}
+
+type SetGroupPolicies202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response SetGroupPolicies202JSONResponse) VisitSetGroupPoliciesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetGroupPolicies204Response struct {
+}
+
+func (response SetGroupPolicies204Response) VisitSetGroupPoliciesResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SetGroupPolicies401JSONResponse struct{ ErrorJSONResponse }
+
+func (response SetGroupPolicies401JSONResponse) VisitSetGroupPoliciesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetGroupPolicies403JSONResponse Error
+
+func (response SetGroupPolicies403JSONResponse) VisitSetGroupPoliciesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetGroupPolicies404JSONResponse Error
+
+func (response SetGroupPolicies404JSONResponse) VisitSetGroupPoliciesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -49395,6 +49842,7 @@ func (response CheckRuntimeUpdates404JSONResponse) VisitCheckRuntimeUpdatesRespo
 type SetRuntimeStatusRequestObject struct {
 	Lang    string `json:"lang"`
 	Version string `json:"version"`
+	Params  SetRuntimeStatusParams
 	Body    *SetRuntimeStatusJSONRequestBody
 }
 
@@ -49412,6 +49860,20 @@ func (response SetRuntimeStatus200JSONResponse) VisitSetRuntimeStatusResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRuntimeStatus202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response SetRuntimeStatus202JSONResponse) VisitSetRuntimeStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -51415,10 +51877,25 @@ func (response UnsuspendSite409JSONResponse) VisitUnsuspendSiteResponse(w http.R
 
 type ClearStatusOverrideRequestObject struct {
 	Component StatusComponentId `json:"component"`
+	Params    ClearStatusOverrideParams
 }
 
 type ClearStatusOverrideResponseObject interface {
 	VisitClearStatusOverrideResponse(w http.ResponseWriter) error
+}
+
+type ClearStatusOverride202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ClearStatusOverride202JSONResponse) VisitClearStatusOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type ClearStatusOverride204Response struct {
@@ -51473,11 +51950,26 @@ func (response ClearStatusOverride404JSONResponse) VisitClearStatusOverrideRespo
 
 type SetStatusOverrideRequestObject struct {
 	Component StatusComponentId `json:"component"`
+	Params    SetStatusOverrideParams
 	Body      *SetStatusOverrideJSONRequestBody
 }
 
 type SetStatusOverrideResponseObject interface {
 	VisitSetStatusOverrideResponse(w http.ResponseWriter) error
+}
+
+type SetStatusOverride202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response SetStatusOverride202JSONResponse) VisitSetStatusOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type SetStatusOverride204Response struct {
@@ -64087,6 +64579,9 @@ type StrictServerInterface interface {
 	// AttachGroupPolicy Attach a policy to a group.
 	// (POST /api/admin/groups/{group}/policies)
 	AttachGroupPolicy(ctx context.Context, request AttachGroupPolicyRequestObject) (AttachGroupPolicyResponseObject, error)
+	// SetGroupPolicies Make a group's policies exactly these.
+	// (PUT /api/admin/groups/{group}/policies)
+	SetGroupPolicies(ctx context.Context, request SetGroupPoliciesRequestObject) (SetGroupPoliciesResponseObject, error)
 	// DetachGroupPolicy Take a policy off a group.
 	// (DELETE /api/admin/groups/{group}/policies/{policy})
 	DetachGroupPolicy(ctx context.Context, request DetachGroupPolicyRequestObject) (DetachGroupPolicyResponseObject, error)
@@ -68139,6 +68634,40 @@ func (sh *strictHandler) AttachGroupPolicy(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// SetGroupPolicies operation middleware
+func (sh *strictHandler) SetGroupPolicies(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params SetGroupPoliciesParams) {
+	var request SetGroupPoliciesRequestObject
+
+	request.Group = group
+	request.Params = params
+
+	var body SetGroupPoliciesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetGroupPolicies(ctx, request.(SetGroupPoliciesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetGroupPolicies")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetGroupPoliciesResponseObject); ok {
+		if err := validResponse.VisitSetGroupPoliciesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // DetachGroupPolicy operation middleware
 func (sh *strictHandler) DetachGroupPolicy(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, policy openapi_types.UUID, params DetachGroupPolicyParams) {
 	var request DetachGroupPolicyRequestObject
@@ -71350,11 +71879,12 @@ func (sh *strictHandler) CheckRuntimeUpdates(w http.ResponseWriter, r *http.Requ
 }
 
 // SetRuntimeStatus operation middleware
-func (sh *strictHandler) SetRuntimeStatus(w http.ResponseWriter, r *http.Request, lang string, version string) {
+func (sh *strictHandler) SetRuntimeStatus(w http.ResponseWriter, r *http.Request, lang string, version string, params SetRuntimeStatusParams) {
 	var request SetRuntimeStatusRequestObject
 
 	request.Lang = lang
 	request.Version = version
+	request.Params = params
 
 	var body SetRuntimeStatusJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -72119,10 +72649,11 @@ func (sh *strictHandler) UnsuspendSite(w http.ResponseWriter, r *http.Request, s
 }
 
 // ClearStatusOverride operation middleware
-func (sh *strictHandler) ClearStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponentId) {
+func (sh *strictHandler) ClearStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponentId, params ClearStatusOverrideParams) {
 	var request ClearStatusOverrideRequestObject
 
 	request.Component = component
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.ClearStatusOverride(ctx, request.(ClearStatusOverrideRequestObject))
@@ -72145,10 +72676,11 @@ func (sh *strictHandler) ClearStatusOverride(w http.ResponseWriter, r *http.Requ
 }
 
 // SetStatusOverride operation middleware
-func (sh *strictHandler) SetStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponentId) {
+func (sh *strictHandler) SetStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponentId, params SetStatusOverrideParams) {
 	var request SetStatusOverrideRequestObject
 
 	request.Component = component
+	request.Params = params
 
 	var body SetStatusOverrideJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {

@@ -1,7 +1,9 @@
 import { useId, useState, type FormEvent } from 'react'
-import { ApiError, getJSON, sendJSON } from '../api/client'
+import { Link, useOutletContext } from 'react-router'
+import { ApiError, getJSON, sendJSON, type Me } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, Checkbox, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { historyPath } from './historyView'
 import { jumpTime } from './liveLogs'
 import './shell.css'
 import { emptyPost, postRequest, states, type PostDraft, type StatusState } from './statusView'
@@ -23,6 +25,7 @@ const shortTime = new Intl.DateTimeFormat(undefined, {
   timeStyle: 'short',
 }).format
 const when = (at: string) => <time dateTime={at}>{shortTime(new Date(at))}</time>
+const proposed = (e: unknown) => e instanceof ApiError && e.code === 'change_proposed'
 const failure = (e: unknown) => (e instanceof ApiError && e.detail) || 'That did not work. Check your connection and try again.'
 
 /** Admin → Status page: set components' states by hand, post incidents and maintenance, update and resolve them (spec §19.6). */
@@ -50,6 +53,7 @@ export function StatusAdmin() {
 }
 
 function Loaded({ page, overrides, incidents, reload }: { page: Page; overrides: Overrides['overrides']; incidents: Incident[]; reload: () => void }) {
+  const canReadHistory = useOutletContext<Me>().permissions.includes('policies.read')
   const names = Object.fromEntries(page.components.map((c) => [c.id, c.name]))
   return (
     <>
@@ -64,12 +68,15 @@ function Loaded({ page, overrides, incidents, reload }: { page: Page; overrides:
                   <div className="rows__title">
                     <span>{c.name}</span>
                   </div>
-                  {o && (
-                    <div className="rows__meta">
-                      <span>Set by hand{o.message && `: ${o.message}`}</span>
-                      {o.expires_at && <span>Until {when(o.expires_at)}</span>}
-                    </div>
-                  )}
+                  <div className="rows__meta">
+                    {o && <span>Set by hand{o.message && `: ${o.message}`}</span>}
+                    {o?.expires_at && <span>Until {when(o.expires_at)}</span>}
+                    {canReadHistory && (
+                      <Link to={historyPath('status_component', c.id)} aria-label={`History of the states set for ${c.name}`}>
+                        History
+                      </Link>
+                    )}
+                  </div>
                 </div>
                 <StatusBadge tone={states[c.state].tone}>{states[c.state].word}</StatusBadge>
                 {o && <ClearOverride component={c.id} name={c.name} done={reload} />}
@@ -101,12 +108,18 @@ function Loaded({ page, overrides, incidents, reload }: { page: Page; overrides:
 
 function ClearOverride({ component, name, done }: { component: string; name: string; done: () => void }) {
   const [error, setError] = useState('')
-  const clear = () => sendJSON('DELETE', `/api/admin/status/components/${component}/override`).then(done, (e) => setError(failure(e)))
+  const [waiting, setWaiting] = useState('')
+  const clear = () => sendJSON('DELETE', `/api/admin/status/components/${component}/override`).then(done, (e) => (proposed(e) ? setWaiting(failure(e)) : setError(failure(e))))
   return (
     <>
       <Button variant="secondary" onClick={clear} aria-label={`Clear the state set by hand for ${name}`}>
         Clear
       </Button>
+      {waiting && (
+        <p className="notice" role="status">
+          {waiting}
+        </p>
+      )}
       {error && (
         <p className="notice notice--error" role="alert">
           {error}
@@ -122,9 +135,11 @@ function SetOverride({ components, done }: { components: Page['components']; don
   const [message, setMessage] = useState('')
   const [until, setUntil] = useState('')
   const [error, setError] = useState('')
+  const [waiting, setWaiting] = useState('')
   const submit = (e: FormEvent) => {
     e.preventDefault()
     setError('')
+    setWaiting('')
     const end = jumpTime(until)
     sendJSON('PUT', `/api/admin/status/components/${component}/override`, {
       state,
@@ -136,7 +151,7 @@ function SetOverride({ components, done }: { components: Page['components']; don
         setUntil('')
         done()
       },
-      (e) => setError(failure(e)),
+      (e) => (proposed(e) ? setWaiting(failure(e)) : setError(failure(e))),
     )
   }
   return (
@@ -158,6 +173,12 @@ function SetOverride({ components, done }: { components: Page['components']; don
       </Select>
       <TextField label="Message" help="One line, shown beside the component." maxLength={280} value={message} onChange={(e) => setMessage(e.target.value)} />
       <TextField label="Until" type="datetime-local" help="Leave empty to keep it until you clear it." value={until} onChange={(e) => setUntil(e.target.value)} />
+      <p className="page__hint">A state set by hand may need a second person’s approval. To tell people something now, post an incident below.</p>
+      {waiting && (
+        <p className="notice" role="status">
+          {waiting}
+        </p>
+      )}
       {error && (
         <p className="notice notice--error" role="alert">
           {error}

@@ -73,6 +73,54 @@ func segment(path string, n int) string {
 	return parts[n-1]
 }
 
+// inList takes the item whose fields, joined by "@", are id out of a view's
+// list; nil when there is none.
+func inList(view []byte, list, id string, fields ...string) json.RawMessage {
+	var v map[string]json.RawMessage
+	var items []json.RawMessage
+	_ = json.Unmarshal(view, &v) // not a list: nothing picked
+	_ = json.Unmarshal(v[list], &items)
+	for _, item := range items {
+		if namedBy(item, fields...) == id {
+			return item
+		}
+	}
+	return nil
+}
+
+func namedBy(item json.RawMessage, fields ...string) string {
+	var one map[string]any
+	_ = json.Unmarshal(item, &one) // our own view
+	names := make([]string, len(fields))
+	for i, f := range fields {
+		names[i], _ = one[f].(string)
+	}
+	return strings.Join(names, "@")
+}
+
+// attachedPolicies cuts a group's policies to what the list itself says: which
+// policies, not what each one sets.
+func attachedPolicies(view []byte, _ string) json.RawMessage {
+	type named struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	list := struct {
+		Policies []named `json:"policies"`
+	}{Policies: []named{}}
+	if json.Unmarshal(view, &list) != nil {
+		return nil
+	}
+	raw, _ := json.Marshal(list) // our own type
+	return raw
+}
+
+func statusOverrides(string) string { return "/api/admin/status/overrides" }
+
+func statusOverride(view []byte, path string) json.RawMessage {
+	return inList(view, "overrides", segment(path, 5), "component")
+}
+
 // governedOperations lists the operations in the spec's scope. Every other
 // operation that changes something is named in ungoverned, with the reason
 // (a test holds the two lists against the routes).
@@ -81,8 +129,9 @@ var governedOperations = map[string]governedOp{
 	"ChangePolicy": {kind: "policy", target: 4, view: own},
 	"DeletePolicy": {kind: "policy", target: 4, view: own},
 	// What a group gets is the list of its policies, so that list is the object.
-	"AttachGroupPolicy": {kind: "group_policies", target: 4, view: first(5)},
-	"DetachGroupPolicy": {kind: "group_policies", target: 4, view: first(5)},
+	"AttachGroupPolicy": {kind: "group_policies", target: 4, view: first(5), pick: attachedPolicies},
+	"DetachGroupPolicy": {kind: "group_policies", target: 4, view: first(5), pick: attachedPolicies},
+	"SetGroupPolicies":  {kind: "group_policies", target: 4, view: first(5), pick: attachedPolicies},
 	"PutOverride":       {kind: "override", target: 4, view: own},
 	"DeleteOverride":    {kind: "override", target: 4, view: own},
 	"SetGroupValue": {kind: "group_value", target: 4, view: func(path string) string {
@@ -98,19 +147,7 @@ var governedOperations = map[string]governedOp{
 	"DeleteRole":           {kind: "role", target: 4, view: own},
 	"CreateRoleAssignment": {kind: "role_assignment"},
 	"DeleteRoleAssignment": {kind: "role_assignment", target: 4, view: first(3), pick: func(view []byte, path string) json.RawMessage {
-		var list struct {
-			Assignments []json.RawMessage `json:"assignments"`
-		}
-		_ = json.Unmarshal(view, &list) // not a list: nothing picked
-		for _, a := range list.Assignments {
-			var one struct {
-				ID string `json:"id"`
-			}
-			if json.Unmarshal(a, &one) == nil && one.ID == segment(path, 4) {
-				return a
-			}
-		}
-		return nil
+		return inList(view, "assignments", segment(path, 4), "id")
 	}},
 
 	// A group's parents and external links decide who gets its policies.
@@ -169,39 +206,17 @@ var governedOperations = map[string]governedOp{
 	// too; their authors propose them again. Give the version its own target if
 	// that proves a nuisance.
 	"SetTemplateStatus": {kind: "template_version", target: 4, view: first(3), pick: func(view []byte, path string) json.RawMessage {
-		var list struct {
-			Templates []json.RawMessage `json:"templates"`
-		}
-		_ = json.Unmarshal(view, &list) // not a list: nothing picked
-		for _, v := range list.Templates {
-			var one struct {
-				ID      string `json:"id"`
-				Version string `json:"version"`
-			}
-			if json.Unmarshal(v, &one) == nil && one.ID == segment(path, 4) && one.Version == segment(path, 6) {
-				return v
-			}
-		}
-		return nil
+		return inList(view, "templates", segment(path, 4)+"@"+segment(path, 6), "id", "version")
 	}},
 	// Publishing and blocking a runtime version (spec §12.22, §13.1).
 	// shortcut: the target names the language, as for templates.
 	"SetRuntimeStatus": {kind: "runtime_version", target: 4, view: first(3), pick: func(view []byte, path string) json.RawMessage {
-		var list struct {
-			Runtimes []json.RawMessage `json:"runtimes"`
-		}
-		_ = json.Unmarshal(view, &list) // not a list: nothing picked
-		for _, v := range list.Runtimes {
-			var one struct {
-				Lang    string `json:"lang"`
-				Version string `json:"version"`
-			}
-			if json.Unmarshal(v, &one) == nil && one.Lang == segment(path, 4) && one.Version == segment(path, 5) {
-				return v
-			}
-		}
-		return nil
+		return inList(view, "runtimes", segment(path, 4)+"@"+segment(path, 5), "lang", "version")
 	}},
+	// A component's state on the status page, set by hand. Posting an
+	// incident stays immediate, so news of one never waits (D-609).
+	"SetStatusOverride":        {kind: "status_component", target: 5, view: statusOverrides, pick: statusOverride},
+	"ClearStatusOverride":      {kind: "status_component", target: 5, view: statusOverrides, pick: statusOverride},
 	"CreateCodeQualityProfile": {kind: "code_quality_profile"},
 	"ChangeCodeQualityProfile": {kind: "code_quality_profile", target: 4, view: own},
 	"CreateAIProvider":         {kind: "ai_provider"},
@@ -251,8 +266,6 @@ var ungoverned = map[string]string{
 	"PauseRuntimeRollout":         "an emergency brake on a rollout already approved with its publish; waiting for a second admin would let it spread",
 	"ResumeRuntimeRollout":        "continues a rollout already approved with its publish, to versions the policies already allow",
 	"StreamWorkspaceLogs":         "reads an igloo's logs; each session is audited with its reason and changes nothing",
-	"SetStatusOverride":           "what the status page shows; it changes no setting or access",
-	"ClearStatusOverride":         "what the status page shows; it changes no setting or access",
 	"CreateStatusIncident":        "a post on the status page; it changes no setting or access",
 	"ChangeStatusIncident":        "a post on the status page; it changes no setting or access",
 	"ValidateConfigImport":        "a dry run of an import; it keeps the upload and changes no configuration",
@@ -695,6 +708,9 @@ func (s *Server) afterOf(ctx context.Context, rp replay, g governedOp, path stri
 // committed brings what the server keeps in memory up to date after a
 // change applied inside a transaction (D-201).
 func (s *Server) committed(ctx context.Context) {
+	if s.status != nil {
+		s.status.Forget()
+	}
 	if err := s.settings.Load(ctx); err != nil {
 		// The timed reload picks it up within seconds.
 		slog.ErrorContext(ctx, "settings not reloaded after a change", "event", "changes.settings_reload_failed", "error", err.Error())
@@ -718,6 +734,7 @@ var kindNames = map[string]string{ //nolint:gosec // G101: names of kinds of obj
 	"group_value": "a setting's value for a group", "settings": "settings", "role": "a role",
 	"role_assignment": "a role assignment", "group": "a group", "group_members": "a group's members", "group_quota": "a group's quotas",
 	"egress_set": "an egress set", "naming_rule": "a naming rule", "repo_location": "a repository location", "repo_template": "a repository template", "package_registry": "a package registry", "package_profile": "a package profile", "ca_bundle": "a CA bundle", "pending_user": "an invitation", "ai_provider": "an AI provider", "secret": "a secrets catalogue entry", "data_source": "a data source", "template_version": "a template version",
+	"runtime_version": "a runtime version", "status_component": "a component's state on the status page", "barrier": "an information barrier", "code_quality_profile": "a code-quality profile", "dlp_pattern": "a DLP pattern", "tutorial": "a tutorial", "legal_hold": "a legal hold",
 	"config_import": "a configuration import",
 }
 

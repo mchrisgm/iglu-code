@@ -4755,7 +4755,13 @@ export interface paths {
          *     groups above it are not listed.
          */
         get: operations["listGroupPolicies"];
-        put?: never;
+        /**
+         * Make a group's policies exactly these.
+         * @description Needs `policies.propose` for the group and a sign-in from the last few
+         *     minutes. Attaches the policies named that are not on the group and
+         *     takes off the others, all or none. 404 when a policy no longer exists.
+         */
+        put: operations["setGroupPolicies"];
         /**
          * Attach a policy to a group.
          * @description Needs `policies.propose` for the group and a sign-in from the last few
@@ -7250,8 +7256,7 @@ export interface paths {
          *     is audited as `runtime.block` and starts its grace period, counted
          *     from the first time it was blocked (spec §12.22). Publishing needs
          *     the import's vulnerability scan, with no fixable finding at or above
-         *     `templates.vuln_block_severity` (409 `not_scanned` or `vulnerable`). Until change
-         *     approval (spec §13.1) exists the change applies at once.
+         *     `templates.vuln_block_severity` (409 `not_scanned` or `vulnerable`).
          */
         put: operations["setRuntimeStatus"];
         post?: never;
@@ -10548,9 +10553,12 @@ export interface components {
             mirror?: boolean;
             mappings?: {
                 /** @enum {string} */
-                type: "user" | "microsoft" | "github";
+                type: "user" | "microsoft" | "github" | "key_vault" | "storage";
                 ref: string;
-                /** @description A person's UPN or a group's id to use instead; empty leaves the reference out. */
+                /**
+                 * @description A person's UPN or a group's id to use instead; empty leaves the reference out. For a Key Vault
+                 *     secret (`key_vault`) or a Proxmox storage (`storage`), the name here; empty keeps it as written.
+                 */
                 replacement: string;
             }[];
             /** @description Values for redacted settings, by key. A redacted setting left out keeps its value here. */
@@ -10592,10 +10600,14 @@ export interface components {
                 /** @enum {string} */
                 action: "create" | "update" | "unchanged" | "delete";
             }[];
-            /** @description People (`user`), Entra groups (`microsoft`) and GitHub teams (`github`) this Iglu cannot find. */
+            /**
+             * @description People (`user`), Entra groups (`microsoft`) and GitHub teams (`github`) this Iglu cannot find, which need a
+             *     choice; and the names of Key Vault secrets (`key_vault`) and Proxmox storages (`storage`) nothing here uses
+             *     yet, which are kept as written unless replaced.
+             */
             mappings: {
                 /** @enum {string} */
-                type: "user" | "microsoft" | "github";
+                type: "user" | "microsoft" | "github" | "key_vault" | "storage";
                 ref: string;
                 used_by: string[];
             }[];
@@ -13842,8 +13854,12 @@ export interface components {
          *     organisation may (403 `forbidden`), and only with a reason.
          */
         ChangeEmergency: boolean;
-        VersionedKind: "policy" | "egress_set" | "naming_rule" | "repo_location" | "repo_template" | "package_registry" | "ca_bundle" | "package_profile" | "code_quality_profile" | "ai_provider" | "role" | "group" | "override" | "secret" | "data_source" | "setting" | "barrier" | "dlp_pattern";
-        /** @description The object's id (for an override, the person's; for a setting, its key). */
+        VersionedKind: "policy" | "egress_set" | "naming_rule" | "repo_location" | "repo_template" | "package_registry" | "ca_bundle" | "package_profile" | "code_quality_profile" | "ai_provider" | "role" | "group" | "override" | "secret" | "data_source" | "setting" | "barrier" | "dlp_pattern" | "tutorial" | "group_quota" | "group_policies" | "role_assignment" | "template_version" | "runtime_version" | "status_component";
+        /**
+         * @description The object's id. For an override it is the person's, for a setting its
+         *     key, for a group's policies or quotas the group's, and for a template
+         *     or runtime version `<template or language>@<version>`.
+         */
         VersionedObject: string;
         VersionNumber: number;
         ChangeRequestId: string;
@@ -20404,6 +20420,52 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    setGroupPolicies: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    policies: string[];
+                };
+            };
+        };
+        responses: {
+            202: components["responses"]["ChangeProposed"];
+            /** @description The group has these policies. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
     attachGroupPolicy: {
         parameters: {
             query?: never;
@@ -25169,7 +25231,23 @@ export interface operations {
     setRuntimeStatus: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
             path: {
                 lang: string;
                 version: string;
@@ -25193,6 +25271,7 @@ export interface operations {
                     "application/json": components["schemas"]["RuntimeVersion"];
                 };
             };
+            202: components["responses"]["ChangeProposed"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
@@ -25458,7 +25537,11 @@ export interface operations {
             header?: never;
             path: {
                 kind: components["parameters"]["VersionedKind"];
-                /** @description The object's id (for an override, the person's; for a setting, its key). */
+                /**
+                 * @description The object's id. For an override it is the person's, for a setting its
+                 *     key, for a group's policies or quotas the group's, and for a template
+                 *     or runtime version `<template or language>@<version>`.
+                 */
                 object: components["parameters"]["VersionedObject"];
             };
             cookie?: never;
@@ -25485,7 +25568,11 @@ export interface operations {
             header?: never;
             path: {
                 kind: components["parameters"]["VersionedKind"];
-                /** @description The object's id (for an override, the person's; for a setting, its key). */
+                /**
+                 * @description The object's id. For an override it is the person's, for a setting its
+                 *     key, for a group's policies or quotas the group's, and for a template
+                 *     or runtime version `<template or language>@<version>`.
+                 */
                 object: components["parameters"]["VersionedObject"];
                 version: components["parameters"]["VersionNumber"];
             };
@@ -25529,7 +25616,11 @@ export interface operations {
             };
             path: {
                 kind: components["parameters"]["VersionedKind"];
-                /** @description The object's id (for an override, the person's; for a setting, its key). */
+                /**
+                 * @description The object's id. For an override it is the person's, for a setting its
+                 *     key, for a group's policies or quotas the group's, and for a template
+                 *     or runtime version `<template or language>@<version>`.
+                 */
                 object: components["parameters"]["VersionedObject"];
                 version: components["parameters"]["VersionNumber"];
             };
@@ -26543,7 +26634,23 @@ export interface operations {
     setStatusOverride: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
             path: {
                 /** @description A component's id, such as `egress` or `node-2`. */
                 component: components["parameters"]["StatusComponentId"];
@@ -26556,6 +26663,7 @@ export interface operations {
             };
         };
         responses: {
+            202: components["responses"]["ChangeProposed"];
             /** @description The override is in force. */
             204: {
                 headers: {
@@ -26572,7 +26680,23 @@ export interface operations {
     clearStatusOverride: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
             path: {
                 /** @description A component's id, such as `egress` or `node-2`. */
                 component: components["parameters"]["StatusComponentId"];
@@ -26581,6 +26705,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            202: components["responses"]["ChangeProposed"];
             /** @description The override is gone. */
             204: {
                 headers: {

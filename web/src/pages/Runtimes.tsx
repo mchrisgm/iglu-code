@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useOutletContext } from 'react-router'
 import { ApiError, getJSON, sendJSON, type AvailableRuntime, type Me, type RuntimeStatus, type RuntimeVersion } from '../api/client'
 import { Button, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
+import { historyPath } from './historyView'
 import './shell.css'
 import { byLang, changesFrom, daysToEOL, eolSoon, langName, offeredChecksum, readChecksum, statusLabel, statusTone } from './runtimeView'
 import { RuntimeImport } from './RuntimeImport'
@@ -239,6 +240,7 @@ export function Runtimes() {
                         )}
                         <span>{v.signature_ok ? 'Signature checked' : 'No upstream signature'}</span>
                         {v.blocked_at && <span>Blocked since {day(new Date(v.blocked_at))}</span>}
+                        <Link to={historyPath('runtime_version', `${v.lang}@${v.version}`)}>History</Link>
                       </div>
                       <p className={serious(v) ? 'templates__findings templates__findings--serious' : 'templates__findings'}>
                         {findings(v)}

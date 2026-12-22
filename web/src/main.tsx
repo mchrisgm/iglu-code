@@ -138,6 +138,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/roles/:id/history" element={<HistoryPage kind="role" />} />
           <Route path="admin/roles/:id/edit" element={<RoleEditorPage />} />
           <Route path="admin/assignments" element={<Assignments />} />
+          <Route path="admin/assignments/:id/history" element={<HistoryPage kind="role_assignment" />} />
           <Route path="admin/admins" element={<Admins />} />
           <Route path="admin/check-access" element={<CheckAccess />} />
           <Route path="admin/users" element={<Users />} />
@@ -149,6 +150,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/groups/:id/history" element={<HistoryPage kind="group" />} />
           <Route path="admin/groups/:id/quotas" element={<GroupQuotasPage />} />
           <Route path="admin/groups/:id/quotas/changes" element={<HistoryPage kind="group_quota" />} />
+          <Route path="admin/groups/:id/policies/history" element={<HistoryPage kind="group_policies" />} />
           <Route path="admin/policies" element={<Policies />} />
           <Route path="admin/policies/:id" element={<PolicyPage />} />
           <Route path="admin/policies/:id/history" element={<HistoryPage kind="policy" />} />
@@ -176,6 +178,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/package-registries/:id/history" element={<HistoryPage kind="package_registry" />} />
           <Route path="admin/ca-bundles" element={<CABundles />} />
           <Route path="admin/status" element={<StatusAdmin />} />
+          <Route path="admin/status/:id/history" element={<HistoryPage kind="status_component" />} />
           <Route path="admin/operations" element={<Operations />} />
           <Route path="admin/ca-bundles/:id" element={<CABundlePage />} />
           <Route path="admin/secrets" element={<Secrets />} />
@@ -186,7 +189,9 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/package-profiles/:id" element={<PackageProfilePage />} />
           <Route path="admin/package-profiles/:id/history" element={<HistoryPage kind="package_profile" />} />
           <Route path="admin/templates" element={<Templates />} />
+          <Route path="admin/templates/:id/history" element={<HistoryPage kind="template_version" />} />
           <Route path="admin/runtimes" element={<Runtimes />} />
+          <Route path="admin/runtimes/:id/history" element={<HistoryPage kind="runtime_version" />} />
           <Route path="admin/code-quality" element={<CodeQualityProfiles />} />
           <Route path="admin/code-quality/report" element={<CodeQualityReport />} />
           <Route path="admin/code-quality/:id" element={<CodeQualityProfilePage />} />

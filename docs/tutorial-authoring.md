@@ -195,7 +195,7 @@ ids of their own that are not listed.
 | Group Edit | `group-barrier-reason`, `group-link-save`, `group-name`, `group-parent`, `group-save` |
 | Group Members | `group-add-people`, `group-barrier-reason`, `group-import-preview`, `group-invite-send` |
 | Group Onboarding | `group-onboarding-edit`, `group-onboarding-save`, `group-onboarding` |
-| Group Policies | `group-attach`, `group-effective`, `group-policies` |
+| Group Policies | `group-attach`, `group-effective`, `group-policies-history`, `group-policies` |
 | Group Quotas | `quota-bars`, `quota-changes`, `quota-history`, `quotas-edit`, `quotas-save`, `team-ask-send`, `team-ask`, `team-igloos`, `team-quotas`, `team-save-stop` |
 | Group Values | `settings-add-group-value`, `settings-group-values` |
 | Groups | `group-add`, `group-delete`, `group-edit`, `group-facts`, `group-invite`, `group-link`, `group-members-csv`, `group-members`, `group-pending`, `groups-list`, `groups-new`, `groups-search` |

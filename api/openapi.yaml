@@ -7274,6 +7274,49 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+    put:
+      operationId: setGroupPolicies
+      summary: Make a group's policies exactly these.
+      description: |
+        Needs `policies.propose` for the group and a sign-in from the last few
+        minutes. Attaches the policies named that are not on the group and
+        takes off the others, all or none. 404 when a policy no longer exists.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [policies]
+              properties:
+                policies:
+                  type: array
+                  maxItems: 200
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        "204":
+          description: The group has these policies.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
     post:
       operationId: attachGroupPolicy
       summary: Attach a policy to a group.
@@ -12198,10 +12241,11 @@ paths:
         is audited as `runtime.block` and starts its grace period, counted
         from the first time it was blocked (spec §12.22). Publishing needs
         the import's vulnerability scan, with no fixable finding at or above
-        `templates.vuln_block_severity` (409 `not_scanned` or `vulnerable`). Until change
-        approval (spec §13.1) exists the change applies at once.
+        `templates.vuln_block_severity` (409 `not_scanned` or `vulnerable`).
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: lang
           in: path
           required: true
@@ -12230,6 +12274,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/RuntimeVersion"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -13732,6 +13778,8 @@ paths:
         Audited as `status.override_set`.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - $ref: "#/components/parameters/StatusComponentId"
       requestBody:
         required: true
@@ -13742,6 +13790,8 @@ paths:
       responses:
         "204":
           description: The override is in force.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "400":
           $ref: "#/components/responses/Error"
         "401":
@@ -13758,10 +13808,14 @@ paths:
         Audited as `status.override_cleared`. 404 when no override is set.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - $ref: "#/components/parameters/StatusComponentId"
       responses:
         "204":
           description: The override is gone.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -14869,12 +14923,15 @@ components:
       required: true
       schema:
         type: string
-        enum: [policy, egress_set, naming_rule, repo_location, repo_template, package_registry, ca_bundle, package_profile, code_quality_profile, ai_provider, role, group, override, secret, data_source, setting, barrier, dlp_pattern]
+        enum: [policy, egress_set, naming_rule, repo_location, repo_template, package_registry, ca_bundle, package_profile, code_quality_profile, ai_provider, role, group, override, secret, data_source, setting, barrier, dlp_pattern, tutorial, group_quota, group_policies, role_assignment, template_version, runtime_version, status_component]
     VersionedObject:
       name: object
       in: path
       required: true
-      description: The object's id (for an override, the person's; for a setting, its key).
+      description: |
+        The object's id. For an override it is the person's, for a setting its
+        key, for a group's policies or quotas the group's, and for a template
+        or runtime version `<template or language>@<version>`.
       schema:
         type: string
         minLength: 1
@@ -17760,14 +17817,16 @@ components:
             properties:
               type:
                 type: string
-                enum: [user, microsoft, github]
+                enum: [user, microsoft, github, key_vault, storage]
               ref:
                 type: string
                 maxLength: 300
               replacement:
                 type: string
                 maxLength: 300
-                description: A person's UPN or a group's id to use instead; empty leaves the reference out.
+                description: |
+                  A person's UPN or a group's id to use instead; empty leaves the reference out. For a Key Vault
+                  secret (`key_vault`) or a Proxmox storage (`storage`), the name here; empty keeps it as written.
         values:
           type: object
           description: Values for redacted settings, by key. A redacted setting left out keeps its value here.
@@ -17839,14 +17898,17 @@ components:
                 enum: [create, update, unchanged, delete]
         mappings:
           type: array
-          description: People (`user`), Entra groups (`microsoft`) and GitHub teams (`github`) this Iglu cannot find.
+          description: |
+            People (`user`), Entra groups (`microsoft`) and GitHub teams (`github`) this Iglu cannot find, which need a
+            choice; and the names of Key Vault secrets (`key_vault`) and Proxmox storages (`storage`) nothing here uses
+            yet, which are kept as written unless replaced.
           items:
             type: object
             required: [type, ref, used_by]
             properties:
               type:
                 type: string
-                enum: [user, microsoft, github]
+                enum: [user, microsoft, github, key_vault, storage]
               ref:
                 type: string
               used_by:

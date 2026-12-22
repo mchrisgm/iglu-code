@@ -3,8 +3,8 @@
 Iglu keeps a second pair of eyes on changes to its control plane (spec §13.1). A
 change to a policy, a role, a role assignment, a group's parents or external links,
 a person's override, a setting marked for it, or a catalogue (egress sets, package
-registries, their CA bundles and profiles, the secrets catalogue) or a template version's
-status does not apply when it is saved. It waits as a **change
+registries, their CA bundles and profiles, the secrets catalogue), a template or runtime
+version's status, or a component's state on the status page does not apply when it is saved. It waits as a **change
 request** until someone else who holds `changes.approve` (the `approver` and `admin`
 roles) approves it.
 
@@ -124,10 +124,12 @@ them (`change_request_id`). A direct change, one that needed no approval, clears
 
 ## History and roll back
 
-Every applied change to a policy, egress set, package registry, CA bundle, package
-profile, role, group, user override or secrets catalogue entry keeps an immutable
-version of the object as the change left it: with or without a change request, and
-a deletion too. A
+Every applied change to a governed object keeps an immutable version of the object
+as the change left it: with or without a change request, and a deletion too. That
+covers policies, the list of policies on a group, roles and role assignments, groups
+and their quotas, user overrides, settings, the catalogues, template and runtime
+version statuses, tutorials and states set on the status page. Two kinds keep no
+version: a group's member list, which access reviews cover, and invitations. A
 version number follows the object's own, so "policy Dev-Standard v7" means the same
 thing on the policy, its history and an igloo's explanation.
 
@@ -136,7 +138,13 @@ thing on the policy, its history and an igloo's explanation.
 them needs `policies.read` and the right to see the object. Rolling back
 (`POST …/{version}/rollback`) sends the old content to the object's own change
 route, as you and with your reason, so it is checked and approved like the same
-edit made by hand. A deleted object cannot be rolled back: create it again.
+edit made by hand. A deleted object cannot be rolled back: create it again. A role
+assignment never changes, so its history is its making and its removal.
+
+Most objects have a **History** tab. For a group's policies, a role assignment, a
+template or runtime version and a component of the status page, the **History** link
+is beside the item in its list. In the API a template or runtime version is named
+`<template or language>@<version>`, such as `python@3.14.2`.
 
 On the page each of these objects has, the **History** tab lists its versions with
 who applied each and the change request behind it, compares any two versions field

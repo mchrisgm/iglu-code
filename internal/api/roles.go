@@ -126,6 +126,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ListGroupPolicies":           "policies.read",
 	"GetGroupEffectiveSettings":   "policies.read",
 	"AttachGroupPolicy":           "policies.propose",
+	"SetGroupPolicies":            "policies.propose",
 	"DetachGroupPolicy":           "policies.propose",
 	"GetSettingUsage":             "policies.read",
 	"ListOverrides":               "policies.read",

@@ -1,7 +1,7 @@
 import type { components } from '../api/schema'
 
 export type ObjectVersion = components['schemas']['ObjectVersion']
-export type VersionedKind = 'policy' | 'egress_set' | 'data_source' | 'package_registry' | 'ca_bundle' | 'package_profile' | 'code_quality_profile' | 'ai_provider' | 'naming_rule' | 'repo_location' | 'repo_template' | 'role' | 'group' | 'group_quota' | 'override' | 'setting' | 'barrier' | 'dlp_pattern' | 'tutorial' | 'secret'
+export type VersionedKind = 'policy' | 'egress_set' | 'data_source' | 'package_registry' | 'ca_bundle' | 'package_profile' | 'code_quality_profile' | 'ai_provider' | 'naming_rule' | 'repo_location' | 'repo_template' | 'role' | 'group' | 'group_quota' | 'override' | 'setting' | 'barrier' | 'dlp_pattern' | 'tutorial' | 'secret' | 'group_policies' | 'role_assignment' | 'template_version' | 'runtime_version' | 'status_component'
 
 type KindInfo = { noun: string; page: (id: string) => string; edit: string; history?: (id: string) => string; exports?: ExportKind }
 
@@ -21,6 +21,11 @@ export const kinds: Record<VersionedKind, KindInfo> = {
   role: { noun: 'role', page: (id) => `/admin/roles/${id}`, edit: 'roles.manage', exports: 'roles' },
   group: { noun: 'group', page: (id) => `/admin/groups/${id}`, edit: 'groups.manage', exports: 'groups' },
   group_quota: { noun: 'group’s quotas', page: (id) => `/admin/groups/${id}/quotas`, edit: 'groups.manage', history: (id) => `/admin/groups/${id}/quotas/changes` },
+  group_policies: { noun: 'group’s policies', page: (id) => `/admin/groups/${id}`, edit: 'policies.propose', history: (id) => `/admin/groups/${id}/policies/history` },
+  role_assignment: { noun: 'role assignment', page: () => '/admin/assignments', edit: 'roles.assign', history: (id) => `/admin/assignments/${id}/history` },
+  template_version: { noun: 'template version', page: () => '/admin/templates', edit: 'catalog.templates.manage', history: (id) => `/admin/templates/${id}/history` },
+  runtime_version: { noun: 'runtime version', page: () => '/admin/runtimes', edit: 'settings.manage', history: (id) => `/admin/runtimes/${id}/history` },
+  status_component: { noun: 'component’s state', page: () => '/admin/status', edit: 'status.manage', history: (id) => `/admin/status/${id}/history` },
   override: { noun: 'override', page: (id) => `/admin/overrides/${id}`, edit: 'policies.propose' },
   dlp_pattern: { noun: 'DLP pattern', page: (id) => `/admin/downloads/patterns/${id}`, edit: 'catalog.dlp.manage', exports: 'dlp-patterns' },
   secret: { noun: 'secret', page: (id) => `/admin/secrets/${id}`, edit: 'catalog.secrets.manage', exports: 'secrets-catalog' },
