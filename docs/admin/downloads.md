@@ -15,6 +15,8 @@ sign-in name>`), approvals needed (1 or 2), self-approval below a size, the larg
 allowed and blocked file types, the scan (`off`, `secrets`, `secrets_and_patterns`), the
 DLP patterns to use, whether a reason is required, and how long and how often the link
 works. See the [settings reference](../settings-reference.md) for each part's merge rule.
+The form offers owners, managers, groups, roles and people by name and the DLP patterns from
+the library; a part left at *Not set* is left to the person's other policies and the default.
 `group:<id>` asks the group's members, added by hand or through a linked Entra group or
 GitHub team. A request is refused at once when the rules name fewer people than the
 approvals it needs.

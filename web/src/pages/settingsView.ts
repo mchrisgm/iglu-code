@@ -15,9 +15,9 @@ export function showValue(def: SettingDefinition, value: unknown): string {
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
-const parts = (o: Record<string, unknown>) =>
+const parts = (o: Record<string, unknown>): string =>
   Object.entries(o)
-    .map(([key, v]) => `${key.replaceAll('_', ' ')} ${Array.isArray(v) ? v.join(', ') : String(v)}`)
+    .map(([key, v]) => `${key.replaceAll('_', ' ')} ${Array.isArray(v) ? v.join(', ') || 'none' : isObject(v) ? `(${parts(v)})` : String(v)}`)
     .join(', ')
 
 /** The settings to list, in the registry's order. A search looks in every category. */

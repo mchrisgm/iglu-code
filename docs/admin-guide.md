@@ -111,15 +111,17 @@ with its owner's approval, for 30 days at a time.
 3. **Admin → Data sources → New data source**, twice: `trades-uat` (environment **uat**) and
    `trades-prod` (environment **prod**). Give each at least one owner, who will decide the
    requests, and the name of the Key Vault secret. **Test connection** on each.
-4. In the policy on the group, add **Data access rules**. It is a list, written as JSON:
+4. In the policy on the group, add **Data access rules** and press **Add rule** twice. A part
+   you leave at *Not set* adds no limit.
 
-   ```json
-   [
-     {"source": "slug:trades-uat", "mode": "read", "auth_mode": "service", "requires_approval": "none"},
-     {"source": "slug:trades-prod", "mode": "read", "auth_mode": "service", "requires_approval": "owner",
-      "max_grant_days": 30, "conditions": {"network_modes": ["none", "allowlist"]}}
-   ]
-   ```
+   | Part | First rule | Second rule |
+   |---|---|---|
+   | Sources | `slug:trades-uat` | `slug:trades-prod` |
+   | Mode | `read` | `read` |
+   | Sign-in | `service` | `service` |
+   | Approval | `none` | `owner` |
+   | Approval lasts | | 30 days |
+   | Conditions → Only with network access | | `none`, `allowlist` |
 
    The condition keeps production data out of igloos that have open internet.
 5. The desk can now attach `trades-uat` in the new-igloo dialog, and sees **Request access**

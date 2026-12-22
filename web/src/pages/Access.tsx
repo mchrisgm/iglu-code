@@ -3,7 +3,7 @@ import { ApiError, getJSON, post, sendJSON, type AccessRequest, type Entitlement
 import { Button, Dialog, EmptyState, ErrorState, Icon, StatusBadge, TextField } from '../components'
 import { daysWords, locked, requestState } from './accessView'
 import { decidedBy, fromWords } from './policyView'
-import { SettingControl } from './SettingsEdit'
+import { SettingControl } from './SettingControl'
 import { parse, toInput, type Input } from './settingsEdit'
 import { showValue } from './settingsView'
 import { useLoad } from './useLoad'

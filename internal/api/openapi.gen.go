@@ -3408,6 +3408,60 @@ func (e SettingDefinitionType) Valid() bool {
 	}
 }
 
+// Defines values for SettingPartType.
+const (
+	SettingPartTypeBool           SettingPartType = "bool"
+	SettingPartTypeCidr           SettingPartType = "cidr"
+	SettingPartTypeCron           SettingPartType = "cron"
+	SettingPartTypeDomain         SettingPartType = "domain"
+	SettingPartTypeDuration       SettingPartType = "duration"
+	SettingPartTypeEnum           SettingPartType = "enum"
+	SettingPartTypeInt            SettingPartType = "int"
+	SettingPartTypeList           SettingPartType = "list"
+	SettingPartTypeNamingTemplate SettingPartType = "naming_template"
+	SettingPartTypeNumber         SettingPartType = "number"
+	SettingPartTypeObject         SettingPartType = "object"
+	SettingPartTypeRegex          SettingPartType = "regex"
+	SettingPartTypeSecretRef      SettingPartType = "secret_ref"
+	SettingPartTypeString         SettingPartType = "string"
+)
+
+// Valid indicates whether the value is a known member of the SettingPartType enum.
+func (e SettingPartType) Valid() bool {
+	switch e {
+	case SettingPartTypeBool:
+		return true
+	case SettingPartTypeCidr:
+		return true
+	case SettingPartTypeCron:
+		return true
+	case SettingPartTypeDomain:
+		return true
+	case SettingPartTypeDuration:
+		return true
+	case SettingPartTypeEnum:
+		return true
+	case SettingPartTypeInt:
+		return true
+	case SettingPartTypeList:
+		return true
+	case SettingPartTypeNamingTemplate:
+		return true
+	case SettingPartTypeNumber:
+		return true
+	case SettingPartTypeObject:
+		return true
+	case SettingPartTypeRegex:
+		return true
+	case SettingPartTypeSecretRef:
+		return true
+	case SettingPartTypeString:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SettingViolationCode.
 const (
 	Invalid     SettingViolationCode = "invalid"
@@ -10415,6 +10469,9 @@ type SettingDefinition struct {
 	// EnvSeed The environment variable that sets the value at first start only.
 	EnvSeed *string `json:"env_seed,omitempty"`
 
+	// Fields For an object with fixed parts, each part.
+	Fields *[]SettingPart `json:"fields,omitempty"`
+
 	// FourEyes A change needs a second person's approval.
 	FourEyes bool `json:"four_eyes"`
 
@@ -10423,10 +10480,18 @@ type SettingDefinition struct {
 	HasCeiling bool   `json:"has_ceiling"`
 	Help       string `json:"help"`
 
+	// Item One part of a setting whose value is an object or a list of objects,
+	// described as a setting is: `fields` are an object's fixed parts,
+	// `values` what each free name holds, `item` one entry of a list.
+	Item *SettingPart `json:"item,omitempty"`
+
 	// Key For example `admins.min_admins`.
-	Key   string   `json:"key"`
-	Label string   `json:"label"`
-	Max   *float64 `json:"max,omitempty"`
+	Key string `json:"key"`
+
+	// KeyLabel For an object with free names, what a name is, such as a language name.
+	KeyLabel *string  `json:"key_label,omitempty"`
+	Label    string   `json:"label"`
+	Max      *float64 `json:"max,omitempty"`
 
 	// Merge How values from several policies combine.
 	Merge *string `json:"merge,omitempty"`
@@ -10447,6 +10512,11 @@ type SettingDefinition struct {
 	Subcategory string                `json:"subcategory"`
 	Type        SettingDefinitionType `json:"type"`
 	Unit        *string               `json:"unit,omitempty"`
+
+	// Values One part of a setting whose value is an object or a list of objects,
+	// described as a setting is: `fields` are an object's fixed parts,
+	// `values` what each free name holds, `item` one entry of a list.
+	Values *SettingPart `json:"values,omitempty"`
 
 	// ZeroIsUnlimited Only when true; a number of 0 means no limit.
 	ZeroIsUnlimited *bool `json:"zero_is_unlimited,omitempty"`
@@ -10481,6 +10551,41 @@ type SettingGroupValue struct {
 	Value   any `json:"value"`
 	Version int `json:"version"`
 }
+
+// SettingPart One part of a setting whose value is an object or a list of objects,
+// described as a setting is: `fields` are an object's fixed parts,
+// `values` what each free name holds, `item` one entry of a list.
+type SettingPart struct {
+	Allowed *[]string `json:"allowed,omitempty"`
+	Elem    *string   `json:"elem,omitempty"`
+
+	// EmptyMeansAll Only when true; an empty list allows everything.
+	EmptyMeansAll *bool          `json:"empty_means_all,omitempty"`
+	Fields        *[]SettingPart `json:"fields,omitempty"`
+
+	// Item One part of a setting whose value is an object or a list of objects,
+	// described as a setting is: `fields` are an object's fixed parts,
+	// `values` what each free name holds, `item` one entry of a list.
+	Item     *SettingPart `json:"item,omitempty"`
+	Key      string       `json:"key"`
+	KeyLabel *string      `json:"key_label,omitempty"`
+	Label    string       `json:"label"`
+	Max      *float64     `json:"max,omitempty"`
+	Min      *float64     `json:"min,omitempty"`
+
+	// Required Only when true; the part must be given.
+	Required *bool           `json:"required,omitempty"`
+	Type     SettingPartType `json:"type"`
+	Unit     *string         `json:"unit,omitempty"`
+
+	// Values One part of a setting whose value is an object or a list of objects,
+	// described as a setting is: `fields` are an object's fixed parts,
+	// `values` what each free name holds, `item` one entry of a list.
+	Values *SettingPart `json:"values,omitempty"`
+}
+
+// SettingPartType defines model for SettingPart.Type.
+type SettingPartType string
 
 // SettingValue defines model for SettingValue.
 type SettingValue struct {

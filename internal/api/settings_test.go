@@ -82,6 +82,15 @@ func TestTheSettingsRegistryIsServedAsData(t *testing.T) {
 	if a := find("system.auto_migrate"); a.FourEyes || a.Restart != "server" || a.Default != true {
 		t.Errorf("system.auto_migrate = %+v", a)
 	}
+	// An object setting carries its parts, so a form can be built from them.
+	rule := find("data.data_access").Item
+	if rule == nil || rule.Label != "Rule" || (*rule.Fields)[0].Key != "source" || !deref((*rule.Fields)[0].Required) || (*rule.Fields)[1].Allowed == nil ||
+		!slices.ContainsFunc(*rule.Fields, func(p SettingPart) bool { return p.Key == "conditions" && p.Type == "object" && len(*p.Fields) > 5 }) {
+		t.Errorf("data.data_access item = %+v", rule)
+	}
+	if v := find("runtimes.allowed"); v.Values == nil || v.Values.Type != "list" || deref(v.KeyLabel) != "language name" || v.Fields != nil {
+		t.Errorf("runtimes.allowed = %+v", v)
+	}
 	l := find("identity.login_providers")
 	if l.Allowed == nil || !slices.Contains(*l.Allowed, "microsoft") {
 		t.Errorf("identity.login_providers = %+v", l)

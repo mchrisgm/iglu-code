@@ -1151,3 +1151,68 @@
   display: grid;
   gap: var(--space-3);
 }
+
+/* An object setting's parts: one under the other, each with the way to clear or remove it. */
+.parts,
+.parts__pick {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.parts > legend,
+.parts__pick > legend {
+  padding: 0;
+  margin-block-end: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.parts .parts,
+.parts__item {
+  padding-inline-start: var(--space-3);
+  border-inline-start: 2px solid var(--color-border);
+}
+
+.parts__item > .parts {
+  padding-inline-start: 0;
+  border-inline-start: 0;
+}
+
+.parts__item {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.parts__set {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-2);
+}
+
+/* Beside the box, not beside its label. */
+.parts__set > .field + .btn {
+  margin-block-start: calc(var(--text-sm) * var(--leading-normal) + var(--space-1));
+}
+
+.parts__unset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.parts__unset > span:first-child {
+  flex: 1 1 10rem;
+}
+
+.parts > .btn,
+.parts__set > .btn,
+.parts__item > .btn {
+  justify-self: start;
+}

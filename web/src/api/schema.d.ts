@@ -11178,6 +11178,38 @@ export interface components {
              *     gives: numbers and enums set in policies, and objects of them.
              */
             has_ceiling: boolean;
+            /** @description For an object with fixed parts, each part. */
+            fields?: components["schemas"]["SettingPart"][];
+            values?: components["schemas"]["SettingPart"];
+            /** @description For an object with free names, what a name is, such as a language name. */
+            key_label?: string;
+            item?: components["schemas"]["SettingPart"];
+        };
+        /**
+         * @description One part of a setting whose value is an object or a list of objects,
+         *     described as a setting is: `fields` are an object's fixed parts,
+         *     `values` what each free name holds, `item` one entry of a list.
+         */
+        SettingPart: {
+            key: string;
+            label: string;
+            /** @enum {string} */
+            type: "bool" | "int" | "number" | "duration" | "enum" | "list" | "object" | "string" | "regex" | "cidr" | "domain" | "cron" | "naming_template" | "secret_ref";
+            elem?: string;
+            /** Format: double */
+            min?: number;
+            /** Format: double */
+            max?: number;
+            allowed?: string[];
+            unit?: string;
+            /** @description Only when true; the part must be given. */
+            required?: boolean;
+            /** @description Only when true; an empty list allows everything. */
+            empty_means_all?: boolean;
+            fields?: components["schemas"]["SettingPart"][];
+            values?: components["schemas"]["SettingPart"];
+            key_label?: string;
+            item?: components["schemas"]["SettingPart"];
         };
         /**
          * @description Give `value`, or `reset` to go back to the built-in default. With

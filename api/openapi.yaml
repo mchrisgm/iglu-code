@@ -18823,6 +18823,63 @@ components:
           description: |
             The setting may have a global ceiling that caps what any policy
             gives: numbers and enums set in policies, and objects of them.
+        fields:
+          type: array
+          description: For an object with fixed parts, each part.
+          items:
+            $ref: "#/components/schemas/SettingPart"
+        values:
+          $ref: "#/components/schemas/SettingPart"
+        key_label:
+          type: string
+          description: For an object with free names, what a name is, such as a language name.
+        item:
+          $ref: "#/components/schemas/SettingPart"
+    SettingPart:
+      type: object
+      description: |
+        One part of a setting whose value is an object or a list of objects,
+        described as a setting is: `fields` are an object's fixed parts,
+        `values` what each free name holds, `item` one entry of a list.
+      required: [key, label, type]
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        type:
+          type: string
+          enum: [bool, int, number, duration, enum, list, object, string, regex, cidr, domain, cron, naming_template, secret_ref]
+        elem:
+          type: string
+        min:
+          type: number
+          format: double
+        max:
+          type: number
+          format: double
+        allowed:
+          type: array
+          items:
+            type: string
+        unit:
+          type: string
+        required:
+          type: boolean
+          description: Only when true; the part must be given.
+        empty_means_all:
+          type: boolean
+          description: Only when true; an empty list allows everything.
+        fields:
+          type: array
+          items:
+            $ref: "#/components/schemas/SettingPart"
+        values:
+          $ref: "#/components/schemas/SettingPart"
+        key_label:
+          type: string
+        item:
+          $ref: "#/components/schemas/SettingPart"
     SettingChange:
       type: object
       description: |

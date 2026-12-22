@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import type { ApiError, SettingDefinition, SettingValue } from '../api/client'
-import { Button, Checkbox, Dialog, Select, StatusBadge, TextField } from '../components'
-import { hint, parse, toInput, type Change, type Draft, type Input } from './settingsEdit'
+import { Button, Dialog, StatusBadge } from '../components'
+import { SettingControl } from './SettingControl'
+import { parse, toInput, type Change, type Draft, type Input } from './settingsEdit'
 import { showValue } from './settingsView'
 
 const plural = new Intl.PluralRules('en')
@@ -69,45 +70,6 @@ export function EditSetting({ def, current, pending, ceiling, onClose, onChange 
         />
       </form>
     </Dialog>
-  )
-}
-
-/** The control for one setting's value: a checkbox, choices, a list or a text field, by its type. */
-export function SettingControl({ def, input, problem, onInput }: { def: SettingDefinition; input: Input; problem?: string; onInput: (input: Input) => void }) {
-  const allowed = def.allowed ?? []
-  return typeof input === 'boolean' ? (
-    <Checkbox label={def.label} checked={input} onChange={(e) => onInput(e.target.checked)} />
-  ) : Array.isArray(input) ? (
-    <fieldset className="settings__choices">
-      <legend>{def.label}</legend>
-      {allowed.map((option) => (
-        <Checkbox
-          key={option}
-          label={option}
-          checked={input.includes(option)}
-          onChange={(e) => onInput(allowed.filter((o) => (o === option ? e.target.checked : input.includes(o))))}
-        />
-      ))}
-    </fieldset>
-  ) : def.type === 'enum' ? (
-    <Select label={def.label} value={input} onChange={(e) => onInput(e.target.value)}>
-      {allowed.map((option) => (
-        <option key={option}>{option}</option>
-      ))}
-    </Select>
-  ) : (
-    <TextField
-      label={def.label}
-      value={input}
-      onChange={(e) => onInput(e.target.value)}
-      help={[hint(def), def.unit && `In ${def.unit}.`, def.sensitive && 'The value in force is not shown. Enter a new one to replace it.'].filter(Boolean).join(' ') || undefined}
-      error={problem || undefined}
-      inputMode={def.type === 'int' ? 'numeric' : def.type === 'number' ? 'decimal' : undefined}
-      type={def.sensitive ? 'password' : 'text'}
-      autoComplete="off"
-      spellCheck={false}
-      maxLength={2000}
-    />
   )
 }
 
