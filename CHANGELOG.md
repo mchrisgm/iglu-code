@@ -15,6 +15,11 @@ Iglu has no release yet. Progress towards the first one is tracked in
   open a port of your igloo or your hosted sites on it, list your igloos and start one. Policies
   turn it on with **Local forwarding**. Admins see open tunnels in the live console and can
   close them.
+- Branch protection for new repositories (§10.1): admins write profiles (pull requests and
+  approvals, no force pushes, checks that must pass) and choose one on each repository
+  location. Iglu puts it on after the first commit, on GitHub with the GitHub App's private key
+  and on Azure DevOps with a service identity. Without either, the branch stays open and the
+  project says so.
 - Jobs (§23): a command or a notebook runs in an igloo without a browser open, when asked or on
   a schedule. A saved igloo starts for its job and is saved again afterwards. Each igloo has a
   Jobs tab, **My jobs** lists all of a person's, and Finish asks what to do while jobs run.
