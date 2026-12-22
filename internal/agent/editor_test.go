@@ -131,7 +131,7 @@ func TestTheSocketShowsWhatIsListeningNow(t *testing.T) {
 			"  2: 00000000:2254 00000000:0000 0A 0:0 0:0 0 0 0 13 1\n",
 		"100/comm": "streamlit\n",
 	})
-	if err := os.MkdirAll(filepath.Join(proc, "100", "fd"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(proc, "100", "fd"), 0o750); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink("socket:[11]", filepath.Join(proc, "100", "fd", "3")); err != nil {
