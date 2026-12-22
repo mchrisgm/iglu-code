@@ -10580,7 +10580,7 @@ export interface components {
             /** @description Settings categories to include, by id, or `all`. */
             settings?: string[];
             /** @description Object types to include. */
-            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "dlp_patterns" | "naming_rules" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "runtimes" | "access_reviews" | "pending_users" | "igloos" | "tutorials" | "projects" | "status_components")[];
+            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "dlp_patterns" | "naming_rules" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "runtimes" | "access_reviews" | "pending_users" | "igloos" | "tutorials" | "projects" | "status_components" | "barriers" | "overrides")[];
             /** @description With `groups`, add each group's members added by hand. */
             group_members?: boolean;
             /** @description With `repo_templates`, add each uploaded starter's archive. */

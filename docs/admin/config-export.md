@@ -12,7 +12,7 @@ for the whole organisation). Its JSON body chooses what goes in:
 | Field | Values |
 |---|---|
 | `settings` | Settings category ids, or `all` |
-| `kinds` | `policies`, `groups`, `roles`, `role_assignments`, `egress_sets`, `package_registries`, `package_profiles`, `ca_bundles`, `secrets`, `data_sources`, `code_quality_profiles`, `naming_rules`, `repo_locations`, `repo_templates`, `ai_providers`, `templates`, `runtimes`, `access_reviews`, `pending_users`, `igloos`, `tutorials`, `projects`, `status_components` |
+| `kinds` | `policies`, `groups`, `roles`, `role_assignments`, `egress_sets`, `package_registries`, `package_profiles`, `ca_bundles`, `secrets`, `data_sources`, `code_quality_profiles`, `naming_rules`, `repo_locations`, `repo_templates`, `ai_providers`, `templates`, `runtimes`, `access_reviews`, `pending_users`, `igloos`, `tutorials`, `projects`, `status_components`, `barriers`, `overrides` |
 | `group_members` | `true` adds each group's members added by hand |
 | `policy_versions` | `current` (default) or `all`, which adds every policy's history |
 | `format` | `yaml` (default) or `json` |
@@ -158,6 +158,16 @@ each one, checked as an upload is, before the templates that name them.
 Without the option a template travels without its archive, and the same
 archive must be uploaded in the other Iglu first. The nightly backup does not
 add starter packs.
+
+## Quotas, barriers and overrides
+
+A group's file holds its pooled quotas as `quotas` (empty for none).
+`barriers/<name>.yaml` is an information barrier, its sides by group slug and
+its owner by UPN. `overrides/<upn>.yaml` is a user override in force. An
+import writes each through its admin route, so barriers need
+`barriers.manage` there as anywhere. Barriers have no delete, so
+mirror mode leaves them; it does remove an override the bundle lacks. A
+bundle made before quotas travelled leaves them as they are.
 
 ## Status page
 

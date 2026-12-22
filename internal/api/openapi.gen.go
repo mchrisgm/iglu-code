@@ -1420,6 +1420,7 @@ func (e ExportSelectionFormat) Valid() bool {
 const (
 	ExportSelectionKindsAccessReviews       ExportSelectionKinds = "access_reviews"
 	ExportSelectionKindsAiProviders         ExportSelectionKinds = "ai_providers"
+	ExportSelectionKindsBarriers            ExportSelectionKinds = "barriers"
 	ExportSelectionKindsCaBundles           ExportSelectionKinds = "ca_bundles"
 	ExportSelectionKindsCodeQualityProfiles ExportSelectionKinds = "code_quality_profiles"
 	ExportSelectionKindsDataSources         ExportSelectionKinds = "data_sources"
@@ -1428,6 +1429,7 @@ const (
 	ExportSelectionKindsGroups              ExportSelectionKinds = "groups"
 	ExportSelectionKindsIgloos              ExportSelectionKinds = "igloos"
 	ExportSelectionKindsNamingRules         ExportSelectionKinds = "naming_rules"
+	ExportSelectionKindsOverrides           ExportSelectionKinds = "overrides"
 	ExportSelectionKindsPackageProfiles     ExportSelectionKinds = "package_profiles"
 	ExportSelectionKindsPackageRegistries   ExportSelectionKinds = "package_registries"
 	ExportSelectionKindsPendingUsers        ExportSelectionKinds = "pending_users"
@@ -1451,6 +1453,8 @@ func (e ExportSelectionKinds) Valid() bool {
 		return true
 	case ExportSelectionKindsAiProviders:
 		return true
+	case ExportSelectionKindsBarriers:
+		return true
 	case ExportSelectionKindsCaBundles:
 		return true
 	case ExportSelectionKindsCodeQualityProfiles:
@@ -1466,6 +1470,8 @@ func (e ExportSelectionKinds) Valid() bool {
 	case ExportSelectionKindsIgloos:
 		return true
 	case ExportSelectionKindsNamingRules:
+		return true
+	case ExportSelectionKindsOverrides:
 		return true
 	case ExportSelectionKindsPackageProfiles:
 		return true

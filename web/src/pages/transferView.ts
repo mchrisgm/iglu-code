@@ -5,7 +5,9 @@ type Kind = NonNullable<ExportSelection['kinds']>[number]
 /** The object types a bundle can hold, as the export form lists them (spec §13.4). */
 export const exportKinds: { id: Kind; label: string }[] = [
   { id: 'policies', label: 'Policies' },
-  { id: 'groups', label: 'Groups' },
+  { id: 'groups', label: 'Groups and their pooled quotas' },
+  { id: 'barriers', label: 'Information barriers' },
+  { id: 'overrides', label: 'User overrides' },
   { id: 'roles', label: 'Roles' },
   { id: 'role_assignments', label: 'Role assignments' },
   { id: 'egress_sets', label: 'Egress sets' },
