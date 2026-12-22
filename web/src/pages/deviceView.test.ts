@@ -11,6 +11,7 @@ test('a typed code takes the shape the terminal shows', () => {
 
 test('a scope without words is still shown', () => {
   expect(scopeWords('tunnel')).toContain('tunnels')
+  expect(scopeWords('mcp')).toContain('goes to the AI service')
   expect(scopeWords('something:new')).toBe('something:new')
   expect(scopeWords('constructor')).toBe('constructor')
 })

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { getJSON, sendJSON, type CliToken } from '../api/client'
 import { Button, ErrorState, Skeleton, Time } from '../components'
+import { AssistantCalls } from './AssistantCalls'
 import { machineName } from './deviceView'
 import { useLoad } from './useLoad'
 import { dateFormat } from '../time'
@@ -72,6 +73,7 @@ export function CommandLine() {
                     {t.os}, iglu {t.version}
                   </span>
                   {t.ip && <span>{t.ip}</span>}
+                  {t.scopes.includes('mcp') && <span>AI assistants may use Iglu</span>}
                   <span>
                     Signed in <Time at={t.created_at}>{dateTime.format(new Date(t.created_at))}</Time>
                   </span>
@@ -87,6 +89,7 @@ export function CommandLine() {
           ))}
         </ul>
       )}
+      <AssistantCalls />
     </section>
   )
 }

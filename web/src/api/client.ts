@@ -116,6 +116,8 @@ export const postJSON = async <T>(path: string): Promise<T> => (await call(path,
 export const deleteJSON = async <T>(path: string): Promise<T> => (await call(path, { method: 'DELETE' })).json()
 
 export type CliToken = components['schemas']['CliToken']
+export type McpCall = components['schemas']['McpCall']
+export type McpLevel = components['schemas']['McpLevel']
 export type SshKey = components['schemas']['SshKey']
 export type DeviceRequest = components['schemas']['DeviceRequest']
 export type PermissionCategory = components['schemas']['PermissionCategory']
