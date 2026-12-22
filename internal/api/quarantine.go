@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -337,7 +339,18 @@ func (s *Server) ExportForensicBundle(ctx context.Context, request ExportForensi
 	if ig.Status != "quarantined" {
 		return ExportForensicBundle409JSONResponse{Error: "not_quarantined", Message: "Only a quarantined igloo has a forensic bundle. Quarantine it first."}, nil
 	}
-	res, err := s.forensics.Export(context.WithoutCancel(ctx), ig, reason, s.adminEvent(ctx))
+	session, _ := currentSession(ctx)
+	held, err := s.roles.Effective(ctx, session.UserID, session.Admin())
+	if err != nil {
+		return nil, err
+	}
+	var commands json.RawMessage
+	if s.commands != nil && s.forensics.Dir != "" && slices.Contains(held.Names(), "command_audit.read") {
+		if commands, err = s.commands.Evidence(ctx, ig.ID, reason, s.adminEvent(ctx)); err != nil {
+			return nil, err
+		}
+	}
+	res, err := s.forensics.Export(context.WithoutCancel(ctx), ig, reason, s.adminEvent(ctx), commands)
 	if errors.Is(err, forensics.ErrNoPath) {
 		return ExportForensicBundle409JSONResponse{Error: "exports_off", Message: "Forensic exports are off: set IGLU_FORENSIC_EXPORT_PATH on the Iglu host."}, nil
 	}

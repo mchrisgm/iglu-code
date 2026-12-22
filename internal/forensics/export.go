@@ -86,12 +86,12 @@ type Result struct {
 // notBuilt is the evidence whose features do not exist yet; each joins the
 // bundle with its feature.
 var notBuilt = []Missing{
-	{What: "command events", Why: "command logging is not built yet (§16)"},
 	{What: "alerts", Why: "alerts are not built yet (§17)"},
 }
 
-// Export writes ig's bundle and records igloo.forensic_export.
-func (e *Exporter) Export(ctx context.Context, ig igloos.Igloo, reason string, by audit.Event) (Result, error) {
+// Export writes ig's bundle and records igloo.forensic_export. commands are
+// what was typed in the igloo; nil when by is not a command auditor.
+func (e *Exporter) Export(ctx context.Context, ig igloos.Igloo, reason string, by audit.Event, commands json.RawMessage) (Result, error) {
 	if e.Dir == "" {
 		return Result{}, ErrNoPath
 	}
@@ -102,6 +102,11 @@ func (e *Exporter) Export(ctx context.Context, ig igloos.Igloo, reason string, b
 	files, missing, err := e.evidence(ctx, ig)
 	if err != nil {
 		return Result{}, err
+	}
+	if commands != nil {
+		files = append(files, file{"command-events.json", commands})
+	} else {
+		missing = append(missing, Missing{What: "command events", Why: "only a command auditor may read them, and whoever exported this is not one"})
 	}
 	m := Manifest{
 		IglooID: ig.ID.String(), Name: ig.Name, OwnerID: ig.OwnerID.String(), ExportedAt: e.Now().UTC(), ExportedBy: by.Actor.UserID,
