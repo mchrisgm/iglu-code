@@ -1341,7 +1341,7 @@ Pre-selected dialog values. Values the new-igloo dialog starts with, such as the
 
 | | |
 |---|---|
-| Type | object: igloos.cores (int, min 0, merge preference); igloos.memory_mb (int, min 0, in MB, merge preference); igloos.disk_gb (int, min 0, in GB, merge preference); igloos.max_lifetime_days (int, min 0, in days, 0 means no limit, merge preference); igloos.idle_stop_minutes (int, min 0, in minutes, 0 means no limit, merge preference); igloos.allowed_templates (list of string, merge preference); network.network_mode (enum (none, allowlist, open), merge preference); network.egress_sets (list of string, merge preference); network.extra_domains (list of domain, merge preference); features.terminal (bool, merge preference); features.extensions (enum (none, allowlist, marketplace), merge preference); features.extension_allowlist (list of string, merge preference); features.sudo (bool, merge preference); features.docker (bool, merge preference); features.snapshots (bool, merge preference); features.reset (bool, merge preference); features.file_upload (enum (off, on), merge preference); features.file_download (enum (off, approval, on), merge preference); audit.command_audit (enum (off, commands), merge preference); audit.session_recording (enum (off, on), merge preference); hygiene.secret_scanning (enum (off, warn, block), merge preference); packages.package_profiles (list of string, merge preference); workspace.apps (list of enum (vscode, jupyterlab, rstudio, terminal, desktop), merge preference); workspace.kinds (list of enum (lxc, vm_linux, vm_windows), merge preference); workspace.windows_templates (list of string, merge preference); gpu.mode (enum (none, shared, mig, dedicated), merge preference); gpu.models (list of string, merge preference); gpu.max_per_igloo (int, min 0, merge preference); collab.collaboration (enum (off, watch, pair), merge preference); saving.autosave_interval_hours (int, min 0, in hours, merge preference); saving.vm_ram_snapshots (bool, merge preference); hosting.max_exposure (enum (private, iglu_users, firm), merge preference); hosting.audience (enum (same_group, groups, any_user), merge preference); hosting.keep_awake (enum (off, while_shared, always_on), merge preference); hosting.wake_on_request (bool, merge preference); ai.ai_providers (list of string, merge preference); secrets.secret_names (list of string, merge preference); workspace.default_app (enum (vscode, jupyterlab, rstudio, terminal, desktop), merge preference); workspace.vm_sizes (object: cores (int, min 0, merge max); memory_mb (int, min 0, in MB, merge max); disk_gb (int, min 0, in GB, merge max), merge preference); runtimes.allowed (object of language name → list of string (merge union), merge preference) |
+| Type | object: igloos.cores (int, min 0, merge preference); igloos.memory_mb (int, min 0, in MB, merge preference); igloos.disk_gb (int, min 0, in GB, merge preference); igloos.max_lifetime_days (int, min 0, in days, 0 means no limit, merge preference); igloos.idle_stop_minutes (int, min 0, in minutes, 0 means no limit, merge preference); igloos.allowed_templates (list of string, merge preference); network.network_mode (enum (none, allowlist, open), merge preference); network.egress_sets (list of string, merge preference); network.extra_domains (list of domain, merge preference); features.terminal (bool, merge preference); features.extensions (enum (none, allowlist, marketplace), merge preference); features.extension_allowlist (list of string, merge preference); features.sudo (bool, merge preference); features.docker (bool, merge preference); features.snapshots (bool, merge preference); features.reset (bool, merge preference); features.file_upload (enum (off, on), merge preference); features.file_download (enum (off, approval, on), merge preference); audit.command_audit (enum (off, commands), merge preference); audit.session_recording (enum (off, on), merge preference); hygiene.secret_scanning (enum (off, warn, block), merge preference); packages.package_profiles (list of string, merge preference); workspace.apps (list of enum (vscode, jupyterlab, rstudio, terminal, desktop), merge preference); workspace.kinds (list of enum (lxc, vm_linux, vm_windows), merge preference); workspace.windows_templates (list of string, merge preference); gpu.mode (enum (none, shared, mig, dedicated), merge preference); gpu.models (list of string, merge preference); gpu.max_per_igloo (int, min 0, merge preference); collab.collaboration (enum (off, watch, pair), merge preference); saving.autosave_interval_hours (int, min 0, in hours, merge preference); saving.vm_ram_snapshots (bool, merge preference); jobs.jobs (enum (off, run_now, scheduled), merge preference); hosting.max_exposure (enum (private, iglu_users, firm), merge preference); hosting.audience (enum (same_group, groups, any_user), merge preference); hosting.keep_awake (enum (off, while_shared, always_on), merge preference); hosting.wake_on_request (bool, merge preference); ai.ai_providers (list of string, merge preference); secrets.secret_names (list of string, merge preference); workspace.default_app (enum (vscode, jupyterlab, rstudio, terminal, desktop), merge preference); workspace.vm_sizes (object: cores (int, min 0, merge max); memory_mb (int, min 0, in MB, merge max); disk_gb (int, min 0, in GB, merge max), merge preference); runtimes.allowed (object of language name → list of string (merge union), merge preference) |
 | Default | `{}` |
 | Subcategory | Dialog defaults |
 | Scopes | global, policy, user_override |
@@ -2872,6 +2872,38 @@ Tutorials before firm-wide sharing. Tutorial IDs a person must have passed befor
 
 ## Jobs
 
+### `jobs.missed_run_grace_minutes`
+
+Make up for a missed run within. When Iglu was not running at a job's scheduled time, the job runs once if that was less than this long ago. Later than that, the run is recorded as skipped.
+
+| | |
+|---|---|
+| Type | int, min 0, max 1440, in minutes |
+| Default | `60` |
+| Subcategory | Runs |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `jobs.log_retention_days`
+
+Keep job runs and logs for. How long a job's run history is kept, and its logs in the igloo.
+
+| | |
+|---|---|
+| Type | int, min 1, max 365, in days |
+| Default | `30` |
+| Subcategory | Runs |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `jobs.jobs`
 
 Jobs. Whether a person may run jobs from their igloos: never, on demand, or on demand and on a schedule.
@@ -2881,7 +2913,7 @@ Jobs. Whether a person may run jobs from their igloos: never, on demand, or on d
 | Type | enum (off, run_now, scheduled) |
 | Default | `"off"` |
 | Subcategory | Limits |
-| Scopes | global, policy, user_override |
+| Scopes | global, policy, user_override, igloo |
 | Policy merge | most_permissive |
 | Control | hard |
 | Restart needed | none |
@@ -2891,7 +2923,7 @@ Jobs. Whether a person may run jobs from their igloos: never, on demand, or on d
 
 ### `jobs.max_concurrent_jobs`
 
-Jobs at once. How many jobs a person may have running at the same time.
+Jobs at once. How many jobs a person may have running at the same time. More wait their turn. 0 means none.
 
 | | |
 |---|---|
@@ -2908,7 +2940,7 @@ Jobs at once. How many jobs a person may have running at the same time.
 
 ### `jobs.max_job_runtime_hours`
 
-Longest job. How long one job may run.
+Longest job. How long one job may run, at most. 0 means none may.
 
 | | |
 |---|---|
@@ -2925,7 +2957,7 @@ Longest job. How long one job may run.
 
 ### `jobs.max_schedules`
 
-Schedules. How many job schedules a person may keep.
+Schedules. How many job schedules a person may keep switched on.
 
 | | |
 |---|---|
