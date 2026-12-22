@@ -184,3 +184,16 @@ export function sparkPath(points: number[], width: number, height: number): stri
   const step = points.length > 1 ? width / (points.length - 1) : 0
   return points.map((p, i) => `${i === 0 ? 'M' : 'L'}${(i * step).toFixed(1)},${(height - (p / max) * height).toFixed(1)}`).join(' ')
 }
+
+/** What an editor's deep link asks the Hosting tab to open (spec §12.20). */
+export type HostingLink = { action: 'host-port'; port: number } | { action: 'rename-site'; site: string }
+
+/** The host dialog a deep link opens, or why it can open none. A port already hosted opens its site. */
+export function linkTarget(link: HostingLink, sites: Site[], limits: HostingLimits): { start?: Partial<Form>; site?: Site } | string {
+  const site = sites.find((s) => (link.action === 'host-port' ? s.port === link.port : s.name === link.site))
+  if (site) return { site }
+  if (link.action === 'rename-site') return `This igloo has no site named ${link.site}.`
+  if (!limits.types.includes('live_port')) return 'Your policies don’t let you host a running server.'
+  if (limits.sites >= limits.max_sites) return 'You have as many sites as you may. Revoke one first.'
+  return { start: { type: 'live_port', port: String(link.port), name: suggestName({ port: link.port, process: '' } as DetectedPort) } }
+}

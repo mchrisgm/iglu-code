@@ -3,6 +3,7 @@ package datasources
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
@@ -94,6 +95,36 @@ func Snippets(typ, slug, authMode string) []Snippet {
 		return []Snippet{{"cli", "Command line (ls)", "ls /mnt/drives/" + slug}}
 	}
 	return nil
+}
+
+// Askable is the sources owner may ask for and does not have on the igloo:
+// enabled, behind no barrier, with a way in that needs an approval, and no
+// grant or open request, as the web's Data card lists them (spec §8.4).
+func (d *Delivery) Askable(ctx context.Context, owner, iglooID string) ([]Source, error) {
+	v, err := d.Checker.View(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	mine, err := d.Checker.Access.Mine(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	attached, err := d.Checker.Access.Attachments(ctx, iglooID)
+	if err != nil {
+		return nil, err
+	}
+	var out []Source
+	for _, src := range v.Sources {
+		_, granted := v.Grants[src.Slug]
+		if !src.Enabled || v.Barred[src.Slug] || granted ||
+			!slices.ContainsFunc(v.Options[src.Slug], func(o Option) bool { return o.RequiresApproval != "none" }) ||
+			slices.ContainsFunc(mine, func(r Request) bool { return r.Source == src.Slug && r.Status == "pending" }) ||
+			slices.ContainsFunc(attached, func(a Attachment) bool { return a.Source == src.Slug }) {
+			continue
+		}
+		out = append(out, src)
+	}
+	return out, nil
 }
 
 // Editor is the igloo's attached sources as the editor extensions show them

@@ -37,10 +37,10 @@ func (r *Reconciler) editorInfo(t store.ReconcileTargetsRow, settings []byte) (a
 		Apps: apps.Apps, Cores: size.Cores, MemoryMB: size.MemoryMB, DiskGB: size.DiskGB,
 		Links: agentapi.EditorLinks{
 			Igloo: page + "?source=editor", Finish: deep("finish"), Settings: deep("settings"),
-			SavePoints: deep("save-points"),
+			SavePoints: deep("save-points"), HostPort: deep("host-port"), RenameSite: deep("rename-site"),
 		},
 		Sources: []agentapi.EditorSource{}, Ports: []agentapi.EditorPort{}, Sites: []agentapi.EditorSite{},
-		Jobs: []agentapi.EditorJob{}, Tutorials: []agentapi.EditorTutorial{},
+		Jobs: []agentapi.EditorJob{}, Tutorials: []agentapi.EditorTutorial{}, Discoverable: []agentapi.EditorDiscoverable{},
 	}
 	if r.notes != nil {
 		info.TemplateUpdate = r.notes(t.TemplateID, t.TemplateVersion).Update
@@ -76,6 +76,15 @@ func (r *Reconciler) editor(ctx context.Context, t store.ReconcileTargetsRow, ag
 	if r.Data != nil {
 		if info.Sources, err = r.Data.Editor(ctx, t.ID.String()); err != nil {
 			return err
+		}
+		askable, err := r.Data.Askable(ctx, t.OwnerID.String(), t.ID.String())
+		if err != nil {
+			return err
+		}
+		page := r.svc.BaseURL + "/igloos/" + url.PathEscape(t.ID.String())
+		for _, s := range askable {
+			info.Discoverable = append(info.Discoverable, agentapi.EditorDiscoverable{Name: s.Name, Kind: s.Type, Environment: s.Environment,
+				URL: page + "?action=request-access&data=" + url.QueryEscape(s.Slug) + "&source=editor"})
 		}
 	}
 	if r.Learning != nil {

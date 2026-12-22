@@ -111,6 +111,21 @@
         "category": "Iglu"
       },
       {
+        "command": "iglu.namePort",
+        "title": "Name this port\u2026",
+        "category": "Iglu"
+      },
+      {
+        "command": "iglu.renameSite",
+        "title": "Rename site\u2026",
+        "category": "Iglu"
+      },
+      {
+        "command": "iglu.requestAccess",
+        "title": "Request access",
+        "category": "Iglu"
+      },
+      {
         "command": "iglu.openTutorial",
         "title": "Open tutorial",
         "category": "Iglu"
@@ -149,6 +164,15 @@
           "command": "iglu.openSite",
           "when": "viewItem == iglu.site",
           "group": "inline"
+        },
+        {
+          "command": "iglu.renameSite",
+          "when": "viewItem == iglu.site"
+        },
+        {
+          "command": "iglu.namePort",
+          "when": "viewItem == iglu.port",
+          "group": "inline"
         }
       ],
       "commandPalette": [
@@ -166,6 +190,14 @@
         },
         {
           "command": "iglu.openTutorial",
+          "when": "false"
+        },
+        {
+          "command": "iglu.renameSite",
+          "when": "false"
+        },
+        {
+          "command": "iglu.requestAccess",
           "when": "false"
         }
       ]

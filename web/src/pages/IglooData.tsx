@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ApiError, getJSON, sendJSON } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, Card, EmptyState, ErrorState, Select, Skeleton, StatusBadge } from '../components'
@@ -22,7 +22,7 @@ function refusal(e: unknown): string {
  * The igloo's data sources (spec §8.6): what is attached and why, what is
  * waiting on an approval, and, for its owner, a choice of what else to attach.
  */
-export function IglooData({ id, owner, running }: { id: string; owner: boolean; running: boolean }) {
+export function IglooData({ id, owner, running, ask, onAsked }: { id: string; owner: boolean; running: boolean; ask?: string; onAsked?: () => void }) {
   const loaded = useLoad<Loaded>(async () => {
     const [mine, sources] = await Promise.all([
       getJSON<Omit<Loaded, 'sources'>>(`/api/igloos/${id}/data`),
@@ -40,7 +40,7 @@ export function IglooData({ id, owner, running }: { id: string; owner: boolean; 
         Check your connection and try again.
       </ErrorState>
     )
-  else body = <DataBody id={id} data={loaded.data} reload={loaded.retry} running={running} justAttached={justAttached} setJustAttached={setJustAttached} />
+  else body = <DataBody id={id} data={loaded.data} reload={loaded.retry} running={running} justAttached={justAttached} setJustAttached={setJustAttached} ask={ask} onAsked={onAsked} />
   return (
     <Card title="Data" className="igloo-page__data" data-tour="igloo-data">
       <Nudge feature="data" tutorial="query-demo-data" />
@@ -49,12 +49,18 @@ export function IglooData({ id, owner, running }: { id: string; owner: boolean; 
   )
 }
 
-type BodyProps = { id: string; data: Loaded; reload: () => void; running: boolean; justAttached: string; setJustAttached: (slug: string) => void }
+type BodyProps = { id: string; data: Loaded; reload: () => void; running: boolean; justAttached: string; setJustAttached: (slug: string) => void; ask?: string; onAsked?: () => void }
 
-function DataBody({ id, data, reload, running, justAttached, setJustAttached }: BodyProps) {
+function DataBody({ id, data, reload, running, justAttached, setJustAttached, ask, onAsked }: BodyProps) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
-  const [asking, setAsking] = useState<MySource>()
+  // An editor's Request access link (spec §12.20) opens the request for its source.
+  const linked = data.sources?.find((s) => s.slug === ask && askable(s).length > 0)
+  const [asking, setAsking] = useState<MySource | undefined>(linked)
+  const [denied] = useState(ask && !linked ? ask : '')
+  useEffect(() => {
+    if (denied) onAsked?.()
+  }, [])
   const [asked, setAsked] = useState('')
   const [restarting, setRestarting] = useState(false)
   const restart = () => {
@@ -117,6 +123,11 @@ function DataBody({ id, data, reload, running, justAttached, setJustAttached }: 
           Waiting for approval: {data.pending.map((r) => r.source_name).join(', ')}. It is attached here once approved.
         </p>
       )}
+      {denied && (
+        <p className="notice notice--error" role="alert">
+          You can’t ask for access to {denied} from this igloo.
+        </p>
+      )}
       {error && (
         <p className="notice notice--error" role="alert">
           {error}
@@ -142,8 +153,12 @@ function DataBody({ id, data, reload, running, justAttached, setJustAttached }: 
         <AskForData
           source={asking}
           igloos={[id]}
-          onClose={() => setAsking(undefined)}
+          onClose={() => {
+            setAsking(undefined)
+            onAsked?.()
+          }}
           onDone={() => {
+            onAsked?.()
             setAsked(`Request for ${asking.name} sent. It is attached here once approved.`)
             setAsking(undefined)
             reload()

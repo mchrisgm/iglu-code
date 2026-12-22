@@ -189,6 +189,28 @@ export function editorAction(params: URLSearchParams): { igloo: string; action: 
   return action === 'finish' || action === 'settings' || action === 'save-points' ? { igloo, action } : undefined
 }
 
+/** The dialogs an editor's deep link may open on the igloo's page, pre-filled (spec §12.20). */
+export type PageAction = { editor: boolean } & ({ action: 'host-port'; port: number } | { action: 'rename-site'; site: string } | { action: 'request-access'; data: string })
+
+/** What the address of an igloo's page asks for, if it is something Iglu knows. Each only opens a dialog to send by hand. */
+export function editorPageAction(params: URLSearchParams): PageAction | undefined {
+  const editor = params.get('source') === 'editor'
+  switch (params.get('action')) {
+    case 'host-port': {
+      const port = Number(params.get('port'))
+      return Number.isInteger(port) && port >= 1 && port <= 65535 ? { action: 'host-port', port, editor } : undefined
+    }
+    case 'rename-site': {
+      const site = params.get('site')
+      return site ? { action: 'rename-site', site, editor } : undefined
+    }
+    case 'request-access': {
+      const data = params.get('data')
+      return data ? { action: 'request-access', data, editor } : undefined
+    }
+  }
+}
+
 /** Whether the card can open the dialog now, as its buttons would. */
 export const editorActionOpen = (action: EditorAction, can: ReturnType<typeof actions>) =>
   action === 'finish' ? can.finish : action === 'settings' ? can.edit : can.savePoints

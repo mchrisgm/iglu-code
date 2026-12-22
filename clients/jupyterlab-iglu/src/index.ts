@@ -4,7 +4,7 @@ import { INotebookTracker, NotebookActions } from '@jupyterlab/notebook'
 import { ServerConnection } from '@jupyterlab/services'
 import { LabIcon } from '@jupyterlab/ui-components'
 import { Widget } from '@lumino/widgets'
-import { appsText, idleText, shouldWarn, sizeText, snippetsOf, templateText, type EditorInfo } from './view'
+import { appsText, idleText, namePortLink, renameSiteLink, shouldWarn, sizeText, snippetsOf, templateText, type EditorInfo } from './view'
 
 const igluIcon = new LabIcon({
   name: 'jupyterlab-iglu:igloo',
@@ -125,6 +125,20 @@ class Sidebar extends Widget {
               ),
             ]),
       ),
+      ...((i.discoverable ?? []).length === 0
+        ? []
+        : [
+            section(
+              'Request access',
+              el(
+                'ul',
+                { className: 'iglu-List' },
+                ...i.discoverable.map((s) =>
+                  el('li', {}, el('span', { className: 'iglu-Name' }, s.name), el('span', { className: 'iglu-Meta' }, s.environment), el('div', { className: 'iglu-Actions' }, button('Request access', () => openLink(s.url), `Ask for ${s.name} in Iglu`))),
+                ),
+              ),
+            ),
+          ]),
       section(
         'Hosting',
         ...(i.ports.length + i.sites.length === 0
@@ -133,9 +147,11 @@ class Sidebar extends Widget {
               el(
                 'ul',
                 { className: 'iglu-List' },
-                ...i.ports.map((p) => el('li', {}, el('span', { className: 'iglu-Name' }, `Port ${p.port}`), el('span', { className: 'iglu-Meta' }, p.process))),
+                ...i.ports.map((p) =>
+                  el('li', {}, el('span', { className: 'iglu-Name' }, `Port ${p.port}`), el('span', { className: 'iglu-Meta' }, p.process), el('div', { className: 'iglu-Actions' }, button('Name this port…', () => openLink(namePortLink(i, p.port)), `Name port ${p.port} in Iglu`))),
+                ),
                 ...i.sites.map((s) =>
-                  el('li', {}, s.url.startsWith('https://') ? el('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer', className: 'iglu-Name' }, s.name) : el('span', { className: 'iglu-Name' }, s.name), el('span', { className: 'iglu-Meta' }, s.state)),
+                  el('li', {}, s.url.startsWith('https://') ? el('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer', className: 'iglu-Name' }, s.name) : el('span', { className: 'iglu-Name' }, s.name), el('span', { className: 'iglu-Meta' }, s.state), el('div', { className: 'iglu-Actions' }, button('Rename…', () => openLink(renameSiteLink(i, s.name)), `Rename ${s.name} in Iglu`))),
                 ),
               ),
             ]),
@@ -187,12 +203,24 @@ const plugin: JupyterFrontEndPlugin<void> = {
         if (picked.button.accept && s) insert(s.snippets.python)
       },
     })
+    app.commands.addCommand('iglu:name-port', {
+      label: 'Iglu: Name this port',
+      execute: async () => {
+        const i = sidebar.info
+        if (!i || i.ports.length === 0) return void Notification.info('Nothing is listening in the igloo.', { autoClose: 5000 })
+        const items = i.ports.map((p) => `${p.port} ${p.process}`.trim())
+        const picked = await InputDialog.getItem({ title: 'Name which port?', items })
+        const p = i.ports[items.indexOf(picked.value ?? '')]
+        if (picked.button.accept && p) openLink(namePortLink(i, p.port))
+      },
+    })
     app.commands.addCommand('iglu:keep-working', {
       label: 'Iglu: Keep working',
       execute: () => keepWorking().catch(() => Notification.error('Iglu could not be told. Open the igloo in Iglu to keep it running.')),
     })
     palette?.addItem({ command: 'iglu:insert-snippet', category: 'Iglu' })
     palette?.addItem({ command: 'iglu:keep-working', category: 'Iglu' })
+    palette?.addItem({ command: 'iglu:name-port', category: 'Iglu' })
 
     let warnedFor: string | undefined
     const refresh = async () => {

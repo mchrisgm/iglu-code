@@ -6,13 +6,14 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import type { EditorInfo } from '../src/info'
 import { keepWorking, readIgloo, reportStep } from '../src/socket'
-import { dataRows, hostingRows, iglooRows, learnRows, pinWarnings, shouldWarn, snippetsOf, statusText } from '../src/view'
+import { dataRows, hostingRows, iglooRows, learnRows, pinWarnings, shouldWarn, snippetsOf, statusText, namePortLink, renameSiteLink } from '../src/view'
 
 const now = Date.parse('2026-12-20T12:00:00Z')
 const info: EditorInfo = {
   igloo_id: 'ig-1', name: 'risk-model', template: 'python-data', template_version: '2026.12.1', template_update: '2026.12.2',
   apps: ['jupyterlab', 'vscode'], cores: 2, memory_mb: 4096, disk_gb: 20, idle_stop_at: '2026-12-20T12:25:00Z',
-  links: { igloo: 'https://iglu.example/igloos/ig-1?source=editor', finish: 'f', settings: 's', save_points: 'p' },
+  links: { igloo: 'https://iglu.example/igloos/ig-1?source=editor', finish: 'f', settings: 's', save_points: 'p', host_port: 'h?action=host-port', rename_site: 'r?action=rename-site' },
+  discoverable: [],
   sources: [], ports: [], sites: [], jobs: [], tutorials: [],
 }
 
@@ -63,6 +64,16 @@ test('empty panels say so, and sources carry their actions', () => {
 
 test('a source offers its snippets by language', () => {
   assert.deepEqual(snippetsOf({ snippets: { cli: 'ls', python: 'import iglu_data' } }), [{ label: 'Python', code: 'import iglu_data' }, { label: 'Command line', code: 'ls' }])
+})
+
+test('ports can be named and unentitled sources asked for, each in Iglu', () => {
+  const rows = hostingRows({ ...info, ports: [{ port: 8501, process: 'streamlit' }] })
+  assert.equal(rows[0].context, 'iglu.port')
+  assert.deepEqual(rows[0].command, { id: 'iglu.namePort', args: [0] })
+  assert.equal(namePortLink(info, 8501), 'h?action=host-port&port=8501')
+  assert.equal(renameSiteLink(info, 'my app'), 'r?action=rename-site&site=my%20app')
+  const data = dataRows({ ...info, discoverable: [{ name: 'Risk', kind: 'postgres', environment: 'uat', url: 'u' }] })
+  assert.deepEqual(data.map((r) => [r.label, r.command?.id]), [['No data sources are attached to this igloo.', undefined], ['Risk', 'iglu.requestAccess']])
 })
 
 test('the socket client reads the igloo and keeps it working', async () => {

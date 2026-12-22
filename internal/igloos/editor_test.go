@@ -83,6 +83,7 @@ func TestEditorsAreToldAboutTheIglooAndKeepWorkingCountsAsUse(t *testing.T) {
 func TestEditorsListTheAttachedSourcesWithSnippetsAndNoCredential(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, 20100, 20199)
+	f.BaseURL = "https://iglu.example"
 	id, d, r := f.running(t, generous)
 	allowed := func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")} }
 	catalog, access := datasources.NewCatalog(f.pool, allowed), datasources.NewAccess(f.pool)
@@ -95,13 +96,30 @@ func TestEditorsListTheAttachedSourcesWithSnippetsAndNoCredential(t *testing.T) 
 	if _, err := access.Attach(ctx, id.String(), src, datasources.Use{Mode: "read", AuthMode: "user_password"}); err != nil {
 		t.Fatal(err)
 	}
-	on := true
+	// Listed for anyone to ask for; one that is not listed stays unnamed.
+	for slug, listed := range map[string]bool{"risk-uat": true, "quiet-uat": false} {
+		if _, err := catalog.Create(ctx, slug, datasources.Draft{Name: slug, Type: "postgres", Environment: "uat", Classification: "internal",
+			Owners: []string{f.owner}, Config: datasources.Config{Host: "10.20.1.6", Database: "x", SSLMode: "require"},
+			AuthModes: []string{"user_password"}, Discoverable: &listed, Enabled: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	on := false
 	r.Data = &datasources.Delivery{Allowed: allowed,
 		Checker: &datasources.Checker{Catalog: catalog, Access: access, Fields: dataRules{&on}, Decode: func(string, any) error { return nil }}}
 	if err := r.Pass(ctx); err != nil {
 		t.Fatal(err)
 	}
-	got := d.editor[len(d.editor)-1].Sources
+	info := d.editor[len(d.editor)-1]
+	page := f.BaseURL + "/igloos/" + id.String()
+	ask := agentapi.EditorDiscoverable{Name: "risk-uat", Kind: "postgres", Environment: "uat", URL: page + "?action=request-access&data=risk-uat&source=editor"}
+	if len(info.Discoverable) != 1 || info.Discoverable[0] != ask {
+		t.Errorf("discoverable %+v", info.Discoverable)
+	}
+	if info.Links.HostPort != page+"?action=host-port&source=editor" || info.Links.RenameSite != page+"?action=rename-site&source=editor" {
+		t.Errorf("links %+v", info.Links)
+	}
+	got := info.Sources
 	if len(got) != 1 {
 		t.Fatalf("sources %+v", got)
 	}

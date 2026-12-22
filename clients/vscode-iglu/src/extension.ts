@@ -1,7 +1,7 @@
 import * as vscode from 'vscode'
 import { socketPath, type EditorInfo } from './info'
 import { keepWorking, readIgloo, reportStep } from './socket'
-import { dataRows, hostingRows, iglooRows, jobRows, learnRows, pinWarnings, shouldWarn, snippetsOf, statusText, tutorialsOf, type Row } from './view'
+import { dataRows, hostingRows, iglooRows, jobRows, learnRows, namePortLink, pinWarnings, renameSiteLink, shouldWarn, snippetsOf, statusText, tutorialsOf, type Row } from './view'
 
 /** How often the extension asks the agent again. */
 const every = 30_000
@@ -165,6 +165,27 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('iglu.openSite', (i?: unknown) => {
       const site = which(info?.sites, i)
       if (site?.url.startsWith('https://')) void vscode.env.openExternal(vscode.Uri.parse(site.url))
+    }),
+    vscode.commands.registerCommand('iglu.namePort', async (i?: unknown) => {
+      if (!info) return void notReady()
+      let port = typeof i === 'number' ? info.ports[i]?.port : info.ports.find((p) => `Port ${p.port}` === (i as Row | undefined)?.label)?.port
+      if (port === undefined) {
+        if (info.ports.length === 0) return void vscode.window.showInformationMessage('Nothing is listening in the igloo.')
+        const picked = await vscode.window.showQuickPick(
+          info.ports.map((p) => ({ label: `Port ${p.port}`, description: p.process, port: p.port })),
+          { title: 'Name which port?' },
+        )
+        port = picked?.port
+      }
+      if (port !== undefined) await open((x) => namePortLink(x, port))()
+    }),
+    vscode.commands.registerCommand('iglu.renameSite', (i?: unknown) => {
+      const site = which(info?.sites, i)
+      if (site) void open((x) => renameSiteLink(x, site.name))()
+    }),
+    vscode.commands.registerCommand('iglu.requestAccess', (i: number) => {
+      const url = info?.discoverable[i]?.url
+      if (url?.startsWith('https://')) void vscode.env.openExternal(vscode.Uri.parse(url))
     }),
     vscode.commands.registerCommand('iglu.openTutorial', (i: number) => {
       const url = info && tutorialsOf(info)[i]?.url

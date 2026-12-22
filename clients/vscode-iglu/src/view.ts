@@ -57,23 +57,30 @@ export function iglooRows(info: EditorInfo): Row[] {
 
 /** The Data panel: each attached source with its environment, mode and status. */
 export function dataRows(info: EditorInfo): Row[] {
-  if (info.sources.length === 0) return [{ label: 'No data sources are attached to this igloo.' }]
-  return info.sources.map((s, i) => ({
+  const ask: Row[] = (info.discoverable ?? []).map((s, i) => ({ label: s.name, description: `${s.environment} · Request access`, tooltip: 'Ask for this data source in Iglu', command: { id: 'iglu.requestAccess', args: [i] }, icon: 'lock' }))
+  if (info.sources.length === 0) return [{ label: 'No data sources are attached to this igloo.' }, ...ask]
+  return [...info.sources.map((s, i) => ({
     label: s.name,
     description: `${s.environment} · ${s.mode} · ${s.status}`,
     tooltip: `${s.kind}. Environment variables: ${s.env_vars.join(', ') || 'none'}`,
     context: 'iglu.source',
     command: { id: 'iglu.copySnippet', args: [i] },
     icon: 'database',
-  }))
+  })), ...ask]
 }
 
 /** The Hosting panel: detected ports, then the igloo's sites. */
 export function hostingRows(info: EditorInfo): Row[] {
-  const rows: Row[] = info.ports.map((p) => ({ label: `Port ${p.port}`, description: p.process, icon: 'plug' }))
+  const rows: Row[] = info.ports.map((p, i) => ({ label: `Port ${p.port}`, description: p.process, context: 'iglu.port', command: { id: 'iglu.namePort', args: [i] }, tooltip: 'Name this port… (opens Iglu)', icon: 'plug' }))
   rows.push(...info.sites.map((s, i) => ({ label: s.name, description: s.state, context: 'iglu.site', command: { id: 'iglu.openSite', args: [i] }, icon: 'globe' })))
   return rows.length > 0 ? rows : [{ label: 'Nothing is listening and the igloo has no sites.' }]
 }
+
+/** "Name this port…": Iglu's host dialog, pre-filled with the port. */
+export const namePortLink = (info: EditorInfo, port: number) => `${info.links.host_port}&port=${port}`
+
+/** "Rename…": the site's own dialog in Iglu. */
+export const renameSiteLink = (info: EditorInfo, site: string) => `${info.links.rename_site}&site=${encodeURIComponent(site)}`
 
 /** The Jobs panel. */
 export function jobRows(info: EditorInfo, format: (iso: string) => string): Row[] {

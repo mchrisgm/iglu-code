@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useOutletContext, useParams, useSearchParams } from 'react-router'
-import { getJSON, type ApiError, type Me } from '../api/client'
+import { getJSON, tagSource, type ApiError, type Me } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, ButtonLink, Card, EmptyState, ErrorState, LineChart, Skeleton, StatusBadge } from '../components'
 import { IglooData } from './IglooData'
 import { CloneRepo } from './CloneRepo'
 import { bytesText, canClone, charts, cleanupHint, eventFailed, eventText, type DiskUsage, type Timeframe, type TimelineEvent } from './iglooPageView'
-import { badgeOf, hostDown, practiceText, sizeText, statusLabel, statusTone, underReview, type Igloo } from './iglooView'
+import { badgeOf, editorPageAction, hostDown, practiceText, sizeText, statusLabel, statusTone, underReview, type Igloo } from './iglooView'
 import { cpuText, diskText, durationText, memoryText, netText, type LiveIgloo } from './liveView'
 import { useLoad } from './useLoad'
 import { useOwnLive } from './useOwnLive'
@@ -41,9 +41,10 @@ const unavailable = (e: ApiError) => (e.code === 'statistics_unavailable' ? 'Igl
 export function IglooPage() {
   const { id = '' } = useParams()
   const [params] = useSearchParams()
-  // An editor's deep link (spec §12.20) to an action runs it from the igloo's card on the Dashboard.
+  // An editor's deep link (spec §12.20) to an action runs it from the igloo's card on the Dashboard,
+  // unless it is one of the dialogs this page has.
   const action = params.get('action')
-  if (action) return <Navigate to={`/?${new URLSearchParams({ igloo: id, action, source: params.get('source') ?? '' })}`} replace />
+  if (action && !editorPageAction(params)) return <Navigate to={`/?${new URLSearchParams({ igloo: id, action, source: params.get('source') ?? '' })}`} replace />
   return <IglooDetails id={id} />
 }
 
@@ -70,8 +71,16 @@ function IglooDetails({ id }: { id: string }) {
 
 function IglooOverview({ igloo }: { igloo: Igloo }) {
   const me = useOutletContext<Me | undefined>()
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const tab = params.get('tab')
+  // A deep link opens its dialog once: the address is cleared so a reload does not, and what the
+  // dialog sends is audited as coming from the editor until it closes.
+  const [deep, setDeep] = useState(() => editorPageAction(params))
+  useEffect(() => {
+    if (deep) setParams(deep.action === 'request-access' ? {} : { tab: 'hosting' }, { replace: true })
+  }, [])
+  useEffect(() => (deep?.editor ? tagSource('editor') : undefined), [deep])
+  const done = () => setDeep(undefined)
   const live = useOwnLive(igloo.id)
   const status = (live.igloo?.status as Igloo['status'] | undefined) ?? igloo.status
   const size = sizeText(igloo.settings)
@@ -126,14 +135,14 @@ function IglooOverview({ igloo }: { igloo: Igloo }) {
         </Link>
       </nav>
       {tab === 'hosting' ? (
-        <HostingTab iglooId={igloo.id} running={status === 'running'} />
+        <HostingTab iglooId={igloo.id} running={status === 'running'} open={deep?.action === 'request-access' ? undefined : deep} onOpened={done} />
       ) : tab === 'downloads' ? (
         <DownloadsTab iglooId={igloo.id} running={status === 'running'} level={String(igloo.settings['features.file_download'] ?? 'approval')} />
       ) : (
         <>
           {status === 'running' && <Now igloo={live.igloo} off={live.off} />}
           <Usage id={igloo.id} />
-          <IglooData id={igloo.id} owner={me?.id === igloo.owner_id} running={status === 'running'} />
+          <IglooData id={igloo.id} owner={me?.id === igloo.owner_id} running={status === 'running'} ask={deep?.action === 'request-access' ? deep.data : undefined} onAsked={done} />
           <div className="igloo-page__columns">
             <Disk id={igloo.id} running={status === 'running'} />
             <Events id={igloo.id} changes={live.changes} />

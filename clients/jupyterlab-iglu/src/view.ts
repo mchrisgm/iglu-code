@@ -10,8 +10,9 @@ export type EditorInfo = {
   memory_mb: number
   disk_gb: number
   idle_stop_at?: string
-  links: { igloo: string; finish: string; settings: string; save_points: string }
+  links: { igloo: string; finish: string; settings: string; save_points: string; host_port: string; rename_site: string }
   sources: { name: string; kind: string; environment: string; mode: string; status: string; env_vars: string[]; snippets: Record<string, string> }[]
+  discoverable: { name: string; kind: string; environment: string; url: string }[]
   ports: { port: number; process: string }[]
   sites: { name: string; state: string; url: string }[]
   jobs: { name: string; next_run?: string; last_result: string }[]
@@ -44,3 +45,9 @@ const languages = [['python', 'Python'], ['r', 'R'], ['sql', 'SQL'], ['cli', 'Co
 
 /** The snippets a source has, in the order the picker offers them. */
 export const snippetsOf = (s: { snippets: Record<string, string> }) => languages.filter(([l]) => s.snippets[l]).map(([l, label]) => ({ label, code: s.snippets[l] }))
+
+/** "Name this port…": Iglu's host dialog, pre-filled with the port. */
+export const namePortLink = (i: EditorInfo, port: number) => `${i.links.host_port}&port=${port}`
+
+/** "Rename…": the site's own dialog in Iglu. */
+export const renameSiteLink = (i: EditorInfo, site: string) => `${i.links.rename_site}&site=${encodeURIComponent(site)}`

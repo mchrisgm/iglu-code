@@ -39,6 +39,8 @@ type EditorInfo struct {
 	Sites     []EditorSite     `json:"sites"`
 	Jobs      []EditorJob      `json:"jobs"`
 	Tutorials []EditorTutorial `json:"tutorials"`
+	// Discoverable are sources the owner may ask for access to (§8.4).
+	Discoverable []EditorDiscoverable `json:"discoverable"`
 	// Fallbacks are the repository pins an allowed version stands in for
 	// (§12.22). The agent adds them when it answers; Iglu does not send them.
 	Fallbacks []EditorFallback `json:"fallbacks,omitempty"`
@@ -59,6 +61,10 @@ type EditorLinks struct {
 	Finish     string `json:"finish"`
 	Settings   string `json:"settings"`
 	SavePoints string `json:"save_points"`
+	// HostPort opens the host dialog; clients add &port=N. RenameSite opens a
+	// site's own dialog; clients add &site=NAME.
+	HostPort   string `json:"host_port"`
+	RenameSite string `json:"rename_site"`
 	// Report a problem (§13.5) joins when that feature lands.
 }
 
@@ -71,6 +77,15 @@ type EditorSource struct {
 	Status      string            `json:"status"`
 	EnvVars     []string          `json:"env_vars"`
 	Snippets    map[string]string `json:"snippets"`
+}
+
+// EditorDiscoverable is a source that is listed but not the owner's to use;
+// URL asks for it in Iglu.
+type EditorDiscoverable struct {
+	Name        string `json:"name"`
+	Kind        string `json:"kind"`
+	Environment string `json:"environment"`
+	URL         string `json:"url"`
 }
 
 // EditorPort is a port a process in the igloo listens on.
