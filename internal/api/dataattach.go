@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -72,12 +73,21 @@ func (s *Server) ListIglooData(ctx context.Context, request ListIglooDataRequest
 		return nil, err
 	}
 	out := make([]IglooDataAttachment, 0, len(attached))
+	var free map[string]uint64
 	for _, at := range attached {
 		src, use, no, err := s.choose(ctx, u, at.Source, at.Mode)
 		if err != nil {
 			return nil, err
 		}
 		row := attachmentRow(src, at, use, no)
+		if (src.Type == "smb" || src.Type == "nfs") && row.Status == "attached" {
+			if free == nil {
+				free = s.igloos.DriveFree(ctx, ig)
+			}
+			if n, ok := free[at.Source]; ok {
+				row.FreeBytes = new(int64(min(n, math.MaxInt64))) //nolint:gosec // G115: clamped
+			}
+		}
 		out = append(out, row)
 	}
 	pending, err := s.dataAccess.PendingFor(ctx, owner, ig.ID.String())

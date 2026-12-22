@@ -19898,6 +19898,7 @@ components:
         status: {type: string, enum: [attached, blocked, outside_hours, expired, error]}
         reason: {type: string, description: Why it is not attached, in words.}
         attached_at: {type: string, format: date-time}
+        free_bytes: {type: integer, format: int64, description: "A drive's free space, when its node has it mounted and it answers."}
     IglooDataTest:
       type: object
       required: [ok, check, detail, latency_ms]

@@ -1,5 +1,5 @@
 import type { components } from '../api/schema'
-import { authModeNames, typeNames } from './dataSourceView'
+import { authModeNames, bytesText, typeNames } from './dataSourceView'
 
 export type Attachment = components['schemas']['IglooDataAttachment']
 export type MySource = components['schemas']['MyDataSource']
@@ -184,6 +184,13 @@ const drivePending = 'It appears in /mnt/drives when the igloo next starts.'
 export function waitsForRestart(a: Attachment, sources: MySource[], justAttached: string): boolean {
   if (a.reason === drivePending) return true
   return a.source === justAttached && a.status === 'attached' && sources.some((s) => s.slug === a.source && kindOf(s.type) === 'Drives')
+}
+
+/** Where a drive is inside the igloo, and its free space (spec §8.4). */
+export function mountLine(a: Attachment): string {
+  if (a.type !== 'smb' && a.type !== 'nfs') return ''
+  const path = `/mnt/drives/${a.source}`
+  return a.free_bytes === undefined ? path : `${path} · ${a.free_bytes === 0 ? 'full' : `${bytesText(a.free_bytes)} free`}`
 }
 
 export type DataTest = components['schemas']['IglooDataTest']

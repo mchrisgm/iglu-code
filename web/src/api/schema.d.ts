@@ -11956,6 +11956,11 @@ export interface components {
             reason: string;
             /** Format: date-time */
             attached_at: string;
+            /**
+             * Format: int64
+             * @description A drive's free space, when its node has it mounted and it answers.
+             */
+            free_bytes?: number;
         };
         IglooDataTest: {
             ok: boolean;

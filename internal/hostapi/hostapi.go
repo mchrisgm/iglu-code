@@ -38,6 +38,8 @@ type Mount struct {
 	ReadOnly bool   `json:"read_only"`
 	// Stale says the drive's server did not answer a check in time (§8.5).
 	Stale bool `json:"stale,omitempty"`
+	// FreeBytes is the space left on the drive, when it answered (§8.4).
+	FreeBytes *uint64 `json:"free_bytes,omitempty"`
 }
 
 // Mounts is the answer to list_mounts.

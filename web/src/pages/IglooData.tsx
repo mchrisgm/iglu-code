@@ -4,7 +4,7 @@ import type { components } from '../api/schema'
 import { Button, Card, EmptyState, ErrorState, Select, Skeleton, StatusBadge } from '../components'
 import { AskForData } from './AskForData'
 import { snippets, type Snippet } from './dataSnippets'
-import { askable, attachable, modeStrength, modeText, statusLabel, statusTone, testLine, viaText, waitsForRestart, type Attachment, type DataTest, type MySource } from './iglooDataView'
+import { askable, attachable, modeStrength, modeText, mountLine, statusLabel, statusTone, testLine, viaText, waitsForRestart, type Attachment, type DataTest, type MySource } from './iglooDataView'
 import { useLoad } from './useLoad'
 import { Nudge } from './Nudge'
 
@@ -96,6 +96,7 @@ function DataBody({ id, data, reload, running, justAttached, setJustAttached }: 
               </div>
               <p className="igloo-page__muted">{[modeText(a.mode), viaText(a)].join(' · ')}</p>
               {modeStrength(a.type, a.auth_mode, a.mode) && <p className="igloo-page__muted">{modeStrength(a.type, a.auth_mode, a.mode)}</p>}
+              {mountLine(a) && <p className="igloo-page__muted">{mountLine(a)}</p>}
               {a.reason && <p className="igloo-page__muted">{a.reason}</p>}
               {running && data.sources && waitsForRestart(a, data.sources, justAttached) && (
                 <Button loading={restarting} onClick={restart} aria-label={`Restart now to get ${a.name}`} data-tour="igloo-data-restart">

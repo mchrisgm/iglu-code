@@ -39,7 +39,7 @@ type Server struct {
 	Output func(ctx context.Context, name string, args ...string) ([]byte, error)
 	// Probe checks a mounted drive still answers (Statfs outside tests); nil
 	// reports none stale.
-	Probe func(path string) error
+	Probe func(path string) (free uint64, err error)
 
 	probes probes
 

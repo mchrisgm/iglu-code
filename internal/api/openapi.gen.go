@@ -8021,7 +8021,10 @@ type IglooDataAttachment struct {
 	Environment string       `json:"environment"`
 
 	// ExpiresAt When the grant it stands on ends.
-	ExpiresAt *time.Time              `json:"expires_at,omitempty"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+
+	// FreeBytes A drive's free space, when its node has it mounted and it answers.
+	FreeBytes *int64                  `json:"free_bytes,omitempty"`
 	Mode      IglooDataAttachmentMode `json:"mode"`
 	Name      string                  `json:"name"`
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askable, attachable, askBody, cardFacts, modeStrength, waitsForRestart, contextLines, ruleLines, kindOf, lockedBy, modeText, notesOf, optionFor, statusTone, unmetBy, viaText, type Attachment, type MySource , testLine } from './iglooDataView'
+import { askable, attachable, askBody, cardFacts, modeStrength, waitsForRestart, contextLines, ruleLines, kindOf, lockedBy, modeText, notesOf, optionFor, statusTone, unmetBy, viaText, type Attachment, type MySource , testLine, mountLine } from './iglooDataView'
 
 const source = (slug: string, more: Partial<MySource> = {}): MySource => ({
   slug, name: slug, description: '', type: 'postgres', environment: 'uat', classification: 'internal', owners: [], tags: [], docs_url: '', options: [], ...more,
@@ -129,5 +129,15 @@ describe('testLine', () => {
   it('says what was tried, or why it failed', () => {
     expect(testLine({ ok: true, check: 'SELECT 1', detail: '', latency_ms: 12 })).toBe('Works: SELECT 1 in 12 ms.')
     expect(testLine({ ok: false, check: '', detail: 'Login failed', latency_ms: 3 })).toBe('Failed: Login failed')
+  })
+})
+
+describe('mountLine', () => {
+  const drive = (free_bytes?: number, type = 'smb') => ({ type, source: 'research', free_bytes }) as Attachment
+  it('shows a drive where it is, with what is free on it', () => {
+    expect(mountLine(drive(1.5e12))).toBe('/mnt/drives/research · 1.5 TB free')
+    expect(mountLine(drive(0))).toBe('/mnt/drives/research · full')
+    expect(mountLine(drive(undefined, 'nfs'))).toBe('/mnt/drives/research')
+    expect(mountLine(drive(5, 'postgres'))).toBe('')
   })
 })

@@ -150,7 +150,8 @@ shows each attachment as attached, blocked (with the reason), outside its hours,
 or expired. Hours windows are read in the **Display time zone** setting
 (`IGLU_DISPLAY_TZ`).
 
-On a running igloo its owner can press **Test** beside an attached source. The
+For a drive it also shows the folder, `/mnt/drives/<slug>`, and the space left
+on it as the node sees it (an upgraded `iglu-hostd`). On a running igloo its owner can press **Test** beside an attached source. The
 igloo then tries it as the person would, with the delivered files and their
 credential from the broker: `SELECT 1`, a directory listing or a HEAD request.
 It is audited as `data.test`; the credential's issue is audited as usual. It

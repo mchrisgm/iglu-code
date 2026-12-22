@@ -228,3 +228,45 @@ func (r *Reconciler) holdDrives(ctx context.Context, t store.ReconcileTargetsRow
 	}
 	return nil
 }
+
+// DriveFree is the space left on each attached drive as its node reports it
+// now, by source slug (spec §8.4). A drive the node has not mounted, or
+// cannot be asked about, is absent.
+func (s *Service) DriveFree(ctx context.Context, ig Igloo) map[string]uint64 {
+	free := map[string]uint64{}
+	if s.Drives == nil {
+		return free
+	}
+	ctx, cancel := context.WithTimeout(ctx, 7*time.Second)
+	defer cancel()
+	host, err := s.Drives.Hosts.For(ig.Node)
+	if errors.Is(err, hostapi.ErrNoHelper) {
+		return free
+	}
+	var mounts []hostapi.Mount
+	if err == nil {
+		mounts, err = host.ListMounts(ctx)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "a node's drive mounts could not be read", "event", "data.drive_list_failed", "node", ig.Node, "error", err.Error())
+		return free
+	}
+	own := hostapi.DrivesRoot + "/igloo-" + ig.ID.String() + "/"
+	shared := hostapi.DrivesRoot + "/shared/"
+	for _, m := range mounts {
+		rest, mine := strings.CutPrefix(m.Path, own)
+		if !mine {
+			var common bool
+			if rest, common = strings.CutPrefix(m.Path, shared); !common {
+				continue
+			}
+		}
+		slug, _, _ := strings.Cut(rest, "/")
+		slug, _, _ = strings.Cut(slug, "+")
+		// The igloo's own mount wins over a shared one of the same source.
+		if _, have := free[slug]; m.FreeBytes != nil && (mine || !have) {
+			free[slug] = *m.FreeBytes
+		}
+	}
+	return free
+}
