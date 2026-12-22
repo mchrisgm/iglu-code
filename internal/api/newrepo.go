@@ -228,7 +228,10 @@ func (s *Server) createRepo(ctx context.Context, userID string, p projects.Proje
 		ctx = context.WithoutCancel(ctx)
 		repo, err = s.source.CreateRepo(ctx, userID, loc.Provider, nr)
 	}
-	details := map[string]any{"provider": loc.Provider, "location": loc.ID, "name": plan.name, "visibility": plan.visibility}
+	details := map[string]any{"provider": loc.Provider, "location": loc.ID, "name": plan.name, "visibility": plan.visibility, "template": ""}
+	if plan.template != nil {
+		details["template"] = plan.template.ID
+	}
 	if err != nil {
 		details["error"] = err.Error()
 		s.record(ctx, audit.Event{Action: "project.repo_create", TargetType: "project", TargetID: p.ID, Outcome: audit.Failure, Details: details})
