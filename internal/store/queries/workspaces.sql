@@ -11,20 +11,21 @@ DELETE FROM workspace_tickets WHERE hash = @hash AND expires_at > @now
 RETURNING user_id, session_hash, igloo_id, agent_hash, app;
 
 -- name: InsertWorkspaceSession :exec
-INSERT INTO workspace_sessions (hash, user_id, session_hash, igloo_id, expires_at, app)
-VALUES (@hash, @user_id, @session_hash, @igloo_id, @expires_at, @app);
+INSERT INTO workspace_sessions (hash, user_id, session_hash, igloo_id, expires_at, app, started_at, client_ip, user_agent)
+VALUES (@hash, @user_id, @session_hash, @igloo_id, @expires_at, @app, @started_at, @client_ip, @user_agent);
 
--- name: DeleteEndedWorkspaceSessions :many
--- App sessions that expired or whose igloo no longer runs, for the audit log
--- (spec §12.15).
+-- name: DeleteEndedWorkspaceSessions :exec
+-- App sessions that expired or whose igloo no longer runs (spec §12.15).
 DELETE FROM workspace_sessions w USING igloos i
-WHERE i.id = w.igloo_id AND (w.expires_at <= @now OR i.status IN ('stopping', 'stopped', 'saved', 'archived', 'quarantined', 'deleting'))
-RETURNING w.user_id, w.igloo_id, w.app, w.expires_at, (w.expires_at <= @now)::boolean AS expired;
+WHERE i.id = w.igloo_id AND (w.expires_at <= @now OR i.status IN ('stopping', 'stopped', 'saved', 'archived', 'quarantined', 'deleting'));
 
--- name: DeleteSignInWorkspaceSessions :many
+-- name: DeleteSignInWorkspaceSessions :exec
 -- The app sessions of a sign-in that is ending.
-DELETE FROM workspace_sessions WHERE session_hash = @session_hash
-RETURNING user_id, igloo_id, app, expires_at;
+DELETE FROM workspace_sessions WHERE session_hash = @session_hash;
+
+-- name: TakeWorkspaceSessionEnds :many
+-- What a trigger kept of every app session deleted, for the audit log.
+DELETE FROM workspace_session_ends RETURNING *;
 
 -- name: WorkspaceSession :one
 SELECT user_id, session_hash, igloo_id, expires_at, app FROM workspace_sessions WHERE hash = @hash AND expires_at > @now;

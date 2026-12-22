@@ -1651,6 +1651,54 @@ The checks run on each commit.
 - `PRIMARY KEY (id)`
 - Unique index `code_quality_profiles_name`: `(lower(name))`
 
+### Table `command_events`
+
+Command audit, where a policy or the igloo's owner turned it on; read only by command auditors, each read audited.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no |  |
+| `igloo_id` | `uuid` | no |  |
+| `igloo_name` | `text` | no |  |
+| `user_id` | `uuid` | no |  |
+| `at` | `timestamp with time zone` | no |  |
+| `received_at` | `timestamp with time zone` | no |  |
+| `tty` | `text` | no |  |
+| `cwd` | `text` | no |  |
+| `exit_code` | `smallint` | no |  |
+| `command` | `text` | no |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `command_events_igloo`: `(igloo_id, at DESC, id DESC)`
+- Index `command_events_igloo_received`: `(igloo_id, received_at)`
+- Index `command_events_received`: `(received_at)`
+- Index `command_events_user`: `(user_id, at DESC, id DESC)`
+
+### Table `command_export_requests`
+
+Requests to include typed commands in an export of a person's data.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `subject_id` | `uuid` | no |  |
+| `requested_by` | `uuid` | no |  |
+| `reason` | `text` | no |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `decided_by` | `uuid` | yes |  |
+| `decided_at` | `timestamp with time zone` | yes |  |
+| `approved` | `boolean` | yes |  |
+| `comment` | `text` | no | `''::text` |
+| `used_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (decided_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE CASCADE`
+- `FOREIGN KEY (subject_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `command_export_requests_newest`: `(created_at DESC)`
+- Unique index `command_export_requests_open`: `(subject_id, requested_by) WHERE (decided_at IS NULL)`
+
 ### Table `config_exports`
 
 Configuration exports.
@@ -4068,6 +4116,25 @@ People.
 - `FOREIGN KEY (manager_user_id) REFERENCES users(id) ON DELETE SET NULL`
 - `FOREIGN KEY (merged_into) REFERENCES users(id) ON DELETE SET NULL`
 
+### Table `workspace_session_ends`
+
+Ended workspace sessions on their way to the audit log.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `bigint` | no |  |
+| `user_id` | `uuid` | no |  |
+| `igloo_id` | `uuid` | no |  |
+| `app` | `text` | no |  |
+| `started_at` | `timestamp with time zone` | no |  |
+| `expires_at` | `timestamp with time zone` | no |  |
+| `ended_at` | `timestamp with time zone` | no | `now()` |
+| `client_ip` | `text` | no |  |
+| `user_agent` | `text` | no |  |
+| `reason` | `text` | no |  |
+
+- `PRIMARY KEY (id)`
+
 ### Table `workspace_sessions`
 
 Open workspace sessions.
@@ -4080,6 +4147,9 @@ Open workspace sessions.
 | `igloo_id` | `uuid` | no |  |
 | `expires_at` | `timestamp with time zone` | no |  |
 | `app` | `text` | no | `'vscode'::text` |
+| `started_at` | `timestamp with time zone` | no | `now()` |
+| `client_ip` | `text` | no | `''::text` |
+| `user_agent` | `text` | no | `''::text` |
 
 - `PRIMARY KEY (hash)`
 - `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`

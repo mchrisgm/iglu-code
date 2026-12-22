@@ -80,7 +80,7 @@ func seedDemo(ctx context.Context, d demo) (func(context.Context) error, error) 
 	}{
 		{"people", s.signedIn}, {"catalogues", s.catalogues}, {"templates", s.templates}, {"learning", s.learning},
 		{"policies", s.policies}, {"roles", s.roles}, {"igloos", s.igloosOf}, {"sites", s.hosted}, {"jobs", s.scheduled},
-		{"projects", s.projects}, {"status", s.status},
+		{"projects", s.projects}, {"status", s.status}, {"privacy", s.privacy},
 	} {
 		if err := step.run(ctx); err != nil {
 			return nil, fmt.Errorf("demo %s: %w", step.name, err)
@@ -537,6 +537,21 @@ func (s *demoStory) status(ctx context.Context) error {
 	_, err = posts.CreateIncident(ctx, status.Incident{Kind: status.KindMaintenance, Title: "Proxmox updates",
 		Body: "Nodes are updated one at a time. Running igloos move and may pause for a minute.", Impact: status.Maintenance,
 		StartsAt: saturday, EndsAt: &end}, s.people["carol"])
+	return err
+}
+
+// privacy leaves gina a request to answer: rita asks for hugo's recorded
+// commands, for an export of what Iglu holds about them (spec §21.1).
+func (s *demoStory) privacy(ctx context.Context) error {
+	rita, err := mockPerson(ctx, s.pool, "rita")
+	if err != nil {
+		return err
+	}
+	hugo, err := mockPerson(ctx, s.pool, "hugo")
+	if err != nil {
+		return err
+	}
+	_, err = s.pool.Exec(ctx, `INSERT INTO command_export_requests (subject_id, requested_by, reason) VALUES ($1, $2, 'Hugo asked for everything Iglu holds about them, commands too.')`, hugo, rita)
 	return err
 }
 

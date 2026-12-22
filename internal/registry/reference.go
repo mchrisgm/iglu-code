@@ -180,7 +180,7 @@ func typeText(d Definition) string {
 	if d.Type == TypeList {
 		text += " of " + string(d.Elem)
 	}
-	if d.Item != nil {
+	if d.Item != nil && d.Item.Fields != nil {
 		text += ": " + partsText(d.Item.Fields)
 	}
 	if len(d.Fields) > 0 {

@@ -19,10 +19,15 @@ export type EditorInfo = {
   /** run_url asks in the browser whether to run it; absent from older agents. */
   jobs: { name: string; next_run?: string; last_result: string; run_url?: string }[]
   tutorials: { id: string; title: string; required: boolean; done: boolean; url: string }[]
+  /** The commands typed in the igloo's terminals are recorded (spec §12.13); absent when they are not. */
+  commands_recorded?: boolean
 }
 
 /** How long before an idle stop JupyterLab warns, as Iglu's notice does. */
 export const warnBefore = 10 * 60_000
+
+/** The notice shown for as long as commands are recorded (spec §12.13), and what it means. */
+export const recorded = { text: 'Commands recorded', tip: 'Commands typed in this igloo’s terminals are recorded, with known secrets hidden. Command auditors can read them, and have to give a reason each time.' }
 
 const appNames: Record<string, string> = { vscode: 'VS Code', jupyterlab: 'JupyterLab', rstudio: 'RStudio', terminal: 'Terminal' }
 

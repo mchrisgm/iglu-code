@@ -14,7 +14,7 @@ Settings → Privacy & records sets how long each kind of data is kept:
 | Data | Setting | Default | What it covers |
 |---|---|---|---|
 | Audit log | `privacy.retention_audit_days` | 2555 days (7 years) | Audit events, archived to `AUDIT_ARCHIVE_DIR` before deletion |
-| Command events | `privacy.retention_command_events_days` | 180 days | Commands recorded by command audit (comes with command audit, P2) |
+| Command events | `privacy.retention_command_events_days` | 180 days | Commands recorded by [command audit](command-audit.md) |
 | Session recordings | `privacy.retention_recordings_days` | 180 days | Desktop recordings (comes with session recording, P2) |
 | Egress and edge logs | `privacy.retention_edge_logs_days` | 90 days | The connection log, the per-minute record of the hosts each igloo connected to, hosted sites' request counts and viewer lists |
 | Platform logs | `privacy.retention_platform_logs_days` | 7 days | Iglu's own log lines kept for the live console |
@@ -61,9 +61,16 @@ requests they made or decided (access, change, data access, downloads and barrie
 crossings), access reviews about or by them, data access grants, the names of their
 secrets and data source sign-ins (never the values), AI policy acknowledgements, daily
 usage, the connection log, notifications, hosted sites and sites visited, and every
-audit event where they acted or were the target. Command events and session recordings are not stored yet;
+audit event where they acted or were the target. Session recordings are not stored yet;
 the bundle lists what it leaves out and why. Each export is audited as `privacy.export`,
 and its download as `privacy.export.download`.
+
+What the person typed in their igloos ([command audit](command-audit.md)) is not in the
+bundle unless a command auditor agrees. **Ask for commands** in the same dialog sends
+them a request with your reason, and they answer in Admin → Command audit. A yes covers
+your next export of that person within 7 days, and only that one. You cannot ask for
+your own commands, and nobody answers a request they made or that is about themselves.
+The person's own download from My data never holds them.
 
 ## Erasure requests
 

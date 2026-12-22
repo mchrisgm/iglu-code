@@ -33,11 +33,11 @@ const (
 	SuspendedUsers    = "suspended_users"
 )
 
-// NotStored are the types whose stores later rows build (command audit and
-// session recording are P2; download tickets with ticketing, P2).
+// NotStored are the types whose stores later rows build (session recording is
+// P2; download tickets with ticketing, P2).
 // Their settings exist so compliance can confirm them now; the row that adds
 // a store adds its purge here.
-var NotStored = []string{CommandEvents, SessionRecordings}
+var NotStored = []string{SessionRecordings}
 
 const (
 	batchSize = 5000
@@ -168,11 +168,20 @@ func (s *Service) Run(ctx context.Context) (Report, error) {
 	if err != nil {
 		return r, err
 	}
+	commands, err := days("privacy.retention_command_events_days")
+	if err != nil {
+		return r, err
+	}
 	for _, job := range []struct {
 		kind   string
 		before pgtype.Timestamptz
 		tables []table
 	}{
+		{CommandEvents, commands, []table{
+			func(ctx context.Context, q *store.Queries, b pgtype.Timestamptz, m int32) (int64, error) {
+				return q.PurgeCommandEvents(ctx, store.PurgeCommandEventsParams{Before: b, MaxRows: m})
+			},
+		}},
 		{EdgeLogs, edge, []table{
 			func(ctx context.Context, q *store.Queries, b pgtype.Timestamptz, m int32) (int64, error) {
 				return q.PurgeSiteHours(ctx, store.PurgeSiteHoursParams{Before: b, MaxRows: m})

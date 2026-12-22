@@ -38,6 +38,7 @@ export const adminSections = [
   { name: 'Status page', to: '/admin/status', needs: 'status.manage', under: '/admin/status' },
   { name: 'Operations', to: '/admin/operations', needs: 'ops.freeze', under: '/admin/operations' },
   { name: 'Audit log', to: '/admin/audit', needs: 'audit.read', under: '/admin/audit' },
+  { name: 'Command audit', to: '/admin/command-audit', needs: 'command_audit.read', under: '/admin/command-audit' },
   { name: 'Privacy', to: '/admin/privacy', needs: 'privacy.manage', under: '/admin/privacy' },
 ]
 

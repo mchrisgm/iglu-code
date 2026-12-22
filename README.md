@@ -259,6 +259,7 @@ wins. A value that is not valid stops the server from starting.
 | `DATA_PROD_DENY_OPEN_NETWORK` | `true` | `data.prod_deny_open_network`: Igloos with open internet cannot attach production sources. |
 | `DATA_RW_ON_PROD_ALLOWED` | `false` | `data.rw_on_prod_allowed`: Whether any rule may give read-write access to a production source. Off caps every production rule at read. |
 | `AUDIT_RETENTION_DAYS` | `2555` | `privacy.retention_audit_days`: How many days audit events are kept. Older events are copied to an archive file, behind a signed checkpoint, and then deleted from the database. |
+| `COMMAND_AUDIT_RETENTION_DAYS` | `180` | `privacy.retention_command_events_days`: How many days the commands recorded in igloos' terminals are kept, where command audit applies. |
 | `IGLU_DOWNLOAD_REQUEST_TTL_HOURS` | `72` | `downloads.request_ttl_hours`: How many hours a download request waits for a decision before it expires and its files are deleted. A change counts for requests made after it. |
 <!-- seed-table:end -->
 
@@ -558,6 +559,14 @@ once it is in maintenance, then return it to service. Running igloos get 10 minu
 notice and restart on another node. The full runbook is in
 [docs/admin/cluster.md](docs/admin/cluster.md#kernel-patching-runbook).
 
+## Command audit
+
+Iglu can record what people type in their igloos' terminals, when a policy asks for it. **A
+person can get around it by starting a shell that is not recorded**, so it deters and helps an
+investigation, and is no guarantee. It is also monitoring of staff: review it with HR and legal
+before you turn it on. [Command audit](docs/admin/command-audit.md) says what is recorded, who can
+read it and what it misses.
+
 ## Not implemented
 
 Iglu is built in three tiers (spec §0). The core tier (P0) and governed use (P1) are
@@ -567,8 +576,7 @@ with its decision or issue.
 **Scale and convenience (P2), not built yet:** Packer VM templates (§12.7), branch
 protection (§10.1), config-as-code (§13.4), anomaly alerts (§17), encryption-at-rest checks
 (§18), repo-declared setup (§11.1), PR environments (§11.2), duplicate,
-transfer and export (§25), command auditing
-(§12.13), read-only sharing and support access (§12.14), cold archive, server HA and DR
+transfer and export (§25), read-only sharing and support access (§12.14), cold archive, server HA and DR
 (§15.3), rolling upgrades (§15.4), team templates (§12.16), GPU workspaces (§12.17), VM
 and Windows workspaces (§12.18), live collaboration (§12.19) and ticketing (§13.5).
 Kerberos sign-in to data sources (§8.2) is a future option and is not offered. Nor is a remote

@@ -45,6 +45,9 @@ type EditorInfo struct {
 	// Fallbacks are the repository pins an allowed version stands in for
 	// (§12.22). The agent adds them when it answers; Iglu does not send them.
 	Fallbacks []EditorFallback `json:"fallbacks,omitempty"`
+	// CommandsRecorded says the commands typed in the igloo's terminals are
+	// recorded (§12.13), which the editors show for as long as it is so.
+	CommandsRecorded bool `json:"commands_recorded,omitempty"`
 }
 
 // EditorFallback is a version a repository pins that the policy does not

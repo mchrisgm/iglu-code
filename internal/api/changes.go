@@ -250,6 +250,8 @@ var ungoverned = map[string]string{
 	"ErasePerson":                  "a privacy officer answers a person's legal erasure request (§21.1); blockers are checked and a certificate is audited",
 	"AskBudgetTopUp":               "asks for money; it changes no budget until finance decides (§14.4)",
 	"DecideBudgetTopUp":            "is itself the second person's decision on what an owner asked for (§14.4)",
+	"AskForCommands":               "asks a command auditor; it gives nobody anything until they decide (§21.1)",
+	"DecideCommandRequest":         "is itself the second person's decision on what a privacy officer asked for (§21.1)",
 	"CheckAccess":                  "a question asked with POST; it changes nothing",
 	"PreviewTutorial":              "a question asked with POST; it changes nothing",
 	"RevokePendingUser":            "closes an invitation; it gives nobody anything",

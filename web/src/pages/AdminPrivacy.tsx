@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from 'react'
 import { ApiError, getJSON, sendJSON, type AdminUser } from '../api/client'
 import { Button, Checkbox, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
 import { erasureText, periodText, purgeSummary, type Erasure, type ErasureCheck, type PurgeRun, type RetentionPeriod } from './privacyView'
+import { CommandRequest } from './CommandRequest'
 import { PersonalDataExport } from './PersonalDataExport'
 import { useLoad } from './useLoad'
 import { usersPath } from './userView'
@@ -12,6 +13,7 @@ export function AdminPrivacy() {
   const [person, setPerson] = useState<AdminUser>()
   const [erasing, setErasing] = useState<AdminUser>()
   const [changed, setChanged] = useState(0)
+  const [exports, setExports] = useState(0)
   return (
     <main className="page">
       <h1>Privacy</h1>
@@ -21,7 +23,7 @@ export function AdminPrivacy() {
         <FindPerson chosen={person} onChoose={setPerson} />
         {person && (
           <div className="page__actions">
-            <PersonalDataExport key={person.id} path={`/api/admin/users/${person.id}/personal-data`} data-tour="privacy-export">
+            <PersonalDataExport key={person.id} path={`/api/admin/users/${person.id}/personal-data`} onDone={() => setExports((n) => n + 1)} data-tour="privacy-export">
               Export personal data
             </PersonalDataExport>
             <Button variant="danger" onClick={() => setErasing(person)} data-tour="privacy-erase">
@@ -29,6 +31,7 @@ export function AdminPrivacy() {
             </Button>
           </div>
         )}
+        {person && <CommandRequest key={person.id} person={person} exports={exports} />}
       </section>
       <Erasures key={changed} />
       <Purges />

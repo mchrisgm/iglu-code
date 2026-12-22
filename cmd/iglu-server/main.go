@@ -36,6 +36,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/clitoken"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
+	"github.com/mchrisgm/iglu-code/internal/commandaudit"
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/downloads"
@@ -813,6 +814,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// One instance: credentials kept for a session live in its memory, for the broker.
 	dataCreds := datasources.NewCredentials(pool, cfg.keys)
 	var jobsSvc *jobs.Service // nil without a cluster
+	commands := commandaudit.New(pool, auditLog, func() (rules []string, err error) {
+		err = config.Decode("audit.command_redaction", &rules)
+		return rules, err
+	})
 	// startIgloos starts the igloo workers once the service is complete
 	// (its repository source is made below, with sign-in).
 	startIgloos := func() {}
@@ -898,6 +903,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		jobsSvc = newJobs(pool, config, iglooRecords, ents, auditLog, notices)
 		internalSrv.Job = jobsSvc.Report
+		commands.Igloos = iglooRecords
+		internalSrv.Commands = commands.Take
 		go func() {
 			if err := serve(ctx, internal, internalHandler); err != nil {
 				slog.Error("the internal listener stopped", "event", "server.internal_listener_stopped", "error", err.Error())
@@ -981,6 +988,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		followSites(sites, reconciler.Wake)
 		if cfg.mock {
 			editors.jobs = mockJobs(ctx, jobsSvc)
+			editors.typed = commands.Take
 			iglooRecords.Dial = editors.dial
 		}
 		iglooRecords.Notices = notices
@@ -1234,14 +1242,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	}
 	checks["workers"] = monitor.Check
 	workspaces = workspace.New(pool, sessions, cfg.workspace)
-	workspaces.Record = func(ctx context.Context, e audit.Event) {
-		if ip := api.ClientIP(ctx); ip.IsValid() {
-			e.Actor.IP = ip.String()
-		}
-		if err := auditLog.Write(ctx, e); err != nil {
-			slog.ErrorContext(ctx, "a workspace app session was not audited", "event", "workspace.audit_failed", "error", err.Error())
-		}
-	}
+	workspaces.ClientIP = api.ClientIP
+	workspaces.Record = func(ctx context.Context, e audit.Event) error { return auditLog.Write(ctx, e) }
 	go monitor.Every(ctx, "workspace-sessions", time.Minute, nil, workspaces.EndSessions)
 	workspaces.CheckFile = downloadRequests.CheckDirect
 	workspaces.Hosting = func(ctx context.Context, userID string) bool {
@@ -1445,6 +1447,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Workspace:   workspaces,
 		Hosting:     sites,
 		Jobs:        jobsSvc,
+		Commands:    commands,
 		Metering:    meter,
 		Live:        liveConsole,
 		Done:        ctx.Done(),

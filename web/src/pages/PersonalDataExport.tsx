@@ -4,7 +4,7 @@ import type { components } from '../api/schema'
 import { Button } from '../components'
 
 /** Has Iglu gather a person's data, then downloads it: the link works once (spec §21.1). */
-export function PersonalDataExport({ path, children, 'data-tour': tour }: { path: string; children: string; 'data-tour': string }) {
+export function PersonalDataExport({ path, children, onDone, 'data-tour': tour }: { path: string; children: string; onDone?: () => void; 'data-tour': string }) {
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
@@ -17,6 +17,7 @@ export function PersonalDataExport({ path, children, 'data-tour': tour }: { path
         setBusy(false)
         setStatus(`Downloading ${file_name}.`)
         window.location.assign(file)
+        onDone?.()
       },
       (err: unknown) => {
         setBusy(false)

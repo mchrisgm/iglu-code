@@ -127,8 +127,12 @@ func (d Definition) validate(typ Type, raw json.RawMessage) error {
 		return d.checkRange(dur.Seconds())
 
 	case TypeRegex:
-		if _, err := regexp.Compile(s); err != nil {
+		re, err := regexp.Compile(s)
+		if err != nil {
 			return errors.New("must be a valid regular expression")
+		}
+		if d.Key == "audit.command_redaction" && re.MatchString("") {
+			return errors.New("must match something: this expression also matches an empty line")
 		}
 		return nil
 

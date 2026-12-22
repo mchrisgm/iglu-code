@@ -175,7 +175,7 @@ func commandLine(raw []byte, comm string, mask func(string) string) string {
 // top lists the busiest processes between two readings window apart.
 func (s *Server) top(before, after map[int]procTime, window time.Duration) []agentapi.Process {
 	proc := cmp.Or(s.ProcRoot, "/proc")
-	mask := masker(s.secretValues())
+	mask := s.Commands.mask(s.secretValues())
 	names := map[string]string{}
 	out := make([]agentapi.Process, 0, len(after))
 	for pid, t := range after {

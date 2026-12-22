@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/commandaudit"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/jobs"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
@@ -409,6 +411,59 @@ func TestAnAgentReportsOnTheRunsOfItsJobs(t *testing.T) {
 	for err, want := range map[error]int{jobs.ErrNotFound: http.StatusNotFound, jobs.ErrOver: http.StatusGone} {
 		if answer = err; report("10.77.0.3", creds.Token, begun) != want {
 			t.Errorf("%v is not answered %d", err, want)
+		}
+	}
+}
+
+func TestAnAgentReportsTheCommandsTypedInItsIgloo(t *testing.T) {
+	svc, mac, pool := startingIgloo(t)
+	s, h := New(svc)
+	raw, _ := json.Marshal(agentapi.EnrolRequest{MAC: mac, EnrolKey: enrolKey, TemplateBuildID: "b1", CertSHA256: strings.Repeat("ab", 32)})
+	var creds agentapi.Credentials
+	if err := json.Unmarshal(enrol(h, "10.77.0.3", string(raw)).Body.Bytes(), &creds); err != nil {
+		t.Fatal(err)
+	}
+	var igloo string
+	if err := pool.QueryRow(t.Context(), `SELECT id::text FROM igloos`).Scan(&igloo); err != nil {
+		t.Fatal(err)
+	}
+	report := func(from, token, body string) int {
+		req := httptest.NewRequest(http.MethodPost, "/internal/command-events", strings.NewReader(body))
+		req.RemoteAddr = from + ":40000"
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	// The agent's own type, so the two sides cannot drift apart.
+	want := agentapi.CommandEvents{Lost: 2, Events: []agentapi.CommandEvent{{ID: "0b7d8f0a-3f0e-4c1b-9a55-6f1f2c3d4e5f", At: time.Unix(1700000000, 0).UTC(),
+		TTY: "/dev/pts/0", Dir: "/home/dev/work", ExitCode: 2, Command: "make test"}}}
+	body, _ := json.Marshal(want)
+	if code := report("10.77.0.3", creds.Token, string(body)); code != http.StatusForbidden {
+		t.Errorf("with nowhere to keep them = %d, want 403", code)
+	}
+	var got agentapi.CommandEvents
+	var answer error
+	s.Commands = func(_ context.Context, from string, b agentapi.CommandEvents) error {
+		if from != igloo {
+			t.Errorf("reported for %s, want %s", from, igloo)
+		}
+		got = b
+		return answer
+	}
+	if code := report("10.77.0.3", creds.Token, string(body)); code != http.StatusNoContent || !reflect.DeepEqual(got, want) {
+		t.Fatalf("a report = %d, %+v", code, got)
+	}
+	got = agentapi.CommandEvents{}
+	for what, code := range map[string]int{"another address": report("10.77.0.4", creds.Token, string(body)), "the control token": report("10.77.0.3", creds.Control, string(body))} {
+		if code != http.StatusForbidden || got.Events != nil {
+			t.Errorf("%s = %d, want 403", what, code)
+		}
+	}
+	for err, code := range map[error]int{commandaudit.Invalid("No."): http.StatusBadRequest, commandaudit.ErrOff: http.StatusConflict, commandaudit.ErrTooMany: http.StatusTooManyRequests} {
+		if answer = err; report("10.77.0.3", creds.Token, string(body)) != code {
+			t.Errorf("%v is not answered %d", err, code)
 		}
 	}
 }

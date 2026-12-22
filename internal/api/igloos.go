@@ -156,6 +156,15 @@ func (s *Server) GetIgloo(ctx context.Context, request GetIglooRequestObject) (G
 		return nil, err
 	}
 	out = one[0]
+	recorded, err := s.igloos.CommandAudit(ctx, ig)
+	if err != nil {
+		return nil, err
+	}
+	if recorded {
+		if err := s.settings.Decode("privacy.retention_command_events_days", &out.CommandsKeptDays); err != nil {
+			return nil, err
+		}
+	}
 	if s.barriers != nil && ig.OwnerID.String() != session.UserID {
 		c, err := s.barriers.Between(ctx, session.UserID, ig.OwnerID.String(), barriers.Resource{Kind: barriers.Igloo, ID: ig.ID.String()})
 		if err != nil {

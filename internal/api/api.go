@@ -22,6 +22,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/clitoken"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
+	"github.com/mchrisgm/iglu-code/internal/commandaudit"
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/downloads"
@@ -236,6 +237,8 @@ type Config struct {
 	Hosting *hosting.Service
 	// Jobs runs commands and notebooks in igloos (spec §23); nil has none.
 	Jobs *jobs.Service
+	// Commands reads the commands typed in igloos' terminals (spec §12.13).
+	Commands *commandaudit.Service
 	// Metering adds up what igloos used and what it cost.
 	Metering *metering.Service
 	// Live samples what the live operations console shows (spec §19.5). Nil
@@ -324,6 +327,7 @@ type Server struct {
 	workspace      *workspace.Service
 	hosting        *hosting.Service
 	jobs           *jobs.Service
+	commands       *commandaudit.Service
 	metering       *metering.Service
 	live           *live.Sampler
 	liveOpened     openedConsoles
@@ -422,6 +426,7 @@ func New(cfg Config) *Server {
 		workspace:      cfg.Workspace,
 		hosting:        cfg.Hosting,
 		jobs:           cfg.Jobs,
+		commands:       cfg.Commands,
 		metering:       cfg.Metering,
 		live:           cfg.Live,
 		liveSeats:      live.Seats{Open: metrics.LiveConsoles},

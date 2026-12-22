@@ -21,10 +21,9 @@ var keyedSecrets = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)(\b(?:bearer|basic)\s+)([A-Za-z0-9._~+/=-]{12,})()`),
 }
 
-// argumentSecrets are the command-audit redaction rules (spec §12.13):
-// password=, token= and --password style arguments keep their name and lose
-// their value.
-// shortcut: built in, not yet admin-editable; the setting comes with command auditing (§12.13, P2).
+// argumentSecrets are password=, token= and --password style arguments, which
+// keep their name and lose their value. They always apply; what people type
+// in terminals also goes through an admin's rules (DefaultRedaction).
 var argumentSecrets = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)(--?(?:password|passwd|pwd|token|secret|api[-_]?key|access[-_]?key)(?:=|\s+))(\S+)()`),
 	regexp.MustCompile(`(?i)(\b(?:[a-z0-9]+[-_])*(?:password|passwd|pwd|token|secret|api[-_]?key|access[-_]?key)\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s,;&"']+)()`),
