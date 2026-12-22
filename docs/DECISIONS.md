@@ -9792,9 +9792,9 @@ real. D-180 to D-186 record what the fixes decided.
   and has the same fix.
 - A cached site cookie is checked again when the route table shows a newer site than
   the one it was checked against (`updated_at`), so a change made through another
-  server applies within 15 seconds, not 5 minutes (amends D-331). Not done: a change to
-  a group, a policy or a barrier does not move the site's `updated_at`, so on another
-  server it can still take the 5 minutes (#376).
+  server applies within 15 seconds, not 5 minutes (amends D-331). Changes to a
+  group, a policy, a barrier, a session or a person's status reach every server at once
+  since migration 00557.
 - A site's redirect or cooldown never replaces an admin's reservation of the name.
   Renaming a site away from a reserved name therefore leaves no redirect behind.
 - Health checks are claimed in the database (`site_health_checks`, migration 00078),

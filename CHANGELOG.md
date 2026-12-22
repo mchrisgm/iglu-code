@@ -11,6 +11,20 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Projects can be edited after they are made: name, description, group and owner, and a new
+  repository can be created for an existing project. Someone who manages projects can give a
+  project to a new owner, for example when a person leaves.
+- The API reference is at `/api/docs` for people who hold an admin permission.
+- Settings and the role editor ask before unsaved changes are lost.
+- The admin directory shows each admin's last admin action, and "My permissions" names the
+  group a permission comes from.
+- Settings → System lists every environment variable the server reads.
+- A person kept apart by several information barriers can ask to cross them all at once.
+- A role limited to some groups can list those groups' hosted sites.
+- `iglu_external_errors_total` also counts calls to agents, `iglu-hostd`, registries, STS and
+  language downloads.
+- `make demo` starts with a full fictional firm to look around in, and `make demo-fresh` with
+  a half-finished setup wizard. **Test connection** works on the demo's data sources.
 - Tutorials (§29.3): Iglu ships a library of tutorials for every kind of user, each offered
   only when the person's entitlements allow it, with progress and quiz marks kept.
 - Learn (§29.3): the learning centre lists a person's tutorials, and the tutorial player
@@ -814,6 +828,23 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Changed
 
+- **Run `iglu-admin rotate-keys` once more before you remove an old encryption key.** Until now
+  it left audit keys, personal secrets, data credentials, uploaded starters, the export
+  signing key and published files on the old key. Removing that key would have lost them.
+- **Igloos with Docker need the new `iglu-hostd` on every node.** It sets `keyctl=1`, which
+  Proxmox asks for to run Docker in a container. Without it a Docker igloo keeps `nesting=1`
+  only, and the log says so. An igloo made earlier gets it at its next
+  start.
+- Changes to groups and access reviews are refused when they would leave fewer admins than
+  `admins.min_admins`. Only role assignments were checked before.
+- A change to a template, data source, registry, network set or an igloo's settings reaches
+  running igloos at once. It could take a minute.
+- An uploaded starter that no template, template version or waiting change names is deleted
+  after a day.
+- Large published files: at most 1 GB is held in memory at once, and more browsers are asked
+  to try again.
+- Changes that always need a second person no longer offer "Emergency".
+- A tutorial whose condition could never hold is refused when saved.
 - **Times now show in the firm's time zone**, and dates you type are read in it. It is UTC
   until you set **Settings → System → Display time zone** (`IGLU_DISPLAY_TZ`).
 - Analysts get JupyterLab as the default app when no policy sets one.
@@ -921,11 +952,21 @@ Iglu has no release yet. Progress towards the first one is tracked in
   on. Posting an incident does not.
 - An older Iglu refuses a configuration bundle made by this version.
 - In the API, `Me.approvals` replaces `Me.download_approvals`.
-- New migrations 00500 to 00571. They add tables and columns and fill in values; they drop
+- New migrations 00500 to 00576. They add tables and columns and fill in values; they drop
   nothing an older server reads.
 
 ### Fixed
 
+- Iglu kept a connection open to every running igloo's agent, and opened another each minute.
+  Unused connections now close.
+- A removal from an access review that the database could not make is tried again.
+- A configuration bundle signed before the Key Vault key was rotated is no longer shown as
+  foreign.
+- The status page and System status: one person leaving a page no longer marks a healthy
+  service as failing, an odd address in a request no longer stops the log archive, and uptime
+  is counted right when a check is slow.
+- An emergency stop lists an igloo in `error` on an offline node as failed, not skipped, since
+  it may still run.
 - When your session ends under an open page, Iglu says so and links to sign-in, which brings
   you back to that page. Pages used to say "Check your connection" for as long as they
   stayed open.
@@ -1067,3 +1108,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Nobody can review a role they hold through a group.
 - What an igloo's own apps send to the browser passes the download checks (see Added).
 - Erasing a person also deletes the invitation they came in with.
+- An audit event is recorded even when the encryption key of the person it is about is lost.
+  It then carries the person's id and no name.
+- Every page shows a red bar while Iglu runs with `IGLU_ALLOW_INSECURE_DEV=1`.
+- A published file being downloaded stops when its viewer loses access to the site.
+- Previewing a tutorial as someone else stops at an information barrier.
