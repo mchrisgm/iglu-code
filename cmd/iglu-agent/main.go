@@ -155,7 +155,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		<-ctx.Done()
 		shut, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
-		srv.Commands.Flush(shut)
+		srv.Commands.Close(shut)
 		_ = hs.Shutdown(shut)
 		_ = gs.Shutdown(shut)
 		if sock != nil {

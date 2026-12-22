@@ -216,3 +216,107 @@ func TestAReportStaysUnderIglusSizeLimit(t *testing.T) {
 		t.Errorf("a report of %d commands is %d bytes, %d wait (%v)", n, len(raw), len(c.kept), err)
 	}
 }
+
+// dev can write to the socket, so a made-up time must not stop the reports
+// of the commands around it.
+func TestATimeThatCannotBeIsReplaced(t *testing.T) {
+	c, sent, _ := commandsIn(t)
+	if err := c.set(true, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, at := range []string{"999999999999", "-62135596800", "0"} {
+		c.take([]byte("<13>x iglu-command: " + at + "\t0\t\t\tmake " + at))
+	}
+	c.Flush(t.Context())
+	if _, err := json.Marshal((*sent)[0]); err != nil || len((*sent)[0].Events) != 3 {
+		t.Fatalf("a report of %d commands: %v", len((*sent)[0].Events), err)
+	}
+	for _, e := range (*sent)[0].Events {
+		if d := time.Since(e.At); d < 0 || d > time.Minute {
+			t.Errorf("%s was typed at %s", e.Command, e.At)
+		}
+	}
+}
+
+func TestStoppingSendsAllThatWaitsOrCountsIt(t *testing.T) {
+	c, sent, code := commandsIn(t)
+	if err := c.set(true, nil); err != nil {
+		t.Fatal(err)
+	}
+	line := []byte("<13>x iglu-command: 1700000000\t0\t\t\tmake")
+	for range 2*agentapi.MaxCommandEvents + 1 {
+		c.take(line)
+	}
+	c.Close(t.Context())
+	if len(*sent) != 3 || events(*sent) != 2*agentapi.MaxCommandEvents+1 {
+		t.Errorf("%d reports of %d commands", len(*sent), events(*sent))
+	}
+	*code = 0 // Iglu is down
+	c.take(line)
+	c.take(line)
+	c.Close(t.Context())
+	*code = http.StatusNoContent
+	again := &Commands{Root: c.Root, State: c.State, Report: c.Report}
+	again.load()
+	again.Close(t.Context())
+	if last := (*sent)[len(*sent)-1]; last.Lost != 2 || len(last.Events) != 0 {
+		t.Errorf("after the restart: %+v", last)
+	}
+	n := len(*sent)
+	again = &Commands{Root: c.Root, State: c.State, Report: c.Report}
+	if again.load(); again.on {
+		again.Close(t.Context())
+	} else {
+		t.Error("the setting was lost")
+	}
+	if len(*sent) != n {
+		t.Error("the same loss was reported twice")
+	}
+}
+
+// Someone with root in the igloo may remove the hook, and may install zsh.
+func TestTheHookIsPutBack(t *testing.T) {
+	c, _, _ := commandsIn(t)
+	if err := c.set(true, nil); err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	if err := c.Listen(ctx); err != nil {
+		t.Fatal(err)
+	}
+	zshrc := filepath.Join(c.Root, "etc/zsh/zshrc")
+	if err := errors.Join(os.Remove(filepath.Join(c.Root, hookFile)), os.MkdirAll(filepath.Dir(zshrc), 0o750), os.WriteFile(zshrc, []byte("# zsh's own\n"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	there := func() bool {
+		_, err := os.Stat(filepath.Join(c.Root, hookFile))
+		rc, _ := os.ReadFile(zshrc) //nolint:gosec // the test's own folder
+		return err == nil && strings.HasPrefix(string(rc), "# zsh's own\n") && strings.Contains(string(rc), hookFile)
+	}
+	for end := time.Now().Add(5 * time.Second); !there(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the hook is still gone")
+		}
+	}
+	if err := c.set(false, nil); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(5 * c.Every)
+	if there() {
+		t.Error("the hook came back after command audit went off")
+	}
+}
+
+// /etc/profile is read by sh as well, which cannot read the hook.
+func TestTheProfileLineLeavesOtherShellsAlone(t *testing.T) {
+	c, _, _ := commandsIn(t)
+	if err := c.set(true, nil); err != nil {
+		t.Fatal(err)
+	}
+	line := strings.ReplaceAll(hookLine, hookFile, filepath.Join(c.Root, hookFile))
+	out, err := exec.CommandContext(t.Context(), "sh", "-i", "-c", line+"echo the rest").CombinedOutput() //nolint:gosec // the test's own folder
+	if err != nil || !strings.HasSuffix(strings.TrimSpace(string(out)), "the rest") || strings.Contains(string(out), "yntax") {
+		t.Errorf("sh said %q, %v", out, err)
+	}
+}

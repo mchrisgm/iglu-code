@@ -136,7 +136,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /status", s.status)
 	mux.HandleFunc("POST /heartbeat", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	mux.HandleFunc("POST /sync", func(w http.ResponseWriter, r *http.Request) {
-		s.Commands.Flush(r.Context()) // the igloo may stop next
+		s.Commands.Drain(r.Context()) // the igloo may stop next
 		s.Sync()
 		w.WriteHeader(http.StatusNoContent)
 	})

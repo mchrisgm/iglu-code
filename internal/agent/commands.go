@@ -32,7 +32,8 @@ var commandHook string
 
 const (
 	hookFile = "/etc/iglu/command-audit.sh"
-	hookLine = "[ ! -r " + hookFile + " ] || . " + hookFile + "\n"
+	// hookLine leaves out sh, which reads /etc/profile too but not the hook.
+	hookLine = `[ -z "${BASH_VERSION-}${ZSH_VERSION-}" ] || [ ! -r ` + hookFile + " ] || . " + hookFile + "\n"
 	// maxCommands bounds what waits while Iglu does not answer.
 	maxCommands = 5000
 	// maxReport bounds a report's JSON; Iglu's internal listener takes 1 MB.
@@ -53,6 +54,7 @@ type Commands struct {
 	Report func(ctx context.Context, b agentapi.CommandEvents) (status int, err error)
 
 	reporting sync.Mutex // one report at a time
+	files     sync.Mutex // the hook and State; taken before mu
 	mu        sync.Mutex
 	on        bool
 	rules     agentapi.Redactor
@@ -81,6 +83,8 @@ func DefaultCommands(iglu, state string, hc *http.Client) *Commands {
 type commandState struct {
 	On        bool     `json:"on"`
 	Redaction []string `json:"redaction"`
+	// Lost counts the commands that Close could not report.
+	Lost int `json:"lost,omitempty"`
 }
 
 func (c *Commands) load() {
@@ -99,7 +103,21 @@ func (c *Commands) load() {
 		}
 		return
 	}
-	c.on, c.rules = st.On, rules
+	c.on, c.rules, c.lost = st.On, rules, st.Lost
+	if st.Lost > 0 {
+		st.Lost = 0 // reported once
+		if err := c.save(st); err != nil {
+			slog.Error("the command audit setting cannot be kept", "error", err.Error())
+		}
+	}
+}
+
+func (c *Commands) save(st commandState) error {
+	raw, err := json.Marshal(st)
+	if err == nil {
+		_, err = replace(c.State, raw, 0o600)
+	}
+	return err
 }
 
 // set turns command audit on or off for terminals opened from now on. nil
@@ -115,11 +133,9 @@ func (c *Commands) set(on bool, rules []string) error {
 	if err != nil {
 		return err
 	}
-	raw, err := json.Marshal(commandState{On: on, Redaction: rules})
-	if err != nil {
-		return err
-	}
-	if _, err := replace(c.State, raw, 0o600); err != nil {
+	c.files.Lock()
+	defer c.files.Unlock()
+	if err := c.save(commandState{On: on, Redaction: rules}); err != nil {
 		return err
 	}
 	c.mu.Lock()
@@ -131,7 +147,24 @@ func (c *Commands) set(on bool, rules []string) error {
 	return c.hook(on)
 }
 
-// hook puts the shell hook where bash and zsh read it, or takes it away.
+// restore puts the hook back where it is gone and adds it to a shell
+// installed since.
+func (c *Commands) restore() {
+	c.files.Lock()
+	defer c.files.Unlock()
+	c.mu.Lock()
+	on := c.on
+	c.mu.Unlock()
+	if !on {
+		return
+	}
+	if err := c.hook(true); err != nil {
+		slog.Error("the command audit hook is not in place", "error", err.Error())
+	}
+}
+
+// hook puts the shell hook where bash and zsh read it, or takes it away. The
+// caller holds files.
 func (c *Commands) hook(on bool) error {
 	const profile = "/etc/profile.d/iglu-command-audit.sh"
 	var err error
@@ -228,6 +261,7 @@ func (c *Commands) Listen(ctx context.Context) error {
 			case <-ctx.Done():
 				return
 			case <-t.C:
+				c.restore()
 			case <-c.full:
 			}
 			c.Flush(ctx)
@@ -259,8 +293,12 @@ func (c *Commands) take(msg []byte) {
 	if err1 != nil || err2 != nil || code < 0 || code > 255 {
 		return
 	}
+	typed := time.Now()
+	if at > 0 && at < typed.Unix() { // any other time was made up, and JSON may not hold it
+		typed = time.Unix(at, 0)
+	}
 	mask := c.mask(secretValues(c.Root))
-	e := agentapi.CommandEvent{ID: uuid.NewString(), At: time.Unix(at, 0).UTC(), ExitCode: code,
+	e := agentapi.CommandEvent{ID: uuid.NewString(), At: typed.UTC(), ExitCode: code,
 		TTY: storable(f[2]), Dir: storable(mask(unescape.Replace(f[3]))), Command: storable(mask(unescape.Replace(f[4])))}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -298,11 +336,44 @@ func storable(s string) string {
 	return s
 }
 
-// Flush reports the oldest commands waiting, up to one report's worth.
-func (c *Commands) Flush(ctx context.Context) {
+// Drain reports all commands waiting, until Iglu does not take a report.
+func (c *Commands) Drain(ctx context.Context) {
+	for c != nil && c.Flush(ctx) {
+	}
+}
+
+// Close drains before the agent stops, and keeps the number of commands that
+// Iglu did not take for the next agent to report as lost.
+func (c *Commands) Close(ctx context.Context) {
 	if c == nil {
 		return
 	}
+	c.Drain(ctx)
+	c.files.Lock()
+	defer c.files.Unlock()
+	c.mu.Lock()
+	lost := c.lost + len(c.kept)
+	c.mu.Unlock()
+	if lost == 0 {
+		return
+	}
+	var st commandState
+	raw, err := os.ReadFile(c.State)
+	if err == nil {
+		err = json.Unmarshal(raw, &st)
+	}
+	if err == nil {
+		st.Lost = lost
+		err = c.save(st)
+	}
+	if err != nil {
+		slog.Error("recorded commands are lost", "commands", lost, "error", err.Error())
+	}
+}
+
+// Flush reports the oldest commands waiting, up to one report's worth, and
+// says whether Iglu answered and more wait.
+func (c *Commands) Flush(ctx context.Context) (more bool) {
 	c.reporting.Lock()
 	defer c.reporting.Unlock()
 	c.mu.Lock()
@@ -314,9 +385,10 @@ func (c *Commands) Flush(ctx context.Context) {
 	}
 	b := agentapi.CommandEvents{Events: c.kept[:n:n], Lost: c.lost}
 	c.kept, c.lost = c.kept[n:], 0
+	more = len(c.kept) > 0
 	c.mu.Unlock()
 	if n == 0 && b.Lost == 0 {
-		return
+		return false
 	}
 	status, err := c.Report(ctx, b)
 	switch {
@@ -331,5 +403,7 @@ func (c *Commands) Flush(ctx context.Context) {
 			c.keep(nil, b.Events)
 		}
 		c.mu.Unlock()
+		return false
 	}
+	return more
 }
