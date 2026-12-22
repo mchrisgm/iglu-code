@@ -9,6 +9,7 @@ import { byProject, type Project } from './projectView'
 import { SavedDefinitions } from './SavedDefinitions'
 import { SavePoints, Unsaved, useUnsaved } from './SavePoints'
 import { actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, badgeOf, busy, hostDown, lifetimeText, moveName, policyText, practiceText, repoText, sizeText, startLabel, statusLabel, underReview, waitText, type Igloo } from './iglooView'
+import { cloneProgress } from './newIglooView'
 
 type UnsavedRepo = components['schemas']['UnsavedRepo']
 type SavePoint = components['schemas']['SavePoint']
@@ -289,6 +290,9 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: Ca
         </p>
       ) : (igloo.status_detail || igloo.error) && (
         <p className={igloo.error ? 'notice notice--error' : 'igloo__detail'}>{igloo.error || `${igloo.status_detail}…`}</p>
+      )}
+      {igloo.status === 'cloning' && cloneProgress(igloo.status_detail) !== undefined && (
+        <progress className="reviews__bar" max={100} value={cloneProgress(igloo.status_detail)} aria-label={`Clone progress of ${igloo.name}`} />
       )}
       {problem && (
         <p className="notice notice--error" role="alert">

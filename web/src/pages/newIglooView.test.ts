@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Entitlement, SettingDefinition } from '../api/client'
-import { changedSettings, chipFor, control, progress, sections, ruledName, startOfProject, suggestName, summary, withShippedApps } from './newIglooView'
+import { changedSettings, chipFor, control, progress, sections, ruledName, startOfProject, suggestName, summary, withShippedApps, cloneProgress } from './newIglooView'
 
 const def = (over: Partial<SettingDefinition>): SettingDefinition => ({
   key: 'x.y',
@@ -218,5 +218,15 @@ describe('startOfProject', () => {
   it('clones the new project’s repositories, or starts blank', () => {
     expect(startOfProject([{ provider: 'github', full_name: 'firm/lab' }], 10)).toEqual({ from: 'clone', rows: [{ id: 0, provider: 'github', repo: 'firm/lab' }] })
     expect(startOfProject([], 10)).toEqual({ from: 'blank', rows: [] })
+  })
+})
+
+describe('cloneProgress', () => {
+  it('reads the count only from a clone detail', () => {
+    expect(cloneProgress('Cloning firm/app (42%)')).toBe(42)
+    expect(cloneProgress('Cloning firm/app (999%)')).toBe(100)
+    expect(cloneProgress('Cloning firm/app')).toBeUndefined()
+    expect(cloneProgress('Copying the template (42%)')).toBeUndefined()
+    expect(cloneProgress(undefined)).toBeUndefined()
   })
 })

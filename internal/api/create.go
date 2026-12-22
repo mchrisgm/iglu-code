@@ -220,6 +220,9 @@ func (s *Server) CreateIgloo(ctx context.Context, request CreateIglooRequestObje
 		if r.Shallow != nil {
 			ref.Shallow = *r.Shallow
 		}
+		if r.Ref != nil {
+			ref.Ref = *r.Ref
+		}
 		n.Repos = append(n.Repos, ref)
 	}
 	if b.Project != nil {

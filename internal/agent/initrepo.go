@@ -103,7 +103,7 @@ func (s *Server) initRepo(w http.ResponseWriter, r *http.Request) {
 		"GIT_AUTHOR_NAME=" + req.AuthorName, "GIT_AUTHOR_EMAIL=" + req.AuthorEmail, "GIT_COMMITTER_NAME=" + req.AuthorName, "GIT_COMMITTER_EMAIL=" + req.AuthorEmail}
 	env = append(env, s.Files.proxyEnv()...)
 	git := func(args ...string) ([]byte, error) {
-		return s.Git.Run(ctx, append([]string{"git", "-C", dest}, args...), env)
+		return s.Git.Run(ctx, append([]string{"git", "-C", dest}, args...), env, nil)
 	}
 	if _, err := git("rev-parse", "--verify", "-q", "HEAD"); err == nil {
 		http.Error(w, "the repository already has commits, so the starter is not added", http.StatusConflict)

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -25,6 +26,13 @@ func (d *dialled) Clone(_ context.Context, req agentapi.CloneRequest) (agentapi.
 		return agentapi.Cloned{}, d.cloneErr
 	}
 	return agentapi.Cloned{Dir: req.Dir, Pins: d.pins}, nil
+}
+
+func (d *dialled) CloneProgress(context.Context, string) (int, error) {
+	if d.percent == 0 {
+		return 0, &agentapi.Refused{Status: 405, Message: "method not allowed"}
+	}
+	return d.percent, nil
 }
 
 // repos is what the owner may clone: firm/app on GitHub, with a token.
@@ -223,5 +231,36 @@ func TestARepositorysPinsAreInstalledOrFallBackToTheNearestAllowed(t *testing.T)
 	restart(map[string]string{"node": "20", "go": "1.24.3", "r": "4.4"})
 	if last := d.runtimes[len(d.runtimes)-1]; !reflect.DeepEqual(last.Selected, []agentapi.Override{{Dir: "app", Lang: "r", Version: "4.4.1"}}) {
 		t.Errorf("an R pin: selected %+v", last.Selected)
+	}
+}
+
+// The agent's count shows on the igloo while it clones (spec §10); an agent
+// without the call, as in the tests above, clones as before.
+func TestAClonesProgressShowsOnTheIgloo(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	f.Repos = repos{}
+	d := &dialled{percent: 42}
+	id := f.built(t, d)
+	f.ProgressEvery = 5 * time.Millisecond
+	seen := ""
+	d.onClone = func() {
+		for i := 0; i < 400 && !strings.Contains(seen, "%"); i++ {
+			if err := f.pool.QueryRow(ctx, "SELECT status_detail FROM igloos WHERE id = $1", id).Scan(&seen); err != nil {
+				t.Error(err)
+				return
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	if _, err := f.Clone(ctx, id.String(), audit.Event{Actor: audit.Actor{UserID: f.owner}}, RepoRef{Provider: source.GitHub, Repo: "firm/app", Ref: "v1"}); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	if seen != "Cloning firm/app (42%)" {
+		t.Errorf("status detail = %q", seen)
+	}
+	if len(d.cloned) != 1 || d.cloned[0].Ref != "v1" {
+		t.Errorf("the agent was asked %+v", d.cloned)
 	}
 }

@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -65,7 +66,7 @@ func TestOverridesPointARepositoryAtTheAllowedVersion(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(work, "mine", ".mise.local.toml"), []byte("[tools]\npython = \"3.13\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	g := Git{WorkDir: work, Run: func(ctx context.Context, argv, env []string) ([]byte, error) {
+	g := Git{WorkDir: work, Run: func(ctx context.Context, argv, env []string, _ io.Writer) ([]byte, error) {
 		cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // the override script in a test folder
 		cmd.Env = env
 		return cmd.CombinedOutput()

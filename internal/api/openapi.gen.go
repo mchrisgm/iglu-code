@@ -6251,6 +6251,10 @@ type CloneRequest struct {
 	Branch   *string        `json:"branch,omitempty"`
 	Provider SourceProvider `json:"provider"`
 
+	// Ref A commit, tag or ref such as `refs/pull/12/head`, checked out
+	// after the clone. It cannot start with `-`.
+	Ref *string `json:"ref,omitempty"`
+
 	// Repo The repository's full name, as `GET /api/repos` gives it.
 	Repo string `json:"repo"`
 

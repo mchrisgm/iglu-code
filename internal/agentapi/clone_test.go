@@ -21,6 +21,8 @@ func TestCloneRequestsAreChecked(t *testing.T) {
 		"a branch with ..":   func(c *CloneRequest) { c.Branch = "a/../b" },
 		"a branch ending /":  func(c *CloneRequest) { c.Branch = "a/" },
 		"a lock branch":      func(c *CloneRequest) { c.Branch = "a.lock" },
+		"an option ref":      func(c *CloneRequest) { c.Ref = "--upload-pack=x" },
+		"a refspec":          func(c *CloneRequest) { c.Ref = "main:refs/heads/x" },
 		"a header newline":   func(c *CloneRequest) { c.Authorization = "bearer a\r\nX-Evil: 1" },
 	} {
 		c := ok

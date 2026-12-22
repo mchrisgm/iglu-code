@@ -269,7 +269,7 @@ func (s *Server) RefreshIglooSecrets(ctx context.Context, request RefreshIglooSe
 // the owner's own provider access (spec §10).
 func (s *Server) CloneIntoIgloo(ctx context.Context, request CloneIntoIglooRequestObject) (CloneIntoIglooResponseObject, error) {
 	b := request.Body
-	if b == nil || !b.Provider.Valid() || b.Repo == "" || len(b.Repo) > 400 || (b.Branch != nil && len(*b.Branch) > 250) {
+	if b == nil || !b.Provider.Valid() || b.Repo == "" || len(b.Repo) > 400 || (b.Branch != nil && len(*b.Branch) > 250) || (b.Ref != nil && len(*b.Ref) > 250) {
 		return refusedAnswer(refused{status: http.StatusBadRequest, body: Error{Error: "bad_request",
 			Message: "Send the provider and the repository's full name, as the repository list gives them."}})
 	}
@@ -279,6 +279,9 @@ func (s *Server) CloneIntoIgloo(ctx context.Context, request CloneIntoIglooReque
 	}
 	if b.Shallow != nil {
 		ref.Shallow = *b.Shallow
+	}
+	if b.Ref != nil {
+		ref.Ref = *b.Ref
 	}
 	return s.iglooAction(ctx, request.Id.String(), request.Params.IdempotencyKey, "clone", func(ctx context.Context, id string, by audit.Event) (igloos.Igloo, error) {
 		// Iglu clones as the owner, so no one else may ask it to.

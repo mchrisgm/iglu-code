@@ -151,3 +151,9 @@ export function withShippedApps(settings: Record<string, unknown>, shipped: stri
   if (!shipped || !Array.isArray(apps)) return settings
   return { ...settings, 'workspace.apps': apps.filter((a) => shipped.includes(String(a))) }
 }
+
+/** How far a clone has got, from the status detail the server writes while git receives (spec §10). */
+export function cloneProgress(detail: string | undefined): number | undefined {
+  const m = /^Cloning .+ \((\d{1,3})%\)$/.exec(detail ?? '')
+  return m ? Math.min(Number(m[1]), 100) : undefined
+}

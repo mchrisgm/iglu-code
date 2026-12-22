@@ -10,7 +10,7 @@ import { NewIglooData, type Picks } from './NewIglooData'
 import { mayCreateRepos, ProjectStart } from './ProjectFields'
 import type { ProjectChoices, ProjectDetail } from './projectView'
 import { busy, statusLabel, type Igloo } from './iglooView'
-import { changedSettings, choiceWord, progress, ruledName, sections, startOfProject, suggestName, summary, withShippedApps, type Drawn } from './newIglooView'
+import { changedSettings, choiceWord, progress, ruledName, sections, startOfProject, suggestName, summary, withShippedApps, type Drawn, cloneProgress } from './newIglooView'
 import './new-igloo.css'
 import { chosenRuntimes, langName, pickerLabel } from './runtimeView'
 import { severityText } from './templateView'
@@ -1100,7 +1100,7 @@ function RepoRow({
         value={chosen ? repoKey(chosen) : ''}
         onChange={(e) => {
           const r = repos.find((x) => repoKey(x) === e.target.value)
-          onChange(r ? { provider: r.provider, repo: r.full_name, branch: undefined } : { repo: '' })
+          onChange(r ? { provider: r.provider, repo: r.full_name, branch: undefined, ref: undefined } : { repo: '' })
         }}
         data-tour="new-igloo-repo"
       >
@@ -1133,6 +1133,15 @@ function RepoRow({
         </Select>
       )}
       {chosen && (
+        <TextField
+          label={n === 1 ? 'Ref (optional)' : `Ref ${n} (optional)`}
+          help="A commit, tag or ref such as refs/pull/12/head, checked out after the clone."
+          value={row.ref ?? ''}
+          maxLength={250}
+          onChange={(e) => onChange({ ref: e.target.value.trim() || undefined })}
+        />
+      )}
+      {chosen && (
         <Checkbox
           label="Latest commit only"
           note="A shallow clone, quicker for large repositories."
@@ -1163,6 +1172,7 @@ function Progress({ first }: { first: Igloo }) {
     const timer = setTimeout(() => getJSON<Igloo>(`/api/igloos/${igloo.id}`).then(setIgloo, () => setIgloo({ ...igloo })), watchEvery)
     return () => clearTimeout(timer)
   }, [igloo])
+  const cloned = cloneProgress(igloo.status_detail)
   return (
     <div className="new-igloo__progress" data-tour="new-igloo-progress">
       <ol className="stepper">
@@ -1185,6 +1195,7 @@ function Progress({ first }: { first: Igloo }) {
       <p role="status">
         {p.done ? `${igloo.name} is ready.` : p.failed ? '' : `${statusLabel(igloo.status)}${igloo.status_detail ? `: ${igloo.status_detail}` : ''}…`}
       </p>
+      {!p.done && !p.failed && cloned !== undefined && <progress className="reviews__bar" max={100} value={cloned} aria-label="Clone progress" />}
       {p.failed && (
         <p className="notice notice--error" role="alert">
           {igloo.error || 'It stopped with an error.'} Its card on the Dashboard shows what you can do next.

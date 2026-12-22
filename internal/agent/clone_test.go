@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"io"
 	"net/http/httptest"
 	"net/netip"
 	"os"
@@ -21,10 +22,32 @@ import (
 type gitRun struct {
 	argv, env []string
 	fail      string
+	// calls is every command; refuse fails those with a git subcommand;
+	// prints is what a clone prints while it waits on wait.
+	calls  [][]string
+	refuse string
+	prints []string
+	wait   chan struct{}
 }
 
-func (g *gitRun) run(_ context.Context, argv, env []string) ([]byte, error) {
+func (g *gitRun) run(_ context.Context, argv, env []string, watch io.Writer) ([]byte, error) {
 	g.argv, g.env = argv, env
+	g.calls = append(g.calls, argv)
+	// Only the clone is watched.
+	if watch != nil {
+		for _, p := range g.prints {
+			_, _ = io.WriteString(watch, p)
+		}
+		if g.wait != nil {
+			<-g.wait
+		}
+	}
+	if len(argv) > 3 && argv[1] == "-C" {
+		if argv[3] == g.refuse {
+			return []byte("error: pathspec did not match\n"), errors.New("exit status 1")
+		}
+		return nil, nil
+	}
 	if g.fail != "" {
 		return []byte("Cloning into 'x'...\n" + g.fail + "\n"), errors.New("exit status 128")
 	}
@@ -60,7 +83,7 @@ func TestCloneRunsGitWithTheTokenOnlyInItsEnvironment(t *testing.T) {
 		t.Fatalf("Clone = %+v, %v", got, err)
 	}
 	dest := filepath.Join(work, "risk")
-	if want := []string{"git", "clone", "--depth", "1", "--branch", "develop", "--", req.URL, dest}; !slices.Equal(g.argv, want) {
+	if want := []string{"git", "clone", "--progress", "--depth", "1", "--branch", "develop", "--", req.URL, dest}; !slices.Equal(g.argv, want) {
 		t.Errorf("argv = %q, want %q", g.argv, want)
 	}
 	if strings.Contains(strings.Join(g.argv, " "), "s3cret") {
@@ -110,5 +133,51 @@ func TestCloneReportsGitsLastLineAndRefusesBadRequests(t *testing.T) {
 	g.argv = nil
 	if _, err := c.Clone(context.Background(), agentapi.CloneRequest{URL: "https://github.com/firm/app.git", Dir: "../etc"}); err == nil || g.argv != nil {
 		t.Errorf("a folder outside the work folder = %v (git ran: %v)", err, g.argv)
+	}
+}
+
+func TestCloneReportsGitsProgressAndChecksOutARef(t *testing.T) {
+	c, g, work := serveGit(t)
+	// Git ends each update with \r. A remote's own message is not git's
+	// count, and only digits are read.
+	g.prints = []string{"Cloning into 'x'...\nReceiving objects:  12% (1/8)\rReceiving obj", "ects:  42% (3/8), 1.00 MiB\r",
+		"remote: Receiving objects:  99%\r", "Receiving objects: 999%\r", "Receiving objects: " + strings.Repeat("9", 500) + "%\r"}
+	g.wait = make(chan struct{})
+	g.refuse = "checkout"
+	done := make(chan error)
+	req := agentapi.CloneRequest{URL: "https://github.com/firm/app.git", Dir: "app", Shallow: true, Ref: "refs/pull/7/head"}
+	go func() {
+		_, err := c.Clone(context.Background(), req)
+		done <- err
+	}()
+	var got int
+	for i := 0; i < 200 && got != 42; i++ {
+		got, _ = c.CloneProgress(context.Background(), "app")
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got != 42 {
+		t.Errorf("progress = %d, want 42", got)
+	}
+	close(g.wait)
+	// The first checkout fails, so the ref is fetched, and then it fails too:
+	// the half-made folder goes.
+	if err := <-done; err == nil || !strings.Contains(err.Error(), "pathspec") {
+		t.Errorf("a ref that cannot be checked out = %v", err)
+	}
+	dest := filepath.Join(work, "app")
+	if _, err := os.Stat(dest); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the folder was left: %v", err)
+	}
+	want := [][]string{
+		{"git", "clone", "--progress", "--depth", "1", "--", req.URL, dest},
+		{"git", "-C", dest, "checkout", "--detach", req.Ref, "--"},
+		{"git", "-C", dest, "fetch", "--depth", "1", "--", "origin", req.Ref},
+		{"git", "-C", dest, "checkout", "--detach", "FETCH_HEAD", "--"},
+	}
+	if !slices.EqualFunc(g.calls, want, slices.Equal) {
+		t.Errorf("git ran %q, want %q", g.calls, want)
+	}
+	if _, err := c.CloneProgress(context.Background(), "app"); err == nil {
+		t.Error("a finished clone still reports progress")
 	}
 }

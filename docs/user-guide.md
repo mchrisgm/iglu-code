@@ -13,7 +13,9 @@ tools, your repositories and the data you may use.
 - **New igloo** makes one. Pick a template, give it a name, and choose its size within
   what your access allows. It can start from repositories you clone, a blank workspace, or
   a new project (with a new repository named by your firm's rules, or repositories you
-  already have), which it makes first and then carries on with.
+  already have), which it makes first and then carries on with. For a repository you can
+  also give a ref (a commit, a tag, or for example `refs/pull/12/head`) to check out; a
+  large clone shows how far it has got.
 - **Open** takes you into a running igloo in your browser: VS Code, JupyterLab, RStudio or
   the terminal, as your access allows.
 - **Finish** saves your files and installed tools and stops the igloo, so it costs nothing

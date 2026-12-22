@@ -15889,6 +15889,12 @@ components:
           type: string
           maxLength: 250
           description: The branch to check out; the repository's default when left out.
+        ref:
+          type: string
+          maxLength: 250
+          description: |
+            A commit, tag or ref such as `refs/pull/12/head`, checked out
+            after the clone. It cannot start with `-`.
         shallow:
           type: boolean
           description: Clone only the latest commit (`--depth 1`), for large repositories.

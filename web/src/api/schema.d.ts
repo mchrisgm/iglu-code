@@ -9308,6 +9308,11 @@ export interface components {
             repo: string;
             /** @description The branch to check out; the repository's default when left out. */
             branch?: string;
+            /**
+             * @description A commit, tag or ref such as `refs/pull/12/head`, checked out
+             *     after the clone. It cannot start with `-`.
+             */
+            ref?: string;
             /** @description Clone only the latest commit (`--depth 1`), for large repositories. */
             shallow?: boolean;
         };
