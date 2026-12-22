@@ -508,3 +508,46 @@ func TestDataGrantsAreReviewedByTheSourcesOwners(t *testing.T) {
 		t.Error("another grant was touched")
 	}
 }
+
+func TestOldFirmWideSitesAreReviewed(t *testing.T) {
+	pool := newPool(t)
+	ctx := t.Context()
+	olga, mia, admin := person(t, pool, "Olga"), person(t, pool, "Mia"), person(t, pool, "Admin")
+	sqlDo(t, pool, `UPDATE users SET manager_user_id = $1 WHERE id = $2`, mia, olga)
+	igloo := row(t, pool, `INSERT INTO igloos (owner_id, name, status, settings_json) VALUES ($1, 'risk', 'running', '{}') RETURNING id::text`, olga)
+	site := func(name, exposure string, age int) string {
+		return row(t, pool, `INSERT INTO sites (igloo_id, owner_id, name, type, port, exposure, created_at)
+			VALUES ($1, $2, $3, 'live_port', 8000, $4, $5) RETURNING id::text`, igloo, olga, name, exposure, day0.AddDate(0, 0, -age))
+	}
+	old := site("old-firm", "firm", 31)
+	site("new-firm", "firm", 29)
+	site("old-private", "private", 90)
+
+	s := New(pool)
+	s.Now = func() time.Time { return day0 }
+	s.RemoveNow = func(context.Context) bool { return true }
+	var narrowed []string
+	s.NarrowSite = func(_ context.Context, actor, id, reason string) error {
+		narrowed = append(narrowed, actor+" "+id+" "+reason)
+		return nil
+	}
+	c, err := s.Create(ctx, Draft{Name: "Quarter", ReviewerRule: "managers", Cadence: "quarterly",
+		StartAt: day0, DueAt: day0.AddDate(0, 0, 7), AutoAction: "keep"}, admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, _ := s.Items(ctx, c.ID)
+	if len(items) != 1 {
+		t.Fatalf("items = %+v; only the old firm-wide site is reviewed", items)
+	}
+	i := items[0]
+	if i.SubjectType != "site" || i.SubjectID != old || i.UserID != olga || i.ReviewerID != mia || i.SiteDetail != "old-firm" {
+		t.Fatalf("item = %+v", i)
+	}
+	if _, err := s.Decide(ctx, i.ID, Reviewer{UserID: mia}, Action{Decision: "remove", Reason: "Finished"}); err != nil {
+		t.Fatal(err)
+	}
+	if want := mia + " " + old + " Finished"; len(narrowed) != 1 || narrowed[0] != want {
+		t.Fatalf("narrowed = %v, want %q", narrowed, want)
+	}
+}

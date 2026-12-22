@@ -107,7 +107,8 @@ SELECT sqlc.embed(i), c.name AS campaign_name, c.due_at, c.status AS campaign_st
                  WHERE i.subject_type = 'barrier_crossing' AND bc.id::text = i.subject_id), '')::text AS crossing_detail,
        coalesce((SELECT ds.name || ' (' || replace(dg.mode, '_', '-') || ')'
                  FROM data_access_grants dg JOIN data_sources ds ON ds.id = dg.source_id
-                 WHERE i.subject_type = 'data_grant' AND dg.id::text = i.subject_id), '')::text AS data_detail
+                 WHERE i.subject_type = 'data_grant' AND dg.id::text = i.subject_id), '')::text AS data_detail,
+       coalesce((SELECT s.name FROM sites s WHERE i.subject_type = 'site' AND s.id::text = i.subject_id), '')::text AS site_detail
 FROM access_review_items i
 JOIN access_review_campaigns c ON c.id = i.campaign_id
 LEFT JOIN groups g ON g.id = i.group_id
@@ -202,3 +203,10 @@ WHERE g.revoked_at IS NULL AND g.expires_at > now() ORDER BY s.name, g.approved_
 -- name: RevokeReviewedDataGrant :execrows
 UPDATE data_access_grants SET revoked_at = now(), revoked_by = sqlc.narg(revoked_by)::uuid
 WHERE id::text = @id::text AND revoked_at IS NULL AND expires_at > now();
+
+-- name: ReviewFirmSites :many
+-- Sites shared firm-wide that are older than the given time.
+SELECT id, owner_id FROM sites
+WHERE ended_at IS NULL AND exposure = 'firm' AND (expires_at IS NULL OR expires_at > now())
+  AND created_at < @before
+ORDER BY name;

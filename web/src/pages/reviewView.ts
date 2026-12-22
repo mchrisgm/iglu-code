@@ -21,6 +21,8 @@ export function howWords(item: ReviewItem): string {
       return item.user_id ? 'An admin role' : `An admin role given to ${item.group_name ?? 'a group'}`
     case 'data_grant':
       return `Data access to ${item.data_detail ?? 'a source'}`
+    case 'site':
+      return `Site ${item.site_detail ?? ''} shared with the whole firm`
     case 'barrier_crossing':
       return `A wall crossing to work with ${item.crossing_detail ?? 'someone across a barrier'}`
     case 'pending_member':

@@ -731,9 +731,6 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		return on
 	}
-	go monitor.Every(ctx, "access-reviews", 15*time.Minute, nil, accessreviews.Sweeper{Reviews: reviews, Notify: notices, Holders: func(ctx context.Context, p string) ([]string, error) {
-		return access.Holders(ctx, roles.Permission(p))
-	}}.Once)
 	var iglooRecords *igloos.Service
 	var dataBroker *datasources.Broker // the igloos' data broker, once they are set up
 	var openData func(igloo string) map[string]int
@@ -1155,6 +1152,14 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		return barredFor(ctx, barrierSvc, access, viewer, owner, on...)
 	}
 	sites.Blocked = siteBlocked(pool, barrierSvc, access, auditLog, notices)
+	// A review takes a firm-wide site back to private; reviews start once
+	// sites are there to narrow.
+	reviews.NarrowSite = func(ctx context.Context, actor, id, reason string) error {
+		return sites.Narrow(ctx, audit.Actor{UserID: actor}, id, "private", nil, reason)
+	}
+	go monitor.Every(ctx, "access-reviews", 15*time.Minute, nil, accessreviews.Sweeper{Reviews: reviews, Notify: notices, Holders: func(ctx context.Context, p string) ([]string, error) {
+		return access.Holders(ctx, roles.Permission(p))
+	}}.Once)
 	siteEdge := newEdge(ctx, cfg, sites, sessions, iglooRecords, monitor, edgeLogs)
 	catalogue := runtimes.New(pool)
 	catalogue.Scanner = scanRuntime

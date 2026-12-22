@@ -155,8 +155,10 @@ them with `POST /api/admin/access-reviews`:
 - **Scope:** some groups, or everything. A review of groups lists their direct
   members; members through a linked Entra group or GitHub team are listed for
   information, since only Entra or GitHub can remove them. A review of
-  everything also lists user overrides, temporary grants, role assignments and
-  wall crossings in force (§5.9).
+  everything also lists user overrides, temporary grants, role assignments,
+  data access grants (reviewed by the source's owners), wall crossings in force
+  (§5.9) and hosted sites shared with the whole firm that are older than 30
+  days. Removing a site makes it private and tells its owner why.
 - **Reviewers:** the group's owners (who take turns), each person's manager, or
   named people. Nobody reviews their own access: such an item goes to another
   owner, or to the helpdesk (everyone holding `access_requests.decide`) when
