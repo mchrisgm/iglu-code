@@ -52,11 +52,11 @@ func TestRuntimesExportWritesTheDefaultVersions(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d: %s%s", code, out, errs)
 	}
-	list, err := os.ReadFile(filepath.Join(to, agentapi.RuntimesList))
+	list, err := os.ReadFile(filepath.Join(to, agentapi.RuntimesList)) //nolint:gosec // G304: the test's own temp dir
 	if err != nil || string(list) != "python 3.12.8 "+want+"\n" {
 		t.Fatalf("list %q %v", list, err)
 	}
-	if body, err := os.ReadFile(filepath.Join(to, want)); err != nil || string(body) != "new" {
+	if body, err := os.ReadFile(filepath.Join(to, want)); err != nil || string(body) != "new" { //nolint:gosec // G304: the test's own temp dir
 		t.Fatalf("artifact %q %v", body, err)
 	}
 }
