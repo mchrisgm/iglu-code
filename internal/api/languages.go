@@ -59,4 +59,12 @@ func (s *Server) UpgradeIglooLanguage(ctx context.Context, request UpgradeIglooL
 	})
 }
 
+// RefreshIglooLanguages honours a running igloo's repository pins again
+// (spec §12.22).
+func (s *Server) RefreshIglooLanguages(ctx context.Context, request RefreshIglooLanguagesRequestObject) (RefreshIglooLanguagesResponseObject, error) {
+	return s.iglooAction(ctx, request.Id.String(), request.Params.IdempotencyKey, "refresh_languages", s.igloos.RefreshPins)
+}
+
+func (a answer) VisitRefreshIglooLanguagesResponse(w http.ResponseWriter) error { return a.write(w) }
+
 func (a answer) VisitUpgradeIglooLanguageResponse(w http.ResponseWriter) error { return a.write(w) }

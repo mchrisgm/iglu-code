@@ -1606,6 +1606,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/languages/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a running igloo's repository pins again.
+         * @description "Check repository pins" (spec §12.22): reads the version pins of the
+         *     repositories in the igloo and installs the allowed versions, as at a
+         *     start, for a pin changed or a repository cloned since. Answers 202
+         *     with the igloo once done; 409 for one that is not running or whose
+         *     pins cannot be read. Audited as `igloo.refresh_languages`. Who may,
+         *     and `Idempotency-Key`, as for start.
+         */
+        post: operations["refreshIglooLanguages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/refresh-secrets": {
         parameters: {
             query?: never;
@@ -15495,6 +15520,41 @@ export interface operations {
                 };
             };
         };
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    refreshIglooLanguages: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description The igloo as it is now. */
             202: {

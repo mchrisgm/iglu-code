@@ -25,8 +25,14 @@ export function Languages({ igloo, onUpgraded }: { igloo: Igloo; onUpgraded: (ig
       </ErrorState>
     )
   const langs = loaded.data.languages
-  if (langs.length === 0) return <p className="page__hint">This igloo has no language versions from Iglu.</p>
   const running = igloo.status === 'running'
+  if (langs.length === 0)
+    return (
+      <>
+        <p className="page__hint">This igloo has no language versions from Iglu.</p>
+        {running && <CheckPins igloo={igloo} onDone={loaded.retry} />}
+      </>
+    )
   return (
     <div className="languages" data-tour="igloo-languages">
       <ul className="languages__list">
@@ -48,8 +54,48 @@ export function Languages({ igloo, onUpgraded }: { igloo: Igloo; onUpgraded: (ig
           )
         })}
       </ul>
+      {running && <CheckPins igloo={igloo} onDone={loaded.retry} />}
       {!running && langs.some((l) => l.upgrades.length > 0) && <p className="page__hint">Start the igloo to upgrade a language.</p>}
       {asked && <Confirm igloo={igloo} upgrade={asked} onCancel={() => setAsked(undefined)} onDone={onUpgraded} />}
+    </div>
+  )
+}
+
+/** Installs what the repositories pin now, without waiting for the next start (spec §12.22). */
+function CheckPins({ igloo, onDone }: { igloo: Igloo; onDone: () => void }) {
+  const [sending, setSending] = useState(false)
+  const [result, setResult] = useState<{ error?: string }>()
+  const check = () => {
+    setSending(true)
+    setResult(undefined)
+    sendJSON<Igloo>('POST', `/api/igloos/${igloo.id}/languages/refresh`, undefined, { 'Idempotency-Key': crypto.randomUUID() }).then(
+      () => {
+        setSending(false)
+        setResult({})
+        onDone()
+      },
+      (e: unknown) => {
+        setSending(false)
+        const err = e instanceof ApiError ? e : new ApiError(0)
+        setResult({ error: (err.status && err.detail) || 'Unable to check the pins. Check your connection and try again.' })
+      },
+    )
+  }
+  return (
+    <div className="languages__actions">
+      <Button loading={sending} onClick={check} data-tour="igloo-check-pins">
+        Check repository pins
+      </Button>
+      {result &&
+        (result.error ? (
+          <p className="notice notice--error" role="alert">
+            {result.error}
+          </p>
+        ) : (
+          <p className="page__hint" role="status">
+            Repository pins checked.
+          </p>
+        ))}
     </div>
   )
 }

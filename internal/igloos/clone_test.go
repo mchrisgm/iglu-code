@@ -249,6 +249,16 @@ func TestARepositorysPinsAreInstalledOrFallBackToTheNearestAllowed(t *testing.T)
 	if last := d.runtimes[len(d.runtimes)-1]; !reflect.DeepEqual(last.Selected, []agentapi.Override{{Dir: "app", Lang: "r", Version: "4.4.1"}}) {
 		t.Errorf("an R pin: selected %+v", last.Selected)
 	}
+	// A pin changed in a running igloo is honoured when the owner asks.
+	d.repoPins = agentapi.Pins{Repos: map[string]map[string]string{"app": {"python": "3.13"}}}
+	asked := len(d.runtimes)
+	f.exec(t, `DELETE FROM igloo_runtimes WHERE igloo_id = $1 AND version = '3.13.1'`, id)
+	if _, err := f.RefreshPins(ctx, id.String(), audit.Event{Actor: audit.Actor{UserID: f.owner}}); err != nil {
+		t.Fatal(err)
+	}
+	if last := d.runtimes[len(d.runtimes)-1]; len(d.runtimes) != asked+1 || last.Runtimes[len(last.Runtimes)-1].Version != "3.13.1" || f.audits(t, "igloo.refresh_languages", "success") != 1 {
+		t.Errorf("after checking the pins %+v", last)
+	}
 }
 
 // The agent's count shows on the igloo while it clones (spec §10); an agent

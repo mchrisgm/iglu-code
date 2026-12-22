@@ -240,6 +240,10 @@ For Python, Node.js, Java, Go and Rust (and R and .NET, below), Iglu resolves ea
   the `.mise.local.toml` Iglu wrote).
 - **No version of the language allowed**: nothing is installed; the notice says so.
 
+Pins are read after a clone Iglu makes and at every start. After changing a pin, or
+cloning by hand, **Check repository pins** (Edit settings → Languages) does the same for a
+running igloo.
+
 **R and .NET** pins are honoured too, though mise cannot switch them: the pin is resolved
 the same way, and the agent records the version for the repository in
 `/etc/iglu/pins/<repository>/<lang>`. Its wrappers for `R`, `Rscript` and `dotnet`

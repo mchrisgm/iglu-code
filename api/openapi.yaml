@@ -2420,6 +2420,40 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/languages/refresh:
+    post:
+      operationId: refreshIglooLanguages
+      summary: Check a running igloo's repository pins again.
+      description: |
+        "Check repository pins" (spec §12.22): reads the version pins of the
+        repositories in the igloo and installs the allowed versions, as at a
+        start, for a pin changed or a repository cloned since. Answers 202
+        with the igloo once done; 409 for one that is not running or whose
+        pins cannot be read. Audited as `igloo.refresh_languages`. Who may,
+        and `Idempotency-Key`, as for start.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: The igloo as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/refresh-secrets:
     post:
       operationId: refreshIglooSecrets

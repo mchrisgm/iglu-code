@@ -125,6 +125,14 @@ func TestIglooActionsAreForTheOwnerAndWhoeverControlsIgloos(t *testing.T) {
 		t.Errorf("Alice refreshing secrets = %d %s", rec.Code, rec.Body)
 	}
 
+	pins := "/api/igloos/" + id + "/languages/refresh"
+	if rec := call(s, http.MethodPost, pins, dave); rec.Code != http.StatusNotFound {
+		t.Errorf("Dave checking pins = %d", rec.Code)
+	}
+	if rec := call(s, http.MethodPost, pins, erin); rec.Code != http.StatusForbidden {
+		t.Errorf("Erin checking pins = %d", rec.Code)
+	}
+
 	stop := "/api/igloos/" + id + "/stop"
 	if rec := call(s, http.MethodPost, stop, dave); rec.Code != http.StatusNotFound {
 		t.Errorf("Dave stopping = %d", rec.Code)
