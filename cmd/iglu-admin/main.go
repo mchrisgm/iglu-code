@@ -17,7 +17,9 @@ const usage = `Usage: iglu-admin <command>
 
 Commands:
   rotate-keys                   Seal every stored secret again with the newest key in IGLU_ENC_KEYS
+  verify-audit                  Check the hash chain of the audit log in the database
   verify-audit-archive FILE...  Check the hash chain inside audit archive files
+  orphans                       List containers tagged iglu that no igloo owns
   template register FLAGS       Register a built template; its enrolment key is read from stdin
   template import-scan FLAGS    Store a template version's vulnerability scan, read from stdin
   resolver-config -forward IP   Print unbound configuration for the data source catalogue's internal names
@@ -28,9 +30,9 @@ Commands:
   status post FLAGS             Post an incident or maintenance to the status page's static copy, even while Iglu is down
   emergency-stop FLAGS          Stop, or cut off, every igloo in a scope through the database and Proxmox, even while the web UI is down
 
-rotate-keys, template import-scan, internal-ca and breakglass read
+rotate-keys, verify-audit, template import-scan, internal-ca and breakglass read
 IGLU_DATABASE_URL and IGLU_ENC_KEYS from the environment, as iglu-server does;
-template register and resolver-config need IGLU_DATABASE_URL; verify-audit-archive needs neither;
+template register, orphans and resolver-config need IGLU_DATABASE_URL; verify-audit-archive needs neither;
 status post also stores the post when the database answers; emergency-stop
 needs both, and IGLU_PVE_TOKEN_SECRET.
 Run "iglu-admin template register -h", "iglu-admin template import-scan -h",
@@ -76,6 +78,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 	}
 	if flags.NArg() >= 1 && flags.Arg(0) == "emergency-stop" {
 		return emergencyStop(ctx, flags.Args()[1:], getenv, stdin, stdout, stderr)
+	}
+	if flags.NArg() == 1 && flags.Arg(0) == "verify-audit" {
+		return verifyAudit(ctx, getenv, stdout, stderr)
+	}
+	if flags.NArg() == 1 && flags.Arg(0) == "orphans" {
+		return orphans(ctx, getenv, stdout, stderr)
 	}
 	if flags.NArg() > 1 && flags.Arg(0) == "verify-audit-archive" {
 		return verifyArchives(flags.Args()[1:], stdout, stderr)

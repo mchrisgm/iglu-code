@@ -79,8 +79,8 @@ Each time Iglu starts it compares the cluster with its igloo records, once Proxm
 answers (it tries again every minute until then):
 
 - A container tagged `iglu` that no igloo owns is an **orphan**. Iglu lists it
-  (`GET /api/admin/igloos/orphans`, needs `cluster.manage`) and logs it, and never
-  deletes it. Decide on Proxmox whether to keep or remove it.
+  under Admin → Cluster (needs `cluster.manage`) and in `iglu-admin orphans`, logs it,
+  and never deletes it. Decide on Proxmox whether to keep or remove it.
 - An igloo whose container is gone is put in error with "container missing".
 - An igloo stuck in a transitional state (creating, starting, stopping and so on) for
   over 15 minutes is put in error. This one is also checked every minute while Iglu runs.

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ApiError, getJSON, sendJSON } from '../api/client'
 import { Button, Checkbox, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
-import { drainText, nodeLoadText, recoverText, nodeState, parseLabels, seenText, type ClusterNode, type ClusterNodes, type NodeIgloo } from './clusterView'
+import { drainText, nodeLoadText, recoverText, nodeState, parseLabels, seenText, type ClusterNode, type ClusterNodes, type NodeIgloo, type Orphan } from './clusterView'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 
@@ -116,6 +116,7 @@ export function Cluster() {
           })}
         </ul>
       )}
+      {can_manage && <Orphans />}
       {editing && (
         <EditLabels
           key={editing.name}
@@ -167,6 +168,41 @@ export function Cluster() {
         />
       )}
     </main>
+  )
+}
+
+/** Containers tagged iglu that no igloo owns, as Iglu's last start found them (spec §12.1). */
+function Orphans() {
+  const loaded = useLoad(() => getJSON<{ orphans: Orphan[] }>('/api/admin/igloos/orphans'))
+  return (
+    <section aria-labelledby="orphans" data-tour="cluster-orphans">
+      <h2 id="orphans">Containers without an igloo</h2>
+      <p className="page__hint">Tagged iglu on Proxmox, but no igloo owns them. Iglu looks when it starts and never deletes them: decide in Proxmox.</p>
+      {loaded.status === 'loading' ? (
+        <Skeleton label="Loading containers" lines={1} />
+      ) : loaded.status === 'error' ? (
+        <ErrorState title="Unable to load these containers" onRetry={loaded.retry}>
+          Check your connection and try again.
+        </ErrorState>
+      ) : loaded.data.orphans.length === 0 ? (
+        <p>None found when Iglu last started.</p>
+      ) : (
+        <ul className="rows" aria-label="Containers without an igloo">
+          {loaded.data.orphans.map((o) => (
+            <li key={o.vmid}>
+              <div className="rows__title">{o.name || `Container ${o.vmid}`}</div>
+              <div className="rows__meta">
+                <span>
+                  Container {o.vmid} on {o.node}
+                </span>
+                <span>Tags: {o.tags}</span>
+                <span>{seenText(o.last_seen)}</span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }
 
