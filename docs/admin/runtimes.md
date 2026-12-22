@@ -247,7 +247,9 @@ after Iglu's warning. Tool pins are read but not honoured: tool versions are the
 policy's.
 
 The Iglu extension
-shows the warning once it exists (STATUS row 22). An override Iglu wrote stays after the
+shows one warning for each such repository, with a button to the igloo's settings (the
+agent reports what it wrote on its socket, so the igloo needs the newer agent and
+extension). An override Iglu wrote stays after the
 pinned version becomes allowed, until the person deletes `.mise.local.toml`.
 
 ### Upgrading a language in an igloo

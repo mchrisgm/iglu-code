@@ -16,6 +16,8 @@ export type EditorInfo = {
   sites: { name: string; state: string; url: string }[]
   jobs: { name: string; next_run?: string; last_result: string }[]
   tutorials: { id: string; title: string; required: boolean; done: boolean }[]
+  /** Pins an allowed version stands in for; absent from older agents. */
+  fallbacks?: { dir: string; lang: string; pinned: string; used: string }[]
 }
 
 export type Source = {

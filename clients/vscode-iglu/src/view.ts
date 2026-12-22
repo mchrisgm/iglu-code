@@ -27,6 +27,15 @@ export function shouldWarn(info: EditorInfo, now: number, warnedFor: string | un
   return left > 0 && left <= warnBefore
 }
 
+/** One warning per repository whose pinned versions the policy does not allow (spec §12.22), leaving out those already said. */
+export function pinWarnings(info: EditorInfo, said: ReadonlySet<string>): string[] {
+  const byDir = new Map<string, string[]>()
+  for (const f of info.fallbacks ?? []) {
+    byDir.set(f.dir, [...(byDir.get(f.dir) ?? []), `${f.lang} ${f.pinned} is pinned but not allowed; ${f.used} is used instead.`])
+  }
+  return [...byDir].map(([dir, lines]) => `${dir}: ${lines.join(' ')}`).filter((m) => !said.has(m))
+}
+
 const size = (i: EditorInfo) => `${i.cores} cores · ${Math.round(i.memory_mb / 1024)} GB memory · ${i.disk_gb} GB disk`
 
 /** The Igloo panel: apps, size, template version and update, and the links into Iglu. */
