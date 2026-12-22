@@ -27,6 +27,14 @@ export const modeText = (m: Mode) => (m === 'read' ? 'Read' : 'Read and write')
 
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
 
+type Ask = { mode: Mode; justification: string; days: number; folders: string; igloos: string[] }
+
+/** The body of an access request (spec §8.4); only a drive has narrower paths, one per line. */
+export function askBody(s: MySource, { folders, justification, ...ask }: Ask) {
+  const subpaths = folders.split('\n').map((l) => l.trim()).filter(Boolean)
+  return { source: s.slug, ...ask, justification: justification.trim(), ...(kindOf(s.type) === 'Drives' && subpaths.length ? { subpaths } : {}) }
+}
+
 /** The facts a dialog card shows under a source's name (spec §8.4). */
 export function cardFacts(s: MySource, option?: Option): string[] {
   const auth = option?.auth_mode ?? s.grant?.auth_mode ?? s.options[0]?.auth_mode

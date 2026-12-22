@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askable, attachable, cardFacts, ruleLines, kindOf, lockedBy, modeText, notesOf, optionFor, statusTone, unmetBy, viaText, type Attachment, type MySource } from './iglooDataView'
+import { askable, attachable, askBody, cardFacts, ruleLines, kindOf, lockedBy, modeText, notesOf, optionFor, statusTone, unmetBy, viaText, type Attachment, type MySource } from './iglooDataView'
 
 const source = (slug: string, more: Partial<MySource> = {}): MySource => ({
   slug, name: slug, description: '', type: 'postgres', environment: 'uat', classification: 'internal', owners: [], tags: [], docs_url: '', options: [], ...more,
@@ -83,5 +83,10 @@ describe('the dialog’s data', () => {
     expect(optionFor(s, 'read', () => false)).toBe(desk)
     expect(ruleLines(firm)).toEqual(['From Quant (group Quant Research, version 3)', 'Firm limits the mode to read'])
     expect(ruleLines(desk)).toEqual(['From Desk (version 2)'])
+  })
+  it('asks for narrower folders of a drive only, and names the igloos', () => {
+    const ask = { mode: 'read' as const, justification: ' Month end ', days: 7, folders: '\\q4\n\n \\q3 ', igloos: ['i1'] }
+    expect(askBody(source('d', { type: 'smb' }), ask)).toEqual({ source: 'd', mode: 'read', justification: 'Month end', days: 7, igloos: ['i1'], subpaths: ['\\q4', '\\q3'] })
+    expect(askBody(source('p'), ask)).not.toHaveProperty('subpaths')
   })
 })
