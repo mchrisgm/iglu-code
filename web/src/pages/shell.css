@@ -1098,6 +1098,16 @@
   margin: 0;
 }
 
+.transfer__part .facts {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.transfer__part h4 {
+  margin: var(--space-2) 0 0;
+}
+
 .transfer__backups {
   display: grid;
   gap: var(--space-2);

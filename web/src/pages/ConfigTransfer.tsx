@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { ApiError, downloadJSON, getJSON, sendFile, sendJSON, type ConfigBackups, type ImportResult, type ImportValidation, type Me, type SettingCategory } from '../api/client'
+import { ApiError, downloadJSON, getJSON, sendFile, sendJSON, type ConfigBackups, type ConfigGit, type ImportResult, type ImportValidation, type Me, type SettingCategory } from '../api/client'
 import { Button, Checkbox, Select, Skeleton, StatusBadge, TextField, Time } from '../components'
-import { applies, blockers, exportKinds, exportSelection, firstExport, firstImport, importRequest, mappingKey, nameOnly, signatureLabel, tally, type ExportChoice, type ImportChoice } from './transferView'
+import { applies, blockers, exportKinds, exportSelection, driftLabel, firstExport, firstImport, importRequest, mappingKey, nameOnly, signatureLabel, tally, type ExportChoice, type ImportChoice } from './transferView'
 import { useLoad } from './useLoad'
 import { dateFormat } from '../time'
 
@@ -37,6 +37,7 @@ export function ConfigTransfer({ me, categories }: { me: Me; categories: Setting
     <div className="transfer">
       {canExport && <ExportForm categories={categories} />}
       {canImport && <ImportForm />}
+      {canExport && <GitRepository canImport={canImport} />}
       {canExport && <BackupList />}
     </div>
   )
@@ -168,6 +169,109 @@ function BackupList() {
   )
 }
 
+/** Configuration as code (spec §13.4): the repository Iglu commits to, what was edited there, and proposing that. */
+function GitRepository({ canImport }: { canImport: boolean }) {
+  const loaded = useLoad(() => getJSON<ConfigGit>('/api/admin/config-git'))
+  const [reading, setReading] = useState(false)
+  const [error, setError] = useState('')
+  const [validation, setValidation] = useState<ImportValidation>()
+  const [done, setDone] = useState<ImportResult>()
+  const propose = () => {
+    setReading(true)
+    setError('')
+    setValidation(undefined)
+    setDone(undefined)
+    sendJSON<ImportValidation>('POST', '/api/admin/config-git/propose').then(
+      (v) => {
+        setReading(false)
+        setValidation(v)
+        loaded.refresh() // Iglu looked at the repository just now
+      },
+      (e: unknown) => {
+        setReading(false)
+        setError(failure(e))
+      },
+    )
+  }
+  const git = loaded.status === 'ready' ? loaded.data : undefined
+  return (
+    <section className="transfer__part" aria-labelledby="git-title" data-tour="config-git">
+      <h3 id="git-title">Configuration as code</h3>
+      {loaded.status === 'loading' && <Skeleton label="Loading the repository" lines={2} />}
+      {loaded.status === 'error' && (
+        <p className="notice notice--error" role="alert">
+          Unable to load the repository. <Button variant="ghost" onClick={loaded.retry}>Try again</Button>
+        </p>
+      )}
+      {git && !git.repo && <p className="settings__help">Off. Name a configuration repository below to have Iglu commit every applied change to git.</p>}
+      {git?.repo && (
+        <>
+          <p className="settings__help">Iglu commits every applied change here, and never writes over a file someone edited.</p>
+          <dl className="facts">
+            <dt>Repository</dt>
+            <dd className="transfer__file">{git.repo}</dd>
+            <dt>Branch</dt>
+            <dd>{git.branch}</dd>
+            <dt>Iglu’s last commit</dt>
+            <dd>
+              {git.commit ? <code title={git.commit}>{git.commit.slice(0, 10)}</code> : 'None yet'}
+              {git.committed_at && (
+                <>
+                  , <Time at={git.committed_at}>{when(new Date(git.committed_at))}</Time>
+                </>
+              )}
+            </dd>
+            <dt>Last checked</dt>
+            <dd>{git.checked_at ? <Time at={git.checked_at}>{when(new Date(git.checked_at))}</Time> : 'Not yet. Iglu looks within a minute.'}</dd>
+          </dl>
+          {git.problem && (
+            <p className="notice notice--error" role="alert">
+              {git.problem}
+            </p>
+          )}
+          {git.drift.length > 0 && (
+            <>
+              <h4 id="git-drift">Edited in the repository</h4>
+              <p className="settings__help">Iglu does not follow these edits. Propose them here, or revert them there.</p>
+              <ul className="transfer__backups" aria-labelledby="git-drift" data-tour="config-git-drift">
+                {git.drift.map((d) => (
+                  <li key={d.path}>
+                    <span className="transfer__file">{d.path}</span>
+                    <StatusBadge tone={driftLabel[d.change].tone}>{driftLabel[d.change].text}</StatusBadge>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {!git.problem && git.checked_at && git.drift.length === 0 && <p className="notice">The repository matches Iglu.</p>}
+          {canImport && (
+            <div className="page__actions">
+              <Button onClick={propose} disabled={reading} data-tour="config-git-propose">
+                {reading ? 'Reading the repository…' : 'Propose from git'}
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+      {error && (
+        <p className="notice notice--error" role="alert">
+          {error}
+        </p>
+      )}
+      {done && <Imported result={done} />}
+      {validation && !done && <ImportReview key={validation.id} validation={validation} strategy="overwrite" onDone={setDone} />}
+    </section>
+  )
+}
+
+function Imported({ result }: { result: ImportResult }) {
+  return (
+    <p className="notice" role="status">
+      Imported: {result.applied.length === 0 ? 'nothing needed changing.' : result.applied.map((a) => `${a.path} ${appliedWords[a.action]}`).join(', ') + '.'}
+    </p>
+  )
+}
+
 function ImportForm() {
   const [checking, setChecking] = useState(false)
   const [error, setError] = useState('')
@@ -210,18 +314,14 @@ function ImportForm() {
           {error}
         </p>
       )}
-      {done && (
-        <p className="notice" role="status">
-          Imported: {done.applied.length === 0 ? 'nothing needed changing.' : done.applied.map((a) => `${a.path} ${appliedWords[a.action]}`).join(', ') + '.'}
-        </p>
-      )}
+      {done && <Imported result={done} />}
       {validation && !done && <ImportReview key={validation.id} validation={validation} onDone={setDone} />}
     </section>
   )
 }
 
-export function ImportReview({ validation: v, onDone }: { validation: ImportValidation; onDone: (r: ImportResult) => void }) {
-  const [choice, setChoice] = useState<ImportChoice>(firstImport)
+export function ImportReview({ validation: v, strategy = 'skip', onDone }: { validation: ImportValidation; strategy?: ImportChoice['strategy']; onDone: (r: ImportResult) => void }) {
+  const [choice, setChoice] = useState<ImportChoice>({ ...firstImport, strategy })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [showUnchanged, setShowUnchanged] = useState(false)
