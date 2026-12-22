@@ -26,7 +26,7 @@ func TestANewRequestWaitsBehindAnOlderOneForTheSameTeam(t *testing.T) {
 	f.exec(t, `INSERT INTO group_quotas (group_id, running_cores) VALUES ($1, 8)`, team)
 	sized := func(name, status string, cores int) pgtype.UUID {
 		id := f.igloo(t, name, status, 0, 0)
-		f.exec(t, `UPDATE igloos SET billing_group_id = $2, settings_json = jsonb_build_object('igloos.cores', $3::int) WHERE id = $1`, id, team, cores)
+		f.exec(t, `UPDATE igloos SET billing_group_id = $2, settings_json = jsonb_build_object('igloos.cores', $3::int, 'igloos.memory_mb', 1024, 'igloos.disk_gb', 10) WHERE id = $1`, id, team, cores)
 		return id
 	}
 	sized("busy", "running", 6)
@@ -41,10 +41,16 @@ func TestANewRequestWaitsBehindAnOlderOneForTheSameTeam(t *testing.T) {
 
 	// Room for the older one only: it gets in, and the later one keeps waiting.
 	f.exec(t, `UPDATE group_quotas SET running_cores = 10`)
-	if err := f.AdmitWaiting(ctx); err != nil {
+	// These igloos have no container, so a start fails and gives its place back.
+	// Alice's is held until bob has been answered too.
+	held := &heldStarts{API: f.pve, gate: make(chan struct{})}
+	f.pve = held
+	err := f.AdmitWaiting(ctx)
+	close(held.gate)
+	f.actions.Wait()
+	if err != nil {
 		t.Fatal(err)
 	}
-	f.actions.Wait()
 	for id, waits := range map[pgtype.UUID]bool{alice: false, bob: true} {
 		if ig, _ := f.Get(ctx, id.String()); ig.WaitAction.Valid != waits {
 			t.Errorf("%s waiting = %v, want %v", ig.Name, ig.WaitAction.Valid, waits)
