@@ -92,8 +92,9 @@ data_access.any(source.type == 'smb')
 'groups.manage' in permissions
 ```
 
-A setting whose options have an order compares by it, as in the second line. An expression that
-cannot be worked out counts as false. Give a tutorial for admins the permission it teaches, so
+A setting whose options have an order compares by it, as in the second line. Compare a setting
+that is not simply on or off with a value: `hosting.max_exposure` alone is refused when you save.
+An expression that cannot be worked out for a person counts as false. Give a tutorial for admins the permission it teaches, so
 that only people who can do the task see it.
 
 ## Variables

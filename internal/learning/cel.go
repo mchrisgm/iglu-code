@@ -122,7 +122,31 @@ func compileNew(expr string) (cel.Program, error) {
 	if checked.OutputType() != cel.BoolType && checked.OutputType() != cel.DynType {
 		return nil, fmt.Errorf("must be true or false, not %s", checked.OutputType())
 	}
-	return e.Program(checked, cel.CostLimit(10000))
+	prg, err := e.Program(checked, cel.CostLimit(10000))
+	if err != nil || checked.OutputType() == cel.BoolType {
+		return prg, err
+	}
+	// The compiler does not know what a policy field holds, so the defaults show
+	// it: a field alone that is not on or off would never hold (D-189).
+	out, _, err := prg.Eval(Facts{Entitlements: policyDefaults()}.activation())
+	if err != nil {
+		return nil, err
+	}
+	if out.Type() != types.BoolType {
+		return nil, fmt.Errorf("must be true or false, not %s; compare it with a value", out.Type().TypeName())
+	}
+	return prg, nil
+}
+
+// policyDefaults are every policy field's default value.
+func policyDefaults() map[string]json.RawMessage {
+	out := map[string]json.RawMessage{}
+	for _, d := range registry.All() {
+		if slices.Contains(d.Scopes, registry.ScopePolicy) {
+			out[d.Key], _ = json.Marshal(d.Default)
+		}
+	}
+	return out
 }
 
 // Holds evaluates an expression for a person: empty holds, and so does
