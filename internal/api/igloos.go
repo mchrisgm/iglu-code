@@ -517,6 +517,9 @@ func (s *Server) startIgloo(ctx context.Context, id string, by audit.Event) (igl
 // as many as igloos.max_running_igloos allows. Admission checks it again
 // under the owner's lock, for two requests at once.
 func (s *Server) roomToRun(ctx context.Context, ig igloos.Igloo) error {
+	if ig.Practice { // never counts (§29.3)
+		return nil
+	}
 	owner := ig.OwnerID.String()
 	ents, err := s.entitlements.For(ctx, owner)
 	if err != nil {

@@ -301,6 +301,18 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 			return Igloo{}, err
 		}
 	}
+	// Starting or resuming takes from the team's pools and the cluster, and
+	// so does a restore that starts an igloo that was not running.
+	starts := a.done == "running" || a.done == "starting" && was != "running"
+	// A failed node's recovery brings back what was running; it is not a new
+	// start. Practice igloos never count (§29.3).
+	most := int64(-1)
+	if starts && a.name != "recover" && !ig.Practice {
+		// Read before the transaction: it takes its own connections.
+		if most, err = s.runningLimit(ctx, ig.OwnerID.String()); err != nil {
+			return Igloo{}, err
+		}
+	}
 	waited := false
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
@@ -312,12 +324,9 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 		} else if err != nil {
 			return err
 		}
-		// Starting or resuming takes from the team's pools and the cluster, and
-		// so does a restore that starts an igloo that was not running.
-		if a.done == "running" || a.done == "starting" && was != "running" {
-			// A failed node's recovery brings back what was running; it is not a new start.
-			if a.name != "recover" {
-				if err := s.ownerRoom(ctx, q, ig); err != nil {
+		if starts {
+			if most >= 0 {
+				if err := ownerRoom(ctx, q, ig, most); err != nil {
 					return err
 				}
 			}
@@ -399,26 +408,31 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 	return ig, nil
 }
 
-// ownerRoom refuses to start an igloo past its owner's running limit
-// (igloos.max_running_igloos). It holds the owner's lock for the rest of q's
-// transaction, so two starts at once cannot both take the last place (spec
-// §12.9). A request already waiting was counted when it joined the queue.
-func (s *Service) ownerRoom(ctx context.Context, q *store.Queries, ig Igloo) error {
+// runningLimit is an owner's igloos.max_running_igloos, or -1 with no limit.
+func (s *Service) runningLimit(ctx context.Context, owner string) (int64, error) {
 	if s.Entitlements == nil {
-		return nil
+		return -1, nil
 	}
-	ents, err := s.Entitlements.For(ctx, ig.OwnerID.String())
+	ents, err := s.Entitlements.For(ctx, owner)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	limit, ok := ents["igloos.max_running_igloos"]
 	if !ok {
-		return nil
+		return -1, nil
 	}
 	var most int64
 	if err := json.Unmarshal(limit.Value, &most); err != nil {
-		return fmt.Errorf("igloos.max_running_igloos: %w", err)
+		return 0, fmt.Errorf("igloos.max_running_igloos: %w", err)
 	}
+	return most, nil
+}
+
+// ownerRoom refuses to start an igloo when its owner already runs most. It
+// holds the owner's lock for the rest of q's transaction, so two starts at
+// once cannot both take the last place (spec §12.9). A request already
+// waiting was counted when it joined the queue.
+func ownerRoom(ctx context.Context, q *store.Queries, ig Igloo, most int64) error {
 	if err := q.LockOwnerIgloos(ctx, ig.OwnerID.String()); err != nil {
 		return err
 	}
