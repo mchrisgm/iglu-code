@@ -109,6 +109,60 @@ func (e DataSourceType) Valid() bool {
 	}
 }
 
+// Defines values for SettingPartType.
+const (
+	Bool           SettingPartType = "bool"
+	Cidr           SettingPartType = "cidr"
+	Cron           SettingPartType = "cron"
+	Domain         SettingPartType = "domain"
+	Duration       SettingPartType = "duration"
+	Enum           SettingPartType = "enum"
+	Int            SettingPartType = "int"
+	List           SettingPartType = "list"
+	NamingTemplate SettingPartType = "naming_template"
+	Number         SettingPartType = "number"
+	Object         SettingPartType = "object"
+	Regex          SettingPartType = "regex"
+	SecretRef      SettingPartType = "secret_ref"
+	String         SettingPartType = "string"
+)
+
+// Valid indicates whether the value is a known member of the SettingPartType enum.
+func (e SettingPartType) Valid() bool {
+	switch e {
+	case Bool:
+		return true
+	case Cidr:
+		return true
+	case Cron:
+		return true
+	case Domain:
+		return true
+	case Duration:
+		return true
+	case Enum:
+		return true
+	case Int:
+		return true
+	case List:
+		return true
+	case NamingTemplate:
+		return true
+	case Number:
+		return true
+	case Object:
+		return true
+	case Regex:
+		return true
+	case SecretRef:
+		return true
+	case String:
+		return true
+	default:
+		return false
+	}
+}
+
 // DataAuthMode How a source's connections authenticate (spec §8.2). Kerberos is not offered.
 type DataAuthMode string
 
@@ -182,6 +236,41 @@ type GitCredentialRequest struct {
 	Path     string `json:"path"`
 	Protocol string `json:"protocol"`
 }
+
+// SettingPart One part of a setting whose value is an object or a list of objects,
+// described as a setting is: `fields` are an object's fixed parts,
+// `values` what each free name holds, `item` one entry of a list.
+type SettingPart struct {
+	Allowed *[]string `json:"allowed,omitempty"`
+	Elem    *string   `json:"elem,omitempty"`
+
+	// EmptyMeansAll Only when true; an empty list allows everything.
+	EmptyMeansAll *bool          `json:"empty_means_all,omitempty"`
+	Fields        *[]SettingPart `json:"fields,omitempty"`
+
+	// Item One part of a setting whose value is an object or a list of objects,
+	// described as a setting is: `fields` are an object's fixed parts,
+	// `values` what each free name holds, `item` one entry of a list.
+	Item     *SettingPart `json:"item,omitempty"`
+	Key      string       `json:"key"`
+	KeyLabel *string      `json:"key_label,omitempty"`
+	Label    string       `json:"label"`
+	Max      *float64     `json:"max,omitempty"`
+	Min      *float64     `json:"min,omitempty"`
+
+	// Required Only when true; the part must be given.
+	Required *bool           `json:"required,omitempty"`
+	Type     SettingPartType `json:"type"`
+	Unit     *string         `json:"unit,omitempty"`
+
+	// Values One part of a setting whose value is an object or a list of objects,
+	// described as a setting is: `fields` are an object's fixed parts,
+	// `values` what each free name holds, `item` one entry of a list.
+	Values *SettingPart `json:"values,omitempty"`
+}
+
+// SettingPartType defines model for SettingPart.Type.
+type SettingPartType string
 
 // IssueDataCredentialJSONBody defines body for IssueDataCredential for application/json ContentType.
 type IssueDataCredentialJSONBody struct {
