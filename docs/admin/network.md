@@ -109,7 +109,8 @@ servers count the same traffic once and a restart loses none. A router VM gatewa
 
 Iglu also keeps the two as Proxmox cluster IPSets
 (`/etc/pve/firewall/cluster.fw`, or **Datacenter → Firewall → IPSet**), and makes them
-when they are missing:
+when they are missing. Its token needs `Sys.Audit` and `Sys.Modify` on `/` for that
+([`IGLU_DATA=1 scripts/create-pve-token.sh`](proxmox.md#create-the-api-token)):
 
 ```
 [IPSET iglu_infra] # the Iglu host

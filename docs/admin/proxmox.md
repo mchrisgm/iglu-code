@@ -41,6 +41,13 @@ For [igloo backups](backups.md), pass the backup storage as a fourth argument
 on `/storage/<backup storage>`, and a second role, `IgluBackupJobs`, gives `Sys.Modify` on
 `/` without propagation: Proxmox checks exactly that to change the cluster's backup jobs.
 
+For [data sources](data-sources.md) that igloos reach directly, such as databases and
+network drives, run it with `IGLU_DATA=1` in front. A third role, `IgluDataSources`, gives
+`Sys.Audit` and `Sys.Modify` on `/` without propagation: Proxmox checks those to read and
+change the cluster's IPSets, where Iglu keeps the addresses igloos may reach
+(`iglu_services`). They also cover the rest of the cluster firewall and the backup jobs, so
+leave them out when no data source is attached directly.
+
 Proxmox lets only `root@pam` set bind mounts, which a token cannot do, so drive mounts
 (§8.5) are set by `iglu-hostd` on the node, not through this token.
 

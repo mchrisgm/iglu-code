@@ -1,7 +1,7 @@
 #!/bin/sh
 # Creates the Proxmox user, role and API token Iglu uses (spec §12.1, §31).
 # Run it once as root on any node of the cluster:
-#   [IGLU_HA=1] scripts/create-pve-token.sh [pool] [storage] [bridge] [backup storage]
+#   [IGLU_DATA=1] [IGLU_HA=1] scripts/create-pve-token.sh [pool] [storage] [bridge] [backup storage]
 # It prints the token secret once; put it in Iglu's environment as
 # IGLU_PVE_TOKEN_SECRET and set cluster.pve_token_id to iglu@pve!iglu.
 set -eu
@@ -40,6 +40,15 @@ fi
 if [ "${IGLU_HA:-}" = 1 ]; then
   pveum role add IgluHA -privs "Sys.Audit Sys.Console" 2>/dev/null || pveum role modify IgluHA -privs "Sys.Audit Sys.Console"
   pveum acl modify / -user iglu@pve -role IgluHA -propagate 0
+fi
+
+# Data sources reached directly (spec §7.2, §8.6): Proxmox checks Sys.Audit on
+# "/" to read the cluster's IPSets and Sys.Modify on "/" to change them. Not
+# propagated, it reaches no node, but it covers the whole cluster firewall, so
+# it is granted only when asked for.
+if [ "${IGLU_DATA:-}" = 1 ]; then
+  pveum role add IgluDataSources -privs "Sys.Audit Sys.Modify" 2>/dev/null || pveum role modify IgluDataSources -privs "Sys.Audit Sys.Modify"
+  pveum acl modify / -user iglu@pve -role IgluDataSources -propagate 0
 fi
 
 # privsep 0: the token has exactly the user's privileges above. Run again (to

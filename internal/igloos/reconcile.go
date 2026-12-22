@@ -122,6 +122,10 @@ func (s *services) failed() {
 // failure elsewhere never cuts an igloo off.
 func (r *Reconciler) syncServices(ctx context.Context) error {
 	if err := r.ensureIPSets(ctx); err != nil {
+		var pe *proxmox.Error
+		if len(r.services.at) == 0 && errors.As(err, &pe) && pe.Kind == proxmox.Denied {
+			return nil // no igloo reaches data directly, and a token without the rights never added any
+		}
 		return err
 	}
 	have, err := r.svc.pve.IPSet(ctx, ServicesIPSet)
@@ -193,6 +197,9 @@ func (r *Reconciler) gatewayServices(ctx context.Context) error {
 	send := hostapi.Services{Elements: gatewayElements(ctx, entries)}
 	var errs []error
 	for _, n := range nodes {
+		if n.Status == "offline" { // told once it is back
+			continue
+		}
 		host, err := r.Hosts.For(n.Node)
 		if errors.Is(err, hostapi.ErrNoHelper) {
 			continue

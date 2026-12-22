@@ -222,6 +222,50 @@ func TestReconcileAuditsADataNameThatResolvesElsewhere(t *testing.T) {
 	}
 }
 
+// cluster answers only what syncServices asks of Proxmox: no IPSet rights,
+// and one node that is off.
+type cluster struct {
+	proxmox.API
+	denied bool
+}
+
+func (c cluster) IPSets(context.Context) ([]string, error) {
+	if c.denied {
+		return nil, &proxmox.Error{Kind: proxmox.Denied, Op: "GET ipset"}
+	}
+	return []string{infraIPSet, ServicesIPSet}, nil
+}
+
+func (cluster) IPSet(context.Context, string) ([]proxmox.IPSetEntry, error) {
+	return []proxmox.IPSetEntry{{CIDR: "10.20.1.5", Comment: servicesComment}}, nil
+}
+
+func (cluster) Resources(context.Context, string) ([]proxmox.Resource, error) {
+	return []proxmox.Resource{{Node: "pve1", Status: "online"}, {Node: "pve2", Status: "offline"}}, nil
+}
+
+func TestTheServicesIPSetNeedsRightsOnlyForDirectDataAndSkipsNodesThatAreOff(t *testing.T) {
+	ctx := context.Background()
+	r := &Reconciler{svc: &Service{pve: cluster{denied: true}}}
+	if err := r.syncServices(ctx); err != nil {
+		t.Errorf("with no data reached directly: %v", err)
+	}
+	r.services.at = map[netip.Addr]bool{netip.MustParseAddr("10.20.1.5"): true}
+	if err := r.syncServices(ctx); err == nil {
+		t.Error("a token that cannot open the gateway must be told")
+	}
+	r.svc.pve = cluster{}
+	var asked []string
+	gateway := hostapi.NewFake()
+	r.Hosts = func(node string) (hostapi.Host, error) {
+		asked = append(asked, node)
+		return gateway.Hosts()(node)
+	}
+	if err := r.syncServices(ctx); err != nil || !slices.Equal(asked, []string{"pve1"}) {
+		t.Errorf("gateways asked: %v, %v", asked, err)
+	}
+}
+
 // §7.2: an exclusion has no counterpart in the gateway's set, so whatever it
 // touches stays out.
 func TestGatewayElementsLeaveOutWhatTheSetCannotHold(t *testing.T) {
