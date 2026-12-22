@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Entitlement, SettingDefinition } from '../api/client'
-import { changedSettings, chipFor, control, progress, sections, ruledName, suggestName, summary, withShippedApps } from './newIglooView'
+import { changedSettings, chipFor, control, progress, sections, ruledName, startOfProject, suggestName, summary, withShippedApps } from './newIglooView'
 
 const def = (over: Partial<SettingDefinition>): SettingDefinition => ({
   key: 'x.y',
@@ -211,5 +211,12 @@ describe('ruledName', () => {
   it('previews the rule with the repository as {name}', () => {
     expect(ruledName('ig', 'firm/Risk_Models')).toEqual({ rule: 'ig', name: 'risk-models', project: 'risk-models' })
     expect(ruledName('ig', '', 'Risk Lab')).toEqual({ rule: 'ig', name: 'workspace', project: 'Risk Lab' })
+  })
+})
+
+describe('startOfProject', () => {
+  it('clones the new project’s repositories, or starts blank', () => {
+    expect(startOfProject([{ provider: 'github', full_name: 'firm/lab' }], 10)).toEqual({ from: 'clone', rows: [{ id: 0, provider: 'github', repo: 'firm/lab' }] })
+    expect(startOfProject([], 10)).toEqual({ from: 'blank', rows: [] })
   })
 })

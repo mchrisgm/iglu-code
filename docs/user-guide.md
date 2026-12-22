@@ -11,7 +11,9 @@ The Dashboard lists your igloos. An igloo is your own workspace: a small compute
 tools, your repositories and the data you may use.
 
 - **New igloo** makes one. Pick a template, give it a name, and choose its size within
-  what your access allows.
+  what your access allows. It can start from repositories you clone, a blank workspace, or
+  a new project (with a new repository named by your firm's rules, or repositories you
+  already have), which it makes first and then carries on with.
 - **Open** takes you into a running igloo in your browser: VS Code, JupyterLab, RStudio or
   the terminal, as your access allows.
 - **Finish** saves your files and installed tools and stops the igloo, so it costs nothing

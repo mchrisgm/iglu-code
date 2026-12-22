@@ -7,8 +7,10 @@ import { teamLine } from './quotaView'
 import { RequestAccess } from './Access'
 import { Languages } from './Languages'
 import { NewIglooData, type Picks } from './NewIglooData'
+import { mayCreateRepos, ProjectStart } from './ProjectFields'
+import type { ProjectChoices, ProjectDetail } from './projectView'
 import { busy, statusLabel, type Igloo } from './iglooView'
-import { changedSettings, choiceWord, progress, ruledName, sections, suggestName, summary, withShippedApps, type Drawn } from './newIglooView'
+import { changedSettings, choiceWord, progress, ruledName, sections, startOfProject, suggestName, summary, withShippedApps, type Drawn } from './newIglooView'
 import './new-igloo.css'
 import { chosenRuntimes, langName, pickerLabel } from './runtimeView'
 import { severityText } from './templateView'
@@ -22,7 +24,7 @@ type Violation = components['schemas']['SettingViolation']
 type Checked = components['schemas']['SettingsChecked']
 type Requestable = { max_days: number; fields: SettingDefinition[]; categories: SettingCategory[] }
 type Settings = Record<string, unknown>
-type Loaded = { choices: Choices; ents: Map<string, Entitlement>; defaults: Settings; requestable: Requestable }
+type Loaded = { projects?: ProjectChoices; choices: Choices; ents: Map<string, Entitlement>; defaults: Settings; requestable: Requestable }
 type Row = Clone & { id: number }
 type Preset = components['schemas']['IglooPreset']
 
@@ -70,10 +72,12 @@ export function NewIgloo({ taken = [], onClose, onCreated, editing, onSaved, pro
       getJSON<{ fields: Entitlement[] }>('/api/entitlements'),
       sendJSON<Checked>('POST', '/api/igloos/validate-settings', { settings: {} }),
       getJSON<Requestable>('/api/me/access-requests/fields'),
+      // The project choices only add "Start from" options, so the dialog works without them.
+      editing || project ? undefined : getJSON<ProjectChoices>('/api/projects/choices').catch(() => undefined),
     ]).then(
       // Editing starts from the igloo's own values; a setting added since it was made takes its default.
-      ([choices, { fields }, checked, requestable]) =>
-        setLoaded({ choices, ents: new Map(fields.map((f) => [f.key, f])), defaults: { ...checked.settings, ...editing?.settings }, requestable }),
+      ([choices, { fields }, checked, requestable, projects]) =>
+        setLoaded({ projects, choices, ents: new Map(fields.map((f) => [f.key, f])), defaults: { ...checked.settings, ...editing?.settings }, requestable }),
       () => setFailed(true),
     )
   }
@@ -160,8 +164,10 @@ type SetUpProps = {
   onSaved: (r: Edited) => void
 }
 
-function SetUp({ loaded, taken, editing, project, onDirty, onCancel, onCreated, onSaved }: SetUpProps) {
+function SetUp({ loaded, taken, editing, project: given, onDirty, onCancel, onCreated, onSaved }: SetUpProps) {
   const { choices, ents, defaults, requestable } = loaded
+  // The page's project, or one made in "Start from".
+  const [project, setProject] = useState(given)
   const formId = useId()
   const entValues = useMemo(() => Object.fromEntries([...ents].map(([k, e]) => [k, e.value])), [ents])
   const usable = choices.templates.filter((t) => t.allowed && t.status !== 'blocked')
@@ -185,7 +191,7 @@ function SetUp({ loaded, taken, editing, project, onDirty, onCancel, onCreated, 
   )
   const keys = useMemo(() => drawn.flatMap((s) => s.groups.flatMap((g) => g.fields.map((f) => f.def.key))), [drawn])
 
-  const [from, setFrom] = useState<'clone' | 'blank'>(project && project.repos.length === 0 ? 'blank' : 'clone')
+  const [from, setFrom] = useState<'clone' | 'blank' | 'new' | 'existing'>(project && project.repos.length === 0 ? 'blank' : 'clone')
   const [name, setName] = useState(() => (choices.naming_rule ? '' : suggestName('', taken)))
   const [named, setNamed] = useState(false) // the person typed a name: stop suggesting one
   const [description, setDescription] = useState('')
@@ -203,7 +209,7 @@ function SetUp({ loaded, taken, editing, project, onDirty, onCancel, onCreated, 
   const [asking, setAsking] = useState<SettingDefinition>()
   const [asked, setAsked] = useState('')
   const [dataPicks, setDataPicks] = useState<Picks>({})
-  const repos = useRepos()
+  const repos = useRepos(project?.id)
   const attempt = useRef<{ body: string; key: string }>(undefined)
 
   const changed =
@@ -240,6 +246,16 @@ function SetUp({ loaded, taken, editing, project, onDirty, onCancel, onCreated, 
   }, [editing, cores, memory, disk])
 
   const cloning = from === 'clone'
+  // A project still to be made: the igloo waits for it.
+  const making = from === 'new' || from === 'existing'
+  const offered = !given && !project && loaded.projects?.enabled ? loaded.projects : undefined
+  const made = (p: ProjectDetail) => {
+    onDirty()
+    const start = startOfProject(p.repos, maxRepos)
+    setProject({ id: p.id, name: p.name, repos: p.repos })
+    setRows(start.rows.length ? start.rows : [{ id: 0, provider: 'github', repo: '' }])
+    setFrom(start.from)
+  }
   const picked = rows.filter((r) => r.repo)
   // Name it after the first repository until the person names it, by their
   // naming rule when they have one.
@@ -256,11 +272,11 @@ function SetUp({ loaded, taken, editing, project, onDirty, onCancel, onCreated, 
     return () => {
       stale = true
     }
-  }, [named, cloning, picked[0]?.repo])
+  }, [named, cloning, picked[0]?.repo, project?.id])
 
   const full = !editing && choices.counts.igloos >= choices.counts.max_igloos
   const edits = editing && changedSettings(choices.fields, defaults, chosen())
-  const stopped = editing ? !edits?.changed.length || violations.length > 0 : full || !template || (cloning && picked.length === 0) || violations.length > 0
+  const stopped = editing ? !edits?.changed.length || violations.length > 0 : full || !template || making || (cloning && picked.length === 0) || violations.length > 0
 
   const save = () => {
     if (!editing) return
@@ -354,6 +370,24 @@ function SetUp({ loaded, taken, editing, project, onDirty, onCancel, onCreated, 
                   label="Blank workspace"
                   note="An empty folder to start from."
                 />
+                {offered && mayCreateRepos(offered) && (
+                  <Radio
+                    name={`${formId}-from`}
+                    checked={from === 'new'}
+                    onChange={() => changed(setFrom)('new')}
+                    label="New project with a new repository"
+                    note="Iglu creates the repository at the provider, named by your firm’s rules."
+                  />
+                )}
+                {offered && (
+                  <Radio
+                    name={`${formId}-from`}
+                    checked={from === 'existing'}
+                    onChange={() => changed(setFrom)('existing')}
+                    label="New project from existing repositories"
+                    note="Repositories you can already reach."
+                  />
+                )}
               </fieldset>
             </Part>
             <Part id={anchor('basics')} title="Basics">
@@ -413,6 +447,7 @@ function SetUp({ loaded, taken, editing, project, onDirty, onCancel, onCreated, 
                   </div>
                 )}
               </fieldset>
+              {offered && (from === 'new' || from === 'existing') && <ProjectStart key={from} choices={offered} from={from} onMade={made} />}
               {cloning && <Repositories repos={repos} rows={rows} onRows={changed(setRows)} />}
             </Part>
             {choices.languages.length > 0 && (
@@ -978,14 +1013,15 @@ function AIProviders({ providers, ackText, value, error, onChange }: { providers
 
 type RepoList = { status: 'loading' } | { status: 'error' } | { status: 'ready'; repos: Repo[]; problems: { provider: string; message: string }[] }
 
-function useRepos(): RepoList {
+/** The person's repositories; read again when after changes, such as a repository just made. */
+function useRepos(after?: string): RepoList {
   const [list, setList] = useState<RepoList>({ status: 'loading' })
   useEffect(() => {
     getJSON<{ repos: Repo[]; problems: { provider: string; message: string }[] }>('/api/repos').then(
       (r) => setList({ status: 'ready', ...r }),
       () => setList({ status: 'error' }),
     )
-  }, [])
+  }, [after])
   return list
 }
 

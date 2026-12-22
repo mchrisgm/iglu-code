@@ -67,6 +67,12 @@ export function ruledName(rule: string, from: string, project?: string) {
   return { rule, name, project: project || name }
 }
 
+/** How the dialog goes on once a project is made in it (spec §10.1): it clones the project's repositories, or starts blank. */
+export function startOfProject<P extends 'github' | 'azure_devops'>(repos: { provider: P; full_name: string }[], max: number) {
+  const rows = repos.slice(0, max).map((r, id) => ({ id, provider: r.provider, repo: r.full_name }))
+  return { from: rows.length ? ('clone' as const) : ('blank' as const), rows }
+}
+
 export type Drawn = { def: SettingDefinition; control: Exclude<Control, { kind: 'hidden' }> }
 export type Section = { id: string; name: string; groups: { name: string; fields: Drawn[] }[] }
 
