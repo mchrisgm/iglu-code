@@ -13,7 +13,7 @@ const when = dateFormat({ dateStyle: 'medium', timeStyle: 'short' }).format
 const at = (iso: string) => when(new Date(iso))
 
 /** The Details and History tabs of a versioned object's page (spec §13.2), and its Export as YAML (§13.4). */
-export function ObjectTabs({ kind, id, current }: { kind: VersionedKind; id: string; current: 'details' | 'history' | 'quotas' }) {
+export function ObjectTabs({ kind, id, current }: { kind: VersionedKind; id: string; current: 'details' | 'history' | 'quotas' | 'budget' }) {
   const me = useOutletContext<Me>()
   const exports = kinds[kind].exports
   return (
@@ -26,9 +26,14 @@ export function ObjectTabs({ kind, id, current }: { kind: VersionedKind; id: str
           History
         </Link>
         {kind === 'group' && (
-          <Link to={`/admin/groups/${id}/quotas`} aria-current={current === 'quotas' ? 'page' : undefined} data-tour="object-quotas">
-            Quotas
-          </Link>
+          <>
+            <Link to={`/admin/groups/${id}/quotas`} aria-current={current === 'quotas' ? 'page' : undefined} data-tour="object-quotas">
+              Quotas
+            </Link>
+            <Link to={`/admin/groups/${id}/budget`} aria-current={current === 'budget' ? 'page' : undefined} data-tour="object-budget">
+              Budget
+            </Link>
+          </>
         )}
       </nav>
       {exports && me.permissions.includes('config.export') && (

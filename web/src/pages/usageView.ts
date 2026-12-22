@@ -1,4 +1,5 @@
 import type { components } from '../api/schema'
+import { dayText } from '../time'
 
 type Schemas = components['schemas']
 export type UsageReport = Schemas['UsageReport']
@@ -54,12 +55,6 @@ export const monthsBack = (month: string, n: number) => Array.from({ length: n +
 /** A month's first and last day. */
 export const monthSpan = (month: string) => ({ from: `${month}-01`, to: at(month, 1, 0).slice(0, 10) })
 
-/** The first and last day of the calendar quarter a month is in. */
-export function quarterSpan(month: string) {
-  const first = at(month, -((Number(month.slice(5)) - 1) % 3), 1).slice(0, 7)
-  return { from: `${first}-01`, to: at(first, 3, 0).slice(0, 10) }
-}
-
 const long = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const short = new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' })
 export const monthName = (month: string) => long.format(new Date(`${month}-01T00:00:00Z`))
@@ -107,3 +102,155 @@ export const reportPath = (q: UsageQuery, by: string) => `/api/usage?${query({ .
 
 /** The file of what a report shows: a row per person, cost centre and month, or per igloo and hour. */
 export const exportPath = (q: UsageQuery, detail: 'month' | 'hour') => `/api/usage/export?${query({ ...q, detail })}`
+
+/** The periods a report offers: each of the last 12 months, and spans up to this month. */
+export const periods = (month: string) => [
+  ...monthsBack(month, 11)
+    .reverse()
+    .map((m) => ({ value: m, label: m === month ? `${monthName(m)}, so far` : monthName(m) })),
+  ...[3, 6, 12].map((n) => ({ value: `last-${n}`, label: `Last ${n} months` })),
+]
+
+/** The days a period covers; this month for one it does not know. */
+export function spanOf(period: string, month: string) {
+  const last = /^last-(3|6|12)$/.exec(period)
+  if (last) return { from: `${monthsBack(month, Number(last[1]) - 1)[0]}-01`, to: monthSpan(month).to }
+  return monthSpan(/^\d{4}-(0[1-9]|1[0-2])$/.test(period) ? period : month)
+}
+
+export type Dimension = 'cost_centre' | 'group' | 'user' | 'igloo' | 'template' | 'month' | 'day'
+
+/** What a report adds up by, and what opening one of its rows shows next (spec §14.5: drill-down). */
+export const dimensions: { by: Dimension; label: string; next?: Dimension }[] = [
+  { by: 'cost_centre', label: 'Cost centre', next: 'group' },
+  { by: 'group', label: 'Team', next: 'user' },
+  { by: 'user', label: 'Person', next: 'igloo' },
+  { by: 'igloo', label: 'Igloo', next: 'day' },
+  { by: 'template', label: 'Template', next: 'igloo' },
+  { by: 'month', label: 'Month', next: 'cost_centre' },
+  { by: 'day', label: 'Day' },
+]
+
+/** The address of a row's own report, from the one it is in; undefined where there is nothing further. */
+export function drill(from: URLSearchParams, by: string, key: string): string | undefined {
+  const next = dimensions.find((d) => d.by === by)?.next
+  if (!next || !key) return undefined
+  const to = new URLSearchParams(from)
+  to.set('by', next)
+  to.set(by === 'month' ? 'period' : by, key)
+  return to.toString()
+}
+
+const gone: Record<string, [none: string, deleted: string]> = { group: ['Billed to no team', 'Deleted group'], user: ['Nobody', 'Deleted account'], cost_centre: ['No cost centre', ''] }
+
+export function rowName(by: string, r: UsageRow): string {
+  if (by === 'month') return monthName(r.key)
+  if (by === 'day') return dayText(r.key)
+  if (r.label) return r.label
+  const [none, deleted] = gone[by] ?? ['', '']
+  return r.key ? deleted || r.key : none
+}
+
+const measures: { key: keyof UsageRow['used']; one: string; many: string }[] = [
+  { key: 'core_hours', one: 'core hour', many: 'core hours' },
+  { key: 'memory_gb_hours', one: 'GB hour of memory', many: 'GB hours of memory' },
+  { key: 'gpu_hours', one: 'GPU hour', many: 'GPU hours' },
+  { key: 'windows_vm_hours', one: 'Windows VM hour', many: 'Windows VM hours' },
+  { key: 'disk_gb_hours', one: 'GB hour of disk', many: 'GB hours of disk' },
+  { key: 'egress_gb', one: 'GB of traffic', many: 'GB of traffic' },
+  { key: 'ai_requests', one: 'AI request', many: 'AI requests' },
+  { key: 'job_hours', one: 'job hour', many: 'job hours' },
+]
+
+/** What was used, in words, without what rounds to nothing. */
+export const usedText = (used: UsageRow['used']) =>
+  measures.flatMap(({ key, one, many }) => {
+    const n = Number(used[key].toFixed(1))
+    return n > 0 ? [`${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`] : []
+  })
+
+/** "£560.00 of £800.00, 70%", with the month's top-ups in the budget. */
+export const spentText = (b: Pick<GroupBudget, 'amount' | 'topped_up' | 'spent' | 'currency' | 'percent'>) =>
+  b.amount === undefined ? `${money(b.spent, b.currency)}, no budget` : `${money(b.spent, b.currency)} of ${money(b.amount + b.topped_up, b.currency)}, ${b.percent}%`
+
+/** Alert levels as typed, "50, 80, 100": in order, once each; none for the usual ones, undefined for what is not a percentage from 1 to 200. */
+export function parseThresholds(typed: string): number[] | undefined {
+  const words = typed.split(/[\s,%]+/).filter(Boolean)
+  if (words.some((w) => !/^\d{1,3}$/.test(w) || Number(w) < 1 || Number(w) > 200)) return undefined
+  return [...new Set(words.map(Number))].sort((a, b) => a - b)
+}
+
+/** The month's chargeback as a page to print, for one cost centre or every one. */
+export const statementPath = (month: string, cost_centre?: string) => `/api/admin/chargeback?${query({ month, cost_centre, format: 'html' })}`
+
+type PriceKey = 'per_vcpu_hour_running' | 'per_gb_ram_hour_running' | 'per_gb_day_disk' | 'per_gb_day_snapshot' | 'per_gb_day_archive' | 'per_gb_day_backup' | 'per_gb_egress' | 'per_windows_vm_hour'
+
+/** The prices a set of rates has one of each of (spec §14.3). */
+export const prices: { key: PriceKey; label: string }[] = [
+  { key: 'per_vcpu_hour_running', label: 'Core and hour running' },
+  { key: 'per_gb_ram_hour_running', label: 'GB of memory and hour running' },
+  { key: 'per_gb_day_disk', label: 'GB of disk and day' },
+  { key: 'per_gb_day_snapshot', label: 'GB of save points and day' },
+  { key: 'per_gb_day_archive', label: 'GB archived and day' },
+  { key: 'per_gb_day_backup', label: 'GB of backups and day' },
+  { key: 'per_gb_egress', label: 'GB of traffic' },
+  { key: 'per_windows_vm_hour', label: 'Windows VM and hour' },
+]
+
+const price = (n: number, currency: string) => new Intl.NumberFormat('en-GB', { style: 'currency', currency, maximumFractionDigits: 6 }).format(n)
+
+/** What a set of rates charges for, leaving out what is free. */
+export function priceText(r: UsageRatesDraft): { label: string; price: string }[] {
+  const named = (word: string, by: Record<string, number> = {}) => Object.entries(by).map(([name, n]): [string, number] => [`${word}, ${name}`, n])
+  const all = [...prices.map((p): [string, number] => [p.label, r[p.key] ?? 0]), ...named('GPU and hour', r.per_gpu_hour), ...named('AI request', r.per_ai_request)]
+  const charged = all.filter(([, n]) => n > 0).map(([label, n]) => ({ label, price: price(n, r.currency) }))
+  return charged.length > 0 ? charged : [{ label: 'Everything', price: 'Free' }]
+}
+
+export const rateState = (r: UsageRates, now: Date) => (r.in_force ? 'In force' : new Date(r.effective_from) > now ? 'To come' : 'Over')
+
+type NamedPrice = { name: string; price: string }
+export type RatesForm = { from: string; currency: string; basis: UsageRatesDraft['basis']; prices: Partial<Record<PriceKey, string>>; ai: NamedPrice[]; gpu: NamedPrice[] }
+
+/** The form for new rates, filled in from those in force. */
+export function formOfRates(r?: UsageRates): RatesForm {
+  const rows = (by: Record<string, number> = {}) => Object.entries(by).map(([name, n]) => ({ name, price: String(n) }))
+  return {
+    from: '',
+    currency: r?.currency ?? 'GBP',
+    basis: r?.basis ?? 'allocated',
+    prices: Object.fromEntries(prices.flatMap(({ key }) => (r?.[key] ? [[key, String(r[key])]] : []))),
+    ai: rows(r?.per_ai_request),
+    gpu: rows(r?.per_gpu_hour),
+  }
+}
+
+const asPrice = (typed: string) => {
+  const n = Number(typed.trim())
+  return /^\d*\.?\d+$/.test(typed.trim()) && n <= 1e6 ? n : undefined
+}
+
+/** The rates a form holds, or what is wrong with it by field. `at` reads a time on the firm's clock. */
+export function draftOfRates(f: RatesForm, at: (typed: string) => string | undefined): { draft?: UsageRatesDraft; wrong: Record<string, string> } {
+  const wrong: Record<string, string> = {}
+  const draft: UsageRatesDraft = { currency: f.currency.trim(), basis: f.basis }
+  if (f.from) {
+    draft.effective_from = at(f.from)
+    if (!draft.effective_from || !f.from.slice(0, 16).endsWith(':00')) wrong.effective_from = 'Choose a full hour, such as 00:00'
+  }
+  if (!/^[A-Z]{3}$/.test(draft.currency)) wrong.currency = 'Three capital letters, such as GBP'
+  for (const { key } of prices) {
+    const typed = f.prices[key]?.trim()
+    if (!typed) continue
+    draft[key] = asPrice(typed)
+    if (draft[key] === undefined) wrong[key] = 'A price from 0 to 1,000,000'
+  }
+  const named = (field: 'per_ai_request' | 'per_gpu_hour', rows: NamedPrice[]) => {
+    const names = rows.map((r) => r.name.trim())
+    if (names.some((n) => !n) || new Set(names).size < names.length || rows.some((r) => asPrice(r.price) === undefined)) wrong[field] = 'Give each a name of its own and a price from 0 to 1,000,000'
+    draft[field] = Object.fromEntries(rows.map((r) => [r.name.trim(), asPrice(r.price) ?? 0]))
+  }
+  named('per_ai_request', f.ai)
+  named('per_gpu_hour', f.gpu)
+  return Object.keys(wrong).length > 0 ? { wrong } : { draft, wrong }
+}
