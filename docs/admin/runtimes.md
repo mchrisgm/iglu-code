@@ -119,7 +119,7 @@ has 15 minutes.
 
 ### Signatures
 
-Three upstreams sign their releases with OpenPGP, and an import of their versions
+Four upstreams sign their releases with OpenPGP, and an import of their versions
 needs `signature_url` as well:
 
 | Language | What to give as `signature_url` | What Iglu checks |
@@ -127,11 +127,14 @@ needs `signature_url` as well:
 | Node.js | the release's `SHASUMS256.txt.asc` | the list's signature, and that it lists the artifact's file name with the given SHA-256 |
 | Java (Temurin) | the artifact's `.sig` (the `signature_link` in Adoptium's API) | a detached signature over the artifact |
 | Rust | the artifact's `.asc` | a detached signature over the artifact |
+| Go | the download address with `.asc` added | a detached signature over the artifact |
 
 The signature is checked against upstream's release keys, which ship with Iglu in
 `internal/runtimes/keys`: Node.js's `keys.list` from
 [nodejs/release-keys](https://github.com/nodejs/release-keys), Rust's
-`rust-key.gpg.ascii` and Adoptium's key from its "verify binaries" guide. A test pins
+`rust-key.gpg.ascii` and Adoptium's key from its "verify binaries" guide, and for Go Google's Linux package signing key
+(<https://dl.google.com/linux/linux_signing_key.pub>, fingerprint as on
+<https://www.google.com/linuxrepositories/>). A test pins
 their fingerprints. A release signed by a key that has since expired, or by a releaser
 added after this Iglu version, fails the check; update Iglu to pick up new keys. The
 other languages and the tools publish checksums only, so their rows show
@@ -378,7 +381,7 @@ in `runtimes.download_hosts`; the upstream host can then come off it.
 Create each remote repository as a **Generic** remote whose URL is the upstream host's
 root (for example `https://nodejs.org`), and turn on **Propagate Query Params**: the Go
 and Adoptium indexes need their query strings. Checksums still come from the upstream
-index (through the mirror), and Node.js, Java and Rust signatures are still checked
+index (through the mirror), and Node.js, Java, Rust and Go signatures are still checked
 against the keys pinned in Iglu, so a mirror cannot swap an artifact unnoticed except
 for R, whose checksum the admin supplies.
 

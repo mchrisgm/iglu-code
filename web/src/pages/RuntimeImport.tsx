@@ -81,7 +81,7 @@ export function RuntimeImport({ onDone, onStepUp }: { onDone: () => void; onStep
           <TextField label="Version" autoComplete="off" spellCheck={false} {...field('version')} />
           <TextField label="Artifact address" type="url" autoComplete="off" spellCheck={false} help="On a host in runtimes.download_hosts." {...field('url')} />
           <TextField label="Published checksum" autoComplete="off" spellCheck={false} help="SHA-256 or SHA-512, from a source you trust." {...field('checksum')} />
-          <TextField label="Signature address (optional)" type="url" autoComplete="off" spellCheck={false} help="Needed where upstream signs its releases, such as Node.js, Java and Rust." {...field('signature_url')} />
+          <TextField label="Signature address (optional)" type="url" autoComplete="off" spellCheck={false} help="Needed where upstream signs its releases, such as Node.js, Java, Rust and Go." {...field('signature_url')} />
           <TextField label="End of life (optional)" type="date" {...field('eol_date')} />
           <TextField label="Notes (optional)" {...field('notes')} />
           {error && (
