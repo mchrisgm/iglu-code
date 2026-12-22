@@ -133,12 +133,14 @@ func across(a, b map[string]bool) bool {
 // queries per person); add the LISTEN/NOTIFY-invalidated cache of spec
 // §18 if pickers or lists show it in profiles.
 func (s *Service) Check(ctx context.Context, actor, other string, on ...Resource) (*Stop, error) {
-	return s.between(ctx, actor, other, true, on)
+	return s.between(ctx, actor, other, func(b pgtype.UUID) (bool, error) {
+		return store.New(s.pool).ActiveCrossing(ctx, store.ActiveCrossingParams{BarrierID: b, A: actor, B: other, Resources: keys(on)})
+	})
 }
 
-// between is Check; crossings counts approved crossings, or not, to find
-// the barrier a crossing would be for.
-func (s *Service) between(ctx context.Context, actor, other string, crossings bool, on []Resource) (*Stop, error) {
+// between is the first barrier between the two that passed does not let by,
+// asked only of barriers that can be crossed; nil lets none by.
+func (s *Service) between(ctx context.Context, actor, other string, passed func(barrier pgtype.UUID) (bool, error)) (*Stop, error) {
 	if actor == other {
 		return nil, nil
 	}
@@ -162,8 +164,8 @@ func (s *Service) between(ctx context.Context, actor, other string, crossings bo
 			continue
 		}
 		seen[b] = true
-		if crossings && r.Mode == CrossingRequired {
-			ok, err := q.ActiveCrossing(ctx, store.ActiveCrossingParams{BarrierID: r.BarrierID, A: actor, B: other, Resources: keys(on)})
+		if passed != nil && r.Mode == CrossingRequired {
+			ok, err := passed(r.BarrierID)
 			if err != nil {
 				return nil, fmt.Errorf("barriers: crossing: %w", err)
 			}

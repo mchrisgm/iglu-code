@@ -26,14 +26,15 @@ export class ApiError extends Error {
 /** What a governed change carries when it is saved (spec §13.1): the author's reason, and for an admin whether it applies now as an emergency. */
 export type ChangeReason = { reason: string; emergency: boolean }
 
-let askReason: (() => Promise<ChangeReason | undefined>) | undefined
+let askReason: ((emergency: boolean) => Promise<ChangeReason | undefined>) | undefined
 let proposed: ((changeRequestID: string) => void) | undefined
 
 /**
  * Lets the page ask for a reason when the server needs one, and hear when a
- * change was sent for approval instead of applied. Returns the undo.
+ * change was sent for approval instead of applied. `ask` is told whether the
+ * change may be an emergency: some always wait. Returns the undo.
  */
-export function handleChangeApproval(ask: () => Promise<ChangeReason | undefined>, sent: (changeRequestID: string) => void): () => void {
+export function handleChangeApproval(ask: (emergency: boolean) => Promise<ChangeReason | undefined>, sent: (changeRequestID: string) => void): () => void {
   askReason = ask
   proposed = sent
   return () => {
@@ -66,8 +67,9 @@ const fetched = (path: string, init?: RequestInit) => {
 async function call(path: string, init?: RequestInit): Promise<Response> {
   let res = await fetched(path, init)
   // A change that needs a second person needs a reason: ask, then send it again with one.
-  if (res.status === 422 && askReason && (await res.clone().json().catch(() => undefined))?.error === 'reason_required') {
-    const given = await askReason()
+  const refusal = res.status === 422 && askReason ? ((await res.clone().json().catch(() => undefined)) as { error?: string; details?: { emergency?: boolean } } | undefined) : undefined
+  if (askReason && refusal?.error === 'reason_required') {
+    const given = await askReason(refusal.details?.emergency !== false)
     if (given) {
       const headers: Record<string, string> = { ...(init?.headers as Record<string, string> | undefined), 'Iglu-Change-Reason': encodeURIComponent(given.reason) }
       if (given.emergency) headers['Iglu-Change-Emergency'] = 'true'

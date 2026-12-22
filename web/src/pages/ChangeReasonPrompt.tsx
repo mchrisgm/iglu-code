@@ -15,13 +15,15 @@ export function ChangeReasonPrompt({ emergencyAllowed }: { emergencyAllowed: boo
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
   const [emergency, setEmergency] = useState(false)
+  const [possible, setPossible] = useState(true)
   const answer = useRef<(given: ChangeReason | undefined) => void>(undefined)
   useEffect(
     () =>
       handleChangeApproval(
-        () =>
+        (canBeEmergency) =>
           new Promise((resolve) => {
             answer.current = resolve
+            setPossible(canBeEmergency)
             setReason('')
             setEmergency(false)
             setOpen(true)
@@ -56,7 +58,7 @@ export function ChangeReasonPrompt({ emergencyAllowed }: { emergencyAllowed: boo
       <form id="change-reason" onSubmit={submit}>
         <p>A second approver reads your reason before the change applies.</p>
         <TextField label="Reason" value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} required autoFocus data-tour="change-reason" />
-        {emergencyAllowed && (
+        {emergencyAllowed && possible && (
           <Checkbox
             label="Emergency, apply now"
             note="It applies at once and is flagged in red. Another approver must review it within a day."

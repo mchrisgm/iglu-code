@@ -78,7 +78,7 @@ func TestAPolicyChangeWaitsForASecondPerson(t *testing.T) {
 
 	// No reason, nothing stored; a change Iglu refuses is refused at once.
 	if rec := propose(s, http.MethodPost, "/api/admin/policies", draft, "", frank); rec.Code != http.StatusUnprocessableEntity ||
-		decode[Error](t, rec).Error != "reason_required" {
+		decode[Error](t, rec).Error != "reason_required" || !strings.Contains(rec.Body.String(), `"emergency":true`) {
 		t.Fatalf("no reason = %d %s", rec.Code, rec.Body)
 	}
 	if rec := propose(s, http.MethodPost, "/api/admin/policies", `{"name":"","kind":"grant","fields":{}}`, "x", frank); rec.Code != http.StatusUnprocessableEntity {
