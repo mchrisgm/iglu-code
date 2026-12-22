@@ -261,7 +261,8 @@ ids of their own that are not listed.
 | Settings | `settings-catalogues`, `settings-categories`, `settings-ceiling`, `settings-environment`, `settings-history`, `settings-list`, `settings-search`, `settings-unsaved` |
 | Settings Edit | `settings-save` |
 | Setup Wizard | `setup-demo-data`, `setup-progress` |
-| Shell | `admin-link`, `admin-mode-bar`, `admin-sections`, `approvals-link`, `break-glass-bar`, `freeze-banner`, `learn-link`, `notifications-bell`, `profile-link`, `projects-link`, `repos-link`, `requests-link`, `reviews-link`, `setup-card`, `sign-out-button`, `status-dot`, `status-incident-banner`, `user-menu` |
+| Shared Page | `shared-list` |
+| Shell | `admin-link`, `admin-mode-bar`, `admin-sections`, `approvals-link`, `break-glass-bar`, `freeze-banner`, `learn-link`, `notifications-bell`, `profile-link`, `projects-link`, `repos-link`, `requests-link`, `reviews-link`, `setup-card`, `shared-link`, `sign-out-button`, `status-dot`, `status-incident-banner`, `user-menu` |
 | Site Not Found | `site-not-found` |
 | Site Page | `site-actions`, `site-address`, `site-logs`, `site-page`, `site-publish`, `site-qr`, `site-requests`, `site-traffic`, `site-versions`, `site-viewers` |
 | Status Admin | `status-admin-components`, `status-admin-new`, `status-admin-override`, `status-admin-posts` |

@@ -213,3 +213,13 @@ WHERE id = @id AND ended_at IS NULL AND state IN ('starting', 'live', 'down', 'a
 -- Whether a shared site keeps its igloo from its idle stop (spec §24.5).
 SELECT EXISTS (SELECT 1 FROM sites WHERE igloo_id = @igloo_id AND ended_at IS NULL AND keep_awake
     AND exposure <> 'private' AND state NOT IN ('paused', 'suspended'))::boolean;
+
+-- name: SharedSiteCandidates :many
+-- Sites of others whose own exposure and audience reach this person (the
+-- "Shared with me" page). The limits and barriers on top are MayView's.
+SELECT sqlc.embed(sites), u.display_name AS owner_name
+FROM sites JOIN users u ON u.id = sites.owner_id
+WHERE sites.ended_at IS NULL AND sites.owner_id <> @viewer
+  AND (sites.exposure = 'firm'
+       OR sites.exposure = 'iglu_users' AND (jsonb_exists(sites.audience_json->'users', @viewer_id::text) OR jsonb_exists_any(sites.audience_json->'groups', @groups::text[])))
+ORDER BY sites.name;

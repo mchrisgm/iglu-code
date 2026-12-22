@@ -54,7 +54,10 @@ func (s *Server) Search(ctx context.Context, req SearchRequestObject) (SearchRes
 		if err != nil {
 			return nil, err
 		}
-		results, err := s.searchResults(ctx, session, hits)
+		if hits, err = s.viewableSites(ctx, session.UserID, access.SharedSites, hits); err != nil {
+			return nil, err
+		}
+		results, err := s.searchResults(ctx, session, access.SharedSites, hits)
 		if err != nil {
 			return nil, err
 		}
@@ -72,7 +75,10 @@ func (s *Server) Search(ctx context.Context, req SearchRequestObject) (SearchRes
 	if err != nil {
 		return nil, err
 	}
-	results, err := s.searchResults(ctx, session, hits)
+	if hits, err = s.viewableSites(ctx, session.UserID, access.SharedSites, hits); err != nil {
+		return nil, err
+	}
+	results, err := s.searchResults(ctx, session, access.SharedSites, hits)
 	if err != nil {
 		return nil, err
 	}
@@ -190,12 +196,41 @@ func (s *Server) searchAccess(ctx context.Context, session identity.Session) (se
 			}
 		}
 	}
+	if s.hosting != nil {
+		if a.SharedSites, err = s.hosting.SharedIDs(ctx, session.UserID); err != nil {
+			return a, err
+		}
+	}
 	return a, nil
+}
+
+// viewableSites drops others' sites the person may not open after all: the
+// query knows a site's audience, not its igloo's limits (spec §29).
+func (s *Server) viewableSites(ctx context.Context, userID string, shared []string, hits []search.Hit) ([]search.Hit, error) {
+	gone := map[string]int{}
+	out := hits[:0]
+	for _, h := range hits {
+		if h.Type == search.Site && !h.Admin && slices.Contains(shared, h.ID) {
+			may, err := s.hosting.MayViewID(ctx, h.ID, userID)
+			if err != nil {
+				return nil, err
+			}
+			if !may {
+				gone[h.Type]++
+				continue
+			}
+		}
+		out = append(out, h)
+	}
+	for i := range out {
+		out[i].Total -= gone[out[i].Type]
+	}
+	return out, nil
 }
 
 // searchResults are hits as the API gives them: where each leads, and an
 // igloo's status or a site's address for the palette's actions.
-func (s *Server) searchResults(ctx context.Context, session identity.Session, hits []search.Hit) ([]SearchResult, error) {
+func (s *Server) searchResults(ctx context.Context, session identity.Session, shared []string, hits []search.Hit) ([]SearchResult, error) {
 	var igloos []string
 	for _, h := range hits {
 		if h.Type == search.Igloo {
@@ -221,6 +256,9 @@ func (s *Server) searchResults(ctx context.Context, session identity.Session, hi
 		r.Link = optional(searchLink(h))
 		if h.Type == search.Site && h.Admin && !allSites {
 			r.Link = nil // their site's address is all a scoped admin can open
+		}
+		if h.Type == search.Site && !h.Admin && slices.Contains(shared, h.ID) {
+			r.Link = nil // the page for a site is its owner's
 		}
 		switch h.Type {
 		case search.Igloo:

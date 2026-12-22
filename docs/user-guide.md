@@ -82,6 +82,13 @@ A site that runs from your igloo needs the igloo to be running.
 - If a tab says to sign in, link that account on your profile. **Refresh** asks the providers
   again; otherwise the list is kept for five minutes.
 
+## Shared with me
+<!-- routes: /shared -->
+
+**Shared with me** lists the sites other people host that you may open, with who owns each.
+A site is there while its owner shares it with you; search finds it too. Shared files are not
+part of Iglu yet.
+
 ## Projects
 <!-- routes: /projects /projects/* -->
 

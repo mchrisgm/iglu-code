@@ -26,6 +26,7 @@ FROM (
                    WHERE m.project_id = split_part(s.object_id, ' ', 1)::uuid AND m.user_id = @me)))
            OR (s.object_type = 'site_name' AND s.scope_group_ids && @my_groups::uuid[])
            OR (s.object_type = 'data_source' AND s.object_id = ANY(@data_ids::text[]))
+           OR (s.object_type = 'site' AND s.object_id = ANY(@shared_ids::text[]))
            OR s.object_type = ANY(@admin_all::text[])
            OR (s.object_type = ANY(@admin_scoped::text[]) AND search_admin(s, @reach::jsonb)))
       -- Another person's site is not there across a barrier (spec §5.9).
@@ -56,6 +57,7 @@ FROM (
                    WHERE m.project_id = split_part(s.object_id, ' ', 1)::uuid AND m.user_id = @me)))
            OR (s.object_type = 'site_name' AND s.scope_group_ids && @my_groups::uuid[])
            OR (s.object_type = 'data_source' AND s.object_id = ANY(@data_ids::text[]))
+           OR (s.object_type = 'site' AND s.object_id = ANY(@shared_ids::text[]))
            OR s.object_type = ANY(@admin_all::text[])
            OR (s.object_type = ANY(@admin_scoped::text[]) AND search_admin(s, @reach::jsonb)))
       -- Another person's site is not there across a barrier (spec §5.9).
@@ -87,6 +89,7 @@ WHERE (s.object_type = 'help'
                    WHERE m.project_id = split_part(s.object_id, ' ', 1)::uuid AND m.user_id = @me)))
            OR (s.object_type = 'site_name' AND s.scope_group_ids && @my_groups::uuid[])
            OR (s.object_type = 'data_source' AND s.object_id = ANY(@data_ids::text[]))
+           OR (s.object_type = 'site' AND s.object_id = ANY(@shared_ids::text[]))
            OR s.object_type = ANY(@admin_all::text[])
            OR (s.object_type = ANY(@admin_scoped::text[]) AND search_admin(s, @reach::jsonb)))
       -- Another person's site is not there across a barrier (spec §5.9).

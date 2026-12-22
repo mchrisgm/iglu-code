@@ -5427,6 +5427,24 @@ func (e DecideReviewItemJSONBodyDecision) Valid() bool {
 	}
 }
 
+// Defines values for ListSharedSites200JSONResponseBodySitesExposure.
+const (
+	ListSharedSites200JSONResponseBodySitesExposureFirm      ListSharedSites200JSONResponseBodySitesExposure = "firm"
+	ListSharedSites200JSONResponseBodySitesExposureIgluUsers ListSharedSites200JSONResponseBodySitesExposure = "iglu_users"
+)
+
+// Valid indicates whether the value is a known member of the ListSharedSites200JSONResponseBodySitesExposure enum.
+func (e ListSharedSites200JSONResponseBodySitesExposure) Valid() bool {
+	switch e {
+	case ListSharedSites200JSONResponseBodySitesExposureFirm:
+		return true
+	case ListSharedSites200JSONResponseBodySitesExposureIgluUsers:
+		return true
+	default:
+		return false
+	}
+}
+
 // AIProvider An AI assistant igloos may reach (spec §12.11).
 type AIProvider struct {
 	// DataTermsUrl The provider's data terms, shown when people choose it; empty when none.
@@ -14416,6 +14434,9 @@ type CheckSiteNameParams struct {
 	Site *openapi_types.UUID `form:"site,omitempty" json:"site,omitempty"`
 }
 
+// ListSharedSites200JSONResponseBodySitesExposure defines model for ListSharedSites200JSONResponseBody.Sites.Exposure.
+type ListSharedSites200JSONResponseBodySitesExposure string
+
 // FinishAdoPushParams defines parameters for FinishAdoPush.
 type FinishAdoPushParams struct {
 	Code  *string `form:"code,omitempty" json:"code,omitempty"`
@@ -16079,6 +16100,9 @@ type ServerInterface interface {
 	// CheckSiteName Whether the caller may give a site this name, and its address.
 	// (GET /api/site-names/{name})
 	CheckSiteName(w http.ResponseWriter, r *http.Request, name string, params CheckSiteNameParams)
+	// ListSharedSites The sites others have shared with the signed-in person.
+	// (GET /api/sites/shared)
+	ListSharedSites(w http.ResponseWriter, r *http.Request)
 	// RevokeSite End one of the caller's sites.
 	// (DELETE /api/sites/{site})
 	RevokeSite(w http.ResponseWriter, r *http.Request, site SiteId)
@@ -30141,6 +30165,20 @@ func (siw *ServerInterfaceWrapper) CheckSiteName(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// ListSharedSites operation middleware
+func (siw *ServerInterfaceWrapper) ListSharedSites(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSharedSites(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RevokeSite operation middleware
 func (siw *ServerInterfaceWrapper) RevokeSite(w http.ResponseWriter, r *http.Request) {
 
@@ -31338,6 +31376,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/sites", wrapper.CreateIglooSite)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/sites/audience", wrapper.ListSiteAudienceCandidates)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/site-names/{name}", wrapper.CheckSiteName)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/sites/shared", wrapper.ListSharedSites)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/sites/{site}", wrapper.RevokeSite)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/sites/{site}", wrapper.GetSite)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/sites/{site}", wrapper.UpdateSite)
@@ -61407,6 +61446,49 @@ func (response CheckSiteName401JSONResponse) VisitCheckSiteNameResponse(w http.R
 	return err
 }
 
+type ListSharedSitesRequestObject struct {
+}
+
+type ListSharedSitesResponseObject interface {
+	VisitListSharedSitesResponse(w http.ResponseWriter) error
+}
+
+type ListSharedSites200JSONResponse struct {
+	Sites []struct {
+		Address  string                                          `json:"address"`
+		Exposure ListSharedSites200JSONResponseBodySitesExposure `json:"exposure"`
+		Id       openapi_types.UUID                              `json:"id"`
+		Name     string                                          `json:"name"`
+		Owner    string                                          `json:"owner"`
+	} `json:"sites"`
+}
+
+func (response ListSharedSites200JSONResponse) VisitListSharedSitesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSharedSites401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListSharedSites401JSONResponse) VisitListSharedSitesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RevokeSiteRequestObject struct {
 	Site SiteId `json:"site"`
 }
@@ -63861,6 +63943,9 @@ type StrictServerInterface interface {
 	// CheckSiteName Whether the caller may give a site this name, and its address.
 	// (GET /api/site-names/{name})
 	CheckSiteName(ctx context.Context, request CheckSiteNameRequestObject) (CheckSiteNameResponseObject, error)
+	// ListSharedSites The sites others have shared with the signed-in person.
+	// (GET /api/sites/shared)
+	ListSharedSites(ctx context.Context, request ListSharedSitesRequestObject) (ListSharedSitesResponseObject, error)
 	// RevokeSite End one of the caller's sites.
 	// (DELETE /api/sites/{site})
 	RevokeSite(ctx context.Context, request RevokeSiteRequestObject) (RevokeSiteResponseObject, error)
@@ -75358,6 +75443,30 @@ func (sh *strictHandler) CheckSiteName(w http.ResponseWriter, r *http.Request, n
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CheckSiteNameResponseObject); ok {
 		if err := validResponse.VisitCheckSiteNameResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSharedSites operation middleware
+func (sh *strictHandler) ListSharedSites(w http.ResponseWriter, r *http.Request) {
+	var request ListSharedSitesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListSharedSites(ctx, request.(ListSharedSitesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSharedSites")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSharedSitesResponseObject); ok {
+		if err := validResponse.VisitListSharedSitesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

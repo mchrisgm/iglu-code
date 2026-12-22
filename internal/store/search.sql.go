@@ -132,12 +132,13 @@ FROM (
                    WHERE m.project_id = split_part(s.object_id, ' ', 1)::uuid AND m.user_id = $1)))
            OR (s.object_type = 'site_name' AND s.scope_group_ids && $9::uuid[])
            OR (s.object_type = 'data_source' AND s.object_id = ANY($10::text[]))
+           OR (s.object_type = 'site' AND s.object_id = ANY($11::text[]))
            OR s.object_type = ANY($2::text[])
            OR (s.object_type = ANY($3::text[]) AND search_admin(s, $4::jsonb)))
       -- Another person's site is not there across a barrier (spec §5.9).
       AND NOT (s.object_type = 'site' AND coalesce(s.owner_id::text = ANY($8::text[]), false))
 ) hits
-WHERE n <= $11::int
+WHERE n <= $12::int
 ORDER BY object_type, n
 `
 
@@ -152,6 +153,7 @@ type SearchIndexParams struct {
 	Barred      []string
 	MyGroups    []pgtype.UUID
 	DataIds     []string
+	SharedIds   []string
 	PerType     int32
 }
 
@@ -184,6 +186,7 @@ func (q *Queries) SearchIndex(ctx context.Context, arg SearchIndexParams) ([]Sea
 		arg.Barred,
 		arg.MyGroups,
 		arg.DataIds,
+		arg.SharedIds,
 		arg.PerType,
 	)
 	if err != nil {
@@ -232,12 +235,13 @@ FROM (
                    WHERE m.project_id = split_part(s.object_id, ' ', 1)::uuid AND m.user_id = $1)))
            OR (s.object_type = 'site_name' AND s.scope_group_ids && $8::uuid[])
            OR (s.object_type = 'data_source' AND s.object_id = ANY($9::text[]))
+           OR (s.object_type = 'site' AND s.object_id = ANY($10::text[]))
            OR s.object_type = ANY($2::text[])
            OR (s.object_type = ANY($3::text[]) AND search_admin(s, $4::jsonb)))
       -- Another person's site is not there across a barrier (spec §5.9).
       AND NOT (s.object_type = 'site' AND coalesce(s.owner_id::text = ANY($7::text[]), false))
 ) hits
-WHERE n <= $10::int
+WHERE n <= $11::int
 ORDER BY object_type, n
 `
 
@@ -251,6 +255,7 @@ type SearchIndexFuzzyParams struct {
 	Barred      []string
 	MyGroups    []pgtype.UUID
 	DataIds     []string
+	SharedIds   []string
 	PerType     int32
 }
 
@@ -277,6 +282,7 @@ func (q *Queries) SearchIndexFuzzy(ctx context.Context, arg SearchIndexFuzzyPara
 		arg.Barred,
 		arg.MyGroups,
 		arg.DataIds,
+		arg.SharedIds,
 		arg.PerType,
 	)
 	if err != nil {
@@ -342,6 +348,7 @@ WHERE (s.object_type = 'help'
                    WHERE m.project_id = split_part(s.object_id, ' ', 1)::uuid AND m.user_id = $4)))
            OR (s.object_type = 'site_name' AND s.scope_group_ids && $6::uuid[])
            OR (s.object_type = 'data_source' AND s.object_id = ANY($7::text[]))
+           OR (s.object_type = 'site' AND s.object_id = ANY($8::text[]))
            OR s.object_type = ANY($1::text[])
            OR (s.object_type = ANY($2::text[]) AND search_admin(s, $3::jsonb)))
       -- Another person's site is not there across a barrier (spec §5.9).
@@ -358,6 +365,7 @@ type SearchStartingParams struct {
 	Barred      []string
 	MyGroups    []pgtype.UUID
 	DataIds     []string
+	SharedIds   []string
 }
 
 type SearchStartingRow struct {
@@ -380,6 +388,7 @@ func (q *Queries) SearchStarting(ctx context.Context, arg SearchStartingParams) 
 		arg.Barred,
 		arg.MyGroups,
 		arg.DataIds,
+		arg.SharedIds,
 	)
 	if err != nil {
 		return nil, err

@@ -8399,6 +8399,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sites/shared": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The sites others have shared with the signed-in person.
+         * @description "Shared with me" (spec §29): others' sites the person may open now,
+         *     by the site's audience, its igloo's limits and information barriers.
+         */
+        get: operations["listSharedSites"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sites/{site}": {
         parameters: {
             query?: never;
@@ -26759,6 +26780,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SiteNameCheck"];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    listSharedSites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sites, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        sites: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            owner: string;
+                            /** @enum {string} */
+                            exposure: "iglu_users" | "firm";
+                            address: string;
+                        }[];
+                    };
                 };
             };
             401: components["responses"]["Error"];

@@ -14130,6 +14130,36 @@ paths:
                 $ref: "#/components/schemas/SiteNameCheck"
         "401":
           $ref: "#/components/responses/Error"
+  /api/sites/shared:
+    get:
+      operationId: listSharedSites
+      summary: The sites others have shared with the signed-in person.
+      description: |
+        "Shared with me" (spec §29): others' sites the person may open now,
+        by the site's audience, its igloo's limits and information barriers.
+      tags: [hosting]
+      responses:
+        "200":
+          description: The sites, by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sites]
+                properties:
+                  sites:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, owner, exposure, address]
+                      properties:
+                        id: {type: string, format: uuid}
+                        name: {type: string}
+                        owner: {type: string}
+                        exposure: {type: string, enum: [iglu_users, firm]}
+                        address: {type: string}
+        "401":
+          $ref: "#/components/responses/Error"
   /api/sites/{site}:
     get:
       operationId: getSite

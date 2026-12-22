@@ -613,3 +613,36 @@ func (s *Server) StreamSiteLogs(ctx context.Context, request StreamSiteLogsReque
 	s.streamUnit(ctx, ig, "iglu-site-"+site.ID.String(), time.Time{})
 	return nil, nil
 }
+
+// ListSharedSites is "Shared with me": others' sites the person may open.
+func (s *Server) ListSharedSites(ctx context.Context, _ ListSharedSitesRequestObject) (ListSharedSitesResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return ListSharedSites401JSONResponse{unauthenticated}, nil
+	}
+	var out ListSharedSites200JSONResponse
+	out.Sites = make([]struct {
+		Address  string                                          `json:"address"`
+		Exposure ListSharedSites200JSONResponseBodySitesExposure `json:"exposure"`
+		Id       openapi_types.UUID                              `json:"id"`
+		Name     string                                          `json:"name"`
+		Owner    string                                          `json:"owner"`
+	}, 0)
+	if s.hosting == nil {
+		return out, nil
+	}
+	sites, err := s.hosting.Shared(ctx, session.UserID)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range sites {
+		out.Sites = append(out.Sites, struct {
+			Address  string                                          `json:"address"`
+			Exposure ListSharedSites200JSONResponseBodySitesExposure `json:"exposure"`
+			Id       openapi_types.UUID                              `json:"id"`
+			Name     string                                          `json:"name"`
+			Owner    string                                          `json:"owner"`
+		}{Address: v.Address, Exposure: ListSharedSites200JSONResponseBodySitesExposure(v.Effective), Id: v.ID.Bytes, Name: v.Name, Owner: v.Owner})
+	}
+	return out, nil
+}

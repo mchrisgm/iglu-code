@@ -64,6 +64,8 @@ type Access struct {
 	Groups  []string
 	Barred  []string
 	DataIDs []string
+	// SharedSites are others' sites whose audience reaches them.
+	SharedSites []string
 	Reach   map[string]Reach
 }
 
@@ -123,7 +125,7 @@ func (s *Service) Find(ctx context.Context, a Access, typed, only string, perTyp
 	q := store.New(s.pool)
 	rows, err := q.SearchIndex(ctx, store.SearchIndexParams{AdminAll: p.all, AdminScoped: p.scoped, Reach: p.reach, Tsq: tsq,
 		Prefix:   words + "%", // words are letters, digits and spaces only
-		OnlyType: onlyType, Barred: nonNil(a.Barred), Me: p.me, MyGroups: p.groups, DataIds: nonNil(a.DataIDs), PerType: n})
+		OnlyType: onlyType, Barred: nonNil(a.Barred), Me: p.me, MyGroups: p.groups, DataIds: nonNil(a.DataIDs), SharedIds: nonNil(a.SharedSites), PerType: n})
 	if err != nil {
 		return nil, fmt.Errorf("search: %w", err)
 	}
@@ -136,7 +138,7 @@ func (s *Service) Find(ctx context.Context, a Access, typed, only string, perTyp
 	}
 	// Nothing has those words: look for close spellings of a title instead.
 	fuzzy, err := q.SearchIndexFuzzy(ctx, store.SearchIndexFuzzyParams{AdminAll: p.all, AdminScoped: p.scoped, Reach: p.reach, Q: words,
-		OnlyType: onlyType, Barred: nonNil(a.Barred), Me: p.me, MyGroups: p.groups, DataIds: nonNil(a.DataIDs), PerType: n})
+		OnlyType: onlyType, Barred: nonNil(a.Barred), Me: p.me, MyGroups: p.groups, DataIds: nonNil(a.DataIDs), SharedIds: nonNil(a.SharedSites), PerType: n})
 	if err != nil {
 		return nil, fmt.Errorf("search: %w", err)
 	}
@@ -157,7 +159,7 @@ func (s *Service) Starting(ctx context.Context, a Access) ([]Hit, error) {
 		return nil, err
 	}
 	rows, err := store.New(s.pool).SearchStarting(ctx, store.SearchStartingParams{AdminAll: p.all, AdminScoped: p.scoped, Reach: p.reach, Me: p.me, MyGroups: p.groups,
-		Barred: nonNil(a.Barred), DataIds: nonNil(a.DataIDs)})
+		Barred: nonNil(a.Barred), DataIds: nonNil(a.DataIDs), SharedIds: nonNil(a.SharedSites)})
 	if err != nil {
 		return nil, fmt.Errorf("search: %w", err)
 	}
