@@ -23,7 +23,7 @@ export function CommandAudit() {
       <h1>Command audit</h1>
       <p className="page__hint">
         What people typed in their igloos’ terminals while command audit was on. A person can start a shell that is not recorded, so a command missing
-        here was not necessarily never run.
+        here may still have been run.
       </p>
       {me.permissions.includes(needs) ? (
         <>
@@ -84,8 +84,10 @@ function Reader() {
         <div className="command-audit__pick">
           <PersonPicker key={query.user} label="Igloo" search="Find an igloo" placeholder="Part of its name" none={query.user ? 'All of this person’s' : 'Any'} value={query.igloo} find={igloosOf} onChange={(igloo) => edit({ igloo })} />
         </div>
-        <TextField label="From" type="datetime-local" value={query.from} error={errors.from} onChange={(e) => edit({ from: e.target.value })} />
-        <TextField label="To" type="datetime-local" help="Leave empty for now." value={query.to} error={errors.to} onChange={(e) => edit({ to: e.target.value })} />
+        <div className="command-audit__pick">
+          <TextField label="From" type="datetime-local" value={query.from} error={errors.from} onChange={(e) => edit({ from: e.target.value })} />
+          <TextField label="To" type="datetime-local" help="Leave empty for now." value={query.to} error={errors.to} onChange={(e) => edit({ to: e.target.value })} />
+        </div>
         <div className="command-audit__reason">
           <TextField
             label="Reason"

@@ -597,7 +597,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
         )}
         {recorded.on && (
           <p className="notice" data-tour="new-igloo-recorded">
-            {recordingText(choices.commands_kept_days)}
+            {recordingText(choices.commands_kept_days)}{' '}
             {recorded.from && <span className="new-igloo__chip">{recorded.from}</span>}
           </p>
         )}
