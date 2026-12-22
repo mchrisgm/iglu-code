@@ -72,6 +72,25 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/docs:
+    get:
+      operationId: getApiDocs
+      summary: This file as one page, for reading.
+      description: |
+        Only for a signed-in person who holds at least one admin permission
+        (spec §28); routes tagged internal are left out.
+      tags: [admin]
+      responses:
+        "200":
+          description: The page.
+          content:
+            text/html:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /status:
     get:
       operationId: getStatusPage

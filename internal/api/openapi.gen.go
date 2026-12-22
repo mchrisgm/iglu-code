@@ -16413,6 +16413,9 @@ type ServerInterface interface {
 	// RevokeDataGrant Revoke a grant in force.
 	// (DELETE /api/data-sources/{source}/grants/{id})
 	RevokeDataGrant(w http.ResponseWriter, r *http.Request, source string, id openapi_types.UUID)
+	// GetApiDocs This file as one page, for reading.
+	// (GET /api/docs)
+	GetApiDocs(w http.ResponseWriter, r *http.Request)
 	// ListMyDownloads The caller's own download requests, newest first.
 	// (GET /api/downloads)
 	ListMyDownloads(w http.ResponseWriter, r *http.Request)
@@ -27779,6 +27782,20 @@ func (siw *ServerInterfaceWrapper) RevokeDataGrant(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// GetApiDocs operation middleware
+func (siw *ServerInterfaceWrapper) GetApiDocs(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetApiDocs(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListMyDownloads operation middleware
 func (siw *ServerInterfaceWrapper) ListMyDownloads(w http.ResponseWriter, r *http.Request) {
 
@@ -32132,6 +32149,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/healthz", wrapper.GetHealthz)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/readyz", wrapper.GetReadyz)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/metrics", wrapper.GetMetrics)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/docs", wrapper.GetApiDocs)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/status", wrapper.GetStatusPage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/status.json", wrapper.GetStatus)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/status/feed.atom", wrapper.GetStatusFeed)
@@ -55217,6 +55235,61 @@ func (response RevokeDataGrant404JSONResponse) VisitRevokeDataGrantResponse(w ht
 	return err
 }
 
+type GetApiDocsRequestObject struct {
+}
+
+type GetApiDocsResponseObject interface {
+	VisitGetApiDocsResponse(w http.ResponseWriter) error
+}
+
+type GetApiDocs200TexthtmlResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response GetApiDocs200TexthtmlResponse) VisitGetApiDocsResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/html")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetApiDocs401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetApiDocs401JSONResponse) VisitGetApiDocsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetApiDocs403JSONResponse Error
+
+func (response GetApiDocs403JSONResponse) VisitGetApiDocsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMyDownloadsRequestObject struct {
 }
 
@@ -65738,6 +65811,9 @@ type StrictServerInterface interface {
 	// RevokeDataGrant Revoke a grant in force.
 	// (DELETE /api/data-sources/{source}/grants/{id})
 	RevokeDataGrant(ctx context.Context, request RevokeDataGrantRequestObject) (RevokeDataGrantResponseObject, error)
+	// GetApiDocs This file as one page, for reading.
+	// (GET /api/docs)
+	GetApiDocs(ctx context.Context, request GetApiDocsRequestObject) (GetApiDocsResponseObject, error)
 	// ListMyDownloads The caller's own download requests, newest first.
 	// (GET /api/downloads)
 	ListMyDownloads(ctx context.Context, request ListMyDownloadsRequestObject) (ListMyDownloadsResponseObject, error)
@@ -74417,6 +74493,30 @@ func (sh *strictHandler) RevokeDataGrant(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeDataGrantResponseObject); ok {
 		if err := validResponse.VisitRevokeDataGrantResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetApiDocs operation middleware
+func (sh *strictHandler) GetApiDocs(w http.ResponseWriter, r *http.Request) {
+	var request GetApiDocsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetApiDocs(ctx, request.(GetApiDocsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetApiDocs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetApiDocsResponseObject); ok {
+		if err := validResponse.VisitGetApiDocsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

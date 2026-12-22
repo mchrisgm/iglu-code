@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}}</title>
+<style>{{.CSS}}</style>
+</head>
+<body>
+<header>
+<p><a href="/">Back to Iglu</a></p>
+<h1>{{.Title}}</h1>
+{{range paragraphs .About}}<p class="pre">{{.}}</p>{{end}}
+<nav aria-label="Contents">
+<ul>{{range .Tags}}<li><a href="#tag-{{.Name}}">{{.Name}}</a></li>{{end}}<li><a href="#schemas">Schemas</a></li></ul>
+</nav>
+</header>
+<main>
+{{range .Tags}}
+<section aria-labelledby="tag-{{.Name}}">
+<h2 id="tag-{{.Name}}">{{.Name}}</h2>
+{{range .Operations}}
+<details id="op-{{.ID}}">
+<summary><code><strong>{{.Method}}</strong> {{.Path}}</code> <span>{{.Summary}}</span></summary>
+{{with .Description}}{{range paragraphs .}}<p>{{.}}</p>{{end}}{{end}}
+{{with .Parameters}}<h3>Parameters</h3><ul>{{range .}}<li><code>{{.Name}}</code> in {{.In}}{{if .Required}}, required{{end}}: {{template "shape" .Schema}} {{.Description}}</li>{{end}}</ul>{{end}}
+{{with .Body}}<h3>Request body</h3>{{template "message" .}}{{end}}
+<h3>Responses</h3>
+{{range .Responses}}{{template "message" .}}{{end}}
+</details>
+{{end}}
+</section>
+{{end}}
+<section aria-labelledby="schemas">
+<h2 id="schemas">Schemas</h2>
+{{range .Schemas}}<h3 id="schema-{{.Name}}">{{.Name}}</h3><div>{{template "shape" .Schema}}</div>{{end}}
+</section>
+</main>
+</body>
+</html>
+{{define "message"}}<div><p>{{with .Status}}<strong>{{.}}</strong> {{end}}{{.Description}}</p>{{range .Content}}<p><code>{{.Type}}</code> {{template "shape" .Schema}}</p>{{end}}</div>{{end}}
+{{define "shape"}}{{with .}}{{if .Ref}}<a href="#schema-{{.Ref}}">{{.Ref}}</a>{{else}}{{.Kind}}{{range .Of}} {{template "shape" .}}{{end}}{{with .Description}} <span class="note">{{.}}</span>{{end}}{{with .Fields}}<ul>{{range .}}<li><code>{{.Name}}</code>{{if .Required}}, required{{end}}: {{template "shape" .Schema}}</li>{{end}}</ul>{{end}}{{end}}{{end}}{{end}}

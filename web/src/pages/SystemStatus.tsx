@@ -21,6 +21,10 @@ export function SystemStatus() {
         <h1>System status</h1>
       </div>
       <p className="page__hint">The checks behind /readyz, run now, and the background workers of the Iglu instance that answered.</p>
+      <p>
+        {/* A page of the server's, not of the app, so a plain link. */}
+        <a href="/api/docs">API reference</a>
+      </p>
       {loaded.status === 'loading' && <Skeleton label="Loading the system status" lines={8} />}
       {loaded.status === 'error' &&
         (loaded.error.status === 403 ? (
