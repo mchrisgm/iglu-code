@@ -225,7 +225,7 @@ DELETE FROM site_health_checks WHERE site_id = @site_id;
 -- The health checker's verdict, unless the site was paused, suspended or
 -- ended meanwhile.
 UPDATE sites SET state = @state, health_failures = @health_failures, updated_at = now()
-WHERE id = @id AND ended_at IS NULL AND state IN ('starting', 'live', 'down', 'asleep') AND (state <> @state OR health_failures <> @health_failures);
+WHERE id = @id AND ended_at IS NULL AND state IN ('starting', 'live', 'down', 'asleep', 'waking') AND (state <> @state OR health_failures <> @health_failures);
 
 -- name: IglooKeptAwake :one
 -- Whether a shared site keeps its igloo from its idle stop (spec §24.5).

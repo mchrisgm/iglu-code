@@ -824,7 +824,7 @@ func (q *Queries) Redirects(ctx context.Context, now pgtype.Timestamptz) ([]Redi
 
 const setSiteHealth = `-- name: SetSiteHealth :execrows
 UPDATE sites SET state = $1, health_failures = $2, updated_at = now()
-WHERE id = $3 AND ended_at IS NULL AND state IN ('starting', 'live', 'down', 'asleep') AND (state <> $1 OR health_failures <> $2)
+WHERE id = $3 AND ended_at IS NULL AND state IN ('starting', 'live', 'down', 'asleep', 'waking') AND (state <> $1 OR health_failures <> $2)
 `
 
 type SetSiteHealthParams struct {

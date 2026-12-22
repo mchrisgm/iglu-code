@@ -646,3 +646,40 @@ func TestSessionAndAccountChangesAreAnnounced(t *testing.T) {
 		}
 	}
 }
+
+// Spec §24.6: a site whose igloo a visit is waking says so.
+func TestASiteBeingWokenIsWaking(t *testing.T) {
+	f := newShared(t)
+	ctx := t.Context()
+	f.ents[f.owner]["hosting.wake_on_request"] = json.RawMessage(`true`)
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET status = 'stopped', settings_json = settings_json || '{"hosting.wake_on_request": true}'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE sites SET wake_on_request = true, state = 'asleep'`); err != nil {
+		t.Fatal(err)
+	}
+	e := f.edge(f.svc, &upstream{})
+	e.Wake = func(context.Context, store.Site) error { return nil }
+	cookie := f.bob(t, e)
+	r := httptest.NewRequest(http.MethodGet, "https://"+sharedHost+"/", nil)
+	r.Header.Set("User-Agent", browser)
+	r.AddCookie(cookie)
+	e.ServeHTTP(httptest.NewRecorder(), r)
+	state := func() string { return mustSite(t, f.fixture, f.site.ID.String()).State }
+	if s := state(); s != "waking" {
+		t.Errorf("after the wake: %s", s)
+	}
+	f.svc.Health = func(context.Context, store.Site, store.Igloo) error { return nil }
+	for _, step := range []struct{ igloo, want string }{{"stopped", "asleep"}, {"starting", "waking"}, {"running", "live"}} {
+		if _, err := f.pool.Exec(ctx, `UPDATE igloos SET status = $1`, step.igloo); err != nil {
+			t.Fatal(err)
+		}
+		f.now = f.now.Add(time.Minute)
+		if err := f.svc.CheckHealth(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if s := state(); s != step.want {
+			t.Errorf("igloo %s: %s, want %s", step.igloo, s, step.want)
+		}
+	}
+}

@@ -239,6 +239,7 @@ func (e *Edge) serve(w http.ResponseWriter, r *http.Request, site store.Site, v 
 					render(w, http.StatusServiceUnavailable, pageAsleep, data)
 					return
 				}
+				e.Sites.waking(ctx, site)
 			}
 			render(w, http.StatusServiceUnavailable, pageWaking, data)
 			return
