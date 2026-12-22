@@ -216,13 +216,20 @@ func TestTheSigningKeyComesFromKeyVaultWhenNamed(t *testing.T) {
 	if v, _, err := e.Inspect(ctx, bundle); err != nil || v.Signature.Status != "trusted" {
 		t.Fatalf("the vault's own bundle = %+v, %v", v.Signature, err)
 	}
+	ref = "other" // rotated: what the earlier key signed is still ours
+	if v, _, err := e.Inspect(ctx, bundle); err != nil || v.Signature.Status != "trusted" {
+		t.Fatalf("signed by the earlier key = %+v, %v", v.Signature, err)
+	}
+	// An Iglu that never signed with the key tells by the vault alone.
+	if _, err := e.Pool.Exec(ctx, `DELETE FROM config_signing_keys`); err != nil {
+		t.Fatal(err)
+	}
+	if v, _, err := e.Inspect(ctx, bundle); err != nil || v.Signature.Status != "foreign" {
+		t.Fatalf("signed by another key = %+v, %v", v.Signature, err)
+	}
 	ref = "gone" // the vault cannot be read: not ours to say, but no failure
 	if v, _, err := e.Inspect(ctx, bundle); err != nil || v.Signature.Status != "foreign" {
 		t.Fatalf("with the vault unreadable = %+v, %v", v.Signature, err)
-	}
-	ref = "other"
-	if v, _, err := e.Inspect(ctx, bundle); err != nil || v.Signature.Status != "foreign" {
-		t.Fatalf("signed by another key = %+v, %v", v.Signature, err)
 	}
 	ref = "short"
 	if _, err := e.Keys.Current(ctx); err == nil || strings.Contains(err.Error(), "c2hvcnQ") {

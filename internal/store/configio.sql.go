@@ -472,6 +472,23 @@ func (q *Queries) ProposeConfigImport(ctx context.Context, arg ProposeConfigImpo
 	return err
 }
 
+const rememberSigningKey = `-- name: RememberSigningKey :exec
+INSERT INTO config_signing_keys (id, public_key, private_key_sealed, retired_at) VALUES ($1, $2, '', now())
+ON CONFLICT DO NOTHING
+`
+
+type RememberSigningKeyParams struct {
+	ID        string
+	PublicKey []byte
+}
+
+// The public half of a Key Vault key, kept as a retired key: Iglu never signs
+// with this row, and the private half stays in the vault.
+func (q *Queries) RememberSigningKey(ctx context.Context, arg RememberSigningKeyParams) error {
+	_, err := q.db.Exec(ctx, rememberSigningKey, arg.ID, arg.PublicKey)
+	return err
+}
+
 const saveIglooDefinition = `-- name: SaveIglooDefinition :one
 INSERT INTO igloo_definitions (owner_id, name, description, template_id, settings_json, data_json, sites_json, created_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
