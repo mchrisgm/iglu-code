@@ -321,6 +321,9 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 func (s *Server) Logout(ctx context.Context, _ LogoutRequestObject) (LogoutResponseObject, error) {
 	x := ctx.Value(exchangeKey{}).(exchange)
 	if c, err := x.r.Cookie(sessionCookie); err == nil && s.identity != nil {
+		if session, ok := currentSession(ctx); ok && s.workspace != nil {
+			s.workspace.SignedOut(ctx, session.Key)
+		}
 		if err := s.identity.SignOut(ctx, c.Value); err != nil {
 			return nil, err
 		}

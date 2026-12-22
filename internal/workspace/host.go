@@ -140,7 +140,7 @@ func (s *Service) exchange(w http.ResponseWriter, r *http.Request, short, app st
 	}
 	token, sum, err := secret()
 	if err == nil {
-		err = s.endExpired(ctx, now)
+		err = s.EndSessions(ctx)
 	}
 	if err == nil {
 		err = q.InsertWorkspaceSession(ctx, store.InsertWorkspaceSessionParams{
@@ -167,16 +167,38 @@ func (s *Service) exchange(w http.ResponseWriter, r *http.Request, short, app st
 	http.Redirect(w, r, s.prefix(at)+next, http.StatusSeeOther)
 }
 
-// endExpired deletes workspace sessions past their end and audits each
-// app session that ended (spec §12.15).
-// shortcut: they are swept at the next exchange, so the audit time can trail the session's end; "until" says when it ended.
-func (s *Service) endExpired(ctx context.Context, now time.Time) error {
-	ended, err := store.New(s.pool).DeleteExpiredWorkspaceSessions(ctx, at(now))
+// EndSessions ends the app sessions that expired or whose igloo stopped,
+// and audits each (spec §12.15). It runs on a timer and at each exchange.
+// shortcut: an igloo stopped and resumed, or deleted, between two runs ends its
+// sessions unlogged; hook the igloo actions if that matters.
+func (s *Service) EndSessions(ctx context.Context) error {
+	ended, err := store.New(s.pool).DeleteEndedWorkspaceSessions(ctx, at(s.Now()))
 	for _, e := range ended {
-		s.record(ctx, audit.Event{Actor: audit.Actor{UserID: e.UserID.String()}, Action: "igloo.app.session_end", TargetType: "igloo",
-			TargetID: e.IglooID.String(), Outcome: audit.Success, Details: map[string]any{"app": e.App, "until": e.ExpiresAt.Time, "reason": "expired"}})
+		reason := "stopped"
+		if e.Expired {
+			reason = "expired"
+		}
+		s.ended(ctx, e.UserID, e.IglooID, e.App, e.ExpiresAt.Time, reason)
 	}
 	return err
+}
+
+// SignedOut ends the app sessions of the sign-in kept under key, before the
+// sign-in's own row takes them with it. A failure is logged: signing out goes on.
+func (s *Service) SignedOut(ctx context.Context, key []byte) {
+	ended, err := store.New(s.pool).DeleteSignInWorkspaceSessions(ctx, key)
+	if err != nil {
+		slog.ErrorContext(ctx, "app sessions were not ended at sign-out", "event", "workspace.end_failed", "error", err.Error())
+		return
+	}
+	for _, e := range ended {
+		s.ended(ctx, e.UserID, e.IglooID, e.App, e.ExpiresAt.Time, "sign_out")
+	}
+}
+
+func (s *Service) ended(ctx context.Context, user, igloo pgtype.UUID, app string, until time.Time, reason string) {
+	s.record(ctx, audit.Event{Actor: audit.Actor{UserID: user.String()}, Action: "igloo.app.session_end", TargetType: "igloo",
+		TargetID: igloo.String(), Outcome: audit.Success, Details: map[string]any{"app": app, "until": until, "reason": reason}})
 }
 
 func (s *Service) record(ctx context.Context, e audit.Event) {

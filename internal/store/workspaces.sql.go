@@ -43,33 +43,37 @@ func (q *Queries) BurnWorkspaceTicket(ctx context.Context, arg BurnWorkspaceTick
 	return i, err
 }
 
-const deleteExpiredWorkspaceSessions = `-- name: DeleteExpiredWorkspaceSessions :many
-DELETE FROM workspace_sessions WHERE expires_at <= $1
-RETURNING user_id, igloo_id, app, expires_at
+const deleteEndedWorkspaceSessions = `-- name: DeleteEndedWorkspaceSessions :many
+DELETE FROM workspace_sessions w USING igloos i
+WHERE i.id = w.igloo_id AND (w.expires_at <= $1 OR i.status IN ('stopping', 'stopped', 'saved', 'archived', 'quarantined', 'deleting'))
+RETURNING w.user_id, w.igloo_id, w.app, w.expires_at, (w.expires_at <= $1)::boolean AS expired
 `
 
-type DeleteExpiredWorkspaceSessionsRow struct {
+type DeleteEndedWorkspaceSessionsRow struct {
 	UserID    pgtype.UUID
 	IglooID   pgtype.UUID
 	App       string
 	ExpiresAt pgtype.Timestamptz
+	Expired   bool
 }
 
-// Ended app sessions, for the audit log (spec §12.15).
-func (q *Queries) DeleteExpiredWorkspaceSessions(ctx context.Context, now pgtype.Timestamptz) ([]DeleteExpiredWorkspaceSessionsRow, error) {
-	rows, err := q.db.Query(ctx, deleteExpiredWorkspaceSessions, now)
+// App sessions that expired or whose igloo no longer runs, for the audit log
+// (spec §12.15).
+func (q *Queries) DeleteEndedWorkspaceSessions(ctx context.Context, now pgtype.Timestamptz) ([]DeleteEndedWorkspaceSessionsRow, error) {
+	rows, err := q.db.Query(ctx, deleteEndedWorkspaceSessions, now)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []DeleteExpiredWorkspaceSessionsRow
+	var items []DeleteEndedWorkspaceSessionsRow
 	for rows.Next() {
-		var i DeleteExpiredWorkspaceSessionsRow
+		var i DeleteEndedWorkspaceSessionsRow
 		if err := rows.Scan(
 			&i.UserID,
 			&i.IglooID,
 			&i.App,
 			&i.ExpiresAt,
+			&i.Expired,
 		); err != nil {
 			return nil, err
 		}
@@ -88,6 +92,44 @@ DELETE FROM workspace_tickets WHERE expires_at <= $1
 func (q *Queries) DeleteExpiredWorkspaceTickets(ctx context.Context, now pgtype.Timestamptz) error {
 	_, err := q.db.Exec(ctx, deleteExpiredWorkspaceTickets, now)
 	return err
+}
+
+const deleteSignInWorkspaceSessions = `-- name: DeleteSignInWorkspaceSessions :many
+DELETE FROM workspace_sessions WHERE session_hash = $1
+RETURNING user_id, igloo_id, app, expires_at
+`
+
+type DeleteSignInWorkspaceSessionsRow struct {
+	UserID    pgtype.UUID
+	IglooID   pgtype.UUID
+	App       string
+	ExpiresAt pgtype.Timestamptz
+}
+
+// The app sessions of a sign-in that is ending.
+func (q *Queries) DeleteSignInWorkspaceSessions(ctx context.Context, sessionHash []byte) ([]DeleteSignInWorkspaceSessionsRow, error) {
+	rows, err := q.db.Query(ctx, deleteSignInWorkspaceSessions, sessionHash)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DeleteSignInWorkspaceSessionsRow
+	for rows.Next() {
+		var i DeleteSignInWorkspaceSessionsRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.IglooID,
+			&i.App,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const iglooByShortID = `-- name: IglooByShortID :one

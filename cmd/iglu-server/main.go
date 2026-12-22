@@ -1128,6 +1128,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			slog.ErrorContext(ctx, "a workspace app session was not audited", "event", "workspace.audit_failed", "error", err.Error())
 		}
 	}
+	go monitor.Every(ctx, "workspace-sessions", time.Minute, nil, workspaces.EndSessions)
 	workspaces.Hosting = func(ctx context.Context, userID string) bool {
 		held, err := ents.For(ctx, userID)
 		if err != nil {

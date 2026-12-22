@@ -105,7 +105,8 @@ lists the rest, and marks those that are not running. Both go through
 ticket or session cookie for one app is refused on another app's address, and an address
 for an app the igloo does not run answers 404. Opening is audited as `igloo.open` with the
 app, the start of the app session as `igloo.app.session_start` and its end as
-`igloo.app.session_end`.
+`igloo.app.session_end` with its reason: `expired`, `stopped` (the igloo stopped; open the
+app again from Iglu after it resumes) or `sign_out`. A check each minute ends them.
 
 ## Mock mode
 
