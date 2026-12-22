@@ -747,13 +747,15 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	var dataBroker *datasources.Broker // the igloos' data broker, once they are set up
 	var openData func(igloo string) map[string]int
 	var liveConsole *live.Sampler
-	// sites and workspaces are made further down; the console asks them for
+	// workspaces is made further down; the console asks it and sites for
 	// addresses and sessions only once the HTTP server, started after, serves it.
 	var sites *hosting.Service
 	var workspaces *workspace.Service
 	dataCatalog, dataAccess := datasources.NewCatalog(pool, dataNetworks(config)), datasources.NewAccess(pool)
 	tutorialProgress := learning.NewProgress(pool)
 	dataCheck := &datasources.Checker{Catalog: dataCatalog, Access: dataAccess, Fields: ents, Decode: config.Decode, Passed: tutorialProgress.PassedNow(ents)}
+	sites = newSites(pool, cfg.keys, config, ents, auditLog, notices, dataCheck)
+	sites.DLP = downloadRequests.Scanner
 	// One instance: credentials kept for a session live in its memory, for the broker.
 	dataCreds := datasources.NewCredentials(pool, cfg.keys)
 	// startIgloos starts the igloo workers once the service is complete
@@ -914,6 +916,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			}
 		}
 		ents.Changed = reconciler.Wake
+		followSites(sites, reconciler.Wake)
 		if cfg.mock {
 			iglooRecords.Dial = editors.dial
 		}
@@ -1157,8 +1160,6 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		return string(held["hosting.enabled"].Value) == "true"
 	}
-	sites = newSites(pool, cfg.keys, config, ents, auditLog, notices, dataCheck)
-	sites.DLP = downloadRequests.Scanner
 	sites.Barred = func(ctx context.Context, owner, viewer string, ids ...string) (bool, error) {
 		on := make([]barriers.Resource, len(ids))
 		for i, id := range ids {
