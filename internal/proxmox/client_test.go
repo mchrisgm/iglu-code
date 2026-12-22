@@ -331,8 +331,11 @@ func TestIPSetEntriesRoundTrip(t *testing.T) {
 	if err := c.DeleteFromIPSet(ctx, "iglu_services", "10.20.1.5"); err != nil {
 		t.Fatal(err)
 	}
+	if err := c.CreateIPSet(ctx, "iglu_infra"); err != nil || posted.Get("name") != "iglu_infra" {
+		t.Errorf("create posted %v, %v", posted, err)
+	}
 	want := []string{"GET /api2/json/cluster/firewall/ipset/iglu_services", "POST /api2/json/cluster/firewall/ipset/iglu_services",
-		"DELETE /api2/json/cluster/firewall/ipset/iglu_services/10.20.1.5"}
+		"DELETE /api2/json/cluster/firewall/ipset/iglu_services/10.20.1.5", "POST /api2/json/cluster/firewall/ipset"}
 	if !slices.Equal(paths, want) {
 		t.Errorf("paths %q", paths)
 	}

@@ -30,6 +30,7 @@ type Host interface {
 	Suspend(ctx context.Context, h Hold) error
 	Resume(ctx context.Context, h Hold) error
 	FlowCounts(ctx context.Context) (FlowCounts, error)
+	SetServices(ctx context.Context, s Services) (ServicesSet, error)
 	AdoptGuest(ctx context.Context, a Adopt) error
 	ViewFiles(ctx context.Context, v View) (Viewed, error)
 }
@@ -119,6 +120,8 @@ type Fake struct {
 	binds   map[int][]Bind
 	held    map[int]map[string]bool
 	flows   FlowCounts
+	// services is what set_services last gave each node.
+	services map[string][]string
 	// OnBind, if set, hears each container's binds as they change, as
 	// Proxmox would record them.
 	OnBind func(vmid int, binds []Bind)
@@ -302,6 +305,24 @@ func (f *Fake) FlowCounts(context.Context) (FlowCounts, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return FlowCounts{Gateway: f.flows.Gateway, Flows: slices.Clone(f.flows.Flows)}, nil
+}
+
+// Services lists what set_services last gave a node's gateway.
+func (f *Fake) Services(node string) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.services[node])
+}
+
+// SetServices implements Host for the node the Fake answers as.
+func (f fakeOn) SetServices(_ context.Context, s Services) (ServicesSet, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.services == nil {
+		f.services = map[string][]string{}
+	}
+	f.services[f.node] = slices.Clone(s.Elements)
+	return ServicesSet{Gateway: true}, nil
 }
 
 // SetFlows sets the gateway counters FlowCounts reports.

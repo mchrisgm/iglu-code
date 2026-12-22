@@ -121,6 +121,9 @@ func (s *services) failed() {
 // data reaches now. After a pass where an igloo failed it only adds, so a
 // failure elsewhere never cuts an igloo off.
 func (r *Reconciler) syncServices(ctx context.Context) error {
+	if err := r.ensureIPSets(ctx); err != nil {
+		return err
+	}
 	have, err := r.svc.pve.IPSet(ctx, ServicesIPSet)
 	if err != nil {
 		return err
@@ -144,7 +147,95 @@ func (r *Reconciler) syncServices(ctx context.Context) error {
 			return err
 		}
 	}
+	return r.gatewayServices(ctx)
+}
+
+// infraIPSet is the cluster IPSet of the Iglu host (spec §7.3).
+const infraIPSet = "iglu_infra"
+
+// ensureIPSets makes the cluster IPSets that are missing.
+func (r *Reconciler) ensureIPSets(ctx context.Context) error {
+	names, err := r.svc.pve.IPSets(ctx)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(names, infraIPSet) {
+		if err := r.svc.pve.CreateIPSet(ctx, infraIPSet); err != nil {
+			return err
+		}
+		if r.network.Internal.IsValid() {
+			if err := r.svc.pve.AddToIPSet(ctx, infraIPSet, proxmox.IPSetEntry{CIDR: r.network.Internal.String(), Comment: "iglu:internal"}); err != nil {
+				return err
+			}
+		}
+	}
+	if !slices.Contains(names, ServicesIPSet) {
+		return r.svc.pve.CreateIPSet(ctx, ServicesIPSet)
+	}
 	return nil
+}
+
+// gatewayServices gives each node's gateway the set iglu_services holds in
+// the cluster, hand-kept entries and all (spec §7.2). A gateway that is not a
+// Proxmox node with iglu-hostd is kept by hand.
+func (r *Reconciler) gatewayServices(ctx context.Context) error {
+	if r.Hosts == nil {
+		return nil
+	}
+	entries, err := r.svc.pve.IPSet(ctx, ServicesIPSet)
+	if err != nil {
+		return err
+	}
+	nodes, err := r.svc.pve.Resources(ctx, "node")
+	if err != nil {
+		return err
+	}
+	send := hostapi.Services{Elements: gatewayElements(ctx, entries)}
+	var errs []error
+	for _, n := range nodes {
+		host, err := r.Hosts.For(n.Node)
+		if errors.Is(err, hostapi.ErrNoHelper) {
+			continue
+		}
+		if err == nil {
+			_, err = host.SetServices(ctx, send)
+		}
+		if err != nil {
+			errs = append(errs, fmt.Errorf("gateway on %s: %w", n.Node, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// gatewayElements are the IPSet's entries the gateway's IPv4 set can hold.
+// An entry an exclusion (nomatch) touches is left out whole, as the set has
+// no exclusions; so are aliases and IPv6.
+func gatewayElements(ctx context.Context, entries []proxmox.IPSetEntry) []string {
+	prefix := func(s string) (netip.Prefix, bool) {
+		if a, err := netip.ParseAddr(s); err == nil {
+			return netip.PrefixFrom(a, a.BitLen()), true
+		}
+		p, err := netip.ParsePrefix(s)
+		return p, err == nil
+	}
+	var excluded []netip.Prefix
+	for _, e := range entries {
+		if p, ok := prefix(e.CIDR); ok && e.NoMatch != 0 {
+			excluded = append(excluded, p)
+		}
+	}
+	out := []string{}
+	for _, e := range entries {
+		p, ok := prefix(e.CIDR)
+		switch {
+		case e.NoMatch != 0:
+		case !ok || !p.Addr().Is4() || slices.ContainsFunc(excluded, p.Overlaps):
+			slog.WarnContext(ctx, "an iglu_services entry cannot be given to the gateway", "event", "reconcile.gateway_entry_skipped", "entry", e.CIDR)
+		default:
+			out = append(out, e.CIDR)
+		}
+	}
+	return out
 }
 
 // NewReconciler returns a Reconciler with eight workers.

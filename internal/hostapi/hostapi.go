@@ -197,6 +197,21 @@ type FlowCounts struct {
 	Flows   []FlowCount `json:"flows"`
 }
 
+// Services is set_services: what the gateway's iglu_services set holds from
+// now on, each an IPv4 address or network (spec §7.2).
+type Services struct {
+	Elements []string `json:"elements"`
+}
+
+// MaxServices is the most elements set_services takes.
+const MaxServices = 4096
+
+// ServicesSet is set_services' answer. Gateway is false on a node that does
+// not route igloos, which changes nothing.
+type ServicesSet struct {
+	Gateway bool `json:"gateway"`
+}
+
 // MountRequest is mount_source.
 type MountRequest struct {
 	Drive
@@ -371,6 +386,13 @@ func (c *Client) Resume(ctx context.Context, h Hold) error {
 func (c *Client) FlowCounts(ctx context.Context) (FlowCounts, error) {
 	var out FlowCounts
 	err := c.call(ctx, "flow_counts", struct{}{}, &out)
+	return out, err
+}
+
+// SetServices replaces the elements of the gateway's iglu_services set.
+func (c *Client) SetServices(ctx context.Context, s Services) (ServicesSet, error) {
+	var out ServicesSet
+	err := c.call(ctx, "set_services", s, &out)
 	return out, err
 }
 

@@ -107,9 +107,9 @@ minute (`flow_counts`) and records each igloo's traffic per data source and hour
 zero. What was last read is kept in the database (`data_flow_reads`), so several Iglu
 servers count the same traffic once and a restart loses none. A router VM gateway is not read yet, so only proxied sources are counted there.
 
-On Proxmox, keep the same two sets as cluster IPSets in
-`/etc/pve/firewall/cluster.fw` (or **Datacenter → Firewall → IPSet**), where the
-per-igloo rules for data sources will refer to them:
+Iglu also keeps the two as Proxmox cluster IPSets
+(`/etc/pve/firewall/cluster.fw`, or **Datacenter → Firewall → IPSet**), and makes them
+when they are missing:
 
 ```
 [IPSET iglu_infra] # the Iglu host
@@ -119,8 +119,21 @@ per-igloo rules for data sources will refer to them:
 10.20.0.15
 ```
 
-Today you keep both by hand. Iglu will fill `iglu_services` from the data source
-catalogue when data sources arrive (§8).
+Each reconcile pass, Iglu puts the addresses of attached data sources in the
+`iglu_services` IPSet (entries commented `iglu:data`), then, on every node with
+iglu-hostd that has the `iglu_gateway` table, replaces the elements of the nft set
+`iglu_services` with the IPSet's (`set_services`). The nft set follows the IPSet:
+**an address you add by hand goes in the IPSet, not in the nft file**, or the next pass
+removes it from the gateway. An entry that a `nomatch` entry overlaps, an alias and an
+IPv6 address are left out. Upgrade iglu-hostd on the nodes with the server.
+
+What stays by hand:
+
+- A gateway that is a separate router VM: Iglu does not reach it. Add each data
+  source's addresses to the `iglu_services` set in its nft file (and on both of a pair).
+- `iglu_infra` in the nft file, on every gateway. Iglu only makes the IPSet of that
+  name, with `network.iglu_internal_ip`.
+- The IPSet's own entries you added.
 
 ## More than one node
 

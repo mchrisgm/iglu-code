@@ -222,6 +222,16 @@ func TestReconcileAuditsADataNameThatResolvesElsewhere(t *testing.T) {
 	}
 }
 
+// §7.2: an exclusion has no counterpart in the gateway's set, so whatever it
+// touches stays out.
+func TestGatewayElementsLeaveOutWhatTheSetCannotHold(t *testing.T) {
+	got := gatewayElements(context.Background(), []proxmox.IPSetEntry{{CIDR: "10.20.1.5"}, {CIDR: "10.30.0.0/24"},
+		{CIDR: "10.30.0.7", NoMatch: 1}, {CIDR: "dc/some-alias"}, {CIDR: "fd00::/8"}, {CIDR: "10.40.0.0/24"}})
+	if !slices.Equal(got, []string{"10.20.1.5", "10.40.0.0/24"}) {
+		t.Errorf("elements %v", got)
+	}
+}
+
 // shaped is generous entitlements, with the policy version that granted the cores.
 type shaped struct{ version int }
 
@@ -512,6 +522,8 @@ func TestReconcileOpensTheFirewallToAttachedDataAndClosesItWhenAccessEnds(t *tes
 		Checker: &datasources.Checker{Catalog: catalog, Access: access, Fields: dataRules{&on}, Decode: func(string, any) error { return nil }}}
 	f.Service.Data = &datasources.Broker{Checker: r.Data.Checker}
 	f.Internal = testNetwork.Internal
+	gateway := hostapi.NewFake()
+	r.Hosts = gateway.Hosts()
 	var flushed []hostapi.Flows
 	r.Flush = func(_ context.Context, _ string, fl hostapi.Flows) error { flushed = append(flushed, fl); return nil }
 	dataRule := func() *proxmox.Rule {
@@ -559,6 +571,16 @@ func TestReconcileOpensTheFirewallToAttachedDataAndClosesItWhenAccessEnds(t *tes
 	if set, _ := f.fake.IPSet(ctx, ServicesIPSet); len(set) != 1 || set[0] != (proxmox.IPSetEntry{CIDR: "10.20.1.5", Comment: "iglu:data"}) {
 		t.Errorf("iglu_services %+v", set)
 	}
+	// §7.2: the sets are made when missing, and the gateway's follows.
+	if set, _ := f.fake.IPSet(ctx, "iglu_infra"); len(set) != 1 || set[0].CIDR != "10.77.0.2" {
+		t.Errorf("iglu_infra %+v", set)
+	}
+	if got := gateway.Services("pve-mock"); !slices.Equal(got, []string{"10.20.1.5"}) {
+		t.Errorf("the gateway was given %v", got)
+	}
+	if err := f.fake.AddToIPSet(ctx, ServicesIPSet, proxmox.IPSetEntry{CIDR: "fd00::1", Comment: "not for an IPv4 set"}); err != nil {
+		t.Fatal(err)
+	}
 	if err := f.fake.AddToIPSet(ctx, ServicesIPSet, proxmox.IPSetEntry{CIDR: "10.30.0.0/24", Comment: "by hand"}); err != nil {
 		t.Fatal(err)
 	}
@@ -573,8 +595,12 @@ func TestReconcileOpensTheFirewallToAttachedDataAndClosesItWhenAccessEnds(t *tes
 	if hosts, err := r.Data.Checker.Proxied(ctx, id.String()); err != nil || len(hosts) != 0 {
 		t.Errorf("proxied after %v %v", hosts, err)
 	}
-	if set, _ := f.fake.IPSet(ctx, ServicesIPSet); len(set) != 1 || set[0].CIDR != "10.30.0.0/24" {
+	if set, _ := f.fake.IPSet(ctx, ServicesIPSet); len(set) != 2 || set[1].CIDR != "10.30.0.0/24" {
 		t.Errorf("iglu_services after %+v", set)
+	}
+	// The detached address leaves the gateway; the hand-kept one stays.
+	if got := gateway.Services("pve-mock"); !slices.Equal(got, []string{"10.30.0.0/24"}) {
+		t.Errorf("the gateway was left with %v", got)
 	}
 	if n := len(agent.data); n != 2 || len(agent.data[1].Sources) != 0 {
 		t.Errorf("the files were not removed: %+v", agent.data)
