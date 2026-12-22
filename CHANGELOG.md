@@ -744,6 +744,16 @@ Iglu has no release yet. Progress towards the first one is tracked in
   deprecated.
 - Guides for platform backups, backup encryption, storage options and a network across
   several nodes.
+- Admins can make a group in the web app, change its name, cost centre, owners and the
+  groups above it, link it to an Entra group or a GitHub team, and delete it (§5.1). Until
+  now this needed the API.
+- `iglu-admin verify-audit` checks the audit log in the database from the Iglu host, and
+  `iglu-admin orphans` lists containers that no igloo owns. Admin → Cluster lists them too
+  (§32, §12.1).
+- A container image, Docker Compose profiles for Iglu and for Prometheus with Grafana, a
+  systemd unit, and a guide to installing, upgrading and going back (§3, §32).
+- A generated reference of every policy field and how groups' values combine
+  ([docs/policy-reference.md](docs/policy-reference.md)).
 
 ### Changed
 

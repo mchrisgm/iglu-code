@@ -68,6 +68,57 @@ test('an admin finds a group and sees who is in it and how', async ({ page }, te
   await expect(page.getByRole('link', { name: research })).toBeVisible()
 })
 
+test('an admin makes a group, links it, changes it and deletes it', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  const name = `Rates ${project}`
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.goto('/admin/groups')
+  const above = `Desk ${project}`
+  await ensureGroup(page, above)
+  await page.reload()
+  await page.getByRole('button', { name: 'New group' }).click()
+  const making = page.getByRole('dialog', { name: 'New group' })
+  await expect(making.getByRole('button', { name: 'Create group' })).toBeDisabled()
+  await making.getByRole('textbox', { name: 'Name' }).fill(name)
+  await making.getByRole('textbox', { name: 'Cost centre' }).fill('CC-77')
+  await making.getByRole('combobox', { name: 'Add a group above' }).selectOption({ label: above })
+  await expect(making.getByRole('list', { name: 'Sits under' })).toContainText(above)
+  // The maker owns it, and a group keeps one owner.
+  await expect(making.getByRole('button', { name: 'Take out Carol Clark' })).toBeDisabled()
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  await shot(page, 'group-new', project)
+  await making.getByRole('button', { name: 'Create group' }).click()
+
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+  await expect(page.getByRole('link', { name: above })).toBeVisible()
+  await expect(page.getByText('CC-77')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Link a group' }).click()
+  const linking = page.getByRole('dialog', { name: `Link ${name}` })
+  await linking.getByRole('textbox', { name: 'Object ID' }).fill('5a3b6c1e-0000-4000-8000-0000000000aa')
+  await linking.getByRole('textbox', { name: 'Name to show' }).fill('SG-Rates')
+  await linking.getByRole('button', { name: 'Link', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Linked to Entra group SG-Rates.' })).toBeVisible()
+  await page.getByRole('button', { name: 'Unlink Entra group SG-Rates' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Unlink' }).click()
+  await expect(page.getByText('Nothing outside Iglu')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  const editing = page.getByRole('dialog', { name: `Edit ${name}` })
+  await editing.getByRole('button', { name: `Take out ${above}` }).click()
+  await editing.getByRole('textbox', { name: 'Name' }).fill(`${name} desk`)
+  await editing.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: `${name} desk` })).toBeVisible()
+  await expect(page.getByText('No other group')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('dialog', { name: `Delete ${name} desk?` }).getByRole('button', { name: 'Delete group' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Groups' })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Groups' })).not.toContainText(name)
+})
+
 test('an auditor reads groups, and someone without a role or a group of their own cannot', async ({ page }) => {
   await signInAs(page, 'Microsoft', 'Erin Evans')
   await page.getByRole('link', { name: 'Admin' }).click()

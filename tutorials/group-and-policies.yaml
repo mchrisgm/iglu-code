@@ -7,11 +7,12 @@ duration_min: 6
 requires: "'groups.manage' in permissions"
 steps:
   - title: New group
-    target: group-add
+    body: "Give it a name and at least one owner. Put it under another group to pass on what that group gives."
+    target: groups-new
     where: the New group button on the Groups page
     route: /admin/groups
   - title: Add people
-    target: group-add-people
+    target: group-add
     where: the Add people button on the group's page
   - title: Attach a policy
     body: "Policies grant entitlements. Attach one, then check the result under **Effective**."

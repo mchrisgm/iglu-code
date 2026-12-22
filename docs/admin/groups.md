@@ -1,7 +1,7 @@
 # Groups
 
-Iglu's own groups collect people so that roles, scopes and (later) policies can be
-given to many people at once (spec §5.1). They sit beside the Entra groups and
+Iglu's own groups collect people so that roles, scopes and policies can be given to
+many people at once (spec §5.1). They sit beside the Entra groups and
 GitHub teams people sign in with, and can be linked to them.
 
 ## Finding a group
@@ -14,6 +14,23 @@ only Groups. Owning counts only when you signed in with Microsoft, like roles.
 Search by part of a name or a cost centre. Each row shows the cost centre, the
 groups it sits under, how many groups are below it and who owns it. `Everyone` is
 built in: it holds every person and cannot be changed.
+
+## Making and changing a group
+
+With `groups.manage`, **New group** makes one: a name, at least one owner (you, until you
+add others), and, if you like, a description, a cost centre and the groups it sits under.
+Its members also get what the groups above it give, and are held to their limits.
+
+A group's page then has **Edit** for the same things, **Link a group** and **Delete**:
+
+- **Link a group** ties it to an Entra group (by object ID) or a GitHub team (by its
+  number). Whoever is in that group is a member here for as long as they are in it.
+  **Unlink**, beside a link, ends those memberships at once.
+- **Delete** takes the group away with its memberships and links. A group with groups below
+  it, or one that holds a role, cannot be deleted until those are moved or taken away.
+
+Each change needs a sign-in from the last few minutes and goes through [change
+approval](change-approval.md).
 
 ## A group's page
 
