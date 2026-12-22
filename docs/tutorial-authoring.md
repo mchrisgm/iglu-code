@@ -59,7 +59,7 @@ A field that is not listed here is refused, so a misspelt one cannot be lost qui
 | Field | Needed | What it is |
 |---|---|---|
 | `title` | yes | What to do, in a few words. |
-| `body` | | More about it. `**bold**` and `` `code` `` work, and nothing else: other markup shows as typed. It can hold [variables](#variables). |
+| `body` | | More about it. Paragraphs (a blank line apart), `- ` and `1. ` lists, `**bold**`, `` `code` `` and `[links](/learn)` to an https address or a page of Iglu work; other markup shows as typed. It can hold [variables](#variables). |
 | `target` | | The element the step points at: one of the [targets](#targets). |
 | `where` | with `target` | That element in words, such as "the Name box in the Host dialog", so nobody depends on seeing the spotlight. |
 | `route` | | The page the target is on, starting with `/`. The panel offers **Take me back to this step** when the person is elsewhere. |

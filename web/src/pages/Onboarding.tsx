@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { getJSON, sendJSON } from '../api/client'
 import { Button, Card, Dialog, ErrorState, Icon, Skeleton, StatusBadge } from '../components'
-import { blocks, checklistShown, doneText, firstSection, helpAsked, paragraphs, stepText, stepTutorial, welcomeDue, type Help, type Onboarding } from './onboardingView'
+import { checklistShown, doneText, firstSection, helpAsked, paragraphs, stepText, stepTutorial, welcomeDue, type Help, type Onboarding } from './onboardingView'
 import { helpEvent } from './Palette'
-import { InlineText, useTutorialPlayer } from './TutorialPlayer'
+import { InlineText, useTutorialPlayer, Markdown } from './TutorialPlayer'
 import { emitTutorialEvent } from './tutorialBus'
 import { useLoad } from './useLoad'
 import './onboarding.css'
@@ -368,29 +368,6 @@ export function HelpButton({ pathname, onWelcome }: { pathname: string; onWelcom
 }
 
 /** A guide section's markdown as paragraphs and lists of text. */
-function GuideText({ md }: { md: string }) {
-  return (
-    <div className="help__body">
-      {blocks(md).map((b, i) => {
-        const List = b.list === 'steps' ? 'ol' : 'ul'
-        return b.list ? (
-          <List key={i}>
-            {b.items.map((item, j) => (
-              <li key={j}>
-                <InlineText text={item} />
-              </li>
-            ))}
-          </List>
-        ) : (
-          <p key={i}>
-            <InlineText text={b.items[0]} />
-          </p>
-        )
-      })}
-    </div>
-  )
-}
-
 function HelpPanel({ pathname, section, onClose, onWelcome }: { pathname: string; section?: string; onClose: () => void; onWelcome: () => void }) {
   const help = useLoad(() => getJSON<Help>(`/api/help?route=${encodeURIComponent(pathname)}`))
   const first = help.status === 'ready' ? (help.data.sections.find((s) => s.id === section) ?? firstSection(help.data)) : undefined
@@ -411,7 +388,7 @@ function HelpPanel({ pathname, section, onClose, onWelcome }: { pathname: string
                   {first.title}
                   {first.id === help.data.section && <StatusBadge tone="info">This page</StatusBadge>}
                 </h3>
-                <GuideText md={first.body} />
+                <Markdown className="help__body" md={first.body} />
               </section>
             )}
             <section aria-labelledby="help-more">
@@ -421,7 +398,7 @@ function HelpPanel({ pathname, section, onClose, onWelcome }: { pathname: string
                 .map((s) => (
                   <details key={s.id} className="help__topic" data-tour={`help-topic-${s.id}`}>
                     <summary>{s.title}</summary>
-                    <GuideText md={s.body} />
+                    <Markdown className="help__body" md={s.body} />
                   </details>
                 ))}
             </section>

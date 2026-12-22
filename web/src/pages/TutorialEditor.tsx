@@ -2,10 +2,9 @@ import { useEffect, useId, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ApiError, getJSON, sendFile, sendJSON } from '../api/client'
 import { Button, Checkbox, Dialog, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
-import { paragraphs } from './onboardingView'
 import { stepUp } from './roleDraft'
 import { StepUp } from './StepUp'
-import { InlineText } from './TutorialPlayer'
+import { Markdown } from './TutorialPlayer'
 import { audienceWords, blankDocument, blankStep, cleaned, copyOf, forPersona, imageURL, moveStep, problems, type AdminTutorial, type AdminTutorialSummary, type DocumentStep, type TutorialDocument } from './tutorialEditView'
 import { startPick, takePick } from './tutorialPick'
 import { useLoad } from './useLoad'
@@ -581,11 +580,7 @@ function Preview({ doc, step = 0 }: { doc: TutorialDocument; step?: number }) {
             Step {Math.min(at, doc.steps.length - 1) + 1} of {doc.steps.length} · {doc.duration_min} min
           </p>
           <h3>{s.title || 'Untitled step'}</h3>
-          {paragraphs(s.body ?? '').map((p, i) => (
-            <p key={i}>
-              <InlineText text={p} />
-            </p>
-          ))}
+          {s.body && <Markdown className="tutorial__body" md={s.body} />}
           {s.image && <img className="tutorial__image" src={imageURL(s.image)} alt={s.image_alt ?? ''} />}
           {s.video && <StepVideo src={s.video} caption={s.video_caption} />}
           {s.target && <p className="tutorial__where">{s.where || `Points at ${s.target}`}</p>}
