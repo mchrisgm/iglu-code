@@ -105,6 +105,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		Identity:        sessions,
 		CLITokens:       clitoken.New(pool),
 		SSHKeys:         sshgate.NewKeys(pool),
+		Keys:            keys,
 		BaseURL:         origin,
 		Roles:           access,
 		Settings:        config,

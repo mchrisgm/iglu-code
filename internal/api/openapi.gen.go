@@ -2391,6 +2391,27 @@ func (e LogSeverity) Valid() bool {
 	}
 }
 
+// Defines values for McpLevel.
+const (
+	McpLevelActions McpLevel = "actions"
+	McpLevelOff     McpLevel = "off"
+	McpLevelRead    McpLevel = "read"
+)
+
+// Valid indicates whether the value is a known member of the McpLevel enum.
+func (e McpLevel) Valid() bool {
+	switch e {
+	case McpLevelActions:
+		return true
+	case McpLevelOff:
+		return true
+	case McpLevelRead:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NamePreviewRequestProvider.
 const (
 	NamePreviewRequestProviderAzureDevops NamePreviewRequestProvider = "azure_devops"
@@ -9730,6 +9751,41 @@ type LogPage struct {
 // LogSeverity defines model for LogSeverity.
 type LogSeverity string
 
+// McpCall defines model for McpCall.
+type McpCall struct {
+	// Action It changed something.
+	Action bool `json:"action"`
+
+	// Arguments What the tool was given, secrets masked and cut to 200 characters each.
+	Arguments map[string]string `json:"arguments"`
+	At        time.Time         `json:"at"`
+
+	// Machine The computer it came from, while it is signed in.
+	Machine *string `json:"machine,omitempty"`
+
+	// Result `ok`, `preview`, or the code of the refusal, such as `rate_limited`.
+	Result string `json:"result"`
+	Tool   string `json:"tool"`
+}
+
+// McpLevel The `ai.mcp` policy field for a person.
+type McpLevel string
+
+// McpTool defines model for McpTool.
+type McpTool struct {
+	// Action It changes something, after a preview.
+	Action      bool   `json:"action"`
+	Description string `json:"description"`
+
+	// Destructive What it changes may end running work.
+	Destructive bool `json:"destructive"`
+
+	// InputSchema The JSON Schema of the arguments.
+	InputSchema map[string]any `json:"input_schema"`
+	Name        string         `json:"name"`
+	Title       string         `json:"title"`
+}
+
 // Me defines model for Me.
 type Me struct {
 	// AccessStartsOn For someone set up before their first sign-in who signed in before
@@ -15583,6 +15639,12 @@ type CancelJobJSONBody struct {
 	Run *openapi_types.UUID `json:"run,omitempty"`
 }
 
+// CallMcpToolJSONBody defines body for CallMcpTool for application/json ContentType.
+type CallMcpToolJSONBody struct {
+	// Arguments What the tool's `input_schema` describes.
+	Arguments map[string]any `json:"arguments"`
+}
+
 // CreateAccessRequestJSONBody defines body for CreateAccessRequest for application/json ContentType.
 type CreateAccessRequestJSONBody struct {
 	Days int `json:"days"`
@@ -16172,6 +16234,9 @@ type UpdateJobJSONRequestBody = JobDraft
 
 // CancelJobJSONRequestBody defines body for CancelJob for application/json ContentType.
 type CancelJobJSONRequestBody CancelJobJSONBody
+
+// CallMcpToolJSONRequestBody defines body for CallMcpTool for application/json ContentType.
+type CallMcpToolJSONRequestBody CallMcpToolJSONBody
 
 // CreateAccessRequestJSONRequestBody defines body for CreateAccessRequest for application/json ContentType.
 type CreateAccessRequestJSONRequestBody CreateAccessRequestJSONBody
@@ -17375,6 +17440,12 @@ type ServerInterface interface {
 	// GetOwnLiveSocket The owner's live view of their own igloos (WebSocket).
 	// (GET /api/live)
 	GetOwnLiveSocket(w http.ResponseWriter, r *http.Request)
+	// GetMcpTools The tools an AI assistant may use for the person.
+	// (GET /api/mcp)
+	GetMcpTools(w http.ResponseWriter, r *http.Request)
+	// CallMcpTool Run one tool for the person's AI assistant.
+	// (POST /api/mcp/tools/{tool})
+	CallMcpTool(w http.ResponseWriter, r *http.Request, tool string)
 	// GetMe The signed-in person.
 	// (GET /api/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -17474,6 +17545,9 @@ type ServerInterface interface {
 	// StartLink Start linking another provider's account to the signed-in person.
 	// (POST /api/me/link/{provider})
 	StartLink(w http.ResponseWriter, r *http.Request, provider Provider)
+	// ListMyMcpCalls What AI tools did for the person with the iglu command.
+	// (GET /api/me/mcp-calls)
+	ListMyMcpCalls(w http.ResponseWriter, r *http.Request)
 	// GetMyOnboarding The signed-in person's first-run onboarding.
 	// (GET /api/me/onboarding)
 	GetMyOnboarding(w http.ResponseWriter, r *http.Request)
@@ -31333,6 +31407,46 @@ func (siw *ServerInterfaceWrapper) GetOwnLiveSocket(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// GetMcpTools operation middleware
+func (siw *ServerInterfaceWrapper) GetMcpTools(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMcpTools(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CallMcpTool operation middleware
+func (siw *ServerInterfaceWrapper) CallMcpTool(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tool" -------------
+	var tool string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tool", r.PathValue("tool"), &tool, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tool", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CallMcpTool(w, r, tool)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
 
@@ -31925,6 +32039,20 @@ func (siw *ServerInterfaceWrapper) StartLink(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.StartLink(w, r, provider)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyMcpCalls operation middleware
+func (siw *ServerInterfaceWrapper) ListMyMcpCalls(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyMcpCalls(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -33953,6 +34081,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/sessions", wrapper.ListMySessions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/cli-tokens", wrapper.ListMyCliTokens)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/cli-tokens/{id}", wrapper.RevokeMyCliToken)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/mcp-calls", wrapper.ListMyMcpCalls)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/ssh-keys", wrapper.ListMySshKeys)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/ssh-keys", wrapper.AddMySshKey)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/ssh-keys/{id}", wrapper.RemoveMySshKey)
@@ -33969,6 +34098,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/device/requests/{user_code}/approve", wrapper.ApproveDeviceRequest)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/device/requests/{user_code}/deny", wrapper.DenyDeviceRequest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/cli/igloos", wrapper.ListCliIgloos)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/mcp", wrapper.GetMcpTools)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/mcp/tools/{tool}", wrapper.CallMcpTool)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/tunnel", wrapper.OpenTunnel)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/igloos/{id}/tunnels/{tunnel}", wrapper.KillTunnel)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/roles", wrapper.ListRoles)
@@ -62948,6 +63079,185 @@ func (response GetOwnLiveSocket503JSONResponse) VisitGetOwnLiveSocketResponse(w 
 	return err
 }
 
+type GetMcpToolsRequestObject struct {
+}
+
+type GetMcpToolsResponseObject interface {
+	VisitGetMcpToolsResponse(w http.ResponseWriter) error
+}
+
+type GetMcpTools200JSONResponse struct {
+	// Instructions What the assistant should know about Iglu.
+	Instructions string `json:"instructions"`
+
+	// Mcp The `ai.mcp` policy field for a person.
+	Mcp   McpLevel  `json:"mcp"`
+	Tools []McpTool `json:"tools"`
+}
+
+func (response GetMcpTools200JSONResponse) VisitGetMcpToolsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMcpTools401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetMcpTools401JSONResponse) VisitGetMcpToolsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMcpTools403JSONResponse Error
+
+func (response GetMcpTools403JSONResponse) VisitGetMcpToolsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CallMcpToolRequestObject struct {
+	Tool string `json:"tool"`
+	Body *CallMcpToolJSONRequestBody
+}
+
+type CallMcpToolResponseObject interface {
+	VisitCallMcpToolResponse(w http.ResponseWriter) error
+}
+
+type CallMcpTool200JSONResponse struct {
+	Result map[string]any `json:"result"`
+}
+
+func (response CallMcpTool200JSONResponse) VisitCallMcpToolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CallMcpTool400JSONResponse struct{ ErrorJSONResponse }
+
+func (response CallMcpTool400JSONResponse) VisitCallMcpToolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CallMcpTool401JSONResponse Error
+
+func (response CallMcpTool401JSONResponse) VisitCallMcpToolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CallMcpTool403JSONResponse Error
+
+func (response CallMcpTool403JSONResponse) VisitCallMcpToolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CallMcpTool404JSONResponse Error
+
+func (response CallMcpTool404JSONResponse) VisitCallMcpToolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CallMcpTool409JSONResponse Error
+
+func (response CallMcpTool409JSONResponse) VisitCallMcpToolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CallMcpTool422JSONResponse Error
+
+func (response CallMcpTool422JSONResponse) VisitCallMcpToolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CallMcpTool429JSONResponse Error
+
+func (response CallMcpTool429JSONResponse) VisitCallMcpToolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMeRequestObject struct {
 }
 
@@ -64679,6 +64989,46 @@ func (response StartLink429JSONResponse) VisitStartLinkResponse(w http.ResponseW
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyMcpCallsRequestObject struct {
+}
+
+type ListMyMcpCallsResponseObject interface {
+	VisitListMyMcpCallsResponse(w http.ResponseWriter) error
+}
+
+type ListMyMcpCalls200JSONResponse struct {
+	Calls []McpCall `json:"calls"`
+
+	// Mcp The `ai.mcp` policy field for a person.
+	Mcp McpLevel `json:"mcp"`
+}
+
+func (response ListMyMcpCalls200JSONResponse) VisitListMyMcpCallsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyMcpCalls401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListMyMcpCalls401JSONResponse) VisitListMyMcpCallsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -70167,6 +70517,12 @@ type StrictServerInterface interface {
 	// GetOwnLiveSocket The owner's live view of their own igloos (WebSocket).
 	// (GET /api/live)
 	GetOwnLiveSocket(ctx context.Context, request GetOwnLiveSocketRequestObject) (GetOwnLiveSocketResponseObject, error)
+	// GetMcpTools The tools an AI assistant may use for the person.
+	// (GET /api/mcp)
+	GetMcpTools(ctx context.Context, request GetMcpToolsRequestObject) (GetMcpToolsResponseObject, error)
+	// CallMcpTool Run one tool for the person's AI assistant.
+	// (POST /api/mcp/tools/{tool})
+	CallMcpTool(ctx context.Context, request CallMcpToolRequestObject) (CallMcpToolResponseObject, error)
 	// GetMe The signed-in person.
 	// (GET /api/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -70266,6 +70622,9 @@ type StrictServerInterface interface {
 	// StartLink Start linking another provider's account to the signed-in person.
 	// (POST /api/me/link/{provider})
 	StartLink(ctx context.Context, request StartLinkRequestObject) (StartLinkResponseObject, error)
+	// ListMyMcpCalls What AI tools did for the person with the iglu command.
+	// (GET /api/me/mcp-calls)
+	ListMyMcpCalls(ctx context.Context, request ListMyMcpCallsRequestObject) (ListMyMcpCallsResponseObject, error)
 	// GetMyOnboarding The signed-in person's first-run onboarding.
 	// (GET /api/me/onboarding)
 	GetMyOnboarding(ctx context.Context, request GetMyOnboardingRequestObject) (GetMyOnboardingResponseObject, error)
@@ -80982,6 +81341,63 @@ func (sh *strictHandler) GetOwnLiveSocket(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// GetMcpTools operation middleware
+func (sh *strictHandler) GetMcpTools(w http.ResponseWriter, r *http.Request) {
+	var request GetMcpToolsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMcpTools(ctx, request.(GetMcpToolsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMcpTools")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMcpToolsResponseObject); ok {
+		if err := validResponse.VisitGetMcpToolsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CallMcpTool operation middleware
+func (sh *strictHandler) CallMcpTool(w http.ResponseWriter, r *http.Request, tool string) {
+	var request CallMcpToolRequestObject
+
+	request.Tool = tool
+
+	var body CallMcpToolJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CallMcpTool(ctx, request.(CallMcpToolRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CallMcpTool")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CallMcpToolResponseObject); ok {
+		if err := validResponse.VisitCallMcpToolResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetMe operation middleware
 func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	var request GetMeRequestObject
@@ -81831,6 +82247,30 @@ func (sh *strictHandler) StartLink(w http.ResponseWriter, r *http.Request, provi
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(StartLinkResponseObject); ok {
 		if err := validResponse.VisitStartLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMyMcpCalls operation middleware
+func (sh *strictHandler) ListMyMcpCalls(w http.ResponseWriter, r *http.Request) {
+	var request ListMyMcpCallsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListMyMcpCalls(ctx, request.(ListMyMcpCallsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyMcpCalls")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyMcpCallsResponseObject); ok {
+		if err := validResponse.VisitListMyMcpCallsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

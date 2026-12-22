@@ -3347,6 +3347,32 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/me/mcp-calls:
+    get:
+      operationId: listMyMcpCalls
+      summary: What AI tools did for the person with the iglu command.
+      description: |
+        Profile → Command line (spec §26.4): the newest 50 calls of the last
+        30 days, refused ones too. `mcp` is what the person's policies allow
+        now.
+      tags: [me]
+      responses:
+        "200":
+          description: The calls.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mcp, calls]
+                properties:
+                  mcp:
+                    $ref: "#/components/schemas/McpLevel"
+                  calls:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/McpCall"
+        "401":
+          $ref: "#/components/responses/Error"
   /api/me/ssh-keys:
     get:
       operationId: listMySshKeys
@@ -3767,6 +3793,98 @@ paths:
                     type: integer
                     description: The `hosting.cli_local_port` setting.
         "401":
+          $ref: "#/components/responses/Error"
+  /api/mcp:
+    get:
+      operationId: getMcpTools
+      summary: The tools an AI assistant may use for the person.
+      description: |
+        For `iglu mcp` (spec §26.4), which offers them to the assistant over
+        the Model Context Protocol. Needs a CLI token with the `mcp` scope,
+        which `iglu login --mcp` asks for, and `ai.mcp` in the person's
+        policies; a browser's session gets 403. The action tools are listed
+        only at `ai.mcp: actions`, and `job_log_tail` only with
+        `ai.mcp_logs`.
+      tags: [cli]
+      security:
+        - cliToken: []
+      responses:
+        "200":
+          description: The tools.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mcp, instructions, tools]
+                properties:
+                  mcp:
+                    $ref: "#/components/schemas/McpLevel"
+                  instructions: {type: string, description: What the assistant should know about Iglu.}
+                  tools:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/McpTool"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/mcp/tools/{tool}:
+    post:
+      operationId: callMcpTool
+      summary: Run one tool for the person's AI assistant.
+      description: |
+        Runs the same code as the web app for the same person, so their
+        entitlements and information barriers hold (spec §26.4). An action
+        tool answers a first call with a preview and a `preview_token`, and
+        acts on a second call with the same arguments, `confirm` true and
+        that token, if nothing in the preview has changed. Policies are
+        checked on every call. Every call is audited as `mcp.call`, a refused
+        one too. 429 `rate_limited` past `ai.mcp_calls_per_minute`.
+      tags: [cli]
+      security:
+        - cliToken: []
+      parameters:
+        - name: tool
+          in: path
+          required: true
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [arguments]
+              properties:
+                arguments:
+                  type: object
+                  additionalProperties: true
+                  description: What the tool's `input_schema` describes.
+      responses:
+        "200":
+          description: What the tool answers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    type: object
+                    additionalProperties: true
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
           $ref: "#/components/responses/Error"
   /api/tunnel:
     get:
@@ -19079,6 +19197,38 @@ components:
         created_at: {type: string, format: date-time}
         last_used_at: {type: string, format: date-time}
         expires_at: {type: string, format: date-time}
+    McpLevel:
+      type: string
+      enum: ["off", read, actions]
+      description: The `ai.mcp` policy field for a person.
+    McpTool:
+      type: object
+      required: [name, title, description, input_schema, action, destructive]
+      properties:
+        name: {type: string}
+        title: {type: string}
+        description: {type: string}
+        input_schema:
+          type: object
+          additionalProperties: true
+          description: The JSON Schema of the arguments.
+        action: {type: boolean, description: "It changes something, after a preview."}
+        destructive: {type: boolean, description: "What it changes may end running work."}
+    McpCall:
+      type: object
+      required: [at, tool, arguments, result, action]
+      properties:
+        at: {type: string, format: date-time}
+        tool: {type: string}
+        arguments:
+          type: object
+          additionalProperties: {type: string}
+          description: "What the tool was given, secrets masked and cut to 200 characters each."
+        result:
+          type: string
+          description: "`ok`, `preview`, or the code of the refusal, such as `rate_limited`."
+        action: {type: boolean, description: "It changed something."}
+        machine: {type: string, description: "The computer it came from, while it is signed in."}
     EditorSettingsVersion:
       type: object
       required: [id, updated_at, files, extensions]
