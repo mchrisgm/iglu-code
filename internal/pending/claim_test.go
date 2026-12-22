@@ -3,6 +3,7 @@ package pending
 import (
 	"encoding/json"
 	"errors"
+	"strconv"
 	"sync"
 	"testing"
 
@@ -126,7 +127,7 @@ func TestAnInvitationIsClaimedOnceAndOnlyWithTheSignIn(t *testing.T) {
 	var wg sync.WaitGroup
 	errs := make([]error, 6)
 	for i := range errs {
-		wg.Go(func() { errs[i] = signIn("oid-"+string(rune('a'+i)), nil) })
+		wg.Go(func() { errs[i] = signIn("oid-"+strconv.Itoa(i+1), nil) })
 	}
 	wg.Wait()
 	if err := errors.Join(errs...); err != nil {

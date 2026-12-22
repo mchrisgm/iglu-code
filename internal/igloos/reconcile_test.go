@@ -421,12 +421,18 @@ func TestReconcileDeliversSecretsAgainWhenWhatIsAllowedChanges(t *testing.T) {
 
 func TestPersonalSecretsReachTheirIgloosAndFollowChanges(t *testing.T) {
 	ctx := context.Background()
+	// Every value below begins with s3cr3t, so none may turn up in a log line
+	// or a table (spec §32.6).
+	var logs bytes.Buffer
+	was := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	defer slog.SetDefault(was)
 	f := newFixture(t, 20000, 20099)
 	catalog := secrets.NewCatalog(f.pool)
 	if _, err := catalog.Create(ctx, "market-data", secrets.Draft{Name: "Market data", VaultName: "md", EnvVar: "MARKET_DATA_KEY"}); err != nil {
 		t.Fatal(err)
 	}
-	f.Secrets = &secrets.Delivery{Catalog: catalog, Vault: secrets.Fake{"md": "md"}}
+	f.Secrets = &secrets.Delivery{Catalog: catalog, Vault: secrets.Fake{"md": "s3cr3t-md"}}
 	f.Personal = secrets.NewPersonal(f.pool, f.keys)
 	e := ents{"secrets.secret_names": `["market-data"]`, "secrets.personal": "true"} //nolint:gosec // G101: secret names, no values
 	maps.Copy(e, generous)
@@ -437,10 +443,10 @@ func TestPersonalSecretsReachTheirIgloosAndFollowChanges(t *testing.T) {
 	}
 	other := "0b6d1c2e-3f4a-4b5c-8d9e-0f1a2b3c4d5e"
 	for _, p := range []secrets.PersonalDraft{
-		{Name: "MY_TOKEN", Value: "mine", Delivery: "env"},
-		{Name: "MY_PEM", Value: "pem", Delivery: "file"},
-		{Name: "ELSEWHERE", Value: "no", Delivery: "env", Igloos: []string{other}},
-		{Name: "MARKET_DATA_KEY", Value: "clash", Delivery: "env"}, // the catalogue's variable wins
+		{Name: "MY_TOKEN", Value: "s3cr3t-mine", Delivery: "env"},
+		{Name: "MY_PEM", Value: "s3cr3t-pem", Delivery: "file"},
+		{Name: "ELSEWHERE", Value: "s3cr3t-no", Delivery: "env", Igloos: []string{other}},
+		{Name: "MARKET_DATA_KEY", Value: "s3cr3t-clash", Delivery: "env"}, // the catalogue's variable wins
 	} {
 		if _, err := f.Personal.Create(ctx, f.owner, 10, p); err != nil {
 			t.Fatal(err)
@@ -450,7 +456,7 @@ func TestPersonalSecretsReachTheirIgloosAndFollowChanges(t *testing.T) {
 	if err := r.Pass(ctx); err != nil {
 		t.Fatal(err)
 	}
-	want := []agentapi.Secret{{Name: "MARKET_DATA_KEY", Value: "md"}, {Name: "MY_PEM", Value: "pem", File: true, Personal: true}, {Name: "MY_TOKEN", Value: "mine", Personal: true}}
+	want := []agentapi.Secret{{Name: "MARKET_DATA_KEY", Value: "s3cr3t-md"}, {Name: "MY_PEM", Value: "s3cr3t-pem", File: true, Personal: true}, {Name: "MY_TOKEN", Value: "s3cr3t-mine", Personal: true}}
 	if len(d.secrets) != 1 || !slices.Equal(d.secrets[0].Secrets, want) {
 		t.Fatalf("delivered %+v", d.secrets)
 	}
@@ -461,14 +467,33 @@ func TestPersonalSecretsReachTheirIgloosAndFollowChanges(t *testing.T) {
 	// A rotation reaches the igloo at the next pass, by itself.
 	list, _ := f.Personal.List(ctx, f.owner)
 	tokenID := list[slices.IndexFunc(list, func(p secrets.PersonalSecret) bool { return p.Name == "MY_TOKEN" })].ID
-	if _, rotated, err := f.Personal.Change(ctx, f.owner, tokenID, secrets.PersonalDraft{Value: "mine-2", Delivery: "env"}); err != nil || !rotated {
+	if _, rotated, err := f.Personal.Change(ctx, f.owner, tokenID, secrets.PersonalDraft{Value: "s3cr3t-mine-2", Delivery: "env"}); err != nil || !rotated {
 		t.Fatal(err)
 	}
 	if err := r.Pass(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if len(d.secrets) != 2 || !slices.Contains(d.secrets[1].Secrets, agentapi.Secret{Name: "MY_TOKEN", Value: "mine-2", Personal: true}) {
+	if len(d.secrets) != 2 || !slices.Contains(d.secrets[1].Secrets, agentapi.Secret{Name: "MY_TOKEN", Value: "s3cr3t-mine-2", Personal: true}) {
 		t.Fatalf("after the rotation %+v", d.secrets)
+	}
+
+	// An igloo that cannot be reached is logged, without what it was to get.
+	d.down = true
+	if _, _, err := f.Personal.Change(ctx, f.owner, tokenID, secrets.PersonalDraft{Value: "s3cr3t-mine-3", Delivery: "env"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	d.down, d.secrets = false, d.secrets[:2]
+	if !strings.Contains(logs.String(), id.String()) || strings.Contains(logs.String(), "s3cr3t") {
+		t.Errorf("logged: %s", logs.String())
+	}
+	var holds string
+	if err := f.pool.QueryRow(ctx, `SELECT coalesce(string_agg(table_name, ', '), '') FROM information_schema.tables
+		WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+			AND xpath_exists('//row', query_to_xml(format($q$SELECT 1 FROM %I x WHERE x::text LIKE '%%s3cr3t%%'$q$, table_name), false, false, ''))`).Scan(&holds); err != nil || holds != "" {
+		t.Errorf("a secret's value is in table %q (%v)", holds, err)
 	}
 
 	// Without secrets.personal, they are taken away.
@@ -476,7 +501,7 @@ func TestPersonalSecretsReachTheirIgloosAndFollowChanges(t *testing.T) {
 	if err := r.Pass(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if len(d.secrets) != 3 || !slices.Equal(d.secrets[2].Secrets, []agentapi.Secret{{Name: "MARKET_DATA_KEY", Value: "md"}}) {
+	if len(d.secrets) != 3 || !slices.Equal(d.secrets[2].Secrets, []agentapi.Secret{{Name: "MARKET_DATA_KEY", Value: "s3cr3t-md"}}) {
 		t.Fatalf("after the entitlement went %+v", d.secrets)
 	}
 
