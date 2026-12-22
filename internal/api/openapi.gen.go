@@ -5656,6 +5656,7 @@ type AdminSite struct {
 	IglooId              openapi_types.UUID `json:"igloo_id"`
 	IglooName            string             `json:"igloo_name"`
 	IncludeCollaborators *bool              `json:"include_collaborators,omitempty"`
+	IndexFile            *string            `json:"index_file,omitempty"`
 	KeepAwake            bool               `json:"keep_awake"`
 	LiveVersion          *int               `json:"live_version,omitempty"`
 	Name                 string             `json:"name"`
@@ -5669,6 +5670,7 @@ type AdminSite struct {
 
 	// ProjectName The igloo's project, or empty.
 	ProjectName string `json:"project_name"`
+	SpaFallback *bool  `json:"spa_fallback,omitempty"`
 
 	// State live, starting, down, asleep, waking, paused, expired, revoked or suspended.
 	State       string `json:"state"`
@@ -10567,6 +10569,7 @@ type Site struct {
 	Id                   openapi_types.UUID `json:"id"`
 	IglooId              openapi_types.UUID `json:"igloo_id"`
 	IncludeCollaborators *bool              `json:"include_collaborators,omitempty"`
+	IndexFile            *string            `json:"index_file,omitempty"`
 	KeepAwake            bool               `json:"keep_awake"`
 	LiveVersion          *int               `json:"live_version,omitempty"`
 	Name                 string             `json:"name"`
@@ -10575,7 +10578,8 @@ type Site struct {
 	Port                 *int               `json:"port,omitempty"`
 
 	// Process A start command Iglu keeps running as iglu-site-<id>.
-	Process *SiteProcess `json:"process,omitempty"`
+	Process     *SiteProcess `json:"process,omitempty"`
+	SpaFallback *bool        `json:"spa_fallback,omitempty"`
 
 	// State live, starting, down, asleep, waking, paused, expired, revoked or suspended.
 	State       string `json:"state"`
@@ -10633,9 +10637,12 @@ type SiteDraft struct {
 	HealthPath *string `json:"health_path,omitempty"`
 
 	// IncludeCollaborators A private site of an igloo in a project also opens for the project's collaborators.
-	IncludeCollaborators *bool  `json:"include_collaborators,omitempty"`
-	KeepAwake            *bool  `json:"keep_awake,omitempty"`
-	Name                 string `json:"name"`
+	IncludeCollaborators *bool `json:"include_collaborators,omitempty"`
+
+	// IndexFile Static types; the file a folder answers with. Empty means index.html.
+	IndexFile *string `json:"index_file,omitempty"`
+	KeepAwake *bool   `json:"keep_awake,omitempty"`
+	Name      string  `json:"name"`
 
 	// PassIdentity Send the viewer's UPN and name to the app as X-Iglu-Viewer.
 	PassIdentity *bool `json:"pass_identity,omitempty"`
@@ -10645,6 +10652,9 @@ type SiteDraft struct {
 
 	// Process A start command Iglu keeps running as iglu-site-<id>.
 	Process *SiteProcess `json:"process,omitempty"`
+
+	// SpaFallback Static types; a missing path without an extension answers with the root index file. On unless false.
+	SpaFallback *bool `json:"spa_fallback,omitempty"`
 
 	// Type live_port, static_live or static_snapshot. Fixed once the site exists.
 	Type          string `json:"type"`

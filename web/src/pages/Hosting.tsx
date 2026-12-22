@@ -182,6 +182,7 @@ const fieldOf: Record<string, keyof Form> = {
   audience: 'users',
   expiry: 'expires',
   health_path: 'healthPath',
+  index_file: 'indexFile',
 }
 
 /** The host dialog (spec §24.6): a new site from start, or a change to site. */
@@ -264,6 +265,7 @@ export function HostDialog({ iglooId, limits, start = {}, site, onClose, onSaved
             )}
           </>
         ) : (
+          <>
           <TextField
             label="Folder"
             value={f.folder}
@@ -271,6 +273,9 @@ export function HostDialog({ iglooId, limits, start = {}, site, onClose, onSaved
             error={errorAt('folder')}
             help={f.type === 'static_snapshot' ? 'Inside /home/dev/work. Publish copies it; the copy stays online while the igloo sleeps.' : 'Inside /home/dev/work, served as it changes.'}
           />
+          <TextField label="Index file" value={f.indexFile} onChange={(e) => set({ indexFile: e.target.value })} error={errorAt('indexFile')} help="Answers for a folder." />
+          <Checkbox label="Single-page app" checked={f.spaFallback} onChange={(e) => set({ spaFallback: e.target.checked })} note="A missing page answers with the index file instead of “not found”." />
+          </>
         )}
         <TextField
           label="Name"

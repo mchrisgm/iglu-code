@@ -20,8 +20,12 @@ type SiteSpec struct {
 	Relay  int    `json:"relay,omitempty"`
 	Static int    `json:"static,omitempty"`
 	// Folder is an absolute path under /home/dev/work.
-	Folder  string       `json:"folder,omitempty"`
-	Process *SiteProcess `json:"process,omitempty"`
+	Folder string `json:"folder,omitempty"`
+	// Index names a live folder's index file (empty is index.html), and
+	// NoFallback stops a missing path from answering with it (spec §24.2).
+	Index      string       `json:"index,omitempty"`
+	NoFallback bool         `json:"no_fallback,omitempty"`
+	Process    *SiteProcess `json:"process,omitempty"`
 }
 
 // SiteProcess is a managed process: argv, never a shell line.
@@ -142,3 +146,7 @@ func (c *Client) SnapshotFolder(ctx context.Context, req SnapshotRequest) (io.Re
 func Hostable(p int) bool {
 	return p >= 1 && p <= 65535 && p != 22 && (p < 8080 || p > 8089) && p != 8788 && (p < 40000 || p > 41999)
 }
+
+// IndexName is a file name a static site may use as its index: not a path and
+// not a dotfile.
+var IndexName = regexp.MustCompile(`^[^./\\\x00][^/\\\x00]{0,127}$`)

@@ -110,7 +110,7 @@ func (s *Service) tend(ctx context.Context, q *store.Queries, tx pgx.Tx, old sto
 			ID: old.ID, Name: old.Name, Port: old.Port, Folder: old.Folder, RelayPort: old.RelayPort, StaticPort: old.StaticPort,
 			ProcessJson: old.ProcessJson, Exposure: row.Exposure, AudienceJson: row.AudienceJson, ExpiresAt: row.ExpiresAt, KeepAwake: row.KeepAwake,
 			WakeOnRequest: row.WakeOnRequest, HealthPath: old.HealthPath, PassIdentity: old.PassIdentity, AllowEmbed: old.AllowEmbed,
-			CspSources: old.CspSources, WarnedAt: old.WarnedAt, IncludeCollaborators: old.IncludeCollaborators,
+			CspSources: old.CspSources, WarnedAt: old.WarnedAt, IncludeCollaborators: old.IncludeCollaborators, IndexFile: old.IndexFile, SpaFallback: old.SpaFallback,
 		})
 		if err != nil {
 			return nil, err

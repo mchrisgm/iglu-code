@@ -312,8 +312,8 @@ func (c *snapshots) drop(site pgtype.UUID) {
 }
 
 // Snapshot serves a snapshot site's live version from site storage (spec
-// §24.2), as the agent serves a live folder: index.html for a folder and
-// for an unknown path without an extension, never a listing or a dotfile.
+// §24.2), as the agent serves a live folder: the site's index file for a
+// folder and, with its fallback on, for an unknown path without an extension; never a listing or a dotfile.
 func (s *Service) Snapshot(site store.Site) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -327,15 +327,15 @@ func (s *Service) Snapshot(site store.Site) http.Handler {
 		}
 		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
 		served := ""
-		for _, try := range []string{name, path.Join(name, "index.html")} {
+		for _, try := range []string{name, path.Join(name, site.IndexFile)} {
 			if _, ok := files.files[try]; ok && try != "" && !hidden(try) {
 				served = try
 				break
 			}
 		}
-		if served == "" && path.Ext(name) == "" {
-			if _, ok := files.files["index.html"]; ok {
-				served = "index.html"
+		if served == "" && site.SpaFallback && path.Ext(name) == "" {
+			if _, ok := files.files[site.IndexFile]; ok {
+				served = site.IndexFile
 			}
 		}
 		if served == "" {

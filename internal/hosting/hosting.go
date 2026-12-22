@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -132,6 +133,9 @@ type Draft struct {
 	CSPSources    []string
 	// IncludeCollaborators opens a private site to the igloo's project too.
 	IncludeCollaborators bool
+	// IndexFile and NoFallback are a static site's (spec §24.2); "" is index.html.
+	IndexFile  string
+	NoFallback bool
 }
 
 // Site is a hosted site with its address and its igloo's limits.
@@ -237,7 +241,7 @@ func (s *Service) Create(ctx context.Context, by audit.Actor, iglooID pgtype.UUI
 			IglooID: ig.ID, OwnerID: ig.OwnerID, Name: row.Name, Type: row.Type, Port: row.Port, Folder: row.Folder, RelayPort: row.RelayPort,
 			StaticPort: row.StaticPort, ProcessJson: row.ProcessJson, Exposure: row.Exposure, AudienceJson: row.AudienceJson, ExpiresAt: row.ExpiresAt,
 			KeepAwake: row.KeepAwake, WakeOnRequest: row.WakeOnRequest, HealthPath: row.HealthPath, PassIdentity: row.PassIdentity,
-			AllowEmbed: row.AllowEmbed, CspSources: row.CspSources, State: row.State, IncludeCollaborators: row.IncludeCollaborators,
+			AllowEmbed: row.AllowEmbed, CspSources: row.CspSources, State: row.State, IncludeCollaborators: row.IncludeCollaborators, IndexFile: row.IndexFile, SpaFallback: row.SpaFallback,
 		})
 		if err != nil {
 			return err
@@ -311,6 +315,7 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, id string, d Draft
 			ProcessJson: row.ProcessJson, Exposure: row.Exposure, AudienceJson: row.AudienceJson, ExpiresAt: row.ExpiresAt, KeepAwake: row.KeepAwake,
 			WakeOnRequest: row.WakeOnRequest, HealthPath: row.HealthPath, PassIdentity: row.PassIdentity, AllowEmbed: row.AllowEmbed,
 			CspSources: row.CspSources, WarnedAt: warned, IncludeCollaborators: row.IncludeCollaborators,
+			IndexFile: row.IndexFile, SpaFallback: row.SpaFallback,
 		})
 		if err != nil {
 			return err
@@ -450,7 +455,7 @@ func (s *Service) check(ctx context.Context, q *store.Queries, ig store.Igloo, l
 		return store.Site{}, refuse("igloo_unavailable", "This igloo cannot host sites while it is %s.", ig.Status)
 	}
 	row := store.Site{Name: d.Name, Type: d.Type, Exposure: d.Exposure, KeepAwake: d.KeepAwake, WakeOnRequest: d.WakeOnRequest,
-		HealthPath: d.HealthPath, PassIdentity: d.PassIdentity, AllowEmbed: d.AllowEmbed}
+		HealthPath: d.HealthPath, PassIdentity: d.PassIdentity, AllowEmbed: d.AllowEmbed, IndexFile: "index.html", SpaFallback: true}
 	if old.ID.Valid {
 		row.Type = old.Type // the type is chosen once
 	}
@@ -509,6 +514,13 @@ func (s *Service) check(ctx context.Context, q *store.Queries, ig store.Igloo, l
 			return store.Site{}, refuse("folder", "Host a folder inside %s.", workRoot)
 		}
 		row.Folder = pgtype.Text{String: folder, Valid: true}
+		if d.IndexFile != "" {
+			if !agentapi.IndexName.MatchString(d.IndexFile) {
+				return store.Site{}, refuse("index_file", "The index file is a file name such as index.html, not a path.")
+			}
+			row.IndexFile = d.IndexFile
+		}
+		row.SpaFallback = !d.NoFallback
 		if row.Type == "static_live" {
 			row.StaticPort = old.StaticPort
 			if !row.StaticPort.Valid {
@@ -638,6 +650,8 @@ func changes(a, b store.Site) map[string]any {
 	diff("health_path", a.HealthPath, b.HealthPath)
 	diff("pass_identity", a.PassIdentity, b.PassIdentity)
 	diff("allow_embed", a.AllowEmbed, b.AllowEmbed)
+	diff("index_file", a.IndexFile, b.IndexFile)
+	diff("spa_fallback", a.SpaFallback, b.SpaFallback)
 	diff("include_collaborators", a.IncludeCollaborators, b.IncludeCollaborators)
 	diff("csp_sources", string(a.CspSources), string(b.CspSources))
 	return out

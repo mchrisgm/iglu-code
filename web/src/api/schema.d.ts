@@ -13350,6 +13350,10 @@ export interface components {
             pass_identity?: boolean;
             /** @description A private site of an igloo in a project also opens for the project's collaborators. */
             include_collaborators?: boolean;
+            /** @description Static types; the file a folder answers with. Empty means index.html. */
+            index_file?: string;
+            /** @description Static types; a missing path without an extension answers with the root index file. On unless false. */
+            spa_fallback?: boolean;
             /** @description Let Iglu's own pages frame the site. */
             allow_embed?: boolean;
             csp_sources?: string[];
@@ -13392,6 +13396,8 @@ export interface components {
             pass_identity: boolean;
             allow_embed: boolean;
             include_collaborators?: boolean;
+            index_file?: string;
+            spa_fallback?: boolean;
             csp_sources: string[];
             /** @description live, starting, down, asleep, waking, paused, expired, revoked or suspended. */
             state: string;

@@ -30,7 +30,8 @@ describe('formOf and draftOf', () => {
     // Embedding and the extra sources are the owner's to set; sources are for static types only.
     const shared = { ...formOf(limits, { type: 'static_live', folder: 'site', name: 'docs' }), allowEmbed: true, csp: ['cdn.firm.internal'] }
     expect(draftOf(shared)).toMatchObject({ allow_embed: true, csp_sources: ['cdn.firm.internal'] })
-    expect(draftOf({ ...shared, type: 'live_port' })).toMatchObject({ csp_sources: [] })
+    expect(draftOf({ ...shared, type: 'live_port' })).toMatchObject({ csp_sources: [], index_file: undefined, spa_fallback: undefined })
+    expect(draftOf({ ...shared, indexFile: ' home.html ', spaFallback: false })).toMatchObject({ index_file: 'home.html', spa_fallback: false })
     const folder = draftOf({ ...formOf(limits, { type: 'static_live', folder: 'site', name: 'docs' }), groups: ['g'] })
     expect(folder).toMatchObject({ port: undefined, folder: 'site', process: undefined, audience: { users: [], groups: [] } })
   })

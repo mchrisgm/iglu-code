@@ -1245,6 +1245,8 @@ type Site struct {
 	UpdatedAt            pgtype.Timestamptz
 	EndedAt              pgtype.Timestamptz
 	IncludeCollaborators bool
+	IndexFile            string
+	SpaFallback          bool
 }
 
 type SiteBlob struct {

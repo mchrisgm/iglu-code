@@ -295,6 +295,8 @@ func draft(in SiteDraft) hosting.Draft {
 	d.KeepAwake, d.WakeOnRequest = deref(in.KeepAwake), deref(in.WakeOnRequest)
 	d.PassIdentity, d.AllowEmbed = deref(in.PassIdentity), deref(in.AllowEmbed)
 	d.IncludeCollaborators = deref(in.IncludeCollaborators)
+	d.IndexFile = deref(in.IndexFile)
+	d.NoFallback = in.SpaFallback != nil && !*in.SpaFallback
 	if in.HealthPath != nil {
 		d.HealthPath = *in.HealthPath
 	}
@@ -310,7 +312,7 @@ func (s *Server) siteOut(ctx context.Context, site hosting.Site) Site {
 		Id: site.ID.Bytes, IglooId: site.IglooID.Bytes, OwnerId: site.OwnerID.Bytes, Name: site.Name, Address: site.Address, Type: site.Type,
 		Exposure: site.Exposure, EffectiveExposure: site.Effective, Audience: SiteAudience{Users: []openapi_types.UUID{}, Groups: []openapi_types.UUID{}},
 		KeepAwake: site.KeepAwake, WakeOnRequest: site.WakeOnRequest, HealthPath: site.HealthPath, PassIdentity: site.PassIdentity,
-		AllowEmbed: site.AllowEmbed, CspSources: site.CSP, IncludeCollaborators: &site.IncludeCollaborators, State: site.State, StateReason: site.StateReason, CreatedAt: site.CreatedAt.Time,
+		AllowEmbed: site.AllowEmbed, CspSources: site.CSP, IncludeCollaborators: &site.IncludeCollaborators, IndexFile: &site.IndexFile, SpaFallback: &site.SpaFallback, State: site.State, StateReason: site.StateReason, CreatedAt: site.CreatedAt.Time,
 	}
 	if site.Port.Valid {
 		out.Port = new(int(site.Port.Int32))

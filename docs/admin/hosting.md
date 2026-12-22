@@ -79,8 +79,9 @@ a rule keep their names.
   types one. Apps that listen only on `127.0.0.1` work as they are: the agent relays
   its relay port (40000–40999) to them.
 - **Live folder.** The agent serves a folder under `/home/dev/work` on a port from
-  41000–41999: `index.html` for a folder, the root `index.html` for unknown paths without
-  an extension (single-page apps), never a listing, never a dotfile, and no symlink out
+  41000–41999: the site's index file (`index.html` unless changed) for a folder and, with
+  **Single-page app** on, the root one for unknown paths without an extension (published
+  snapshots follow the same two options), never a listing, never a dotfile, and no symlink out
   of the folder. Edits show at once.
 - **Managed process.** For a live port, the owner can give a command (a list of
   arguments, never a shell line), a folder and environment variables. The agent runs

@@ -1,8 +1,8 @@
 -- name: InsertSite :one
 INSERT INTO sites (igloo_id, owner_id, name, type, port, folder, relay_port, static_port, process_json, exposure, audience_json,
-    expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state, include_collaborators)
+    expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state, include_collaborators, index_file, spa_fallback)
 VALUES (@igloo_id, @owner_id, @name, @type, @port, @folder, @relay_port, @static_port, @process_json, @exposure, @audience_json,
-    @expires_at, @keep_awake, @wake_on_request, @health_path, @pass_identity, @allow_embed, @csp_sources, @state, @include_collaborators)
+    @expires_at, @keep_awake, @wake_on_request, @health_path, @pass_identity, @allow_embed, @csp_sources, @state, @include_collaborators, @index_file, @spa_fallback)
 RETURNING *;
 
 -- name: SiteByID :one
@@ -30,7 +30,8 @@ UPDATE sites SET name = @name, port = @port, folder = @folder, relay_port = @rel
     process_json = @process_json, exposure = @exposure, audience_json = @audience_json, expires_at = @expires_at,
     keep_awake = @keep_awake, wake_on_request = @wake_on_request, health_path = @health_path, pass_identity = @pass_identity,
     allow_embed = @allow_embed, csp_sources = @csp_sources, warned_at = @warned_at,
-    include_collaborators = @include_collaborators, updated_at = now()
+    include_collaborators = @include_collaborators,
+    index_file = @index_file, spa_fallback = @spa_fallback, updated_at = now()
 WHERE id = @id AND ended_at IS NULL
 RETURNING *;
 

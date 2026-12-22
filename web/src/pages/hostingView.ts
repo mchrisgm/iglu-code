@@ -80,6 +80,8 @@ export type Form = {
   passIdentity: boolean
   allowEmbed: boolean
   csp: string[]
+  indexFile: string
+  spaFallback: boolean
   collaborators: boolean
 }
 
@@ -107,6 +109,8 @@ export function formOf(l: HostingLimits, start: Partial<Form> = {}, site?: Site)
       allowEmbed: site.allow_embed,
       // A source an admin has since removed is dropped, or every save would be refused.
       csp: (site.csp_sources ?? []).filter((s) => l.csp_sources.includes(s)),
+      indexFile: site.index_file ?? 'index.html',
+      spaFallback: site.spa_fallback ?? true,
       collaborators: !!site.include_collaborators,
     }
   }
@@ -128,6 +132,8 @@ export function formOf(l: HostingLimits, start: Partial<Form> = {}, site?: Site)
     passIdentity: false,
     allowEmbed: false,
     csp: [],
+    indexFile: 'index.html',
+    spaFallback: true,
     collaborators: false,
     ...start,
   }
@@ -164,6 +170,8 @@ export function draftOf(f: Form): SiteDraft {
     include_collaborators: f.exposure === 'private' && f.collaborators,
     allow_embed: f.allowEmbed,
     csp_sources: f.type === 'live_port' ? [] : f.csp,
+    index_file: f.type === 'live_port' ? undefined : f.indexFile.trim() || undefined,
+    spa_fallback: f.type === 'live_port' ? undefined : f.spaFallback,
   }
 }
 
