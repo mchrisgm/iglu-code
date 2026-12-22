@@ -429,15 +429,17 @@ function Repos({ project: p, busy, run, onChanged }: Part & { onChanged: (p: Pro
     <section aria-label="Repositories">
       <div className="page__section-header">
         <h2>Repositories</h2>
-        {p.can_manage && !adding && (
-          <Button onClick={() => setAdding(true)} data-tour="project-add-repo">
-            Add repository
-          </Button>
-        )}
         {p.can_manage && (
-          <Button onClick={() => setMaking(true)} data-tour="project-create-repo">
-            New repository
-          </Button>
+          <div className="page__actions">
+            {!adding && (
+              <Button onClick={() => setAdding(true)} data-tour="project-add-repo">
+                Add repository
+              </Button>
+            )}
+            <Button onClick={() => setMaking(true)} data-tour="project-create-repo">
+              New repository
+            </Button>
+          </div>
         )}
       </div>
       {making && (

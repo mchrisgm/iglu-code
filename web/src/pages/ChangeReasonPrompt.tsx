@@ -28,7 +28,7 @@ export function ChangeReasonPrompt({ emergencyAllowed }: { emergencyAllowed: boo
             setEmergency(false)
             setOpen(true)
           }),
-        (id) => navigate(id ? `/admin/changes/${id}` : '/admin/changes?queue=mine', { state: { notice: 'Sent for approval. It applies when a second approver approves it.' } }),
+        (id) => navigate(id ? `/admin/changes/${id}` : '/admin/changes?queue=mine', { state: { notice: 'Sent for approval. It applies when a second approver approves it.', unguarded: true } }),
       ),
     [navigate],
   )

@@ -9,6 +9,7 @@ import { page } from './page'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, Route, Routes } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
+import { ErrorState } from './components'
 import { DesignSystem } from './pages/DesignSystem'
 import { MockSignIn } from './pages/MockSignIn'
 import { BreakGlass } from './pages/BreakGlass'
@@ -242,7 +243,16 @@ function App() {
   )
 }
 
-const router = createBrowserRouter([{ path: '*', element: <App /> }])
+// Shown instead of the router's own error page, which prints the stack.
+const broken = (
+  <main className="page">
+    <ErrorState title="This page stopped working" onRetry={() => window.location.reload()}>
+      Something in Iglu went wrong while showing it. Load it again, or go back to the page you came from.
+    </ErrorState>
+  </main>
+)
+
+const router = createBrowserRouter([{ path: '*', element: <App />, errorElement: broken }])
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

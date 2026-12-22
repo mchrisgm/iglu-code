@@ -14,12 +14,18 @@ if (typeof window !== 'undefined') window.addEventListener('pageshow', () => (si
  * Asks before unsaved changes are lost: on in-app links and Back with the
  * app's own dialog, on closing or reloading the tab with the browser's.
  * `stays` names paths that keep the changes. Call `release` once they are
- * saved, before moving on.
+ * saved, before moving on. Navigating with the state `unguarded` asks
+ * nothing: to a change just sent for approval, or once signed out.
  */
 export function useLeaveGuard(dirty: boolean, stays: (path: string) => boolean = () => false) {
   const released = useRef(false)
   const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) => dirty && !released.current && currentLocation.pathname !== nextLocation.pathname && !stays(nextLocation.pathname),
+    ({ currentLocation, nextLocation }) =>
+      dirty &&
+      !released.current &&
+      !(nextLocation.state as { unguarded?: boolean } | null)?.unguarded &&
+      currentLocation.pathname !== nextLocation.pathname &&
+      !stays(nextLocation.pathname),
   )
   useEffect(() => {
     if (!dirty) return

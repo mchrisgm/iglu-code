@@ -59,7 +59,7 @@ export function Shell() {
 
   const signOut = () =>
     post('/auth/logout').then(
-      () => forgetOffline().then(() => navigate('/sign-in', { replace: true })),
+      () => forgetOffline().then(() => navigate('/sign-in', { replace: true, state: { unguarded: true } })),
       () => setSignOutFailed(true),
     )
 
