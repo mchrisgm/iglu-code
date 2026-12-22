@@ -212,6 +212,32 @@ func (s *Service) frozen(ctx context.Context, owner pgtype.UUID, template string
 	return &Refusal{"frozen", "Iglu is frozen: " + msg}
 }
 
+// withinBudget refuses a new start billed to a group whose budget is used
+// up, where a hard stop holds for the owner (spec §14.4).
+func (s *Service) withinBudget(ctx context.Context, owner, group pgtype.UUID) error {
+	if s.Budget == nil {
+		return nil
+	}
+	msg, err := s.Budget(ctx, owner, group)
+	if err != nil || msg == "" {
+		return err
+	}
+	return &Refusal{"budget_used_up", msg}
+}
+
+// budgetStops says why a running igloo stops because of its team's budget,
+// or "": only with usage.budget_stop_running on (spec §14.4).
+func (s *Service) budgetStops(ctx context.Context, t store.ReconcileTargetsRow) (string, error) {
+	stops := false
+	if s.Budget == nil || s.Settings == nil || t.Practice {
+		return "", nil
+	}
+	if err := s.Settings.Decode("usage.budget_stop_running", &stops); err != nil || !stops {
+		return "", err
+	}
+	return s.Budget(ctx, t.OwnerID, t.BillingGroupID)
+}
+
 // IdleStopAt is when a running igloo is stopped for being idle; false when
 // it is not running or is never stopped for that.
 func IdleStopAt(ig Igloo) (time.Time, bool) {
@@ -219,11 +245,17 @@ func IdleStopAt(ig Igloo) (time.Time, bool) {
 	return end, err == nil && minutes > 0 && ig.Status == "running"
 }
 
-// keptAwake says whether an igloo skips its idle stop: a shared site is set
-// to keep it awake (spec §24.5), or a job runs in it (§23.3).
+// keptAwake says whether an igloo skips its idle stop: a hosted site keeps
+// it awake (spec §24.5), or a job runs in it (§23.3).
 func (s *Service) keptAwake(ctx context.Context, id pgtype.UUID) (bool, error) {
 	q := store.New(s.pool)
-	if kept, err := q.IglooKeptAwake(ctx, id); err != nil || kept {
+	site := s.KeptAwake
+	if site == nil {
+		site = func(ctx context.Context, id pgtype.UUID) (bool, error) {
+			return q.IglooKeptAwake(ctx, store.IglooKeptAwakeParams{IglooID: id})
+		}
+	}
+	if kept, err := site(ctx, id); err != nil || kept {
 		return kept, err
 	}
 	return q.IglooHasRuns(ctx, id)

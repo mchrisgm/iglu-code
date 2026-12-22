@@ -27,6 +27,8 @@ var mergedColumns = map[string]string{
 	"device_codes.user_id":                    "deleted with the CLI tokens",
 	"tunnels.user_id":                         "moved",
 	"ssh_keys.user_id":                        "deleted: the merged user registers them again",
+	"user_settings_sync.user_id":              "moved, unless the user kept has editor settings of their own",
+	"user_dotfiles.user_id":                   "moved, unless the user kept has a repository of their own",
 	"workspace_sessions.user_id":              "deleted with the sessions",
 	"workspace_tickets.user_id":               "deleted with the sessions",
 	"idempotency_keys.user_id":                "deleted: they only replay that user's own requests",
@@ -80,6 +82,8 @@ var mergedColumns = map[string]string{
 	"setting_ceilings.updated_by":             "kept",
 	"user_overrides.updated_by":               "kept",
 	"group_quotas.updated_by":                 "kept",
+	"usage_rates.created_by":                  "kept",
+	"group_budgets.updated_by":                "kept",
 	"role_assignments.created_by":             "kept",
 	"group_members.added_by":                  "kept",
 	"access_requests.decided_by":              "kept",
@@ -97,6 +101,8 @@ var mergedColumns = map[string]string{
 	// The same person's changes, so they stay theirs: approving one of them
 	// is still refused to the kept account.
 	"change_requests.author_id":   "moved",
+	"budget_topups.requested_by":  "moved",
+	"budget_topups.decided_by":    "kept",
 	"change_requests.decided_by":  "kept",
 	"change_requests.reviewed_by": "kept",
 	"object_versions.applied_by":  "kept: versions are immutable",
@@ -131,6 +137,10 @@ var mergeMoves = []string{
 	"DELETE FROM device_codes WHERE user_id = $1",
 	"DELETE FROM ssh_keys WHERE user_id = $1",
 	"UPDATE tunnels SET user_id = $2 WHERE user_id = $1",
+	"UPDATE user_settings_sync SET user_id = $2 WHERE user_id = $1 AND NOT EXISTS (SELECT 1 FROM user_settings_sync k WHERE k.user_id = $2)",
+	"DELETE FROM user_settings_sync WHERE user_id = $1",
+	"UPDATE user_dotfiles SET user_id = $2 WHERE user_id = $1 AND NOT EXISTS (SELECT 1 FROM user_dotfiles k WHERE k.user_id = $2)",
+	"DELETE FROM user_dotfiles WHERE user_id = $1",
 	"DELETE FROM privacy_exports WHERE $1 IN (subject_id, requested_by)",
 	"DELETE FROM idempotency_keys WHERE user_id = $1",
 	"UPDATE identities SET user_id = $2 WHERE user_id = $1",
@@ -140,9 +150,13 @@ var mergeMoves = []string{
 	"UPDATE jobs SET owner_id = $2 WHERE owner_id = $1",
 	"UPDATE job_runs SET owner_id = $2 WHERE owner_id = $1",
 	"UPDATE sites SET owner_id = $2 WHERE owner_id = $1",
-	// The connection counts name a user with no foreign key: they outlive one.
+	// Connection counts and metering name a user with no foreign key: they
+	// outlive one.
 	"UPDATE egress_usage SET user_id = $2 WHERE user_id = $1",
 	"UPDATE egress_decisions SET user_id = $2 WHERE user_id = $1",
+	"UPDATE data_usage SET user_id = $2 WHERE user_id = $1",
+	"UPDATE usage_samples SET user_id = $2 WHERE user_id = $1",
+	"UPDATE usage_hourly SET user_id = $2 WHERE user_id = $1",
 	`INSERT INTO egress_usage_hours AS u (igloo_id, user_id, host, hour, connections, bytes_up, bytes_down)
 	 SELECT igloo_id, $2, host, hour, connections, bytes_up, bytes_down FROM egress_usage_hours WHERE user_id = $1
 	 ON CONFLICT (igloo_id, user_id, host, hour) DO UPDATE SET connections = u.connections + excluded.connections,
@@ -180,6 +194,7 @@ var mergeMoves = []string{
 	"UPDATE data_sources SET owner_user_ids = ARRAY(SELECT DISTINCT unnest(array_replace(owner_user_ids, $1::uuid, $2::uuid))) WHERE $1::uuid = ANY(owner_user_ids)",
 	"UPDATE role_activations SET user_id = $2 WHERE user_id = $1",
 	"UPDATE change_requests SET author_id = $2 WHERE author_id = $1",
+	"UPDATE budget_topups SET requested_by = $2 WHERE requested_by = $1",
 	"UPDATE access_review_items SET subject_id = $2::text WHERE subject_type = 'override' AND subject_id = $1::text",
 	`DELETE FROM access_review_items i WHERE i.user_id = $1 AND EXISTS (SELECT 1 FROM access_review_items k
 	 WHERE k.user_id = $2 AND k.campaign_id = i.campaign_id AND k.subject_type = i.subject_type AND k.subject_id = i.subject_id)`,

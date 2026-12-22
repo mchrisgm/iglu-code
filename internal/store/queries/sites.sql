@@ -116,10 +116,10 @@ WITH v AS (
     ON CONFLICT (site_id, user_id) DO UPDATE SET last_seen = GREATEST(site_viewers.last_seen, EXCLUDED.last_seen),
         requests = site_viewers.requests + EXCLUDED.requests, unsummed = site_viewers.unsummed + EXCLUDED.unsummed
 )
-INSERT INTO site_request_hours (site_id, hour, requests, errors)
-VALUES (@site_id, date_trunc('hour', @at::timestamptz), @requests, @errors)
+INSERT INTO site_request_hours (site_id, hour, requests, errors, bytes)
+VALUES (@site_id, date_trunc('hour', @at::timestamptz), @requests, @errors, @bytes)
 ON CONFLICT (site_id, hour) DO UPDATE SET requests = site_request_hours.requests + EXCLUDED.requests,
-    errors = site_request_hours.errors + EXCLUDED.errors;
+    errors = site_request_hours.errors + EXCLUDED.errors, bytes = site_request_hours.bytes + EXCLUDED.bytes;
 
 -- name: SiteViewers :many
 SELECT v.user_id, u.display_name, v.first_seen, v.last_seen, v.requests
@@ -232,9 +232,10 @@ UPDATE sites SET state = @state, health_failures = @health_failures, updated_at 
 WHERE id = @id AND ended_at IS NULL AND state IN ('starting', 'live', 'down', 'asleep', 'waking') AND (state <> @state OR health_failures <> @health_failures);
 
 -- name: IglooKeptAwake :one
--- Whether a shared site keeps its igloo from its idle stop (spec §24.5).
+-- Whether a shared site keeps its igloo from its idle stop (spec §24.5), or
+-- a private one where those count.
 SELECT EXISTS (SELECT 1 FROM sites WHERE igloo_id = @igloo_id AND ended_at IS NULL AND keep_awake
-    AND (exposure <> 'private' OR include_collaborators) AND state NOT IN ('paused', 'suspended'))::boolean;
+    AND (@private::boolean OR exposure <> 'private' OR include_collaborators) AND state NOT IN ('paused', 'suspended'))::boolean;
 
 
 -- name: SharedSiteCandidates :many

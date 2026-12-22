@@ -48,6 +48,12 @@ export function suggestName(p: DetectedPort): string {
   return words.length >= 3 ? `${words}-${p.port}` : `app-${p.port}`
 }
 
+/** What keeping the igloo awake does under its limits. Always-on needs a team budget (spec §24.5). */
+export const keptAwakeNote = (limits: { keep_awake: string }) =>
+  limits.keep_awake === 'always_on'
+    ? "The igloo skips its idle stop, shared or not, until your team's budget is used up."
+    : 'While the site is shared, the igloo skips its idle stop.'
+
 /** The sites that keep their igloo awake, which finishing work puts to sleep (spec §24.6). */
 export const keptAwake = (sites: Site[]) => sites.filter((s) => s.keep_awake).map((s) => s.name)
 

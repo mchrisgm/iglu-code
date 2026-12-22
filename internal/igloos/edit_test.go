@@ -36,14 +36,14 @@ func TestEditSettingsStoresThemAndSaysWhatWaitsForARestart(t *testing.T) {
 	}
 
 	// Nothing changed: nothing stored, nothing audited.
-	if _, restart, err := f.EditSettings(ctx, id.String(), by, with(nil)); err != nil || len(restart) != 0 {
+	if _, restart, err := f.EditSettings(ctx, id.String(), by, with(nil), ""); err != nil || len(restart) != 0 {
 		t.Fatalf("unchanged = %v, %v", restart, err)
 	}
 	if n := f.audits(t, "igloo.settings", audit.Success); n != 0 {
 		t.Errorf("%d records for no change", n)
 	}
 
-	edited, restart, err := f.EditSettings(ctx, id.String(), by, with(map[string]string{"igloos.cores": "2", "igloos.disk_gb": "20"}))
+	edited, restart, err := f.EditSettings(ctx, id.String(), by, with(map[string]string{"igloos.cores": "2", "igloos.disk_gb": "20"}), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestEditSettingsStoresThemAndSaysWhatWaitsForARestart(t *testing.T) {
 	}
 
 	// A disk grows but never shrinks.
-	if _, _, err := f.EditSettings(ctx, id.String(), by, with(map[string]string{"igloos.cores": "2", "igloos.disk_gb": "15"})); refusal(err) != "disk_shrink" {
+	if _, _, err := f.EditSettings(ctx, id.String(), by, with(map[string]string{"igloos.cores": "2", "igloos.disk_gb": "15"}), ""); refusal(err) != "disk_shrink" {
 		t.Errorf("shrinking the disk = %v", err)
 	}
 
@@ -73,7 +73,7 @@ func TestEditSettingsStoresThemAndSaysWhatWaitsForARestart(t *testing.T) {
 	}
 	f.actions.Wait()
 	// Stopped, a change waits for the next start anyway: no restart to ask for.
-	if _, restart, err := f.EditSettings(ctx, id.String(), by, with(map[string]string{"igloos.cores": "2", "igloos.disk_gb": "20", "igloos.memory_mb": "4096"})); err != nil || len(restart) != 0 {
+	if _, restart, err := f.EditSettings(ctx, id.String(), by, with(map[string]string{"igloos.cores": "2", "igloos.disk_gb": "20", "igloos.memory_mb": "4096"}), ""); err != nil || len(restart) != 0 {
 		t.Fatalf("stopped edit = %v, %v", restart, err)
 	}
 	if _, err := f.Start(ctx, id.String(), by); err != nil {
@@ -90,10 +90,10 @@ func TestEditSettingsStoresThemAndSaysWhatWaitsForARestart(t *testing.T) {
 
 	busy := f.igloo(t, "busy", "stopping", 20050, 0)
 	var b *Busy
-	if _, _, err := f.EditSettings(ctx, busy.String(), by, with(nil)); !errors.As(err, &b) || b.Status != "stopping" {
+	if _, _, err := f.EditSettings(ctx, busy.String(), by, with(nil), ""); !errors.As(err, &b) || b.Status != "stopping" {
 		t.Errorf("busy igloo = %v", err)
 	}
-	if _, _, err := f.EditSettings(ctx, "not-an-id", by, with(nil)); !errors.Is(err, ErrNotFound) {
+	if _, _, err := f.EditSettings(ctx, "not-an-id", by, with(nil), ""); !errors.Is(err, ErrNotFound) {
 		t.Errorf("no igloo = %v", err)
 	}
 }

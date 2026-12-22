@@ -47,8 +47,8 @@ type Entitlements interface {
 
 // Reconciler keeps running igloos as their settings and their owners'
 // entitlements say (spec §12.5).
-// shortcut: budgets (§14), VM igloos (§12.18) and pull request clean-up
-// (§11.2) join the loop with their own features in P2.
+// shortcut: VM igloos (§12.18) and pull request clean-up (§11.2) join the
+// loop with their own features in P2.
 type Reconciler struct {
 	svc     *Service
 	network network.Config
@@ -723,8 +723,9 @@ func (r *Reconciler) restartNeeded(ctx context.Context, t store.ReconcileTargets
 }
 
 // rules saves and stops an igloo whose owner is suspended, that has reached
-// its maximum lifetime, or whose blocked template's grace period is over
-// (spec §4, §12.5, §12.7, §12.8). Before that it warns the owner: once in
+// its maximum lifetime, whose blocked template's grace period is over, or
+// whose team's budget is used up where that stops running igloos (spec §4,
+// §12.5, §12.7, §12.8, §14.4). Before that it warns the owner: once in
 // the last 24 hours of the lifetime, once when the template is blocked. It
 // says whether it stopped the igloo.
 func (r *Reconciler) rules(ctx context.Context, t store.ReconcileTargetsRow) (bool, error) {
@@ -771,6 +772,19 @@ func (r *Reconciler) rules(ctx context.Context, t store.ReconcileTargetsRow) (bo
 	}
 	if why != "" {
 		_, err = r.svc.Park(ctx, t.ID.String(), why)
+		return true, err
+	}
+	if spent, err := r.svc.budgetStops(ctx, t); err != nil {
+		return false, err
+	} else if spent != "" {
+		if _, err := r.svc.Park(ctx, t.ID.String(), "the team's budget is used up"); err != nil {
+			return true, err
+		}
+		_, err := r.notices.Send(ctx, owner, notify.Notice{
+			Kind: notify.IglooBudgetStopped, Severity: "warning", Link: link,
+			Title: t.Name + " was saved and stopped",
+			Body:  spent + " Its files are kept.",
+		})
 		return true, err
 	}
 	if idleMinutes > 0 && now.After(idle.Add(-idleWarning)) {

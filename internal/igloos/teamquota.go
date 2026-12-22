@@ -201,8 +201,17 @@ func (s *Service) admitOne(ctx context.Context, w store.IglooWaitsRow) (bool, er
 		ig, err := s.Restore(ctx, w.ID.String(), w.WaitSavePoint.String, by)
 		return ig.WaitAction.Valid, err
 	}
+	made, err := s.Get(ctx, w.ID.String())
+	if err != nil {
+		return false, err
+	}
+	if !made.Practice {
+		if err := s.withinBudget(ctx, made.OwnerID, made.BillingGroupID); err != nil {
+			return false, err
+		}
+	}
 	still := false
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		ig, err := q.LockWaitingCreate(ctx, w.ID)
 		if errors.Is(err, pgx.ErrNoRows) {

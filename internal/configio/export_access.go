@@ -86,6 +86,7 @@ type groupFile struct {
 	// Onboarding is how the group shapes its members' first day (spec §4.2).
 	Onboarding *groupOnboarding `json:"onboarding,omitempty" yaml:"onboarding,omitempty"`
 	Quotas     *groupQuotas     `json:"quotas" yaml:"quotas"`
+	Budget     *groupBudget     `json:"budget" yaml:"budget"`
 }
 
 // groupOnboarding is groups.Onboarding in a bundle; tutorials by id.
@@ -155,6 +156,9 @@ func (e *Exporter) groupFiles(ctx context.Context, r refs, members bool, only st
 			f.Policies = append(f.Policies, r.policies[p.ID])
 		}
 		if f.Quotas, err = e.quotasOf(ctx, g.ID); err != nil {
+			return nil, err
+		}
+		if f.Budget, err = e.budgetOf(ctx, g.ID); err != nil {
 			return nil, err
 		}
 		if members {

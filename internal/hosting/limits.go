@@ -141,6 +141,17 @@ func (s *Service) limits(ctx context.Context, q *store.Queries, ig store.Igloo) 
 	}
 	l.Audience = narrowerAudience(l.Audience, deref(mine.Audience, "same_group"))
 	l.KeepAwake = narrowerAwake(l.KeepAwake, deref(mine.Awake, "off"))
+	if l.KeepAwake == "always_on" {
+		paid := false
+		if s.Budgeted != nil {
+			if paid, err = s.Budgeted(ctx, ig.BillingGroupID); err != nil {
+				return Limits{}, err
+			}
+		}
+		if !paid {
+			l.KeepAwake = "while_shared"
+		}
+	}
 	l.WakeOnRequest = l.WakeOnRequest && deref(mine.Wake, false)
 	if err := s.Settings.Decode("hosting.default_exposure", &l.DefaultExposure); err != nil {
 		return Limits{}, err

@@ -319,7 +319,7 @@ func carry(person *ssh.ServerConn, channels <-chan ssh.NewChannel, requests <-ch
 	// forwarding of sockets among them (spec §26.3).
 	go ssh.DiscardRequests(requests)
 	var work sync.WaitGroup
-	terminals := &terminals{open: map[ssh.Channel]struct{}{}}
+	terminals := &terminals{open: map[*errorStream]struct{}{}}
 	ctx, cancel := context.WithCancel(context.Background()) // of the forwarded ports
 	// The cut does not wait for the loop below, which can be stuck on a
 	// computer that reads nothing.
@@ -382,34 +382,55 @@ func words(why string) string {
 // it ends.
 type terminals struct {
 	mu   sync.Mutex
-	open map[ssh.Channel]struct{}
+	open map[*errorStream]struct{}
 }
 
-func (t *terminals) add(ch ssh.Channel) (done func()) {
+func (t *terminals) add(e *errorStream) (done func()) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.open[ch] = struct{}{}
+	t.open[e] = struct{}{}
 	return func() {
 		t.mu.Lock()
 		defer t.mu.Unlock()
-		delete(t.open, ch)
+		delete(t.open, e)
 	}
+}
+
+// errorStream is the error stream of a terminal, where the igloo's own errors and
+// Iglu's last words meet. An SSH channel takes one writer at a time there,
+// and its end counts as one.
+type errorStream struct {
+	mu sync.Mutex
+	ch ssh.Channel
+}
+
+func (e *errorStream) Write(b []byte) (int, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.ch.Stderr().Write(b)
+}
+
+// end says that nothing more comes, on either stream.
+func (e *errorStream) end() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	_ = e.ch.CloseWrite()
 }
 
 // tell writes line to each terminal. One that reads nothing holds the end up
 // for a second at most.
 func (t *terminals) tell(line string) {
 	t.mu.Lock()
-	open := make([]ssh.Channel, 0, len(t.open))
-	for ch := range t.open {
-		open = append(open, ch)
+	open := make([]*errorStream, 0, len(t.open))
+	for e := range t.open {
+		open = append(open, e)
 	}
 	t.mu.Unlock()
 	told := make(chan struct{})
 	go func() {
 		defer close(told)
-		for _, ch := range open {
-			_, _ = io.WriteString(ch.Stderr(), "\r\n"+line+"\r\n")
+		for _, e := range open {
+			_, _ = io.WriteString(e, "\r\n"+line+"\r\n")
 		}
 	}()
 	select {
@@ -437,7 +458,8 @@ func session(ch ssh.NewChannel, in *joined, terminals *terminals) {
 		return
 	}
 	defer func() { _ = outer.Close() }()
-	defer terminals.add(outer)()
+	errs := &errorStream{ch: outer}
+	defer terminals.add(errs)()
 
 	go func() {
 		for r := range asks {
@@ -457,7 +479,7 @@ func session(ch ssh.NewChannel, in *joined, terminals *terminals) {
 	}()
 	var output sync.WaitGroup
 	output.Go(func() { _, _ = io.Copy(in.held.Out(outer), inner) })
-	output.Go(func() { _, _ = io.Copy(in.held.Out(outer.Stderr()), inner.Stderr()) })
+	output.Go(func() { _, _ = io.Copy(in.held.Out(errs), inner.Stderr()) })
 	for r := range answers { // how the command ended
 		if r.Type == "exit-status" || r.Type == "exit-signal" {
 			_, _ = outer.SendRequest(r.Type, false, r.Payload)
@@ -467,7 +489,7 @@ func session(ch ssh.NewChannel, in *joined, terminals *terminals) {
 		}
 	}
 	output.Wait()
-	_ = outer.CloseWrite()
+	errs.end()
 }
 
 // destination is what a direct-tcpip channel asks for (RFC 4254 §7.2).

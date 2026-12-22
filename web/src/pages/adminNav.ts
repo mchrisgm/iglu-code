@@ -32,6 +32,8 @@ export const adminSections = [
   { name: 'Cluster', to: '/admin/cluster', needs: 'ops.live.view', under: '/admin/cluster' },
   { name: 'Backups', to: '/admin/backups', needs: 'backups.manage', under: '/admin/backups' },
   { name: 'Hosting', to: '/admin/hosting', needs: 'hosting.read_all', under: '/admin/hosting' },
+  { name: 'Usage & chargeback', to: '/admin/usage', needs: 'usage.read_all', under: '/admin/usage' },
+  { name: 'Budgets', to: '/admin/budgets', needs: 'budgets.manage', under: '/admin/budgets' },
   { name: 'System status', to: '/admin/system', needs: 'system.read', under: '/admin/system' },
   { name: 'Status page', to: '/admin/status', needs: 'status.manage', under: '/admin/status' },
   { name: 'Operations', to: '/admin/operations', needs: 'ops.freeze', under: '/admin/operations' },

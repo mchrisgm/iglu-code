@@ -18,11 +18,11 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/workers"
 )
 
-// newJobs keeps jobs (spec §23) with people's entitlements, freezes, the
-// audit log and notices.
+// newJobs keeps jobs (spec §23) with people's entitlements, freezes, budgets,
+// the audit log and notices.
 func newJobs(pool *pgxpool.Pool, config *settings.Service, records *igloos.Service, ents *entitlements.Service, log *audit.Log, notices *notify.Service) *jobs.Service {
 	svc := jobs.New(pool, config, records)
-	svc.Audit, svc.Frozen = log, records.Frozen
+	svc.Audit, svc.Frozen, svc.Budget = log, records.Frozen, records.Budget
 	svc.Entitlements = func(ctx context.Context, user string) (map[string]json.RawMessage, error) {
 		held, err := ents.For(ctx, user)
 		out := make(map[string]json.RawMessage, len(held))
