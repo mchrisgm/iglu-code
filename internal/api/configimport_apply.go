@@ -76,9 +76,10 @@ func (im *importer) call(path, operation, method, target string, body any) (*rec
 	if g, ok := governedOperations[operation]; ok {
 		u := strings.SplitN(target, "?", 2)[0]
 		after, id := im.s.afterOf(im.ctx, im.rp, g, u, b, rec, segment(u, g.target))
-		if err := im.s.keepVersion(im.ctx, g.kind, id, after, rec.body.Bytes(), "", im.rp.session.UserID); err != nil {
-			return nil, err
-		}
+		ctx, answer := im.ctx, rec.body.Bytes()
+		*im.rp.later = append(*im.rp.later, func(changeRequest string) error {
+			return im.s.keepVersion(ctx, g.kind, id, after, answer, changeRequest, im.rp.session.UserID)
+		})
 	}
 	return rec, nil
 }

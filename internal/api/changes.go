@@ -395,6 +395,19 @@ type replay struct {
 	// trial is true when the transaction will be rolled back, so nothing
 	// may be written outside it.
 	trial bool
+	// later collects the versions an import's steps keep, to be written once
+	// its change request is known: versions cannot be changed afterwards.
+	later *[]func(changeRequest string) error
+}
+
+// keepAll writes the versions held back in rp, pointing at changeRequest.
+func (rp replay) keepAll(changeRequest string) error {
+	for _, keep := range *rp.later {
+		if err := keep(changeRequest); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type replayKey struct{}
@@ -576,7 +589,7 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		return true
 	}
 
-	rp := replay{session: session, trial: mode == changes.FourEyes}
+	rp := replay{session: session, trial: mode == changes.FourEyes, later: new([]func(string) error)}
 	tx, err := s.changes.Begin(ctx)
 	if err != nil {
 		return fail("starting the transaction", err)
@@ -614,7 +627,7 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 			}
 		}
 		if err == nil {
-			err = s.keepVersion(in, g.kind, d.TargetID, d.After, rec.body.Bytes(), cr.ID, session.UserID)
+			err = errors.Join(s.keepVersion(in, g.kind, d.TargetID, d.After, rec.body.Bytes(), cr.ID, session.UserID), rp.keepAll(cr.ID))
 		}
 		if err == nil {
 			err = tx.Commit(ctx)
@@ -1009,7 +1022,7 @@ func (s *Server) ApproveChangeRequest(ctx context.Context, request ApproveChange
 		// proposed it with the role active, and an approval may take
 		// longer than an activation lasts (D-202).
 		rp := replay{session: identity.Session{UserID: cr.AuthorID, DisplayName: name, Email: login,
-			AuthProvider: identity.Provider(cr.AuthorProvider), AuthenticatedAt: time.Now()}}
+			AuthProvider: identity.Provider(cr.AuthorProvider), AuthenticatedAt: time.Now()}, later: new([]func(string) error)}
 		as := roles.AsActivated(in)
 		path := cr.Path
 		if u, err := url.ParseRequestURI(cr.Path); err == nil {
@@ -1033,7 +1046,7 @@ func (s *Server) ApproveChangeRequest(ctx context.Context, request ApproveChange
 			return err
 		}
 		cr.TargetID = target
-		if err := errors.Join(s.changes.Stamp(in, cr), s.keepVersion(in, cr.Kind, target, after, rec.body.Bytes(), cr.ID, cr.AuthorID)); err != nil {
+		if err := errors.Join(s.changes.Stamp(in, cr), s.keepVersion(in, cr.Kind, target, after, rec.body.Bytes(), cr.ID, cr.AuthorID), rp.keepAll(cr.ID)); err != nil {
 			return err
 		}
 		s.record(in, changeEvent("change_request.approve", cr))

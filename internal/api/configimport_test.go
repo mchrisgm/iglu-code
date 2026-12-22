@@ -151,6 +151,10 @@ func TestAnImportIsOneChangeRequestThatPutsTheBundleBack(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM object_versions WHERE object_type = 'policy' AND object_id = $1`, trading.ID).Scan(&versions); err != nil || versions == 0 {
 		t.Fatalf("policy versions = %d, %v", versions, err)
 	}
+	// Each version the import kept points at its change request (spec §13.2).
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM object_versions WHERE change_request_id IS DISTINCT FROM $1`, cr.Id).Scan(&versions); err != nil || versions != 0 {
+		t.Fatalf("versions without the import's change request = %d, %v", versions, err)
+	}
 	if rec := propose(s, http.MethodPost, "/api/admin/import", body, "Once more", carol); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "applied" {
 		t.Fatalf("an applied import again = %d %s", rec.Code, rec.Body)
 	}

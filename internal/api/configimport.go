@@ -87,7 +87,7 @@ func (s *Server) ImportConfig(ctx context.Context, request ImportConfigRequestOb
 	if err != nil {
 		return nil, err
 	}
-	im := &importer{s: s, ctx: ctx, rp: replay{session: session, trial: rp.trial}, strategy: string(p.Strategy), mirror: p.Mirror != nil && *p.Mirror,
+	im := &importer{s: s, ctx: ctx, rp: replay{session: session, trial: rp.trial, later: rp.later}, strategy: string(p.Strategy), mirror: p.Mirror != nil && *p.Mirror,
 		actions: map[string]string{}, values: map[string]any{}, ids: ids, renamed: map[string]map[string]string{},
 		people: map[string]string{}, links: map[string]string{}, members: v.Manifest.Selection.GroupMembers}
 	if p.Values != nil {
