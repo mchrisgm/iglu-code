@@ -21,7 +21,9 @@ Admin → Settings → **Capacity & queue**:
 | `capacity.priority_groups` | none | Groups whose members' requests go ahead of everyone else's. |
 
 "Committed" means what running igloos have been given (cores and memory) and what every
-igloo's disk takes, whatever it uses. Iglu reads the cluster's nodes and storage every
+igloo's disk takes, whatever it uses, plus what its save points take. Each node's
+[iglu-hostd](iglu-hostd.md#actions) measures save points every 15 minutes on ZFS
+storage; on other storage they are not counted. Iglu reads the cluster's nodes and storage every
 minute and keeps the readings for 90 days (each minute for 7 days, then the highest of
 each hour).
 

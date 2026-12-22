@@ -777,6 +777,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			if fake, ok := pve.(*proxmox.Fake); ok && cfg.hostFake != nil {
 				cfg.hostFake.OnBind = mockBinds(fake)
 				cfg.hostFake.OnAdopt = func(node string, a hostapi.Adopt) error { return fake.Adopt(a.VMID, node) }
+				cfg.hostFake.Snapshots = mockSavePoints(fake)
 			}
 		}
 		var pvePool, storage string
@@ -912,6 +913,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				})
 				// The cluster's backup jobs follow who may have backups (spec §15.3).
 				go monitor.Every(ctx, "backup-jobs", 10*time.Minute, nil, iglooRecords.SyncBackupJobs)
+				// Save points count against disk quotas (spec §5.8).
+				go monitor.Every(ctx, "save-points", 15*time.Minute, nil, reconciler.MeasureSavePoints)
 				provisioner.Run(ctx)
 				monitor.Every(ctx, "reconciler", time.Minute, reconciler.Woken(), reconciler.Pass)
 			}()

@@ -9,7 +9,8 @@ cluster. Until `cluster.pve_url` is set Iglu runs, but no igloo can be created.
 - **Storage.** Igloo disks need a storage that holds snapshots and clones, because save
   points are snapshots: ZFS (`zfspool`), LVM-thin (`lvmthin`) or Ceph RBD (`rbd`).
   Directory storage and plain NFS cannot. Iglu checks the storage's type when it starts
-  and refuses to start with any other kind.
+  and refuses to start with any other kind. Only on ZFS do save points count against
+  disk quotas ([Capacity](capacity.md)).
 - **A resource pool** for igloos, `iglu` unless you choose another name. Put the igloo
   templates in it too, so the token can clone them.
 - **A range of container ids** kept clear of other guests, `20000-29999` by default.

@@ -197,6 +197,13 @@ type FlowCounts struct {
 	Flows   []FlowCount `json:"flows"`
 }
 
+// SavePoints is what one container's snapshots take on the node's disk (spec
+// §5.8): what deleting them all would free.
+type SavePoints struct {
+	VMID  int   `json:"vmid"`
+	Bytes int64 `json:"bytes"`
+}
+
 // MountRequest is mount_source.
 type MountRequest struct {
 	Drive
@@ -371,6 +378,14 @@ func (c *Client) Resume(ctx context.Context, h Hold) error {
 func (c *Client) FlowCounts(ctx context.Context) (FlowCounts, error) {
 	var out FlowCounts
 	err := c.call(ctx, "flow_counts", struct{}{}, &out)
+	return out, err
+}
+
+// SavePointSizes lists the node's containers that have snapshots; none on a
+// node without ZFS.
+func (c *Client) SavePointSizes(ctx context.Context) ([]SavePoints, error) {
+	var out []SavePoints
+	err := c.call(ctx, "save_point_sizes", struct{}{}, &out)
 	return out, err
 }
 

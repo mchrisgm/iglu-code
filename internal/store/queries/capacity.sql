@@ -23,14 +23,13 @@ SELECT * FROM capacity_nodes WHERE online ORDER BY node FOR UPDATE;
 
 -- name: ClusterCommitment :one
 -- What igloos have taken across the cluster: cores and memory of running
--- igloos (or on their way to running), disk of every igloo that has one.
--- shortcut: disk is the size given to each igloo, not rootfs plus its
--- snapshots, as for team quotas (D-234).
+-- igloos (or on their way to running), disk of every igloo that has one with
+-- its save points, as for team quotas (D-605).
 WITH counted AS (
     SELECT status, status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined') AS running,
            coalesce((settings_json->>'igloos.cores')::int, 0) AS cores,
            coalesce((settings_json->>'igloos.memory_mb')::int, 0) AS memory_mb,
-           coalesce((settings_json->>'igloos.disk_gb')::int, 0) AS disk_gb
+           coalesce((settings_json->>'igloos.disk_gb')::int, 0) + ceil(save_points_bytes / 1073741824.0)::int AS disk_gb
     FROM igloos
 )
 SELECT coalesce(sum(cores) FILTER (WHERE running), 0)::int AS cores,

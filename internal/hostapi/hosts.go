@@ -30,6 +30,7 @@ type Host interface {
 	Suspend(ctx context.Context, h Hold) error
 	Resume(ctx context.Context, h Hold) error
 	FlowCounts(ctx context.Context) (FlowCounts, error)
+	SavePointSizes(ctx context.Context) ([]SavePoints, error)
 	AdoptGuest(ctx context.Context, a Adopt) error
 	ViewFiles(ctx context.Context, v View) (Viewed, error)
 }
@@ -126,6 +127,8 @@ type Fake struct {
 	// each one out, as pmxcfs would.
 	Adopted []string
 	OnAdopt func(node string, a Adopt) error
+	// Snapshots, if set, answers SavePointSizes.
+	Snapshots func(node string) []SavePoints
 }
 
 // NewFake returns an empty Fake.
@@ -280,6 +283,22 @@ type fakeOn struct {
 }
 
 func (n fakeOn) AdoptGuest(_ context.Context, a Adopt) error { return n.adopt(n.node, a) }
+
+func (n fakeOn) SavePointSizes(context.Context) ([]SavePoints, error) {
+	return n.savePoints(n.node), nil
+}
+
+// SavePointSizes on the Fake itself, outside Hosts, answers for FakeNode.
+func (f *Fake) SavePointSizes(context.Context) ([]SavePoints, error) {
+	return f.savePoints(FakeNode), nil
+}
+
+func (f *Fake) savePoints(node string) []SavePoints {
+	if f.Snapshots == nil {
+		return nil
+	}
+	return f.Snapshots(node)
+}
 
 // ViewFiles shows a made-up home, as mock mode's agent does.
 func (f *Fake) ViewFiles(_ context.Context, v View) (Viewed, error) {

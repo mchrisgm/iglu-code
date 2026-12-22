@@ -496,6 +496,7 @@ those whose feature is not built yet keep an empty default.
 | `restore_from` | `text` | yes | The backup it came from (migration `00116`, §15.3, D-245): a Proxmox backup volume id. Set when an igloo is made from a backup, or restored in place; its first configure then keeps the restored disk instead of cloning. |
 | `wait_since`, `wait_until` | `timestamptz` | yes | When it started waiting, and when it gives up (`capacity.queue_timeout_minutes`). Set exactly when `wait_action` is. |
 | `wait_priority` | `smallint` | no | Its band in the queue (migration `00115`, D-242): 2 promoted by an admin, 1 its owner is in a priority group, 0 otherwise. |
+| `save_points_bytes` | `bigint` | no | What its save points take on the node's disk, as iglu-hostd last measured it (migration `00571`, §5.8, D-605). Counts against disk quotas. |
 | `vmid` | `integer` | yes | The Proxmox container id, unique, given from `cluster.pve_vmid_range` under an advisory lock. |
 | `ip`, `mac` | `inet`, `macaddr` | yes | Its static address (§7). |
 | `status` | `text` | no | `waiting` (a new igloo waiting for capacity, D-236), `queued`, `creating`, `starting`, `configuring`, `cloning`, `running`, `stopping`, `stopped`, `saving`, `saved`, `restoring`, `moving` (a drain moving it to another node, D-248), `archived`, `quarantined`, `error` or `deleting`. |

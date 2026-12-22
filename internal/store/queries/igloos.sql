@@ -478,3 +478,17 @@ SELECT id FROM igloos WHERE practice AND created_at < now() - interval '24 hours
 
 -- name: IglooIsPractice :one
 SELECT practice FROM igloos WHERE id = @id;
+
+-- name: IglooNodes :many
+-- The nodes igloos have a container on.
+SELECT DISTINCT node FROM igloos WHERE vmid IS NOT NULL AND node <> '' ORDER BY node;
+
+-- name: RecordSavePoints :exec
+-- What a node's igloos' save points take now (D-605); one it does not name
+-- has none.
+WITH sizes AS (
+    SELECT unnest(@vmids::int[]) AS vmid, unnest(@bytes::bigint[]) AS bytes
+), now_at AS (
+    SELECT i.id, coalesce(s.bytes, 0) AS bytes FROM igloos i LEFT JOIN sizes s ON s.vmid = i.vmid WHERE i.node = @node
+)
+UPDATE igloos i SET save_points_bytes = n.bytes FROM now_at n WHERE i.id = n.id AND i.save_points_bytes <> n.bytes;

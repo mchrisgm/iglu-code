@@ -7779,8 +7779,7 @@ Slice 9g.
   group and every group below it. The version and the change view drop `usage`, so
   a rollback or a diff shows only the limits.
 - **Disk is the size given to each igloo** (`igloos.disk_gb`), counting every igloo
-  that is not archived or being deleted. Snapshot sizes are not stored yet, so they
-  are not added (a `shortcut:` in the query).
+  that is not archived or being deleted, plus what its save points take (D-605).
 - **Team templates and sites** are stored and versioned now, and counted once those
   features exist.
 - **Limits are 0 to 1,000,000**; 0 is a real limit (nothing may run), empty is none.
@@ -10043,5 +10042,23 @@ real. D-180 to D-186 record what the fixes decided.
 - The node and quarantine lists show an igloo across a barrier without its name, owner or
   reason, instead of leaving it out: whoever empties the node must know it is there. Log
   tails and the audit log are not filtered.
-- Left as they are: a request whose every approver is across a barrier waits until one is
-  not, or until someone with an organisation-wide role decides it.
+- Left as it is: a request whose every approver is across a barrier waits until one of
+  them is not, or holds `barriers.exempt`. Handing it to anyone else would give the
+  decision to someone the policy did not choose.
+
+## D-605: Save points count against disk quotas (§5.8)
+
+- "Disk counts rootfs plus snapshots of saved igloos too." Proxmox's API lists a
+  container's snapshots without their sizes (`GET /nodes/{node}/lxc/{vmid}/snapshot`
+  returns name, time, description and parent), so iglu-hostd reads them on the node:
+  ZFS keeps `usedbysnapshots` per dataset, the space that deleting all of a dataset's
+  snapshots would free (zfsprops(7), zfs-list(8)). One `zfs list` a node, every 15
+  minutes, because a snapshot grows as the igloo changes after it.
+- Every igloo's save points count, running or not: they take disk either way. Each
+  igloo's are rounded up to a whole GB, as the limits are in GB. Only the node an igloo
+  is on is read for it, so a replica elsewhere is not counted twice.
+- A team that passes its pool because save points grew keeps what it has; the next
+  create waits. This settles the open point in D-234 (#287).
+- Storage other than ZFS has no such number at hand (LVM-thin shares blocks between
+  volumes, Ceph needs `rbd du`), so save points there stay uncounted; the Proxmox and
+  capacity guides say so.

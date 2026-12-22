@@ -29,8 +29,8 @@ UPDATE group_quotas SET change_request_id = @change_request_id WHERE group_id::t
 -- against its billing group and every ancestor. Cores, memory, igloos and
 -- GPUs count running igloos; disk counts every igloo that has a disk; sites
 -- count the hosted sites not ended. Waiting requests count once admitted.
--- shortcut: disk is the size given to each igloo, not rootfs plus its
--- snapshots; add snapshot sizes once they are stored (D-234).
+-- Disk is the size given to the igloo plus what its save points take, in
+-- whole GB (D-605).
 WITH RECURSIVE below (group_id, depth) AS (
     SELECT @group_id::uuid, 0
     UNION
@@ -39,7 +39,7 @@ WITH RECURSIVE below (group_id, depth) AS (
     SELECT i.status, i.status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined') AS running,
            coalesce((i.settings_json->>'igloos.cores')::int, 0) AS cores,
            coalesce((i.settings_json->>'igloos.memory_mb')::int, 0) AS memory_mb,
-           coalesce((i.settings_json->>'igloos.disk_gb')::int, 0) AS disk_gb,
+           coalesce((i.settings_json->>'igloos.disk_gb')::int, 0) + ceil(i.save_points_bytes / 1073741824.0)::int AS disk_gb,
            coalesce((i.gpu_json->>'count')::int, 0) AS gpus
     FROM igloos i WHERE i.billing_group_id IN (SELECT group_id FROM below)
 )

@@ -7724,8 +7724,9 @@ type GroupQuota struct {
 
 	// Usage What a group and every group below it use now. Cores, memory, igloos
 	// and GPUs count igloos holding host resources; disk counts every igloo
-	// that still has a disk, at its allocated size; sites counts the hosted
-	// sites of those igloos that have not ended.
+	// that still has a disk, at its allocated size plus what its save points
+	// take; sites counts the hosted sites of those igloos that have not
+	// ended.
 	Usage QuotaUsage `json:"usage"`
 
 	// Version 0 while the group has no quotas.
@@ -9610,8 +9611,9 @@ type QuotaLimits struct {
 
 // QuotaUsage What a group and every group below it use now. Cores, memory, igloos
 // and GPUs count igloos holding host resources; disk counts every igloo
-// that still has a disk, at its allocated size; sites counts the hosted
-// sites of those igloos that have not ended.
+// that still has a disk, at its allocated size plus what its save points
+// take; sites counts the hosted sites of those igloos that have not
+// ended.
 type QuotaUsage struct {
 	Gpus            int     `json:"gpus"`
 	RunningCores    int     `json:"running_cores"`
@@ -9628,8 +9630,9 @@ type QuotaUsagePoint struct {
 
 	// Usage What a group and every group below it use now. Cores, memory, igloos
 	// and GPUs count igloos holding host resources; disk counts every igloo
-	// that still has a disk, at its allocated size; sites counts the hosted
-	// sites of those igloos that have not ended.
+	// that still has a disk, at its allocated size plus what its save points
+	// take; sites counts the hosted sites of those igloos that have not
+	// ended.
 	Usage QuotaUsage `json:"usage"`
 }
 

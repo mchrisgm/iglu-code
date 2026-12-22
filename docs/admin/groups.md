@@ -37,7 +37,7 @@ hosted sites. An empty field means no pooled limit.
 An igloo counts against its billing group and **every group above it**, so a
 200-core limit on Technology also caps Quant Developers and Technology's other
 groups. Running cores, memory and GPUs count running igloos only; disk counts
-every igloo that is not archived; hosted sites count every site not ended, and
+every igloo that is not archived, with what its save points take; hosted sites count every site not ended, and
 a new site past that limit is refused rather than queued.
 
 An igloo's billing group is the group whose policy gave its owner the most
