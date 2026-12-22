@@ -531,13 +531,17 @@ func (s *Server) RemovePendingMember(ctx context.Context, request RemovePendingM
 	if err == nil && (p.Status != pending.Pending || !slices.ContainsFunc(p.Groups, func(m pending.Membership) bool { return m.GroupID == group })) {
 		err = pending.ErrNotFound
 	}
-	revoke := len(p.Groups) == 1 && len(p.Roles) == 0
 	if err == nil {
-		if revoke {
-			err = s.pending.Revoke(ctx, p.ID)
-		} else {
-			err = s.pending.RemoveGroup(ctx, p.ID, group)
-		}
+		err = s.pending.RemoveGroup(ctx, p.ID, group)
+	}
+	if err == nil {
+		p, err = s.pending.Get(ctx, p.ID)
+	}
+	// Only once the group is off is it known that nothing is left: another
+	// admin may have added one meanwhile.
+	action := "pending_user.change"
+	if err == nil && len(p.Groups) == 0 && len(p.Roles) == 0 {
+		action, err = "pending_user.revoke", s.pending.Revoke(ctx, p.ID)
 	}
 	if r, ok := pendingRefusal(err); ok {
 		return r, nil
@@ -545,17 +549,9 @@ func (s *Server) RemovePendingMember(ctx context.Context, request RemovePendingM
 	if err != nil {
 		return nil, err
 	}
-	if revoke {
-		s.record(ctx, audit.Event{Action: "pending_user.revoke", TargetType: "pending_user", TargetID: p.ID, Outcome: audit.Success,
-			Details: map[string]any{"removed_from": group}})
-	} else {
-		if p, err = s.pending.Get(ctx, p.ID); err != nil {
-			return nil, err
-		}
-		e := pendingEvent("pending_user.change", p)
-		e.Details["removed_from"] = group
-		s.record(ctx, e)
-	}
+	e := pendingEvent(action, p)
+	e.Details["removed_from"] = group
+	s.record(ctx, e)
 	return RemovePendingMember204Response{}, nil
 }
 

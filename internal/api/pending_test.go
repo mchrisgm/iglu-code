@@ -706,7 +706,7 @@ func TestGroupOwnersRemoveAPendingMember(t *testing.T) {
 		p      PendingUser
 		status string
 		groups int
-	}{{only, "revoked", 1}, {both, "pending", 1}, {role, "pending", 0}} {
+	}{{only, "revoked", 0}, {both, "pending", 1}, {role, "pending", 0}} {
 		got, err := s.pending.Get(t.Context(), c.p.Id.String())
 		if err != nil || got.Status != c.status || len(got.Groups) != c.groups || len(got.Roles) != len(c.p.Roles) {
 			t.Errorf("%s = %+v (%v)", c.p.Email, got, err)
