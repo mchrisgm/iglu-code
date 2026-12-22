@@ -981,6 +981,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		followSites(sites, reconciler.Wake)
 		if cfg.mock {
 			editors.jobs = mockJobs(ctx, jobsSvc)
+			editors.typed = commands.Take
 			iglooRecords.Dial = editors.dial
 		}
 		iglooRecords.Notices = notices
