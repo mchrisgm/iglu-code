@@ -33,6 +33,7 @@
 
 .setup-panel__steps > li {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* a long line of output scrolls in its box */
   gap: var(--space-2);
   min-width: 0;
   padding-top: var(--space-3);
