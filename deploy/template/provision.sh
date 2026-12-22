@@ -54,7 +54,12 @@ fetch() {
 }
 
 apt-get update
+# OpenSSH's server, for local editors (spec §26.3). The agent runs it in a unit
+# of its own while an igloo allows them, so Debian's service never starts, not
+# even after a package upgrade.
+systemctl mask ssh.service ssh.socket
 apt-get install -y --no-install-recommends \
+	openssh-server \
 	ca-certificates curl git build-essential jq unzip sudo locales nodejs \
 	unattended-upgrades apt-listchanges \
 	unixodbc odbc-postgresql odbc-mariadb postgresql-client libgssapi-krb5-2
@@ -268,6 +273,8 @@ fi
 
 apt-get clean
 rm -rf /var/lib/apt/lists/* /tmp/*
+# The agent makes each igloo a host key of its own; these would be the same in all.
+rm -f /etc/ssh/ssh_host_*
 
 # The workspace apps the template ships (spec §12.15): what is installed.
 apps='"vscode"'
