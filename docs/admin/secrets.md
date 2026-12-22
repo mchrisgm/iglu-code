@@ -111,7 +111,9 @@ audited by name (`personal_secret.*`).
 
 Where the igloo's policy turns on [secret scanning](secret-scanning.md), a commit or push
 that contains a personal secret's value is flagged like any other secret (rule
-`personal-secret-<name>`), in warn or block mode.
+`personal-secret-<name>`), in warn or block mode. Values of 4 to 7 characters are matched
+as whole words; values under 4 characters are not matched, as they would flag ordinary
+code.
 
 Igloos get them at first configure, every start and Refresh secrets. The reconcile
 loop also delivers when one is added, rotated, deleted or rescoped, when it expires,

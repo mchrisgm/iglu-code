@@ -215,3 +215,30 @@ func TestAProfileNeedingASecretThePersonMayNotUseIsShownLockedAndRefused(t *test
 		t.Fatalf("usable profile = %d %s", rec.Code, rec.Body)
 	}
 }
+
+// An igloo that runs RStudio gets R, the policy's default, even when the
+// person chose no R (spec §12.15: RStudio cannot start without it).
+func TestAnIglooWithRStudioGetsR(t *testing.T) {
+	s, pool := authServer(t)
+	dave := signIn(t, s, "microsoft", "dave")
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	s.runtimes = runtimes.New(pool)
+	if _, err := pool.Exec(t.Context(), strings.ReplaceAll(`
+		INSERT INTO templates (id, version, name, flavour, status, vmid, apps) VALUES ('plus', '1', 'Plus', 'data-plus', 'current', 9000, '{vscode,rstudio}');
+		INSERT INTO runtimes (lang, version, status, artifact_ref, sha256, signature_ok, published_at) VALUES
+			('r', '4.5.1', 'supported', $1, $1, false, now()), ('r', '4.6.2', 'current', $1, $1, false, now());
+		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('R', 'grant',
+			'{"igloos.max_igloos": 2, "igloos.max_running_igloos": 2, "igloos.allowed_templates": ["plus"], "workspace.apps": ["vscode", "rstudio"],
+			  "runtimes.allowed": {"r": ["4.*"]}, "runtimes.defaults": {"r": "4.5"}}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone'`, "$1", "'"+strings.Repeat("b", 64)+"'")); err != nil {
+		t.Fatal(err)
+	}
+	body := `{"name":"stats","template_id":"plus","settings":{"workspace.apps":["vscode","rstudio"]},"runtimes":{}}`
+	if rec := sendJSONKeyed(s, "/api/igloos", "", body, dave); rec.Code != http.StatusAccepted {
+		t.Fatalf("create = %d %s", rec.Code, rec.Body)
+	}
+	var chosen string
+	if err := pool.QueryRow(t.Context(), "SELECT runtimes_json::text FROM igloos").Scan(&chosen); err != nil || chosen != `{"r": {"source": "policy", "version": "4.5.1"}}` {
+		t.Fatalf("languages %s, %v", chosen, err)
+	}
+}

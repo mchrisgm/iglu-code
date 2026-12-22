@@ -246,6 +246,7 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: Ca
         <dd className="igloo__template">
           {igloo.template_id} {igloo.template_version}
           {igloo.template_update && <StatusBadge tone="info">{`Update available: ${igloo.template_update}`}</StatusBadge>}
+          {igloo.template_deprecated && <StatusBadge tone="neutral">Template version deprecated</StatusBadge>}
         </dd>
         <dt>Repositories</dt>
         <dd>{repoText(igloo.repos)}</dd>

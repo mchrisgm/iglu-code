@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import type { EditorInfo } from '../src/info'
 import { keepWorking, readIgloo, reportStep } from '../src/socket'
-import { dataRows, hostingRows, iglooRows, learnRows, shouldWarn, statusText } from '../src/view'
+import { dataRows, hostingRows, iglooRows, learnRows, pinWarnings, shouldWarn, statusText } from '../src/view'
 
 const now = Date.parse('2026-12-20T12:00:00Z')
 const info: EditorInfo = {
@@ -27,6 +27,18 @@ test('the idle warning comes in the last ten minutes, once per stop time', () =>
   assert.equal(shouldWarn(info, soon, undefined), true)
   assert.equal(shouldWarn(info, soon, info.idle_stop_at), false)
   assert.equal(shouldWarn(info, Date.parse(info.idle_stop_at!) + 1, undefined), false)
+})
+
+test('a repository whose pins are not allowed is warned about once', () => {
+  assert.deepEqual(pinWarnings(info, new Set()), [])
+  const fallbacks = [
+    { dir: 'models', lang: 'python', pinned: '3.9', used: '3.12.8' },
+    { dir: 'models', lang: 'node', pinned: '18', used: '22.1.0' },
+  ]
+  const [message, ...rest] = pinWarnings({ ...info, fallbacks }, new Set())
+  assert.equal(rest.length, 0)
+  assert.match(message, /^models: python 3\.9 is pinned but not allowed; 3\.12\.8 is used instead\. node 18/)
+  assert.deepEqual(pinWarnings({ ...info, fallbacks }, new Set([message])), [])
 })
 
 test('the igloo panel shows apps, size and the update, and links into Iglu', () => {

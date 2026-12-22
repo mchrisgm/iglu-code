@@ -59,4 +59,33 @@ func (s *Server) UpgradeIglooLanguage(ctx context.Context, request UpgradeIglooL
 	})
 }
 
+// SetIglooRuntimes changes the languages of a running igloo (spec §12.22).
+func (s *Server) SetIglooRuntimes(ctx context.Context, request SetIglooRuntimesRequestObject) (SetIglooRuntimesResponseObject, error) {
+	var asked map[string]string
+	if b := request.Body; b != nil {
+		asked = b.Runtimes
+	}
+	for lang, version := range asked {
+		if !runtimes.ValidName(lang, version) {
+			return refusedAnswer(refused{status: http.StatusBadRequest, body: Error{Error: "bad_request", Message: "Give each language one of the versions you are offered."}})
+		}
+	}
+	if asked == nil {
+		return refusedAnswer(refused{status: http.StatusBadRequest, body: Error{Error: "bad_request", Message: "Send runtimes, a language to version map."}})
+	}
+	return s.iglooAction(ctx, request.Id.String(), request.Params.IdempotencyKey, "runtime.set", func(ctx context.Context, id string, by audit.Event) (igloos.Igloo, error) {
+		return s.igloos.SetLanguages(ctx, id, asked, by)
+	})
+}
+
+func (a answer) VisitSetIglooRuntimesResponse(w http.ResponseWriter) error { return a.write(w) }
+
+// RefreshIglooLanguages honours a running igloo's repository pins again
+// (spec §12.22).
+func (s *Server) RefreshIglooLanguages(ctx context.Context, request RefreshIglooLanguagesRequestObject) (RefreshIglooLanguagesResponseObject, error) {
+	return s.iglooAction(ctx, request.Id.String(), request.Params.IdempotencyKey, "refresh_languages", s.igloos.RefreshPins)
+}
+
+func (a answer) VisitRefreshIglooLanguagesResponse(w http.ResponseWriter) error { return a.write(w) }
+
 func (a answer) VisitUpgradeIglooLanguageResponse(w http.ResponseWriter) error { return a.write(w) }

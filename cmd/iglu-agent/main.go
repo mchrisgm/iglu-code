@@ -47,6 +47,14 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) == 3 && os.Args[1] == "bake-runtimes" {
+		// Run by deploy/template/provision.sh (spec §12.7).
+		if err := agent.DefaultRuntimes("", "", nil).Bake(ctx, os.Args[2]); err != nil {
+			fmt.Fprintln(os.Stderr, "iglu:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, nil))) // journald keeps stdout
 	if err := run(ctx, os.Args[1:], os.Stdout, os.Stderr); err != nil {
 		slog.Error("the agent stopped", "error", err.Error())

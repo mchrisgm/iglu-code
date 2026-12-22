@@ -87,9 +87,6 @@ tar -xzf gitleaks.tar.gz -C /usr/local/bin gitleaks
 rm gitleaks.tar.gz
 fetch "https://github.com/jdx/mise/releases/download/v$MISE_VERSION/mise-v$MISE_VERSION-linux-x64" "$MISE_SHA256" /usr/local/bin/mise
 chmod 0755 /usr/local/bin/mise
-# shortcut: mise is installed with no runtimes; the agent installs them from
-# the runtime store (POST /runtimes/apply). Baking the current defaults into
-# the monthly rebuild follows with STATUS.md P1 row 20e3.
 
 # uv, in every flavour: it installs the code-quality tools and, in the Python
 # flavours, the notebook environment.
@@ -133,6 +130,9 @@ install -d -o root -g dev -m 0770 /var/spool/iglu-hooks
 install -m 0644 "$BUILD/iglu-internal-ca.pem" /usr/local/share/ca-certificates/iglu-internal-ca.crt
 update-ca-certificates
 install -m 0755 "$BUILD/iglu-agent" /usr/local/bin/iglu-agent
+# The default language versions (spec §12.7, §12.22), when the build was given
+# them: the agent finds them in place and does not download them again.
+[ ! -d "$BUILD/runtimes" ] || /usr/local/bin/iglu-agent bake-runtimes "$BUILD/runtimes"
 # The data helpers (spec §8.6): they reach Iglu only through the agent's socket.
 install -m 0755 "$BUILD/iglu-data" /usr/local/bin/iglu-data
 # iglu_data is stdlib-only, so one copy serves the system Python and every
@@ -204,6 +204,12 @@ for f in proxy packages; do
 	printf 'set -a; [ -r /etc/iglu/%s.env ] && . /etc/iglu/%s.env; set +a\n' "$f" "$f" >/etc/profile.d/iglu-$f.sh
 done
 printf 'PATH="$PATH:/opt/mssql-tools18/bin"\n' >/etc/profile.d/iglu-mssql-tools.sh
+# The igloo's secrets (spec §12.10), for login shells; code-server's terminals
+# are interactive shells that are not, so bash.bashrc loads them too, and the
+# language versions the agent writes (§12.22).
+echo '[ -r /run/iglu/secrets.env ] && . /run/iglu/secrets.env' >/etc/profile.d/iglu-secrets.sh
+cat /etc/profile.d/iglu-secrets.sh >>/etc/bash.bashrc
+echo '[ -r /etc/profile.d/iglu-runtimes.sh ] && . /etc/profile.d/iglu-runtimes.sh' >>/etc/bash.bashrc
 
 # Debian security updates, fetched through the egress proxy the agent sets for apt.
 cat >/etc/apt/apt.conf.d/20auto-upgrades <<'APT'

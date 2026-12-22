@@ -67,6 +67,21 @@ func seedMockRuntimes(ctx context.Context, pool *pgxpool.Pool) error {
 			}
 		}
 	}
+	// Blocked a few days ago, so its igloo is inside the grace period (§30).
+	if _, err := pool.Exec(ctx, `UPDATE runtimes SET blocked_at = now() - interval '3 days' WHERE lang = 'python' AND version = '3.12.7'`); err != nil {
+		return err
+	}
+	// Alice's igloo still on it. Added once: after that it is hers to delete.
+	if _, err := pool.Exec(ctx, `WITH ig AS (
+			INSERT INTO igloos (id, owner_id, name, template_id, template_version, settings_json, runtimes_json)
+			SELECT '00000000-0000-4000-8000-000000003127', user_id, 'old-python', 'base', '2026.12.1',
+				'{"igloos.cores":1,"igloos.memory_mb":1024,"igloos.disk_gb":8}', '{"python":{"version":"3.12.7","source":"user"}}'
+			FROM identities WHERE provider = 'microsoft' AND subject = 'mock-oid-alice'
+				AND NOT EXISTS (SELECT 1 FROM runtime_rollouts)
+			RETURNING id)
+		INSERT INTO igloo_runtimes (igloo_id, lang, version, source) SELECT id, 'python', '3.12.7', 'user' FROM ig`); err != nil {
+		return err
+	}
 	// 3.12.8 replacing the blocked 3.12.7, a quarter of the way through its
 	// patch rollout, so Admin → Runtimes shows one (spec §12.22). Seeded once.
 	_, err := pool.Exec(ctx, `INSERT INTO runtime_rollouts (lang, version, stage, started_at, stage_at)

@@ -35,7 +35,10 @@ func TestTemplateNotesNameTheUpdateAndTheBlockedGraceEnd(t *testing.T) {
 	if n := note("base", "2"); n.Update != "3" || !n.BlockedUntil.IsZero() {
 		t.Errorf("version 2 = %+v, want update 3", n)
 	}
-	for _, v := range []string{"3", "4", "gone"} {
+	if n := note("base", "4"); n != (TemplateNote{Deprecated: true}) {
+		t.Errorf("version 4 = %+v, want deprecated", n)
+	}
+	for _, v := range []string{"3", "gone"} {
 		if n := note("base", v); n != (TemplateNote{}) {
 			t.Errorf("version %s = %+v, want nothing", v, n)
 		}

@@ -16,6 +16,7 @@ export const exportKinds: { id: Kind; label: string }[] = [
   { id: 'naming_rules', label: 'Naming rules' },
   { id: 'repo_locations', label: 'Repository locations' },
   { id: 'repo_templates', label: 'Repository templates' },
+  { id: 'runtimes', label: 'Runtime catalogue' },
   { id: 'ai_providers', label: 'AI providers' },
   { id: 'secrets', label: 'Secrets catalogue' },
   { id: 'data_sources', label: 'Data sources' },

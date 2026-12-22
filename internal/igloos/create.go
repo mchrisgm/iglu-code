@@ -200,6 +200,11 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		if err != nil {
 			return err
 		}
+		if movedFrom.Valid {
+			if err := q.ScopePersonalSecretsToMoved(ctx, store.ScopePersonalSecretsToMovedParams{UserID: owner, MovedFrom: movedFrom, MovedTo: id}); err != nil {
+				return err
+			}
+		}
 		if wt != nil { // it waits for its team's capacity (spec §5.8)
 			ig, _, err = s.enqueue(ctx, q, id, "create", "", wt)
 		} else {

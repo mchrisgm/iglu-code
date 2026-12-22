@@ -325,10 +325,51 @@ func TestEachAppHasItsOwnHostTicketAndCookie(t *testing.T) {
 
 	// Ended sessions are audited when swept.
 	f.clock = f.clock.Add(9 * time.Hour)
-	if err := f.endExpired(ctx, f.clock); err != nil {
+	if err := f.EndSessions(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if last := events[len(events)-1]; last.Action != "igloo.app.session_end" || last.Details["app"] != "jupyterlab" {
 		t.Errorf("last event %+v", last)
 	}
+}
+
+// An app session's end is audited when it happens: by the timer once the
+// igloo stops or the session expires, and at sign-out (spec §12.15).
+func TestAppSessionEndsAreAuditedWithTheirReason(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, Config{Domain: "ws.example", BaseURL: "https://iglu.example"})
+	var events []audit.Event
+	f.Record = func(_ context.Context, e audit.Event) { events = append(events, e) }
+	ada, id, _ := f.person(t, "Ada")
+	start := func() {
+		t.Helper()
+		link, err := f.Open(ctx, ada, id, browser, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rec := f.do("GET", link, nil); rec.Code != http.StatusSeeOther {
+			t.Fatalf("exchange %d", rec.Code)
+		}
+	}
+	ended := func(reason string) {
+		t.Helper()
+		last := events[len(events)-1]
+		if last.Action != "igloo.app.session_end" || last.Details["reason"] != reason || last.Details["app"] != "vscode" || last.TargetID != id {
+			t.Errorf("want an end for %s, last event %+v", reason, last)
+		}
+	}
+	start()
+	if err := f.EndSessions(ctx); err != nil || len(events) != 1 {
+		t.Fatalf("a live session was ended: %v %+v", err, events)
+	}
+	f.SignedOut(ctx, ada.Key)
+	ended("sign_out")
+	start()
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET status = 'stopped' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.EndSessions(ctx); err != nil {
+		t.Fatal(err)
+	}
+	ended("stopped")
 }

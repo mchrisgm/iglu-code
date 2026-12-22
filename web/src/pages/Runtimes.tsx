@@ -4,6 +4,7 @@ import { ApiError, getJSON, sendJSON, type AvailableRuntime, type Me, type Runti
 import { Button, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
 import './shell.css'
 import { byLang, changesFrom, daysToEOL, eolSoon, langName, offeredChecksum, readChecksum, statusLabel, statusTone } from './runtimeView'
+import { RuntimeImport } from './RuntimeImport'
 import { RuntimeRollouts } from './RuntimeRollouts'
 import { StepUp } from './StepUp'
 import { findings, serious } from './templateView'
@@ -142,9 +143,12 @@ export function Runtimes() {
         <section className="runtimes__updates" aria-labelledby="runtime-updates" data-tour="runtimes-updates">
           <div className="runtimes__head">
             <h2 id="runtime-updates">New versions upstream</h2>
-            <Button variant="secondary" loading={checking} onClick={check}>
-              Check for updates
-            </Button>
+            <div className="page__actions">
+              <Button variant="secondary" loading={checking} onClick={check}>
+                Check for updates
+              </Button>
+              <RuntimeImport onDone={loaded.retry} onStepUp={() => setAskSignIn(true)} />
+            </div>
           </div>
           {checkError && (
             <p className="notice notice--error" role="alert">

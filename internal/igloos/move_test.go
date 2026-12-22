@@ -248,3 +248,26 @@ func TestCopyStopsAStreamLongerThanTheCapWhateverItsHeaderSaid(t *testing.T) {
 		t.Errorf("copied %d bytes, %v; want a refusal at the cap", got.Bytes, err)
 	}
 }
+
+// A personal secret scoped to the old igloo reaches the one it moves to (spec §12.7).
+func TestAMoveCarriesScopedPersonalSecrets(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id := f.built(t, &dialled{})
+	f.exec(t, `INSERT INTO personal_secrets (id, user_id, name, value_enc, delivery, igloo_ids)
+		SELECT gen_random_uuid(), owner_id, 'SCOPED', '\x00', 'env', ARRAY[id] FROM igloos WHERE id = $1`, id)
+	f.exec(t, `INSERT INTO personal_secrets (id, user_id, name, value_enc, delivery, igloo_ids)
+		SELECT gen_random_uuid(), owner_id, 'OTHER', '\x00', 'env', ARRAY[gen_random_uuid()] FROM igloos WHERE id = $1`, id)
+	var template string
+	if err := f.pool.QueryRow(ctx, `SELECT template_id FROM igloos WHERE id = $1`, id).Scan(&template); err != nil {
+		t.Fatal(err)
+	}
+	moved, err := f.Create(ctx, audit.Event{}, NewIgloo{Owner: f.owner, Name: "moved", Template: template, MovedFrom: id.String(), MaxIgloos: 5, MaxRunning: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names string
+	if err := f.pool.QueryRow(ctx, `SELECT string_agg(name, ',' ORDER BY name) FROM personal_secrets WHERE $1 = ANY(igloo_ids)`, moved.ID).Scan(&names); err != nil || names != "SCOPED" {
+		t.Fatalf("the new igloo holds %q, %v", names, err)
+	}
+}

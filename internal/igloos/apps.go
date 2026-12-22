@@ -107,6 +107,13 @@ func (s *Service) applyApps(ctx context.Context, id pgtype.UUID, agent Agent, se
 			slog.WarnContext(ctx, "a workspace app is not running", "event", "igloo.app_down", "igloo_id", id.String(), "app", a.App, "error", a.Error)
 		}
 	}
+	// Added by an edit: at the first start R is among the chosen languages.
+	// shortcut: a failed install is not retried until RStudio is added again.
+	if !always && slices.Contains(req.Apps, "rstudio") && !slices.Contains(was.Apps, "rstudio") {
+		if err := s.ensureR(ctx, id); err != nil {
+			slog.WarnContext(ctx, "R could not be installed for RStudio", "event", "igloo.r_failed", "igloo_id", id.String(), "error", err.Error())
+		}
+	}
 	raw, err := json.Marshal(now)
 	if err != nil {
 		return err
@@ -126,6 +133,29 @@ func (s *Service) applyApps(ctx context.Context, id pgtype.UUID, agent Agent, se
 				Details: map[string]any{"app": a, "owner": row.OwnerID.String()}}); err != nil {
 				return err
 			}
+		}
+	}
+	return nil
+}
+
+// ensureR installs the newest allowed R in an igloo that has none, since
+// RStudio cannot start without it (spec §12.15). With no R offered it does
+// nothing; the dialog says so.
+func (s *Service) ensureR(ctx context.Context, id pgtype.UUID) error {
+	ig, err := store.New(s.pool).IglooByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	st, err := s.languageState(ctx, ig)
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(st.installed, func(r store.IglooRuntimeVersionsRow) bool { return r.Lang == "r" }) {
+		return nil
+	}
+	for _, o := range st.offers {
+		if o.Lang == "r" {
+			return s.installDefault(ctx, ig, "r", o.Versions[0].Version, "policy")
 		}
 	}
 	return nil

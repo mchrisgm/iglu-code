@@ -1,7 +1,7 @@
 import * as vscode from 'vscode'
 import { socketPath, type EditorInfo } from './info'
 import { keepWorking, readIgloo, reportStep } from './socket'
-import { dataRows, hostingRows, iglooRows, jobRows, learnRows, shouldWarn, snippetLanguages, statusText, type Row } from './view'
+import { dataRows, hostingRows, iglooRows, jobRows, learnRows, pinWarnings, shouldWarn, snippetLanguages, statusText, type Row } from './view'
 
 /** How often the extension asks the agent again. */
 const every = 30_000
@@ -33,6 +33,7 @@ class Panel implements vscode.TreeDataProvider<Row> {
 export function activate(context: vscode.ExtensionContext) {
   let info: EditorInfo | undefined
   let warnedFor: string | undefined
+  const saidPins = new Set<string>()
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100)
   status.command = 'iglu.openIgloo'
   status.name = 'Iglu'
@@ -89,6 +90,13 @@ export function activate(context: vscode.ExtensionContext) {
     status.text = `$(home) ${statusText(info, Date.now())}`
     status.tooltip = 'Your igloo. Click to open it in Iglu.'
     status.show()
+    for (const message of pinWarnings(info, saidPins)) {
+      saidPins.add(message)
+      // Access to Language versions is asked for in the igloo's Edit settings.
+      void vscode.window.showWarningMessage(message, 'Request access').then((pick) => {
+        if (pick === 'Request access') void open((i) => i.links.settings)()
+      })
+    }
     if (shouldWarn(info, Date.now(), warnedFor)) {
       warnedFor = info.idle_stop_at
       void vscode.window.showWarningMessage(`${info.name} stops soon because nobody has used it for a while. Iglu saves it first.`, 'Keep working').then((pick) => {

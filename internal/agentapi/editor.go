@@ -39,6 +39,18 @@ type EditorInfo struct {
 	Sites     []EditorSite     `json:"sites"`
 	Jobs      []EditorJob      `json:"jobs"`
 	Tutorials []EditorTutorial `json:"tutorials"`
+	// Fallbacks are the repository pins an allowed version stands in for
+	// (§12.22). The agent adds them when it answers; Iglu does not send them.
+	Fallbacks []EditorFallback `json:"fallbacks,omitempty"`
+}
+
+// EditorFallback is a version a repository pins that the policy does not
+// allow, and the one used instead.
+type EditorFallback struct {
+	Dir    string `json:"dir"`
+	Lang   string `json:"lang"`
+	Pinned string `json:"pinned"`
+	Used   string `json:"used"`
 }
 
 // EditorLinks are deep links into Iglu, each tagged source=editor.

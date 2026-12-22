@@ -2,10 +2,12 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"testing"
@@ -193,5 +195,57 @@ func TestPersonalSecretsAreFlaggedIfCommitted(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Dir(path)); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the scan folder stayed without personal secrets: %v", err)
+	}
+}
+
+// The template must load the secrets file in login shells and in
+// code-server's interactive shells (spec §12.10).
+func TestTemplateLoadsTheSecretsFile(t *testing.T) {
+	raw, err := os.ReadFile("../../deploy/template/provision.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := "[ -r /run/iglu/secrets.env ] && . /run/iglu/secrets.env"
+	for _, want := range []string{
+		"echo '" + line + "' >/etc/profile.d/iglu-secrets.sh",
+		"cat /etc/profile.d/iglu-secrets.sh >>/etc/bash.bashrc",
+	} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("provision.sh lacks %q", want)
+		}
+	}
+}
+
+// A short value is matched as a whole word, so it is flagged without
+// flagging every longer word that holds it (spec §12.10).
+func TestShortPersonalSecretsAreFlaggedAsWholeWords(t *testing.T) {
+	out := personalScan([]agentapi.Secret{
+		{Name: "PIN", Value: "s3cr.t", Personal: true},
+		{Name: "PAIR", Value: "user-one\npass-two", Personal: true},
+		{Name: "TINY", Value: "ab", Personal: true},
+	})
+	var rules []*regexp.Regexp
+	for _, line := range strings.Split(out, "\n") {
+		if quoted, ok := strings.CutPrefix(line, "regex = "); ok {
+			var re string
+			if err := json.Unmarshal([]byte(quoted), &re); err != nil {
+				t.Fatal(err)
+			}
+			rules = append(rules, regexp.MustCompile(re))
+		}
+	}
+	if len(rules) != 3 {
+		t.Fatalf("want rules for PIN and both lines of PAIR:\n%s", out)
+	}
+	for text, want := range map[string]bool{
+		`pin = "s3cr.t"`: true, "s3cr.t": true, "xs3cr.tx": false, "s3crxt": false, "PASSWORD=pass-two": true, "my_pass-twofold": false,
+	} {
+		got := false
+		for _, re := range rules {
+			got = got || re.MatchString(text)
+		}
+		if got != want {
+			t.Errorf("%q flagged = %v", text, got)
+		}
 	}
 }

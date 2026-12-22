@@ -6,9 +6,11 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -86,5 +88,34 @@ func TestIgluSendsTheEditorInfo(t *testing.T) {
 	c := agentapi.NewClient(addr, pin, control)
 	if err := c.SetEditor(ctx, agentapi.EditorInfo{Name: "risk-model", Apps: []string{"vscode"}}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestEditorsAreToldOfPinFallbacks(t *testing.T) {
+	work, pins := filepath.Join(t.TempDir(), "work"), t.TempDir()
+	for path, text := range map[string]string{
+		filepath.Join(work, "models", ".mise.local.toml"): "# Written by Iglu (spec §12.22): x\n# python 3.9 is pinned; 3.12.8 is used.\n[tools]\n",
+		filepath.Join(work, "own", ".mise.local.toml"):    "# mine\n# python 1 is pinned; 2 is used.\n",
+		filepath.Join(pins, "models", "r"):                "4.5.1\n4.1\n",
+		filepath.Join(pins, "models", "dotnet"):           "10.0.1\n\n",
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := &Server{Git: Git{WorkDir: work}, Runtimes: Runtimes{Pins: pins}}
+	s.editor.info = &agentapi.EditorInfo{IglooID: "ig-1"}
+	rec := httptest.NewRecorder()
+	s.Socket().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/igloo", nil))
+	var got agentapi.EditorInfo
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := []agentapi.EditorFallback{{Dir: "models", Lang: "python", Pinned: "3.9", Used: "3.12.8"}, {Dir: "models", Lang: "r", Pinned: "4.1", Used: "4.5.1"}}
+	if !slices.Equal(got.Fallbacks, want) {
+		t.Errorf("fallbacks = %+v", got.Fallbacks)
 	}
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Entitlement, SettingDefinition } from '../api/client'
-import { changedSettings, chipFor, control, progress, sections, ruledName, startOfProject, suggestName, summary, withShippedApps, cloneProgress, startTemplate } from './newIglooView'
+import { changedSettings, chipFor, control, progress, sections, ruledName, startOfProject, suggestName, summary, withShippedApps, cloneProgress, startTemplate, rstudioWithoutR } from './newIglooView'
 
 const def = (over: Partial<SettingDefinition>): SettingDefinition => ({
   key: 'x.y',
@@ -238,5 +238,14 @@ describe('startTemplate', () => {
     expect(startTemplate(usable, 'gpu')).toBe('base')
     expect(startTemplate(usable)).toBe('base')
     expect(startTemplate([], 'base')).toBe('')
+  })
+})
+
+describe('rstudioWithoutR', () => {
+  it('warns only when RStudio is picked, shipped and no R is offered', () => {
+    expect(rstudioWithoutR(['rstudio'], ['vscode', 'rstudio'], [{ lang: 'python' }])).toBe(true)
+    expect(rstudioWithoutR(['rstudio'], ['rstudio'], [{ lang: 'r' }])).toBe(false)
+    expect(rstudioWithoutR(['rstudio'], ['vscode'], [])).toBe(false)
+    expect(rstudioWithoutR(['vscode'], undefined, [])).toBe(false)
   })
 })

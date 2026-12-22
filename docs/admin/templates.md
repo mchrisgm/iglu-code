@@ -56,6 +56,34 @@ Not yet in the image: the default runtimes for mise (they come with the runtime 
 the firm's code-quality hooks, the credential helper and
 the `iglu-data` helpers. Each arrives with its feature.
 
+### Baking in the default languages
+
+So new igloos start fast, bake the default language versions into the template. On the
+Iglu host, write them to a folder, then copy the folder to the node:
+
+```sh
+iglu-admin runtimes export /var/lib/iglu/template-runtimes
+```
+
+It takes every `runtimes.defaults` a policy attached to a group sets, and writes the
+newest published version each one matches, with its SHA-256. Build with
+`RUNTIMES=<folder>` and each version is unpacked into `/opt/iglu/runtimes`; igloos find
+it there and do not download it again. Without `RUNTIMES` the template has none, and
+igloos download their languages at first start.
+
+### Monthly rebuild
+
+Rebuild every flavour once a month, so templates carry the current defaults and Debian
+updates. One line per flavour in `/etc/cron.d/iglu-template-rebuild` on the node, with an
+SSH key that may run the export on the Iglu host:
+
+```sh
+0 3 1 * * root umask 077; R=/var/lib/iglu/template-runtimes; ssh <iglu host> "iglu-admin runtimes export $R" && rsync -a --delete <iglu host>:$R/ $R/ && cd /opt/iglu && RUNTIMES=$R IGLU_URL=https://<internal ip>:8788 AGENT=/opt/iglu/bin/iglu-agent CA=/etc/iglu/iglu-internal-ca.pem scripts/build-template.sh python-data >>/root/iglu-template-rebuild.log 2>&1
+```
+
+The log holds each build's enrolment key and its `iglu-admin template register` command:
+register the build from there.
+
 ## Seeing the versions
 
 **Admin → Templates** shows each template with its versions, newest first: the status,
@@ -85,7 +113,8 @@ has a current version built after the one the igloo came from. When its version 
 blocked, the card warns that it will be saved and stopped at the end of
 `igloos.blocked_template_grace_days`, and once that date has passed, that it stays
 stopped. `GET /api/igloos` carries both as `template_update` and
-`template_blocked_until`.
+`template_blocked_until`. A card whose version is deprecated shows **Template version
+deprecated** (`template_deprecated`).
 
 ## Patch now
 

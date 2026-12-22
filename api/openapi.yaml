@@ -2360,6 +2360,55 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/runtimes:
+    put:
+      operationId: setIglooRuntimes
+      summary: Change the languages of a running igloo.
+      description: |
+        `runtimes` (language to version) becomes the igloo's languages (spec
+        §12.22). A new one must be allowed by the igloo's `runtimes.allowed`,
+        else 409 `not_entitled`; one the igloo has may stay as it is. A
+        language left out is removed, unless a repository pinned it, and a
+        changed version keeps the old one installed. 409 `r_needed` when the
+        igloo runs RStudio and R is left out. 202 with the igloo in `saving`,
+        then `running`. Only a running igloo. Audited as `igloo.runtime.set`.
+        Who may, and `Idempotency-Key`, as for start.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [runtimes]
+              properties:
+                runtimes:
+                  type: object
+                  additionalProperties:
+                    type: string
+      responses:
+        "202":
+          description: The igloo as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/languages/{lang}/upgrade:
     post:
       operationId: upgradeIglooLanguage
@@ -2401,6 +2450,40 @@ paths:
                 upgrade_anyway:
                   type: boolean
                   description: Upgrade although repositories hold unpushed work.
+      responses:
+        "202":
+          description: The igloo as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/languages/refresh:
+    post:
+      operationId: refreshIglooLanguages
+      summary: Check a running igloo's repository pins again.
+      description: |
+        "Check repository pins" (spec §12.22): reads the version pins of the
+        repositories in the igloo and installs the allowed versions, as at a
+        start, for a pin changed or a repository cloned since. Answers 202
+        with the igloo once done; 409 for one that is not running or whose
+        pins cannot be read. Audited as `igloo.refresh_languages`. Who may,
+        and `Idempotency-Key`, as for start.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
       responses:
         "202":
           description: The igloo as it is now.
@@ -11630,6 +11713,36 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+    post:
+      operationId: addRuntimeMetadata
+      summary: Record a runtime version without its artifact.
+      description: |
+        Needs `settings.manage`. A configuration import uses it (spec §13.4):
+        the version is added unpublished, with no artifact and no scan, so it
+        cannot be published or installed until an admin imports its artifact.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lang, version, sha256]
+              properties:
+                lang: { type: string }
+                version: { type: string }
+                sha256: { type: string, maxLength: 64 }
+                eol_date: { type: string, format: date }
+                notes: { type: string, maxLength: 1000 }
+      responses:
+        "204":
+          description: Recorded.
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/runtimes/import:
     post:
       operationId: importRuntime
@@ -16247,6 +16360,10 @@ components:
         published_by:
           type: string
           format: uuid
+        change_request_id:
+          type: string
+          format: uuid
+          description: The change request that published it, when change approval was on.
         artifact_ref:
           type: string
           description: Where the artifact is in the runtime store.
@@ -17251,6 +17368,9 @@ components:
         template_update:
           type: string
           description: A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none.
+        template_deprecated:
+          type: boolean
+          description: Its template version is deprecated, so the Dashboard says so (spec §12.7); absent unless deprecated.
         template_blocked_until:
           type: string
           format: date-time
@@ -17532,7 +17652,7 @@ components:
           description: Object types to include.
           items:
             type: string
-            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, dlp_patterns, naming_rules, repo_locations, repo_templates, ai_providers, templates, access_reviews, pending_users, igloos, tutorials]
+            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, dlp_patterns, naming_rules, repo_locations, repo_templates, ai_providers, templates, runtimes, access_reviews, pending_users, igloos, tutorials]
         group_members:
           type: boolean
           description: With `groups`, add each group's members added by hand.

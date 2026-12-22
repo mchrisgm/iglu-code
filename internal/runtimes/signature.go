@@ -30,13 +30,15 @@ type Signer struct {
 }
 
 // UpstreamSigners are the upstreams that sign their releases (spec §12.22):
-// Node.js (a signed SHASUMS256.txt), Adoptium Temurin and Rust (a signature
-// per artifact). The others publish checksums only.
+// Node.js (a signed SHASUMS256.txt), Adoptium Temurin, Rust and Go (a
+// signature per artifact; Go's by Google's Linux package signing key). The
+// others publish no OpenPGP signature.
 func UpstreamSigners() map[string]Signer {
 	return map[string]Signer{
 		"node": {Keys: keys("keys/node.asc"), Sums: true},
 		"java": {Keys: keys("keys/java.asc")},
 		"rust": {Keys: keys("keys/rust.asc")},
+		"go":   {Keys: keys("keys/go.asc")},
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -58,6 +59,20 @@ type Service struct {
 // New returns a Service on pool.
 func New(pool *pgxpool.Pool) *Service {
 	return &Service{pool: store.Route(pool), Signers: UpstreamSigners()}
+}
+
+// AddMetadata records a version without its artifact, unpublished (spec
+// §13.4); false when the catalogue already has it.
+func (s *Service) AddMetadata(ctx context.Context, lang, version, sha256, notes string, eol *time.Time) (bool, error) {
+	p := store.AddRuntimeMetadataParams{Lang: lang, Version: version, Sha256: sha256, Notes: notes}
+	if eol != nil {
+		p.EolDate = pgtype.Date{Time: *eol, Valid: true}
+	}
+	n, err := store.New(s.pool).AddRuntimeMetadata(ctx, p)
+	if err != nil {
+		return false, fmt.Errorf("runtimes: add metadata: %w", err)
+	}
+	return n > 0, nil
 }
 
 // List returns every version, by language in Kind order, newest version

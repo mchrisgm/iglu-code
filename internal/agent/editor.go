@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -71,7 +73,9 @@ func (s *Server) Socket() http.Handler {
 			_, _ = w.Write([]byte(`{"error":"not_ready","message":"Iglu has not told this igloo about itself yet."}` + "\n"))
 			return
 		}
-		_ = json.NewEncoder(w).Encode(info)
+		out := *info
+		out.Fallbacks = s.fallbacks()
+		_ = json.NewEncoder(w).Encode(out)
 	})
 	mux.HandleFunc("POST /v1/data-credential", s.dataCredential)
 	mux.HandleFunc("POST /v1/tutorial-event", s.tutorialEvent)
@@ -107,4 +111,41 @@ func ListenSocket(path string, gid int) (net.Listener, error) {
 		return nil, err
 	}
 	return l, nil
+}
+
+// pinNote is a line Git.overrides writes in .mise.local.toml.
+var pinNote = regexp.MustCompile(`^# (\S+) (\S+) is pinned; (\S+) is used\.$`)
+
+// fallbacks reads back what the agent itself wrote for each repository whose
+// pin is not allowed (spec §12.22): .mise.local.toml, and for R and .NET the
+// selection under Runtimes.Pins.
+func (s *Server) fallbacks() []agentapi.EditorFallback {
+	var out []agentapi.EditorFallback
+	root, err := openBelow(filepath.Dir(s.Git.WorkDir), s.Git.WorkDir)
+	if err != nil {
+		return out // no work folder yet
+	}
+	defer func() { _ = root.Close() }()
+	for _, dir := range names(root) {
+		if !agentapi.ValidDir(dir) {
+			continue
+		}
+		if repo, err := root.OpenRoot(dir); err == nil {
+			if text, ok := readSmall(repo, ".mise.local.toml"); ok && strings.HasPrefix(text, "# Written by Iglu") {
+				for _, line := range strings.Split(text, "\n") {
+					if m := pinNote.FindStringSubmatch(line); m != nil {
+						out = append(out, agentapi.EditorFallback{Dir: dir, Lang: m[1], Pinned: m[2], Used: m[3]})
+					}
+				}
+			}
+			_ = repo.Close()
+		}
+		for _, lang := range []string{"dotnet", "r"} {
+			raw, err := os.ReadFile(filepath.Join(s.Runtimes.Pins, dir, lang)) //nolint:gosec // the agent's own file
+			if f := strings.Split(string(raw), "\n"); err == nil && len(f) > 1 && f[1] != "" {
+				out = append(out, agentapi.EditorFallback{Dir: dir, Lang: lang, Pinned: f[1], Used: f[0]})
+			}
+		}
+	}
+	return out
 }

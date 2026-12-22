@@ -37,3 +37,9 @@ SELECT id, user_id, name, expires_at::timestamptz AS expires_at
 FROM personal_secrets
 WHERE expires_at > @now::timestamptz AND expires_at <= @until::timestamptz
 ORDER BY expires_at, id;
+
+-- name: ScopePersonalSecretsToMoved :exec
+-- A moved igloo takes over the secrets scoped to the one it moves from
+-- (spec §12.7: secrets are re-attached).
+UPDATE personal_secrets SET igloo_ids = array_append(igloo_ids, @moved_to::uuid)
+WHERE user_id = @user_id AND @moved_from::uuid = ANY(igloo_ids);

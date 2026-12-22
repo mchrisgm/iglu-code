@@ -245,6 +245,7 @@ var ungoverned = map[string]string{
 	"RecoverClusterNode":          "recovery cannot wait for a second approver while a node is down; it moves igloos and gives nobody access",
 	"RecoverIgloo":                "recovery cannot wait for a second approver while a node is down; it moves igloos and gives nobody access",
 	"CheckRuntimeUpdates":         "reads upstream release indexes; it changes nothing",
+	"AddRuntimeMetadata":          "adds an unpublished version with no artifact, which no igloo can get",
 	"ImportRuntime":               "adds an unpublished version no igloo can get until publishing, which is governed",
 	"PauseRuntimeRollout":         "an emergency brake on a rollout already approved with its publish; waiting for a second admin would let it spread",
 	"ResumeRuntimeRollout":        "continues a rollout already approved with its publish, to versions the policies already allow",

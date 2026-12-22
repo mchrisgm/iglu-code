@@ -1430,6 +1430,7 @@ const (
 	ExportSelectionKindsRepoTemplates       ExportSelectionKinds = "repo_templates"
 	ExportSelectionKindsRoleAssignments     ExportSelectionKinds = "role_assignments"
 	ExportSelectionKindsRoles               ExportSelectionKinds = "roles"
+	ExportSelectionKindsRuntimes            ExportSelectionKinds = "runtimes"
 	ExportSelectionKindsSecrets             ExportSelectionKinds = "secrets"
 	ExportSelectionKindsTemplates           ExportSelectionKinds = "templates"
 	ExportSelectionKindsTutorials           ExportSelectionKinds = "tutorials"
@@ -1473,6 +1474,8 @@ func (e ExportSelectionKinds) Valid() bool {
 	case ExportSelectionKindsRoleAssignments:
 		return true
 	case ExportSelectionKindsRoles:
+		return true
+	case ExportSelectionKindsRuntimes:
 		return true
 	case ExportSelectionKindsSecrets:
 		return true
@@ -7939,7 +7942,10 @@ type Igloo struct {
 
 	// TemplateBlockedUntil Its template version is blocked; when the grace period ends and it is saved and stopped (spec §12.7). Absent unless blocked.
 	TemplateBlockedUntil *time.Time `json:"template_blocked_until,omitempty"`
-	TemplateId           string     `json:"template_id"`
+
+	// TemplateDeprecated Its template version is deprecated, so the Dashboard says so (spec §12.7); absent unless deprecated.
+	TemplateDeprecated *bool  `json:"template_deprecated,omitempty"`
+	TemplateId         string `json:"template_id"`
 
 	// TemplateUpdate A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none.
 	TemplateUpdate  *string `json:"template_update,omitempty"`
@@ -10130,6 +10136,9 @@ type RuntimeVersion struct {
 
 	// BlockedAt When it was first blocked; its grace period counts from here. Absent unless blocked.
 	BlockedAt *time.Time `json:"blocked_at,omitempty"`
+
+	// ChangeRequestId The change request that published it, when change approval was on.
+	ChangeRequestId *openapi_types.UUID `json:"change_request_id,omitempty"`
 
 	// EolDate Upstream's end-of-life date, when known.
 	EolDate *openapi_types.Date `json:"eol_date,omitempty"`
@@ -13322,6 +13331,15 @@ type ExportRoleParams struct {
 // ExportRoleParamsFormat defines parameters for ExportRole.
 type ExportRoleParamsFormat string
 
+// AddRuntimeMetadataJSONBody defines body for AddRuntimeMetadata for application/json ContentType.
+type AddRuntimeMetadataJSONBody struct {
+	EolDate *openapi_types.Date `json:"eol_date,omitempty"`
+	Lang    string              `json:"lang"`
+	Notes   *string             `json:"notes,omitempty"`
+	Sha256  string              `json:"sha256"`
+	Version string              `json:"version"`
+}
+
 // ImportRuntimeJSONBody defines body for ImportRuntime for application/json ContentType.
 type ImportRuntimeJSONBody struct {
 	EolDate *openapi_types.Date `json:"eol_date,omitempty"`
@@ -13857,6 +13875,14 @@ type GetIglooGraphsParams struct {
 // GetIglooGraphsParamsTimeframe defines parameters for GetIglooGraphs.
 type GetIglooGraphsParamsTimeframe string
 
+// RefreshIglooLanguagesParams defines parameters for RefreshIglooLanguages.
+type RefreshIglooLanguagesParams struct {
+	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
+	// the person means. For 24 hours, the same key from the same person
+	// returns the first answer instead of acting again (spec §12.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
 // UpgradeIglooLanguageJSONBody defines body for UpgradeIglooLanguage for application/json ContentType.
 type UpgradeIglooLanguageJSONBody struct {
 	// UpgradeAnyway Upgrade although repositories hold unpushed work.
@@ -13940,6 +13966,19 @@ type RestoreIglooJSONBody struct {
 
 // RestoreIglooParams defines parameters for RestoreIgloo.
 type RestoreIglooParams struct {
+	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
+	// the person means. For 24 hours, the same key from the same person
+	// returns the first answer instead of acting again (spec §12.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// SetIglooRuntimesJSONBody defines body for SetIglooRuntimes for application/json ContentType.
+type SetIglooRuntimesJSONBody struct {
+	Runtimes map[string]string `json:"runtimes"`
+}
+
+// SetIglooRuntimesParams defines parameters for SetIglooRuntimes.
+type SetIglooRuntimesParams struct {
 	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
 	// the person means. For 24 hours, the same key from the same person
 	// returns the first answer instead of acting again (spec §12.1).
@@ -14375,6 +14414,9 @@ type CreateRoleJSONRequestBody = RoleDraft
 // ChangeRoleJSONRequestBody defines body for ChangeRole for application/json ContentType.
 type ChangeRoleJSONRequestBody = RoleChange
 
+// AddRuntimeMetadataJSONRequestBody defines body for AddRuntimeMetadata for application/json ContentType.
+type AddRuntimeMetadataJSONRequestBody AddRuntimeMetadataJSONBody
+
 // ImportRuntimeJSONRequestBody defines body for ImportRuntime for application/json ContentType.
 type ImportRuntimeJSONRequestBody ImportRuntimeJSONBody
 
@@ -14491,6 +14533,9 @@ type ResetIglooJSONRequestBody ResetIglooJSONBody
 
 // RestoreIglooJSONRequestBody defines body for RestoreIgloo for application/json ContentType.
 type RestoreIglooJSONRequestBody RestoreIglooJSONBody
+
+// SetIglooRuntimesJSONRequestBody defines body for SetIglooRuntimes for application/json ContentType.
+type SetIglooRuntimesJSONRequestBody SetIglooRuntimesJSONBody
 
 // CreateIglooSiteJSONRequestBody defines body for CreateIglooSite for application/json ContentType.
 type CreateIglooSiteJSONRequestBody = SiteDraft
@@ -15199,6 +15244,9 @@ type ServerInterface interface {
 	// ListRuntimes List the runtime catalogue.
 	// (GET /api/admin/runtimes)
 	ListRuntimes(w http.ResponseWriter, r *http.Request)
+	// AddRuntimeMetadata Record a runtime version without its artifact.
+	// (POST /api/admin/runtimes)
+	AddRuntimeMetadata(w http.ResponseWriter, r *http.Request)
 	// ImportRuntime Import a runtime version into the runtime store.
 	// (POST /api/admin/runtimes/import)
 	ImportRuntime(w http.ResponseWriter, r *http.Request)
@@ -15508,6 +15556,9 @@ type ServerInterface interface {
 	// GetIglooLanguages The languages an igloo uses by default, and the upgrades it may take.
 	// (GET /api/igloos/{id}/languages)
 	GetIglooLanguages(w http.ResponseWriter, r *http.Request, id IglooId)
+	// RefreshIglooLanguages Check a running igloo's repository pins again.
+	// (POST /api/igloos/{id}/languages/refresh)
+	RefreshIglooLanguages(w http.ResponseWriter, r *http.Request, id IglooId, params RefreshIglooLanguagesParams)
 	// UpgradeIglooLanguage Upgrade a running igloo's default version of a language.
 	// (POST /api/igloos/{id}/languages/{lang}/upgrade)
 	UpgradeIglooLanguage(w http.ResponseWriter, r *http.Request, id IglooId, lang string, params UpgradeIglooLanguageParams)
@@ -15535,6 +15586,9 @@ type ServerInterface interface {
 	// RestoreIgloo Return an igloo's disk to a save point.
 	// (POST /api/igloos/{id}/restore)
 	RestoreIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params RestoreIglooParams)
+	// SetIglooRuntimes Change the languages of a running igloo.
+	// (PUT /api/igloos/{id}/runtimes)
+	SetIglooRuntimes(w http.ResponseWriter, r *http.Request, id IglooId, params SetIglooRuntimesParams)
 	// ListSavePoints An igloo's save points, oldest first.
 	// (GET /api/igloos/{id}/save-points)
 	ListSavePoints(w http.ResponseWriter, r *http.Request, id IglooId)
@@ -24181,6 +24235,20 @@ func (siw *ServerInterfaceWrapper) ListRuntimes(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// AddRuntimeMetadata operation middleware
+func (siw *ServerInterfaceWrapper) AddRuntimeMetadata(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddRuntimeMetadata(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ImportRuntime operation middleware
 func (siw *ServerInterfaceWrapper) ImportRuntime(w http.ResponseWriter, r *http.Request) {
 
@@ -27347,6 +27415,56 @@ func (siw *ServerInterfaceWrapper) GetIglooLanguages(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// RefreshIglooLanguages operation middleware
+func (siw *ServerInterfaceWrapper) RefreshIglooLanguages(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RefreshIglooLanguagesParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RefreshIglooLanguages(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // UpgradeIglooLanguage operation middleware
 func (siw *ServerInterfaceWrapper) UpgradeIglooLanguage(w http.ResponseWriter, r *http.Request) {
 
@@ -27778,6 +27896,56 @@ func (siw *ServerInterfaceWrapper) RestoreIgloo(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RestoreIgloo(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetIglooRuntimes operation middleware
+func (siw *ServerInterfaceWrapper) SetIglooRuntimes(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetIglooRuntimesParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetIglooRuntimes(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -30479,7 +30647,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/restart", wrapper.RestartIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/patch", wrapper.PatchIgloo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/languages", wrapper.GetIglooLanguages)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/igloos/{id}/runtimes", wrapper.SetIglooRuntimes)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/languages/{lang}/upgrade", wrapper.UpgradeIglooLanguage)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/languages/refresh", wrapper.RefreshIglooLanguages)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/refresh-secrets", wrapper.RefreshIglooSecrets)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/move", wrapper.MoveIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/clone", wrapper.CloneIntoIgloo)
@@ -30750,6 +30920,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/access-reviews/{id}/report", wrapper.GetAccessReviewReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/templates", wrapper.ListTemplates)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/runtimes", wrapper.ListRuntimes)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/runtimes", wrapper.AddRuntimeMetadata)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/runtimes/import", wrapper.ImportRuntime)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/runtimes/report", wrapper.GetRuntimeReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/runtimes/rollouts", wrapper.ListRuntimeRollouts)
@@ -47388,6 +47559,64 @@ func (response ListRuntimes403JSONResponse) VisitListRuntimesResponse(w http.Res
 	return err
 }
 
+type AddRuntimeMetadataRequestObject struct {
+	Body *AddRuntimeMetadataJSONRequestBody
+}
+
+type AddRuntimeMetadataResponseObject interface {
+	VisitAddRuntimeMetadataResponse(w http.ResponseWriter) error
+}
+
+type AddRuntimeMetadata204Response struct {
+}
+
+func (response AddRuntimeMetadata204Response) VisitAddRuntimeMetadataResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type AddRuntimeMetadata403JSONResponse struct{ ErrorJSONResponse }
+
+func (response AddRuntimeMetadata403JSONResponse) VisitAddRuntimeMetadataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRuntimeMetadata409JSONResponse Error
+
+func (response AddRuntimeMetadata409JSONResponse) VisitAddRuntimeMetadataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRuntimeMetadata422JSONResponse Error
+
+func (response AddRuntimeMetadata422JSONResponse) VisitAddRuntimeMetadataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ImportRuntimeRequestObject struct {
 	Body *ImportRuntimeJSONRequestBody
 }
@@ -54820,6 +55049,113 @@ func (response GetIglooLanguages404JSONResponse) VisitGetIglooLanguagesResponse(
 	return err
 }
 
+type RefreshIglooLanguagesRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params RefreshIglooLanguagesParams
+}
+
+type RefreshIglooLanguagesResponseObject interface {
+	VisitRefreshIglooLanguagesResponse(w http.ResponseWriter) error
+}
+
+type RefreshIglooLanguages202JSONResponse Igloo
+
+func (response RefreshIglooLanguages202JSONResponse) VisitRefreshIglooLanguagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshIglooLanguages400JSONResponse struct{ ErrorJSONResponse }
+
+func (response RefreshIglooLanguages400JSONResponse) VisitRefreshIglooLanguagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshIglooLanguages401JSONResponse Error
+
+func (response RefreshIglooLanguages401JSONResponse) VisitRefreshIglooLanguagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshIglooLanguages403JSONResponse Error
+
+func (response RefreshIglooLanguages403JSONResponse) VisitRefreshIglooLanguagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshIglooLanguages404JSONResponse Error
+
+func (response RefreshIglooLanguages404JSONResponse) VisitRefreshIglooLanguagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshIglooLanguages409JSONResponse Error
+
+func (response RefreshIglooLanguages409JSONResponse) VisitRefreshIglooLanguagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshIglooLanguages422JSONResponse Error
+
+func (response RefreshIglooLanguages422JSONResponse) VisitRefreshIglooLanguagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type UpgradeIglooLanguageRequestObject struct {
 	Id     IglooId `json:"id"`
 	Lang   string  `json:"lang"`
@@ -55716,6 +56052,114 @@ func (response RestoreIgloo409JSONResponse) VisitRestoreIglooResponse(w http.Res
 type RestoreIgloo422JSONResponse Error
 
 func (response RestoreIgloo422JSONResponse) VisitRestoreIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetIglooRuntimesRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params SetIglooRuntimesParams
+	Body   *SetIglooRuntimesJSONRequestBody
+}
+
+type SetIglooRuntimesResponseObject interface {
+	VisitSetIglooRuntimesResponse(w http.ResponseWriter) error
+}
+
+type SetIglooRuntimes202JSONResponse Igloo
+
+func (response SetIglooRuntimes202JSONResponse) VisitSetIglooRuntimesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetIglooRuntimes400JSONResponse struct{ ErrorJSONResponse }
+
+func (response SetIglooRuntimes400JSONResponse) VisitSetIglooRuntimesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetIglooRuntimes401JSONResponse Error
+
+func (response SetIglooRuntimes401JSONResponse) VisitSetIglooRuntimesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetIglooRuntimes403JSONResponse Error
+
+func (response SetIglooRuntimes403JSONResponse) VisitSetIglooRuntimesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetIglooRuntimes404JSONResponse Error
+
+func (response SetIglooRuntimes404JSONResponse) VisitSetIglooRuntimesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetIglooRuntimes409JSONResponse Error
+
+func (response SetIglooRuntimes409JSONResponse) VisitSetIglooRuntimesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetIglooRuntimes422JSONResponse Error
+
+func (response SetIglooRuntimes422JSONResponse) VisitSetIglooRuntimesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -62235,6 +62679,9 @@ type StrictServerInterface interface {
 	// ListRuntimes List the runtime catalogue.
 	// (GET /api/admin/runtimes)
 	ListRuntimes(ctx context.Context, request ListRuntimesRequestObject) (ListRuntimesResponseObject, error)
+	// AddRuntimeMetadata Record a runtime version without its artifact.
+	// (POST /api/admin/runtimes)
+	AddRuntimeMetadata(ctx context.Context, request AddRuntimeMetadataRequestObject) (AddRuntimeMetadataResponseObject, error)
 	// ImportRuntime Import a runtime version into the runtime store.
 	// (POST /api/admin/runtimes/import)
 	ImportRuntime(ctx context.Context, request ImportRuntimeRequestObject) (ImportRuntimeResponseObject, error)
@@ -62544,6 +62991,9 @@ type StrictServerInterface interface {
 	// GetIglooLanguages The languages an igloo uses by default, and the upgrades it may take.
 	// (GET /api/igloos/{id}/languages)
 	GetIglooLanguages(ctx context.Context, request GetIglooLanguagesRequestObject) (GetIglooLanguagesResponseObject, error)
+	// RefreshIglooLanguages Check a running igloo's repository pins again.
+	// (POST /api/igloos/{id}/languages/refresh)
+	RefreshIglooLanguages(ctx context.Context, request RefreshIglooLanguagesRequestObject) (RefreshIglooLanguagesResponseObject, error)
 	// UpgradeIglooLanguage Upgrade a running igloo's default version of a language.
 	// (POST /api/igloos/{id}/languages/{lang}/upgrade)
 	UpgradeIglooLanguage(ctx context.Context, request UpgradeIglooLanguageRequestObject) (UpgradeIglooLanguageResponseObject, error)
@@ -62571,6 +63021,9 @@ type StrictServerInterface interface {
 	// RestoreIgloo Return an igloo's disk to a save point.
 	// (POST /api/igloos/{id}/restore)
 	RestoreIgloo(ctx context.Context, request RestoreIglooRequestObject) (RestoreIglooResponseObject, error)
+	// SetIglooRuntimes Change the languages of a running igloo.
+	// (PUT /api/igloos/{id}/runtimes)
+	SetIglooRuntimes(ctx context.Context, request SetIglooRuntimesRequestObject) (SetIglooRuntimesResponseObject, error)
 	// ListSavePoints An igloo's save points, oldest first.
 	// (GET /api/igloos/{id}/save-points)
 	ListSavePoints(ctx context.Context, request ListSavePointsRequestObject) (ListSavePointsResponseObject, error)
@@ -68848,6 +69301,37 @@ func (sh *strictHandler) ListRuntimes(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// AddRuntimeMetadata operation middleware
+func (sh *strictHandler) AddRuntimeMetadata(w http.ResponseWriter, r *http.Request) {
+	var request AddRuntimeMetadataRequestObject
+
+	var body AddRuntimeMetadataJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AddRuntimeMetadata(ctx, request.(AddRuntimeMetadataRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddRuntimeMetadata")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddRuntimeMetadataResponseObject); ok {
+		if err := validResponse.VisitAddRuntimeMetadataResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ImportRuntime operation middleware
 func (sh *strictHandler) ImportRuntime(w http.ResponseWriter, r *http.Request) {
 	var request ImportRuntimeRequestObject
@@ -71744,6 +72228,33 @@ func (sh *strictHandler) GetIglooLanguages(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// RefreshIglooLanguages operation middleware
+func (sh *strictHandler) RefreshIglooLanguages(w http.ResponseWriter, r *http.Request, id IglooId, params RefreshIglooLanguagesParams) {
+	var request RefreshIglooLanguagesRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RefreshIglooLanguages(ctx, request.(RefreshIglooLanguagesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RefreshIglooLanguages")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RefreshIglooLanguagesResponseObject); ok {
+		if err := validResponse.VisitRefreshIglooLanguagesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // UpgradeIglooLanguage operation middleware
 func (sh *strictHandler) UpgradeIglooLanguage(w http.ResponseWriter, r *http.Request, id IglooId, lang string, params UpgradeIglooLanguageParams) {
 	var request UpgradeIglooLanguageRequestObject
@@ -72008,6 +72519,40 @@ func (sh *strictHandler) RestoreIgloo(w http.ResponseWriter, r *http.Request, id
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RestoreIglooResponseObject); ok {
 		if err := validResponse.VisitRestoreIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetIglooRuntimes operation middleware
+func (sh *strictHandler) SetIglooRuntimes(w http.ResponseWriter, r *http.Request, id IglooId, params SetIglooRuntimesParams) {
+	var request SetIglooRuntimesRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body SetIglooRuntimesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetIglooRuntimes(ctx, request.(SetIglooRuntimesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetIglooRuntimes")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetIglooRuntimesResponseObject); ok {
+		if err := validResponse.VisitSetIglooRuntimesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

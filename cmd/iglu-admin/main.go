@@ -22,6 +22,7 @@ Commands:
   orphans                       List containers tagged iglu that no igloo owns
   template register FLAGS       Register a built template; its enrolment key is read from stdin
   template import-scan FLAGS    Store a template version's vulnerability scan, read from stdin
+  runtimes export DIR           Write the default language versions' artifacts for a template build
   resolver-config -forward IP   Print unbound configuration for the data source catalogue's internal names
   internal-ca                   Print the internal CA certificate that templates must trust
   breakglass setup              Make the break-glass account, or give it a new TOTP secret
@@ -32,7 +33,8 @@ Commands:
 
 rotate-keys, verify-audit, template import-scan, internal-ca and breakglass read
 IGLU_DATABASE_URL and IGLU_ENC_KEYS from the environment, as iglu-server does;
-template register, orphans and resolver-config need IGLU_DATABASE_URL; verify-audit-archive needs neither;
+template register, orphans, runtimes export and resolver-config need
+IGLU_DATABASE_URL; verify-audit-archive needs neither;
 status post also stores the post when the database answers; emergency-stop
 needs both, and IGLU_PVE_TOKEN_SECRET.
 Run "iglu-admin template register -h", "iglu-admin template import-scan -h",
@@ -63,6 +65,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 	}
 	if flags.NArg() >= 2 && flags.Arg(0) == "template" && flags.Arg(1) == "import-scan" {
 		return importScan(ctx, flags.Args()[2:], getenv, stdin, stdout, stderr)
+	}
+	if flags.NArg() == 3 && flags.Arg(0) == "runtimes" && flags.Arg(1) == "export" {
+		return exportRuntimes(ctx, flags.Arg(2), getenv, stdout, stderr)
 	}
 	if flags.NArg() >= 1 && flags.Arg(0) == "resolver-config" {
 		return resolverConfig(ctx, flags.Args()[1:], getenv, stdout, stderr)

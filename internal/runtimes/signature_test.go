@@ -33,6 +33,8 @@ var wantKeys = map[string][]string{
 	},
 	"rust": {"108F66205EAEB0AAA8DD5E1C85AB96E6FA1BE5FE"},
 	"java": {"3B04D753C9050D9A5D343F39843C48A565F8F04B"},
+	// https://www.google.com/linuxrepositories/
+	"go": {"EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796"},
 }
 
 func TestTheEmbeddedKeysAreUpstreamsPublishedKeys(t *testing.T) {

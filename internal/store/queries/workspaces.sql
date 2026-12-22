@@ -14,9 +14,16 @@ RETURNING user_id, session_hash, igloo_id, agent_hash, app;
 INSERT INTO workspace_sessions (hash, user_id, session_hash, igloo_id, expires_at, app)
 VALUES (@hash, @user_id, @session_hash, @igloo_id, @expires_at, @app);
 
--- name: DeleteExpiredWorkspaceSessions :many
--- Ended app sessions, for the audit log (spec §12.15).
-DELETE FROM workspace_sessions WHERE expires_at <= @now
+-- name: DeleteEndedWorkspaceSessions :many
+-- App sessions that expired or whose igloo no longer runs, for the audit log
+-- (spec §12.15).
+DELETE FROM workspace_sessions w USING igloos i
+WHERE i.id = w.igloo_id AND (w.expires_at <= @now OR i.status IN ('stopping', 'stopped', 'saved', 'archived', 'quarantined', 'deleting'))
+RETURNING w.user_id, w.igloo_id, w.app, w.expires_at, (w.expires_at <= @now)::boolean AS expired;
+
+-- name: DeleteSignInWorkspaceSessions :many
+-- The app sessions of a sign-in that is ending.
+DELETE FROM workspace_sessions WHERE session_hash = @session_hash
 RETURNING user_id, igloo_id, app, expires_at;
 
 -- name: WorkspaceSession :one

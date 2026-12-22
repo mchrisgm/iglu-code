@@ -1576,6 +1576,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/runtimes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change the languages of a running igloo.
+         * @description `runtimes` (language to version) becomes the igloo's languages (spec
+         *     §12.22). A new one must be allowed by the igloo's `runtimes.allowed`,
+         *     else 409 `not_entitled`; one the igloo has may stay as it is. A
+         *     language left out is removed, unless a repository pinned it, and a
+         *     changed version keeps the old one installed. 409 `r_needed` when the
+         *     igloo runs RStudio and R is left out. 202 with the igloo in `saving`,
+         *     then `running`. Only a running igloo. Audited as `igloo.runtime.set`.
+         *     Who may, and `Idempotency-Key`, as for start.
+         */
+        put: operations["setIglooRuntimes"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/languages/{lang}/upgrade": {
         parameters: {
             query?: never;
@@ -1600,6 +1627,31 @@ export interface paths {
          *     may, and `Idempotency-Key`, as for start.
          */
         post: operations["upgradeIglooLanguage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/languages/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a running igloo's repository pins again.
+         * @description "Check repository pins" (spec §12.22): reads the version pins of the
+         *     repositories in the igloo and installs the allowed versions, as at a
+         *     start, for a pin changed or a repository cloned since. Answers 202
+         *     with the igloo once done; 409 for one that is not running or whose
+         *     pins cannot be read. Audited as `igloo.refresh_languages`. Who may,
+         *     and `Idempotency-Key`, as for start.
+         */
+        post: operations["refreshIglooLanguages"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6859,7 +6911,13 @@ export interface paths {
          */
         get: operations["listRuntimes"];
         put?: never;
-        post?: never;
+        /**
+         * Record a runtime version without its artifact.
+         * @description Needs `settings.manage`. A configuration import uses it (spec §13.4):
+         *     the version is added unpublished, with no artifact and no scan, so it
+         *     cannot be published or installed until an admin imports its artifact.
+         */
+        post: operations["addRuntimeMetadata"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9578,6 +9636,11 @@ export interface components {
             published_at?: string;
             /** Format: uuid */
             published_by?: string;
+            /**
+             * Format: uuid
+             * @description The change request that published it, when change approval was on.
+             */
+            change_request_id?: string;
             /** @description Where the artifact is in the runtime store. */
             artifact_ref: string;
             /** @description The artifact's SHA-256, checked against upstream's published checksum at import. */
@@ -10208,6 +10271,8 @@ export interface components {
             template_version: string;
             /** @description A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none. */
             template_update?: string;
+            /** @description Its template version is deprecated, so the Dashboard says so (spec §12.7); absent unless deprecated. */
+            template_deprecated?: boolean;
             /**
              * Format: date-time
              * @description Its template version is blocked; when the grace period ends and it is saved and stopped (spec §12.7). Absent unless blocked.
@@ -10364,7 +10429,7 @@ export interface components {
             /** @description Settings categories to include, by id, or `all`. */
             settings?: string[];
             /** @description Object types to include. */
-            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "dlp_patterns" | "naming_rules" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "access_reviews" | "pending_users" | "igloos" | "tutorials")[];
+            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "dlp_patterns" | "naming_rules" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "runtimes" | "access_reviews" | "pending_users" | "igloos" | "tutorials")[];
             /** @description With `groups`, add each group's members added by hand. */
             group_members?: boolean;
             /**
@@ -15532,6 +15597,49 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    setIglooRuntimes: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    runtimes: {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     upgradeIglooLanguage: {
         parameters: {
             query?: never;
@@ -15558,6 +15666,41 @@ export interface operations {
                 };
             };
         };
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    refreshIglooLanguages: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description The igloo as it is now. */
             202: {
@@ -24291,6 +24434,38 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    addRuntimeMetadata: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    lang: string;
+                    version: string;
+                    sha256: string;
+                    /** Format: date */
+                    eol_date?: string;
+                    notes?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Recorded. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     importRuntime: {

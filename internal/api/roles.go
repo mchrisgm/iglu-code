@@ -255,6 +255,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ListRuntimes":         "policies.read",
 	"SetRuntimeStatus":     "settings.manage",
 	"ImportRuntime":        "settings.manage",
+	"AddRuntimeMetadata":   "settings.manage",
 	"CheckRuntimeUpdates":  "settings.manage",
 	"GetRuntimeReport":     "igloos.read_all",
 	"GetCodeQualityReport": "igloos.read_all",
