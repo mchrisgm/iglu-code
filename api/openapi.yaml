@@ -16738,6 +16738,14 @@ components:
             crossing:
               $ref: "#/components/schemas/BarrierCrossing"
               description: The wall crossing that lets the caller see someone else's project (spec §5.9).
+            access_warnings:
+              type: array
+              description: |
+                Each collaborator and repository where the provider would not
+                let the collaborator clone, for those who may change the
+                project (spec §10.1); empty for anyone else.
+              items:
+                $ref: "#/components/schemas/ProjectAccessWarning"
             setup:
               $ref: "#/components/schemas/ProjectSetup"
             repos:

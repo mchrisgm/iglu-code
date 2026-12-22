@@ -1,7 +1,6 @@
 import { useId, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON } from '../api/client'
-import type { components } from '../api/schema'
 import { Button, ButtonLink, Dialog, EmptyState, ErrorState, Select, Skeleton, TextField, StatusBadge } from '../components'
 import { NewIgloo } from './NewIgloo'
 import { PersonPicker } from './PersonPicker'
@@ -15,7 +14,6 @@ const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
 /** People to share a project with (spec §10.1): two letters of a name first. */
 const findPeople = (q: string) =>
   q.trim().length < 2 ? Promise.resolve([]) : getJSON<{ people: { id: string; name: string }[] }>(`/api/projects/people?q=${encodeURIComponent(q.trim())}`).then((r) => r.people)
-type AccessWarning = components['schemas']['ProjectAccessWarning']
 const back = (
   <Link to="/projects" className="page__back">
     All projects
@@ -364,20 +362,12 @@ function Repos({ project: p, busy, run }: Part) {
 
 function Members({ project: p, busy, run }: Part) {
   const [adding, setAdding] = useState('')
-  const [warnings, setWarnings] = useState<AccessWarning[]>([])
-  const save = (ids: string[]) =>
-    run(
-      'members',
-      sendJSON<ProjectDetail & { warnings: AccessWarning[] }>('PUT', `/api/projects/${p.id}/members`, { members: ids }).then((r) => {
-        setWarnings(r.warnings)
-        return r
-      }),
-    )
+  const save = (ids: string[]) => run('members', sendJSON<ProjectDetail>('PUT', `/api/projects/${p.id}/members`, { members: ids }))
   return (
     <section aria-label="Collaborators">
       <h2>Collaborators</h2>
       <p className="settings__help">Collaborators see the project and can make igloos for it. Access to each repository is still decided by its provider.</p>
-      {warnings.map((w) => (
+      {(p.access_warnings ?? []).map((w) => (
         <p key={`${w.member.id} ${w.repo}`} className="notice" role="status">
           {w.message}
         </p>

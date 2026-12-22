@@ -9400,6 +9400,11 @@ type ProjectAccessWarning struct {
 
 // ProjectDetail defines model for ProjectDetail.
 type ProjectDetail struct {
+	// AccessWarnings Each collaborator and repository where the provider would not
+	// let the collaborator clone, for those who may change the
+	// project (spec §10.1); empty for anyone else.
+	AccessWarnings *[]ProjectAccessWarning `json:"access_warnings,omitempty"`
+
 	// Activity The 20 latest audited changes to the project.
 	Activity []struct {
 		Action string `json:"action"`
@@ -58682,6 +58687,11 @@ type SetProjectMembersResponseObject interface {
 }
 
 type SetProjectMembers200JSONResponse struct {
+	// AccessWarnings Each collaborator and repository where the provider would not
+	// let the collaborator clone, for those who may change the
+	// project (spec §10.1); empty for anyone else.
+	AccessWarnings *[]ProjectAccessWarning `json:"access_warnings,omitempty"`
+
 	// Activity The 20 latest audited changes to the project.
 	Activity []struct {
 		Action string `json:"action"`

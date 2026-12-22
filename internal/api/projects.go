@@ -133,6 +133,13 @@ func (s *Server) projectDetail(ctx context.Context, p projects.Project, session 
 	if open && (manager || acc.Owner && s.entitledBool(ctx, session.UserID, "projects.collaborators")) {
 		row["can_share"] = true
 	}
+	warnings := []ProjectAccessWarning{}
+	if open && (acc.Owner || manager) {
+		if warnings, err = s.accessWarnings(ctx, p.ID, members); err != nil {
+			return ProjectDetail{}, err
+		}
+	}
+	row["access_warnings"] = warnings
 	return reread[ProjectDetail](row)
 }
 
@@ -484,14 +491,10 @@ func (s *Server) SetProjectMembers(ctx context.Context, request SetProjectMember
 	if err != nil {
 		return nil, err
 	}
-	warnings, err := s.accessWarnings(ctx, p.ID, after)
-	if err != nil {
-		return nil, err
-	}
 	return reread[SetProjectMembers200JSONResponse](struct {
 		ProjectDetail
 		Warnings []ProjectAccessWarning `json:"warnings"`
-	}{out, warnings})
+	}{out, *out.AccessWarnings})
 }
 
 func memberIDs(ms []projects.Member) []string {

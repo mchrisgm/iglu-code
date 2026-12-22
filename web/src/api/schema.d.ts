@@ -9836,6 +9836,12 @@ export interface components {
         ProjectDetail: components["schemas"]["Project"] & {
             /** @description The wall crossing that lets the caller see someone else's project (spec §5.9). */
             crossing?: components["schemas"]["BarrierCrossing"];
+            /**
+             * @description Each collaborator and repository where the provider would not
+             *     let the collaborator clone, for those who may change the
+             *     project (spec §10.1); empty for anyone else.
+             */
+            access_warnings?: components["schemas"]["ProjectAccessWarning"][];
             setup?: components["schemas"]["ProjectSetup"];
             repos: {
                 provider: components["schemas"]["SourceProvider"];

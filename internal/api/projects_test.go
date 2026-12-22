@@ -57,16 +57,27 @@ func TestProjects(t *testing.T) {
 	if rec.Code != http.StatusOK || len(shared.Members) != 2 || len(shared.Warnings) != 1 || shared.Warnings[0].Member.Name != "Erin Evans" {
 		t.Fatalf("members = %d %s", rec.Code, rec.Body)
 	}
+	// Opened later, the page still warns; only those who may change the
+	// project are told about a collaborator's access.
+	warned := func(p ProjectDetail) int {
+		if p.AccessWarnings == nil {
+			return 0
+		}
+		return len(*p.AccessWarnings)
+	}
+	if got := decode[ProjectDetail](t, send(s, http.MethodGet, path, "", alice)); warned(got) != 1 {
+		t.Errorf("the owner's page warns %d times", warned(got))
+	}
 	got := decode[ProjectDetail](t, send(s, http.MethodGet, path, "", dave))
-	if got.Mine || got.CanManage || len(got.Repos) != 1 {
+	if got.Mine || got.CanManage || len(got.Repos) != 1 || warned(got) != 0 {
 		t.Errorf("a collaborator sees %+v", got)
 	}
 	if list := decode[ListProjects200JSONResponse](t, send(s, http.MethodGet, "/api/projects", "", dave)); len(list.Projects) != 1 {
 		t.Errorf("shared with dave = %+v", list.Projects)
 	}
 	expect("a collaborator links", http.MethodPost, path+"/repos", `{"provider":"github","full_name":"firm/iglu-demo"}`, dave, http.StatusForbidden, "forbidden")
-	if got := decode[ProjectDetail](t, send(s, http.MethodPost, path+"/repos", `{"provider":"github","full_name":"firm/iglu-demo"}`, alice)); len(got.Repos) != 2 {
-		t.Errorf("after linking = %+v", got.Repos)
+	if got := decode[ProjectDetail](t, send(s, http.MethodPost, path+"/repos", `{"provider":"github","full_name":"firm/iglu-demo"}`, alice)); len(got.Repos) != 2 || warned(got) != 2 {
+		t.Errorf("after linking = %+v, %d warnings", got.Repos, warned(got))
 	}
 	expect("unlink", http.MethodDelete, path+"/repos?provider=github&full_name=firm/iglu-demo", "", alice, http.StatusOK, "")
 	expect("every project without the right", http.MethodGet, "/api/projects?all=true", "", alice, http.StatusForbidden, "forbidden")
