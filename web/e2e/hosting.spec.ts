@@ -163,3 +163,25 @@ test('a site nobody may see says nothing about whether it exists', async ({ page
   await expect(page.getByRole('heading', { name: 'This site isn’t available' })).toBeVisible()
   expect((await scan(page)).violations).toEqual([])
 })
+
+test('possible secrets in what was published stay listed after the page loads it again', async ({ page }) => {
+  // Played back: the mock igloo has no folder to publish. The server's tests cover publishing.
+  const id = '5b0c1a52-0000-4000-8000-0000000000c1'
+  const site = {
+    id, igloo_id: '5b0c1a52-0000-4000-8000-0000000000c2', owner_id: '5b0c1a52-0000-4000-8000-0000000000c3', name: 'desk-report', address: 'http://desk-report.apps.localhost:8787/',
+    type: 'static_snapshot', folder: 'work/report', exposure: 'private', effective_exposure: 'private', audience: {}, keep_awake: false, wake_on_request: false, health_path: '/', pass_identity: false,
+    allow_embed: false, csp_sources: [], state: 'live', state_reason: '', created_at: '2026-12-20T09:00:00Z', summary: 'Only you.',
+  }
+  let loads = 0
+  await page.route(`**/api/sites/${id}`, (route) => {
+    loads++
+    return route.fulfill({ json: { site, viewers: [], hours: [], requests: [], versions: [], publish_level: 'on' } })
+  })
+  await page.route(`**/api/sites/${id}/publish`, (route) => route.fulfill({ json: { ...site, dlp_warnings: [{ file: 'index.html', line: 12, rule: 'AWS access key', masked: 'AKIA…' }] } }))
+  await signInAs(page, 'Microsoft', 'Dave Diaz')
+  await page.goto(`/sites/${id}`)
+  await page.getByRole('button', { name: 'Publish' }).click()
+  await expect.poll(() => loads).toBe(2)
+  await settled(page)
+  await expect(page.getByRole('status').filter({ hasText: '1 possible secret' })).toContainText('index.html line 12: AWS access key')
+})

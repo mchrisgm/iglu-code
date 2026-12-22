@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { ApiError, getJSON, sendJSON } from '../api/client'
+import { ApiError, getJSON, sendOnce } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { canClone } from './iglooPageView'
@@ -142,18 +142,13 @@ function CloneInto({ repo, onClose, onStarted }: { repo: PickedRepo; onClose: ()
   const [chosen, setChosen] = useState('')
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState('')
-  const key = useRef(crypto.randomUUID())
+  const [sendClone] = useState(sendOnce)
   const id = chosen || running[0]?.id
-  // Another igloo is another request.
-  useEffect(() => {
-    key.current = crypto.randomUUID()
-  }, [id])
   const send = () => {
     setSending(true)
     setProblem('')
-    sendJSON<Igloo>('POST', `/api/igloos/${id}/clone`, { provider: repo.provider, repo: repo.full_name, branch: repo.branch }, { 'Idempotency-Key': key.current }).then(onStarted, (e: unknown) => {
+    sendClone<Igloo>('POST', `/api/igloos/${id}/clone`, { provider: repo.provider, repo: repo.full_name, branch: repo.branch }).then(onStarted, (e: unknown) => {
       setSending(false)
-      key.current = crypto.randomUUID()
       setProblem((e instanceof ApiError && e.status && e.detail) || 'Unable to clone. Check your connection and try again.')
     })
   }

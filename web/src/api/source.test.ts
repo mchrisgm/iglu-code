@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getJSON, postJSON, sendJSON, tagSource } from './client'
+import { getJSON, postJSON, sendJSON, sendOnce, tagSource } from './client'
 
 const ok = () => new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } })
 
@@ -21,5 +21,25 @@ describe('tagging changes from an editor deep link', () => {
     expect(headers(1)['Iglu-Source']).toBe('editor')
     expect(headers(2)['Iglu-Source']).toBeUndefined()
     expect(headers(3)['Iglu-Source']).toBeUndefined()
+  })
+})
+
+describe('sending a request once', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('keeps the key after a lost answer, and takes a new one for another request or after success', async () => {
+    const fetch = vi.fn().mockRejectedValueOnce(new TypeError('network')).mockImplementation(async () => ok())
+    vi.stubGlobal('fetch', fetch)
+    const send = sendOnce()
+    await expect(send('POST', '/api/igloos', { name: 'a' })).rejects.toThrow()
+    await send('POST', '/api/igloos', { name: 'a' })
+    await send('POST', '/api/igloos', { name: 'a' })
+    fetch.mockRejectedValueOnce(new TypeError('network'))
+    await expect(send('POST', '/api/igloos', { name: 'b' })).rejects.toThrow()
+    await send('POST', '/api/igloos', { name: 'c' })
+    const keys = fetch.mock.calls.map((c) => (c[1].headers as Record<string, string>)['Idempotency-Key'])
+    expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/)
+    expect(keys[1]).toBe(keys[0])
+    expect(new Set(keys).size).toBe(4)
   })
 })

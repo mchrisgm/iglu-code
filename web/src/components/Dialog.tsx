@@ -31,8 +31,10 @@ export function Dialog({ open, onClose, title, children, footer, size, onCancel,
     if (!open && el.open) el.close()
   }, [open])
 
+  // React also bubbles these from a dialog opened inside this one, and a file picker's cancel bubbles by itself.
+  const own = (run?: (e: SyntheticEvent<HTMLDialogElement>) => void) => (e: SyntheticEvent<HTMLDialogElement>) => e.target === e.currentTarget && run?.(e)
   return (
-    <dialog ref={ref} className={size ? `dialog dialog--${size}` : 'dialog'} aria-labelledby={titleId} onClose={onClose} onCancel={onCancel}>
+    <dialog ref={ref} className={size ? `dialog dialog--${size}` : 'dialog'} aria-labelledby={titleId} onClose={own(onClose)} onCancel={own(onCancel)}>
       <header className="dialog__header">
         <h2 id={titleId}>{title}</h2>
         {closable && <Button variant="ghost" icon="close" aria-label="Close" onClick={onClose} />}

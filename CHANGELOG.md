@@ -926,6 +926,17 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Fixed
 
+- When your session ends under an open page, Iglu says so and links to sign-in, which brings
+  you back to that page. Pages used to say "Check your connection" for as long as they
+  stayed open.
+- Trying again after a lost connection no longer does an action twice (move, finish, clone,
+  restore, language changes), and a second click no longer sends a form twice.
+- Results stay on screen after a page loads its list again: possible secrets in a site you
+  published, and the igloos a quarantine could not reach.
+- Escape in a question on top of a dialog closes only the question.
+- An answer that arrives late no longer replaces a newer one: branches of a repository you
+  have since changed, setting checks, and notifications marked read quickly.
+- JupyterLab's Iglu sidebar no longer drops keyboard focus every 30 seconds.
 - A limit on restricted data sources (read only, extra approvers, no downloads) now applies
   to them. A request with no folders chosen keeps the folders its rule allows.
 - A restrict policy on hosting days now applies to people no grant names.

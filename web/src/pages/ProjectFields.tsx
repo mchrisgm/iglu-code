@@ -54,10 +54,17 @@ export function useProjectForm(choices: ProjectChoices, onCreated: (p: ProjectDe
   // The live name preview (spec §10.1): rendered and checked at the provider a moment after the last change.
   useEffect(() => {
     if (d.from !== 'new' || !d.name.trim() || !d.location) return setPreview(undefined)
+    let current = true
     const timer = setTimeout(() => {
-      sendJSON<NamePreview>('POST', '/api/naming/preview', previewBody(d)).then(setPreview, () => setPreview(undefined))
+      sendJSON<NamePreview>('POST', '/api/naming/preview', previewBody(d)).then(
+        (p) => current && setPreview(p),
+        () => current && setPreview(undefined),
+      )
     }, 300)
-    return () => clearTimeout(timer)
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
   }, [d.from, d.name, d.location, d.rule, d.name_edit, d.group])
 
   const ready = !!d.name.trim() && !(d.from === 'existing' && d.repos.length === 0)

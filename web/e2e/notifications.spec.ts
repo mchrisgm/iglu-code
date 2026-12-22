@@ -64,3 +64,23 @@ test('a requester hears about the decision, reads it and mutes the kind', async 
   await page.reload()
   await expect(decisions).toBeChecked()
 })
+
+test('two notifications marked one after the other both stay read', async ({ page }) => {
+  const notice = (n: number) => ({ id: `5b0c1a52-0000-4000-8000-00000000000${n}`, kind: 'access.decided', severity: 'info', title: `Notice ${n}`, body: '', created_at: '2026-12-20T09:00:00Z' })
+  await page.route('**/api/notifications', (route) => route.fulfill({ json: { notifications: [notice(1), notice(2)], unread: 2 } }))
+  const waiting: (() => void)[] = []
+  await page.route('**/api/notifications/read', async (route) => {
+    const left = 1 - waiting.length
+    await new Promise<void>((done) => waiting.push(done))
+    await route.fulfill({ json: { unread: left } })
+  })
+  await signInAs(page, 'Microsoft', 'Quinn Quist')
+  await page.goto('/notifications')
+  const marks = page.getByRole('list', { name: 'Notifications' }).getByRole('button', { name: /^Mark/ })
+  await marks.nth(0).click()
+  await marks.nth(1).click()
+  await expect.poll(() => waiting.length).toBe(2)
+  for (const answer of waiting) answer()
+  await expect(page.getByRole('status').filter({ hasText: 'All read' })).toBeVisible()
+  await expect(marks).toHaveCount(0)
+})

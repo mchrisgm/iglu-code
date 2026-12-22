@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { ApiError, sendJSON } from '../api/client'
+import { useState } from 'react'
+import { ApiError, sendOnce } from '../api/client'
 import { Button, Dialog } from '../components'
 import type { Igloo } from './iglooView'
 import { Repositories, useRepos, type Row } from './NewIgloo'
@@ -35,16 +35,15 @@ function CloneDialog({ igloo, onClose, onStarted }: { igloo: Igloo; onClose: () 
   const [rows, setRows] = useState<Row[]>([none])
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState('')
-  const key = useRef(crypto.randomUUID())
+  const [sendClone] = useState(sendOnce)
   const { id: _, ...clone } = rows[0] ?? none
   const send = () => {
     setSending(true)
     setProblem('')
-    sendJSON<Igloo>('POST', `/api/igloos/${igloo.id}/clone`, clone, { 'Idempotency-Key': key.current }).then(
+    sendClone<Igloo>('POST', `/api/igloos/${igloo.id}/clone`, clone).then(
       () => onStarted(clone.repo),
       (e: unknown) => {
         setSending(false)
-        key.current = crypto.randomUUID()
         setProblem((e instanceof ApiError && e.status && e.detail) || 'Unable to clone. Check your connection and try again.')
       },
     )

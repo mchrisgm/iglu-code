@@ -121,6 +121,23 @@ export async function sendJSON<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', p
   const res = await call(path, { method, headers: { 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) })
   return (res.status === 204 ? undefined : await res.json()) as T
 }
+
+/**
+ * Sends a request that must not happen twice. Until it succeeds, sending the
+ * same request again keeps its Idempotency-Key, so a retry after a lost answer
+ * is not a second igloo. The server forgets the keys of requests it refused.
+ */
+export function sendOnce() {
+  let last: { request: string; key: string } | undefined
+  return async <T>(method: 'POST' | 'PUT', path: string, body?: unknown): Promise<T> => {
+    const request = JSON.stringify([method, path, body])
+    if (last?.request !== request) last = { request, key: crypto.randomUUID() }
+    const answer = await sendJSON<T>(method, path, body, { 'Idempotency-Key': last.key })
+    last = undefined
+    return answer
+  }
+}
+
 export type AssignmentScope = components['schemas']['AssignmentScope']
 export type RoleAssignment = components['schemas']['RoleAssignment']
 export type Group = components['schemas']['Group']

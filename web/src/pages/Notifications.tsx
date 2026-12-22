@@ -23,7 +23,8 @@ export function Notifications() {
     return sendJSON<{ unread: number }>('POST', '/api/notifications/read', ids ? { ids } : {}).then(({ unread }) => {
       const now = new Date().toISOString()
       const hit = (n: Notification) => !n.read_at && (!ids || ids.includes(n.id))
-      setPage({ ...shown, unread, notifications: shown.notifications.map((n) => (hit(n) ? { ...n, read_at: now } : n)) })
+      // From the newest page, so two marked quickly both stay read.
+      setPage((p = shown) => ({ ...p, unread, notifications: p.notifications.map((n) => (hit(n) ? { ...n, read_at: now } : n)) }))
       announceUnread(unread)
     })
   }
@@ -39,7 +40,7 @@ export function Notifications() {
     setOlder('busy')
     getJSON<Page>(`/api/notifications?before=${encodeURIComponent(shown.next_before)}`).then(
       (more) => {
-        setPage({ ...more, notifications: [...shown.notifications, ...more.notifications] })
+        setPage((p = shown) => ({ ...more, notifications: [...p.notifications, ...more.notifications] }))
         setOlder('idle')
       },
       () => setOlder('failed'),

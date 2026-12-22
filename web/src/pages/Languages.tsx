@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ApiError, getJSON, sendJSON } from '../api/client'
+import { ApiError, getJSON, sendOnce } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, ErrorState, Select, Skeleton, StatusBadge } from '../components'
 import type { Igloo } from './iglooView'
@@ -61,13 +61,14 @@ export function Languages({ igloo, offers, onUpgraded }: { igloo: Igloo; offers:
 /** Adds, removes or changes the igloo's languages among the versions offered (spec §12.22). */
 function ChangeLanguages({ igloo, offers, current, onDone }: { igloo: Igloo; offers: Offer[]; current: IglooLanguage[]; onDone: (igloo: Igloo) => void }) {
   const [picked, setPicked] = useState<Record<string, string>>({})
+  const [send] = useState(sendOnce)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string>()
   const changed = changedLanguages(current, picked)
   const save = () => {
     setSending(true)
     setError(undefined)
-    sendJSON<Igloo>('PUT', `/api/igloos/${igloo.id}/runtimes`, { runtimes: changed }, { 'Idempotency-Key': crypto.randomUUID() }).then(onDone, (e: unknown) => {
+    send<Igloo>('PUT', `/api/igloos/${igloo.id}/runtimes`, { runtimes: changed }).then(onDone, (e: unknown) => {
       setSending(false)
       const err = e instanceof ApiError ? e : new ApiError(0)
       setError((err.status && err.detail) || 'Unable to change the languages. Check your connection and try again.')
@@ -107,12 +108,13 @@ function ChangeLanguages({ igloo, offers, current, onDone }: { igloo: Igloo; off
 
 /** Installs what the repositories pin now, without waiting for the next start (spec §12.22). */
 function CheckPins({ igloo, onDone }: { igloo: Igloo; onDone: () => void }) {
+  const [send] = useState(sendOnce)
   const [sending, setSending] = useState(false)
   const [result, setResult] = useState<{ error?: string }>()
   const check = () => {
     setSending(true)
     setResult(undefined)
-    sendJSON<Igloo>('POST', `/api/igloos/${igloo.id}/languages/refresh`, undefined, { 'Idempotency-Key': crypto.randomUUID() }).then(
+    send<Igloo>('POST', `/api/igloos/${igloo.id}/languages/refresh`).then(
       () => {
         setSending(false)
         setResult({})
@@ -146,13 +148,14 @@ function CheckPins({ igloo, onDone }: { igloo: Igloo; onDone: () => void }) {
 
 function Confirm({ igloo, upgrade: u, onCancel, onDone }: { igloo: Igloo; upgrade: Upgrade; onCancel: () => void; onDone: (igloo: Igloo) => void }) {
   const [unsaved, setUnsaved] = useUnsaved(igloo)
+  const [send] = useState(sendOnce)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string>()
   const upgrade = () => {
     setSending(true)
     setError(undefined)
     const body = { version: u.to, upgrade_anyway: (unsaved?.length ?? 0) > 0 }
-    sendJSON<Igloo>('POST', `/api/igloos/${igloo.id}/languages/${encodeURIComponent(u.lang)}/upgrade`, body, { 'Idempotency-Key': crypto.randomUUID() }).then(onDone, (e: unknown) => {
+    send<Igloo>('POST', `/api/igloos/${igloo.id}/languages/${encodeURIComponent(u.lang)}/upgrade`, body).then(onDone, (e: unknown) => {
       setSending(false)
       const err = e instanceof ApiError ? e : new ApiError(0)
       if (err.code === 'unsaved_work' && Array.isArray(err.details.repos)) return setUnsaved(err.details.repos as UnsavedRepo[])

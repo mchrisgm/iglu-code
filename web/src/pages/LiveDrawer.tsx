@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { ApiError, getJSON, sendJSON } from '../api/client'
+import { ApiError, getJSON, sendJSON, sendOnce } from '../api/client'
 import { Button, Checkbox, Dialog, StatusBadge, TextField } from '../components'
 import { DrawerDataAndSites, DrawerSessions } from './LiveDrawerParts'
 import { DrawerCharts, DrawerPorts, DrawerProcesses } from './DrawerStats'
@@ -35,8 +35,7 @@ export function LiveDrawer({ igloo: ig, permissions, logs, transport, onClose }:
   const [askSignIn, setAskSignIn] = useState(false)
   const [text, setText] = useState('')
   const [stopToo, setStopToo] = useState(false)
-  // One key per action: a retry after a dropped answer is not a second request.
-  const key = useRef(crypto.randomUUID())
+  const [send] = useState(sendOnce)
   const running = ig.status === 'running'
   const startable = ig.status === 'stopped' || ig.status === 'saved'
   const quarantinable = (permissions.includes('igloos.quarantine') || permissions.includes('igloos.control')) && !ig.quarantined && ig.status !== 'deleting'
@@ -45,7 +44,6 @@ export function LiveDrawer({ igloo: ig, permissions, logs, transport, onClose }:
 
   const fail = (fallback: string) => (error: unknown) => {
     setBusy(false)
-    key.current = crypto.randomUUID()
     const { code, detail } = error instanceof ApiError ? error : new ApiError(0)
     if (code === 'step_up_required') setAskSignIn(true)
     else setFailed(detail || fallback)
@@ -55,10 +53,9 @@ export function LiveDrawer({ igloo: ig, permissions, logs, transport, onClose }:
     setFailed(undefined)
     // An admin cannot push someone else's work, so saving keeps it rather than refusing.
     const body = what === 'finish' ? { save_anyway: true } : undefined
-    sendJSON('POST', `/api/igloos/${ig.id}/${what}`, body, { 'Idempotency-Key': key.current }).then(() => {
+    send('POST', `/api/igloos/${ig.id}/${what}`, body).then(() => {
       setBusy(false)
       setDoing(undefined)
-      key.current = crypto.randomUUID()
       setNotice(`${confirmText[what].verb} ${ig.name}. The table shows when it has finished.`)
     }, fail(`Unable to ${confirmText[what].label.toLowerCase()} ${ig.name}. Check your connection and try again.`))
   }

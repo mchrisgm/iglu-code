@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router'
-import { ApiError, deleteJSON, getJSON, postJSON, sendJSON, tagSource, type Me } from '../api/client'
+import { ApiError, deleteJSON, getJSON, postJSON, sendOnce, tagSource, type Me } from '../api/client'
 import type { components } from '../api/schema'
 import { Icon, Time, Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { NewIgloo, type PickedRepo } from './NewIgloo'
@@ -602,14 +602,12 @@ function MoveIgloo({ igloo, taken, onClose, onMoved }: { igloo: Igloo; taken: st
   const [name, setName] = useState(() => moveName(igloo.name, taken))
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState('')
-  // One key for one move: a retry after a dropped answer is not a second igloo.
-  const key = useRef(crypto.randomUUID())
+  const [send] = useState(sendOnce)
   const move = () => {
     setSending(true)
     setProblem('')
-    sendJSON<Igloo>('POST', `/api/igloos/${igloo.id}/move`, { name: name.trim() }, { 'Idempotency-Key': key.current }).then(onMoved, (e: ApiError) => {
+    send<Igloo>('POST', `/api/igloos/${igloo.id}/move`, { name: name.trim() }).then(onMoved, (e: ApiError) => {
       setSending(false)
-      key.current = crypto.randomUUID()
       setProblem(e.detail || 'Unable to move it. Check your connection and try again.')
     })
   }
@@ -704,16 +702,14 @@ function FinishWork({ igloo, onClose, onFinished }: { igloo: Igloo; onClose: () 
     // Only a warning: an igloo whose sites cannot be read finishes without it.
     getJSON<{ sites: Site[] }>(`/api/igloos/${igloo.id}/sites`).then(({ sites }) => setAwake(keptAwake(sites)), () => undefined)
   }, [igloo.id])
-  // One key for one finish: a retry after a dropped answer is not a second save.
-  const key = useRef(crypto.randomUUID())
+  const [send] = useState(sendOnce)
 
   const finish = () => {
     setSending(true)
     setProblem('')
     const body = { note: note.trim() || undefined, save_anyway: (unsaved?.length ?? 0) > 0, replace: replace || undefined }
-    sendJSON<Igloo>('POST', `/api/igloos/${igloo.id}/finish`, body, { 'Idempotency-Key': key.current }).then(onFinished, (e: ApiError) => {
+    send<Igloo>('POST', `/api/igloos/${igloo.id}/finish`, body).then(onFinished, (e: ApiError) => {
       setSending(false)
-      key.current = crypto.randomUUID()
       if (e.code === 'unsaved_work' && Array.isArray(e.details.repos)) {
         setUnsaved(e.details.repos as UnsavedRepo[])
         return

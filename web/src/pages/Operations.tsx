@@ -54,9 +54,9 @@ export function Operations() {
           Check your connection and try again.
         </ErrorState>
       )}
-      {loaded.status === 'ready' && loaded.data[0] && <Freezes freezes={loaded.data[0].freezes} choices={loaded.data[2]} reload={loaded.retry} />}
-      {loaded.status === 'ready' && loaded.data[1] && <EmergencyStops stops={loaded.data[1].stops} defaultMode={loaded.data[1].default_mode} choices={loaded.data[2]} reload={loaded.retry} />}
-      {loaded.status === 'ready' && loaded.data[3] && <QuarantineSection igloos={loaded.data[3].igloos} permissions={loaded.data[4].permissions} stopByDefault={loaded.data[3].stop_by_default} reload={loaded.retry} />}
+      {loaded.status === 'ready' && loaded.data[0] && <Freezes freezes={loaded.data[0].freezes} choices={loaded.data[2]} reload={loaded.refresh} />}
+      {loaded.status === 'ready' && loaded.data[1] && <EmergencyStops stops={loaded.data[1].stops} defaultMode={loaded.data[1].default_mode} choices={loaded.data[2]} reload={loaded.refresh} />}
+      {loaded.status === 'ready' && loaded.data[3] && <QuarantineSection igloos={loaded.data[3].igloos} permissions={loaded.data[4].permissions} stopByDefault={loaded.data[3].stop_by_default} reload={loaded.refresh} />}
     </main>
   )
 }
@@ -120,18 +120,22 @@ function Lift({ freeze, done }: { freeze: Freeze; done: () => void }) {
 
 function NewFreeze({ choices, done }: { choices: Choices; done: () => void }) {
   const [form, setForm] = useState<FreezeForm>(emptyFreeze)
+  const [sending, setSending] = useState(false)
   const [error, setError] = useState<{ field?: string; text: string }>()
   const edit = (change: Partial<FreezeForm>) => setForm((f) => ({ ...f, ...change }))
   const submit = (e: FormEvent) => {
     e.preventDefault()
     setError(undefined)
-    sendJSON('POST', '/api/admin/freeze', freezeRequest(form)).then(
-      () => {
-        setForm(emptyFreeze)
-        done()
-      },
-      (e) => setError({ field: e instanceof ApiError ? (e.details.field as string | undefined) : undefined, text: failure(e) }),
-    )
+    setSending(true)
+    sendJSON('POST', '/api/admin/freeze', freezeRequest(form))
+      .then(
+        () => {
+          setForm(emptyFreeze)
+          done()
+        },
+        (e) => setError({ field: e instanceof ApiError ? (e.details.field as string | undefined) : undefined, text: failure(e) }),
+      )
+      .finally(() => setSending(false))
   }
   const fieldError = (field: string) => (error?.field === field ? error.text : undefined)
   const options = form.scope === 'groups' ? choices.groups : form.scope === 'templates' ? choices.templates : []
@@ -166,7 +170,7 @@ function NewFreeze({ choices, done }: { choices: Choices; done: () => void }) {
         </p>
       )}
       <div className="page__actions">
-        <Button type="submit" variant="primary">
+        <Button type="submit" variant="primary" loading={sending}>
           Freeze
         </Button>
       </div>
@@ -277,7 +281,11 @@ function RestoreNetwork({ stop, done }: { stop: EmergencyStop; done: () => void 
     )
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    sendJSON('POST', `/api/admin/emergency-stop/${stop.id}/restore-network`, { reason: reason.trim() }).then(done, (e) => setError(failure(e)))
+    sendJSON('POST', `/api/admin/emergency-stop/${stop.id}/restore-network`, { reason: reason.trim() }).then(() => {
+      setOpen(false)
+      setReason('')
+      done()
+    }, (e) => setError(failure(e)))
   }
   return (
     <form onSubmit={submit} aria-label="Restore network" className="page__form">

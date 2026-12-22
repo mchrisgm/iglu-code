@@ -197,22 +197,26 @@ function SetOverride({ components, done }: { components: Page['components']; don
 function NewPost({ components, done }: { components: Page['components']; done: () => void }) {
   const [draft, setDraft] = useState<PostDraft>(emptyPost)
   const [error, setError] = useState<{ field?: string; text: string }>()
+  const [sending, setSending] = useState(false)
   const bodyId = useId()
   const edit = (change: Partial<PostDraft>) => setDraft((d) => ({ ...d, ...change }))
   const submit = (e: FormEvent) => {
     e.preventDefault()
     setError(undefined)
-    sendJSON('POST', '/api/admin/status/incidents', postRequest(draft)).then(
-      () => {
-        setDraft(emptyPost)
-        done()
-      },
-      (e) =>
-        setError({
-          field: e instanceof ApiError ? (e.details.field as string | undefined) : undefined,
-          text: failure(e),
-        }),
-    )
+    setSending(true)
+    sendJSON('POST', '/api/admin/status/incidents', postRequest(draft))
+      .then(
+        () => {
+          setDraft(emptyPost)
+          done()
+        },
+        (e) =>
+          setError({
+            field: e instanceof ApiError ? (e.details.field as string | undefined) : undefined,
+            text: failure(e),
+          }),
+      )
+      .finally(() => setSending(false))
   }
   const fieldError = (field: string) => (error?.field === field ? error.text : undefined)
   const maintenance = draft.kind === 'maintenance'
@@ -277,7 +281,7 @@ function NewPost({ components, done }: { components: Page['components']; done: (
         </p>
       )}
       <div className="page__actions">
-        <Button type="submit" variant="primary">
+        <Button type="submit" variant="primary" loading={sending}>
           Post
         </Button>
       </div>
