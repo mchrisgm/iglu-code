@@ -2,9 +2,9 @@ import { expect, overflow, scan, settled, signInAs, test } from './helpers'
 
 // Runs after the other specs (playwright.config.ts), as Rita, in projects
 // privacy-desktop and privacy-phone-360. Nobody is erased: each dialog is cancelled.
-const people: Record<string, { person: string; blocked: string }> = {
-  'privacy-desktop': { person: 'Dave Diaz', blocked: 'Carol Clark' },
-  'privacy-phone-360': { person: 'Nina Nash', blocked: 'Jane Jones' },
+const people: Record<string, { person: string; blocked: string; typed: string }> = {
+  'privacy-desktop': { person: 'Dave Diaz', blocked: 'Carol Clark', typed: 'Hugo Hale' },
+  'privacy-phone-360': { person: 'Nina Nash', blocked: 'Jane Jones', typed: 'Alice Adams' },
 }
 const shot = (name: string, project: string) => `../docs/screenshots/${project.replace('privacy-', 'privacy-' + name + '-')}.png`
 
@@ -82,4 +82,49 @@ test('Admin Privacy finds a person, exports them and checks an erasure before it
   expect((await scan(page)).violations).toEqual([])
   expect(await overflow(page)).toBe(0)
   if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: shot('admin', testInfo.project.name), fullPage: true })
+})
+
+test('recorded commands join an export once a command auditor agrees', async ({ page }, testInfo) => {
+  const { typed } = people[testInfo.project.name]
+  const reason = `They asked for all of it (${testInfo.project.name})`
+  const asRita = async () => {
+    await signInAs(page, 'Microsoft', 'Rita Rossi')
+    await page.goto('/admin/privacy')
+    await page.locator('[data-tour="privacy-search"]').fill(typed)
+    await page.getByRole('list', { name: 'People found' }).getByRole('listitem').filter({ hasText: typed }).getByRole('button', { name: 'Choose' }).click()
+  }
+  await asRita()
+  const commands = page.locator('[data-tour="privacy-commands"]')
+  await expect(commands).toContainText('unless a command auditor agrees')
+  await commands.getByRole('button', { name: 'Ask for commands…' }).click()
+  const ask = page.getByRole('dialog', { name: `Ask for the commands of ${typed}` })
+  await ask.getByLabel('Reason').fill(reason)
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  await ask.locator('[data-tour="privacy-ask-commands-send"]').click()
+  await expect(commands).toContainText('Waiting')
+  await page.getByRole('button', { name: 'Sign out' }).click()
+
+  await signInAs(page, 'Microsoft', 'Gina Gray')
+  await page.goto('/admin/command-audit')
+  const waiting = page.getByRole('list', { name: 'Waiting requests' }).getByRole('listitem').filter({ hasText: reason })
+  await expect(waiting).toContainText(`Rita Rossi asks for the commands of ${typed}`)
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: shot('command-request', testInfo.project.name), fullPage: true })
+  await waiting.locator('[data-tour="command-audit-agree"]').click()
+  await page.getByRole('dialog', { name: `Let Rita Rossi export the commands of ${typed}` }).locator('[data-tour="command-audit-decide"]').click()
+  await expect(waiting).toHaveCount(0)
+  await page.getByRole('button', { name: 'Sign out' }).click()
+
+  await asRita()
+  await expect(commands).toContainText('Agreed')
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  const download = page.waitForEvent('download')
+  await page.locator('[data-tour="privacy-export"]').click()
+  expect((await download).suggestedFilename()).toMatch(/\.zip$/)
+  await expect(commands).toContainText('an export has held the commands since')
 })

@@ -3,6 +3,8 @@
 .iglu-Sidebar h2 { font-size: var(--jp-ui-font-size3); margin: 4px 0 2px; }
 .iglu-Sidebar h3 { font-size: var(--jp-ui-font-size1); text-transform: uppercase; letter-spacing: 0.04em; color: var(--jp-ui-font-color2); margin: 16px 0 6px; }
 .iglu-Idle { margin: 0; color: var(--jp-warn-color1); }
+.iglu-Recorded { margin: 4px 0 0; }
+.iglu-StatusItem { padding: 0 8px; line-height: 24px; color: var(--jp-ui-font-color1); font-size: var(--jp-ui-font-size1); }
 .iglu-Facts { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0; }
 .iglu-Facts dt { color: var(--jp-ui-font-color2); }
 .iglu-Facts dd { margin: 0; }

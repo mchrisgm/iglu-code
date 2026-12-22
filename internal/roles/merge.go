@@ -36,6 +36,10 @@ var mergedColumns = map[string]string{
 	"sites.owner_id":                          "moved with their igloos",
 	"jobs.owner_id":                           "moved with their igloos",
 	"job_runs.owner_id":                       "moved with their igloos",
+	"command_events.user_id":                  "moved",
+	"command_export_requests.subject_id":      "deleted: a yes covers the commands of one of the two; the officer asks again",
+	"command_export_requests.requested_by":    "deleted: the user kept asks again",
+	"command_export_requests.decided_by":      "kept",
 	"site_viewers.user_id":                    "moved; dropped where the user kept viewed the same site",
 	"site_sessions.user_id":                   "deleted with the sessions",
 	"site_tickets.user_id":                    "deleted with the sessions",
@@ -142,6 +146,7 @@ var mergeMoves = []string{
 	"UPDATE user_dotfiles SET user_id = $2 WHERE user_id = $1 AND NOT EXISTS (SELECT 1 FROM user_dotfiles k WHERE k.user_id = $2)",
 	"DELETE FROM user_dotfiles WHERE user_id = $1",
 	"DELETE FROM privacy_exports WHERE $1 IN (subject_id, requested_by)",
+	"DELETE FROM command_export_requests WHERE $1 IN (subject_id, requested_by)",
 	"DELETE FROM idempotency_keys WHERE user_id = $1",
 	"UPDATE identities SET user_id = $2 WHERE user_id = $1",
 	"INSERT INTO ado_push_links (user_id, subject, refresh_token, linked_at, manage) SELECT $2, subject, refresh_token, linked_at, manage FROM ado_push_links WHERE user_id = $1 ON CONFLICT DO NOTHING",
@@ -149,6 +154,7 @@ var mergeMoves = []string{
 	"UPDATE igloos SET owner_id = $2 WHERE owner_id = $1",
 	"UPDATE jobs SET owner_id = $2 WHERE owner_id = $1",
 	"UPDATE job_runs SET owner_id = $2 WHERE owner_id = $1",
+	"UPDATE command_events SET user_id = $2 WHERE user_id = $1",
 	"UPDATE sites SET owner_id = $2 WHERE owner_id = $1",
 	// Connection counts and metering name a user with no foreign key: they
 	// outlive one.

@@ -21,6 +21,8 @@ export type EditorInfo = {
   tutorials: { id: string; title: string; required: boolean; done: boolean; url: string }[]
   /** Pins an allowed version stands in for; absent from older agents. */
   fallbacks?: { dir: string; lang: string; pinned: string; used: string }[]
+  /** The commands typed in the igloo's terminals are recorded (spec §12.13); absent when they are not. */
+  commands_recorded?: boolean
 }
 
 export type Source = {

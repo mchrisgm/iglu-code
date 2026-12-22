@@ -48,7 +48,8 @@ var mockPage = page(`{{define "title"}}{{.Name}}{{end}}{{define "body"}}<h1 data
 <p>This is mock mode, so no app runs here. A real igloo shows its {{.App}} at this address.</p>
 <p>You asked for <code>{{.Path}}</code>.</p>
 {{with .Editor}}<h2>In the editor’s Iglu panel</h2>
-<ul>{{range .Sources}}<li>Data: {{.Name}} ({{.Environment}}, {{.Mode}}, {{.Status}})</li>{{else}}<li>No data sources are attached.</li>{{end}}
+<ul>{{if .CommandsRecorded}}<li>Status bar: Commands recorded</li>{{end}}
+{{range .Sources}}<li>Data: {{.Name}} ({{.Environment}}, {{.Mode}}, {{.Status}})</li>{{else}}<li>No data sources are attached.</li>{{end}}
 {{range .Ports}}<li>Port {{.Port}}: {{.Process}}</li>{{end}}
 {{range .Sites}}<li>Site {{.Name}}: {{.State}}</li>{{end}}
 {{range .Tutorials}}<li>Tutorial: {{.Title}}</li>{{end}}</ul>

@@ -18,7 +18,7 @@ import (
 // editorInfo is what the editor extensions in t, a running igloo, read on the agent's socket
 // (spec §12.20): no credentials, and deep links for every action with side
 // effects, so those run in the browser under the user's own session.
-func (r *Reconciler) editorInfo(t store.ReconcileTargetsRow, settings []byte) (agentapi.EditorInfo, error) {
+func (r *Reconciler) editorInfo(ctx context.Context, t store.ReconcileTargetsRow, settings []byte) (agentapi.EditorInfo, error) {
 	size, err := readSizes(settings)
 	if err != nil {
 		return agentapi.EditorInfo{}, err
@@ -65,7 +65,8 @@ func (r *Reconciler) editorInfo(t store.ReconcileTargetsRow, settings []byte) (a
 		at := idle.UTC().Truncate(time.Second)
 		info.IdleStopAt = &at
 	}
-	return info, nil
+	info.CommandsRecorded, err = r.svc.CommandAudit(ctx, store.Igloo{OwnerID: t.OwnerID, SettingsJson: settings})
+	return info, err
 }
 
 // editorUnderReview tells the editors the igloo is under review, with no
@@ -73,7 +74,7 @@ func (r *Reconciler) editorInfo(t store.ReconcileTargetsRow, settings []byte) (a
 // is said here; a release brings the full information back. It is only what
 // the status bar shows, so a failure is logged.
 func (s *Service) editorUnderReview(ctx context.Context, ig Igloo, agent Agent) {
-	info, err := (&Reconciler{svc: s}).editorInfo(store.ReconcileTargetsRow{ID: ig.ID, Name: ig.Name,
+	info, err := (&Reconciler{svc: s}).editorInfo(ctx, store.ReconcileTargetsRow{ID: ig.ID, OwnerID: ig.OwnerID, Name: ig.Name,
 		TemplateID: ig.TemplateID, TemplateVersion: ig.TemplateVersion, AppsJson: ig.AppsJson}, ig.SettingsJson)
 	if err == nil {
 		info.IdleStopAt, info.Status, info.Links.Downloads = nil, "quarantined", ""
@@ -97,7 +98,7 @@ func (r *Reconciler) editor(ctx context.Context, t store.ReconcileTargetsRow, ag
 		}
 		t.LastActiveAt.Time = at
 	}
-	info, err := r.editorInfo(t, settings)
+	info, err := r.editorInfo(ctx, t, settings)
 	if err != nil {
 		return err
 	}

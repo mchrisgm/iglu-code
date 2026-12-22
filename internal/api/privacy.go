@@ -43,11 +43,28 @@ func (s *Server) stageExport(ctx context.Context, person, by, name string) (Pers
 	if err != nil {
 		return PersonalDataExport{}, err
 	}
+	var spend func(context.Context) error
+	if person != by && s.commands != nil {
+		session, _ := currentSession(ctx)
+		held, use, err := s.commands.ForExport(ctx, person, by, audit.Event{Actor: s.auditActor(ctx, session), RequestID: RequestID(ctx)})
+		if err != nil {
+			return PersonalDataExport{}, err
+		}
+		if spend = use; use != nil {
+			x.IncludeCommands(held.Commands, held.LeftOut)
+		}
+	}
 	e, err := s.privacy.Stage(ctx, x, by, name+"-"+time.Now().UTC().Format("20060102")+".zip")
 	if err != nil {
 		return PersonalDataExport{}, err
 	}
-	details := map[string]any{"export": e.ID, "audit_events": len(x.AuditEvents)}
+	if spend != nil {
+		// Without it the export stays unreachable: its link is never told.
+		if err := spend(ctx); err != nil {
+			return PersonalDataExport{}, err
+		}
+	}
+	details := map[string]any{"export": e.ID, "audit_events": len(x.AuditEvents), "commands": spend != nil}
 	if person == by {
 		details["self"] = true
 	}

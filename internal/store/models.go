@@ -326,6 +326,32 @@ type CodeQualityProfile struct {
 	UpdatedAt   pgtype.Timestamptz
 }
 
+type CommandEvent struct {
+	ID         pgtype.UUID
+	IglooID    pgtype.UUID
+	IglooName  string
+	UserID     pgtype.UUID
+	At         pgtype.Timestamptz
+	ReceivedAt pgtype.Timestamptz
+	Tty        string
+	Cwd        string
+	ExitCode   int16
+	Command    string
+}
+
+type CommandExportRequest struct {
+	ID          pgtype.UUID
+	SubjectID   pgtype.UUID
+	RequestedBy pgtype.UUID
+	Reason      string
+	CreatedAt   pgtype.Timestamptz
+	DecidedBy   pgtype.UUID
+	DecidedAt   pgtype.Timestamptz
+	Approved    pgtype.Bool
+	Comment     string
+	UsedAt      pgtype.Timestamptz
+}
+
 type ConfigExport struct {
 	ID            pgtype.UUID
 	SelectionJson []byte
@@ -1820,6 +1846,22 @@ type WorkspaceSession struct {
 	IglooID     pgtype.UUID
 	ExpiresAt   pgtype.Timestamptz
 	App         string
+	StartedAt   pgtype.Timestamptz
+	ClientIp    string
+	UserAgent   string
+}
+
+type WorkspaceSessionEnd struct {
+	ID        int64
+	UserID    pgtype.UUID
+	IglooID   pgtype.UUID
+	App       string
+	StartedAt pgtype.Timestamptz
+	ExpiresAt pgtype.Timestamptz
+	EndedAt   pgtype.Timestamptz
+	ClientIp  string
+	UserAgent string
+	Reason    string
 }
 
 type WorkspaceTicket struct {

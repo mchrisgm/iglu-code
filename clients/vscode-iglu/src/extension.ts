@@ -1,7 +1,7 @@
 import * as vscode from 'vscode'
 import { socketPath, type EditorInfo } from './info'
 import { keepWorking, readIgloo, reportStep, testSource } from './socket'
-import { dataRows, hostedSites, hostingRows, iglooRows, jobRows, learnRows, namePortLink, pinWarnings, renameSiteLink, shouldWarn, snippetsOf, statusText, testText, tutorialsOf, type Row } from './view'
+import { dataRows, hostedSites, hostingRows, iglooRows, jobRows, learnRows, namePortLink, pinWarnings, recorded, renameSiteLink, shouldWarn, snippetsOf, statusText, testText, tutorialsOf, type Row } from './view'
 
 /** How often the extension asks the agent again. */
 const every = 30_000
@@ -46,6 +46,11 @@ export function activate(context: vscode.ExtensionContext) {
   sitesStatus.command = 'iglu.hostedSites'
   sitesStatus.name = 'Iglu hosted sites'
   sitesStatus.tooltip = 'Open this igloo’s Hosting tab in Iglu.'
+  const recordedStatus = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 97)
+  recordedStatus.command = 'iglu.openIgloo'
+  recordedStatus.name = 'Iglu command audit'
+  recordedStatus.text = `$(record) ${recorded.text}`
+  recordedStatus.tooltip = recorded.tip
 
   const none = (): Row[] => []
   const panels = {
@@ -96,6 +101,7 @@ export function activate(context: vscode.ExtensionContext) {
       status.hide()
       downloads.hide()
       sitesStatus.hide()
+      recordedStatus.hide()
       return
     }
     status.text = `$(home) ${statusText(info, Date.now())}`
@@ -103,6 +109,8 @@ export function activate(context: vscode.ExtensionContext) {
     status.show()
     if (info.links.downloads) downloads.show()
     else downloads.hide()
+    if (info.commands_recorded) recordedStatus.show()
+    else recordedStatus.hide()
     const hosted = hostedSites(info)
     if (hosted) {
       sitesStatus.text = `$(globe) ${hosted.text}`
@@ -149,6 +157,7 @@ export function activate(context: vscode.ExtensionContext) {
     status,
     downloads,
     sitesStatus,
+    recordedStatus,
     vscode.commands.registerCommand('iglu.hostedSites', open((i) => hostedSites(i)?.url ?? i.links.igloo)),
     vscode.commands.registerCommand('iglu.refresh', refresh),
     vscode.commands.registerCommand('iglu.finish', open((i) => i.links.finish)),

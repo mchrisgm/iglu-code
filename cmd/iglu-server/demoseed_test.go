@@ -105,6 +105,7 @@ func TestTheDemoStoryIsSeededOnceAndItsIgloosRun(t *testing.T) {
 		`SELECT count(*) FROM roles WHERE name IN ('team_lead', 'data_steward')`:          2,
 		`SELECT count(*) FROM status_incidents WHERE resolved_at IS NOT NULL`:             1,
 		`SELECT count(*) FROM status_incidents WHERE kind = 'maintenance'`:                1,
+		`SELECT count(*) FROM command_export_requests WHERE decided_at IS NULL`:           1,
 		`SELECT count(*) FROM tutorial_progress`:                                          4,
 		`SELECT count(*) FROM egress_sets`:                                                3,
 		`SELECT count(*) FROM package_registries`:                                         4,

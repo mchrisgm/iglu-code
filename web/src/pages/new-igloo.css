@@ -238,6 +238,7 @@
 }
 
 .new-igloo__chip {
+  display: inline-block;
   justify-self: start;
   padding: 0 var(--space-2);
   border-radius: var(--radius-pill);

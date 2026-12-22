@@ -39,6 +39,7 @@ const Profile = page(() => import('./pages/Profile'), 'Profile')
 const Learn = page(() => import('./pages/Learn'), 'Learn')
 const SearchPage = page(() => import('./pages/SearchPage'), 'SearchPage')
 const MyData = page(() => import('./pages/MyData'), 'MyData')
+const CommandAudit = page(() => import('./pages/CommandAudit'), 'CommandAudit')
 const AdminPrivacy = page(() => import('./pages/AdminPrivacy'), 'AdminPrivacy')
 const RoleEditorPage = page(() => import('./pages/RoleEditor'), 'RoleEditorPage')
 const RolePage = page(() => import('./pages/Roles'), 'RolePage')
@@ -144,6 +145,7 @@ function App() {
         <Route path="search" element={<SearchPage />} />
         <Route path="my-data" element={<MyData />} />
         <Route path="admin/privacy" element={<AdminPrivacy />} />
+        <Route path="admin/command-audit" element={<CommandAudit />} />
         <Route path="requests" element={<Decide />} />
         <Route path="reviews" element={<Reviews />} />
         <Route path="downloads" element={<MyDownloads />} />

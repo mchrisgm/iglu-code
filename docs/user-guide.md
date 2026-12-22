@@ -355,8 +355,22 @@ run `~/.dotfiles/install.sh` again in the terminal.
 <!-- routes: /my-data -->
 
 My data shows what Iglu holds about you, what is recorded on your igloos, and how long each
-thing is kept. You can download all of it. For anything else, such as having it corrected or
-removed, ask whoever handles privacy at your firm.
+thing is kept. You can download it, except the commands typed in your terminals: ask for those
+as below. For anything else, such as having it corrected or removed, ask whoever handles privacy
+at your firm.
+
+### When your commands are recorded
+
+Your firm can have the commands typed in an igloo's terminals recorded. You always see it: the
+new-igloo dialog says so and which policy asks for it, and so do the igloo's page, the status bar
+of VS Code and JupyterLab, and a line at the top of each new terminal.
+
+- Recorded are the command, the time, the folder and whether it worked. What it printed is not,
+  nor what you type into another program.
+- Passwords and tokens are hidden where Iglu recognises them. It does not recognise all of them,
+  so give your igloo its **Secrets** when you make it, and keep them out of your commands.
+- Only command auditors can read them, and each time they have to give a reason, which goes in the
+  audit log. Admins cannot read them.
 
 ## Requests and reviews
 <!-- routes: /requests /reviews -->

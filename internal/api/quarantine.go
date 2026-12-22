@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
+	"github.com/mchrisgm/iglu-code/internal/commandaudit"
 	"github.com/mchrisgm/iglu-code/internal/forensics"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -337,7 +339,18 @@ func (s *Server) ExportForensicBundle(ctx context.Context, request ExportForensi
 	if ig.Status != "quarantined" {
 		return ExportForensicBundle409JSONResponse{Error: "not_quarantined", Message: "Only a quarantined igloo has a forensic bundle. Quarantine it first."}, nil
 	}
-	res, err := s.forensics.Export(context.WithoutCancel(ctx), ig, reason, s.adminEvent(ctx))
+	session, _ := currentSession(ctx)
+	held, err := s.roles.Effective(ctx, session.UserID, session.Admin())
+	if err != nil {
+		return nil, err
+	}
+	var commands commandaudit.Held
+	if s.commands != nil && s.forensics.Dir != "" && slices.Contains(held.Names(), "command_audit.read") {
+		if commands, err = s.commands.Evidence(ctx, ig.ID, reason, s.adminEvent(ctx)); err != nil {
+			return nil, err
+		}
+	}
+	res, err := s.forensics.Export(context.WithoutCancel(ctx), ig, reason, s.adminEvent(ctx), commands)
 	if errors.Is(err, forensics.ErrNoPath) {
 		return ExportForensicBundle409JSONResponse{Error: "exports_off", Message: "Forensic exports are off: set IGLU_FORENSIC_EXPORT_PATH on the Iglu host."}, nil
 	}

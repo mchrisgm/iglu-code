@@ -29,6 +29,10 @@ type mockEditors struct {
 	open []*http.Server
 	// jobs are the mock igloos' jobs, which outlive one call to an agent.
 	jobs *agentapi.FakeJobs
+	// typed takes what was typed in an igloo with command audit on, once per
+	// igloo (spec §12.13); done names the igloos it took them of.
+	typed func(ctx context.Context, igloo string, b agentapi.CommandEvents) error
+	done  map[string]bool
 	// own is each mock igloo's editor settings, by its address.
 	own map[netip.AddrPort]*agentapi.FakeSettings
 }
@@ -53,6 +57,28 @@ func (m *mockEditors) dial(addr netip.AddrPort, fingerprint, token string) igloo
 func (m *mockEditors) socket(igloo string) string { return filepath.Join(m.dir, igloo+".sock") }
 
 func (m *mockEditors) set(info agentapi.EditorInfo) error {
+	if err := m.keep(info); err != nil || m.typed == nil || !info.CommandsRecorded {
+		return err
+	}
+	m.mu.Lock()
+	done := m.done[info.IglooID]
+	m.mu.Unlock()
+	if done {
+		return nil
+	}
+	if err := m.typed(context.Background(), info.IglooID, mockTyping(info.IglooID, time.Now())); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.done == nil {
+		m.done = map[string]bool{}
+	}
+	m.done[info.IglooID] = true
+	return nil
+}
+
+func (m *mockEditors) keep(info agentapi.EditorInfo) error {
 	ports, err := agentapi.Fake{}.ListeningPorts(context.Background())
 	if err != nil {
 		return err
