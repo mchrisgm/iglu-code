@@ -55,7 +55,10 @@ type Service struct {
 	// data sources attached to it, and the source that says so; "" is no cap
 	// (spec §8.3). Nil means there is no data.
 	DataCap func(ctx context.Context, ig store.Igloo) (exposure, source string, err error)
-	Audit   *audit.Log
+	// Passed lists the tutorials a person has passed, for
+	// hosting.require_tutorials; nil passes none.
+	Passed func(ctx context.Context, userID string) ([]string, error)
+	Audit  *audit.Log
 	// Notify tells users something; nil tells nobody.
 	Notify  func(ctx context.Context, users []string, n Notice)
 	Now     func() time.Time

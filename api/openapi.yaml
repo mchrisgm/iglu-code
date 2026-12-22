@@ -22468,6 +22468,13 @@ components:
             type: string
         managed_processes:
           type: boolean
+        locked_tutorials:
+          type: array
+          description: |
+            Tutorials still to pass before sites may be shown to the whole firm
+            (`hosting.require_tutorials`, spec §29.3).
+          items:
+            $ref: "#/components/schemas/GateTutorial"
         max_exposure:
           type: string
         exposure_why:

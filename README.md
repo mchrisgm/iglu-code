@@ -433,6 +433,7 @@ could work around it (spec §5.6). The table is generated from the settings regi
 | `workspace.vm_sizes` | Virtual machine sizes | hard |
 | `hosting.ports` | Site ports | hard |
 | `hosting.max_days` | Longest share | hard |
+| `hosting.require_tutorials` | Tutorials before firm-wide sharing | hard |
 | `runtimes.allowed` | Language versions | hard |
 | `runtimes.defaults` | Default language versions | advisory |
 | `runtimes.auto_patch` | Patch versions automatically | hard |

@@ -151,3 +151,10 @@ with a reason the owner is shown. `hosting.names.manage` reserves names for a te
 The **Sites** view filters by everything, shown to the firm, expiring within a week,
 down and kept awake. The **Names** view lists reserved names, and lets
 `hosting.names.manage` reserve or release one.
+
+## Training before firm-wide sharing
+
+The policy field `hosting.require_tutorials` lists tutorials a person must pass before their
+sites may be shown to the whole firm. Until then their sites are capped at Iglu users, and the
+igloo's Hosting tab says which tutorial unlocks firm-wide sharing, with a Start button. A pass
+that lapses (`learning.recert_days`) caps the site again until it is retaken.

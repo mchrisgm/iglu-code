@@ -255,6 +255,9 @@ var policyFields = []Definition{
 			{Key: "firm", Label: "The whole firm", Type: TypeInt, Min: zero, Unit: "days", ZeroIsUnlimited: true, Merge: MergeMax},
 		}, Default: map[string]any{}, Category: "hosting_web_names", Subcategory: "Sites", Merge: MergeFieldwise, Control: ControlHard}),
 
+	policy(Definition{Key: "hosting.require_tutorials", Label: "Tutorials before firm-wide sharing", Help: "Tutorial IDs a person must have passed before their sites may be shown to the whole firm. Every group's list adds up.",
+		Type: TypeList, Elem: TypeString, Default: []string{}, Category: "hosting_web_names", Subcategory: "Sites", Merge: MergeUnion, Control: ControlHard}),
+
 	// Languages and code quality.
 	policy(Definition{Key: "runtimes.allowed", Label: "Language versions", Help: "The versions of each language an igloo may use, as versions or patterns such as 3.12.*.",
 		Type: TypeObject, KeyPattern: langKey, KeyLabel: "language name", Values: &Definition{Key: "versions", Label: "Versions", Type: TypeList, Elem: TypeString, Merge: MergeUnion},

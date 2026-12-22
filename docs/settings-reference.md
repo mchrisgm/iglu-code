@@ -2853,6 +2853,23 @@ Longest share. How long a site may stay shared with each audience before it must
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `hosting.require_tutorials`
+
+Tutorials before firm-wide sharing. Tutorial IDs a person must have passed before their sites may be shown to the whole firm. Every group's list adds up.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Sites |
+| Scopes | global, policy, user_override |
+| Policy merge | union |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ## Jobs
 
 ### `jobs.jobs`

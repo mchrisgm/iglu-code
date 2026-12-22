@@ -13518,6 +13518,11 @@ export interface components {
             enabled: boolean;
             types: string[];
             managed_processes: boolean;
+            /**
+             * @description Tutorials still to pass before sites may be shown to the whole firm
+             *     (`hosting.require_tutorials`, spec §29.3).
+             */
+            locked_tutorials?: components["schemas"]["GateTutorial"][];
             max_exposure: string;
             exposure_why?: string;
             /** @description same_group, groups or any_user. */

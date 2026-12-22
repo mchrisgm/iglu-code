@@ -65,6 +65,16 @@ func (s *Server) ListIglooSites(ctx context.Context, request ListIglooSitesReque
 		return nil, err
 	}
 	out := ListIglooSites200JSONResponse{Sites: []Site{}, Limits: limits(l)}
+	if len(l.Locked) > 0 {
+		locked, err := s.gateTutorials(ctx, ig.OwnerID.String(), l.Locked)
+		if err != nil {
+			return nil, err
+		}
+		for i := range locked {
+			locked[i].Passed = false // the limits say these are still to pass
+		}
+		out.Limits.LockedTutorials = &locked
+	}
 	for _, site := range sites {
 		out.Sites = append(out.Sites, s.siteOut(ctx, site))
 	}

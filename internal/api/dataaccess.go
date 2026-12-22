@@ -546,7 +546,7 @@ func (s *Server) gateTutorials(ctx context.Context, userID string, ids []string)
 		return nil, err
 	}
 	var passed []string
-	if s.dataCheck.Passed != nil {
+	if s.dataCheck != nil && s.dataCheck.Passed != nil {
 		if passed, err = s.dataCheck.Passed(ctx, userID); err != nil {
 			return nil, err
 		}

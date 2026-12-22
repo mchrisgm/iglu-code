@@ -309,14 +309,22 @@ func (s *Server) auditPass(ctx context.Context, session identity.Session, t lear
 				sources = append(sources, slug)
 			}
 		}
-		if len(sources) > 0 {
+		hosting := slices.Contains(entitledTutorials(facts, "hosting.require_tutorials"), t.ID)
+		if len(sources) > 0 || hosting {
 			slices.Sort(sources)
 			events = append(events, audit.Event{Actor: actor, Action: "tutorial.gate_unlocked", Outcome: audit.Success, RequestID: RequestID(ctx),
-				TargetType: "tutorial", TargetID: t.ID, Details: map[string]any{"version": row.PassedVersion.Int32, "data_sources": sources}})
+				TargetType: "tutorial", TargetID: t.ID, Details: map[string]any{"version": row.PassedVersion.Int32, "data_sources": sources, "firm_sharing": hosting}})
 		}
 	}
 	if len(events) == 0 {
 		return nil
 	}
 	return s.audit.Write(ctx, events...)
+}
+
+// entitledTutorials reads a list of tutorial ids from a person's facts.
+func entitledTutorials(f learning.Facts, key string) []string {
+	var ids []string
+	_ = json.Unmarshal(f.Entitlements[key], &ids) // none when unset
+	return ids
 }

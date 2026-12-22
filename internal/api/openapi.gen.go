@@ -7981,18 +7981,22 @@ type HelpSection struct {
 // HostingLimits defines model for HostingLimits.
 type HostingLimits struct {
 	// Audience same_group, groups or any_user.
-	Audience         string         `json:"audience"`
-	AudienceGroups   []string       `json:"audience_groups"`
-	CspSources       []string       `json:"csp_sources"`
-	DefaultExposure  string         `json:"default_exposure"`
-	Enabled          bool           `json:"enabled"`
-	ExposureWhy      *string        `json:"exposure_why,omitempty"`
-	KeepAwake        string         `json:"keep_awake"`
-	ManagedProcesses bool           `json:"managed_processes"`
-	MaxDays          map[string]int `json:"max_days"`
-	MaxExposure      string         `json:"max_exposure"`
-	MaxSites         int            `json:"max_sites"`
-	Ports            []string       `json:"ports"`
+	Audience        string   `json:"audience"`
+	AudienceGroups  []string `json:"audience_groups"`
+	CspSources      []string `json:"csp_sources"`
+	DefaultExposure string   `json:"default_exposure"`
+	Enabled         bool     `json:"enabled"`
+	ExposureWhy     *string  `json:"exposure_why,omitempty"`
+	KeepAwake       string   `json:"keep_awake"`
+
+	// LockedTutorials Tutorials still to pass before sites may be shown to the whole firm
+	// (`hosting.require_tutorials`, spec §29.3).
+	LockedTutorials  *[]GateTutorial `json:"locked_tutorials,omitempty"`
+	ManagedProcesses bool            `json:"managed_processes"`
+	MaxDays          map[string]int  `json:"max_days"`
+	MaxExposure      string          `json:"max_exposure"`
+	MaxSites         int             `json:"max_sites"`
+	Ports            []string        `json:"ports"`
 
 	// Sites How many sites the owner has now.
 	Sites         int      `json:"sites"`

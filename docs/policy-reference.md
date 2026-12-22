@@ -221,6 +221,7 @@ write policies in [Policies](admin/policies.md).
 | `hosting.max_days.private` | Only the owner. | int |  | the highest | lowers it to the restrict's value | hard |
 | `hosting.max_days.iglu_users` | People who use Iglu. | int |  | the highest | lowers it to the restrict's value | hard |
 | `hosting.max_days.firm` | The whole firm. | int |  | the highest | lowers it to the restrict's value | hard |
+| `hosting.require_tutorials` | Tutorials before firm-wide sharing. Tutorial IDs a person must have passed before their sites may be shown to the whole firm. Every group's list adds up. | list | `[]` | everything any grant lists | keeps only what the restrict lists | hard |
 
 ## Jobs
 
