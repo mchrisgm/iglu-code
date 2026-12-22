@@ -176,14 +176,17 @@ ids of their own that are not listed.
 | Admin Downloads | `dlp-pattern-edit`, `dlp-pattern-form`, `dlp-pattern-new`, `dlp-pattern-save`, `dlp-patterns`, `downloads-report` |
 | Admin Hosting | `admin-hosting`, `hosting-action-confirm`, `hosting-admin-list`, `hosting-filters`, `hosting-names-tab`, `hosting-names` |
 | Admin Privacy | `privacy-blockers`, `privacy-erase-result`, `privacy-erase-submit`, `privacy-erase`, `privacy-erasures`, `privacy-export`, `privacy-person`, `privacy-purges`, `privacy-search` |
+| Admin Usage | `rates-add`, `rates-remove-confirm`, `rates-remove`, `rates-save`, `rates`, `usage-statement` |
 | Admins | `admins-last-action`, `admins-list` |
 | Ado Push | `ado-push-allow-button`, `ado-push-stop-button`, `ado-push-stop-confirm`, `profile-ado-push` |
 | Approvals | `approvals` |
 | Ask For Data | `ask-data-folders`, `ask-data-igloos`, `ask-data-send` |
 | Assignments | `assignments-list`, `give-role` |
+| Assistant Calls | `assistant-calls-all`, `profile-assistants` |
 | Audit | `audit-export`, `audit-filters`, `audit-list`, `audit-verify` |
 | Barriers | `barrier-attempts`, `barrier-edit`, `barrier-form`, `barrier-members`, `barrier-save`, `barrier-suspended`, `barriers-list`, `barriers-new`, `crossing-approve`, `crossing-decide`, `crossing-row`, `crossings-export`, `crossings-register` |
 | Break Glass | `break-glass-code`, `break-glass-form`, `break-glass-password`, `break-glass-submit` |
+| Budgets | `budget-approve`, `budget-ask-send`, `budget-ask`, `budget-decide`, `budget-history`, `budget-month`, `budget-reject`, `budget-save`, `budget-set`, `budget-topups`, `budgets` |
 | CABundles | `bundle-certificates`, `bundle-edit`, `bundle-form`, `bundle-pem`, `bundle-save`, `bundles-list`, `bundles-new` |
 | Capacity | `capacity-cancel`, `capacity-forecast`, `capacity-gauges`, `capacity-history`, `capacity-idle`, `capacity-promote`, `capacity-queue`, `capacity-range`, `capacity-top` |
 | Change Reason Prompt | `change-emergency`, `change-reason-send`, `change-reason` |
@@ -202,8 +205,10 @@ ids of their own that are not listed.
 | Decide | `access-requests-queue`, `data-requests-queue`, `decide-access-confirm`, `my-data-requests` |
 | Design System | `new-igloo-button` |
 | Device | `device-approve`, `device-code`, `device-continue`, `device-deny`, `device-enter`, `device-other`, `device-request` |
+| Dotfiles | `dotfiles-change`, `dotfiles-choose`, `dotfiles-locked`, `dotfiles-remove`, `dotfiles-repo`, `dotfiles-save`, `dotfiles-script`, `profile-dotfiles` |
 | Downloads | `download-all-files`, `download-approvals`, `download-approve`, `download-decide`, `download-files`, `download-findings`, `download-preview`, `download-reject`, `download-site`, `downloads-all-link`, `downloads-ask`, `downloads-choose`, `downloads-files`, `downloads-not-running`, `downloads-ready-link`, `downloads-reason`, `downloads-requests`, `igloo-downloads` |
 | Drawer Stats | `live-drawer-charts`, `live-drawer-ports`, `live-drawer-processes` |
+| Editor Settings | `editor-settings-clear`, `editor-settings-confirm-clear`, `editor-settings-download`, `editor-settings-locked`, `editor-settings-use`, `editor-settings-version`, `profile-editor-settings` |
 | Egress Sets | `egress-set-domain-list`, `egress-set-domains`, `egress-set-edit`, `egress-set-form`, `egress-set-owner`, `egress-set-save`, `egress-sets-list`, `egress-sets-new` |
 | File Viewer | `ops-file-viewer` |
 | First Day | `first-day-preview` |
@@ -215,10 +220,10 @@ ids of their own that are not listed.
 | Group Quotas | `quota-bars`, `quota-changes`, `quota-history`, `quotas-edit`, `quotas-save`, `team-ask-send`, `team-ask`, `team-igloos`, `team-quotas`, `team-save-stop` |
 | Group Values | `settings-add-group-value`, `settings-group-values` |
 | Groups | `group-add`, `group-delete`, `group-edit`, `group-facts`, `group-invite`, `group-link`, `group-members-csv`, `group-members`, `group-pending`, `groups-list`, `groups-new`, `groups-search` |
-| History | `export-yaml`, `history-compare`, `history-diff`, `history-rollback-confirm`, `history-rollback`, `history-versions`, `object-history`, `object-quotas`, `object-tabs` |
+| History | `export-yaml`, `history-compare`, `history-diff`, `history-rollback-confirm`, `history-rollback`, `history-versions`, `object-budget`, `object-history`, `object-quotas`, `object-tabs` |
 | Hosting | `host-audience`, `host-dialog`, `host-name`, `host-save`, `host-summary`, `hosting-detected`, `hosting-folder`, `hosting-sites`, `igloo-hosting` |
 | Igloo Data | `igloo-data-ask`, `igloo-data-attach`, `igloo-data-pending`, `igloo-data-restart`, `igloo-data-snippet`, `igloo-data-test`, `igloo-data` |
-| Igloo Page | `igloo-charts`, `igloo-clean-up`, `igloo-crossing`, `igloo-disk-usage`, `igloo-downloads-tab`, `igloo-export-settings`, `igloo-host-unavailable`, `igloo-hosting-tab`, `igloo-jobs-tab`, `igloo-now`, `igloo-page`, `igloo-practice`, `igloo-tabs`, `igloo-timeframe`, `igloo-timeline`, `igloo-under-review` |
+| Igloo Page | `igloo-charts`, `igloo-clean-up`, `igloo-crossing`, `igloo-disk-usage`, `igloo-downloads-tab`, `igloo-event-output`, `igloo-export-settings`, `igloo-host-unavailable`, `igloo-hosting-tab`, `igloo-jobs-tab`, `igloo-now`, `igloo-page`, `igloo-practice`, `igloo-tabs`, `igloo-timeframe`, `igloo-timeline`, `igloo-under-review` |
 | Insecure Bar | `insecure-bar` |
 | Job Editor | `job-command`, `job-editor`, `job-name`, `job-next-runs`, `job-notebook-picker`, `job-notebook`, `job-save`, `job-schedule` |
 | Jobs | `igloo-jobs`, `job-cancel-confirm`, `job-cancel`, `job-delete-confirm`, `job-delete`, `job-edit`, `job-log`, `job-new`, `job-outputs`, `job-page`, `job-row`, `job-run-open`, `job-run-row`, `job-run`, `job-switch`, `my-jobs` |
@@ -231,10 +236,11 @@ ids of their own that are not listed.
 | Live Logs | `live-logs-controls`, `live-logs` |
 | Merge User | `merge-user-people`, `merge-user-search`, `merge-user-submit` |
 | Mock Sign In | `mock-people` |
+| Month So Far | `dashboard-budget`, `dashboard-usage` |
 | My Crossings | `profile-crossing-ask`, `profile-crossing-send`, `profile-crossings` |
 | My Data | `my-data-download`, `my-data-holds`, `my-data-locations`, `my-data-monitoring`, `my-data-notice`, `my-data-retention` |
 | My Secrets | `my-secrets-change`, `my-secrets-confirm-delete`, `my-secrets-delete`, `my-secrets-delivery`, `my-secrets-expires`, `my-secrets-list`, `my-secrets-locked`, `my-secrets-name`, `my-secrets-new`, `my-secrets-save`, `my-secrets-scope`, `my-secrets-value`, `profile-my-secrets` |
-| New Igloo | `edit-igloo-restart`, `edit-igloo-save`, `new-igloo-ai`, `new-igloo-capacity`, `new-igloo-create`, `new-igloo-data`, `new-igloo-discard`, `new-igloo-languages`, `new-igloo-name`, `new-igloo-preset-save`, `new-igloo-presets`, `new-igloo-progress`, `new-igloo-repo`, `new-igloo-repos`, `new-igloo-reset`, `new-igloo-save-preset`, `new-igloo-start`, `new-igloo-summary`, `new-igloo-team`, `new-igloo-template-scan`, `new-igloo-templates` |
+| New Igloo | `edit-igloo-restart`, `edit-igloo-save`, `new-igloo-ai`, `new-igloo-billing`, `new-igloo-budget`, `new-igloo-capacity`, `new-igloo-cost`, `new-igloo-create`, `new-igloo-data`, `new-igloo-discard`, `new-igloo-languages`, `new-igloo-name`, `new-igloo-preset-save`, `new-igloo-presets`, `new-igloo-progress`, `new-igloo-repo`, `new-igloo-repos`, `new-igloo-reset`, `new-igloo-save-preset`, `new-igloo-start`, `new-igloo-summary`, `new-igloo-team`, `new-igloo-template-scan`, `new-igloo-templates` |
 | Notifications | `mark-all-read-button`, `notification-kinds`, `notifications-list` |
 | Nudge | `profile-learning`, `profile-nudges` |
 | Onboarding | `getting-started-dismiss`, `getting-started-finish-work`, `getting-started-new-igloo`, `getting-started-open-igloo`, `getting-started`, `help-button`, `help-learn`, `help-panel`, `help-section`, `help-support`, `help-welcome`, `recommended`, `required-training`, `welcome-persona`, `welcome-skip`, `welcome-tour`, `welcome`, `whats-new-dismiss`, `whats-new` |
@@ -251,9 +257,9 @@ ids of their own that are not listed.
 | Project Fields | `new-igloo-project-create`, `new-igloo-project`, `project-default-branch`, `project-existing-repos`, `project-name-preview`, `project-new-repo` |
 | Projects | `project-activity`, `project-add-member`, `project-add-repo`, `project-archive`, `project-change-owner`, `project-create-repo-save`, `project-create-repo`, `project-create`, `project-crossing`, `project-edit-save`, `project-edit`, `project-export`, `project-form`, `project-igloos`, `project-list`, `project-members`, `project-new-igloo`, `project-new`, `project-repos`, `project-retry`, `project-setup`, `project-start-from` |
 | Quarantine | `ops-forensic-export`, `ops-quarantine-person`, `ops-quarantine-retry`, `ops-quarantine-stop`, `ops-quarantined-row`, `ops-quarantined`, `ops-release`, `ops-remove-hold`, `ops-view-files` |
-| Repo Catalog | `naming-rule-preview`, `repo-template-upload` |
+| Repo Catalog | `branch-protection-identity`, `naming-rule-preview`, `repo-template-upload` |
 | Repos Page | `repos-list`, `repos-providers`, `repos-refresh`, `repos-search` |
-| Reviews | `review-item-gives`, `review-item-training`, `review-item`, `review-remove-confirm`, `reviews-bulk`, `reviews-filters`, `reviews-progress` |
+| Reviews | `review-item-cost`, `review-item-gives`, `review-item-training`, `review-item`, `review-remove-confirm`, `reviews-bulk`, `reviews-filters`, `reviews-progress` |
 | Role Editor | `role-checklist`, `role-gives`, `role-graph`, `role-impact`, `role-name`, `role-parents`, `role-save` |
 | Roles | `new-role`, `role-delete`, `role-edit`, `role-facts`, `role-map-banner`, `role-permissions`, `roles-list`, `roles-tabs` |
 | Runtime Import | `runtimes-import` |
@@ -268,9 +274,10 @@ ids of their own that are not listed.
 | Settings Edit | `settings-save` |
 | Setup Wizard | `setup-demo-data`, `setup-progress` |
 | Shared Page | `shared-list` |
-| Shell | `admin-link`, `admin-mode-bar`, `admin-sections`, `approvals-link`, `break-glass-bar`, `freeze-banner`, `jobs-link`, `learn-link`, `notifications-bell`, `profile-link`, `projects-link`, `repos-link`, `requests-link`, `reviews-link`, `session-ended`, `setup-card`, `shared-link`, `sign-out-button`, `status-dot`, `status-incident-banner`, `user-menu` |
+| Shell | `admin-link`, `admin-mode-bar`, `admin-sections`, `approvals-link`, `break-glass-bar`, `freeze-banner`, `jobs-link`, `learn-link`, `notifications-bell`, `profile-link`, `projects-link`, `repos-link`, `requests-link`, `reviews-link`, `session-ended`, `setup-card`, `shared-link`, `sign-out-button`, `status-dot`, `status-incident-banner`, `usage-link`, `user-menu` |
 | Site Not Found | `site-not-found` |
 | Site Page | `site-actions`, `site-address`, `site-ask-publish`, `site-logs`, `site-page`, `site-publish`, `site-qr`, `site-requests`, `site-traffic`, `site-versions`, `site-viewers`, `site-waiting` |
+| Ssh Keys | `profile-ssh-keys`, `ssh-keys-confirm-remove`, `ssh-keys-connect`, `ssh-keys-expiry`, `ssh-keys-label`, `ssh-keys-locked`, `ssh-keys-new`, `ssh-keys-public-key`, `ssh-keys-remove`, `ssh-keys-save` |
 | Status Admin | `status-admin-components`, `status-admin-new`, `status-admin-override`, `status-admin-posts` |
 | Step Up | `step-up-sign-in` |
 | System Status | `system-checks`, `system-versions`, `system-workers` |
@@ -278,6 +285,7 @@ ids of their own that are not listed.
 | Tutorial Editor | `tutorial-add-step`, `tutorial-delete-confirm`, `tutorial-delete`, `tutorial-duplicate`, `tutorial-form`, `tutorial-history`, `tutorial-preview`, `tutorial-save` |
 | Tutorial Library | `tutorials-list`, `tutorials-new` |
 | Tutorial Player | `tutorial-answer`, `tutorial-back`, `tutorial-done`, `tutorial-exit`, `tutorial-next`, `tutorial-panel`, `tutorial-pause`, `tutorial-practice-status`, `tutorial-practice`, `tutorial-quiz`, `tutorial-result`, `tutorial-resume`, `tutorial-retry`, `tutorial-skip`, `tutorial-take-back` |
+| Usage | `usage-breakdown`, `usage-budget`, `usage-export`, `usage-filters`, `usage-igloos`, `usage-months`, `usage-rows`, `usage-tabs`, `usage-total` |
 | User Definitions | `users-build-saved` |
 | Users | `users-invitations`, `users-list`, `users-merge`, `users-saved-igloos`, `users-search` |
 | Workspace Logs | `live-workspace-logs` |

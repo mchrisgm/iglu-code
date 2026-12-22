@@ -53,6 +53,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/live"
+	"github.com/mchrisgm/iglu-code/internal/metering"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/mock"
 	"github.com/mchrisgm/iglu-code/internal/naming"
@@ -75,6 +76,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/source"
+	"github.com/mchrisgm/iglu-code/internal/sshgate"
 	"github.com/mchrisgm/iglu-code/internal/status"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/webui"
@@ -236,6 +238,8 @@ type config struct {
 	// shortNameAddr, when set, is the plain-HTTP listener that sends bare
 	// site names to their full HTTPS names (spec §2, §24.4).
 	shortNameAddr string
+	// sshPort is the SSH gateway's (spec §26.3), 0 for none.
+	sshPort int
 	// keyVaultURL is the Key Vault Iglu reads secrets from (spec §12.10);
 	// empty when none is configured.
 	keyVaultURL string
@@ -318,6 +322,10 @@ func loadConfig(getenv func(string) string) (config, []string) {
 	}
 	problems = append(problems, workspaceConfig(&cfg, getenv)...)
 	cfg.shortNameAddr = getenv("IGLU_SHORT_NAME_ADDR")
+	var sshErr error
+	if cfg.sshPort, sshErr = sshPort(getenv("SSH_GATEWAY_PORT")); sshErr != nil {
+		problems = append(problems, sshErr.Error())
+	}
 	switch spec := getenv("IGLU_ENC_KEYS"); {
 	case spec != "":
 		keys, err := keyring.Parse(spec)
@@ -727,6 +735,12 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	privacySvc := privacy.New(pool, auditLog, config)
 	privacySvc.Unstage = downloadRequests.Unstage
 	privacySvc.AIHosts = aiProviders.Hosts
+	meter := metering.New(pool, config)
+	meter.AI = aiProviders.Named
+	meter.Audit, meter.Notices = auditLog, notices
+	meter.HardStop, meter.Finance = hardStop(ents), budgetManagers(access)
+	// Budgets are brought up to date, and their warnings sent, every few minutes (spec §14.4).
+	go monitor.Every(ctx, "budgets", 5*time.Minute, nil, meter.WatchBudgets)
 	privacySvc.Staging = downloadRequests.Dir
 	privacySvc.AuditArchive = cfg.auditArchive
 	go monitor.Every(ctx, "privacy-purge", 10*time.Minute, nil, privacySvc.Nightly)
@@ -802,6 +816,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	tutorialProgress := learning.NewProgress(pool)
 	dataCheck := &datasources.Checker{Catalog: dataCatalog, Access: dataAccess, Fields: ents, Decode: config.Decode, Passed: tutorialProgress.PassedNow(ents)}
 	sites = newSites(pool, cfg.keys, config, ents, auditLog, notices, dataCheck)
+	sites.Budgeted, sites.Budget = meter.Budgeted, meter.Stop
 	sites.DLP, sites.Ask, downloadRequests.Publish = downloadRequests.Scanner, downloadRequests.Submit, sites.PublishApproved
 	// One instance: credentials kept for a session live in its memory, for the broker.
 	dataCreds := datasources.NewCredentials(pool, cfg.keys)
@@ -833,7 +848,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		first, last, _ := proxmox.ParseVMIDRange(vmids) // checked by connectProxmox
 		iglooRecords = igloos.New(pool, pve, auditLog, cfg.keys, first, last)
 		iglooRecords.Settings = config
-		iglooRecords.Frozen = controls.Frozen
+		iglooRecords.Frozen, iglooRecords.Budget, iglooRecords.KeptAwake = controls.Frozen, meter.Stop, sites.KeptAwake
 		privacySvc.DeleteIgloo = func(ctx context.Context, id string, by audit.Event) error {
 			_, err := iglooRecords.Delete(ctx, id, by)
 			return err
@@ -1011,10 +1026,17 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				go monitor.Every(ctx, "capacity-samples", time.Minute, nil, func(ctx context.Context) error {
 					return room.Sample(ctx, pve.Resources, sampled, time.Now())
 				})
+				// What each igloo has and uses, once a minute (spec §14.1). It looks
+				// twice as often, so a late tick skips no minute.
+				meter.Guests = pve.Resources
+				go monitor.Every(ctx, "metering", 30*time.Second, nil, meter.Pass)
 				// The cluster's backup jobs follow who may have backups (spec §15.3).
 				go monitor.Every(ctx, "backup-jobs", 10*time.Minute, nil, func(ctx context.Context) error {
 					return errors.Join(iglooRecords.SyncBackupJobs(ctx), iglooRecords.MeasureBackups(ctx))
 				})
+				// People's extensions and dotfiles go into their new igloos, and
+				// their editor settings come out of running ones (spec §26.1, §26.2).
+				go monitor.Every(ctx, "personal-settings", 15*time.Second, nil, iglooRecords.TendPersonal(make(chan struct{}, 8)))
 				// Save points count against disk quotas (spec §5.8).
 				go monitor.Every(ctx, "save-points", 15*time.Minute, nil, reconciler.MeasureSavePoints)
 				provisioner.Run(ctx)
@@ -1347,6 +1369,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	go monitor.Every(ctx, "quota-samples", 5*time.Minute, nil, func(ctx context.Context) error {
 		return pools.Sample(ctx, time.Now(), notices)
 	})
+	sshAddress, sshStopped, err := startSSHGateway(ctx, cfg, pool, tunnels, iglooRecords, auditLog, monitor)
+	if err != nil {
+		return err
+	}
 	app := api.New(api.Config{
 		Status:         statusNow,
 		StatusStore:    statusStore,
@@ -1359,6 +1385,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		UI:             webui.Files(),
 		Identity:       sessions,
 		CLITokens:      cliTokens,
+		Keys:           cfg.keys,
+		SSHKeys:        sshgate.NewKeys(pool),
+		SSHGateway:     sshAddress,
 		Tunnels:        tunnels,
 		BaseURL:        cfg.baseURL,
 		Roles:          access,
@@ -1430,6 +1459,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Workspace:   workspaces,
 		Hosting:     sites,
 		Jobs:        jobsSvc,
+		Metering:    meter,
 		Live:        liveConsole,
 		Done:        ctx.Done(),
 		Mock:        cfg.mock,
@@ -1450,7 +1480,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			}
 		}()
 	}
-	return serve(ctx, ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	err = serve(ctx, ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, _, _, ok := workspaces.Route(r); ok {
 			edge.ServeHTTP(w, r)
 			return
@@ -1461,6 +1491,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		app.ServeHTTP(w, r)
 	}))
+	if ctx.Err() != nil {
+		sshStopped()
+	}
+	return err
 }
 
 // workspaceRatePerMinute caps requests per address to workspace hosts. Opening

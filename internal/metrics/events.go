@@ -98,12 +98,18 @@ var (
 	TunnelsActive = prometheus.NewGauge(prometheus.GaugeOpts{
 		Name: "iglu_tunnels_active", Help: "Ports and sites the iglu command has open through this Iglu server.",
 	})
+
+	// SSHSessionsActive is how many connections the SSH gateway carries on
+	// this server (spec §26.3).
+	SSHSessionsActive = prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "iglu_ssh_sessions_active", Help: "SSH connections into igloos open through this Iglu server.",
+	})
 )
 
 func events() []prometheus.Collector {
 	return []prometheus.Collector{ProvisionDuration, QueueWait, EgressRequests, egressBytes, ReconcileCorrections,
 		ReconcileDuration, externalDuration, externalErrors, Logins, DataCredentialsIssued,
-		CredentialsIssued, SecretsFetched, Downloads, SiteRequests, SearchLatency, LiveConsoles, TunnelsActive}
+		CredentialsIssued, SecretsFetched, Downloads, SiteRequests, SearchLatency, LiveConsoles, TunnelsActive, SSHSessionsActive}
 }
 
 // The external systems of spec §19.2, whose error rates the status page reads,

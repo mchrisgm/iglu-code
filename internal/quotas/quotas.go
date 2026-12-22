@@ -174,6 +174,19 @@ func (s *Service) FallbackBillingGroup(ctx context.Context, user string) (string
 	return g.String(), nil
 }
 
+// BillingChoices are the groups user is in, by name (spec §14.2).
+func (s *Service) BillingChoices(ctx context.Context, user string) ([]store.BillingChoicesRow, error) {
+	k, ok := key(user)
+	if !ok {
+		return nil, nil
+	}
+	all, err := store.New(s.db).BillingChoices(ctx, k)
+	if err != nil {
+		return nil, fmt.Errorf("quotas: billing choices: %w", err)
+	}
+	return all, nil
+}
+
 // Usage is what the group and every group below it use now.
 func (s *Service) Usage(ctx context.Context, group string) (Usage, error) {
 	k, ok := key(group)

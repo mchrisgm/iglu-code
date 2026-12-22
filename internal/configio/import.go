@@ -33,15 +33,16 @@ var folders = map[string]string{"settings": "settings", "policies": "policies", 
 	"tutorials": "tutorials", "tutorial-images": "tutorial_images", "projects": "projects",
 	"status-components":      "status_components",
 	"repo-template-archives": "repo_template_archives",
-	"barriers":               "barriers", "overrides": "overrides"}
+	"barriers":               "barriers", "overrides": "overrides", "usage-rates": "usage_rates"}
 
 // kept are the kinds mirror mode never deletes (a tutorial image is named
 // by its hash and harmless to keep): settings always have a
 // value, templates are built images, access reviews are records once
 // created, an invitation is revoked only by hand, and igloos carry disks
 // (spec §13.4: imports never touch igloo disks). Repository templates hold
-// the built-in starters, which cannot be removed.
-var kept = []string{"settings", "code_quality_profiles", "repo_templates", "ai_providers", "dlp_patterns", "templates", "runtimes", "access_reviews", "pending_users", "igloos", "presets", "tutorial_images", "projects", "repo_template_archives", "barriers"}
+// the built-in starters, which cannot be removed, and rates in force are never
+// taken back (spec §14.3).
+var kept = []string{"settings", "code_quality_profiles", "repo_templates", "ai_providers", "dlp_patterns", "templates", "runtimes", "access_reviews", "pending_users", "igloos", "presets", "tutorial_images", "projects", "repo_template_archives", "barriers", "usage_rates"}
 
 // Signature says whether a bundle can be trusted: "trusted" is signed by one
 // of Iglu's own keys, "foreign" by a key Iglu does not hold, and "unsigned"
@@ -371,6 +372,8 @@ func newObject(kind string) any {
 		return &barrierFile{}
 	case "overrides":
 		return &overrideFile{}
+	case "usage_rates":
+		return &ratesFile{}
 	case "repo_template_archives":
 		return &starterPackFile{}
 	case "tutorial_images":
@@ -789,9 +792,11 @@ func (e *Exporter) diff(ctx context.Context, v *Validation, m Manifest, objects 
 			if m, ok := o.generic.(map[string]any); ok && o.kind == "settings" && m["ceilings"] == nil {
 				delete(h.generic.(map[string]any), "ceilings")
 			}
-			// Nor one made before quotas travelled about a group's.
-			if m, ok := o.generic.(map[string]any); ok && o.kind == "groups" && m["quotas"] == nil {
-				delete(h.generic.(map[string]any), "quotas")
+			// Nor one made before quotas or budgets travelled about a group's.
+			for _, k := range []string{"quotas", "budget"} {
+				if m, ok := o.generic.(map[string]any); ok && o.kind == "groups" && m[k] == nil {
+					delete(h.generic.(map[string]any), k)
+				}
 			}
 			if same(o.kind, o.generic, h.generic) {
 				d.Action = "unchanged"

@@ -10,6 +10,7 @@ import (
 	"slices"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/registry"
@@ -25,7 +26,9 @@ var editable = []string{"running", "stopped", "saved"}
 // §12.6). It returns the changed keys that wait for a restart: those whose
 // registry entry says so, on a running igloo. A stopped igloo takes them all
 // at its next start, and the reconciler pushes the rest to a running one.
-func (s *Service) EditSettings(ctx context.Context, id string, by audit.Event, settings map[string]json.RawMessage) (Igloo, []string, error) {
+// billTo is the group it is billed to from now on (spec §14.2), or empty to
+// leave that alone.
+func (s *Service) EditSettings(ctx context.Context, id string, by audit.Event, settings map[string]json.RawMessage, billTo string) (Igloo, []string, error) {
 	ig, err := s.Get(ctx, id)
 	if err != nil {
 		return ig, nil, err
@@ -47,6 +50,20 @@ func (s *Service) EditSettings(ctx context.Context, id string, by audit.Event, s
 		if ig.Status == "running" && d.Restart == registry.RestartIgloo {
 			restart = append(restart, d.Key)
 		}
+	}
+	var group pgtype.UUID
+	if billTo != "" && billTo != ig.BillingGroupID.String() {
+		if err := group.Scan(billTo); err != nil {
+			return Igloo{}, nil, fmt.Errorf("billing group %q: %w", billTo, err)
+		}
+		// Running, it holds cores in its team's pools; the next start asks
+		// the new team for them.
+		if ig.Status == "running" {
+			return Igloo{}, nil, &Refusal{Code: "running", Message: "Stop or save the igloo before you bill it to another team."}
+		}
+		before, _ := json.Marshal(ig.BillingGroupID.String()) // a string always marshals
+		after, _ := json.Marshal(billTo)
+		changes["billing_group"] = map[string]json.RawMessage{"before": before, "after": after}
 	}
 	if len(changes) == 0 {
 		return ig, restart, nil
@@ -72,6 +89,11 @@ func (s *Service) EditSettings(ctx context.Context, id string, by audit.Event, s
 			return err
 		}
 		ig = edited
+		if group.Valid {
+			if err := moveBilling(ctx, q, &ig, group); err != nil {
+				return err
+			}
+		}
 		if err := event(ctx, q, ig.ID, "settings.edited", map[string]any{"by": by.Actor.UserID, "keys": slices.Sorted(maps.Keys(changes))}); err != nil {
 			return err
 		}
@@ -83,6 +105,39 @@ func (s *Service) EditSettings(ctx context.Context, id string, by audit.Event, s
 		return Igloo{}, nil, err
 	}
 	return ig, restart, nil
+}
+
+// moveBilling bills a stopped or saved igloo to another group, whose pooled
+// quotas must have room for its disk and its sites (spec §5.8).
+func moveBilling(ctx context.Context, q *store.Queries, ig *Igloo, group pgtype.UUID) error {
+	n, err := q.SetIglooBillingGroup(ctx, store.SetIglooBillingGroupParams{ID: ig.ID, BillingGroupID: group})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return &Busy{Status: "changing"}
+	}
+	ig.BillingGroupID = group
+	chain, err := q.QuotaChain(ctx, group)
+	if err != nil {
+		return err
+	}
+	for _, c := range chain {
+		used, err := q.GroupQuotaUsage(ctx, c.GroupQuota.GroupID) // counts the igloo here already
+		if err != nil {
+			return err
+		}
+		for _, r := range []struct {
+			limit pgtype.Int4
+			used  int32
+			unit  string
+		}{{c.GroupQuota.TotalDiskGb, used.TotalDiskGb, "GB of disk"}, {c.GroupQuota.Sites, used.Sites, "hosted sites"}} {
+			if r.limit.Valid && r.used > r.limit.Int32 {
+				return &Refusal{Code: "team_full", Message: fmt.Sprintf("%s has no room for this igloo: it would use %d of its %d %s.", c.GroupName, r.used, r.limit.Int32, r.unit)}
+			}
+		}
+	}
+	return nil
 }
 
 // same says whether two JSON values are equal, whatever their spacing.

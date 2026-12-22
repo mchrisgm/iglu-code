@@ -171,7 +171,7 @@ SELECT i.id, i.owner_id, i.node, i.vmid, i.ip, i.agent_cert_fingerprint, i.agent
        i.created_at, i.status_at, i.last_active_at, u.status AS owner_status, i.policy_versions_json,
        i.name, i.template_id, i.template_version, i.apps_json,
        (CASE WHEN t.status = 'blocked' THEN t.blocked_at END)::timestamptz AS template_blocked_at,
-       (i.network_cut_at IS NOT NULL)::boolean AS network_cut, i.practice
+       (i.network_cut_at IS NOT NULL)::boolean AS network_cut, i.practice, i.billing_group_id
 FROM igloos i JOIN users u ON u.id = i.owner_id
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
 WHERE i.status = 'running' AND i.vmid IS NOT NULL AND i.ip IS NOT NULL AND i.node <> ''

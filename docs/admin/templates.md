@@ -9,7 +9,8 @@ was built from. Registering a build is covered in
 
 `scripts/build-template.sh` builds a template container on a Proxmox node. The flavours
 are `base` (Debian 12, git, build tools, code-server, the agent, gitleaks, mise, the
-ODBC drivers for SQL Server, PostgreSQL and MariaDB, `sqlcmd` and `psql`, a `dev` user
+ODBC drivers for SQL Server, PostgreSQL and MariaDB, `sqlcmd` and `psql`, OpenSSH's
+server, turned off until an igloo [allows a local editor](local-editor.md), a `dev` user
 without sudo, and Debian security updates through the egress proxy), `python-data`
 (adds Python 3.12 from uv, JupyterLab, pandas, papermill and the VS Code Python and
 Jupyter extensions) and `data-plus` (adds the Oracle Instant Client with SQL*Plus, the

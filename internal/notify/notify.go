@@ -69,6 +69,10 @@ const (
 	DownloadDecided       = "download.decided"
 	DownloadTaken         = "download.taken"
 	GroupQuotaHigh        = "alert.group_quota"
+	BudgetAlert           = "alert.budget"
+	BudgetTopUpPending    = "budget.top_up_pending"
+	BudgetTopUpDecided    = "budget.top_up_decided"
+	IglooBudgetStopped    = "igloo.budget_stopped"
 	AddressPoolFull       = "alert.address_pool"
 	IglooMisplaced        = "alert.igloo_misplaced"
 	TrainingDue           = "training.due"
@@ -134,6 +138,10 @@ var Kinds = []Kind{
 	{BarrierReport, "People on both sides of a barrier, and what a barrier cuts off that was shared before", false},
 	{BarrierSuspended, "Something of yours a new information barrier keeps people from", false},
 	{GroupQuotaHigh, "A team you look after using 90% of a pooled quota for an hour", false},
+	{BudgetAlert, "A team's monthly budget passing one of its alert percentages", false},
+	{BudgetTopUpPending, "Budget top-ups waiting for your decision", false},
+	{BudgetTopUpDecided, "Decisions on the budget top-ups you asked for", false},
+	{IglooBudgetStopped, "An igloo stopped because its team's budget is used up", false},
 	{TrainingDue, "Required training due to be taken again", false},
 	{TrainingOverdue, "Your required training, or a team member's, overdue", false},
 	{TemplateVulnerable, "A template version deprecated after a vulnerability scan", false},

@@ -30,9 +30,18 @@ changes nothing and records nothing, except a refused sign-in.
 | `cli_login.approve`, `cli_login.deny` | user | Someone approves or refuses a sign-in of the `iglu` command on the Device page (spec §24.7). | `scopes`, `os`, `version` |
 | `cli_token.issue` | cli_token | An approved sign-in collects its token. | `scopes` |
 | `cli_token.revoke` | cli_token | A machine is signed out: by `iglu logout`, from Profile, or because its refresh token was used twice. | `reason`: `logout`, `profile` or `refresh_token_reused` |
+| `ssh_key.add`, `ssh_key.remove` | ssh_key | Someone registers an SSH key on Profile, or removes one (spec §26.3). | `fingerprint`, `type`, `expires_at` |
+| `settings_sync.restore` | settings_sync | Someone made an earlier version of their editor settings the one that new igloos start with (spec §26.1). | |
+| `settings_sync.clear` | settings_sync | Someone deleted every version of their editor settings. | `versions`: how many |
+| `dotfiles.set` | dotfiles | Someone chose the repository their new igloos get dotfiles from (spec §26.2). | `provider`, `repo`, `script` |
+| `dotfiles.clear` | dotfiles | Someone removed that choice. | |
+| `mcp.call` | mcp_tool | An AI assistant called a tool of `iglu mcp` (spec §26.4), named by the target. A call that policy refuses is `denied`. Calls over the limit per minute are recorded up to that same number per minute. | `arguments` (secrets masked, 200 characters each), `action`, `client` (`mcp`), `result`: `ok`, `preview`, or the refusal's code, such as `mcp_off`, `read_only`, `logs_off`, `rate_limited`, `bad_arguments`, `not_found`, `bad_preview` or `preview_expired` |
 | `tunnel.open` | tunnel | The `iglu` command opened a port of an igloo, or one of its sites, on its person's computer. One event for each port or site, not for each connection. | `igloo_id`, `port` and, for a site, `site_id` |
 | `tunnel.close` | tunnel | The tunnel ended. | As `tunnel.open`, with `reason` (`finished`, `signed_out`, `killed`, `not_allowed`, `quarantined`, `emergency_stop`, `site_closed`, `not_owner`, `stopping`, `server_stopped` or `unchecked`), `bytes_in` (to the igloo) and `bytes_out` |
 | `tunnel.kill` | tunnel | Someone closed a tunnel from the live console. | `igloo_id`, `port` or `site_id`, `owner` |
+| `ssh_session.open` | ssh_session | Someone's own editor or terminal connected to an igloo through the SSH gateway (spec §26.3). One event for each connection. A connection that is refused after its key was recognised is `denied`, and its target is the `ssh_key`. | `igloo_id`, `ssh_key_id`; `denied`: `reason` (`suspended`, `key_expired`, `not_found`, `local_ide_off`, `no_ssh_server`, `quarantined` or `emergency_stop`) |
+| `ssh_session.close` | ssh_session | The connection ended. | As `ssh_session.open`, with `reason` as for `tunnel.close`, where `signed_out` is a key that was removed or expired, or `unreachable` when the igloo's SSH server could not be reached, `bytes_in` (to the igloo) and `bytes_out` |
+| `ssh_session.kill` | ssh_session | Someone closed a connection from the live console. | `igloo_id`, `ssh_key_id`, `owner` |
 | `break_glass.setup` | user | `iglu-admin breakglass setup` makes the account or a new key. No actor. | `host` |
 | `break_glass.enable` | user | `iglu-admin breakglass enable` switches it on. No actor. | `host`, `until` |
 | `break_glass.disable` | user | `iglu-admin breakglass disable` switches it off. No actor. | `host` |
@@ -53,6 +62,14 @@ changes nothing and records nothing, except a refused sign-in.
 | `group.members.add` | group | People are added by hand or by import. | `users` (IDs), `expires_at`, `import` (`list` or `csv`) |
 | `group.members.remove` | group | A hand-added member is removed. | `users` |
 | `group.owners.change` | group | A group's owners are replaced. | `owners` (IDs), `version` |
+| `budget.change` | group | A group's monthly budget is set or taken away (§14.4). | `amount` (null for none), `alert_thresholds`, `version` |
+| `budget.threshold` | group | What is billed to a group and those below it passes one of its alert percentages. Recorded as done by "Iglu (budgets)". | `month`, `threshold`, `spent`, `budget`, `currency` |
+| `budget.top_up_ask` | group | A group owner asks for more budget this month. | `top_up`, `month`, `amount`, `reason` |
+| `budget.top_up_approve`, `budget.top_up_reject` | group | Someone else with `budgets.manage` decides it. | `top_up`, `month`, `amount`, `requested_by`, `note` |
+| `usage_rates.add` | usage_rates | Someone with `rates.propose` adds rates (§14.3). | `effective_from`, `currency` |
+| `usage_rates.remove` | usage_rates | They remove rates that have not begun. | |
+| `usage.export` | | Someone downloads usage as CSV (§14.5). | `scope` (`mine`, `groups` or `all`), `detail` (`month` or `hour`), `from`, `to` |
+| `usage.chargeback` | | Someone with `usage.read_all` opens or downloads a month's chargeback statement. | `month`, `cost_centre` |
 | `group.quotas_change` | group | A group's pooled quotas are set (§5.8). | `limits` (the whole set; a missing limit is none), `version` |
 | `group.link.add`, `group.link.remove` | group | A group is linked to, or unlinked from, an Entra group or GitHub team. | `provider`, `ref` |
 | `policy.create`, `policy.change` | policy | A policy is made or replaced. | `name`, `kind`, `version`, `fields` (the whole policy) |

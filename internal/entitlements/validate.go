@@ -30,7 +30,7 @@ const dialogDefaults = "defaults.dialog"
 // entitlements (spec §5.4): settings may be stricter, never wider. It
 // returns every igloo setting normalised (a setting left out starts from the
 // policy's dialog default held within the entitlement, or the entitlement
-// itself) and the violations, each clamped in the result. It is pure, so the
+// itself, or for one to opt in to its own default) and the violations, each clamped in the result. It is pure, so the
 // dry run, creation and the reconcile loop all judge alike.
 func ValidateSettings(defs []registry.Definition, ents map[string]Field, settings map[string]json.RawMessage) (map[string]json.RawMessage, []Violation, error) {
 	var violations []Violation
@@ -79,7 +79,9 @@ func ValidateSettings(defs []registry.Definition, ents map[string]Field, setting
 		case def.PickFromGlobs:
 			v = []any{}
 		default:
-			v = ent
+			if v = ent; def.OptIn {
+				v = def.Default
+			}
 			if d, ok := dialog[key]; ok {
 				v = within(def, d, ent)
 			}
@@ -87,6 +89,25 @@ func ValidateSettings(defs []registry.Definition, ents map[string]Field, setting
 		if out[key], err = json.Marshal(v); err != nil {
 			return nil, nil, err
 		}
+	}
+	// The rules between fields hold for the igloo's own values too: a person who
+	// may use both, but turns downloads off here, gets no way round that.
+	get := func(key string) any {
+		v, _ := decode(out[key]) // marshalled above
+		return v
+	}
+	for _, r := range crossRules {
+		if _, ok := byKey[r.field]; !ok || r.needs(get) || same(get(r.field), r.off) {
+			continue
+		}
+		if _, chosen := settings[r.field]; chosen {
+			refuse(r.field, "not_entitled", r.why, nil)
+		}
+		raw, err := json.Marshal(r.off)
+		if err != nil {
+			return nil, nil, err
+		}
+		out[r.field] = raw
 	}
 	slices.SortFunc(violations, func(a, b Violation) int { return cmp.Compare(a.Field, b.Field) })
 	return out, violations, nil

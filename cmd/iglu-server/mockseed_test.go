@@ -5,11 +5,13 @@ import (
 	"net/netip"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
+	"github.com/mchrisgm/iglu-code/internal/metering"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
@@ -68,6 +70,29 @@ func TestTheMockOrganisationIsSeededOnceAndGrantsWhatSection30Says(t *testing.T)
 		if v := string(got[c.key].Value); v != c.want {
 			t.Errorf("%s %s = %s, want %s", c.group, c.key, v, c.want)
 		}
+	}
+	// Rates, a budget on each team and three months of usage, once (spec §30).
+	config := settings.New(pool)
+	if err := config.Load(ctx); err != nil {
+		t.Fatal(err)
+	}
+	meter := metering.New(pool, config)
+	budgets, err := meter.Budgets(ctx)
+	if err != nil || len(budgets) != 6 {
+		t.Fatalf("budgets = %d, %v; want 6", len(budgets), err)
+	}
+	waiting := 0
+	for _, b := range budgets {
+		if b.Waiting {
+			waiting++
+		}
+	}
+	if waiting != 1 {
+		t.Errorf("%d budgets have a top-up to decide, want 1", waiting)
+	}
+	rows, err := meter.Report(ctx, metering.Filter{Reach: metering.Reach{Everywhere: true}, From: time.Now().AddDate(0, -3, 0), To: time.Now()}, "cost_centre")
+	if err != nil || len(rows) != 3 || rows[0].Cost.Total <= 0 || rows[0].Currency != "GBP" {
+		t.Errorf("usage by cost centre = %+v, %v; want three, priced in GBP", rows, err)
 	}
 	alice, err := mockPerson(ctx, pool, "alice")
 	if err != nil {

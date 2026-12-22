@@ -26,6 +26,8 @@ var cliOperations = map[string]string{
 	"ListCliIgloos": cliapi.ScopeIgloosRead,
 	"StartIgloo":    cliapi.ScopeTunnel,
 	"OpenTunnel":    cliapi.ScopeTunnel,
+	"GetMcpTools":   cliapi.ScopeMCP,
+	"CallMcpTool":   cliapi.ScopeMCP,
 }
 
 // cliBearer is the CLI token a request carries, or "". Another kind of
@@ -59,7 +61,11 @@ func (s *Server) cliSession(ctx context.Context, w http.ResponseWriter, operatio
 	}
 	if need, ok := cliOperations[operation]; !ok || !slices.Contains(t.Scopes, need) {
 		w.Header().Set("WWW-Authenticate", `Bearer error="insufficient_scope"`)
-		WriteError(w, http.StatusForbidden, "insufficient_scope", "A CLI token cannot do this. Use Iglu in the browser.", nil)
+		why := "A CLI token cannot do this. Use Iglu in the browser."
+		if need == cliapi.ScopeMCP {
+			why = "This computer's sign-in does not cover AI assistants. Run iglu login --mcp."
+		}
+		WriteError(w, http.StatusForbidden, "insufficient_scope", why, nil)
 		return identity.Session{}, false
 	}
 	return identity.Session{Ref: t.ID, UserID: t.UserID, DisplayName: t.DisplayName, Email: t.Email, AuthProvider: cliProvider, SignedInAt: t.SignedInAt}, true

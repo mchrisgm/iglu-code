@@ -38,6 +38,8 @@ var purposes = map[string]string{
 	"group_external_links":       "Which directory groups fill which Iglu groups",
 	"group_parents":              "Nested groups",
 	"group_policies":             "Which policies a group has",
+	"budget_events":              "The budget alerts each month has already sent",
+	"group_spend":                "What each group has spent this month, for its budget",
 	"group_quota_samples":        "How much of its pooled quota a group used over time",
 	"igloo_orphans":              "Containers on Proxmox that no igloo owns",
 	"internal_ca":                "The certificate authority Iglu makes for its own services",

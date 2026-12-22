@@ -259,6 +259,9 @@ func (s *Server) moveIgloo(ctx context.Context, session identity.Session, id, na
 		return answer{}, err
 	}
 	n := igloos.NewIgloo{Owner: session.UserID, Name: name, Description: old.Description, Template: old.TemplateID, MovedFrom: id, Providers: old.ScmProviders}
+	if old.BillingGroupID.Valid {
+		n.BillingGroup = old.BillingGroupID.String() // the owner may have picked it
+	}
 	// Both columns are written by Iglu as JSON of these shapes.
 	_ = json.Unmarshal(old.RepoRefsJson, &n.Repos)
 	settings := map[string]any{}
@@ -767,6 +770,9 @@ func igloo(ig igloos.Igloo) Igloo {
 	}
 	if ig.ProjectID.Valid {
 		out.ProjectId = (*openapi_types.UUID)(&ig.ProjectID.Bytes)
+	}
+	if ig.BillingGroupID.Valid {
+		out.BillingGroup = (*openapi_types.UUID)(&ig.BillingGroupID.Bytes)
 	}
 	if ig.WaitAction.Valid && ig.Status != "deleting" { // a cancelled create is gone
 		out.Waiting = &IglooWait{Action: IglooWaitAction(ig.WaitAction.String), Reason: ig.WaitReason, Since: ig.WaitSince.Time, Until: ig.WaitUntil.Time}

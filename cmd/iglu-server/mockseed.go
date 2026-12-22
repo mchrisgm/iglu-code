@@ -58,7 +58,9 @@ var mockPolicies = []struct {
 		"igloos.max_igloos": 4, "igloos.max_running_igloos": 2, "igloos.cores": 8, "igloos.memory_mb": 16384, "igloos.disk_gb": 100,
 		"igloos.allowed_templates": []string{"base"}, "network.network_mode": "allowlist",
 		"features.terminal": true, "features.sudo": true, "features.docker": true, "features.snapshots": true, "features.reset": true,
-		"features.file_upload": "on", "features.file_download": "on", "saving.save_points_max": 5,
+		"features.file_upload": "on", "features.file_download": "on", "saving.save_points_max": 5, "sync.local_ide": "ssh_gateway",
+		"sync.settings_sync": true, "sync.dotfiles": true,
+		"features.extensions": "allowlist", "features.extension_allowlist": []string{"charliermarsh.ruff", "ms-python.python", "redhat.vscode-yaml"},
 		"source.providers": []string{"github", "azure_devops"}, "source.git_push": true,
 		"runtimes.allowed":  map[string][]string{"python": {"3.12.*", "3.13.*"}, "node": {"22", "20"}, "ruff": {"0.8.*"}},
 		"runtimes.defaults": map[string]string{"python": "3.12", "node": "22", "ruff": "0.8"}, "secrets.personal": true,
@@ -75,7 +77,7 @@ var mockPolicies = []struct {
 		"projects.repo_locations": []string{"firm-github", "quant-ado"}, "projects.naming_rules": []string{"team-repos", "personal-repos"},
 		"projects.repo_templates":     []string{"blank", "python-package", "data-analysis", "streamlit-app", "fastapi-service", "react-vite"},
 		"projects.allowed_visibility": "internal"}},
-	{"AI-Pilot", "The AI assistant pilot.", policies.Grant, map[string]any{"ai.ai_providers": []string{"firm-gateway"}}},
+	{"AI-Pilot", "The AI assistant pilot.", policies.Grant, map[string]any{"ai.ai_providers": []string{"firm-gateway"}, "ai.mcp": "actions", "ai.mcp_logs": true}},
 	{"Jobs-Scheduled", "Scheduled jobs.", policies.Grant, map[string]any{"jobs.jobs": "scheduled", "jobs.max_schedules": 5,
 		"jobs.max_concurrent_jobs": 2, "jobs.max_job_runtime_hours": 8}},
 	{"Hosting-Firm", "Sites visible across the firm.", policies.Grant, map[string]any{"hosting.enabled": true, "hosting.max_exposure": "firm",
@@ -179,7 +181,7 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 			for _, e := range existing {
 				ids[e.Name] = e.ID
 			}
-			return errors.Join(seedMockBarrier(ctx, pool, g, ids), seedMockQuotas(ctx, pool, ids), seedMockBackups(ctx, pool), seedMockPrivacy(ctx, pool))
+			return errors.Join(seedMockBarrier(ctx, pool, g, ids), seedMockQuotas(ctx, pool, ids), seedMockBackups(ctx, pool), seedMockPrivacy(ctx, pool), seedMockUsage(ctx, pool, ids))
 		}
 	}
 	// Analysts' lighter code-quality profile (spec §30): notebooks stripped and
@@ -294,7 +296,7 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 			return fmt.Errorf("mock group %s link: %w", t.Name, err)
 		}
 	}
-	return errors.Join(seedMockBarrier(ctx, pool, g, groupIDs), seedMockQuotas(ctx, pool, groupIDs), seedMockInvitations(ctx, pool, groupIDs), seedMockBackups(ctx, pool), seedMockPrivacy(ctx, pool))
+	return errors.Join(seedMockBarrier(ctx, pool, g, groupIDs), seedMockQuotas(ctx, pool, groupIDs), seedMockInvitations(ctx, pool, groupIDs), seedMockBackups(ctx, pool), seedMockPrivacy(ctx, pool), seedMockUsage(ctx, pool, groupIDs))
 }
 
 // seedMockInvitations is spec §30's pending people: Sam, found in the

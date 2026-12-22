@@ -158,7 +158,7 @@ func (im *importer) run(objects []configio.Object) error {
 		{"code_quality_profiles", im.catalogues("code_quality_profiles")}, {"ai_providers", im.catalogues("ai_providers")}, {"dlp_patterns", im.catalogues("dlp_patterns")},
 		{"naming_rules", im.catalogues("naming_rules")}, {"branch_protection_profiles", im.catalogues("branch_protection_profiles")}, {"repo_locations", im.catalogues("repo_locations")},
 		{"repo_template_archives", im.starterPacks}, {"repo_templates", im.catalogues("repo_templates")},
-		{"settings", im.settings}, {"tutorial_images", im.tutorialImages}, {"tutorials", im.tutorials}, {"policies", im.policies}, {"roles", im.roles}, {"groups", im.groups},
+		{"settings", im.settings}, {"usage_rates", im.usageRates}, {"tutorial_images", im.tutorialImages}, {"tutorials", im.tutorials}, {"policies", im.policies}, {"roles", im.roles}, {"groups", im.groups},
 		{"data_sources", im.catalogues("data_sources")}, {"role_assignments", im.assignments},
 		{"templates", im.templates}, {"runtimes", im.runtimes}, {"access_reviews", im.accessReviews}, {"pending_users", im.pendingUsers}, {"barriers", im.barriers}, {"overrides", im.overrides}, {"igloos", im.igloos}, {"presets", im.presets}, {"projects", im.projects}, {"status_components", im.statusOverrides}} {
 		if err := step.apply(byKind[step.kind]); err != nil {
@@ -456,6 +456,9 @@ func (im *importer) groups(objects []configio.Object) error {
 			return err
 		}
 		if err := im.groupQuotas(p.o.Path, id, f, replace); err != nil {
+			return err
+		}
+		if err := im.groupBudget(p.o.Path, id, f, replace); err != nil {
 			return err
 		}
 	}

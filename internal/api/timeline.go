@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+
+	"github.com/mchrisgm/iglu-code/internal/igloos"
 )
 
 // GetIglooTimeline lists what happened to an igloo, newest first (spec
@@ -39,6 +41,7 @@ func (s *Server) GetIglooTimeline(ctx context.Context, request GetIglooTimelineR
 		if len(e.Keys) > 0 {
 			ev.Keys = &e.Keys
 		}
+		settingsEvent(&ev, e)
 		out.Events[i] = ev
 	}
 	// The "created" entry has no ID and nothing is older than it.
@@ -47,4 +50,24 @@ func (s *Server) GetIglooTimeline(ctx context.Context, request GetIglooTimelineR
 		out.NextBefore = &next
 	}
 	return out, nil
+}
+
+// settingsEvent adds what an event says about the owner's editor settings
+// and dotfiles (spec §26.1, §26.2).
+func settingsEvent(ev *TimelineEvent, e igloos.TimelineEntry) {
+	list := func(items []string) *[]string {
+		if len(items) == 0 {
+			return nil
+		}
+		return &items
+	}
+	ev.Installed, ev.Skipped, ev.Linked = list(e.Installed), list(e.Skipped), list(e.Linked)
+	ev.Script, ev.Output = optional(e.Script), optional(e.Output)
+	if len(e.NotInstalled) > 0 {
+		problems := make([]ExtensionProblem, len(e.NotInstalled))
+		for i, p := range e.NotInstalled {
+			problems[i] = ExtensionProblem{Id: p.ID, Error: p.Error}
+		}
+		ev.NotInstalled = &problems
+	}
 }

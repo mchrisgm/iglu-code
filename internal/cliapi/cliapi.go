@@ -16,9 +16,12 @@ const ClientID = "iglu-cli"
 const (
 	ScopeTunnel     = "tunnel"
 	ScopeIgloosRead = "igloos:read"
+	// ScopeMCP lets the AI assistants on the computer use Iglu (spec §26.4).
+	ScopeMCP = "mcp"
 )
 
-// Scopes are the ones a CLI may ask for, and gets when it names none.
+// Scopes are what a CLI gets when it names none. It may ask for ScopeMCP
+// too, which iglu login --mcp does.
 var Scopes = []string{ScopeIgloosRead, ScopeTunnel}
 
 // Grant types of POST /api/device/token.

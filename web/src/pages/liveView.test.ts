@@ -10,7 +10,7 @@ const igloo = (over: Partial<LiveIgloo>): LiveIgloo => ({
 
 const snap = (igloos: LiveIgloo[]): Snapshot => ({
   sampledAt: '2026-12-20T10:00:00Z',
-  header: { nodes: [], queue: 0, workers: [], egressDeniesPerMinute: 0, loginsLastHour: 0, running: 0, runningCap: 0, browserSessions: 0, tunnels: 0, sitesUp: 0, sitesDown: 0, halts: [] },
+  header: { nodes: [], queue: 0, workers: [], egressDeniesPerMinute: 0, loginsLastHour: 0, running: 0, runningCap: 0, browserSessions: 0, tunnels: 0, sshSessions: 0, sitesUp: 0, sitesDown: 0, halts: [] },
   igloos,
   history: Object.fromEntries(igloos.map((ig) => [ig.id, { cpu: [0.1], memory: [100] }])),
 })

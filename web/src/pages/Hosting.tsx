@@ -7,6 +7,7 @@ import {
   draftOf,
   exposureNames,
   formOf,
+  keptAwakeNote,
   latestEnd,
   stateOf,
   linkTarget,
@@ -317,7 +318,7 @@ export function HostDialog({ iglooId, limits, start = {}, site, onClose, onSaved
         <fieldset className="host-form__options">
           <legend>Options</legend>
           {live && limits.keep_awake !== 'off' && (
-            <Checkbox label="Keep the igloo awake" checked={f.keepAwake} onChange={(e) => set({ keepAwake: e.target.checked })} note="While the site is shared, the igloo skips its idle stop." />
+            <Checkbox label="Keep the igloo awake" checked={f.keepAwake} onChange={(e) => set({ keepAwake: e.target.checked })} note={keptAwakeNote(limits)} />
           )}
           {live && limits.wake_on_request && (
             <Checkbox label="Wake on request" checked={f.wakeOnRequest} onChange={(e) => set({ wakeOnRequest: e.target.checked })} note="A visit starts the sleeping igloo; viewers wait on a page that retries." />

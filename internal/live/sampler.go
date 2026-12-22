@@ -164,9 +164,15 @@ func (s *Sampler) Sample(ctx context.Context) (Snapshot, error) {
 		_ = json.Unmarshal(r.Jobs, &ig.Jobs)
 		var tunnels []Session
 		_ = json.Unmarshal(r.Tunnels, &tunnels)
-		snap.Header.Tunnels += len(tunnels)
+		for _, t := range tunnels {
+			if t.Kind == "ssh" {
+				snap.Header.SSHSessions++
+			} else {
+				snap.Header.Tunnels++
+			}
+		}
 		ig.Sessions = append(append([]Session{}, ig.Sessions...), tunnels...)
-		for i := range ig.Sessions { // only the owner opens a workspace or a tunnel
+		for i := range ig.Sessions { // only the owner opens a workspace, a tunnel or SSH
 			ig.Sessions[i].UserID, ig.Sessions[i].User = ig.OwnerID, ig.Owner
 		}
 		for i := range ig.Sites {

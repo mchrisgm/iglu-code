@@ -29,12 +29,23 @@ type mockEditors struct {
 	open []*http.Server
 	// jobs are the mock igloos' jobs, which outlive one call to an agent.
 	jobs *agentapi.FakeJobs
+	// own is each mock igloo's editor settings, by its address.
+	own map[netip.AddrPort]*agentapi.FakeSettings
 }
 
-// dial is mockDial with the editor information and the jobs kept.
+// dial is mockDial with the editor information, the settings and the jobs kept.
 func (m *mockEditors) dial(addr netip.AddrPort, fingerprint, token string) igloos.Agent {
 	a, _ := mockDial(addr, fingerprint, token).(agentapi.Fake)
 	a.Editor, a.Jobs = m.set, m.jobs
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.own == nil {
+		m.own = map[netip.AddrPort]*agentapi.FakeSettings{}
+	}
+	if m.own[addr] == nil {
+		m.own[addr] = agentapi.NewFakeSettings()
+	}
+	a.Own = m.own[addr]
 	return a
 }
 

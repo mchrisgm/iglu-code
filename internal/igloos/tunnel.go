@@ -14,3 +14,13 @@ func (s *Service) Tunnel(ctx context.Context, ig Igloo, port int) (agentapi.Stre
 	}
 	return agent.Tunnel(ctx, port)
 }
+
+// SSHSession lets one key sign in to a running igloo's SSH server for a
+// minute, and returns the host key to expect there (spec §26.3).
+func (s *Service) SSHSession(ctx context.Context, ig Igloo, req agentapi.SSHSession) (agentapi.SSHReady, error) {
+	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
+	if err != nil {
+		return agentapi.SSHReady{}, err
+	}
+	return agent.SSHSession(ctx, req)
+}

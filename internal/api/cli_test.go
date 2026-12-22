@@ -43,7 +43,7 @@ func withToken(s *Server, method, target, token string, cookies ...*http.Cookie)
 // cliSignIn signs a machine in as the person behind session.
 func cliSignIn(t *testing.T, s *Server, session *http.Cookie, scope string) clitoken.Tokens {
 	t.Helper()
-	d := decode[StartDeviceLogin200JSONResponse](t, form(s, "/api/device/code", url.Values{"client_id": {"iglu-cli"}, "scope": {scope}}))
+	d := decode[StartDeviceLogin200JSONResponse](t, form(s, "/api/device/code", url.Values{"client_id": {"iglu-cli"}, "scope": {scope}, "machine": {"test-laptop"}}))
 	if rec := call(s, http.MethodPost, "/api/device/requests/"+d.UserCode+"/approve", session); rec.Code != http.StatusNoContent {
 		t.Fatalf("approve = %d %s", rec.Code, rec.Body)
 	}

@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } fro
 import { ApiError, deleteJSON, getJSON, postJSON, sendOnce, tagSource, type Me } from '../api/client'
 import type { components } from '../api/schema'
 import { Icon, Time, Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { MonthSoFar } from './MonthSoFar'
 import { NewIgloo, type PickedRepo } from './NewIgloo'
 import { GettingStarted } from './Onboarding'
 import { byProject, type Project } from './projectView'
@@ -135,6 +136,7 @@ export function Dashboard() {
           ))}
         </ul>
       )}
+      <MonthSoFar />
       {igloos && (
         <div className="dashboard__quick" role="group" aria-label="Quick start" data-tour="quick-start">
           <span className="rows__meta">Quick start:</span>

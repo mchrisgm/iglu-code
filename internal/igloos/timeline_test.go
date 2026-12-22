@@ -62,3 +62,32 @@ func TestTimelineShowsWhatTheOwnerMaySeeNewestFirst(t *testing.T) {
 		t.Errorf("done by %q, stop by %q, created %+v", rest[0].By, rest[1].By, rest[3])
 	}
 }
+
+func TestTimelineShowsTheOwnersSettingsAndDotfiles(t *testing.T) {
+	f := newFixture(t, 100, 199)
+	ctx := context.Background()
+	id := f.igloo(t, "one", "running", 0, 0)
+	q := store.New(f.pool)
+	for _, e := range []struct{ kind, data string }{
+		{"settings.extensions", `{"installed": ["a.b"], "skipped": ["c.d"], "failed": [{"id": "e.f", "error": "not found"}]}`},
+		{"dotfiles.failed", `{"repo": "ana/dotfiles", "script": "install.sh", "linked": [], "output": "boom", "error": "install.sh failed"}`},
+	} {
+		if err := q.InsertIglooEvent(ctx, store.InsertIglooEventParams{IglooID: id, Kind: e.kind, DataJson: []byte(e.data)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ig, err := f.Get(ctx, id.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.Timeline(ctx, ig, 0, 2)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	if d := got[0]; d.Repo != "ana/dotfiles" || d.Script != "install.sh" || d.Output != "boom" || d.Error != "install.sh failed" {
+		t.Errorf("dotfiles = %+v", d)
+	}
+	if x := got[1]; !slices.Equal(x.Installed, []string{"a.b"}) || !slices.Equal(x.Skipped, []string{"c.d"}) || !slices.Equal(x.NotInstalled, []ExtensionProblem{{"e.f", "not found"}}) {
+		t.Errorf("extensions = %+v", x)
+	}
+}

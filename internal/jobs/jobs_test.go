@@ -686,6 +686,14 @@ func TestWhatKeepsAnIglooStoppedSkipsItsJobs(t *testing.T) {
 		{"frozen", "skipped", func(_ *testing.T, f *fixture) {
 			f.svc.Frozen = func(context.Context, pgtype.UUID, string) (string, error) { return "maintenance", nil }
 		}, "maintenance"},
+		{"budget used up", "skipped", func(t *testing.T, f *fixture) {
+			f.svc.Budget = func(_ context.Context, owner, group pgtype.UUID) (string, error) {
+				if owner != f.igloo.OwnerID || group != f.igloo.BillingGroupID {
+					t.Errorf("asked about %s and %s", owner, group)
+				}
+				return "Your team's budget for December is used up.", nil
+			}
+		}, "budget for December"},
 		{"policy off", "skipped", func(_ *testing.T, f *fixture) { f.ents["jobs.jobs"] = json.RawMessage(`"off"`) }, "policies"},
 		{"suspended", "skipped", func(t *testing.T, f *fixture) {
 			f.exec(t, `UPDATE users SET status = 'suspended', suspended_reason = 'manual'`)

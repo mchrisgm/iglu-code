@@ -18,7 +18,8 @@ The Dashboard lists your igloos. An igloo is your own workspace: a small compute
 tools, your repositories and the data you may use.
 
 - Cards are sorted under **Running**, **Saved**, **Archived** and **Quarantined**. Above them,
-  Iglu says what waits for you: approvals to decide and your next access review.
+  Iglu says what waits for you: approvals to decide and your next access review. **This month
+  so far** is what your igloos have cost, and a notice says when your team's budget runs low.
 - A card shows its sites, the data attached to it, when it would stop for being idle, and a red
   dot with the count when its template has critical or high vulnerabilities.
 - **More** holds **Patch now**, **Refresh secrets**, **Reset** (back to how the igloo was first
@@ -92,6 +93,26 @@ the soonest first.
 - **Finish** asks what to do while jobs run: keep the igloo running until they end, or stop them.
 
 A job can reach only what its igloo can: the same network, data and secrets.
+
+## What your igloos cost
+<!-- routes: /usage -->
+
+**Usage** in the top bar shows what your igloos used and cost, this month and in the six months
+before, for each igloo and each part of the price.
+
+- A running igloo is charged for its cores and memory. A saved one is charged only for what it
+  stores, so **Finish** when you are done for the day.
+- The new-igloo dialog estimates the cost of a month at the size you choose. It is an estimate:
+  the real figure follows the hours the igloo runs.
+- If your firm allows it, you choose there which of your teams pays (**Billed to**). You can change
+  it later under **Edit settings**, while the igloo is saved or stopped.
+- If you own a group, **My teams** shows what is billed to it and to the groups below it. The
+  group's **Budget** tab shows how much of the month's money is left, and **Ask for a top-up**
+  there asks finance for more.
+
+When a team's budget is used up, your firm may stop new starts until the next month. Iglu then
+says so when you press Start or Resume. Your files are safe meanwhile, and a running igloo carries
+on unless your firm has chosen to save those too.
 
 ## A site's page
 <!-- routes: /sites/* -->
@@ -215,7 +236,12 @@ What you are given ends by itself on its last day. For a data source, ask in the
 **Data** tab or the new-igloo dialog; its owner decides.
 
 **Command line** lists the computers signed in with the `iglu` command, with a button to sign
-each one out.
+each one out, and what [your AI assistant](#your-ai-assistant) did for you.
+
+**SSH keys** lets [your own editor or terminal](#your-own-editor-or-terminal) into your igloos.
+
+**Editor settings** and **Dotfiles** bring [your own setup](#your-editor-settings-and-dotfiles) into
+each new igloo.
 
 ## The iglu command
 <!-- routes: /device -->
@@ -238,11 +264,92 @@ where your profile has **Local forwarding** on.
 | `iglu up` | Opens each of your sites at its name, such as `http://myriskapp.localhost:7700` |
 | `iglu open myriskapp` | Opens the site's own address in your browser |
 | `iglu hosts` | Prints lines for your hosts file, for programs that do not know `.localhost` names |
+| `iglu login --mcp` | Signs in so that [your AI assistant](#your-ai-assistant) can use Iglu too |
 | `iglu logout` | Signs this computer out |
 
 `forward` and `up` run until you press Ctrl+C, and connect again by themselves when the network
 comes back. Only programs on your computer can use what they open. While one is running, your
 igloo counts as in use only when something passes through.
+
+## Your AI assistant
+
+An AI assistant on your own computer, such as Claude Code, Claude Desktop or VS Code's agents, can
+look at your igloos, sites, jobs and data sources, start or finish an igloo, run a job, and ask
+for access. Your profile says how much of that your policies allow, under **Command line → AI
+assistants**.
+
+What the assistant reads goes to the AI service it uses. That is mostly names and statuses and,
+where your policies allow it, the end of a job's log. It never gets your files, passwords or data.
+
+1. [Install the `iglu` command](#the-iglu-command).
+2. Run `iglu login --mcp` with your Iglu address, even if the computer is signed in already, and
+   approve it in your browser.
+3. The command prints how to add Iglu to your assistant. For Claude Code that is
+   `claude mcp add --scope user iglu -- iglu mcp`. Other assistants take the printed lines in
+   their settings file, under `mcpServers`.
+4. Start the assistant again. Claude Desktop has to be quit first: closing its window leaves it
+   running.
+
+Then ask it something, such as "which of my igloos are running?". Before it changes anything,
+Iglu gives it a preview to show you. Read that before you agree: a preview of Finish lists work
+that was not pushed. If your assistant asks you before it uses a tool, keep that on for the tools
+that change something.
+
+Your profile lists what assistants did for you in the last 30 days. **Sign out** beside the
+computer ends their access.
+
+## Your own editor or terminal
+
+Your own VS Code or terminal can work in a running igloo over SSH. It works where your
+profile has **Local editor** on, and it needs **File upload** and **File download** on too.
+
+1. Open the igloo's settings and turn on **Local editor**.
+2. On your computer, run `ssh-keygen -t ed25519` if you have no key yet.
+3. Under **Profile → SSH keys**, choose **Add key** and paste the file that ends in `.pub`.
+   Never paste the other file: it is the secret half, and Iglu does not need it.
+4. Copy the lines under **Connect** to the two files they name.
+5. Run `ssh iglu-my-igloo`, or in VS Code choose **Remote-SSH: Connect to Host** and pick the
+   igloo.
+
+`scp` and `sftp` work with the same name. `ssh -L 8501:localhost:8501 iglu-my-igloo` opens a
+port of the igloo on your computer, for the ports your policy allows.
+
+If VS Code connects but cannot open a window, its server is on a port that your policy does not
+allow. Add this to your VS Code settings, with your igloo's name and ports from
+**Profile → Site ports**:
+
+```json
+"remote.SSH.serverPickPortsFromRange": { "iglu-my-igloo": "8000-8999" }
+```
+
+When Iglu refuses a connection, the line above `Permission denied` that starts with `Iglu:` says
+why. A key opens your igloos until it expires, one year at most. If you lose a computer,
+remove its key: its connections close within seconds.
+
+## Your editor settings and dotfiles
+
+Where your profile has **Settings sync** on, Iglu saves your VS Code settings, keyboard shortcuts,
+snippets and list of extensions from your igloos: every 30 minutes while one runs, and when you
+finish work. Your next new igloo starts with them. The igloos you already have keep the settings
+they have.
+
+**Profile → Editor settings** shows what is saved. Iglu keeps the last five versions:
+
+- To go back, pick an earlier version and choose **Start new igloos with this version**.
+- To remove everything, choose **Clear synced settings**.
+
+An igloo may not allow every extension. Its page says under **Events** which ones were skipped by
+policy. Keep passwords and tokens out of your settings: they go into every igloo you make.
+
+Where your profile has **Dotfiles** on, you can also have your shell set up:
+
+1. Under **Profile → Dotfiles**, choose **Choose a repository** and pick one you can clone.
+2. Name its script, or leave `install.sh`.
+
+Each igloo you make from then on clones it to `~/.dotfiles` and runs the script as you, for five
+minutes at most. Without that script, it links `.bashrc`, `.gitconfig`, `.vimrc` and `.tmux.conf`
+from the repository. The igloo's **Events** show what the script printed. If it failed, fix it and
+run `~/.dotfiles/install.sh` again in the terminal.
 
 ## My data
 <!-- routes: /my-data -->

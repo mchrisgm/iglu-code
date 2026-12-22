@@ -43,6 +43,10 @@ On this computer:
   up [--port N]                   Open all your sites at http://NAME.localhost:7700
   hosts                           Print hosts-file lines for tools that do not know .localhost names
 
+For AI assistants on this computer:
+  login --mcp                     Sign in so that your assistant may use Iglu, and show how to add it
+  mcp                             Serve Iglu's tools to an assistant, which runs this itself
+
   version                         Print this command's version
 
 forward and up run until you press Ctrl+C.
@@ -55,7 +59,7 @@ func main() {
 		_, _ = fmt.Fprintln(os.Stderr, "iglu:", err)
 		os.Exit(1)
 	}
-	a := &app{out: os.Stdout, err: os.Stderr, dir: filepath.Join(config, "iglu"), browse: browse, version: buildVersion()}
+	a := &app{in: os.Stdin, out: os.Stdout, err: os.Stderr, dir: filepath.Join(config, "iglu"), browse: browse, version: buildVersion()}
 	code := a.run(ctx, os.Args[1:])
 	stop()
 	os.Exit(code)
@@ -63,6 +67,7 @@ func main() {
 
 // app is the tool with what it touches on the computer.
 type app struct {
+	in       io.ReadCloser // only iglu mcp reads it
 	out, err io.Writer
 	dir      string // holds the sign-in
 	version  string
@@ -80,7 +85,7 @@ func (e errUsage) Error() string { return string(e) }
 func (a *app) run(ctx context.Context, args []string) int {
 	commands := map[string]func(context.Context, []string) error{
 		"login": a.login, "logout": a.logout, "ls": a.list, "status": a.status, "start": a.start, "sites": a.sites, "open": a.open,
-		"forward": a.forward, "up": a.up, "hosts": a.hosts,
+		"forward": a.forward, "up": a.up, "hosts": a.hosts, "mcp": a.assistant,
 		"version": func(context.Context, []string) error { return a.say("iglu %s", a.version) },
 		"help":    func(context.Context, []string) error { return a.say("%s", strings.TrimSuffix(usage, "\n")) },
 	}

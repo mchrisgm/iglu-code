@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -122,6 +123,7 @@ func serverAddress(given string) (string, error) {
 func (a *app) login(ctx context.Context, args []string) error {
 	flags := a.flags("login")
 	quiet := flags.Bool("no-browser", false, "do not open the browser")
+	assistant := flags.Bool("mcp", false, "let AI assistants on this computer use Iglu, with iglu mcp")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -134,9 +136,13 @@ func (a *app) login(ctx context.Context, args []string) error {
 			return err
 		}
 	case flags.NArg() > 1 || server == "":
-		return errUsage("login [--no-browser] ADDRESS\nADDRESS is the one you open Iglu with in the browser, such as https://iglu.example.com")
+		return errUsage("login [--no-browser] [--mcp] ADDRESS\nADDRESS is the one you open Iglu with in the browser, such as https://iglu.example.com")
 	}
-	config := oauth2.Config{ClientID: cliapi.ClientID, Scopes: cliapi.Scopes, Endpoint: oauth2.Endpoint{
+	scopes := cliapi.Scopes
+	if *assistant {
+		scopes = append(slices.Clone(scopes), cliapi.ScopeMCP)
+	}
+	config := oauth2.Config{ClientID: cliapi.ClientID, Scopes: scopes, Endpoint: oauth2.Endpoint{
 		DeviceAuthURL: server + "/api/device/code", TokenURL: server + "/api/device/token", AuthStyle: oauth2.AuthStyleInParams}}
 	ctx = context.WithValue(ctx, oauth2.HTTPClient, a.http())
 	machine, _ := os.Hostname() // the page then shows only the address and system
@@ -166,7 +172,10 @@ func (a *app) login(ctx context.Context, args []string) error {
 		return err
 	}
 	a.oldVersion()
-	return a.say("This computer is signed in to %s. Run iglu ls to see your igloos.", server)
+	if err := a.say("This computer is signed in to %s. Run iglu ls to see your igloos.", server); err != nil || !*assistant {
+		return err
+	}
+	return a.setUp(ctx)
 }
 
 // oauthFailure puts a refusal of the sign-in into words.

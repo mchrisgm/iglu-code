@@ -10543,6 +10543,83 @@ flags of an unprivileged container; and a container takes new flags only when it
   schedule nobody looked at. A job the importer's policy refuses is named in `jobs_not_added`,
   as sites are.
 
+## D-628: How usage is measured and attributed (§14.1, §14.2, #290)
+
+- **One sample is one minute.** The metering pass runs every 30 seconds and does nothing when the
+  minute is already recorded, so a late tick skips none. An advisory lock keeps it to one server.
+  Minutes when no server ran are not billed: nobody can say what an igloo did then.
+- **What an igloo was given counts even when Proxmox does not answer.** Only the used figures are
+  then 0. Memory used, data source, site, backup, GPU and Windows figures have columns too, since
+  §14.1 lists them although its table does not.
+- **Hours are worked out again** for the current hour and the one before on every pass, because
+  traffic is written a little late. Whose hour it is comes from its first minute and is never
+  changed: this is how a new billing group or cost centre counts from the next hour.
+- **A practice igloo is not metered** (§29.3). A request still in the queue has no container and
+  is not metered either.
+- **Internet traffic holds everything the egress proxy carried**, a data source reached through it
+  included. Data gateway traffic is separate. It has no price, because §14.3 names none.
+- **AI requests are connections** to a provider's hosts, as in the AI usage report (D-457). The
+  proxy does not read inside TLS, so one connection that carries several prompts counts once.
+- **Archive storage** has its column and price and stays 0 until cold archive (P2 row 8).
+- **`usage.allow_billing_group_choice` is off at first.** The billing group decides which quota and
+  budget an igloo counts against, so letting people pick is the firm's decision. The igloo has to be
+  stopped or saved for a change, as for its size: quotas count running igloos.
+
+## D-629: Rates (§14.3)
+
+- **Rates that have begun are never changed or removed**, and new ones begin at a full hour that is
+  still to come. The cost of a past hour is therefore the same in every report. A wrong price is
+  corrected from the next hour on.
+- **`allocated` or `used` is part of the rates**, so switching it does not rewrite history.
+- **One currency a month.** A new currency begins on the first of a month, in the organisation's
+  time zone. Budgets are monthly and hold an amount in the currency of the rates.
+- **An AI provider or GPU model without a price is free**, and hours before the first rates have no
+  cost and no currency. Neither is an error, so metering can run before anyone has set a price.
+- **Published site snapshots** are priced as save points: §14.3 has no rate of their own for them.
+- **Rounding.** Prices and costs are floating point until a report. A statement rounds each part to
+  the penny before it adds, so what is printed adds up.
+- **The estimate** in the new-igloo dialog is the hourly price of the size for the hours and days in
+  `usage.estimate_hours_per_day` and `usage.estimate_days` (8 and 21, from §14.3), and its disk for
+  30 days, because a disk is there on every day of the month.
+
+## D-630: Budgets (§14.4, §23.3, §24.5, #285, #383)
+
+- **A budget covers the group and every group below it**, as pooled quotas do (§5.8). An igloo is
+  held by any used-up budget up its billing group's chain.
+- **The figures are up to five minutes old.** Adding up a month on every start would make starts
+  wait for reports.
+- **Refused, not queued.** Capacity comes back when someone stops; a month's money does not. An igloo
+  accepted before the budget ran out is still built, so nobody gets half of one.
+- **The hard stop is the owner's policy field** `budget.hard_budget_stop`. It holds creates, starts,
+  resumes, a site waking its igloo and job runs, which are recorded as skipped with the reason.
+- **Top-ups** last for their month, one can wait at a time, and the person who asked cannot decide
+  it. Asking and deciding are already two people, so they do not go through change approval again.
+  Setting a budget does.
+- **An alert is sent once** for each budget and percentage in a month. If a top-up lifts a team back
+  under a percentage, crossing it again tells people again.
+- **Members see percentages.** Amounts show what colleagues cost, so they are for group owners and
+  people with `budgets.manage` or `usage.read_all`. "Near" means past the highest alert percentage
+  below 100.
+- **An always-on igloo** needs a budget up its chain. Once the hard stop holds, the igloo goes back to
+  its idle stop.
+
+## D-631: Usage in reports, reviews and configuration (§14.5, §13.3, §13.4)
+
+- **Who sees what** is one parameter, `scope`: `mine`, `groups` (what is billed to groups one owns
+  and those below) and `all` (what a role with `usage.read_all` reaches).
+- **The statement is one HTML file** with a part for each cost centre, sent as a download so that it
+  can be filed. It prints without the site around it.
+- **Charts use one colour and direct labels.** The parts of a cost are compared by length, and a
+  ten-colour stack cannot be told apart.
+- **An access review shows a person's cost** since the calendar quarter began, in the organisation's
+  time zone. It covers all their igloos, whichever group is reviewed, since the question is whether
+  they still use what they have.
+- **A bundle carries the rates in force without a date**, and an import starts them at the next full
+  hour. Past rates are not exported: they price another Iglu's hours. An import refuses rates whose
+  date has passed, because starting them late would be a guess.
+- **Exported igloo configurations name no billing group.** An igloo made from one is billed to its new
+  owner's own team.
+
 ## D-800: The iglu command signs in with the OAuth device flow (§24.7, §15.4)
 
 - **RFC 8628, word for word.** `POST /api/device/code`, `/token` and `/revoke` take and give
@@ -10613,6 +10690,132 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **Only the command is released.** Iglu itself is still built from a checkout, as
   `docs/admin/installing.md` says.
 - `make lint` vets the command for Windows and macOS too, so a break shows before a release.
+
+## D-804: The SSH gateway signs in to igloos itself (§26.3)
+
+- **Two SSH connections, joined by Iglu.** The person's ends at the gateway, which opens a second
+  one to the igloo with a key made for that connection. The person's key never reaches an
+  igloo, and nothing a person leaves in an igloo's `~/.ssh` opens the port.
+- **The igloo is reached before the sign-in succeeds**, so every reason it cannot be shows in the
+  same way: a line above `Permission denied` that starts with `Iglu:`. Refusals are audited
+  once the key is recognised, except those an editor runs into while it waits for its igloo
+  (not running, starting, too many connections).
+- **Connections are rows of `tunnels`** with the kind `ssh`, so the checks every 5 seconds, the
+  policy check every 30, the byte counts, the live console and its close button are those of
+  the `iglu` command. The audit log names them `ssh_session`.
+- **The gateway forwards ports itself**, through the igloo's agent and by `hosting.ports`. The
+  igloo's own SSH server forwards nothing, so it needs no list of ports.
+  `hosting.local_forward` is not asked: it is about the `iglu` command, and SSH already needs
+  uploads and downloads on.
+- **`sync.local_ide` is an igloo setting**, off until the owner turns it on, because the spec
+  checks the igloo's settings and most igloos never need the port. Other settings that are left
+  out start from what the policy allows (D-098), so the registry marks this one
+  `OptIn`. A policy's `defaults.dialog` can still suggest it. The rule that it needs uploads and
+  downloads holds for the igloo's own values too.
+- **The gateway's host key is a sealed server key** in the database, made on first use, so
+  several Iglu servers have the same key and there is no file to look after.
+- **Limits:** ten connections signing in at once from one address and 100 in all, 30 seconds to
+  sign in, 100 channels on a connection, 20 connections for each person.
+- **`SSH_GATEWAY_PORT=off`** runs without it. A port that is taken is logged, and the rest of
+  Iglu starts: people would lose their igloos' web editor over it otherwise.
+- **VS Code's own server** needs a forwarded port. The guide gives the VS Code setting that picks
+  one within `hosting.ports`. Its socket mode needs forwarded sockets, which Iglu refuses,
+  because a socket is not a port that policy can name. This is not tested with VS Code itself.
+
+## D-805: The igloo's SSH server is the agent's (§26.3)
+
+- **A unit of its own, `iglu-sshd.service`,** with a configuration of its own, written while the
+  switch is on and removed with it. Debian's `ssh.service` is masked in the template. Nothing in
+  `/etc/ssh` is read, so a package upgrade or the person cannot loosen it.
+- **It takes `dev`, a key and Iglu's address only,** and the container's firewall lets nobody
+  else reach port 22. The keys are in `/run`, owned by root, each with an `expiry-time` one
+  minute away, which OpenSSH enforces even if the agent stops.
+- **The host key is made in the igloo** and reaches Iglu over the agent's pinned TLS for every
+  connection. That is the pin the spec asks for, and a reset igloo needs no attention.
+- **A template without OpenSSH** makes igloos that work and refuse local editors with a line
+  that says to move to the newest template.
+
+## D-806: How settings sync decides which igloo's settings count (§26.1)
+
+- **An igloo saves only what changed in it.** The spec says the most recent export wins. Taken as
+  written, an old igloo that runs for half an hour would replace what the person set up elsewhere
+  this morning. So Iglu keeps, for each igloo, a hash of the settings the two last agreed on, and
+  a save makes a version only when the igloo's hash is another one.
+- **An old state that comes back is no change.** After a restore, a rollback or a failed import,
+  what the igloo holds is taken as its starting point and is not saved.
+- **The first save** of an igloo that existed before the feature counts only if its owner has no
+  version yet.
+- **Versions are rows of `user_settings_sync`**, five for each person. Going back to one makes it
+  the newest.
+- **The files are encrypted** with `IGLU_ENC_KEYS`, because people keep tokens in `settings.json`.
+  The spec's `files_json` is therefore `files_enc`. The personal data export lists the versions
+  and says where to see the text, so that My data is no way around `features.file_download`.
+- **Extensions are checked by Iglu's server** against the igloo's own policy and installed one at
+  a time once the igloo runs, so a slow gallery does not hold up a new igloo. A skipped or failed
+  one stays on the person's list. One that the template already brings is not listed as theirs.
+- **Machine settings.** The agent writes `telemetry.telemetryLevel`, `http.proxy` and
+  `extensions.allowed` to code-server's machine settings. The gallery is `EXTENSIONS_GALLERY` in
+  code-server's environment, as its
+  [FAQ](https://coder.com/docs/code-server/FAQ) says, so no setting can change it.
+- **Stopping an igloo waits 20 seconds** at most for the save. An emergency stop and a quarantine do
+  not wait. A failure never keeps an igloo from starting or stopping: it is tried five times and
+  then shown in the igloo's events.
+- **An igloo under an emergency stop gives and gets nothing.** It may be compromised, so its
+  settings do not reach the person's other igloos, and it is not sent the token that clones their
+  dotfiles. What was still to come waits until the stop is lifted.
+
+## D-807: Dotfiles run once, as the person (§26.2)
+
+- **They are applied after the igloo runs**, by the same worker as the extensions. The person can
+  work meanwhile, and Iglu can restart in between. A new igloo, a reset one and one that moves
+  to a newer template get them. A restored or resumed one has them already.
+- **The script runs in a login shell as `dev`** with the environment of the person's own terminal, in
+  a process group that is stopped whole after 5 minutes. A script without its execute bit runs
+  with `bash`.
+- **A script that fails is not run again**, because it may have done half its work. The person gets a
+  notification, the event shows the last 4,000 characters it printed, and injected secrets are
+  masked in them.
+- **Linked files replace the template's.** What was there is kept as `NAME.before-dotfiles`.
+- **Only `on` lets files be downloaded** from Profile, as the spec says. With `approval`, a person
+  can still read the files on the page.
+- **`DELETE /api/me/dotfiles`** is added to the spec's `GET` and `PUT`, to remove the choice.
+
+## D-808: The tools of iglu mcp run on the server (§26.4)
+
+- **`iglu mcp` only passes calls on.** The tools, their texts and schemas, the policy, the previews,
+  the limit and the audit are the server's (`GET /api/mcp`, `POST /api/mcp/tools/{tool}`). An old
+  command on a laptop cannot skip a check, and a new tool needs no new command. The command reads
+  the list once, when the assistant starts it, and the server checks every call again.
+- **A tool calls the handler of the page it stands for**, as the person and without their roles, and
+  passes on only the fields it names. So it can do no more than the page, and a field added to a
+  page later does not reach an AI service by itself.
+- **Built with the official Go SDK, v1.9.1.** It answers with the newest protocol version that it and
+  the assistant both know. The types of its tools' arguments become the JSON Schemas it lists.
+- **Only the `iglu` command's sign-in may call a tool.** A browser session is refused, because it
+  can hold roles.
+- **The scope `mcp` opens these two operations alone.** An existing sign-in cannot gain it:
+  `iglu login --mcp` makes a new one, which the person approves in the browser.
+
+## D-809: What an AI assistant is told, and when it may act (§26.4)
+
+- **A preview's token is sealed** with `IGLU_ENC_KEYS` for its person, tool and arguments, so Iglu
+  stores nothing for a preview that nobody confirms. It lasts 10 minutes and works once: a repeat
+  gets the first answer back. If what the preview said is no longer true, nothing is done and the
+  assistant gets a new preview.
+- **Iglu cannot see whether the person agreed.** `confirm` comes from the assistant. The two
+  steps make the consequence visible in the conversation, and the policy field `ai.mcp` is what
+  limits it.
+- **Left out of every answer:** other people's names and addresses, file names, a job's command,
+  parameters and environment, and the details of a refusal. `search` finds igloos, sites, jobs,
+  data sources, projects, repositories, templates and help, and not people or groups.
+- **`request_access`** can ask for a data source or a policy field. It never says who decides.
+- **`job_log_tail` needs `features.file_download: on`** for the igloo, besides `ai.mcp_logs`. A
+  log can print any file, so it would otherwise be a way around that setting. The igloo's agent
+  masks the secrets it was given, and the server then masks what looks like a token or password.
+- **The limit of 60 calls a minute** is `ai.mcp_calls_per_minute`, for each person and in each
+  server's memory, as the other limits are (D-020). Refused calls are audited up to the
+  same number a minute, so that a loop cannot fill the audit log.
+- **Profile shows the newest 50 calls of 30 days**, read from the audit log. Nothing else keeps them.
 
 ## D-810: Branch protection profiles and when they are put on (§10.1)
 

@@ -72,6 +72,16 @@ In this order. Each guide names what it needs from the one before.
 
 10. **The `iglu` command**, for people who want an igloo's ports or their sites on their own
     computer: [The iglu command](docs/admin/command-line.md).
+11. **The SSH gateway**, for people who want their own VS Code or terminal in their igloos:
+    [Local editors over SSH](docs/admin/local-editor.md).
+12. **Settings sync and dotfiles**, for people who want their own editor and shell setup in each
+    igloo: [Settings sync and dotfiles](docs/admin/settings-sync.md). A dotfiles script runs with
+    the person's own rights in the igloo and no more.
+13. **`iglu mcp`**, for people whose AI assistant, on their own computer, should work with their
+    igloos: [Iglu for AI assistants](docs/admin/command-line.md#iglu-for-ai-assistants). Whatever
+    its tools return, such as igloo names, statuses and the ends of job logs, goes to the AI
+    service that person's assistant uses. A log can hold far more than a name, so logs have a
+    switch of their own.
 
 ## Operations
 
@@ -191,6 +201,7 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | `IGLU_WORKSPACE_DOMAIN` | none (required, except in mock mode and with `IGLU_ALLOW_INSECURE_DEV`) | The domain igloos' workspaces are served under, such as `ws.iglu.firm.example`: each igloo opens at `https://<short id>.ws.iglu.firm.example/`. It needs a wildcard DNS record (`*.ws.iglu.firm.example`) pointing at Iglu's reverse proxy and a wildcard TLS certificate for it. Keep it off the main address's cookie scope: not a parent of `IGLU_BASE_URL`'s host. See [Workspaces](docs/admin/workspaces.md). |
 | `IGLU_ALLOW_PATH_WORKSPACES` | off | `1` serves workspaces at `/w/<short id>/` on Iglu's own address instead. Only with `IGLU_MOCK=1` or `IGLU_ALLOW_INSECURE_DEV=1`: a workspace on the main origin runs its JavaScript next to Iglu's, so it could call Iglu's API as you. Never with real users or data. |
 | `IGLU_SHORT_NAME_ADDR` | none | Where Iglu listens on plain HTTP for bare site names, such as `:80` on the internal interface. It only redirects `http://myriskapp/` to `https://myriskapp.<web zone>/`. Unset, short names are not served. See [Hosted sites](docs/admin/hosting.md#short-names). |
+| `SSH_GATEWAY_PORT` | `2222` | The port Iglu listens on for people's own editors and terminals. `off` runs Iglu without its SSH gateway. In mock mode it listens on this machine only. See [Local editors over SSH](docs/admin/local-editor.md). |
 | `IGLU_ALLOW_INSECURE_DEV` | off | `1` accepts a plain-HTTP `IGLU_BASE_URL`, and a red bar on every page says so. For local development only, never with real users or data. |
 | `IGLU_MOCK` | off | `1` simulates every external system (identity provider, Proxmox, source control and the rest). For demos and tests only, never with real users or data. |
 | `IGLU_DEMO` | off | Only with `IGLU_MOCK=1`. `1` adds the demo data: igloos, hosted sites, projects, package mirrors, roles, tutorial progress and status posts. `fresh` leaves the setup wizard half done instead. Both are written once per database. `make demo` sets `1`, `make demo-fresh` sets `fresh`. |
@@ -221,6 +232,7 @@ wins. A value that is not valid stops the server from starting.
 | `MAX_RUNNING_IGLOOS_GLOBAL` | `0` | `capacity.max_running_igloos_global`: How many igloos may run at once across the whole cluster. 0 sets no cap beyond CPU, memory and disk. |
 | `MIGRATE_MAX_GB` | `20` | `igloos.migrate_max_gb`: "Move to new template" copies the igloo's work folder to the new igloo. A folder larger than this is refused before anything is made; its owner can make it smaller first. |
 | `RUNTIME_STORE_DIR` | `""` | `runtimes.store_dir`: The folder on the Iglu host where imported language and tool versions are kept, by checksum, and served to igloos. Put it on encrypted storage. Empty means nothing can be imported. |
+| `DEFAULT_COST_CENTRE` | `"UNALLOCATED"` | `usage.default_cost_centre`: Who pays for an igloo whose billing group has no cost centre and whose owner has none in the directory. A change counts from the next hour. |
 | `AI_GATEWAY_URL` | `""` | `ai.gateway_url`: The address of the firm's AI gateway, such as https://ai.firm.example. With it set and gateway-only mode on, igloos reach AI providers only through the gateway. |
 | `VULN_BLOCK_SEVERITY` | `"critical"` | `templates.vuln_block_severity`: When a vulnerability scan finds something of this severity or worse that has a fix available, the template version is marked deprecated and admins are told. People can still make igloos from a deprecated version; blocking it stays an admin's decision. Choose none to switch this off. |
 | `ADMIN_UPN_PATTERN` | `""` | `admins.admin_upn_pattern`: A regular expression, such as ^adm-.*@firm\.com$. When set, roles count only for a Microsoft account whose sign-in name (UPN) matches it, whatever its letter case, so admins use a separate privileged account for administration. Roles assigned to other accounts stay in place but are inactive. Leave empty to let roles count for every account. |
@@ -439,7 +451,7 @@ could work around it (spec §5.6). The table is generated from the settings regi
 | `hosting.local_forward` | Local forwarding | hard |
 | `ai.ai_providers` | AI providers | hard |
 | `ai.mcp` | Iglu for AI tools on laptops | hard |
-| `ai.mcp_logs` | Log laptop AI tool calls | hard |
+| `ai.mcp_logs` | Job logs for AI tools | hard |
 | `secrets.secret_names` | Secrets | hard |
 | `secrets.personal` | Personal secrets | hard |
 | `secrets.max_personal` | Personal secrets per person | hard |
@@ -553,14 +565,16 @@ Iglu is built in three tiers (spec §0). The core tier (P0) and governed use (P1
 built; the gaps they leave are listed under "Known gaps" in [STATUS.md](STATUS.md), each
 with its decision or issue.
 
-**Scale and convenience (P2), not built yet:** `iglu mcp` (§26.4), Packer VM templates
-(§12.7), config-as-code (§13.4), metering and chargeback (§14), anomaly alerts (§17), encryption-at-rest checks
+**Scale and convenience (P2), not built yet:** Packer VM templates (§12.7),
+config-as-code (§13.4), anomaly alerts (§17), encryption-at-rest checks
 (§18), repo-declared setup (§11.1), PR environments (§11.2), duplicate,
-transfer and export (§25), settings sync and local IDE access (§26), command auditing
+transfer and export (§25), command auditing
 (§12.13), read-only sharing and support access (§12.14), cold archive, server HA and DR
 (§15.3), rolling upgrades (§15.4), team templates (§12.16), GPU workspaces (§12.17), VM
 and Windows workspaces (§12.18), live collaboration (§12.19) and ticketing (§13.5).
-Kerberos sign-in to data sources (§8.2) is a future option and is not offered.
+Kerberos sign-in to data sources (§8.2) is a future option and is not offered. Nor is a remote
+MCP endpoint (§26.4), which an AI assistant would reach over HTTPS and sign in to with OAuth:
+`iglu mcp` runs on the person's own computer.
 
 **Out of scope:** email and Teams delivery of notifications (§22); only the alert
 webhook (§17.4) sends anything outside Iglu.

@@ -1430,6 +1430,10 @@ paths:
           in: query
           required: true
           schema: {type: integer, minimum: 0, maximum: 65536}
+        - name: billing_group
+          in: query
+          description: The group it would be billed to, from the choices; the default one when left out.
+          schema: {type: string, format: uuid}
       responses:
         "200":
           description: The estimate.
@@ -1438,6 +1442,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/CapacityEstimate"
         "401":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
   /api/igloos/choices:
     get:
@@ -1668,6 +1674,14 @@ paths:
                   type: object
                   description: Its igloo settings (key → value), as the dialog shows them.
                   additionalProperties: true
+                billing_group:
+                  type: string
+                  format: uuid
+                  description: |
+                    The team to bill it to from the next hour, as for creating
+                    one (spec §14.2). Changing it needs the igloo stopped or
+                    saved (409 `running`) and room for its disk in the new
+                    team's quota (409 `team_full`).
       responses:
         "200":
           description: The igloo with its new settings.
@@ -2871,8 +2885,10 @@ paths:
         be stricter than the entitlement, never wider. Answers with every
         igloo setting normalised (a setting left out starts from the policy's
         dialog default, held within the entitlement) and each violation,
-        clamped in the result. Changes nothing. The capacity, cost and budget
-        estimates join the answer with those features.
+        clamped in the result. With them come the cost estimate at today's
+        rates and how the budgets it would count against stand (spec §14.3).
+        Whether it would start now is `GET /api/capacity/estimate`. Changes
+        nothing.
       tags: [igloos]
       requestBody:
         required: true
@@ -2890,6 +2906,93 @@ paths:
         "400":
           $ref: "#/components/responses/Error"
         "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/usage:
+    get:
+      operationId: getUsage
+      summary: What igloos used and what it cost.
+      description: |
+        Usage and cost added up by one thing (spec §14.5). Everyone sees their
+        own (`mine`); owners of a group see what is billed to it and to the
+        groups below it (`groups`); `usage.read_all` opens the rest of the
+        organisation, or the part the role is for (`all`). `scopes` says which
+        the signed-in person may ask for. A scope they may not use answers 403.
+        Each hour is priced at the rates in force when it began, and costs
+        nothing before the first rates. Months and days are those of
+        `system.display_tz`. The current hour counts up to the last minute.
+      tags: [usage]
+      parameters:
+        - name: group_by
+          in: query
+          description: What to add up by; `month` by default.
+          schema:
+            type: string
+            enum: [month, day, igloo, user, group, cost_centre, template]
+        - $ref: "#/components/parameters/UsageScope"
+        - $ref: "#/components/parameters/UsageFrom"
+        - $ref: "#/components/parameters/UsageTo"
+        - $ref: "#/components/parameters/UsageUser"
+        - $ref: "#/components/parameters/UsageGroup"
+        - $ref: "#/components/parameters/UsageIgloo"
+        - $ref: "#/components/parameters/UsageCostCentre"
+        - $ref: "#/components/parameters/UsageTemplate"
+      responses:
+        "200":
+          description: The report.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UsageReport"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/usage/export:
+    get:
+      operationId: exportUsage
+      summary: Usage and cost as a CSV file.
+      description: |
+        The same usage as `GET /api/usage`, to the same people (spec §14.5).
+        `month` has a row per person, cost centre and month, in whole pence;
+        `hour` has a row per igloo and hour, with everything measured. The
+        export is audited.
+      tags: [usage]
+      parameters:
+        - name: detail
+          in: query
+          description: A row per month, or per hour; `month` by default.
+          schema:
+            type: string
+            enum: [month, hour]
+        - $ref: "#/components/parameters/UsageScope"
+        - $ref: "#/components/parameters/UsageFrom"
+        - $ref: "#/components/parameters/UsageTo"
+        - $ref: "#/components/parameters/UsageUser"
+        - $ref: "#/components/parameters/UsageGroup"
+        - $ref: "#/components/parameters/UsageIgloo"
+        - $ref: "#/components/parameters/UsageCostCentre"
+        - $ref: "#/components/parameters/UsageTemplate"
+      responses:
+        "200":
+          description: The rows, as a file to save.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
           $ref: "#/components/responses/Error"
   /api/me/first-day:
     get:
@@ -3347,6 +3450,249 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/me/mcp-calls:
+    get:
+      operationId: listMyMcpCalls
+      summary: What AI tools did for the person with the iglu command.
+      description: |
+        Profile → Command line (spec §26.4): the newest 50 calls of the last
+        30 days, refused ones too. `mcp` is what the person's policies allow
+        now.
+      tags: [me]
+      responses:
+        "200":
+          description: The calls.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mcp, calls]
+                properties:
+                  mcp:
+                    $ref: "#/components/schemas/McpLevel"
+                  calls:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/McpCall"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/me/ssh-keys:
+    get:
+      operationId: listMySshKeys
+      summary: The person's SSH public keys, for their own editor.
+      description: |
+        Profile → SSH keys (spec §26.3), the oldest first, expired ones too.
+        `allowed` is whether the person's `sync.local_ide` is `ssh_gateway`.
+        `gateway` is there when it is and the gateway runs.
+      tags: [me]
+      responses:
+        "200":
+          description: The keys.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [keys, allowed, max, max_days]
+                properties:
+                  keys:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/SshKey"
+                  allowed: {type: boolean}
+                  max: {type: integer, description: How many keys a person may have.}
+                  max_days: {type: integer, description: The longest a key may last.}
+                  gateway:
+                    $ref: "#/components/schemas/SshGateway"
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: addMySshKey
+      summary: Register an SSH public key.
+      description: |
+        A Microsoft session needs a recent sign-in (403 `step_up_required`),
+        because the key opens the person's igloos for as long as it lasts. 403 `not_entitled`
+        without `sync.local_ide`; 422 `invalid` naming the field; 409
+        `too_many` or `key_taken`.
+      tags: [me]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [public_key, expires_in_days]
+              properties:
+                label: {type: string, maxLength: 100, description: "Empty takes the key's own comment."}
+                public_key: {type: string, maxLength: 4096, description: "The line of a .pub file: an ed25519 or ECDSA key."}
+                expires_in_days: {type: integer, minimum: 1, maximum: 365}
+      responses:
+        "201":
+          description: The key.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SshKey"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/me/ssh-keys/{id}:
+    delete:
+      operationId: removeMySshKey
+      summary: Remove an SSH key. Its sessions close.
+      tags: [me]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "204":
+          description: The key no longer works.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/me/settings-sync:
+    get:
+      operationId: getMySettingsSync
+      summary: The person's editor settings that new igloos start with.
+      description: |
+        Profile → Editor settings (spec §26.1): the versions Iglu keeps, the
+        newest first. New igloos start with the first. `allowed` is the
+        person's `sync.settings_sync`; `can_download` is whether their
+        `features.file_download` is `on`.
+      tags: [me]
+      responses:
+        "200":
+          description: The versions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [allowed, can_download, keeps, versions]
+                properties:
+                  allowed: {type: boolean}
+                  can_download: {type: boolean}
+                  keeps: {type: integer, description: How many versions Iglu keeps.}
+                  versions:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/EditorSettingsVersion"
+        "401":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: useMySettingsSync
+      summary: Make an earlier version the one new igloos start with.
+      description: |
+        Igloos that exist keep the settings they have. 403 `not_entitled`
+        without `sync.settings_sync`.
+      tags: [me]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version_id]
+              properties:
+                version_id: {type: string, format: uuid}
+      responses:
+        "204":
+          description: New igloos start with it.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: clearMySettingsSync
+      summary: Delete every version of the person's editor settings.
+      description: |
+        Igloos that exist keep the settings they have, and one whose
+        settings change later saves them again.
+      tags: [me]
+      responses:
+        "204":
+          description: Iglu holds none.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/me/dotfiles:
+    get:
+      operationId: getMyDotfiles
+      summary: The repository the person's new igloos get their dotfiles from.
+      description: |
+        Profile → Dotfiles (spec §26.2). `allowed` is the person's
+        `sync.dotfiles`; `dotfiles` is absent until they choose a repository.
+      tags: [me]
+      responses:
+        "200":
+          description: The choice.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [allowed, default_script]
+                properties:
+                  allowed: {type: boolean}
+                  default_script: {type: string, description: The script that runs when the person names none.}
+                  dotfiles:
+                    $ref: "#/components/schemas/Dotfiles"
+        "401":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: setMyDotfiles
+      summary: Choose the dotfiles repository.
+      description: |
+        It is applied to igloos made from now on. 403 `not_entitled` without
+        `sync.dotfiles`; 422 naming the field for a repository the person may
+        not clone (`no_repo`, `sign_in`, `bad_clone`) or a script outside the
+        repository (`bad_script`).
+      tags: [me]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [provider, repo]
+              properties:
+                provider:
+                  $ref: "#/components/schemas/SourceProvider"
+                repo: {type: string, maxLength: 500, description: "The full name, such as `acme/dotfiles`."}
+                script: {type: string, maxLength: 500, description: "A path inside the repository. Empty is `install.sh`."}
+      responses:
+        "204":
+          description: New igloos get it.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: clearMyDotfiles
+      summary: Stop applying dotfiles to new igloos.
+      tags: [me]
+      responses:
+        "204":
+          description: None is chosen.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/device/code:
     post:
       operationId: startDeviceLogin
@@ -3551,6 +3897,98 @@ paths:
                     description: The `hosting.cli_local_port` setting.
         "401":
           $ref: "#/components/responses/Error"
+  /api/mcp:
+    get:
+      operationId: getMcpTools
+      summary: The tools an AI assistant may use for the person.
+      description: |
+        For `iglu mcp` (spec §26.4), which offers them to the assistant over
+        the Model Context Protocol. Needs a CLI token with the `mcp` scope,
+        which `iglu login --mcp` asks for, and `ai.mcp` in the person's
+        policies; a browser's session gets 403. The action tools are listed
+        only at `ai.mcp: actions`, and `job_log_tail` only with
+        `ai.mcp_logs`.
+      tags: [cli]
+      security:
+        - cliToken: []
+      responses:
+        "200":
+          description: The tools.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mcp, instructions, tools]
+                properties:
+                  mcp:
+                    $ref: "#/components/schemas/McpLevel"
+                  instructions: {type: string, description: What the assistant should know about Iglu.}
+                  tools:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/McpTool"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/mcp/tools/{tool}:
+    post:
+      operationId: callMcpTool
+      summary: Run one tool for the person's AI assistant.
+      description: |
+        Runs the same code as the web app for the same person, so their
+        entitlements and information barriers hold (spec §26.4). An action
+        tool answers a first call with a preview and a `preview_token`, and
+        acts on a second call with the same arguments, `confirm` true and
+        that token, if nothing in the preview has changed. Policies are
+        checked on every call. Every call is audited as `mcp.call`, a refused
+        one too. 429 `rate_limited` past `ai.mcp_calls_per_minute`.
+      tags: [cli]
+      security:
+        - cliToken: []
+      parameters:
+        - name: tool
+          in: path
+          required: true
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [arguments]
+              properties:
+                arguments:
+                  type: object
+                  additionalProperties: true
+                  description: What the tool's `input_schema` describes.
+      responses:
+        "200":
+          description: What the tool answers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    type: object
+                    additionalProperties: true
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /api/tunnel:
     get:
       operationId: openTunnel
@@ -3586,12 +4024,12 @@ paths:
   /api/igloos/{id}/tunnels/{tunnel}:
     delete:
       operationId: killTunnel
-      summary: Close a tunnel the iglu command has into an igloo.
+      summary: Close a tunnel or an SSH connection into an igloo.
       description: |
         The live console's Kill (spec §19.5). For the igloo's owner, or with
-        `igloos.control` for the owner's part of the organisation. The tunnel
-        closes within 5 seconds, and that run of the command cannot open it
-        again. Audited as `tunnel.kill`.
+        `igloos.control` for the owner's part of the organisation. It closes
+        within 5 seconds, and that run of the iglu command cannot open it
+        again. Audited as `tunnel.kill` or `ssh_session.kill`.
       tags: [igloos]
       parameters:
         - $ref: "#/components/parameters/IglooId"
@@ -3601,7 +4039,7 @@ paths:
           schema: {type: string, format: uuid}
       responses:
         "204":
-          description: The tunnel is closing.
+          description: It is closing.
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -9416,6 +9854,388 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/chargeback:
+    get:
+      operationId: getChargeback
+      summary: A month's chargeback, a statement per cost centre.
+      description: |
+        Needs `usage.read_all` for any part of the organisation, and covers that
+        part (spec §14.5). A statement has a line per person, in whole pence, and
+        its total is the sum of its lines. `html` is a page to print or save as
+        PDF, each statement on its own page; saving one is audited.
+      tags: [usage]
+      parameters:
+        - name: month
+          in: query
+          required: true
+          description: The month, such as 2026-12.
+          schema:
+            type: string
+            pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+        - name: cost_centre
+          in: query
+          description: Only this cost centre's statement.
+          schema:
+            type: string
+            maxLength: 200
+        - name: format
+          in: query
+          description: "`json` by default."
+          schema:
+            type: string
+            enum: [json, html]
+      responses:
+        "200":
+          description: The statements.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Chargeback"
+            text/html:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/budgets:
+    get:
+      operationId: listBudgets
+      summary: Groups with a monthly budget and how they stand.
+      description: |
+        Needs `budgets.manage` for any part of the organisation; a role limited
+        to some cost centres or groups sees those (spec §14.4). By name.
+      tags: [usage]
+      responses:
+        "200":
+          description: The budgets.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [budgets]
+                properties:
+                  budgets:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/GroupBudget"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/budgets/{group}:
+    get:
+      operationId: getBudget
+      summary: A group's monthly budget, what is spent and its top-ups.
+      description: |
+        Needs `budgets.manage` or `usage.read_all` for the group, or owning it
+        or a group above it (spec §14.4). A budget covers what is billed to the
+        group and to every group below it. A group without one answers with no
+        `amount`, and what it spent.
+      tags: [usage]
+      parameters:
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The budget.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupBudget"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: putBudget
+      summary: Set a group's monthly budget.
+      description: |
+        Needs `budgets.manage` for the group and a sign-in from the last few
+        minutes; goes through change approval (spec §13.1, §14.4). No `amount`
+        takes the budget away. `version` is the one read (0 for a group that
+        never had one). 409 `stale` when it changed since; 422 `invalid` names
+        the field.
+      tags: [usage]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              properties:
+                version:
+                  type: integer
+                  minimum: 0
+                amount:
+                  type: number
+                  format: double
+                  description: A month, over 0, in the currency of the rates.
+                alert_thresholds:
+                  type: array
+                  maxItems: 10
+                  items:
+                    type: integer
+                    minimum: 1
+                    maximum: 200
+                  description: The percentages at which the group's owners and finance are told. Left out, 50, 80 and 100.
+      responses:
+        "200":
+          description: The budget after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupBudget"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/budgets/{group}/top-ups:
+    post:
+      operationId: askBudgetTopUp
+      summary: Ask for more money for this month.
+      description: |
+        For the group's owners, and those with `budgets.manage` for it, with a
+        sign-in from the last few minutes (spec §14.4). Someone else with
+        `budgets.manage` decides, and is told. 409 `no_budget` for a group
+        without one, `conflict` while another waits; 422 `invalid` names the
+        field.
+      tags: [usage]
+      parameters:
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount, reason]
+              properties:
+                amount:
+                  type: number
+                  format: double
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+      responses:
+        "201":
+          description: The top-up, waiting.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BudgetTopUp"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/budgets/{group}/top-ups/{topup}/decision:
+    post:
+      operationId: decideBudgetTopUp
+      summary: Approve or reject a top-up.
+      description: |
+        Needs `budgets.manage` for the group and a sign-in from the last few
+        minutes. An approved amount counts for its month only. 403
+        `own_request` for one's own; 409 `decided` when it was already decided,
+        `over` once its month has passed.
+      tags: [usage]
+      parameters:
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: topup
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approve]
+              properties:
+                approve:
+                  type: boolean
+                note:
+                  type: string
+                  maxLength: 500
+                  description: Shown to who asked.
+      responses:
+        "200":
+          description: The top-up as decided.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BudgetTopUp"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/me/usage:
+    get:
+      operationId: getMyUsage
+      summary: What your igloos cost this month, and your team budgets.
+      description: |
+        For the Dashboard (spec §14.5). The budgets are those your igloos
+        count against, by how much is used and never by amount.
+      tags: [usage]
+      responses:
+        "200":
+          description: This month so far.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyUsage"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/admin/usage-rates:
+    get:
+      operationId: listUsageRates
+      summary: What usage costs, by date.
+      description: |
+        Needs `usage.read_all` for any part of the organisation, or
+        `rates.propose`. The newest first; the set in force has `in_force`.
+      tags: [usage]
+      responses:
+        "200":
+          description: Every set of rates.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rates]
+                properties:
+                  rates:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/UsageRates"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: addUsageRates
+      summary: Add rates from a date on.
+      description: |
+        Needs `rates.propose` and a sign-in from the last few minutes; goes
+        through change approval (spec §13.1, §14.3). Rates are never changed: new
+        ones take over from their first hour. A time that has passed, or none,
+        means the next full hour, so approving late never rewrites what an hour
+        cost. A new currency has to begin on the first of a month. 409 `conflict`
+        when other rates begin then; 422 `invalid` names the field.
+      tags: [usage]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UsageRatesDraft"
+      responses:
+        "201":
+          description: The rates.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UsageRates"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/usage-rates/{id}:
+    delete:
+      operationId: removeUsageRates
+      summary: Remove rates that have not begun.
+      description: |
+        Needs `rates.propose` and a sign-in from the last few minutes; goes
+        through change approval. 409 `in_force` once they have begun.
+      tags: [usage]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "204":
+          description: Removed.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
   /api/admin/barriers:
     get:
@@ -16236,13 +17056,68 @@ components:
       schema:
         type: boolean
         default: false
+    UsageScope:
+      name: scope
+      in: query
+      description: Whose usage; `mine` by default.
+      schema:
+        type: string
+        enum: [mine, groups, all]
+    UsageFrom:
+      name: from
+      in: query
+      description: The first day; the first of this month by default.
+      schema:
+        type: string
+        format: date
+    UsageTo:
+      name: to
+      in: query
+      description: The last day; today by default. At most 1100 days after `from`.
+      schema:
+        type: string
+        format: date
+    UsageUser:
+      name: user
+      in: query
+      description: Only this person's igloos.
+      schema:
+        type: string
+        format: uuid
+    UsageGroup:
+      name: group
+      in: query
+      description: Only what is billed to this group itself.
+      schema:
+        type: string
+        format: uuid
+    UsageIgloo:
+      name: igloo
+      in: query
+      description: Only this igloo, which may be deleted since.
+      schema:
+        type: string
+        format: uuid
+    UsageCostCentre:
+      name: cost_centre
+      in: query
+      schema:
+        type: string
+        maxLength: 200
+    UsageTemplate:
+      name: template
+      in: query
+      description: Only igloos built from this template.
+      schema:
+        type: string
+        maxLength: 63
     VersionedKind:
       name: kind
       in: path
       required: true
       schema:
         type: string
-        enum: [policy, egress_set, naming_rule, repo_location, repo_template, package_registry, ca_bundle, package_profile, code_quality_profile, ai_provider, role, group, override, secret, data_source, setting, barrier, dlp_pattern, tutorial, group_quota, group_policies, role_assignment, template_version, runtime_version, status_component]
+        enum: [policy, egress_set, naming_rule, repo_location, repo_template, package_registry, ca_bundle, package_profile, code_quality_profile, ai_provider, role, group, override, secret, data_source, setting, barrier, dlp_pattern, tutorial, group_quota, group_policies, role_assignment, usage_rates, budget, template_version, runtime_version, status_component]
     VersionedObject:
       name: object
       in: path
@@ -16933,6 +17808,11 @@ components:
           type: string
           format: date-time
           description: The last time any of the person's igloos was in use.
+        cost_this_quarter:
+          type: array
+          description: What the person's igloos cost since the calendar quarter began, one amount for each currency; empty when nothing. Left out while no usage rates are in force.
+          items:
+            $ref: "#/components/schemas/Money"
         group_policies:
           type: array
           description: The policies the item's group carries, at their current versions; what this membership gives.
@@ -17197,7 +18077,8 @@ components:
           enum: [created, action.start, action.stop, action.restart, action.finish, action.park, action.autosave,
             action.snapshot, action.save_point.delete, action.restore, action.reset, action.clone, action.delete,
             action.done, action.failed, provision.failed, agent.enrolled, settings.edited, reconcile.fixed,
-            clone.done, clone.failed, recovery.error, action.runtime.upgrade, placement, moved, action.move_off]
+            clone.done, clone.failed, recovery.error, action.runtime.upgrade, placement, moved, action.move_off,
+            settings.imported, settings.extensions, settings.not_saved, settings.failed, dotfiles.applied, dotfiles.failed]
         by:
           type: string
           description: Who asked, for an action or a settings edit.
@@ -17216,6 +18097,31 @@ components:
         what:
           type: string
           description: What the reconcile loop put right.
+        installed:
+          type: array
+          items: {type: string}
+          description: The owner's editor extensions that were installed.
+        skipped:
+          type: array
+          items: {type: string}
+          description: The owner's editor extensions that the igloo's extension policy does not allow.
+        not_installed:
+          type: array
+          description: The owner's editor extensions that did not install.
+          items:
+            $ref: "#/components/schemas/ExtensionProblem"
+        script: {type: string, description: The dotfiles script that ran. Absent when the repository has none.}
+        linked:
+          type: array
+          items: {type: string}
+          description: The dotfiles linked into the home folder, when there is no script.
+        output: {type: string, description: The end of what the dotfiles script printed.}
+    ExtensionProblem:
+      type: object
+      required: [id, error]
+      properties:
+        id: {type: string}
+        error: {type: string}
     DiskUsage:
       type: object
       additionalProperties: false
@@ -17424,7 +18330,7 @@ components:
     LiveHeader:
       type: object
       additionalProperties: false
-      required: [nodes, queue, workers, egressDeniesPerMinute, loginsLastHour, running, runningCap, browserSessions, tunnels, sitesUp, sitesDown, halts]
+      required: [nodes, queue, workers, egressDeniesPerMinute, loginsLastHour, running, runningCap, browserSessions, tunnels, sshSessions, sitesUp, sitesDown, halts]
       properties:
         nodes:
           type: array
@@ -17456,6 +18362,9 @@ components:
         tunnels:
           type: integer
           description: Ports and sites the iglu command has open.
+        sshSessions:
+          type: integer
+          description: Connections through the SSH gateway (spec §26.3).
         sitesUp:
           type: integer
           description: Hosted sites that answer.
@@ -17667,8 +18576,8 @@ components:
         sessions:
           type: array
           description: |
-            The people using it now. Only browser sessions exist until the SSH
-            gateway, CLI tunnels, desktops and collaboration are built.
+            The people using it now, in a browser, through a tunnel or over
+            SSH. Desktops and collaboration come when they are built.
           items:
             $ref: "#/components/schemas/LiveSession"
         quarantined:
@@ -17781,6 +18690,20 @@ components:
         since:
           type: string
           format: date-time
+    SshGateway:
+      type: object
+      description: How the person's own SSH programs reach their igloos (spec §26.3).
+      required: [host, port, fingerprint, known_host, igloos, config]
+      properties:
+        host: {type: string}
+        port: {type: integer}
+        fingerprint: {type: string, description: "The gateway's host key, as ssh shows it on the first connection."}
+        known_host: {type: string, description: The gateway's line for `~/.ssh/known_hosts`.}
+        igloos:
+          type: array
+          description: The person's igloos that take these connections. Each name is the user to sign in as.
+          items: {type: string}
+        config: {type: string, description: An entry for each of those igloos for `~/.ssh/config`.}
     LiveSession:
       type: object
       description: Someone using an igloo now.
@@ -17789,10 +18712,10 @@ components:
         id:
           type: string
           format: uuid
-          description: A tunnel's id, for ending it. Browser sessions have none.
+          description: The id of a tunnel or an SSH connection, for ending it. Browser sessions have none.
         kind:
           type: string
-          enum: [browser, tunnel]
+          enum: [browser, tunnel, ssh]
         userId:
           type: string
           format: uuid
@@ -17800,7 +18723,7 @@ components:
           type: string
         app:
           type: string
-          description: The workspace app, or for a tunnel its port or site.
+          description: The workspace app, for a tunnel its port or site, and `SSH` for an SSH connection.
         since:
           type: string
           format: date-time
@@ -17910,6 +18833,13 @@ components:
             The project the igloo is for ("New igloo for this project", spec
             §10.1): one the person owns or collaborates on, not archived; 422
             `invalid` otherwise.
+        billing_group:
+          type: string
+          format: uuid
+          description: |
+            The team it is billed to (spec §14.2), from the choices'
+            `billing`; the default when left out. Another one answers 422
+            `billing_group`.
         repos:
           type: array
           maxItems: 10
@@ -18414,6 +19344,22 @@ components:
               type: integer
             cores_limit:
               type: integer
+        billing:
+          $ref: "#/components/schemas/BillingChoices"
+    BillingChoices:
+      type: object
+      description: Who a new igloo is billed to (spec §14.2).
+      required: [groups]
+      properties:
+        default:
+          description: The team whose policy gives the person the most cores. Absent when they are in none.
+          allOf:
+            - $ref: "#/components/schemas/NamedRef"
+        groups:
+          type: array
+          description: The teams they may bill it to instead, by name. Empty unless `usage.allow_billing_group_choice` is on.
+          items:
+            $ref: "#/components/schemas/NamedRef"
     AIProviderChoice:
       type: object
       required: [id, name, description, egress_domains, via_gateway, data_terms_url, acknowledged]
@@ -19033,6 +19979,79 @@ components:
         created_at: {type: string, format: date-time}
         last_used_at: {type: string, format: date-time}
         expires_at: {type: string, format: date-time}
+    McpLevel:
+      type: string
+      enum: ["off", read, actions]
+      description: The `ai.mcp` policy field for a person.
+    McpTool:
+      type: object
+      required: [name, title, description, input_schema, action, destructive]
+      properties:
+        name: {type: string}
+        title: {type: string}
+        description: {type: string}
+        input_schema:
+          type: object
+          additionalProperties: true
+          description: The JSON Schema of the arguments.
+        action: {type: boolean, description: "It changes something, after a preview."}
+        destructive: {type: boolean, description: "What it changes may end running work."}
+    McpCall:
+      type: object
+      required: [at, tool, arguments, result, action]
+      properties:
+        at: {type: string, format: date-time}
+        tool: {type: string}
+        arguments:
+          type: object
+          additionalProperties: {type: string}
+          description: "What the tool was given, secrets masked and cut to 200 characters each."
+        result:
+          type: string
+          description: "`ok`, `preview`, or the code of the refusal, such as `rate_limited`."
+        action: {type: boolean, description: "It changed something."}
+        machine: {type: string, description: "The computer it came from, while it is signed in."}
+    EditorSettingsVersion:
+      type: object
+      required: [id, updated_at, files, extensions]
+      properties:
+        id: {type: string, format: uuid}
+        updated_at: {type: string, format: date-time, description: "When an igloo saved it, or the person went back to it."}
+        igloo: {type: string, description: "The igloo it came from, while that exists."}
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/EditorSettingsFile"
+        extensions:
+          type: array
+          items: {type: string}
+    EditorSettingsFile:
+      type: object
+      required: [name, text]
+      properties:
+        name: {type: string, description: "`settings.json`, `keybindings.json` or a file under `snippets/`."}
+        text: {type: string}
+    Dotfiles:
+      type: object
+      required: [provider, repo, script, updated_at]
+      properties:
+        provider:
+          $ref: "#/components/schemas/SourceProvider"
+        repo: {type: string}
+        script: {type: string}
+        updated_at: {type: string, format: date-time}
+    SshKey:
+      type: object
+      required: [id, label, type, fingerprint, created_at, expires_at, expired]
+      properties:
+        id: {type: string, format: uuid}
+        label: {type: string}
+        type: {type: string, description: "Such as `ssh-ed25519`."}
+        fingerprint: {type: string, description: "As `ssh-keygen -l` shows it, `SHA256:…`."}
+        created_at: {type: string, format: date-time}
+        expires_at: {type: string, format: date-time}
+        expired: {type: boolean}
+        last_used_at: {type: string, format: date-time}
     DeviceRequest:
       type: object
       required: [user_code, machine, os, version, scopes, created_at, expires_at]
@@ -19109,6 +20128,10 @@ components:
           type: string
           format: uuid
           description: The project the igloo was made for, if any (spec §10.1).
+        billing_group:
+          type: string
+          format: uuid
+          description: The team it is billed to (spec §14.2), if any.
         host_unavailable:
           type: boolean
           description: |
@@ -19483,7 +20506,7 @@ components:
           description: Object types to include.
           items:
             type: string
-            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, dlp_patterns, naming_rules, branch_protection_profiles, repo_locations, repo_templates, ai_providers, templates, runtimes, access_reviews, pending_users, igloos, tutorials, projects, status_components, barriers, overrides]
+            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, dlp_patterns, naming_rules, branch_protection_profiles, repo_locations, repo_templates, ai_providers, templates, runtimes, access_reviews, pending_users, igloos, tutorials, projects, status_components, barriers, overrides, usage_rates]
         group_members:
           type: boolean
           description: With `groups`, add each group's members added by hand.
@@ -20884,6 +21907,10 @@ components:
           description: Igloo setting key → chosen value. Leave a setting out to take its default.
           maxProperties: 200
           additionalProperties: true
+        billing_group:
+          type: string
+          format: uuid
+          description: The group it would be billed to, as for creating one; the default when left out.
     SettingsChecked:
       type: object
       required: [settings, violations]
@@ -20896,6 +21923,30 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SettingViolation"
+        estimate:
+          description: What an igloo with these settings would cost in a month. Absent when no rates are set.
+          allOf:
+            - $ref: "#/components/schemas/CostEstimate"
+        budgets:
+          type: array
+          description: The budgets it would count against, its own group's first. Absent without metering.
+          items:
+            $ref: "#/components/schemas/BudgetStatus"
+    CostEstimate:
+      type: object
+      required: [monthly, currency, hours_per_day, days]
+      properties:
+        monthly:
+          type: number
+          format: double
+        currency:
+          type: string
+        hours_per_day:
+          type: integer
+          description: How long a day it is assumed to run (`usage.estimate_hours_per_day`).
+        days:
+          type: integer
+          description: How many days of the month (`usage.estimate_days`).
     SettingViolation:
       type: object
       required: [field, code, message]
@@ -21594,6 +22645,442 @@ components:
                 type: string
                 enum: [cpu, memory, disk]
               days: {type: integer}
+    UsageAmounts:
+      type: object
+      description: What was used. A GB is 2^30 bytes.
+      required: [core_hours, core_hours_used, memory_gb_hours, memory_gb_hours_used, disk_gb_hours, snapshot_gb_hours, archive_gb_hours, backup_gb_hours, published_gb_hours, egress_gb, data_gb, ai_requests, ai_gb, site_requests, site_gb, job_hours, gpu_hours, windows_vm_hours]
+      properties:
+        core_hours:
+          type: number
+          format: double
+          description: Cores given × hours running.
+        core_hours_used:
+          type: number
+          format: double
+          description: Cores in use × hours, as Proxmox reports them.
+        memory_gb_hours:
+          type: number
+          format: double
+        memory_gb_hours_used:
+          type: number
+          format: double
+        disk_gb_hours:
+          type: number
+          format: double
+          description: Disk given × hours, running or not.
+        snapshot_gb_hours:
+          type: number
+          format: double
+          description: Save points × hours.
+        archive_gb_hours:
+          type: number
+          format: double
+        backup_gb_hours:
+          type: number
+          format: double
+        published_gb_hours:
+          type: number
+          format: double
+          description: Published site snapshots × hours.
+        egress_gb:
+          type: number
+          format: double
+          description: Through the egress proxy, both ways.
+        data_gb:
+          type: number
+          format: double
+          description: Through the data gateway, both ways.
+        ai_requests:
+          type: number
+          format: double
+        ai_gb:
+          type: number
+          format: double
+        site_requests:
+          type: number
+          format: double
+        site_gb:
+          type: number
+          format: double
+        job_hours:
+          type: number
+          format: double
+        gpu_hours:
+          type: number
+          format: double
+        windows_vm_hours:
+          type: number
+          format: double
+    Money:
+      type: object
+      required: [currency, amount]
+      properties:
+        currency: {type: string}
+        amount: {type: number, format: double}
+    UsageCost:
+      type: object
+      description: What it cost, by what is charged for.
+      required: [cpu, memory, disk, snapshots, archive, backups, egress, ai, gpu, windows, total]
+      properties:
+        cpu:
+          type: number
+          format: double
+        memory:
+          type: number
+          format: double
+        disk:
+          type: number
+          format: double
+        snapshots:
+          type: number
+          format: double
+          description: Save points and published site snapshots.
+        archive:
+          type: number
+          format: double
+        backups:
+          type: number
+          format: double
+        egress:
+          type: number
+          format: double
+        ai:
+          type: number
+          format: double
+        gpu:
+          type: number
+          format: double
+        windows:
+          type: number
+          format: double
+        total:
+          type: number
+          format: double
+    UsageRow:
+      type: object
+      required: [key, label, currency, igloos, used, cost]
+      properties:
+        key:
+          type: string
+          description: The month, day, id or cost centre. Empty for igloos billed to no group.
+        label:
+          type: string
+          description: A name to show. Empty when there is none, such as for a deleted group.
+        currency:
+          type: string
+          description: Such as GBP. Empty for usage from before the first rates, which has no price.
+        igloos:
+          type: integer
+          description: How many igloos it adds up.
+        used:
+          $ref: "#/components/schemas/UsageAmounts"
+        cost:
+          $ref: "#/components/schemas/UsageCost"
+    UsageReport:
+      type: object
+      required: [scope, scopes, group_by, from, to, rows]
+      properties:
+        scope:
+          type: string
+          enum: [mine, groups, all]
+        scopes:
+          type: array
+          description: The scopes the signed-in person may ask for.
+          items:
+            type: string
+            enum: [mine, groups, all]
+        group_by:
+          type: string
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        rows:
+          type: array
+          description: Months and days in order; the rest by cost, the largest first. A key has a row per currency.
+          items:
+            $ref: "#/components/schemas/UsageRow"
+    ChargebackLine:
+      type: object
+      required: [user, name, igloos, used, cost]
+      properties:
+        user:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: Empty when the account is gone.
+        igloos:
+          type: integer
+        used:
+          $ref: "#/components/schemas/UsageAmounts"
+        cost:
+          $ref: "#/components/schemas/UsageCost"
+    ChargebackStatement:
+      type: object
+      required: [cost_centre, currency, lines, total]
+      properties:
+        cost_centre:
+          type: string
+        currency:
+          type: string
+          description: Empty for usage from before the first rates, which has no price.
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChargebackLine"
+        total:
+          $ref: "#/components/schemas/UsageCost"
+    Chargeback:
+      type: object
+      required: [month, complete, statements, rates]
+      properties:
+        month:
+          type: string
+        complete:
+          type: boolean
+          description: Whether the month is over.
+        statements:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChargebackStatement"
+        rates:
+          type: array
+          description: The rates the month was priced at, oldest first.
+          items:
+            $ref: "#/components/schemas/UsageRates"
+    UsageRatesDraft:
+      type: object
+      description: What usage costs. A price left out is 0.
+      required: [currency, basis]
+      properties:
+        effective_from:
+          type: string
+          format: date-time
+          description: The first hour they hold for; the next full hour when left out or passed.
+        currency:
+          type: string
+          description: An ISO 4217 code such as GBP.
+          pattern: '^[A-Z]{3}$'
+        basis:
+          type: string
+          enum: [allocated, used]
+          description: Whether running time is charged for the cores and memory an igloo was given, or for what it used.
+        per_vcpu_hour_running:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1000000
+          description: For each core and hour an igloo runs.
+        per_gb_ram_hour_running:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1000000
+          description: For each GB of memory and hour an igloo runs.
+        per_gb_day_disk:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1000000
+          description: For each GB of disk and day, running or not.
+        per_gb_day_snapshot:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1000000
+          description: For each GB of save points and published sites, and day.
+        per_gb_day_archive:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1000000
+          description: For each GB archived, and day.
+        per_gb_day_backup:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1000000
+          description: For each GB of backups, and day.
+        per_gb_egress:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1000000
+          description: For each GB through the egress proxy, either way.
+        per_windows_vm_hour:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1000000
+          description: For each hour a Windows VM runs.
+        per_ai_request:
+          type: object
+          description: For each request, by AI provider name; one not named is free.
+          maxProperties: 200
+          additionalProperties:
+            type: number
+            format: double
+        per_gpu_hour:
+          type: object
+          description: For each GPU and hour, by model; one not named is free.
+          maxProperties: 200
+          additionalProperties:
+            type: number
+            format: double
+    GroupBudget:
+      type: object
+      required: [group, cost_centre, version, alert_thresholds, month, currency, spent, topped_up, percent, used_up, waiting, can_manage]
+      properties:
+        group:
+          $ref: "#/components/schemas/NamedRef"
+        cost_centre:
+          type: string
+        version:
+          type: integer
+          description: 0 while the group never had a budget.
+        amount:
+          type: number
+          format: double
+          description: A month; left out without a budget.
+        alert_thresholds:
+          type: array
+          items:
+            type: integer
+          description: Percentages, in order.
+        updated_at:
+          type: string
+          format: date-time
+        updated_by:
+          $ref: "#/components/schemas/NamedRef"
+        change_request:
+          type: string
+          format: uuid
+          description: The change request that last set it.
+        month:
+          type: string
+          description: This month, as 2026-12.
+        currency:
+          type: string
+          description: The currency of the rates in force; empty without any.
+        spent:
+          type: number
+          format: double
+          description: This month so far, a few minutes old, for the group and those below it.
+        topped_up:
+          type: number
+          format: double
+          description: Approved top-ups of this month.
+        percent:
+          type: integer
+          description: How much of the budget and its top-ups is spent; 0 without a budget.
+        used_up:
+          type: boolean
+        waiting:
+          type: boolean
+          description: Whether a top-up of this month waits for a decision.
+        can_manage:
+          type: boolean
+          description: Whether you may set it and decide top-ups.
+        can_ask:
+          type: boolean
+          description: Whether you may ask for a top-up. Only on a single group's budget.
+        top_ups:
+          type: array
+          items:
+            $ref: "#/components/schemas/BudgetTopUp"
+          description: This month's, the newest first. Only on a single group's budget.
+    BudgetTopUp:
+      type: object
+      required: [id, amount, reason, status, requested_at, mine]
+      properties:
+        id:
+          type: string
+          format: uuid
+        amount:
+          type: number
+          format: double
+        reason:
+          type: string
+        status:
+          type: string
+          enum: [pending, approved, rejected]
+        requested_by:
+          $ref: "#/components/schemas/NamedRef"
+        requested_at:
+          type: string
+          format: date-time
+        decided_by:
+          $ref: "#/components/schemas/NamedRef"
+        decided_at:
+          type: string
+          format: date-time
+        note:
+          type: string
+        mine:
+          type: boolean
+          description: Whether you asked for it, so someone else decides.
+    BudgetStatus:
+      type: object
+      description: How much of a team's budget is used, without the amounts.
+      required: [group, month_name, percent, state, blocks_starts]
+      properties:
+        group:
+          $ref: "#/components/schemas/NamedRef"
+        month_name:
+          type: string
+          description: The budget's month, as December.
+        percent:
+          type: integer
+        state:
+          type: string
+          enum: [ok, near, used_up]
+          description: "`near` is past the last alert threshold below 100%."
+        blocks_starts:
+          type: boolean
+          description: Whether you cannot start igloos billed to the team for the rest of the month.
+    MyUsage:
+      type: object
+      required: [month, month_name, currency, cost, budgets]
+      properties:
+        month:
+          type: string
+          description: This month, as 2026-12.
+        month_name:
+          type: string
+        currency:
+          type: string
+          description: Empty while there are no rates, so usage has no price.
+        cost:
+          $ref: "#/components/schemas/UsageCost"
+        budgets:
+          type: array
+          items:
+            $ref: "#/components/schemas/BudgetStatus"
+    UsageRates:
+      allOf:
+        - $ref: "#/components/schemas/UsageRatesDraft"
+        - type: object
+          required: [id, effective_from, in_force, created_at]
+          properties:
+            id:
+              type: string
+              format: uuid
+            effective_from:
+              type: string
+              format: date-time
+            in_force:
+              type: boolean
+            created_at:
+              type: string
+              format: date-time
+            created_by:
+              $ref: "#/components/schemas/NamedRef"
+            change_request:
+              type: string
+              format: uuid
     NamedRef:
       type: object
       description: A group or a person, by id and name.

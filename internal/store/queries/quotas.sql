@@ -115,3 +115,18 @@ SELECT g.id FROM up JOIN groups g ON g.id = up.mine LEFT JOIN group_quotas q ON 
 GROUP BY g.id, g.is_builtin, g.name
 ORDER BY count(q.group_id) > 0 DESC, g.is_builtin, lower(g.name)
 LIMIT 1;
+
+-- name: BillingChoices :many
+-- The groups someone is in, themselves or through a group below, and the
+-- built-in one everyone is in, by name (spec §14.2).
+WITH RECURSIVE up (group_id, depth) AS (
+    SELECT m, 0 FROM member_groups_of(@person::uuid) AS m
+    UNION
+    SELECT p.parent_group_id, u.depth + 1 FROM up u JOIN group_parents p ON p.group_id = u.group_id WHERE u.depth < 10
+)
+SELECT id, name, is_builtin FROM groups WHERE is_builtin OR id IN (SELECT group_id FROM up) ORDER BY lower(name), id;
+
+-- name: SetIglooBillingGroup :execrows
+-- Moves a stopped or saved igloo to another billing group (spec §14.2); its
+-- hours so far stay with the one before.
+UPDATE igloos SET billing_group_id = @billing_group_id WHERE id = @id AND status IN ('stopped', 'saved');

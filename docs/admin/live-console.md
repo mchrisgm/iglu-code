@@ -78,12 +78,13 @@ network in and out (bytes a second), and disk (share used), with the last ten mi
 CPU and memory.
 
 The strip at the top counts the open tunnels of the [iglu command](command-line.md), and an
-igloo's drawer lists who reaches which port or site. **Close tunnel** there needs
-`igloos.control`.
+igloo's drawer lists who reaches which port or site. It counts and lists the connections of
+people's [own editors and terminals](local-editor.md) in the same way. **Close tunnel** and
+**Close connection** there need `igloos.control`.
 
 **Running jobs** counts an igloo's jobs that run now; point at it for their names.
 
-Not shown yet, because the features behind them are not built: SSH, desktop
+Not shown yet, because the features behind them are not built: desktop
 and collaboration sessions (and killing them), alerts, GPU utilisation and
 support access ([#322](https://github.com/mchrisgm/iglu-code/issues/322)).
 

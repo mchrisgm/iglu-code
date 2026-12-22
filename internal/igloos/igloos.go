@@ -106,6 +106,12 @@ type Service struct {
 	// Frozen, if set, returns the message of a freeze in force that covers an
 	// owner's igloo made from a template, or "" (spec §15.1).
 	Frozen func(ctx context.Context, owner pgtype.UUID, template string) (string, error)
+	// Budget, if set, returns why a used-up budget blocks an owner's new
+	// starts billed to group, or "" (spec §14.4).
+	Budget func(ctx context.Context, owner, group pgtype.UUID) (string, error)
+	// KeptAwake, if set, says whether a hosted site keeps an igloo from its
+	// idle stop (spec §24.5); unset, a shared one set to does.
+	KeptAwake func(ctx context.Context, igloo pgtype.UUID) (bool, error)
 	// agentWait is how long Iglu waits for an agent that has just started to
 	// answer, asking every retry.
 	agentWait, retry time.Duration

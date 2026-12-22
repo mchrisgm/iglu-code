@@ -146,12 +146,13 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 	}
 	out.Counts.Igloos, out.Counts.Running = int(count.Total), int(count.Running)
 	out.Counts.MaxIgloos, out.Counts.MaxRunning = entitled[int](ents, "igloos.max_igloos"), entitled[int](ents, "igloos.max_running_igloos")
-	group, err := s.billingFor(ctx, session.UserID, ents)
+	billing, err := s.billingChoices(ctx, session.UserID, ents)
 	if err != nil {
 		return nil, err
 	}
-	if group != "" && s.quotas != nil {
-		team, err := s.quotas.TightestCores(ctx, group)
+	out.Billing = &billing
+	if billing.Default != nil {
+		team, err := s.quotas.TightestCores(ctx, billing.Default.Id.String())
 		if err != nil {
 			return nil, err
 		}
@@ -233,7 +234,7 @@ func (s *Server) CreateIgloo(ctx context.Context, request CreateIglooRequestObje
 		return refusedAnswer(refused{status: http.StatusBadRequest, body: Error{Error: "bad_request",
 			Message: "Send a name, a template, at most 10 repositories and the settings as an object of at most 200 entries."}})
 	}
-	n := igloos.NewIgloo{Owner: session.UserID, Name: b.Name, Template: b.TemplateId}
+	n := igloos.NewIgloo{Owner: session.UserID, Name: b.Name, Template: b.TemplateId, BillingGroup: text(b.BillingGroup)}
 	if b.Description != nil {
 		n.Description = *b.Description
 	}
@@ -368,9 +369,16 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 		return *refusal, err
 	}
 	n.MaxIgloos, n.MaxRunning = entitled[int](ents, "igloos.max_igloos"), entitled[int](ents, "igloos.max_running_igloos")
-	if n.BillingGroup, err = s.billingFor(ctx, n.Owner, ents); err != nil {
-		return answer{}, err
+	group, not, err := s.pickBilling(ctx, n.Owner, ents, n.BillingGroup)
+	if not != nil && moved { // left that team since, or may no longer choose
+		group, not, err = s.pickBilling(ctx, n.Owner, ents, "")
 	}
+	if err != nil {
+		return answer{}, err
+	} else if not != nil {
+		return refusedAnswer(*not)
+	}
+	n.BillingGroup = group
 	ig, err := s.igloos.Create(ctx, audit.Event{Actor: s.auditActor(ctx, session), RequestID: RequestID(ctx)}, n)
 	var no *igloos.Refusal
 	if errors.As(err, &no) {
