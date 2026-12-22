@@ -622,8 +622,15 @@ func seedDemoFresh(ctx context.Context, pool *pgxpool.Pool) error {
 	if err != nil || first == 0 {
 		return err
 	}
-	return store.New(pool).SaveSetupStep(ctx, store.SaveSetupStepParams{Step: "storage",
-		Entry: []byte(`{"state":"done","at":"` + time.Now().UTC().Format(time.RFC3339) + `"}`)})
+	// With the groups and the template the lean seed has, these make four of
+	// the wizard's eight steps done.
+	entry := []byte(`{"state":"done","at":"` + time.Now().UTC().Format(time.RFC3339) + `"}`)
+	for _, step := range []string{"storage", "security"} {
+		if err := store.New(pool).SaveSetupStep(ctx, store.SaveSetupStepParams{Step: step, Entry: entry}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // restoreDemoContainers puts back the igloos' containers after a restart: mock

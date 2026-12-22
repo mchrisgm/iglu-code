@@ -5,6 +5,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -155,7 +156,7 @@ func TestTheDemoStoryIsSeededOnceAndItsIgloosRun(t *testing.T) {
 		Profiles: packages.NewProfiles(pool)}
 	dir := t.TempDir()
 	must(writeDemoBundle(ctx, exporter, dir))
-	bundle, err := os.ReadFile(filepath.Join(dir, "iglu-demo-config.zip"))
+	bundle, err := os.ReadFile(filepath.Join(dir, "iglu-demo-config.zip")) // #nosec G304 -- the test's own temp dir
 	must(err)
 	_, files, signed, err := configio.Read(bundle)
 	must(err)
@@ -180,7 +181,7 @@ func TestTheDemoSetupIsHalfDoneOnce(t *testing.T) {
 		}
 	}
 	raw, err := store.New(pool).SetupProgress(ctx)
-	if err != nil || len(raw) == 0 {
+	if err != nil || !strings.Contains(string(raw), `"storage"`) || !strings.Contains(string(raw), `"security"`) {
 		t.Errorf("setup progress = %s, %v", raw, err)
 	}
 }
