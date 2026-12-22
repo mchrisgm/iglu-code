@@ -30,9 +30,17 @@ changes nothing and records nothing, except a refused sign-in.
 | `cli_login.approve`, `cli_login.deny` | user | Someone approves or refuses a sign-in of the `iglu` command on the Device page (spec §24.7). | `scopes`, `os`, `version` |
 | `cli_token.issue` | cli_token | An approved sign-in collects its token. | `scopes` |
 | `cli_token.revoke` | cli_token | A machine is signed out: by `iglu logout`, from Profile, or because its refresh token was used twice. | `reason`: `logout`, `profile` or `refresh_token_reused` |
+| `ssh_key.add`, `ssh_key.remove` | ssh_key | Someone registers an SSH key on Profile, or removes one (spec §26.3). | `fingerprint`, `type`, `expires_at` |
+| `settings_sync.restore` | settings_sync | Someone made an earlier version of their editor settings the one that new igloos start with (spec §26.1). | |
+| `settings_sync.clear` | settings_sync | Someone deleted every version of their editor settings. | `versions`: how many |
+| `dotfiles.set` | dotfiles | Someone chose the repository their new igloos get dotfiles from (spec §26.2). | `provider`, `repo`, `script` |
+| `dotfiles.clear` | dotfiles | Someone removed that choice. | |
 | `tunnel.open` | tunnel | The `iglu` command opened a port of an igloo, or one of its sites, on its person's computer. One event for each port or site, not for each connection. | `igloo_id`, `port` and, for a site, `site_id` |
 | `tunnel.close` | tunnel | The tunnel ended. | As `tunnel.open`, with `reason` (`finished`, `signed_out`, `killed`, `not_allowed`, `quarantined`, `emergency_stop`, `site_closed`, `not_owner`, `stopping`, `server_stopped` or `unchecked`), `bytes_in` (to the igloo) and `bytes_out` |
 | `tunnel.kill` | tunnel | Someone closed a tunnel from the live console. | `igloo_id`, `port` or `site_id`, `owner` |
+| `ssh_session.open` | ssh_session | Someone's own editor or terminal connected to an igloo through the SSH gateway (spec §26.3). One event for each connection. A connection that is refused after its key was recognised is `denied`, and its target is the `ssh_key`. | `igloo_id`, `ssh_key_id`; `denied`: `reason` (`suspended`, `key_expired`, `not_found`, `local_ide_off`, `no_ssh_server`, `quarantined` or `emergency_stop`) |
+| `ssh_session.close` | ssh_session | The connection ended. | As `ssh_session.open`, with `reason` as for `tunnel.close`, where `signed_out` is a key that was removed or expired, or `unreachable` when the igloo's SSH server could not be reached, `bytes_in` (to the igloo) and `bytes_out` |
+| `ssh_session.kill` | ssh_session | Someone closed a connection from the live console. | `igloo_id`, `ssh_key_id`, `owner` |
 | `break_glass.setup` | user | `iglu-admin breakglass setup` makes the account or a new key. No actor. | `host` |
 | `break_glass.enable` | user | `iglu-admin breakglass enable` switches it on. No actor. | `host`, `until` |
 | `break_glass.disable` | user | `iglu-admin breakglass disable` switches it off. No actor. | `host` |

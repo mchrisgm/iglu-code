@@ -61,6 +61,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `identities` | user id, provider login, refresh token (encrypted) | Sign-in accounts | Entra ID, GitHub | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `igloo_definitions` | owner id, settings, jobs | Saved igloo configurations | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `igloo_events` | linked to an igloo, so its owner | Igloo lifecycle history | Iglu | Until the igloo is deleted |
+| `igloo_personal` | linked to an igloo, so its owner | What an igloo has of its owner's editor settings and dotfiles | Iglu | Until the igloo is deleted |
 | `igloo_presets` | user id, settings | New-igloo presets | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `igloo_runtimes` | linked to an igloo, so its owner | Installed runtimes | Iglu | Until the igloo is deleted |
 | `igloos` | owner id, name, description, IP | Igloos | The person | Until deleted; suspended people's after `identity.suspended_delete_days` |
@@ -108,17 +109,20 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `site_versions` | a user id: who made or changed it | Published snapshot versions | The site's owner | Until the site is deleted |
 | `site_viewers` | user id, first and last visit | Who visited a site | The hosting edge | `privacy.retention_edge_logs_days` |
 | `sites` | owner id, audience | Hosted sites | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
+| `ssh_keys` | user id, label, public key | SSH keys for the person's own editor | The person | Until the person removes it |
 | `status_incident_updates` | a user id: who made or changed it | Status page updates | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `status_incidents` | a user id: who made or changed it | Status page incidents | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `status_overrides` | a user id: who made or changed it | Status overrides | Admins | Until they expire |
 | `training_due` | user id, tutorials due and when | Required training | Policies | Until the person is deleted (inactive viewers, suspended people, erasure) |
-| `tunnels` | user id, igloo id, port, bytes | Connections the iglu command opened into igloos | The person's iglu command | `privacy.retention_usage_months` |
+| `tunnels` | user id, igloo id, port, bytes | Connections into igloos from the person's computer: the iglu command's tunnels and SSH | The iglu command and the person's SSH client | `privacy.retention_usage_months` |
 | `tutorial_progress` | user id, tutorial steps, quiz answers and scores | Tutorial progress and training records | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `usage_hourly` | user id, igloo id and name, hourly totals | Metering, chargeback and budgets | usage_samples, the egress proxy, job runs | `privacy.retention_usage_months` |
 | `usage_rates` | a user id: who made or changed it | What usage costs, by date | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `usage_samples` | user id, igloo id and name, per-minute size and use | Metering | Iglu, Proxmox | 7 days, then only usage_hourly |
 | `user_data_keys` | user id, data key (encrypted) | Encrypts the person's audit fields | Iglu | Destroyed with the person (crypto-shredding) |
+| `user_dotfiles` | user id, repository, script path | Dotfiles for new igloos | The person | Until the person removes them |
 | `user_overrides` | user id, reason | Per-person setting overrides | Admins | Until the person is deleted (inactive viewers, suspended people, erasure) |
+| `user_settings_sync` | user id, editor settings, keyboard shortcuts and snippets (encrypted), extension names | The person's editor settings for new igloos | The person's igloos | The 5 newest versions, until the person clears them |
 | `users` | name, email, department, job title, cost centre, manager, persona, status | People | Entra ID, GitHub, invitations | `privacy.retention_inactive_viewers_days`; suspended people after `privacy.pseudonymise_delay_days` |
 | `workspace_session_ends` | user id, IP address, browser | Ended workspace sessions on their way to the audit log | The person's browser | A minute |
 | `workspace_sessions` | user id, IP address, browser | Open workspace sessions | The person's browser | 8 hours |

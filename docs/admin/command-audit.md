@@ -12,9 +12,10 @@ get around it:
 
 - by starting a shell that does not read the hook, such as `bash --norc` or `sh`;
 - by switching the shell's history off, which the hook relies on;
-- by running commands from a script, a notebook, an editor task or a [job](jobs.md). Only what is
-  typed at a bash or zsh prompt is recorded, and never what is typed into another program, such
-  as a database client.
+- by running commands from a script, a notebook, an editor task, a [job](jobs.md), or as an
+  argument of `ssh`. Only what is typed at a bash or zsh prompt is recorded, also over the
+  [SSH gateway](local-editor.md), and never what is typed into another program, such as a database
+  client.
 
 Someone with administrator rights in the igloo (`features.sudo`) can also remove the hook. The
 agent puts it back within 10 seconds, but could be stopped the same way. For what an igloo can reach, rely on the

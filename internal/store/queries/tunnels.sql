@@ -1,6 +1,6 @@
 -- name: InsertTunnel :one
-INSERT INTO tunnels (user_id, igloo_id, token_id, site_id, port, opened_at, seen_at)
-VALUES (@user_id, @igloo_id, @token_id, @site_id, @port, @now, @now) RETURNING id;
+INSERT INTO tunnels (kind, user_id, igloo_id, token_id, ssh_key_id, site_id, port, opened_at, seen_at)
+VALUES (@kind, @user_id, @igloo_id, @token_id, @ssh_key_id, @site_id, @port, @now, @now) RETURNING id;
 
 -- name: SaveTunnels :exec
 -- The bytes so far of the tunnels a server holds, and that it still does.
@@ -25,7 +25,8 @@ WHERE t.id = ANY(@ids::uuid[]) AND t.revoked_at IS NULL AND t.token_expires_at >
 -- name: TunnelsToCut :many
 -- Which of these open tunnels must close, and why (spec §15.1, §15.2, §24.7).
 -- An igloo that stops ends its connections itself, and one being saved or
--- patched keeps them.
+-- patched keeps them. An SSH connection has no sign-in to end it, so its key,
+-- its person and the igloo's own switch are looked at here (spec §26.3).
 SELECT x.id, x.why::text AS why FROM (
     SELECT t.id, CASE
         WHEN t.killed_at IS NOT NULL THEN 'killed'
@@ -34,8 +35,11 @@ SELECT x.id, x.why::text AS why FROM (
         WHEN i.network_cut_at IS NOT NULL OR EXISTS (SELECT 1 FROM ops_stop_items o JOIN ops_freezes f ON f.stop_id = o.stop_id
             WHERE o.igloo_id = i.id AND f.lifted_at IS NULL) THEN 'emergency_stop'
         WHEN s.ended_at IS NOT NULL OR s.state IN ('paused', 'suspended') THEN 'site_closed'
+        WHEN t.kind = 'ssh' AND (k.id IS NULL OR k.expires_at <= @now::timestamptz OR u.status <> 'active') THEN 'signed_out'
+        WHEN t.kind = 'ssh' AND i.settings_json->>'sync.local_ide' IS DISTINCT FROM 'ssh_gateway' THEN 'not_allowed'
         ELSE '' END AS why
     FROM tunnels t LEFT JOIN igloos i ON i.id = t.igloo_id LEFT JOIN sites s ON s.id = t.site_id
+        LEFT JOIN ssh_keys k ON k.id = t.ssh_key_id JOIN users u ON u.id = t.user_id
     WHERE t.id = ANY(@ids::uuid[])) x
 WHERE x.why <> '';
 

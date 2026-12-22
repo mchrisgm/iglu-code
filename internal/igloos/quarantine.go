@@ -126,7 +126,7 @@ func (s *Service) Quarantine(ctx context.Context, id, reason string, stop bool, 
 		}
 		snap("", "live")
 		if stop && running {
-			if err := s.stopWork(ctx, ig); err != nil {
+			if err := s.shutDown(ctx, ig); err != nil {
 				problem("stop", err)
 			} else {
 				snap("-stopped", "stopped")
@@ -291,7 +291,7 @@ func (s *Service) requarantine(ctx context.Context, ig Igloo, stop bool, by audi
 		}
 	}
 	if slices.Contains(again, "stop") {
-		if err := s.stopWork(ctx, ig); err != nil {
+		if err := s.shutDown(ctx, ig); err != nil {
 			problem("stop", err)
 		} else {
 			name := forensicPrefix + s.Now().UTC().Format("20060102-150405") + "-stopped"
@@ -372,7 +372,7 @@ func (s *Service) stopIfRunning(ctx context.Context, ig Igloo) error {
 	if err != nil || !running {
 		return err
 	}
-	return s.stopWork(ctx, ig)
+	return s.shutDown(ctx, ig)
 }
 
 // containerRuns asks Proxmox whether the igloo's container runs, for an

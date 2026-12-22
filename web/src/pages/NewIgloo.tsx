@@ -1116,7 +1116,7 @@ export function useRepos(after?: string) {
 }
 
 export const providerName: Record<string, string> = { github: 'GitHub', azure_devops: 'Azure DevOps' }
-const repoKey = (r: { provider: string; full_name?: string; repo?: string }) => `${r.provider} ${r.full_name ?? r.repo}`
+export const repoKey = (r: { provider: string; full_name?: string; repo?: string }) => `${r.provider} ${r.full_name ?? r.repo}`
 
 /** The repositories to clone, each with its branch (spec §6, §10). */
 export function Repositories({

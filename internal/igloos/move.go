@@ -192,7 +192,7 @@ func (s *Service) sleep(ctx context.Context, ig Igloo) error {
 	if _, err := q.MoveIglooStatus(ctx, store.MoveIglooStatusParams{ID: ig.ID, Status: "stopping", Detail: "Shutting down", ExpectedStatus: "starting"}); err != nil {
 		return err
 	}
-	if err := s.stopWork(ctx, ig); err != nil {
+	if err := s.shutDown(ctx, ig); err != nil {
 		_, merr := q.MarkIglooError(ctx, store.MarkIglooErrorParams{ID: ig.ID, Error: err.Error(), ExpectedStatus: "stopping"})
 		return errors.Join(err, merr)
 	}

@@ -113,8 +113,7 @@ const TopFolders = 10
 // Config is POST /apply-config (spec §12.4): what the igloo's settings say
 // about code-server and the dev user. The agent decides which files that
 // means; Iglu never names a path or a command.
-// shortcut: the command-audit hook and settings sync join it with their
-// features (§12.13, §26, P2).
+// shortcut: the command-audit hook joins it with its feature (§12.13, P2).
 type Config struct {
 	FileDownloads bool `json:"file_downloads"`
 	FileUploads   bool `json:"file_uploads"`
@@ -143,6 +142,8 @@ type Config struct {
 	// nil keeps DefaultRedaction.
 	CommandAudit     bool     `json:"command_audit,omitzero"`
 	CommandRedaction []string `json:"command_redaction,omitzero"`
+	// SSH runs the igloo's SSH server for Iglu's gateway (spec §26.3).
+	SSH bool `json:"ssh,omitempty"`
 }
 
 // TemplateExtensions lists the extensions a template came with, one id a

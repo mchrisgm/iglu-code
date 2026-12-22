@@ -10756,3 +10756,92 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **Only the command is released.** Iglu itself is still built from a checkout, as
   `docs/admin/installing.md` says.
 - `make lint` vets the command for Windows and macOS too, so a break shows before a release.
+
+## D-804: The SSH gateway signs in to igloos itself (§26.3)
+
+- **Two SSH connections, joined by Iglu.** The person's ends at the gateway, which opens a second
+  one to the igloo with a key made for that connection. The person's key never reaches an
+  igloo, and nothing a person leaves in an igloo's `~/.ssh` opens the port.
+- **The igloo is reached before the sign-in succeeds**, so every reason it cannot be shows in the
+  same way: a line above `Permission denied` that starts with `Iglu:`. Refusals are audited
+  once the key is recognised, except those an editor runs into while it waits for its igloo
+  (not running, starting, too many connections).
+- **Connections are rows of `tunnels`** with the kind `ssh`, so the checks every 5 seconds, the
+  policy check every 30, the byte counts, the live console and its close button are those of
+  the `iglu` command. The audit log names them `ssh_session`.
+- **The gateway forwards ports itself**, through the igloo's agent and by `hosting.ports`. The
+  igloo's own SSH server forwards nothing, so it needs no list of ports.
+  `hosting.local_forward` is not asked: it is about the `iglu` command, and SSH already needs
+  uploads and downloads on.
+- **`sync.local_ide` is an igloo setting**, off until the owner turns it on, because the spec
+  checks the igloo's settings and most igloos never need the port. Other settings that are left
+  out start from what the policy allows (D-098), so the registry marks this one
+  `OptIn`. A policy's `defaults.dialog` can still suggest it. The rule that it needs uploads and
+  downloads holds for the igloo's own values too.
+- **The gateway's host key is a sealed server key** in the database, made on first use, so
+  several Iglu servers have the same key and there is no file to look after.
+- **Limits:** ten connections signing in at once from one address and 100 in all, 30 seconds to
+  sign in, 100 channels on a connection, 20 connections for each person.
+- **`SSH_GATEWAY_PORT=off`** runs without it. A port that is taken is logged, and the rest of
+  Iglu starts: people would lose their igloos' web editor over it otherwise.
+- **VS Code's own server** needs a forwarded port. The guide gives the VS Code setting that picks
+  one within `hosting.ports`. Its socket mode needs forwarded sockets, which Iglu refuses,
+  because a socket is not a port that policy can name. This is not tested with VS Code itself.
+
+## D-805: The igloo's SSH server is the agent's (§26.3)
+
+- **A unit of its own, `iglu-sshd.service`,** with a configuration of its own, written while the
+  switch is on and removed with it. Debian's `ssh.service` is masked in the template. Nothing in
+  `/etc/ssh` is read, so a package upgrade or the person cannot loosen it.
+- **It takes `dev`, a key and Iglu's address only,** and the container's firewall lets nobody
+  else reach port 22. The keys are in `/run`, owned by root, each with an `expiry-time` one
+  minute away, which OpenSSH enforces even if the agent stops.
+- **The host key is made in the igloo** and reaches Iglu over the agent's pinned TLS for every
+  connection. That is the pin the spec asks for, and a reset igloo needs no attention.
+- **A template without OpenSSH** makes igloos that work and refuse local editors with a line
+  that says to move to the newest template.
+
+## D-806: How settings sync decides which igloo's settings count (§26.1)
+
+- **An igloo saves only what changed in it.** The spec says the most recent export wins. Taken as
+  written, an old igloo that runs for half an hour would replace what the person set up elsewhere
+  this morning. So Iglu keeps, for each igloo, a hash of the settings the two last agreed on, and
+  a save makes a version only when the igloo's hash is another one.
+- **An old state that comes back is no change.** After a restore, a rollback or a failed import,
+  what the igloo holds is taken as its starting point and is not saved.
+- **The first save** of an igloo that existed before the feature counts only if its owner has no
+  version yet.
+- **Versions are rows of `user_settings_sync`**, five for each person. Going back to one makes it
+  the newest.
+- **The files are encrypted** with `IGLU_ENC_KEYS`, because people keep tokens in `settings.json`.
+  The spec's `files_json` is therefore `files_enc`. The personal data export lists the versions
+  and says where to see the text, so that My data is no way around `features.file_download`.
+- **Extensions are checked by Iglu's server** against the igloo's own policy and installed one at
+  a time once the igloo runs, so a slow gallery does not hold up a new igloo. A skipped or failed
+  one stays on the person's list. One that the template already brings is not listed as theirs.
+- **Machine settings.** The agent writes `telemetry.telemetryLevel`, `http.proxy` and
+  `extensions.allowed` to code-server's machine settings. The gallery is `EXTENSIONS_GALLERY` in
+  code-server's environment, as its
+  [FAQ](https://coder.com/docs/code-server/FAQ) says, so no setting can change it.
+- **Stopping an igloo waits 20 seconds** at most for the save. An emergency stop and a quarantine do
+  not wait. A failure never keeps an igloo from starting or stopping: it is tried five times and
+  then shown in the igloo's events.
+- **An igloo under an emergency stop gives and gets nothing.** It may be compromised, so its
+  settings do not reach the person's other igloos, and it is not sent the token that clones their
+  dotfiles. What was still to come waits until the stop is lifted.
+
+## D-807: Dotfiles run once, as the person (§26.2)
+
+- **They are applied after the igloo runs**, by the same worker as the extensions. The person can
+  work meanwhile, and Iglu can restart in between. A new igloo, a reset one and one that moves
+  to a newer template get them. A restored or resumed one has them already.
+- **The script runs in a login shell as `dev`** with the environment of the person's own terminal, in
+  a process group that is stopped whole after 5 minutes. A script without its execute bit runs
+  with `bash`.
+- **A script that fails is not run again**, because it may have done half its work. The person gets a
+  notification, the event shows the last 4,000 characters it printed, and injected secrets are
+  masked in them.
+- **Linked files replace the template's.** What was there is kept as `NAME.before-dotfiles`.
+- **Only `on` lets files be downloaded** from Profile, as the spec says. With `approval`, a person
+  can still read the files on the page.
+- **`DELETE /api/me/dotfiles`** is added to the spec's `GET` and `PUT`, to remove the choice.

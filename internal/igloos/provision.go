@@ -369,7 +369,10 @@ func (b *build) run(ctx context.Context) error {
 		}
 	}
 	err = b.do(ctx, "firewall", "Closing the firewall", func() error {
-		_, err := network.Apply(ctx, pve, node, vmid, network.Baseline(b.p.network, b.id))
+		rules, err := svc.firewall(ctx, b.p.network, b.id, plan.SettingsJson)
+		if err == nil {
+			_, err = network.Apply(ctx, pve, node, vmid, rules)
+		}
 		return err
 	})
 	if err != nil {

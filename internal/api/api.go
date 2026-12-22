@@ -55,6 +55,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/source"
+	"github.com/mchrisgm/iglu-code/internal/sshgate"
 	"github.com/mchrisgm/iglu-code/internal/status"
 	"github.com/mchrisgm/iglu-code/internal/tunnel"
 	"github.com/mchrisgm/iglu-code/internal/workers"
@@ -97,6 +98,10 @@ type Config struct {
 	Identity *identity.Service
 	// CLITokens signs the iglu command in (spec §24.7). Nil refuses it.
 	CLITokens *clitoken.Service
+	// SSHKeys keeps people's SSH keys (spec §26.3). Nil leaves them out.
+	SSHKeys *sshgate.Keys
+	// SSHGateway is where those keys work, nil while the gateway does not run.
+	SSHGateway *sshgate.Address
 	// Tunnels are the iglu command's connections into igloos (spec §24.7).
 	// Nil refuses them.
 	Tunnels *tunnel.Service
@@ -257,6 +262,8 @@ type Server struct {
 	ui             fs.FS
 	identity       *identity.Service
 	cliTokens      *clitoken.Service
+	sshKeys        *sshgate.Keys
+	sshGateway     *sshgate.Address
 	tunnels        *tunnel.Service
 	baseURL        string
 	stepUpWindow   func() time.Duration
@@ -356,6 +363,8 @@ func New(cfg Config) *Server {
 		metricsAccess:  cfg.MetricsAccess,
 		identity:       cfg.Identity,
 		cliTokens:      cfg.CLITokens,
+		sshKeys:        cfg.SSHKeys,
+		sshGateway:     cfg.SSHGateway,
 		tunnels:        cfg.Tunnels,
 		baseURL:        cfg.BaseURL,
 		roles:          cfg.Roles,

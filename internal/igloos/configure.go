@@ -72,6 +72,14 @@ type Agent interface {
 	SnapshotFolder(ctx context.Context, req agentapi.SnapshotRequest) (io.ReadCloser, error)
 	// Tunnel connects to a port on the igloo's loopback (spec §24.7).
 	Tunnel(ctx context.Context, port int) (agentapi.Stream, error)
+	// SSHSession lets one key sign in to the igloo's SSH server (spec §26.3).
+	SSHSession(ctx context.Context, req agentapi.SSHSession) (agentapi.SSHReady, error)
+	// ExportSettings, ImportSettings and InstallExtension carry the person's
+	// editor settings (spec §26.1), ApplyDotfiles their dotfiles (§26.2).
+	ExportSettings(ctx context.Context) (agentapi.EditorSettings, error)
+	ImportSettings(ctx context.Context, files map[string]string) error
+	InstallExtension(ctx context.Context, id string) (agentapi.ExtensionInstalled, error)
+	ApplyDotfiles(ctx context.Context, req agentapi.DotfilesRequest) (agentapi.DotfilesResult, error)
 	// StartJob, CancelJob, FreezeJobs and JobLog run jobs (spec §23.3).
 	StartJob(ctx context.Context, j agentapi.JobStart) error
 	CancelJob(ctx context.Context, run string) error
@@ -92,9 +100,10 @@ func DialAgent(addr netip.AddrPort, pin, control string) Agent {
 // checks the agent answers through its pinned certificate, records the
 // agent's version, takes the base snapshot and marks the igloo running.
 // The chosen repositories are cloned after the snapshot, in status cloning.
-// Registries, secrets, data and sites reach the igloo from the reconcile loop.
-// shortcut: settings sync and repo setup steps come with their own features
-// (§26, §11.1, P2), each adding a step here.
+// Registries, secrets, data and sites reach the igloo from the reconcile loop,
+// the owner's extensions and dotfiles from TendPersonal.
+// shortcut: repo setup steps come with their own feature (§11.1, P2), which
+// adds a step here.
 func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) error {
 	svc, pve := b.p.svc, b.p.svc.pve
 	if !row.Vmid.Valid || row.Node == "" {
@@ -112,6 +121,10 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 		return err
 	}
 
+	// Before code-server starts with the igloo's settings (spec §26.1).
+	if err := svc.bringSettings(ctx, row, agent); err != nil {
+		return err
+	}
 	err = b.do(ctx, "settings", "Applying the igloo's settings", func() error {
 		return svc.applyConfig(ctx, row.ID, row.OwnerID, agent, row.SettingsJson)
 	})
@@ -272,6 +285,10 @@ func (s *Service) agentConfig(ctx context.Context, id, owner pgtype.UUID, settin
 	if err := json.Unmarshal(settings, &v); err != nil {
 		return agentapi.Config{}, fmt.Errorf("the igloo's settings cannot be read: %w", err)
 	}
+	ssh, err := LocalEditor(settings)
+	if err != nil {
+		return agentapi.Config{}, err
+	}
 	var locked, public bool
 	var entitledAI []string
 	var audited string
@@ -292,7 +309,7 @@ func (s *Service) agentConfig(ctx context.Context, id, owner pgtype.UUID, settin
 	// a file to the size, type and scan rules that apply even when downloads are
 	// on (spec §16.1). So FileDownloads stays off and the Downloads panel serves
 	// every level.
-	cfg := agentapi.Config{FileUploads: v.Upload == "on", Sudo: v.Sudo, Packages: []agentapi.PackageFile{}, PackagesLocked: locked, CommandAudit: recorded(v.Audit, audited)}
+	cfg := agentapi.Config{FileUploads: v.Upload == "on", Sudo: v.Sudo, Packages: []agentapi.PackageFile{}, PackagesLocked: locked, SSH: ssh, CommandAudit: recorded(v.Audit, audited)}
 	if s.Settings != nil {
 		if err := s.Settings.Decode("audit.command_redaction", &cfg.CommandRedaction); err != nil {
 			return cfg, fmt.Errorf("audit.command_redaction: %w", err)
@@ -301,7 +318,6 @@ func (s *Service) agentConfig(ctx context.Context, id, owner pgtype.UUID, settin
 			cfg.CommandRedaction = nil // the agent has these
 		}
 	}
-	var err error
 	if cfg.ExtensionsAllowed, err = s.extensionsAllowed(ctx, v.Extensions, v.Allowlist, v.AI, entitledAI); err != nil {
 		return cfg, err
 	}

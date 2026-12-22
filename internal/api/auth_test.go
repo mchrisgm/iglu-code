@@ -51,6 +51,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
+	"github.com/mchrisgm/iglu-code/internal/sshgate"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/store/storetest"
 )
@@ -103,6 +104,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 	return New(Config{
 		Identity:        sessions,
 		CLITokens:       clitoken.New(pool),
+		SSHKeys:         sshgate.NewKeys(pool),
 		BaseURL:         origin,
 		Roles:           access,
 		Settings:        config,

@@ -46,6 +46,9 @@ func TestMergeMovesEverythingToTheUserKept(t *testing.T) {
 		SELECT id, owner_id, 'nightly', 'run_now', '["true"]', '/home/dev/work', 60 FROM igloos WHERE name = 'thesis'`)
 	exec(t, f.pool, "INSERT INTO job_runs (job_id, igloo_id, owner_id, trigger, igloo_was) SELECT id, igloo_id, owner_id, 'manual', 'running' FROM jobs")
 
+	// Only the merged user has editor settings, and both have dotfiles.
+	exec(t, f.pool, `INSERT INTO user_settings_sync (id, user_id, files_enc, extensions_json, hash, updated_at) VALUES (gen_random_uuid(), $1, '\x01', '[]', '', now())`, gone)
+	exec(t, f.pool, "INSERT INTO user_dotfiles (user_id, provider, repo, script, updated_at) VALUES ($1, 'github', 'maya/mine', '', now()), ($2, 'github', 'maya-gh/other', '', now())", kept, gone)
 	exec(t, f.pool, "INSERT INTO data_usage (igloo_id, user_id, source_id, hour) SELECT $1, $1, id, now() FROM data_sources", gone)
 	exec(t, f.pool, `INSERT INTO usage_samples (igloo_id, minute, user_id, cost_centre, igloo_name, template_id, status, running, cores, memory_mb, disk_gb)
 		VALUES ($1, now(), $1, '100', 'thesis', '', 'running', true, 2, 4096, 20)`, gone)
@@ -76,6 +79,8 @@ func TestMergeMovesEverythingToTheUserKept(t *testing.T) {
 		"SELECT count(*) FROM data_usage WHERE user_id = $1":                                                       1,
 		"SELECT count(*) FROM usage_samples s JOIN usage_hourly h ON h.user_id = s.user_id WHERE s.user_id = $1":   1,
 		"SELECT sum(connections) FROM egress_usage_hours WHERE user_id = $1":                                       5,
+		"SELECT count(*) FROM user_settings_sync WHERE user_id = $1":                                               1,
+		"SELECT count(*) FROM user_dotfiles WHERE user_id = $1 AND repo = 'maya/mine'":                             1,
 		"SELECT count(*) FROM jobs j JOIN job_runs r ON r.job_id = j.id WHERE j.owner_id = $1 AND r.owner_id = $1": 1,
 	} {
 		if got := f.count(t, sql, kept); got != want {

@@ -77,6 +77,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/source"
+	"github.com/mchrisgm/iglu-code/internal/sshgate"
 	"github.com/mchrisgm/iglu-code/internal/status"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/webui"
@@ -235,6 +236,8 @@ type config struct {
 	// shortNameAddr, when set, is the plain-HTTP listener that sends bare
 	// site names to their full HTTPS names (spec §2, §24.4).
 	shortNameAddr string
+	// sshPort is the SSH gateway's (spec §26.3), 0 for none.
+	sshPort int
 	// keyVaultURL is the Key Vault Iglu reads secrets from (spec §12.10);
 	// empty when none is configured.
 	keyVaultURL string
@@ -312,6 +315,10 @@ func loadConfig(getenv func(string) string) (config, []string) {
 	}
 	problems = append(problems, workspaceConfig(&cfg, getenv)...)
 	cfg.shortNameAddr = getenv("IGLU_SHORT_NAME_ADDR")
+	var sshErr error
+	if cfg.sshPort, sshErr = sshPort(getenv("SSH_GATEWAY_PORT")); sshErr != nil {
+		problems = append(problems, sshErr.Error())
+	}
 	switch spec := getenv("IGLU_ENC_KEYS"); {
 	case spec != "":
 		keys, err := keyring.Parse(spec)
@@ -1027,6 +1034,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				go monitor.Every(ctx, "backup-jobs", 10*time.Minute, nil, func(ctx context.Context) error {
 					return errors.Join(iglooRecords.SyncBackupJobs(ctx), iglooRecords.MeasureBackups(ctx))
 				})
+				// People's extensions and dotfiles go into their new igloos, and
+				// their editor settings come out of running ones (spec §26.1, §26.2).
+				go monitor.Every(ctx, "personal-settings", 15*time.Second, nil, iglooRecords.TendPersonal(make(chan struct{}, 8)))
 				// Save points count against disk quotas (spec §5.8).
 				go monitor.Every(ctx, "save-points", 15*time.Minute, nil, reconciler.MeasureSavePoints)
 				provisioner.Run(ctx)
@@ -1347,6 +1357,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	go monitor.Every(ctx, "quota-samples", 5*time.Minute, nil, func(ctx context.Context) error {
 		return pools.Sample(ctx, time.Now(), notices)
 	})
+	sshAddress, sshStopped, err := startSSHGateway(ctx, cfg, pool, tunnels, iglooRecords, auditLog, monitor)
+	if err != nil {
+		return err
+	}
 	app := api.New(api.Config{
 		Status:         statusNow,
 		StatusStore:    statusStore,
@@ -1359,6 +1373,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		UI:             webui.Files(),
 		Identity:       sessions,
 		CLITokens:      cliTokens,
+		SSHKeys:        sshgate.NewKeys(pool),
+		SSHGateway:     sshAddress,
 		Tunnels:        tunnels,
 		BaseURL:        cfg.baseURL,
 		Roles:          access,
@@ -1452,7 +1468,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			}
 		}()
 	}
-	return serve(ctx, ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	err = serve(ctx, ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, _, _, ok := workspaces.Route(r); ok {
 			edge.ServeHTTP(w, r)
 			return
@@ -1463,6 +1479,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		app.ServeHTTP(w, r)
 	}))
+	if ctx.Err() != nil {
+		sshStopped()
+	}
+	return err
 }
 
 // workspaceRatePerMinute caps requests per address to workspace hosts. Opening

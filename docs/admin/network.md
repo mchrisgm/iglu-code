@@ -67,12 +67,12 @@ everything in and out by default, and allows only:
 | Direction | What | Comment on the rule |
 |---|---|---|
 | In | From Iglu's address to TCP 8080–8089 (the agent and workspace apps) | `iglu:<igloo-id>:apps` |
+| In | From Iglu's address to TCP 22, while the igloo allows a [local editor](local-editor.md) | `iglu:<igloo-id>:ssh` |
 | Out | To Iglu's address, TCP 3128 (egress proxy) | `iglu:<igloo-id>:proxy` |
 | Out | To Iglu's address, TCP 8788 (internal listener) | `iglu:<igloo-id>:internal` |
 | Out | To the resolver, UDP and TCP 53 | `iglu:<igloo-id>:dns-udp`, `iglu:<igloo-id>:dns-tcp` |
 
-Rules for attached data sources, hosted sites and local IDE access are added by those
-features. Any other rule on an igloo's container, including one added by hand on
+Rules for attached data sources and hosted sites are added by those features. Any other rule on an igloo's container, including one added by hand on
 Proxmox, is removed the next time Iglu applies the firewall.
 
 ## The igloo gateway

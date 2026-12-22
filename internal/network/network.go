@@ -199,6 +199,13 @@ func Sites(cfg Config, iglooID pgtype.UUID, ports []int) []proxmox.Rule {
 	return out
 }
 
+// SSH is the IN rule of an igloo a local editor may connect to (spec §26.3):
+// Iglu's gateway may reach its SSH server, and nobody else.
+func SSH(cfg Config, iglooID pgtype.UUID) proxmox.Rule {
+	return proxmox.Rule{Type: "in", Action: "ACCEPT", Proto: "tcp", Source: cfg.Internal.String(), Dport: strconv.Itoa(agentapi.SSHPort),
+		Comment: comment(iglooID, "ssh"), Enable: 1}
+}
+
 // DataPurpose starts the purpose of every data source rule.
 const DataPurpose = "data-"
 

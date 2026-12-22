@@ -351,6 +351,14 @@ export function Events({ id, changes = 0 }: { id: string; changes?: number }) {
               <li key={e.id ?? 'created'} className={eventFailed(e) ? 'timeline__item timeline__item--failed' : 'timeline__item'}>
                 <Time at={e.at} exact>{when(new Date(e.at))}</Time>
                 <span>{eventText(e)}</span>
+                {e.output && (
+                  <details className="timeline__output" data-tour="igloo-event-output">
+                    <summary>What the script printed</summary>
+                    <pre tabIndex={0} aria-label="What the script printed">
+                      {e.output}
+                    </pre>
+                  </details>
+                )}
               </li>
             ))}
           </ol>

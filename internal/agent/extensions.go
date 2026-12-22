@@ -21,12 +21,17 @@ import (
 const (
 	machineSettings   = ".local/share/code-server/Machine/settings.json"
 	allowedExtensions = "extensions.allowed"
+	// These two are Iglu's on every igloo (spec §26.1): machine settings win
+	// over the person's own, which settings sync brings along.
+	telemetryLevel = "telemetry.telemetryLevel"
+	httpProxy      = "http.proxy"
 )
 
-// extensions sets the editor's extension allowlist, with what the template
-// came with always on it, and keeps every other setting in the file; nil
-// takes the allowlist away.
-func (f Files) extensions(allowed map[string]bool) error {
+// machine sets what the igloo's settings decide in the editor and keeps every
+// other setting in the file: no telemetry, Iglu's proxy, and the extension
+// allowlist with what the template came with always on it; a nil allowlist
+// takes it away.
+func (f Files) machine(cfg agentapi.Config) error {
 	home, err := openHome(f.Root)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil // no dev user yet
@@ -55,12 +60,15 @@ func (f Files) extensions(allowed map[string]bool) error {
 	if settings == nil { // the file held null
 		settings = map[string]json.RawMessage{}
 	}
-	if allowed == nil {
-		if _, set := settings[allowedExtensions]; !set {
-			return nil
+	settings[telemetryLevel] = json.RawMessage(`"off"`)
+	delete(settings, httpProxy)
+	if cfg.Proxy != "" {
+		if settings[httpProxy], err = json.Marshal(cfg.Proxy); err != nil {
+			return err
 		}
-		delete(settings, allowedExtensions)
-	} else {
+	}
+	delete(settings, allowedExtensions)
+	if allowed := cfg.ExtensionsAllowed; allowed != nil {
 		own, err := os.ReadFile(filepath.Join(f.Root, agentapi.TemplateExtensions)) //nolint:gosec // a fixed path
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
@@ -88,12 +96,5 @@ func (f Files) extensions(allowed map[string]bool) error {
 	}
 	// The dev user's, as code-server would have made it: extensions save
 	// their own machine settings here.
-	info, err := home.Stat(".")
-	if err != nil {
-		return err
-	}
-	if owner, ok := info.Sys().(*syscall.Stat_t); ok {
-		return home.Lchown(machineSettings, int(owner.Uid), int(owner.Gid))
-	}
-	return nil
+	return giveToDev(home, machineSettings)
 }

@@ -72,10 +72,15 @@ type dialled struct {
 	apps                []agentapi.AppsRequest
 	appsDown            string // an app that will not start
 	sites               []agentapi.SitesRequest
+	own                 own
 }
 
 func (d *dialled) Tunnel(context.Context, int) (agentapi.Stream, error) {
 	return nil, errors.New("no tunnels in this test")
+}
+
+func (d *dialled) SSHSession(ctx context.Context, req agentapi.SSHSession) (agentapi.SSHReady, error) {
+	return agentapi.Fake{}.SSHSession(ctx, req)
 }
 
 func (d *dialled) ApplySites(ctx context.Context, req agentapi.SitesRequest) (agentapi.SitesApplied, error) {
@@ -384,6 +389,8 @@ func TestAgentConfigFollowsTheIgloosSettings(t *testing.T) {
 		{`{}`, agentapi.Config{Packages: none, ExtensionsAllowed: own}},
 		{`{"features.file_download":"approval","features.file_upload":"off","features.sudo":false}`, agentapi.Config{Packages: none, ExtensionsAllowed: own}},
 		{`{"features.file_download":"on","features.file_upload":"on","features.sudo":true}`, agentapi.Config{FileUploads: true, Sudo: true, Packages: none, ExtensionsAllowed: own}},
+		{`{"sync.local_ide":"ssh_gateway"}`, agentapi.Config{Packages: none, ExtensionsAllowed: own, SSH: true}},
+		{`{"sync.local_ide":"off"}`, agentapi.Config{Packages: none, ExtensionsAllowed: own}},
 	} {
 		got, err := (&Service{}).agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, []byte(tc.settings))
 		if err != nil || !reflect.DeepEqual(got, tc.want) {

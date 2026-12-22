@@ -22,7 +22,7 @@ Back the keys up apart from the database. A database backup without them cannot 
 back the stored tokens, so people would have to sign in again, nor the internal CA's
 key, so every template would need the new CA and a rebuild, nor the agent control
 tokens, so Iglu could no longer reach the agent in any existing igloo. The names and
-addresses in the audit log, people's stored secrets and published snapshots would be
+addresses in the audit log, people's stored secrets, their synced editor settings and published snapshots would be
 lost for good.
 
 ## The backup encryption key
@@ -53,7 +53,7 @@ Rotate on your own schedule, and at once if a key may have leaked.
 
    It prints how many stored values it sealed again: sign-in tokens, the internal CA key,
    the tokens Iglu presents to igloo agents, the keys behind the audit log's personal data,
-   personal secrets, data credentials, uploaded starters, the key that signs configuration
+   personal secrets, synced editor settings, data credentials, uploaded starters, the key that signs configuration
    exports and the files of published sites. Run it a second time: it should answer
    `Nothing to do`.
 
