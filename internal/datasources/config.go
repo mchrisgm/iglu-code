@@ -427,11 +427,14 @@ func urlTarget(u *url.URL) (Target, *Problem) {
 	return Target{Host: u.Hostname(), Port: port}, nil
 }
 
+// HostName reports whether h is a plain DNS name.
+func HostName(h string) bool { return len(h) <= 253 && hostname.MatchString(h) }
+
 func validHost(h string) bool {
 	if _, err := netip.ParseAddr(h); err == nil {
 		return true
 	}
-	return len(h) <= 253 && hostname.MatchString(h)
+	return HostName(h)
 }
 
 func badSegment(s string) bool { return s == ".." || s == "." || !shareSeg.MatchString(s) }

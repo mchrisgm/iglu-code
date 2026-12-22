@@ -34,6 +34,26 @@ Iglu sets `network.igloo_dns` as each container's name server, since the firewal
 DNS out to that address alone. An igloo made before this gets it at the next reconcile
 pass; Proxmox applies it when the igloo next restarts.
 
+The resolver is yours to run: it should answer public names and only the internal
+names in the data source catalogue. With unbound:
+
+1. Install [`deploy/unbound-igloo.conf`](../../deploy/unbound-igloo.conf) on the host
+   that holds `network.igloo_dns`, with your address and subnet.
+2. On the Iglu host (with `IGLU_DATABASE_URL` set), make the list of names, giving the
+   internal DNS servers that answer them:
+
+   ```sh
+   iglu-admin resolver-config -forward 10.0.0.53 > iglu-names.conf
+   ```
+
+3. Copy it to `/etc/unbound/iglu-names.conf` on the resolver, then run
+   `unbound-checkconf && systemctl reload unbound`.
+
+Make it again when the catalogue changes (a cron job or timer can). The list holds the
+host names of enabled sources that igloos reach directly, such as databases. HTTPS APIs
+go through the egress proxy and drives are mounted by the node, so they need none.
+A forwarded name also answers for names under it.
+
 ## The firewall every igloo has
 
 Iglu turns on the container's Proxmox firewall with the IP and MAC filters, drops
