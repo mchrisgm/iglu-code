@@ -62,6 +62,9 @@ export function Shell() {
             <Link to="/projects" className="topbar__link" aria-current={pathname.startsWith('/projects') ? 'page' : undefined} data-tour="projects-link">
               Projects
             </Link>
+            <Link to="/repos" className="topbar__link" aria-current={pathname === '/repos' ? 'page' : undefined} data-tour="repos-link">
+              Repos
+            </Link>
             {seesRequests(me.data) && (
               <Link to="/requests" className="topbar__link" aria-current={pathname === '/requests' ? 'page' : undefined} data-tour="requests-link">
                 Requests

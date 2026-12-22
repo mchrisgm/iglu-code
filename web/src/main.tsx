@@ -1,4 +1,5 @@
 import { UpdateToast } from './components'
+import { ReposPage } from './pages/ReposPage'
 import '@fontsource-variable/ibm-plex-sans'
 import './styles/tokens.css'
 import './styles/base.css'
@@ -117,6 +118,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="igloos/:id" element={<IglooPage />} />
           <Route path="sites/:id" element={<SitePage />} />
           <Route path="projects" element={<Projects />} />
+          <Route path="repos" element={<ReposPage />} />
           <Route path="projects/new" element={<NewProject />} />
           <Route path="projects/:id" element={<ProjectPage />} />
           <Route path="profile" element={<Profile />} />

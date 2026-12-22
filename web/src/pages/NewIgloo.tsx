@@ -55,7 +55,7 @@ type Props = {
   repo?: PickedRepo
 }
 
-export type PickedRepo = { provider: Clone['provider']; full_name: string }
+export type PickedRepo = { provider: Clone['provider']; full_name: string; branch?: string }
 
 type ForProject = { id: string; name: string; template?: string; repos: { provider: Clone['provider']; full_name: string }[] }
 
@@ -207,7 +207,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
   const [named, setNamed] = useState(false) // the person typed a name: stop suggesting one
   const [description, setDescription] = useState('')
   const [rows, setRows] = useState<Row[]>(() =>
-    project?.repos.length ? project.repos.slice(0, maxRepos).map((r, id) => ({ id, provider: r.provider, repo: r.full_name })) : [{ id: 0, provider: preset?.provider ?? 'github', repo: preset?.full_name ?? '' }],
+    project?.repos.length ? project.repos.slice(0, maxRepos).map((r, id) => ({ id, provider: r.provider, repo: r.full_name })) : [{ id: 0, provider: preset?.provider ?? 'github', repo: preset?.full_name ?? '', branch: preset?.branch }],
   )
   const [settings, setSettings] = useState<Settings>(() => (quick.app ? { ...defaults, 'workspace.default_app': quick.app } : defaults))
   // The Languages picker (spec §12.22): each language's default picked first.
@@ -1051,7 +1051,7 @@ export function useRepos(after?: string) {
   return { list, refresh, refreshing }
 }
 
-const providerName: Record<string, string> = { github: 'GitHub', azure_devops: 'Azure DevOps' }
+export const providerName: Record<string, string> = { github: 'GitHub', azure_devops: 'Azure DevOps' }
 const repoKey = (r: { provider: string; full_name?: string; repo?: string }) => `${r.provider} ${r.full_name ?? r.repo}`
 
 /** The repositories to clone, each with its branch (spec §6, §10). */

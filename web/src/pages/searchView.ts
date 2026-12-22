@@ -82,6 +82,7 @@ export function staticOptions(me: Me): Option[] {
   const pages: [string, string][] = [
     ['Dashboard', '/'],
     ['Projects', '/projects'],
+    ['Repos', '/repos'],
     ['Learn', '/learn'],
     ['Profile', '/profile'],
     ['Notifications', '/notifications'],

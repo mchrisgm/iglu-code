@@ -246,6 +246,7 @@ ids of their own that are not listed.
 | Projects | `project-activity`, `project-add-member`, `project-add-repo`, `project-archive`, `project-create`, `project-crossing`, `project-export`, `project-form`, `project-igloos`, `project-list`, `project-members`, `project-new-igloo`, `project-new`, `project-repos`, `project-retry`, `project-setup`, `project-start-from` |
 | Quarantine | `ops-forensic-export`, `ops-quarantine-person`, `ops-quarantine-retry`, `ops-quarantine-stop`, `ops-quarantined-row`, `ops-quarantined`, `ops-release`, `ops-remove-hold`, `ops-view-files` |
 | Repo Catalog | `naming-rule-preview`, `repo-template-upload` |
+| Repos Page | `repos-list`, `repos-providers`, `repos-refresh`, `repos-search` |
 | Reviews | `review-item-training`, `review-item`, `review-remove-confirm`, `reviews-bulk`, `reviews-filters`, `reviews-progress` |
 | Role Editor | `role-checklist`, `role-gives`, `role-graph`, `role-impact`, `role-name`, `role-parents`, `role-save` |
 | Roles | `new-role`, `role-delete`, `role-edit`, `role-facts`, `role-map-banner`, `role-permissions`, `roles-list`, `roles-tabs` |
@@ -260,7 +261,7 @@ ids of their own that are not listed.
 | Settings | `settings-catalogues`, `settings-categories`, `settings-ceiling`, `settings-environment`, `settings-history`, `settings-list`, `settings-search`, `settings-unsaved` |
 | Settings Edit | `settings-save` |
 | Setup Wizard | `setup-demo-data`, `setup-progress` |
-| Shell | `admin-link`, `admin-mode-bar`, `admin-sections`, `approvals-link`, `break-glass-bar`, `freeze-banner`, `learn-link`, `notifications-bell`, `profile-link`, `projects-link`, `requests-link`, `reviews-link`, `setup-card`, `sign-out-button`, `status-dot`, `status-incident-banner`, `user-menu` |
+| Shell | `admin-link`, `admin-mode-bar`, `admin-sections`, `approvals-link`, `break-glass-bar`, `freeze-banner`, `learn-link`, `notifications-bell`, `profile-link`, `projects-link`, `repos-link`, `requests-link`, `reviews-link`, `setup-card`, `sign-out-button`, `status-dot`, `status-incident-banner`, `user-menu` |
 | Site Not Found | `site-not-found` |
 | Site Page | `site-actions`, `site-address`, `site-logs`, `site-page`, `site-publish`, `site-qr`, `site-requests`, `site-traffic`, `site-versions`, `site-viewers` |
 | Status Admin | `status-admin-components`, `status-admin-new`, `status-admin-override`, `status-admin-posts` |

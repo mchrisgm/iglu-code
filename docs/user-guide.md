@@ -70,6 +70,18 @@ shows the address, who may open it, who did, and the latest requests.
 
 A site that runs from your igloo needs the igloo to be running.
 
+## Repos
+<!-- routes: /repos -->
+
+**Repos** lists what you may clone, with a tab for **Azure DevOps** and one for **GitHub**.
+
+- Search by name, or show only the ones you can push to.
+- **Branches** shows a repository's branches.
+- **Open in new igloo** starts the New igloo dialog with that repository (and branch) chosen.
+- **Clone into…** clones it into one of your running igloos.
+- If a tab says to sign in, link that account on your profile. **Refresh** asks the providers
+  again; otherwise the list is kept for five minutes.
+
 ## Projects
 <!-- routes: /projects /projects/* -->
 
