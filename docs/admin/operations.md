@@ -109,8 +109,8 @@ Quarantine a person's igloos**. A reason is required. In order, Iglu:
 
 An igloo in the middle of something else (starting, saving, moving and so on) is cut off
 at once and then waited for, up to ten minutes. If it has still not settled, the
-quarantine answers that it is busy and the network stays cut: quarantine it again, or
-restore its network.
+quarantine answers that it is busy and the network stays cut: quarantine it again once it
+has settled. Releasing it then gives the network back.
 
 A step that fails is listed on the igloo's row and in the audit event; the quarantine
 holds anyway. A failed firewall cut, secrets wipe or token revocation can be run again

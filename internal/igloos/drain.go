@@ -148,8 +148,9 @@ func (s *Service) DrainNodes(ctx context.Context) error {
 					continue
 				}
 				running, err := s.containerRuns(ctx, one)
-				if err != nil {
-					return err
+				if err != nil { // held, so one igloo cannot stop the other nodes' drains
+					left, held = left+1, ig.Name+": it is not known whether its container runs: "+err.Error()
+					continue
 				}
 				if running {
 					left, held = left+1, ig.Name+": "+errRunningQuarantine.Message
