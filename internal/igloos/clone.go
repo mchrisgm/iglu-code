@@ -151,7 +151,7 @@ func (s *Service) watchClone(ctx context.Context, id pgtype.UUID, agent Agent, r
 			last = percent
 			err = store.New(s.pool).SetIglooDetail(ctx, store.SetIglooDetailParams{ID: id, Status: "cloning", Detail: fmt.Sprintf("Cloning %s (%d%%)", repo, percent)})
 			if err != nil && ctx.Err() == nil {
-				slog.Warn("a clone's progress was not saved", "igloo_id", id.String(), "error", err.Error())
+				slog.Warn("a clone's progress was not saved", "event", "igloo.clone_progress_failed", "igloo_id", id.String(), "error", err.Error())
 			}
 		}
 	}()
