@@ -213,8 +213,8 @@ func TestAnExportHoldsCommandsOnlyWithAnAuditorsYes(t *testing.T) {
 	const why = "Access request 12 of 3 March"
 	none := func(when, officer string) {
 		t.Helper()
-		if raw, _, err := s.ForExport(ctx, alice, officer, audit.Event{}); err != nil || raw != nil {
-			t.Errorf("%s the export holds %s, %v", when, raw, err)
+		if got, use, err := s.ForExport(ctx, alice, officer, audit.Event{}); err != nil || use != nil || got.Commands != nil {
+			t.Errorf("%s the export holds %s, %v", when, got.Commands, err)
 		}
 	}
 	none("before asking", quinn)
@@ -248,10 +248,13 @@ func TestAnExportHoldsCommandsOnlyWithAnAuditorsYes(t *testing.T) {
 		t.Errorf("deciding twice: %v", err)
 	}
 	none("for another officer", rita)
-	raw, use, err := s.ForExport(ctx, alice, quinn, audit.Event{Actor: audit.Actor{Display: "Quinn"}})
+	held, use, err := s.ForExport(ctx, alice, quinn, audit.Event{Actor: audit.Actor{Display: "Quinn"}})
 	var got []map[string]any
-	if err != nil || json.Unmarshal(raw, &got) != nil || len(got) != 2 || got[0]["command"] != "make" || got[0]["igloo"] != "risk" {
-		t.Fatalf("approved export = %s, %v", raw, err)
+	if err != nil || json.Unmarshal(held.Commands, &got) != nil || len(got) != 2 || got[0]["command"] != "make" || got[0]["igloo"] != "risk" || held.LeftOut != "" {
+		t.Fatalf("approved export = %s (%s), %v", held.Commands, held.LeftOut, err)
+	}
+	if _, err := s.Ask(ctx, alice, quinn, why); !errors.Is(err, ErrConflict) {
+		t.Errorf("asking again before the yes is used: %v", err)
 	}
 	if err := use(ctx); err != nil {
 		t.Fatal(err)
@@ -276,6 +279,46 @@ func TestAnExportHoldsCommandsOnlyWithAnAuditorsYes(t *testing.T) {
 	none("a week after the yes", quinn)
 	if list, err := s.Requests(ctx, "", ""); err != nil || len(list) != 2 {
 		t.Errorf("listed %d requests, %v", len(list), err)
+	}
+}
+
+// Whoever types can fill the table, which must not keep evidence from being
+// exported: the newest that fit are, and the bundle says what is missing.
+func TestABigExportKeepsTheNewestAndSaysSo(t *testing.T) {
+	s, pool, ig := setup(t)
+	ctx := t.Context()
+	start := time.Now().Add(-time.Hour).UTC().Truncate(time.Second)
+	if _, err := pool.Exec(ctx, `INSERT INTO command_events (id, igloo_id, igloo_name, user_id, at, received_at, cwd, tty, command, exit_code)
+		SELECT gen_random_uuid(), $1, 'risk', $2, $3::timestamptz + n * interval '1 second', now(), '/', '', 'make ' || n, 0 FROM generate_series(1, 2500) n`, ig.ID, ig.OwnerID, start); err != nil {
+		t.Fatal(err)
+	}
+	read := func() (got []map[string]any, left string) {
+		t.Helper()
+		held, err := s.Evidence(ctx, ig.ID, "incident 7", audit.Event{Actor: audit.Actor{Display: "Gina"}})
+		if err != nil || json.Unmarshal(held.Commands, &got) != nil {
+			t.Fatalf("%.200s, %v", held.Commands, err)
+		}
+		return got, held.LeftOut
+	}
+	if got, left := read(); len(got) != 2500 || got[0]["command"] != "make 1" || got[2499]["command"] != "make 2500" || left != "" {
+		t.Errorf("%d commands, left out %q", len(got), left)
+	}
+	s.maxExport = 200 << 10
+	got, left := read()
+	if len(got) < 1000 || len(got) >= 2500 || got[len(got)-1]["command"] != "make 2500" {
+		t.Fatalf("%d commands, the last %v", len(got), got[len(got)-1])
+	}
+	if first := start.Add(time.Duration(2501-len(got)) * time.Second).Format(time.RFC3339); !strings.Contains(left, first) {
+		t.Errorf("left out %q, want it to name %s", left, first)
+	}
+	var count int
+	var said string
+	if err := pool.QueryRow(ctx, `SELECT (details_json->>'count')::int, details_json->>'left_out' FROM audit_events WHERE action = 'command_audit.read' ORDER BY id DESC LIMIT 1`).Scan(&count, &said); err != nil || count != len(got) || said != left {
+		t.Errorf("audited %d, %q, %v", count, said, err)
+	}
+	s.maxExport = 1
+	if got, left := read(); len(got) != 1 || left == "" {
+		t.Errorf("a limit below one command gives %d, %q", len(got), left)
 	}
 }
 

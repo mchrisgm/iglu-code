@@ -19,7 +19,8 @@ CREATE TABLE command_events (
 );
 CREATE INDEX command_events_user ON command_events (user_id, at DESC, id DESC);
 CREATE INDEX command_events_igloo ON command_events (igloo_id, at DESC, id DESC);
-CREATE INDEX command_events_received ON command_events (received_at, igloo_id);
+CREATE INDEX command_events_received ON command_events (received_at);
+CREATE INDEX command_events_igloo_received ON command_events (igloo_id, received_at);
 
 -- +goose Down
 DROP TABLE command_events;

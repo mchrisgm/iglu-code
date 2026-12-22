@@ -17,7 +17,7 @@ get around it:
   as a database client.
 
 Someone with administrator rights in the igloo (`features.sudo`) can also remove the hook. The
-agent puts it back, but not at once. For what an igloo can reach, rely on the
+agent puts it back within 10 seconds, but could be stopped the same way. For what an igloo can reach, rely on the
 [network rules](network.md): they are enforced outside it.
 
 **Recorded commands are personal data about how someone works.** Review it with HR and legal,
@@ -77,6 +77,8 @@ stored as typed.
 - Iglu takes 10,000 commands an hour from one igloo, so that nobody can fill the database from
   inside. Over that they wait in the igloo as above, and the server log says so as
   `command_audit.too_many`.
+- When an igloo stops, its agent first sends what it holds. If Iglu does not take it, the agent
+  reports the number lost the next time it runs.
 - If the igloo or its agent crashes, what was not sent yet is lost, usually the last 10 seconds.
 
 ## Reading commands
@@ -102,7 +104,12 @@ Two other places can hold commands:
 - **A forensic bundle** has them only when the person who exports it is a command auditor too
   ([Operations](operations.md)).
 
-Both are audited as reads.
+Both are audited as reads. Each holds the newest 50 MB of commands, about 270,000, and says when
+older ones were left out.
+
+The export that people make of their own data in **My data** never holds commands. It also does not
+list who read theirs, since a reason may name an investigation, and tells them to ask the privacy
+officer.
 
 ## How long they are kept
 

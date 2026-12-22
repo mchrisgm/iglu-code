@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"io"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -75,6 +76,10 @@ func (s *Service) Collect(ctx context.Context, userID string, self bool) (Export
 	}
 	seen := map[int64]bool{}
 	add := func(e audit.Entry) error {
+		// The reason of a read may name an investigation the person must not learn of.
+		if self && e.ActorUserID != userID && strings.HasPrefix(e.Action, "command_audit.") {
+			return nil
+		}
 		if !seen[e.ID] {
 			seen[e.ID] = true
 			x.AuditEvents = append(x.AuditEvents, AuditEvent{ID: e.ID, TS: e.TS, Actor: e.ActorName, Action: e.Action,
@@ -95,15 +100,19 @@ func (s *Service) Collect(ctx context.Context, userID string, self bool) (Export
 	if self {
 		x.NotIncluded[CommandEvents] = "Command logs are never part of your own download."
 		x.NotIncluded[SessionRecordings] = "Session recordings are never part of your own download."
+		x.NotIncluded["command_audit"] = "If a command auditor read your commands, that is not listed here. Ask your privacy officer."
 	}
 	return x, nil
 }
 
 // IncludeCommands adds what the person typed in igloos, which a command
-// auditor agreed to.
-func (x *Export) IncludeCommands(commands json.RawMessage) {
+// auditor agreed to. leftOut names what did not fit, if anything.
+func (x *Export) IncludeCommands(commands json.RawMessage, leftOut string) {
 	x.Sections[CommandEvents] = commands
 	delete(x.NotIncluded, CommandEvents)
+	if leftOut != "" {
+		x.NotIncluded[CommandEvents] = leftOut
+	}
 }
 
 // WriteZip writes the bundle as export.json and a readable summary.html.

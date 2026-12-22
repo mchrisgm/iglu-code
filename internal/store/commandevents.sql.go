@@ -50,35 +50,11 @@ func (q *Queries) AddCommandEvents(ctx context.Context, arg AddCommandEventsPara
 	return result.RowsAffected(), nil
 }
 
-const allCommandEvents = `-- name: AllCommandEvents :one
-SELECT coalesce(jsonb_agg(jsonb_build_object('at', e.at, 'igloo_id', e.igloo_id, 'igloo', e.igloo_name, 'terminal', e.tty, 'folder', e.cwd,
-    'exit_code', e.exit_code, 'command', e.command) ORDER BY e.at, e.id), '[]')::jsonb AS commands, count(*) AS total
-FROM command_events e
-WHERE e.user_id = $1::uuid OR e.igloo_id = $2::uuid
-`
-
-type AllCommandEventsParams struct {
-	UserID  pgtype.UUID
-	IglooID pgtype.UUID
-}
-
-type AllCommandEventsRow struct {
-	Commands []byte
-	Total    int64
-}
-
-// Every command kept of a person or an igloo, oldest first, for a personal
-// data export (spec §21.1) or a forensic bundle (§15.2).
-func (q *Queries) AllCommandEvents(ctx context.Context, arg AllCommandEventsParams) (AllCommandEventsRow, error) {
-	row := q.db.QueryRow(ctx, allCommandEvents, arg.UserID, arg.IglooID)
-	var i AllCommandEventsRow
-	err := row.Scan(&i.Commands, &i.Total)
-	return i, err
-}
-
 const askCommandExport = `-- name: AskCommandExport :one
 INSERT INTO command_export_requests (subject_id, requested_by, reason)
-SELECT u.id, $1, $2 FROM users u WHERE u.id = $3
+SELECT u.id, $1, $2 FROM users u
+WHERE u.id = $3 AND NOT EXISTS (SELECT 1 FROM command_export_requests r
+    WHERE r.subject_id = u.id AND r.requested_by = $1 AND r.approved AND r.used_at IS NULL AND r.decided_at > $4)
 ON CONFLICT DO NOTHING RETURNING id
 `
 
@@ -86,12 +62,19 @@ type AskCommandExportParams struct {
 	RequestedBy pgtype.UUID
 	Reason      string
 	SubjectID   pgtype.UUID
+	ValidSince  pgtype.Timestamptz
 }
 
 // An officer asks to include a person's commands in one export; no row when
-// the person is unknown or the officer already asked and waits.
+// the person is unknown, or the officer already asked and waits or has a yes
+// to use.
 func (q *Queries) AskCommandExport(ctx context.Context, arg AskCommandExportParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, askCommandExport, arg.RequestedBy, arg.Reason, arg.SubjectID)
+	row := q.db.QueryRow(ctx, askCommandExport,
+		arg.RequestedBy,
+		arg.Reason,
+		arg.SubjectID,
+		arg.ValidSince,
+	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err

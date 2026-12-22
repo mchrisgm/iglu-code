@@ -10634,7 +10634,8 @@ flags of an unprivileged container; and a container takes new flags only when it
   listed in the admin guide.
 - **On means the igloo's setting or its owner's policies now**, so a new requirement reaches igloos
   made before it. No restart is needed: the agent adds the hook, and terminals opened from then on
-  are recorded. The registry said a restart was needed; it no longer does.
+  are recorded. The registry said a restart was needed; it no longer does. The agent looks every 10
+  seconds whether the hook is still there, and adds it to zsh when that is installed later.
 - **Redaction rules** are regular expressions in Go's syntax, as RE2 runs in linear time on hostile
   input. A group named `value` says what to hide, so the rest of the line stays readable. The rules at
   the start cover what §12.13 names, and also variables such as `PGPASSWORD=`, passwords in URLs and
@@ -10647,13 +10648,15 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **A command has an ID made by the agent**, so a report sent twice is stored once.
 - **Limits:** 200 commands and 512 KB in a report, 4,096 characters in a line, 10,000 commands an hour
   from one igloo. The agent keeps up to 5,000 while Iglu does not answer. What it drops is counted
-  and audited as `igloo.commands_lost`, so a gap is visible.
+  and audited as `igloo.commands_lost`, so a gap is visible. An igloo that stops sends all it holds
+  first, and what Iglu does not take then is counted for the next start.
 - **Retention counts from when Iglu received a command.** The time of the command comes from the igloo,
   whose clock its owner may be able to change.
 - **Commands outlive the igloo** until their retention ends, and go with the person when that person is
   erased. Merging two records of one person moves them.
 - **A session's end is found once a minute** and audited with its length. A database trigger keeps ended
-  sessions until that has happened. During a rolling upgrade an end may be audited twice.
+  sessions until that has happened, in the same transaction. During a rolling upgrade an end may be
+  audited twice.
 
 ## D-634: Who reads recorded commands (§12.13, §21.1, §15.2)
 
@@ -10663,11 +10666,16 @@ flags of an unprivileged container; and a container takes new flags only when it
   are, not what was typed. Deleted igloos stay in it while their commands are kept.
 - **Personal data exports need a command auditor's yes**, which §21.1 leaves open in form. A yes covers
   one export, of one person, by the officer who asked, within 7 days. The officer and the person
-  concerned cannot give it. Merging the records of either drops the request.
+  concerned cannot give it. Merging the records of either drops the request. While a yes is unused
+  the officer cannot ask again, so auditors are not asked twice for one export.
 - **A person who wants their own commands asks the privacy officer.** §21.1 keeps them out of the
-  download on My data.
+  download on My data. That download also leaves out that a command auditor read them, because the
+  reason may name an investigation, and it always says so, whether anyone did or not.
 - **A forensic bundle holds commands only when its exporter is also a command auditor.** Holding
   `forensics.export` alone would otherwise be a way around §12.13.
+- **Exports and bundles hold the newest 50 MB of commands** and name what was left out. Without a
+  limit, whoever types enough could make the evidence too big to export. 50 MB is about 270,000
+  commands and takes the server about 500 MB of memory for a few seconds.
 
 ## D-635: Telling people that commands are recorded (§12.13)
 

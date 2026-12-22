@@ -53,11 +53,13 @@ type Service struct {
 	Igloos Igloos
 	// Rules reads the redaction rules (audit.command_redaction).
 	Rules func() ([]string, error)
+	// maxExport is how many bytes of commands an export or a bundle holds.
+	maxExport int
 }
 
 // New returns a Service on pool that audits reads to log.
 func New(pool *pgxpool.Pool, log *audit.Log, rules func() ([]string, error)) *Service {
-	return &Service{pool: store.Route(pool), log: log, Rules: rules}
+	return &Service{pool: store.Route(pool), log: log, Rules: rules, maxExport: 50 << 20}
 }
 
 // Take stores what an igloo's agent reports. The owner may have root in the

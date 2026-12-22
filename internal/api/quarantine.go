@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
+	"github.com/mchrisgm/iglu-code/internal/commandaudit"
 	"github.com/mchrisgm/iglu-code/internal/forensics"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -344,7 +344,7 @@ func (s *Server) ExportForensicBundle(ctx context.Context, request ExportForensi
 	if err != nil {
 		return nil, err
 	}
-	var commands json.RawMessage
+	var commands commandaudit.Held
 	if s.commands != nil && s.forensics.Dir != "" && slices.Contains(held.Names(), "command_audit.read") {
 		if commands, err = s.commands.Evidence(ctx, ig.ID, reason, s.adminEvent(ctx)); err != nil {
 			return nil, err

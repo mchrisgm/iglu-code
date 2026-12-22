@@ -46,19 +46,14 @@ WHERE strpos(lower(n.igloo_name), lower(@q::text)) > 0
 ORDER BY n.igloo_name, n.igloo_id
 LIMIT 50;
 
--- name: AllCommandEvents :one
--- Every command kept of a person or an igloo, oldest first, for a personal
--- data export (spec §21.1) or a forensic bundle (§15.2).
-SELECT coalesce(jsonb_agg(jsonb_build_object('at', e.at, 'igloo_id', e.igloo_id, 'igloo', e.igloo_name, 'terminal', e.tty, 'folder', e.cwd,
-    'exit_code', e.exit_code, 'command', e.command) ORDER BY e.at, e.id), '[]')::jsonb AS commands, count(*) AS total
-FROM command_events e
-WHERE e.user_id = sqlc.narg(user_id)::uuid OR e.igloo_id = sqlc.narg(igloo_id)::uuid;
-
 -- name: AskCommandExport :one
 -- An officer asks to include a person's commands in one export; no row when
--- the person is unknown or the officer already asked and waits.
+-- the person is unknown, or the officer already asked and waits or has a yes
+-- to use.
 INSERT INTO command_export_requests (subject_id, requested_by, reason)
-SELECT u.id, @requested_by, @reason FROM users u WHERE u.id = @subject_id
+SELECT u.id, @requested_by, @reason FROM users u
+WHERE u.id = @subject_id AND NOT EXISTS (SELECT 1 FROM command_export_requests r
+    WHERE r.subject_id = u.id AND r.requested_by = @requested_by AND r.approved AND r.used_at IS NULL AND r.decided_at > @valid_since)
 ON CONFLICT DO NOTHING RETURNING id;
 
 -- name: CommandExports :many

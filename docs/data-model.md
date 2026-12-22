@@ -1671,7 +1671,8 @@ Command audit, where a policy or the igloo's owner turned it on; read only by co
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
 - Index `command_events_igloo`: `(igloo_id, at DESC, id DESC)`
-- Index `command_events_received`: `(received_at, igloo_id)`
+- Index `command_events_igloo_received`: `(igloo_id, received_at)`
+- Index `command_events_received`: `(received_at)`
 - Index `command_events_user`: `(user_id, at DESC, id DESC)`
 
 ### Table `command_export_requests`

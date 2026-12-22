@@ -24,6 +24,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/commandaudit"
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -90,8 +91,8 @@ var notBuilt = []Missing{
 }
 
 // Export writes ig's bundle and records igloo.forensic_export. commands are
-// what was typed in the igloo; nil when by is not a command auditor.
-func (e *Exporter) Export(ctx context.Context, ig igloos.Igloo, reason string, by audit.Event, commands json.RawMessage) (Result, error) {
+// what was typed in the igloo; empty when by is not a command auditor.
+func (e *Exporter) Export(ctx context.Context, ig igloos.Igloo, reason string, by audit.Event, commands commandaudit.Held) (Result, error) {
 	if e.Dir == "" {
 		return Result{}, ErrNoPath
 	}
@@ -103,8 +104,11 @@ func (e *Exporter) Export(ctx context.Context, ig igloos.Igloo, reason string, b
 	if err != nil {
 		return Result{}, err
 	}
-	if commands != nil {
-		files = append(files, file{"command-events.json", commands})
+	if commands.Commands != nil {
+		files = append(files, file{"command-events.json", commands.Commands})
+		if commands.LeftOut != "" {
+			missing = append(missing, Missing{What: "older command events", Why: commands.LeftOut})
+		}
 	} else {
 		missing = append(missing, Missing{What: "command events", Why: "only a command auditor may read them, and whoever exported this is not one"})
 	}

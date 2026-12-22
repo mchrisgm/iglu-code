@@ -38,6 +38,8 @@ func TestAnExportHoldsThePersonsRecordsAndAuditEvents(t *testing.T) {
 		audit.Event{Actor: audit.Actor{UserID: ana, Display: "Ana"}, Action: "igloo.create", Outcome: audit.Success},
 		audit.Event{Actor: audit.Actor{UserID: bob, Display: "Bob"}, Action: "user.suspend", TargetType: "user", TargetID: ana, Outcome: audit.Success},
 		audit.Event{Actor: audit.Actor{UserID: bob, Display: "Bob"}, Action: "igloo.create", Outcome: audit.Success},
+		audit.Event{Actor: audit.Actor{UserID: bob, Display: "Bob"}, Action: "command_audit.read", TargetType: "user", TargetID: ana, Outcome: audit.Success, Details: map[string]any{"reason": "Case 42"}},
+		audit.Event{Actor: audit.Actor{UserID: ana, Display: "Ana"}, Action: "command_audit.read", TargetType: "user", TargetID: bob, Outcome: audit.Success},
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -46,8 +48,14 @@ func TestAnExportHoldsThePersonsRecordsAndAuditEvents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(x.AuditEvents) != 2 || x.AuditEvents[0].Action != "igloo.create" || x.AuditEvents[1].Action != "user.suspend" {
-		t.Errorf("audit events = %+v, want Ana's own and the one about her", x.AuditEvents)
+	did := func(x Export) (all []string) {
+		for _, e := range x.AuditEvents {
+			all = append(all, e.Actor+" "+e.Action)
+		}
+		return all
+	}
+	if got := did(x); !slices.Equal(got, []string{"Ana igloo.create", "Bob user.suspend", "Bob command_audit.read", "Ana command_audit.read"}) {
+		t.Errorf("audit events = %v, want Ana's own and those about her", got)
 	}
 	if !strings.Contains(string(x.Sections["groups"]), "Quants") || strings.Contains(string(x.Sections["notifications"]), "Bob") {
 		t.Errorf("sections = %s / %s", x.Sections["groups"], x.Sections["notifications"])
@@ -74,8 +82,20 @@ func TestAnExportHoldsThePersonsRecordsAndAuditEvents(t *testing.T) {
 	if !strings.Contains(x.NotIncluded[CommandEvents], "co-approval") {
 		t.Errorf("not included = %v", x.NotIncluded)
 	}
-	if own, _ := svc.Collect(ctx, ana, true); !strings.Contains(own.NotIncluded[CommandEvents], "never") {
+	own, _ := svc.Collect(ctx, ana, true)
+	if !strings.Contains(own.NotIncluded[CommandEvents], "never") {
 		t.Errorf("own download: %v", own.NotIncluded)
+	}
+	// A read's reason may name an investigation.
+	if got := did(own); !slices.Equal(got, []string{"Ana igloo.create", "Bob user.suspend", "Ana command_audit.read"}) || !strings.Contains(own.NotIncluded["command_audit"], "command auditor") {
+		t.Errorf("own audit events = %v, not included = %v", got, own.NotIncluded)
+	}
+	x.IncludeCommands(json.RawMessage(`[{"command":"make"}]`), "commands typed before May")
+	if !strings.Contains(string(x.Sections[CommandEvents]), "make") || x.NotIncluded[CommandEvents] != "commands typed before May" {
+		t.Errorf("with commands: %s, not included = %v", x.Sections[CommandEvents], x.NotIncluded)
+	}
+	if x.IncludeCommands(json.RawMessage(`[]`), ""); x.NotIncluded[CommandEvents] != "" {
+		t.Errorf("with all commands: not included = %v", x.NotIncluded)
 	}
 	if _, err := svc.Collect(ctx, "00000000-0000-0000-0000-000000000009", false); !errors.Is(err, ErrNoPerson) {
 		t.Errorf("unknown person: %v", err)
