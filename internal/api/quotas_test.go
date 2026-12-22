@@ -323,7 +323,7 @@ func TestAnIglooWithNoGrantingGroupBillsToTheOwnersPooledTeam(t *testing.T) {
 	var desk string
 	if err := pool.QueryRow(ctx, `WITH a AS (INSERT INTO groups (name) VALUES ('Analysts') RETURNING id),
 		d AS (INSERT INTO groups (name) VALUES ('Desk') RETURNING id),
-		m AS (INSERT INTO group_members (group_id, user_id) SELECT id, $1 FROM a UNION ALL SELECT id, $1 FROM d),
+		m AS (INSERT INTO group_members (group_id, user_id) SELECT id, $1::uuid FROM a UNION ALL SELECT id, $1::uuid FROM d),
 		q AS (INSERT INTO group_quotas (group_id, running_cores) SELECT id, 6 FROM d)
 		SELECT id::text FROM d`, daveID).Scan(&desk); err != nil {
 		t.Fatal(err)
@@ -337,7 +337,7 @@ func TestAnIglooWithNoGrantingGroupBillsToTheOwnersPooledTeam(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rec := sendJSONKeyed(s, "/api/igloos", "", `{"name":"one","template_id":"base"}`, dave)
+	rec := sendJSONKeyed(s, "/api/igloos", "", `{"name":"one","template_id":"base","settings":{}}`, dave)
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("create = %d %s", rec.Code, rec.Body)
 	}

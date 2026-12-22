@@ -85,7 +85,7 @@ func TestAMoveWaitsUntilTheNewNodeCanMountTheDrives(t *testing.T) {
 		VALUES ('pve-mock', true, 4, 16384, 1000, 0, now(), now(), '{local-zfs}', '{local-zfs}'),
 		       ('pve2', true, 32, 131072, 1000, 0, now(), now(), '{local-zfs}', '{local-zfs}')`)
 	broker := &datasources.Broker{Vault: secrets.Fake{},
-		Checker: &datasources.Checker{Catalog: datasources.NewCatalog(f.pool, func() []netip.Prefix { return nil }), Access: datasources.NewAccess(f.pool), Fields: driveRules{}, Decode: func(string, any) error { return nil }}}
+		Checker: &datasources.Checker{Catalog: datasources.NewCatalog(f.pool, func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")} }), Access: datasources.NewAccess(f.pool), Fields: driveRules{}, Decode: func(string, any) error { return nil }}}
 	share, err := broker.Checker.Catalog.Create(ctx, "research", datasources.Draft{Name: "Research", Type: "nfs", Environment: "uat", Classification: "internal",
 		Owners: []string{f.owner}, Config: datasources.Config{Server: "10.20.1.5", Export: "/research"}, AuthModes: []string{"service"}, Enabled: true})
 	if err != nil {

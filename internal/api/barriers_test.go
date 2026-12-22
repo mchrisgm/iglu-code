@@ -177,11 +177,12 @@ func TestNestingAndLinkingAGroupStopAtABarrier(t *testing.T) {
 	s, pool := authServer(t)
 	ctx := t.Context()
 	carol := signIn(t, s, "microsoft", "carol") // admin: groups.manage, no barrier permission
-	lucy := signIn(t, s, "microsoft", "lucy")   // compliance and admin
+	lucy := signIn(t, s, "microsoft", "lucy")   // admin, given compliance below
 	quinn := signIn(t, s, "microsoft", "quinn")
 	signIn(t, s, "microsoft", "kim")
+	signIn(t, s, "microsoft", "erin")
 	research, trading := twoGroups(t, pool)
-	kimID, quinnID := userID(t, pool, "Kim Khan"), userID(t, pool, "Quinn Quist")
+	kimID, erinID, quinnID := userID(t, pool, "Kim Khan"), userID(t, pool, "Erin Evans"), userID(t, pool, "Quinn Quist")
 	var desk, linked string
 	for name, id := range map[string]*string{"Desk": &desk, "Linked": &linked} {
 		if err := pool.QueryRow(ctx, `INSERT INTO groups (name) VALUES ($1) RETURNING id::text`, name).Scan(id); err != nil {
@@ -193,8 +194,11 @@ func TestNestingAndLinkingAGroupStopAtABarrier(t *testing.T) {
 		sql  string
 		args []any
 	}{
-		{`INSERT INTO group_members (group_id, user_id) VALUES ($1, $2), ($3, $2)`, []any{research, kimID, desk}},
-		{`INSERT INTO external_groups (provider, subject, group_id, name) SELECT provider, subject, $1, '' FROM identities WHERE user_id = $2`, []any{ref, kimID}},
+		{`INSERT INTO group_members (group_id, user_id) VALUES ($1, $2), ($3, $2), ($1, $4)`, []any{research, kimID, desk, erinID}},
+		{`INSERT INTO group_owners (group_id, user_id) VALUES ($1, $2)`, []any{desk, quinnID}},
+		{`INSERT INTO external_groups (provider, subject, group_id, name) SELECT provider, subject, $1, '' FROM identities WHERE user_id = $2`, []any{ref, erinID}},
+		{`INSERT INTO role_assignments (role_id, principal_type, principal_id)
+			SELECT r.id, 'user', u.id::text FROM roles r, users u WHERE r.name = 'compliance' AND u.display_name = 'Lucy Lopez'`, nil},
 	} {
 		if _, err := pool.Exec(ctx, q.sql, q.args...); err != nil {
 			t.Fatal(err)

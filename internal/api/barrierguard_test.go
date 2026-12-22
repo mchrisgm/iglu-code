@@ -63,7 +63,7 @@ func TestAdminRoutesOnAPersonStopAtABarrier(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `WITH b AS (INSERT INTO barriers (name, mode, enabled) VALUES ('Wall', 'block', true) RETURNING id)
-		INSERT INTO barrier_sides (barrier_id, group_id, side) SELECT id, $1, 'a' FROM b UNION ALL SELECT id, $2, 'b' FROM b`, research, trading); err != nil {
+		INSERT INTO barrier_sides (barrier_id, group_id, side) SELECT id, $1::uuid, 'a' FROM b UNION ALL SELECT id, $2::uuid, 'b' FROM b`, research, trading); err != nil {
 		t.Fatal(err)
 	}
 	if rec := send(s, http.MethodGet, "/api/admin/overrides/"+peteID, "", carol); rec.Code != http.StatusNotFound {
