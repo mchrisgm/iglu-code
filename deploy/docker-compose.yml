@@ -1,6 +1,10 @@
-# Postgres for development and tests. The Iglu service joins this file with its
-# container image.
+# With no profile: Postgres for development and tests. Profiles (spec §3):
+#   iglu         Iglu and its own Postgres, for a real installation
+#   monitoring   Prometheus and Grafana, reading Iglu on this host
+#   demo-data    the demo market-data database
+# docs/admin/installing.md walks through the first two.
 services:
+  # Development and tests only.
   db:
     image: postgres:18
     environment:
@@ -36,3 +40,82 @@ services:
       interval: 5s
       timeout: 2s
       retries: 30
+
+  # Iglu needs an address of its own on the igloo subnet, where igloos reach
+  # it (docs/admin/network.md), so it uses the host's network. Its settings
+  # come from IGLU_ENV_FILE. Everything it keeps on disk goes under
+  # /var/lib/iglu, which user 65532 must own.
+  iglu:
+    build: ..
+    image: iglu
+    network_mode: host
+    env_file:
+      - path: ${IGLU_ENV_FILE:-/etc/iglu/iglu.env}
+        required: false
+    environment:
+      IGLU_DATABASE_URL: postgres://iglu:${IGLU_DB_PASSWORD:-}@127.0.0.1:5433/iglu?sslmode=disable
+    volumes:
+      - ${IGLU_STATE_DIR:-/var/lib/iglu}:/var/lib/iglu
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      iglu-db:
+        condition: service_healthy
+    restart: unless-stopped
+    profiles: [iglu]
+
+  # A folder and not a named volume, so that no `docker compose down --volumes`
+  # can remove the data. Without IGLU_DB_PASSWORD it refuses to start.
+  iglu-db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: iglu
+      POSTGRES_PASSWORD: ${IGLU_DB_PASSWORD:-}
+      POSTGRES_DB: iglu
+    volumes:
+      - ${IGLU_DB_DIR:-/var/lib/iglu-db}:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U iglu -d iglu"]
+      interval: 5s
+      timeout: 2s
+      retries: 30
+    restart: unless-stopped
+    profiles: [iglu]
+
+  # Both listen on this host's loopback only: put them behind the firm's
+  # reverse proxy to open them to others.
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    network_mode: host
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.listen-address=127.0.0.1:9090
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus:/prometheus
+    restart: unless-stopped
+    profiles: [monitoring]
+
+  grafana:
+    image: grafana/grafana:13.4.1
+    network_mode: host
+    environment:
+      GF_SERVER_HTTP_ADDR: 127.0.0.1
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/iglu-dashboard.json:/var/lib/grafana/dashboards/iglu.json:ro
+      - grafana:/var/lib/grafana
+    restart: unless-stopped
+    profiles: [monitoring]
+
+volumes:
+  prometheus:
+  grafana:
