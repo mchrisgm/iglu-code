@@ -507,6 +507,16 @@ type EgressUsage struct {
 	BytesDown   int64
 }
 
+type EgressUsageHour struct {
+	IglooID     pgtype.UUID
+	UserID      pgtype.UUID
+	Host        string
+	Hour        pgtype.Timestamptz
+	Connections int64
+	BytesUp     int64
+	BytesDown   int64
+}
+
 type ExternalGroup struct {
 	Provider string
 	Subject  string

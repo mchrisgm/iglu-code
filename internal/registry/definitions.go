@@ -1382,7 +1382,7 @@ var globalSettings = []Definition{
 	{
 		Key:   "privacy.retention_edge_logs_days",
 		Label: "Keep egress and edge logs for",
-		Help:  "How many days the hosting edge's per-hour request counts and each site's viewer list are kept.",
+		Help:  "How many days the connection log, the per-minute record of the hosts each igloo connected to, the hosting edge's request counts and each site's viewer list are kept. After that only hourly totals stay, by host for AI services alone.",
 		Type:  TypeInt, Default: 90, Min: seconds(1), Max: seconds(3650), Unit: "days",
 		Category: "privacy_records", Subcategory: "Retention", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
 	},
@@ -1403,7 +1403,7 @@ var globalSettings = []Definition{
 	{
 		Key:   "privacy.retention_usage_months",
 		Label: "Keep usage for",
-		Help:  "How many months hourly usage is kept: the egress proxy's per-igloo counts and data source usage, which metering and AI usage reports read.",
+		Help:  "How many months hourly usage is kept: each igloo's egress totals and data source usage, which metering and AI usage reports read.",
 		Type:  TypeInt, Default: 25, Min: seconds(1), Max: seconds(120), Unit: "months",
 		Category: "privacy_records", Subcategory: "Retention", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
 	},

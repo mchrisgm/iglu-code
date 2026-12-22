@@ -3400,7 +3400,7 @@ Keep session recordings for. How many days desktop session recordings are kept, 
 
 ### `privacy.retention_edge_logs_days`
 
-Keep egress and edge logs for. How many days the hosting edge's per-hour request counts and each site's viewer list are kept.
+Keep egress and edge logs for. How many days the connection log, the per-minute record of the hosts each igloo connected to, the hosting edge's request counts and each site's viewer list are kept. After that only hourly totals stay, by host for AI services alone.
 
 | | |
 |---|---|
@@ -3448,7 +3448,7 @@ Keep notifications for. How many days a notification is kept, read or not.
 
 ### `privacy.retention_usage_months`
 
-Keep usage for. How many months hourly usage is kept: the egress proxy's per-igloo counts and data source usage, which metering and AI usage reports read.
+Keep usage for. How many months hourly usage is kept: each igloo's egress totals and data source usage, which metering and AI usage reports read.
 
 | | |
 |---|---|

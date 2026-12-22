@@ -688,8 +688,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	downloadRequests.Across = func(ctx context.Context, requester, approver string) (bool, error) {
 		return barredFor(ctx, barrierSvc, access, approver, requester) // the approver's own exemption counts
 	}
+	aiProviders := aiproviders.New(pool)
 	privacySvc := privacy.New(pool, auditLog, config)
 	privacySvc.Unstage = downloadRequests.Unstage
+	privacySvc.AIHosts = aiProviders.Hosts
 	privacySvc.AuditArchive = cfg.auditArchive
 	go monitor.Every(ctx, "privacy-purge", 10*time.Minute, nil, privacySvc.Nightly)
 	// Change approval (spec §13.1): four-eyes unless switched off, bootstrap
@@ -1266,7 +1268,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		CodeQuality:     codequality.NewProfiles(pool),
 		DLPPatterns:     downloads.NewPatterns(pool),
 		Downloads:       downloadRequests,
-		AIProviders:     aiproviders.New(pool),
+		AIProviders:     aiProviders,
 		Learning:        tutorialProgress,
 		Search:          search.New(pool),
 		Pending:         invites,

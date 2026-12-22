@@ -1939,6 +1939,23 @@ Metering and AI usage.
 - `PRIMARY KEY (igloo_id, host, minute)`
 - Index `egress_usage_minute`: `(minute)`
 
+### Table `egress_usage_hours`
+
+Metering and AI usage.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `igloo_id` | `uuid` | no |  |
+| `user_id` | `uuid` | no |  |
+| `host` | `text` | no | `''::text` |
+| `hour` | `timestamp with time zone` | no |  |
+| `connections` | `bigint` | no | `0` |
+| `bytes_up` | `bigint` | no | `0` |
+| `bytes_down` | `bigint` | no | `0` |
+
+- `PRIMARY KEY (igloo_id, user_id, host, hour)`
+- Index `egress_usage_hours_hour`: `(hour)`
+
 ### Table `external_groups`
 
 Groups read from Entra ID and GitHub.

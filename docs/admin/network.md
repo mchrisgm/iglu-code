@@ -258,7 +258,9 @@ listening (the `egress` worker).
 Allowed traffic is counted, not logged one connection at a time: each minute the
 `egress-usage` worker stores, per igloo and host, the connections opened and the bytes
 sent and received (table `egress_usage`). The counts feed metering and anomaly
-detection and are kept for 13 months. The minute is the one the counts were
+detection. After `privacy.retention_edge_logs_days` (90) they are summed per hour,
+without host names except those of AI services, and kept for
+`privacy.retention_usage_months` (25). The minute is the one the counts were
 collected in, so a connection's bytes can land up to a minute late.
 
 ## Egress sets

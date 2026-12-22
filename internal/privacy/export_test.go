@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 
@@ -26,6 +27,10 @@ func TestAnExportHoldsThePersonsRecordsAndAuditEvents(t *testing.T) {
 	row(t, pool, `INSERT INTO tutorial_progress (user_id, tutorial_id, version, score) VALUES ($1, 'welcome', 1, 90) RETURNING tutorial_id`, ana)
 	row(t, pool, `INSERT INTO search_pins (user_id, object_type, object_id) VALUES ($1, 'igloo', 'risk') RETURNING object_id`, ana)
 	row(t, pool, `INSERT INTO notifications (user_id, kind, title) VALUES ($1, 'x.y', 'Hello Ana'), ($2, 'x.y', 'Hello Bob') RETURNING id::text`, ana, bob)
+	row(t, pool, `INSERT INTO pending_users (email_normalised, display_name, status, claimed_user_id, claimed_at) VALUES ('ana@firm.example', 'Ana', 'claimed', $1, now()) RETURNING id::text`, ana)
+	row(t, pool, `INSERT INTO personal_secrets (id, user_id, name, value_enc, delivery) VALUES (gen_random_uuid(), $1, 'API_KEY', 'sealed', 'env') RETURNING id::text`, ana)
+	barrier := row(t, pool, `INSERT INTO barriers (name, mode, owner_id) VALUES ('Research wall', 'block', $1) RETURNING id::text`, bob)
+	row(t, pool, `INSERT INTO barrier_crossings (barrier_id, user_id, counterpart_json, reason, days, approved_by) VALUES ($1, $2, '{}', 'Joint work', 5, $3) RETURNING id::text`, barrier, bob, ana)
 	if err := log.Write(ctx,
 		audit.Event{Actor: audit.Actor{UserID: ana, Display: "Ana"}, Action: "igloo.create", Outcome: audit.Success},
 		audit.Event{Actor: audit.Actor{UserID: bob, Display: "Bob"}, Action: "user.suspend", TargetType: "user", TargetID: ana, Outcome: audit.Success},
@@ -49,6 +54,19 @@ func TestAnExportHoldsThePersonsRecordsAndAuditEvents(t *testing.T) {
 	}
 	if !strings.Contains(string(x.Sections["projects"]), `"owner": false`) {
 		t.Errorf("projects = %s, want Bob's project with Ana as a collaborator", x.Sections["projects"])
+	}
+	for section, want := range map[string]string{"invitation": "ana@firm.example", "personal_secrets": "API_KEY", "barrier_crossings": `"decided_by_them": true`} {
+		if !strings.Contains(string(x.Sections[section]), want) {
+			t.Errorf("%s = %s, want %s", section, x.Sections[section], want)
+		}
+	}
+	for section, raw := range x.Sections {
+		if !slices.Contains(sectionOrder, section) {
+			t.Errorf("the summary leaves out %s", section)
+		}
+		if strings.Contains(string(raw), "7365616c6564") { // "sealed" as bytea shows it
+			t.Errorf("%s holds a secret's value", section)
+		}
 	}
 	if !strings.Contains(x.NotIncluded[CommandEvents], "co-approval") {
 		t.Errorf("not included = %v", x.NotIncluded)

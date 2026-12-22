@@ -41,9 +41,10 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `download_approvers` | user ids | Who may decide a download request | Iglu, from the requester's policies | `privacy.retention_downloads_days` |
 | `download_decisions` | approver id, comment | Download decisions | Approvers | `privacy.retention_downloads_days`; deleted with the approver |
 | `download_requests` | requester id, justification, file names and hashes, masked findings | Download requests | The person | `privacy.retention_downloads_days` once the files are gone |
-| `egress_decisions` | user id, igloo id, host and port, allowed or refused, per-minute counts | The connection log for security investigations | The egress proxy | `privacy.retention_usage_months` |
+| `egress_decisions` | user id, igloo id, host and port, allowed or refused, per-minute counts | The connection log for security investigations | The egress proxy | `privacy.retention_edge_logs_days` |
 | `egress_sets` | a user id: who made or changed it (owner) | Egress allow lists | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
-| `egress_usage` | user id, igloo id, host, per-minute counts | Metering and AI usage | The egress proxy | `privacy.retention_usage_months` |
+| `egress_usage` | user id, igloo id, host, per-minute counts | Metering and AI usage | The egress proxy | `privacy.retention_edge_logs_days`, then summed into egress_usage_hours |
+| `egress_usage_hours` | user id, igloo id, hourly counts; the host only for AI services | Metering and AI usage | egress_usage | `privacy.retention_usage_months` |
 | `git_credential_issues` | linked to an igloo, so its owner | Git credentials issued | Iglu | Until the igloo is deleted |
 | `grants` | user ids | Granted access requests | Deciders | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `group_members` | user ids | Group membership | Admins, owners, directory sync | Until the person is deleted (inactive viewers, suspended people, erasure) |

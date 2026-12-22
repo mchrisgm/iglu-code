@@ -241,7 +241,9 @@ func (q *Queries) EgressSets(ctx context.Context) ([]EgressSetsRow, error) {
 }
 
 const egressUsageOf = `-- name: EgressUsageOf :many
-SELECT host, minute, connections, bytes_up, bytes_down FROM egress_usage WHERE igloo_id = $1 ORDER BY minute, host
+SELECT host, minute, connections, bytes_up, bytes_down, false AS hourly FROM egress_usage u WHERE u.igloo_id = $1
+UNION ALL SELECT host, hour, connections, bytes_up, bytes_down, true FROM egress_usage_hours h WHERE h.igloo_id = $1
+ORDER BY minute, host
 `
 
 type EgressUsageOfRow struct {
@@ -250,10 +252,11 @@ type EgressUsageOfRow struct {
 	Connections int64
 	BytesUp     int64
 	BytesDown   int64
+	Hourly      bool
 }
 
 // One igloo's allowed egress by host and minute, oldest first, for a
-// forensic bundle.
+// forensic bundle. What the purge rolled up is per hour, mostly without hosts.
 func (q *Queries) EgressUsageOf(ctx context.Context, iglooID pgtype.UUID) ([]EgressUsageOfRow, error) {
 	rows, err := q.db.Query(ctx, egressUsageOf, iglooID)
 	if err != nil {
@@ -269,6 +272,7 @@ func (q *Queries) EgressUsageOf(ctx context.Context, iglooID pgtype.UUID) ([]Egr
 			&i.Connections,
 			&i.BytesUp,
 			&i.BytesDown,
+			&i.Hourly,
 		); err != nil {
 			return nil, err
 		}

@@ -196,10 +196,12 @@ func (e *Exporter) evidence(ctx context.Context, ig igloos.Igloo) ([]file, []Mis
 		Connections int64     `json:"connections"`
 		BytesUp     int64     `json:"bytes_up"`
 		BytesDown   int64     `json:"bytes_down"`
+		// Hourly marks counts the retention purge summed per hour.
+		Hourly bool `json:"hourly,omitempty"`
 	}
 	uses := make([]use, len(egress))
 	for i, r := range egress {
-		uses[i] = use{r.Host, r.Minute.Time, r.Connections, r.BytesUp, r.BytesDown}
+		uses[i] = use{r.Host, r.Minute.Time, r.Connections, r.BytesUp, r.BytesDown, r.Hourly}
 	}
 	if err := add("egress.json", uses); err != nil {
 		return nil, nil, err
