@@ -23,6 +23,7 @@ type locationBody struct {
 	DefaultVisibility   string   `json:"default_visibility"`
 	AllowedVisibilities []string `json:"allowed_visibilities"`
 	DefaultBranch       string   `json:"default_branch"`
+	ProtectionID        string   `json:"branch_protection_profile_id"`
 	Enabled             *bool    `json:"enabled"`
 }
 
@@ -49,7 +50,7 @@ func reread[T any](v any) (T, error) {
 func (b locationBody) location(id string) projects.Location {
 	return projects.Location{ID: id, Name: b.Name, Description: b.Description, Provider: b.Provider, Org: b.Org, ADOProject: b.ADOProject,
 		GitHubTeam: b.GitHubTeam, DefaultVisibility: b.DefaultVisibility, AllowedVisibilities: b.AllowedVisibilities,
-		DefaultBranch: b.DefaultBranch, Enabled: b.Enabled == nil || *b.Enabled}
+		DefaultBranch: b.DefaultBranch, ProtectionID: b.ProtectionID, Enabled: b.Enabled == nil || *b.Enabled}
 }
 
 func (b templateBody) template(id string) projects.Template {
@@ -60,7 +61,7 @@ func (b templateBody) template(id string) projects.Template {
 func repoLocationRow(l projects.Location) RepoLocation {
 	out, _ := reread[RepoLocation](map[string]any{"id": l.ID, "name": l.Name, "description": l.Description, "provider": l.Provider,
 		"org": l.Org, "ado_project": l.ADOProject, "github_team_slug": l.GitHubTeam, "default_visibility": l.DefaultVisibility,
-		"allowed_visibilities": l.AllowedVisibilities, "default_branch": l.DefaultBranch, "enabled": l.Enabled,
+		"allowed_visibilities": l.AllowedVisibilities, "default_branch": l.DefaultBranch, "branch_protection_profile_id": l.ProtectionID, "enabled": l.Enabled,
 		"version": l.Version, "updated_at": l.UpdatedAt}) // a map of plain values always round-trips
 	return out
 }
@@ -75,7 +76,7 @@ func repoTemplateRow(t projects.Template) RepoTemplate {
 func locationEvent(action string, l projects.Location) audit.Event {
 	return audit.Event{Action: action, TargetType: "repo_location", TargetID: l.ID, Outcome: audit.Success,
 		Details: map[string]any{"name": l.Name, "version": l.Version, "provider": l.Provider, "org": l.Org, "ado_project": l.ADOProject,
-			"github_team_slug": l.GitHubTeam, "allowed_visibilities": l.AllowedVisibilities, "enabled": l.Enabled}}
+			"github_team_slug": l.GitHubTeam, "allowed_visibilities": l.AllowedVisibilities, "branch_protection_profile_id": l.ProtectionID, "enabled": l.Enabled}}
 }
 
 func templateEvent(action string, t projects.Template) audit.Event {

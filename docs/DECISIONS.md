@@ -10882,3 +10882,54 @@ flags of an unprivileged container; and a container takes new flags only when it
   server's memory, as the other limits are (D-020). Refused calls are audited up to the
   same number a minute, so that a loop cannot fill the audit log.
 - **Profile shows the newest 50 calls of 30 days**, read from the audit log. Nothing else keeps them.
+
+## D-810: Branch protection profiles and when they are put on (§10.1)
+
+- **A catalogue like locations:** `branch_protection_profiles`, read with `policies.read`, changed
+  with `catalog.projects.manage`, with change approval, history, audit and bundles. The spec names
+  four rules, and a profile holds those. At least one must be on.
+- **A location names one profile** in `branch_protection_profile_id`, the field the spec already
+  gives it. A profile that a location names cannot be deleted.
+- **It is put on after the first commit.** GitHub and Azure DevOps both refuse a direct push to a
+  branch that needs pull requests, and the person's igloo pushes the starter directly. A background
+  task looks every 15 seconds for repositories whose starter is in. A repository without a
+  starter has no branch to protect until someone pushes, so Iglu looks again less and less often:
+  after a tenth of the time it has waited, from a minute up to a day.
+- **The step has a state of its own** (`protect_step`, `protect_problem`), because the starter's step and
+  problem would otherwise hide it. Skipped with a problem means the branch is open, and the
+  project page says so with **Retry**.
+- **The profile's id is copied to the project** when the repository is made. A profile changed
+  before the first commit goes on as it then stands. Repositories that are already protected keep
+  their rules: Iglu does not watch or repair them.
+- **An approval is lost when the pull request changes**, on both providers. Otherwise a
+  change could be added after its review. The spec does not say, so this is the safer choice.
+- **Failed steps in a project's activity.** The list read a failed starter commit as done. Each
+  entry now says whether it failed.
+
+## D-811: The identities Iglu protects branches with (§10.1, §18)
+
+- **GitHub: the App's private key**, from the Key Vault secret named in
+  `source.github_app_key_ref`, or from the file in `IGLU_GITHUB_APP_KEY_FILE` for a firm without Key
+  Vault. The app signs a token with its client ID, which GitHub recommends as the issuer, so there is no
+  setting for the App ID. Each use asks for an installation token for one repository with
+  `administration: write` and `contents: read`
+  ([installation tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app),
+  checked 2026-12-22).
+- **GitHub: a repository ruleset** ([rules](https://docs.github.com/en/rest/repos/rules)), found
+  again by its name, "Iglu branch protection". Classic branch protection has no such name and one set of
+  settings per branch, so Iglu could overwrite what an administrator set.
+- **Azure DevOps: a Microsoft Entra service principal**, its client ID in
+  `source.ado_identity_client_id` and its secret in Key Vault under
+  `source.ado_identity_secret_ref`. Microsoft
+  [recommends it over personal access tokens](https://learn.microsoft.com/en-us/azure/devops/integrate/get-started/authentication/service-principal-managed-identity),
+  which belong to a person and expire.
+- **Azure DevOps: [policy configurations](https://learn.microsoft.com/en-us/rest/api/azure/devops/policy/configurations)**,
+  scoped to the one branch: minimum reviewers, and one status policy for each check. Microsoft
+  documents no id for the status policy type, so Iglu looks it up by its name, "Status".
+- **What Azure DevOps cannot do the same way.** It has no policy against force pushes; a branch with a
+  required policy refuses every direct push, so a profile with that rule alone is refused for an
+  Azure DevOps location. Its reviewer policy counts to one at least, so 0 approvals lets the
+  author's own count. A build validation policy needs a pipeline that exists, so an
+  administrator adds the code-quality pipeline by hand once it is there.
+- **Not tested against the real services.** The requests follow the pages above and are tested against
+  a local server that checks them. Mock mode has both providers.

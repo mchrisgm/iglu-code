@@ -18,6 +18,7 @@ export const adminSections = [
   { name: 'AI providers', to: '/admin/ai-providers', needs: 'policies.read', under: '/admin/ai-providers' },
   { name: 'Naming rules', to: '/admin/naming-rules', needs: 'policies.read', under: '/admin/naming-rules' },
   { name: 'Repository locations', to: '/admin/repo-locations', needs: 'policies.read', under: '/admin/repo-locations' },
+  { name: 'Branch protection', to: '/admin/branch-protection', needs: 'policies.read', under: '/admin/branch-protection' },
   { name: 'Repository templates', to: '/admin/repo-templates', needs: 'policies.read', under: '/admin/repo-templates' },
   { name: 'Downloads', to: '/admin/downloads', needs: 'policies.read', under: '/admin/downloads' },
   { name: 'Overrides', to: '/admin/overrides', needs: 'policies.read', under: '/admin/overrides' },

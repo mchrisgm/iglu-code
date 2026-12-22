@@ -187,6 +187,15 @@ func (a exportAnswer) VisitExportNamingRuleResponse(w http.ResponseWriter) error
 	return a.answer.write(w)
 }
 
+// ExportBranchProtectionProfile exports a branch protection profile as YAML.
+func (s *Server) ExportBranchProtectionProfile(ctx context.Context, r ExportBranchProtectionProfileRequestObject) (ExportBranchProtectionProfileResponseObject, error) {
+	return s.exportObject(ctx, "branch_protection_profiles", r.Slug, configio.ObjectOptions{Format: formatOf(r.Params.Format)})
+}
+
+func (a exportAnswer) VisitExportBranchProtectionProfileResponse(w http.ResponseWriter) error {
+	return a.answer.write(w)
+}
+
 // ExportRepoLocation exports a repository location as YAML.
 func (s *Server) ExportRepoLocation(ctx context.Context, r ExportRepoLocationRequestObject) (ExportRepoLocationResponseObject, error) {
 	return s.exportObject(ctx, "repo_locations", r.Slug, configio.ObjectOptions{Format: formatOf(r.Params.Format)})

@@ -1517,33 +1517,34 @@ func (e ExportSelectionFormat) Valid() bool {
 
 // Defines values for ExportSelectionKinds.
 const (
-	ExportSelectionKindsAccessReviews       ExportSelectionKinds = "access_reviews"
-	ExportSelectionKindsAiProviders         ExportSelectionKinds = "ai_providers"
-	ExportSelectionKindsBarriers            ExportSelectionKinds = "barriers"
-	ExportSelectionKindsCaBundles           ExportSelectionKinds = "ca_bundles"
-	ExportSelectionKindsCodeQualityProfiles ExportSelectionKinds = "code_quality_profiles"
-	ExportSelectionKindsDataSources         ExportSelectionKinds = "data_sources"
-	ExportSelectionKindsDlpPatterns         ExportSelectionKinds = "dlp_patterns"
-	ExportSelectionKindsEgressSets          ExportSelectionKinds = "egress_sets"
-	ExportSelectionKindsGroups              ExportSelectionKinds = "groups"
-	ExportSelectionKindsIgloos              ExportSelectionKinds = "igloos"
-	ExportSelectionKindsNamingRules         ExportSelectionKinds = "naming_rules"
-	ExportSelectionKindsOverrides           ExportSelectionKinds = "overrides"
-	ExportSelectionKindsPackageProfiles     ExportSelectionKinds = "package_profiles"
-	ExportSelectionKindsPackageRegistries   ExportSelectionKinds = "package_registries"
-	ExportSelectionKindsPendingUsers        ExportSelectionKinds = "pending_users"
-	ExportSelectionKindsPolicies            ExportSelectionKinds = "policies"
-	ExportSelectionKindsProjects            ExportSelectionKinds = "projects"
-	ExportSelectionKindsRepoLocations       ExportSelectionKinds = "repo_locations"
-	ExportSelectionKindsRepoTemplates       ExportSelectionKinds = "repo_templates"
-	ExportSelectionKindsRoleAssignments     ExportSelectionKinds = "role_assignments"
-	ExportSelectionKindsRoles               ExportSelectionKinds = "roles"
-	ExportSelectionKindsRuntimes            ExportSelectionKinds = "runtimes"
-	ExportSelectionKindsSecrets             ExportSelectionKinds = "secrets"
-	ExportSelectionKindsStatusComponents    ExportSelectionKinds = "status_components"
-	ExportSelectionKindsTemplates           ExportSelectionKinds = "templates"
-	ExportSelectionKindsTutorials           ExportSelectionKinds = "tutorials"
-	ExportSelectionKindsUsageRates          ExportSelectionKinds = "usage_rates"
+	ExportSelectionKindsAccessReviews            ExportSelectionKinds = "access_reviews"
+	ExportSelectionKindsAiProviders              ExportSelectionKinds = "ai_providers"
+	ExportSelectionKindsBarriers                 ExportSelectionKinds = "barriers"
+	ExportSelectionKindsBranchProtectionProfiles ExportSelectionKinds = "branch_protection_profiles"
+	ExportSelectionKindsCaBundles                ExportSelectionKinds = "ca_bundles"
+	ExportSelectionKindsCodeQualityProfiles      ExportSelectionKinds = "code_quality_profiles"
+	ExportSelectionKindsDataSources              ExportSelectionKinds = "data_sources"
+	ExportSelectionKindsDlpPatterns              ExportSelectionKinds = "dlp_patterns"
+	ExportSelectionKindsEgressSets               ExportSelectionKinds = "egress_sets"
+	ExportSelectionKindsGroups                   ExportSelectionKinds = "groups"
+	ExportSelectionKindsIgloos                   ExportSelectionKinds = "igloos"
+	ExportSelectionKindsNamingRules              ExportSelectionKinds = "naming_rules"
+	ExportSelectionKindsOverrides                ExportSelectionKinds = "overrides"
+	ExportSelectionKindsPackageProfiles          ExportSelectionKinds = "package_profiles"
+	ExportSelectionKindsPackageRegistries        ExportSelectionKinds = "package_registries"
+	ExportSelectionKindsPendingUsers             ExportSelectionKinds = "pending_users"
+	ExportSelectionKindsPolicies                 ExportSelectionKinds = "policies"
+	ExportSelectionKindsProjects                 ExportSelectionKinds = "projects"
+	ExportSelectionKindsRepoLocations            ExportSelectionKinds = "repo_locations"
+	ExportSelectionKindsRepoTemplates            ExportSelectionKinds = "repo_templates"
+	ExportSelectionKindsRoleAssignments          ExportSelectionKinds = "role_assignments"
+	ExportSelectionKindsRoles                    ExportSelectionKinds = "roles"
+	ExportSelectionKindsRuntimes                 ExportSelectionKinds = "runtimes"
+	ExportSelectionKindsSecrets                  ExportSelectionKinds = "secrets"
+	ExportSelectionKindsStatusComponents         ExportSelectionKinds = "status_components"
+	ExportSelectionKindsTemplates                ExportSelectionKinds = "templates"
+	ExportSelectionKindsTutorials                ExportSelectionKinds = "tutorials"
+	ExportSelectionKindsUsageRates               ExportSelectionKinds = "usage_rates"
 )
 
 // Valid indicates whether the value is a known member of the ExportSelectionKinds enum.
@@ -1554,6 +1555,8 @@ func (e ExportSelectionKinds) Valid() bool {
 	case ExportSelectionKindsAiProviders:
 		return true
 	case ExportSelectionKindsBarriers:
+		return true
+	case ExportSelectionKindsBranchProtectionProfiles:
 		return true
 	case ExportSelectionKindsCaBundles:
 		return true
@@ -4650,6 +4653,24 @@ func (e ChangeBarrierJSONBodyMode) Valid() bool {
 	}
 }
 
+// Defines values for ExportBranchProtectionProfileParamsFormat.
+const (
+	ExportBranchProtectionProfileParamsFormatJson ExportBranchProtectionProfileParamsFormat = "json"
+	ExportBranchProtectionProfileParamsFormatYaml ExportBranchProtectionProfileParamsFormat = "yaml"
+)
+
+// Valid indicates whether the value is a known member of the ExportBranchProtectionProfileParamsFormat enum.
+func (e ExportBranchProtectionProfileParamsFormat) Valid() bool {
+	switch e {
+	case ExportBranchProtectionProfileParamsFormatJson:
+		return true
+	case ExportBranchProtectionProfileParamsFormatYaml:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExportCABundleParamsFormat.
 const (
 	ExportCABundleParamsFormatJson ExportCABundleParamsFormat = "json"
@@ -6961,6 +6982,51 @@ type BillingChoices struct {
 
 	// Groups The teams they may bill it to instead, by name. Empty unless `usage.allow_billing_group_choice` is on.
 	Groups []NamedRef `json:"groups"`
+}
+
+// BranchProtectionProfile defines model for BranchProtectionProfile.
+type BranchProtectionProfile struct {
+	// BlockForcePush Azure DevOps does this only for a branch that takes pull requests,
+	// so a profile with this alone cannot be used there.
+	BlockForcePush bool    `json:"block_force_push"`
+	Description    *string `json:"description,omitempty"`
+	Id             string  `json:"id"`
+
+	// MinReviewers Approvals a pull request needs; 0 unless pull requests are
+	// required. Azure DevOps counts to one at least, so 0 there lets
+	// the author's own approval count.
+	MinReviewers int    `json:"min_reviewers"`
+	Name         string `json:"name"`
+
+	// RequirePullRequests Changes reach the branch only through a pull request.
+	RequirePullRequests bool `json:"require_pull_requests"`
+
+	// RequiredChecks Status checks that must pass, by name: a GitHub job's name, or
+	// `genre/name` of a pull request status on Azure DevOps.
+	RequiredChecks *[]string `json:"required_checks,omitempty"`
+	UpdatedAt      time.Time `json:"updated_at"`
+	Version        int       `json:"version"`
+}
+
+// BranchProtectionProfileDraft What a new repository's default branch asks for (spec §10.1). At least one rule is on.
+type BranchProtectionProfileDraft struct {
+	// BlockForcePush Azure DevOps does this only for a branch that takes pull requests,
+	// so a profile with this alone cannot be used there.
+	BlockForcePush bool    `json:"block_force_push"`
+	Description    *string `json:"description,omitempty"`
+
+	// MinReviewers Approvals a pull request needs; 0 unless pull requests are
+	// required. Azure DevOps counts to one at least, so 0 there lets
+	// the author's own approval count.
+	MinReviewers int    `json:"min_reviewers"`
+	Name         string `json:"name"`
+
+	// RequirePullRequests Changes reach the branch only through a pull request.
+	RequirePullRequests bool `json:"require_pull_requests"`
+
+	// RequiredChecks Status checks that must pass, by name: a GitHub job's name, or
+	// `genre/name` of a pull request status on Azure DevOps.
+	RequiredChecks *[]string `json:"required_checks,omitempty"`
 }
 
 // BreakGlassSignIn defines model for BreakGlassSignIn.
@@ -11299,6 +11365,9 @@ type ProjectDetail struct {
 		// Actor Who did it, by name.
 		Actor string    `json:"actor"`
 		At    time.Time `json:"at"`
+
+		// Failed It was tried and did not happen.
+		Failed bool `json:"failed"`
 	} `json:"activity"`
 	ArchivedAt *time.Time `json:"archived_at,omitempty"`
 
@@ -11363,7 +11432,7 @@ type ProjectDetail struct {
 
 // ProjectSetup How the project's new repository was set up, step by step.
 type ProjectSetup struct {
-	// CommitStep pending waits on the first igloo for the project.
+	// CommitStep pending waits on the first igloo for the project; protection waits on the first commit.
 	CommitStep    SetupStep `json:"commit_step"`
 	DefaultBranch string    `json:"default_branch"`
 	FullName      string    `json:"full_name"`
@@ -11373,13 +11442,23 @@ type ProjectSetup struct {
 	Location      string  `json:"location"`
 
 	// Problem What went wrong with the last failed step.
-	Problem  string         `json:"problem"`
-	Provider SourceProvider `json:"provider"`
+	Problem string `json:"problem"`
 
-	// RepoStep pending waits on the first igloo for the project.
+	// ProtectProblem Why the default branch is not protected: the step failed, or it was
+	// skipped for want of an identity at the provider. Retry runs it again.
+	ProtectProblem string `json:"protect_problem"`
+
+	// ProtectStep pending waits on the first igloo for the project; protection waits on the first commit.
+	ProtectStep SetupStep `json:"protect_step"`
+
+	// ProtectionProfile The branch protection profile the repository gets; absent for none.
+	ProtectionProfile *string        `json:"protection_profile,omitempty"`
+	Provider          SourceProvider `json:"provider"`
+
+	// RepoStep pending waits on the first igloo for the project; protection waits on the first commit.
 	RepoStep SetupStep `json:"repo_step"`
 
-	// TeamStep pending waits on the first igloo for the project.
+	// TeamStep pending waits on the first igloo for the project; protection waits on the first commit.
 	TeamStep   SetupStep              `json:"team_step"`
 	Template   *string                `json:"template,omitempty"`
 	UpdatedAt  time.Time              `json:"updated_at"`
@@ -11675,10 +11754,13 @@ type RepoLocation struct {
 	// AdoProject Azure DevOps only, and needed there.
 	AdoProject          *string                            `json:"ado_project,omitempty"`
 	AllowedVisibilities *[]RepoLocationAllowedVisibilities `json:"allowed_visibilities,omitempty"`
-	DefaultBranch       *string                            `json:"default_branch,omitempty"`
-	DefaultVisibility   *RepoLocationDefaultVisibility     `json:"default_visibility,omitempty"`
-	Description         *string                            `json:"description,omitempty"`
-	Enabled             *bool                              `json:"enabled,omitempty"`
+
+	// BranchProtectionProfileId The branch protection profile each new repository gets; empty for none.
+	BranchProtectionProfileId *string                        `json:"branch_protection_profile_id,omitempty"`
+	DefaultBranch             *string                        `json:"default_branch,omitempty"`
+	DefaultVisibility         *RepoLocationDefaultVisibility `json:"default_visibility,omitempty"`
+	Description               *string                        `json:"description,omitempty"`
+	Enabled                   *bool                          `json:"enabled,omitempty"`
 
 	// GithubTeamSlug GitHub only; added to each new repository.
 	GithubTeamSlug *string              `json:"github_team_slug,omitempty"`
@@ -11704,10 +11786,13 @@ type RepoLocationDraft struct {
 	// AdoProject Azure DevOps only, and needed there.
 	AdoProject          *string                                 `json:"ado_project,omitempty"`
 	AllowedVisibilities *[]RepoLocationDraftAllowedVisibilities `json:"allowed_visibilities,omitempty"`
-	DefaultBranch       *string                                 `json:"default_branch,omitempty"`
-	DefaultVisibility   *RepoLocationDraftDefaultVisibility     `json:"default_visibility,omitempty"`
-	Description         *string                                 `json:"description,omitempty"`
-	Enabled             *bool                                   `json:"enabled,omitempty"`
+
+	// BranchProtectionProfileId The branch protection profile each new repository gets; empty for none.
+	BranchProtectionProfileId *string                             `json:"branch_protection_profile_id,omitempty"`
+	DefaultBranch             *string                             `json:"default_branch,omitempty"`
+	DefaultVisibility         *RepoLocationDraftDefaultVisibility `json:"default_visibility,omitempty"`
+	Description               *string                             `json:"description,omitempty"`
+	Enabled                   *bool                               `json:"enabled,omitempty"`
 
 	// GithubTeamSlug GitHub only; added to each new repository.
 	GithubTeamSlug *string                   `json:"github_team_slug,omitempty"`
@@ -12335,7 +12420,7 @@ type SetupState struct {
 	Total   int               `json:"total"`
 }
 
-// SetupStep pending waits on the first igloo for the project.
+// SetupStep pending waits on the first igloo for the project; protection waits on the first commit.
 type SetupStep string
 
 // SetupWizardStep defines model for SetupWizardStep.
@@ -13702,6 +13787,110 @@ type ChangeBarrierParams struct {
 
 // ChangeBarrierJSONBodyMode defines model for ChangeBarrierJSONBody.Mode.
 type ChangeBarrierJSONBodyMode string
+
+// CreateBranchProtectionProfileJSONBody defines body for CreateBranchProtectionProfile for application/json ContentType.
+type CreateBranchProtectionProfileJSONBody struct {
+	// BlockForcePush Azure DevOps does this only for a branch that takes pull requests,
+	// so a profile with this alone cannot be used there.
+	BlockForcePush bool    `json:"block_force_push"`
+	Description    *string `json:"description,omitempty"`
+
+	// Id 2 to 64 lower-case letters, digits and dashes; locations name it by it.
+	Id string `json:"id"`
+
+	// MinReviewers Approvals a pull request needs; 0 unless pull requests are
+	// required. Azure DevOps counts to one at least, so 0 there lets
+	// the author's own approval count.
+	MinReviewers int    `json:"min_reviewers"`
+	Name         string `json:"name"`
+
+	// RequirePullRequests Changes reach the branch only through a pull request.
+	RequirePullRequests bool `json:"require_pull_requests"`
+
+	// RequiredChecks Status checks that must pass, by name: a GitHub job's name, or
+	// `genre/name` of a pull request status on Azure DevOps.
+	RequiredChecks *[]string `json:"required_checks,omitempty"`
+}
+
+// CreateBranchProtectionProfileParams defines parameters for CreateBranchProtectionProfile.
+type CreateBranchProtectionProfileParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// DeleteBranchProtectionProfileParams defines parameters for DeleteBranchProtectionProfile.
+type DeleteBranchProtectionProfileParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangeBranchProtectionProfileJSONBody defines body for ChangeBranchProtectionProfile for application/json ContentType.
+type ChangeBranchProtectionProfileJSONBody struct {
+	// BlockForcePush Azure DevOps does this only for a branch that takes pull requests,
+	// so a profile with this alone cannot be used there.
+	BlockForcePush bool    `json:"block_force_push"`
+	Description    *string `json:"description,omitempty"`
+
+	// MinReviewers Approvals a pull request needs; 0 unless pull requests are
+	// required. Azure DevOps counts to one at least, so 0 there lets
+	// the author's own approval count.
+	MinReviewers int    `json:"min_reviewers"`
+	Name         string `json:"name"`
+
+	// RequirePullRequests Changes reach the branch only through a pull request.
+	RequirePullRequests bool `json:"require_pull_requests"`
+
+	// RequiredChecks Status checks that must pass, by name: a GitHub job's name, or
+	// `genre/name` of a pull request status on Azure DevOps.
+	RequiredChecks *[]string `json:"required_checks,omitempty"`
+
+	// Version The version when it was read.
+	Version int `json:"version"`
+}
+
+// ChangeBranchProtectionProfileParams defines parameters for ChangeBranchProtectionProfile.
+type ChangeBranchProtectionProfileParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ExportBranchProtectionProfileParams defines parameters for ExportBranchProtectionProfile.
+type ExportBranchProtectionProfileParams struct {
+	Format *ExportBranchProtectionProfileParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ExportBranchProtectionProfileParamsFormat defines parameters for ExportBranchProtectionProfile.
+type ExportBranchProtectionProfileParamsFormat string
 
 // PutBudgetJSONBody defines body for PutBudget for application/json ContentType.
 type PutBudgetJSONBody struct {
@@ -15382,10 +15571,13 @@ type CreateRepoLocationJSONBody struct {
 	// AdoProject Azure DevOps only, and needed there.
 	AdoProject          *string                                          `json:"ado_project,omitempty"`
 	AllowedVisibilities *[]CreateRepoLocationJSONBodyAllowedVisibilities `json:"allowed_visibilities,omitempty"`
-	DefaultBranch       *string                                          `json:"default_branch,omitempty"`
-	DefaultVisibility   *CreateRepoLocationJSONBodyDefaultVisibility     `json:"default_visibility,omitempty"`
-	Description         *string                                          `json:"description,omitempty"`
-	Enabled             *bool                                            `json:"enabled,omitempty"`
+
+	// BranchProtectionProfileId The branch protection profile each new repository gets; empty for none.
+	BranchProtectionProfileId *string                                      `json:"branch_protection_profile_id,omitempty"`
+	DefaultBranch             *string                                      `json:"default_branch,omitempty"`
+	DefaultVisibility         *CreateRepoLocationJSONBodyDefaultVisibility `json:"default_visibility,omitempty"`
+	Description               *string                                      `json:"description,omitempty"`
+	Enabled                   *bool                                        `json:"enabled,omitempty"`
 
 	// GithubTeamSlug GitHub only; added to each new repository.
 	GithubTeamSlug *string `json:"github_team_slug,omitempty"`
@@ -15443,10 +15635,13 @@ type ChangeRepoLocationJSONBody struct {
 	// AdoProject Azure DevOps only, and needed there.
 	AdoProject          *string                                          `json:"ado_project,omitempty"`
 	AllowedVisibilities *[]ChangeRepoLocationJSONBodyAllowedVisibilities `json:"allowed_visibilities,omitempty"`
-	DefaultBranch       *string                                          `json:"default_branch,omitempty"`
-	DefaultVisibility   *ChangeRepoLocationJSONBodyDefaultVisibility     `json:"default_visibility,omitempty"`
-	Description         *string                                          `json:"description,omitempty"`
-	Enabled             *bool                                            `json:"enabled,omitempty"`
+
+	// BranchProtectionProfileId The branch protection profile each new repository gets; empty for none.
+	BranchProtectionProfileId *string                                      `json:"branch_protection_profile_id,omitempty"`
+	DefaultBranch             *string                                      `json:"default_branch,omitempty"`
+	DefaultVisibility         *ChangeRepoLocationJSONBodyDefaultVisibility `json:"default_visibility,omitempty"`
+	Description               *string                                      `json:"description,omitempty"`
+	Enabled                   *bool                                        `json:"enabled,omitempty"`
 
 	// GithubTeamSlug GitHub only; added to each new repository.
 	GithubTeamSlug *string                            `json:"github_team_slug,omitempty"`
@@ -16904,6 +17099,12 @@ type CreateBarrierJSONRequestBody = BarrierDraft
 // ChangeBarrierJSONRequestBody defines body for ChangeBarrier for application/json ContentType.
 type ChangeBarrierJSONRequestBody ChangeBarrierJSONBody
 
+// CreateBranchProtectionProfileJSONRequestBody defines body for CreateBranchProtectionProfile for application/json ContentType.
+type CreateBranchProtectionProfileJSONRequestBody CreateBranchProtectionProfileJSONBody
+
+// ChangeBranchProtectionProfileJSONRequestBody defines body for ChangeBranchProtectionProfile for application/json ContentType.
+type ChangeBranchProtectionProfileJSONRequestBody ChangeBranchProtectionProfileJSONBody
+
 // PutBudgetJSONRequestBody defines body for PutBudget for application/json ContentType.
 type PutBudgetJSONRequestBody PutBudgetJSONBody
 
@@ -17443,6 +17644,24 @@ type ServerInterface interface {
 	// ListBarrierSuspensions What a barrier suspends that was shared before it stood in the way.
 	// (GET /api/admin/barriers/{id}/suspended)
 	ListBarrierSuspensions(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// ListBranchProtectionProfiles List branch protection profiles.
+	// (GET /api/admin/branch-protection-profiles)
+	ListBranchProtectionProfiles(w http.ResponseWriter, r *http.Request)
+	// CreateBranchProtectionProfile Create a branch protection profile.
+	// (POST /api/admin/branch-protection-profiles)
+	CreateBranchProtectionProfile(w http.ResponseWriter, r *http.Request, params CreateBranchProtectionProfileParams)
+	// DeleteBranchProtectionProfile Delete a branch protection profile.
+	// (DELETE /api/admin/branch-protection-profiles/{profile})
+	DeleteBranchProtectionProfile(w http.ResponseWriter, r *http.Request, profile string, params DeleteBranchProtectionProfileParams)
+	// GetBranchProtectionProfile One branch protection profile.
+	// (GET /api/admin/branch-protection-profiles/{profile})
+	GetBranchProtectionProfile(w http.ResponseWriter, r *http.Request, profile string)
+	// ChangeBranchProtectionProfile Replace a branch protection profile.
+	// (PUT /api/admin/branch-protection-profiles/{profile})
+	ChangeBranchProtectionProfile(w http.ResponseWriter, r *http.Request, profile string, params ChangeBranchProtectionProfileParams)
+	// ExportBranchProtectionProfile Export a branch protection profile as YAML.
+	// (GET /api/admin/branch-protection-profiles/{slug}/export)
+	ExportBranchProtectionProfile(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportBranchProtectionProfileParams)
 	// ListBudgets Groups with a monthly budget and how they stand.
 	// (GET /api/admin/budgets)
 	ListBudgets(w http.ResponseWriter, r *http.Request)
@@ -19986,6 +20205,286 @@ func (siw *ServerInterfaceWrapper) ListBarrierSuspensions(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListBarrierSuspensions(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBranchProtectionProfiles operation middleware
+func (siw *ServerInterfaceWrapper) ListBranchProtectionProfiles(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBranchProtectionProfiles(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateBranchProtectionProfile operation middleware
+func (siw *ServerInterfaceWrapper) CreateBranchProtectionProfile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateBranchProtectionProfileParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateBranchProtectionProfile(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteBranchProtectionProfile operation middleware
+func (siw *ServerInterfaceWrapper) DeleteBranchProtectionProfile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "profile" -------------
+	var profile string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "profile", r.PathValue("profile"), &profile, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "profile", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteBranchProtectionProfileParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteBranchProtectionProfile(w, r, profile, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBranchProtectionProfile operation middleware
+func (siw *ServerInterfaceWrapper) GetBranchProtectionProfile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "profile" -------------
+	var profile string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "profile", r.PathValue("profile"), &profile, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "profile", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBranchProtectionProfile(w, r, profile)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeBranchProtectionProfile operation middleware
+func (siw *ServerInterfaceWrapper) ChangeBranchProtectionProfile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "profile" -------------
+	var profile string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "profile", r.PathValue("profile"), &profile, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "profile", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChangeBranchProtectionProfileParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeBranchProtectionProfile(w, r, profile, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportBranchProtectionProfile operation middleware
+func (siw *ServerInterfaceWrapper) ExportBranchProtectionProfile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug ExportSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportBranchProtectionProfileParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportBranchProtectionProfile(w, r, slug, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -36181,6 +36680,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/code-quality-profiles/{slug}/export", wrapper.ExportCodeQualityProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/dlp-patterns/{slug}/export", wrapper.ExportDLPPattern)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/naming-rules/{slug}/export", wrapper.ExportNamingRule)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/branch-protection-profiles/{slug}/export", wrapper.ExportBranchProtectionProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/repo-locations/{slug}/export", wrapper.ExportRepoLocation)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/repo-templates/{slug}/export", wrapper.ExportRepoTemplate)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/tutorials/{slug}/export", wrapper.ExportTutorial)
@@ -36315,6 +36815,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/naming-rules/{rule}", wrapper.GetNamingRule)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/naming-rules/{rule}", wrapper.ChangeNamingRule)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/naming/preview", wrapper.PreviewName)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/branch-protection-profiles", wrapper.ListBranchProtectionProfiles)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/branch-protection-profiles", wrapper.CreateBranchProtectionProfile)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/branch-protection-profiles/{profile}", wrapper.DeleteBranchProtectionProfile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/branch-protection-profiles/{profile}", wrapper.GetBranchProtectionProfile)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/branch-protection-profiles/{profile}", wrapper.ChangeBranchProtectionProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/repo-locations", wrapper.ListRepoLocations)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/repo-locations", wrapper.CreateRepoLocation)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/repo-locations/{location}", wrapper.DeleteRepoLocation)
@@ -38736,6 +39241,532 @@ func (response ListBarrierSuspensions404JSONResponse) VisitListBarrierSuspension
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBranchProtectionProfilesRequestObject struct {
+}
+
+type ListBranchProtectionProfilesResponseObject interface {
+	VisitListBranchProtectionProfilesResponse(w http.ResponseWriter) error
+}
+
+type ListBranchProtectionProfiles200JSONResponse struct {
+	// Identities Where Iglu has an identity to protect branches with. A
+	// new repository elsewhere is left unprotected, with a
+	// warning on its project.
+	Identities struct {
+		AzureDevops bool `json:"azure_devops"`
+		Github      bool `json:"github"`
+	} `json:"identities"`
+	Profiles []BranchProtectionProfile `json:"profiles"`
+}
+
+func (response ListBranchProtectionProfiles200JSONResponse) VisitListBranchProtectionProfilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBranchProtectionProfiles401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListBranchProtectionProfiles401JSONResponse) VisitListBranchProtectionProfilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBranchProtectionProfiles403JSONResponse Error
+
+func (response ListBranchProtectionProfiles403JSONResponse) VisitListBranchProtectionProfilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBranchProtectionProfileRequestObject struct {
+	Params CreateBranchProtectionProfileParams
+	Body   *CreateBranchProtectionProfileJSONRequestBody
+}
+
+type CreateBranchProtectionProfileResponseObject interface {
+	VisitCreateBranchProtectionProfileResponse(w http.ResponseWriter) error
+}
+
+type CreateBranchProtectionProfile201JSONResponse BranchProtectionProfile
+
+func (response CreateBranchProtectionProfile201JSONResponse) VisitCreateBranchProtectionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBranchProtectionProfile202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response CreateBranchProtectionProfile202JSONResponse) VisitCreateBranchProtectionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBranchProtectionProfile401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateBranchProtectionProfile401JSONResponse) VisitCreateBranchProtectionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBranchProtectionProfile403JSONResponse Error
+
+func (response CreateBranchProtectionProfile403JSONResponse) VisitCreateBranchProtectionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBranchProtectionProfile409JSONResponse Error
+
+func (response CreateBranchProtectionProfile409JSONResponse) VisitCreateBranchProtectionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBranchProtectionProfile422JSONResponse Error
+
+func (response CreateBranchProtectionProfile422JSONResponse) VisitCreateBranchProtectionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteBranchProtectionProfileRequestObject struct {
+	Profile string `json:"profile"`
+	Params  DeleteBranchProtectionProfileParams
+}
+
+type DeleteBranchProtectionProfileResponseObject interface {
+	VisitDeleteBranchProtectionProfileResponse(w http.ResponseWriter) error
+}
+
+type DeleteBranchProtectionProfile202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response DeleteBranchProtectionProfile202JSONResponse) VisitDeleteBranchProtectionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteBranchProtectionProfile204Response struct {
+}
+
+func (response DeleteBranchProtectionProfile204Response) VisitDeleteBranchProtectionProfileResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteBranchProtectionProfile401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteBranchProtectionProfile401JSONResponse) VisitDeleteBranchProtectionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteBranchProtectionProfile403JSONResponse Error
+
+func (response DeleteBranchProtectionProfile403JSONResponse) VisitDeleteBranchProtectionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteBranchProtectionProfile404JSONResponse Error
+
+func (response DeleteBranchProtectionProfile404JSONResponse) VisitDeleteBranchProtectionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteBranchProtectionProfile409JSONResponse Error
+
+func (response DeleteBranchProtectionProfile409JSONResponse) VisitDeleteBranchProtectionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBranchProtectionProfileRequestObject struct {
+	Profile string `json:"profile"`
+}
+
+type GetBranchProtectionProfileResponseObject interface {
+	VisitGetBranchProtectionProfileResponse(w http.ResponseWriter) error
+}
+
+type GetBranchProtectionProfile200JSONResponse BranchProtectionProfile
+
+func (response GetBranchProtectionProfile200JSONResponse) VisitGetBranchProtectionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBranchProtectionProfile401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetBranchProtectionProfile401JSONResponse) VisitGetBranchProtectionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBranchProtectionProfile403JSONResponse Error
+
+func (response GetBranchProtectionProfile403JSONResponse) VisitGetBranchProtectionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBranchProtectionProfile404JSONResponse Error
+
+func (response GetBranchProtectionProfile404JSONResponse) VisitGetBranchProtectionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeBranchProtectionProfileRequestObject struct {
+	Profile string `json:"profile"`
+	Params  ChangeBranchProtectionProfileParams
+	Body    *ChangeBranchProtectionProfileJSONRequestBody
+}
+
+type ChangeBranchProtectionProfileResponseObject interface {
+	VisitChangeBranchProtectionProfileResponse(w http.ResponseWriter) error
+}
+
+type ChangeBranchProtectionProfile200JSONResponse BranchProtectionProfile
+
+func (response ChangeBranchProtectionProfile200JSONResponse) VisitChangeBranchProtectionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeBranchProtectionProfile202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ChangeBranchProtectionProfile202JSONResponse) VisitChangeBranchProtectionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeBranchProtectionProfile401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeBranchProtectionProfile401JSONResponse) VisitChangeBranchProtectionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeBranchProtectionProfile403JSONResponse Error
+
+func (response ChangeBranchProtectionProfile403JSONResponse) VisitChangeBranchProtectionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeBranchProtectionProfile404JSONResponse Error
+
+func (response ChangeBranchProtectionProfile404JSONResponse) VisitChangeBranchProtectionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeBranchProtectionProfile409JSONResponse Error
+
+func (response ChangeBranchProtectionProfile409JSONResponse) VisitChangeBranchProtectionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeBranchProtectionProfile422JSONResponse Error
+
+func (response ChangeBranchProtectionProfile422JSONResponse) VisitChangeBranchProtectionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportBranchProtectionProfileRequestObject struct {
+	Slug   ExportSlug `json:"slug"`
+	Params ExportBranchProtectionProfileParams
+}
+
+type ExportBranchProtectionProfileResponseObject interface {
+	VisitExportBranchProtectionProfileResponse(w http.ResponseWriter) error
+}
+
+type ExportBranchProtectionProfile200JSONResponse struct{ ExportedObjectJSONResponse }
+
+func (response ExportBranchProtectionProfile200JSONResponse) VisitExportBranchProtectionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportBranchProtectionProfile200ApplicationyamlResponse struct {
+	ExportedObjectApplicationyamlResponse
+}
+
+func (response ExportBranchProtectionProfile200ApplicationyamlResponse) VisitExportBranchProtectionProfileResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/yaml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportBranchProtectionProfile401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportBranchProtectionProfile401JSONResponse) VisitExportBranchProtectionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportBranchProtectionProfile403JSONResponse Error
+
+func (response ExportBranchProtectionProfile403JSONResponse) VisitExportBranchProtectionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportBranchProtectionProfile404JSONResponse Error
+
+func (response ExportBranchProtectionProfile404JSONResponse) VisitExportBranchProtectionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportBranchProtectionProfile422JSONResponse Error
+
+func (response ExportBranchProtectionProfile422JSONResponse) VisitExportBranchProtectionProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -70354,6 +71385,9 @@ type SetProjectMembers200JSONResponse struct {
 		// Actor Who did it, by name.
 		Actor string    `json:"actor"`
 		At    time.Time `json:"at"`
+
+		// Failed It was tried and did not happen.
+		Failed bool `json:"failed"`
 	} `json:"activity"`
 	ArchivedAt *time.Time `json:"archived_at,omitempty"`
 
@@ -72919,6 +73953,24 @@ type StrictServerInterface interface {
 	// ListBarrierSuspensions What a barrier suspends that was shared before it stood in the way.
 	// (GET /api/admin/barriers/{id}/suspended)
 	ListBarrierSuspensions(ctx context.Context, request ListBarrierSuspensionsRequestObject) (ListBarrierSuspensionsResponseObject, error)
+	// ListBranchProtectionProfiles List branch protection profiles.
+	// (GET /api/admin/branch-protection-profiles)
+	ListBranchProtectionProfiles(ctx context.Context, request ListBranchProtectionProfilesRequestObject) (ListBranchProtectionProfilesResponseObject, error)
+	// CreateBranchProtectionProfile Create a branch protection profile.
+	// (POST /api/admin/branch-protection-profiles)
+	CreateBranchProtectionProfile(ctx context.Context, request CreateBranchProtectionProfileRequestObject) (CreateBranchProtectionProfileResponseObject, error)
+	// DeleteBranchProtectionProfile Delete a branch protection profile.
+	// (DELETE /api/admin/branch-protection-profiles/{profile})
+	DeleteBranchProtectionProfile(ctx context.Context, request DeleteBranchProtectionProfileRequestObject) (DeleteBranchProtectionProfileResponseObject, error)
+	// GetBranchProtectionProfile One branch protection profile.
+	// (GET /api/admin/branch-protection-profiles/{profile})
+	GetBranchProtectionProfile(ctx context.Context, request GetBranchProtectionProfileRequestObject) (GetBranchProtectionProfileResponseObject, error)
+	// ChangeBranchProtectionProfile Replace a branch protection profile.
+	// (PUT /api/admin/branch-protection-profiles/{profile})
+	ChangeBranchProtectionProfile(ctx context.Context, request ChangeBranchProtectionProfileRequestObject) (ChangeBranchProtectionProfileResponseObject, error)
+	// ExportBranchProtectionProfile Export a branch protection profile as YAML.
+	// (GET /api/admin/branch-protection-profiles/{slug}/export)
+	ExportBranchProtectionProfile(ctx context.Context, request ExportBranchProtectionProfileRequestObject) (ExportBranchProtectionProfileResponseObject, error)
 	// ListBudgets Groups with a monthly budget and how they stand.
 	// (GET /api/admin/budgets)
 	ListBudgets(ctx context.Context, request ListBudgetsRequestObject) (ListBudgetsResponseObject, error)
@@ -75186,6 +76238,177 @@ func (sh *strictHandler) ListBarrierSuspensions(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListBarrierSuspensionsResponseObject); ok {
 		if err := validResponse.VisitListBarrierSuspensionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListBranchProtectionProfiles operation middleware
+func (sh *strictHandler) ListBranchProtectionProfiles(w http.ResponseWriter, r *http.Request) {
+	var request ListBranchProtectionProfilesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListBranchProtectionProfiles(ctx, request.(ListBranchProtectionProfilesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListBranchProtectionProfiles")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListBranchProtectionProfilesResponseObject); ok {
+		if err := validResponse.VisitListBranchProtectionProfilesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateBranchProtectionProfile operation middleware
+func (sh *strictHandler) CreateBranchProtectionProfile(w http.ResponseWriter, r *http.Request, params CreateBranchProtectionProfileParams) {
+	var request CreateBranchProtectionProfileRequestObject
+
+	request.Params = params
+
+	var body CreateBranchProtectionProfileJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateBranchProtectionProfile(ctx, request.(CreateBranchProtectionProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateBranchProtectionProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateBranchProtectionProfileResponseObject); ok {
+		if err := validResponse.VisitCreateBranchProtectionProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteBranchProtectionProfile operation middleware
+func (sh *strictHandler) DeleteBranchProtectionProfile(w http.ResponseWriter, r *http.Request, profile string, params DeleteBranchProtectionProfileParams) {
+	var request DeleteBranchProtectionProfileRequestObject
+
+	request.Profile = profile
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteBranchProtectionProfile(ctx, request.(DeleteBranchProtectionProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteBranchProtectionProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteBranchProtectionProfileResponseObject); ok {
+		if err := validResponse.VisitDeleteBranchProtectionProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetBranchProtectionProfile operation middleware
+func (sh *strictHandler) GetBranchProtectionProfile(w http.ResponseWriter, r *http.Request, profile string) {
+	var request GetBranchProtectionProfileRequestObject
+
+	request.Profile = profile
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetBranchProtectionProfile(ctx, request.(GetBranchProtectionProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBranchProtectionProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetBranchProtectionProfileResponseObject); ok {
+		if err := validResponse.VisitGetBranchProtectionProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeBranchProtectionProfile operation middleware
+func (sh *strictHandler) ChangeBranchProtectionProfile(w http.ResponseWriter, r *http.Request, profile string, params ChangeBranchProtectionProfileParams) {
+	var request ChangeBranchProtectionProfileRequestObject
+
+	request.Profile = profile
+	request.Params = params
+
+	var body ChangeBranchProtectionProfileJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeBranchProtectionProfile(ctx, request.(ChangeBranchProtectionProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeBranchProtectionProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeBranchProtectionProfileResponseObject); ok {
+		if err := validResponse.VisitChangeBranchProtectionProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportBranchProtectionProfile operation middleware
+func (sh *strictHandler) ExportBranchProtectionProfile(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportBranchProtectionProfileParams) {
+	var request ExportBranchProtectionProfileRequestObject
+
+	request.Slug = slug
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportBranchProtectionProfile(ctx, request.(ExportBranchProtectionProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportBranchProtectionProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportBranchProtectionProfileResponseObject); ok {
+		if err := validResponse.VisitExportBranchProtectionProfileResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

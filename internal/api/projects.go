@@ -127,7 +127,7 @@ func (s *Server) projectDetail(ctx context.Context, p projects.Project, session 
 			return ProjectDetail{}, err
 		}
 		for _, e := range events {
-			activity = append(activity, map[string]any{"at": e.TS, "action": e.Action, "actor": e.ActorName})
+			activity = append(activity, map[string]any{"at": e.TS, "action": e.Action, "actor": e.ActorName, "failed": e.Outcome != audit.Success})
 		}
 	}
 	if st, ok, err := s.projects.Setup(ctx, p.ID); err != nil {

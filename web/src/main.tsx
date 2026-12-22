@@ -110,6 +110,8 @@ const ProjectPage = page(() => import('./pages/Projects'), 'ProjectPage')
 const Projects = page(() => import('./pages/Projects'), 'Projects')
 const NamingRulePage = page(() => import('./pages/RepoCatalog'), 'NamingRulePage')
 const NamingRules = page(() => import('./pages/RepoCatalog'), 'NamingRules')
+const BranchProtectionPage = page(() => import('./pages/RepoCatalog'), 'BranchProtectionPage')
+const BranchProtections = page(() => import('./pages/RepoCatalog'), 'BranchProtections')
 const RepoLocationPage = page(() => import('./pages/RepoCatalog'), 'RepoLocationPage')
 const RepoLocations = page(() => import('./pages/RepoCatalog'), 'RepoLocations')
 const RepoTemplatePage = page(() => import('./pages/RepoCatalog'), 'RepoTemplatePage')
@@ -235,6 +237,9 @@ function App() {
         <Route path="admin/repo-locations" element={<RepoLocations />} />
         <Route path="admin/repo-locations/:id" element={<RepoLocationPage />} />
         <Route path="admin/repo-locations/:id/history" element={<HistoryPage kind="repo_location" />} />
+        <Route path="admin/branch-protection" element={<BranchProtections />} />
+        <Route path="admin/branch-protection/:id" element={<BranchProtectionPage />} />
+        <Route path="admin/branch-protection/:id/history" element={<HistoryPage kind="branch_protection_profile" />} />
         <Route path="admin/repo-templates" element={<RepoTemplates />} />
         <Route path="admin/repo-templates/:id" element={<RepoTemplatePage />} />
         <Route path="admin/repo-templates/:id/history" element={<HistoryPage kind="repo_template" />} />

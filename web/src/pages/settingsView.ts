@@ -46,7 +46,7 @@ export const otherScopes = (def: SettingDefinition): string[] => def.scopes.flat
 
 // The catalogues the spec files under a settings category (§10.1, §12.21); their pages are Admin entries.
 const catalogues: Record<string, string[]> = {
-  projects_repositories: ['Naming rules', 'Repository locations', 'Repository templates'],
+  projects_repositories: ['Naming rules', 'Repository locations', 'Branch protection', 'Repository templates'],
   languages_tools_quality: ['Code quality'],
 }
 

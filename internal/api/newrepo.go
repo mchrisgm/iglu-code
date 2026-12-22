@@ -270,6 +270,10 @@ func (s *Server) createRepo(ctx context.Context, userID string, p projects.Proje
 			st.CommitStep = projects.StepPending
 		}
 	}
+	if loc.ProtectionID != "" {
+		// Applied after the first commit, by projects.BranchGuard.
+		st.ProtectionID, st.ProtectStep = loc.ProtectionID, projects.StepPending
+	}
 	team := loc.Provider == source.GitHub && loc.GitHubTeam != ""
 	if team {
 		// Saved as failed first, so Retry has the row if the server stops here.
@@ -369,21 +373,32 @@ func (s *Server) RetryProjectSetup(ctx context.Context, request RetryProjectSetu
 	if err != nil {
 		return nil, err
 	}
-	if ok && st.TeamStep != projects.StepFailed && st.CommitStep == projects.StepFailed {
+	protected := false
+	if ok && s.branchGuard != nil {
+		var e *audit.Event
+		if e, protected, err = s.branchGuard.Retry(ctx, p.ID); err != nil {
+			return nil, err
+		}
+		if e != nil {
+			s.record(ctx, *e)
+		}
+	}
+	switch {
+	case ok && st.TeamStep == projects.StepFailed:
+		loc, err := s.repoLocations.Get(ctx, st.LocationID)
+		if err != nil {
+			return projectRefused(http.StatusConflict, "nothing_to_retry", "The repository location is gone, so the step cannot run again."), nil
+		}
+		st.Problem = ""
+		name := st.FullName[strings.LastIndex(st.FullName, "/")+1:]
+		st.TeamStep = s.addTeam(ctx, session.UserID, p.ID, loc, name, &st.Problem)
+		if err := s.projects.SetSteps(ctx, p.ID, st); err != nil {
+			return nil, err
+		}
+	case ok && st.CommitStep == projects.StepFailed:
 		return s.retryInitialCommit(ctx, p, session, acc, manager)
-	}
-	if !ok || st.TeamStep != projects.StepFailed {
+	case !protected:
 		return projectRefused(http.StatusConflict, "nothing_to_retry", "No step of this project's setup failed."), nil
-	}
-	loc, err := s.repoLocations.Get(ctx, st.LocationID)
-	if err != nil {
-		return projectRefused(http.StatusConflict, "nothing_to_retry", "The repository location is gone, so the step cannot run again."), nil
-	}
-	st.Problem = ""
-	name := st.FullName[strings.LastIndex(st.FullName, "/")+1:]
-	st.TeamStep = s.addTeam(ctx, session.UserID, p.ID, loc, name, &st.Problem)
-	if err := s.projects.SetSteps(ctx, p.ID, st); err != nil {
-		return nil, err
 	}
 	out, err := s.projectDetail(ctx, p, session, acc, manager)
 	return RetryProjectSetup200JSONResponse(out), err
@@ -413,9 +428,12 @@ func (s *Server) retryInitialCommit(ctx context.Context, p projects.Project, ses
 func setupRow(st projects.Setup) map[string]any {
 	row := map[string]any{"location": st.LocationID, "provider": st.Provider, "full_name": st.FullName,
 		"visibility": st.Visibility, "default_branch": st.DefaultBranch, "repo_step": st.RepoStep,
-		"team_step": st.TeamStep, "commit_step": st.CommitStep, "problem": st.Problem, "updated_at": st.UpdatedAt}
+		"team_step": st.TeamStep, "commit_step": st.CommitStep, "problem": st.Problem, "protect_step": st.ProtectStep, "protect_problem": st.ProtectProblem, "updated_at": st.UpdatedAt}
 	if st.TemplateID != "" {
 		row["template"] = st.TemplateID
+	}
+	if st.ProtectionID != "" {
+		row["protection_profile"] = st.ProtectionID
 	}
 	return row
 }

@@ -162,6 +162,19 @@ type BarrierSuspension struct {
 	FoundAt   pgtype.Timestamptz
 }
 
+type BranchProtectionProfile struct {
+	ID                  string
+	Name                string
+	Description         string
+	RequirePullRequests bool
+	MinReviewers        int32
+	BlockForcePush      bool
+	RequiredChecks      []string
+	Version             int32
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+}
+
 type BreakGlass struct {
 	OnlyRow       bool
 	UserID        pgtype.UUID
@@ -1200,19 +1213,23 @@ type ProjectRepo struct {
 }
 
 type ProjectSetup struct {
-	ProjectID     pgtype.UUID
-	LocationID    string
-	NamingRuleID  string
-	TemplateID    string
-	Provider      string
-	FullName      string
-	Visibility    string
-	DefaultBranch string
-	RepoStep      string
-	TeamStep      string
-	CommitStep    string
-	Problem       string
-	UpdatedAt     pgtype.Timestamptz
+	ProjectID           pgtype.UUID
+	LocationID          string
+	NamingRuleID        string
+	TemplateID          string
+	Provider            string
+	FullName            string
+	Visibility          string
+	DefaultBranch       string
+	RepoStep            string
+	TeamStep            string
+	CommitStep          string
+	Problem             string
+	UpdatedAt           pgtype.Timestamptz
+	ProtectionProfileID string
+	ProtectStep         string
+	ProtectProblem      string
+	ProtectCheckedAt    pgtype.Timestamptz
 }
 
 type RepoLocation struct {

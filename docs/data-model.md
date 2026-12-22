@@ -1410,6 +1410,26 @@ Information barriers.
 - `FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE SET NULL`
 - Unique index `barriers_name`: `(lower(name))`
 
+### Table `branch_protection_profiles`
+
+What a new repository's default branch asks for.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `text` | no |  |
+| `name` | `text` | no |  |
+| `description` | `text` | no | `''::text` |
+| `require_pull_requests` | `boolean` | no | `true` |
+| `min_reviewers` | `integer` | no | `1` |
+| `block_force_push` | `boolean` | no | `true` |
+| `required_checks` | `text[]` | no | `'{}'::text[]` |
+| `version` | `integer` | no | `1` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- Unique index `branch_protection_profiles_name`: `(lower(name))`
+
 ### Table `break_glass`
 
 The emergency account.
@@ -3160,9 +3180,14 @@ New-project setup steps.
 | `commit_step` | `text` | no |  |
 | `problem` | `text` | no | `''::text` |
 | `updated_at` | `timestamp with time zone` | no | `now()` |
+| `protection_profile_id` | `text` | no | `''::text` |
+| `protect_step` | `text` | no | `'skipped'::text` |
+| `protect_problem` | `text` | no | `''::text` |
+| `protect_checked_at` | `timestamp with time zone` | yes |  |
 
 - `PRIMARY KEY (project_id)`
 - `FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE`
+- Index `project_setups_protection`: `(protect_checked_at) WHERE (protect_step = 'pending'::text)`
 
 ### Table `projects`
 

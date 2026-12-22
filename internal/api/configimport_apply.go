@@ -156,7 +156,7 @@ func (im *importer) run(objects []configio.Object) error {
 	}{{"ca_bundles", im.catalogues("ca_bundles")}, {"package_registries", im.catalogues("package_registries")},
 		{"package_profiles", im.catalogues("package_profiles")}, {"egress_sets", im.catalogues("egress_sets")}, {"secrets", im.catalogues("secrets")},
 		{"code_quality_profiles", im.catalogues("code_quality_profiles")}, {"ai_providers", im.catalogues("ai_providers")}, {"dlp_patterns", im.catalogues("dlp_patterns")},
-		{"naming_rules", im.catalogues("naming_rules")}, {"repo_locations", im.catalogues("repo_locations")},
+		{"naming_rules", im.catalogues("naming_rules")}, {"branch_protection_profiles", im.catalogues("branch_protection_profiles")}, {"repo_locations", im.catalogues("repo_locations")},
 		{"repo_template_archives", im.starterPacks}, {"repo_templates", im.catalogues("repo_templates")},
 		{"settings", im.settings}, {"usage_rates", im.usageRates}, {"tutorial_images", im.tutorialImages}, {"tutorials", im.tutorials}, {"policies", im.policies}, {"roles", im.roles}, {"groups", im.groups},
 		{"data_sources", im.catalogues("data_sources")}, {"role_assignments", im.assignments},
@@ -709,7 +709,7 @@ func (im *importer) deletes() error {
 		}
 	}
 	order := map[string]int{"role-assignments": 0, "data-sources": 0, "groups": 1, "roles": 2, "policies": 3, "package-profiles": 4,
-		"package-registries": 5, "ca-bundles": 6, "egress-sets": 7, "secrets": 8, "naming-rules": 9, "repo-locations": 9, "tutorials": 10, "status-components": 11, "overrides": 0}
+		"package-registries": 5, "ca-bundles": 6, "egress-sets": 7, "secrets": 8, "naming-rules": 9, "repo-locations": 9, "branch-protection-profiles": 10, "tutorials": 10, "status-components": 11, "overrides": 0}
 	slices.SortFunc(paths, func(a, b string) int {
 		fa, fb := strings.SplitN(a, "/", 2)[0], strings.SplitN(b, "/", 2)[0]
 		if order[fa] != order[fb] {
@@ -757,10 +757,11 @@ func (im *importer) deletes() error {
 			if _, err := im.call(path, "ClearStatusOverride", http.MethodDelete, "/api/admin/status/components/"+slug+"/override", nil); err != nil {
 				return err
 			}
-		case "package-profiles", "package-registries", "ca-bundles", "egress-sets", "secrets", "data-sources", "naming-rules", "repo-locations":
+		case "package-profiles", "package-registries", "ca-bundles", "egress-sets", "secrets", "data-sources", "naming-rules", "repo-locations", "branch-protection-profiles":
 			op := map[string]string{"package-profiles": "DeletePackageProfile", "package-registries": "DeletePackageRegistry",
 				"ca-bundles": "DeleteCABundle", "egress-sets": "DeleteEgressSet", "secrets": "DeleteCatalogSecret", "data-sources": "DeleteDataSource",
-				"naming-rules": "DeleteNamingRule", "repo-locations": "DeleteRepoLocation"}[folder]
+				"naming-rules": "DeleteNamingRule", "repo-locations": "DeleteRepoLocation",
+				"branch-protection-profiles": "DeleteBranchProtectionProfile"}[folder]
 			if _, err := im.call(path, op, http.MethodDelete, "/api/admin/"+folder+"/"+slug, nil); err != nil {
 				return err
 			}

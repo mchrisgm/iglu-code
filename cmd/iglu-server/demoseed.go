@@ -489,7 +489,8 @@ func (s *demoStory) projects(ctx context.Context) error {
 	}
 	const repo = "firm/developers-fx-exposure"
 	if err := svc.SaveSetup(ctx, fresh.ID, projects.Setup{LocationID: "firm-github", NamingRuleID: "team-repos", TemplateID: "streamlit-app",
-		Provider: "github", FullName: repo, Visibility: "private", DefaultBranch: "main", RepoStep: "done", TeamStep: "done", CommitStep: "done"}); err != nil {
+		Provider: "github", FullName: repo, Visibility: "private", DefaultBranch: "main", RepoStep: "done", TeamStep: "done", CommitStep: "done",
+		ProtectionID: "reviewed-main", ProtectStep: "done"}); err != nil {
 		return err
 	}
 	if _, err := svc.AddRepo(ctx, fresh.ID, projects.Repo{Provider: "github", FullName: repo, Created: true,
