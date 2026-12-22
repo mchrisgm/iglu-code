@@ -527,9 +527,11 @@ func TestTheEdgeCountsWhatItSends(t *testing.T) {
 			e := f.edge(f.svc, rawBackend(t, c.answer))
 			front := httptest.NewServer(e)
 			conn, rd := ask(t, front.URL, f.bob(t, e), c.extra)
-			if _, err := http.ReadResponse(rd, nil); err != nil {
+			res, err := http.ReadResponse(rd, nil)
+			if err != nil {
 				t.Fatal(err)
 			}
+			defer func() { _ = res.Body.Close() }()
 			if got, err := io.ReadAll(io.LimitReader(rd, 5)); string(got) != "hello" {
 				t.Fatalf("read %q, %v", got, err)
 			}
