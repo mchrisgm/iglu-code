@@ -22288,6 +22288,13 @@ components:
         summary:
           type: string
           description: Who can open it, in plain words.
+        dlp_warnings:
+          type: array
+          description: |
+            Only in the answer to publish: DLP matches in the files just published, under
+            the owner's download rules. They only warn (spec §24.2).
+          items:
+            $ref: "#/components/schemas/DownloadFinding"
     HostingLimits:
       type: object
       required: [enabled, types, managed_processes, max_exposure, audience, audience_groups, ports, max_sites, sites, max_days, keep_awake,

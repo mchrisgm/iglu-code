@@ -122,6 +122,10 @@ The last requests are kept in each Iglu server's memory: with more than one serv
 page shows only those served by the server that answered it. The hourly counts and the
 list of viewers cover them all.
 
+Publishing runs the data-loss scan of the owner's download rules (`dlp_scan`) over the
+files. Matches never block: the site page lists them, masked, and the `site.publish`
+audit event records them.
+
 ## What keeps a site in step
 
 Once a minute Iglu checks every site against its igloo and its owner's settings

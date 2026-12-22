@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -56,6 +57,9 @@ type Service struct {
 	// (spec §8.3). Nil means there is no data.
 	DataCap func(ctx context.Context, ig store.Igloo) (exposure, source string, err error)
 	Audit   *audit.Log
+	// DLP is owner's warn-only scan of files being published (spec §24.2);
+	// nil, or a nil scan, checks nothing.
+	DLP func(ctx context.Context, owner string) (func(name string, body []byte) []downloads.Finding, error)
 	// Notify tells users something; nil tells nobody.
 	Notify  func(ctx context.Context, users []string, n Notice)
 	Now     func() time.Time
@@ -137,6 +141,8 @@ type Site struct {
 	Audience  Audience
 	Process   *Process
 	CSP       []string
+	// Warnings are the DLP matches of the publish that made this answer.
+	Warnings []downloads.Finding
 }
 
 // sitesLock is the first key of the advisory lock taken per owner.

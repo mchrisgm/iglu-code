@@ -333,6 +333,13 @@ func (s *Server) siteOut(ctx context.Context, site hosting.Site) Site {
 	if site.LiveVersion.Valid {
 		out.LiveVersion = new(int(site.LiveVersion.Int32))
 	}
+	if len(site.Warnings) > 0 {
+		warnings := make([]DownloadFinding, len(site.Warnings))
+		for i, f := range site.Warnings {
+			warnings[i] = DownloadFinding{File: f.File, Rule: f.Rule, Line: f.Line, Masked: f.Masked}
+		}
+		out.DlpWarnings = &warnings
+	}
 	var groupNames []string
 	for _, u := range site.Audience.Users {
 		var id pgtype.UUID

@@ -1158,6 +1158,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		return string(held["hosting.enabled"].Value) == "true"
 	}
 	sites = newSites(pool, cfg.keys, config, ents, auditLog, notices, dataCheck)
+	sites.DLP = downloadRequests.Scanner
 	sites.Barred = func(ctx context.Context, owner, viewer string, ids ...string) (bool, error) {
 		on := make([]barriers.Resource, len(ids))
 		for i, id := range ids {

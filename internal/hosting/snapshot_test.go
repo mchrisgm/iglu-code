@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -60,7 +62,24 @@ func TestAPublishedSnapshotIsServedFromSiteStorage(t *testing.T) {
 	if _, err := f.svc.Publish(ctx, alice, id, folder(map[string]string{"index.html": "x", ".env": "TOKEN=1"})); code(err) != "folder" {
 		t.Errorf("a dotfile from the agent: %v", err)
 	}
-	got, err := f.svc.Publish(ctx, alice, id, folder(v1))
+	f.svc.Audit = audit.New(f.pool, nil)
+	f.svc.DLP = func(context.Context, string) (func(string, []byte) []downloads.Finding, error) {
+		return func(name string, body []byte) []downloads.Finding {
+			if bytes.Contains(body, []byte("v1")) {
+				return []downloads.Finding{{File: name, Rule: "test-rule", Line: 1, Masked: "v•"}}
+			}
+			return nil
+		}, nil
+	}
+	got, err := f.svc.Publish(ctx, audit.Actor{Display: "Alice"}, id, folder(v1))
+	if err == nil {
+		var matches int
+		qerr := f.pool.QueryRow(ctx, `SELECT (details_json->>'dlp_matches')::int FROM audit_events WHERE action = 'site.publish'`).Scan(&matches)
+		if len(got.Warnings) != 1 || got.Warnings[0].File != "index.html" || matches != 1 || qerr != nil {
+			t.Errorf("a DLP match: warnings %+v, audited %d (%v)", got.Warnings, matches, qerr)
+		}
+	}
+	f.svc.Audit = nil
 	if err != nil {
 		t.Fatal(err)
 	}

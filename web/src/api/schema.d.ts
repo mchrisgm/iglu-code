@@ -13397,6 +13397,11 @@ export interface components {
             created_at: string;
             /** @description Who can open it, in plain words. */
             summary: string;
+            /**
+             * @description Only in the answer to publish: DLP matches in the files just published, under
+             *     the owner's download rules. They only warn (spec §24.2).
+             */
+            dlp_warnings?: components["schemas"]["DownloadFinding"][];
         };
         HostingLimits: {
             enabled: boolean;

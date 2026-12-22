@@ -5641,6 +5641,10 @@ type AdminSite struct {
 	CreatedAt  time.Time    `json:"created_at"`
 	CspSources []string     `json:"csp_sources"`
 
+	// DlpWarnings Only in the answer to publish: DLP matches in the files just published, under
+	// the owner's download rules. They only warn (spec §24.2).
+	DlpWarnings *[]DownloadFinding `json:"dlp_warnings,omitempty"`
+
 	// EffectiveExposure The narrower of the site's own exposure and what its igloo allows now.
 	EffectiveExposure string             `json:"effective_exposure"`
 	ExpiresAt         *time.Time         `json:"expires_at,omitempty"`
@@ -10542,6 +10546,10 @@ type Site struct {
 	Audience   SiteAudience `json:"audience"`
 	CreatedAt  time.Time    `json:"created_at"`
 	CspSources []string     `json:"csp_sources"`
+
+	// DlpWarnings Only in the answer to publish: DLP matches in the files just published, under
+	// the owner's download rules. They only warn (spec §24.2).
+	DlpWarnings *[]DownloadFinding `json:"dlp_warnings,omitempty"`
 
 	// EffectiveExposure The narrower of the site's own exposure and what its igloo allows now.
 	EffectiveExposure string             `json:"effective_exposure"`
