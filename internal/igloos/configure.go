@@ -85,6 +85,8 @@ type Agent interface {
 	CancelJob(ctx context.Context, run string) error
 	FreezeJobs(ctx context.Context) error
 	JobLog(ctx context.Context, run string) ([]byte, error)
+	// RunSetup starts a setup step of a cloned repository (spec §11.1).
+	RunSetup(ctx context.Context, s agentapi.SetupStep) error
 }
 
 // Dialer reaches the agent at addr, trusting the certificate with the
@@ -101,9 +103,8 @@ func DialAgent(addr netip.AddrPort, pin, control string) Agent {
 // agent's version, takes the base snapshot and marks the igloo running.
 // The chosen repositories are cloned after the snapshot, in status cloning.
 // Registries, secrets, data and sites reach the igloo from the reconcile loop,
-// the owner's extensions and dotfiles from TendPersonal.
-// shortcut: repo setup steps come with their own feature (§11.1, P2), which
-// adds a step here.
+// the owner's extensions and dotfiles from TendPersonal, and the repository's
+// setup steps run once the igloo does (internal/reposetup).
 func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) error {
 	svc, pve := b.p.svc, b.p.svc.pve
 	if !row.Vmid.Valid || row.Node == "" {

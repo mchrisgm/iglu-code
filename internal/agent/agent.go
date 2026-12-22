@@ -149,6 +149,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /clone", s.clone)
 	mux.HandleFunc("GET /clone", s.cloneProgress)
 	mux.HandleFunc("POST /init-repo", s.initRepo)
+	mux.HandleFunc("POST /run-setup", s.runSetup)
 	mux.HandleFunc("GET /pins", s.pins)
 	mux.HandleFunc("GET /disk-usage", s.diskUsage)
 	mux.HandleFunc("GET /logs/stream", s.logStream)

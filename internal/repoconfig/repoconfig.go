@@ -137,16 +137,8 @@ func Parse(file string, data []byte) Read {
 
 var (
 	idName  = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
-	envName = regexp.MustCompile(`^[A-Z_][A-Z0-9_]{0,63}$`)
 	version = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.+_-]{0,39}$`)
 )
-
-// setByIglu are variables a repository may not set: Iglu sets them itself,
-// or they change which programs run.
-func setByIglu(name string) bool {
-	return slices.Contains([]string{"PATH", "HOME", "USER", "LOGNAME", "SHELL", "ENV", "IFS", "BASH_ENV", "BASHOPTS", "SHELLOPTS", "PROMPT_COMMAND", "PS4", "NODE_OPTIONS", "PYTHONSTARTUP"}, name) ||
-		strings.HasPrefix(name, "LD_") || strings.HasPrefix(name, "IGLU_") || strings.HasPrefix(name, "GIT_") || strings.HasSuffix(name, "_PROXY")
-}
 
 type reader struct{ out Read }
 
@@ -369,13 +361,8 @@ func (r *reader) runtime(lang string, v *yaml.Node, path string) {
 }
 
 func (r *reader) variable(name string, v *yaml.Node, path string) {
-	switch {
-	case !envName.MatchString(name):
-		r.fail(v, path, "a variable's name is upper-case letters, digits and underscores")
-	case setByIglu(name):
-		r.fail(v, path, "a repository may not set %s", name)
-	case len(v.Value) > 1024 || strings.ContainsRune(v.Value, 0):
-		r.fail(v, path, "its value is over 1 KB")
+	if err := agentapi.CheckEnv(map[string]string{name: v.Value}); err != nil {
+		r.fail(v, path, "%s", err)
 	}
 }
 

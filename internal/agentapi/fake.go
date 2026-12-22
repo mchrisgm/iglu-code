@@ -26,6 +26,8 @@ type Fake struct {
 	Editor func(EditorInfo) error
 	// Jobs runs the mock igloos' jobs; nil takes them and runs none.
 	Jobs *FakeJobs
+	// Setup finds a setup step as an agent would in its clone; nil has none.
+	Setup func(SetupStep) (JobStart, error)
 	// Own is the person's editor settings in this igloo; nil forgets them.
 	Own *FakeSettings
 }
