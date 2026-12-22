@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router'
 import { ApiError, deleteJSON, getJSON, postJSON, sendOnce, tagSource, type Me } from '../api/client'
 import type { components } from '../api/schema'
@@ -17,6 +17,7 @@ type SavePoint = components['schemas']['SavePoint']
 import './dashboard.css'
 import { dayText } from './pendingView'
 import { keptAwake, type Site } from './hostingView'
+import { going, type Job } from './jobsView'
 import { quickStarts, stepIgloos, type QuickStart } from './onboardingView'
 import { dateFormat } from '../time'
 
@@ -230,6 +231,7 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink, askF
   const [moving, setMoving] = useState(false)
   const [deletingOld, setDeletingOld] = useState(false)
   const [waiting, setWaiting] = useState<string[]>([])
+  const [staying, setStaying] = useState(false)
   const can = actions(igloo.status, !!igloo.waiting)
   const size = sizeText(igloo.settings)
   const chosenSecrets = igloo.settings['secrets.secret_names']
@@ -275,6 +277,15 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink, askF
         setProblem(e.detail || `Unable to ${what === 'refresh-secrets' ? 'refresh the secrets of' : what} ${igloo.name}. Check your connection and try again.`)
       },
     )
+  }
+
+  // Takes back a Finish that waits for the igloo's jobs (spec §12.8).
+  const stay = () => {
+    setStaying(true)
+    setProblem('')
+    deleteJSON<Igloo>(`/api/igloos/${igloo.id}/finish-after-jobs`)
+      .then(onChanged, (e: ApiError) => setProblem(e.detail || `Unable to keep ${igloo.name} running. Check your connection and try again.`))
+      .finally(() => setStaying(false))
   }
 
   return (
@@ -333,6 +344,14 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink, askF
             <dt>Idle stop</dt>
             <dd data-tour="igloo-idle-stop">
               Stops at <Time at={igloo.idle_stop_at} exact>{clock(igloo.idle_stop_at)}</Time> unless you use it
+            </dd>
+          </>
+        )}
+        {!!igloo.jobs_running && (
+          <>
+            <dt>Jobs</dt>
+            <dd data-tour="igloo-card-jobs">
+              <Link to={`/igloos/${igloo.id}?tab=jobs`}>{igloo.jobs_running} running or waiting</Link>
             </dd>
           </>
         )}
@@ -413,6 +432,14 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink, askF
           </p>
           <Button loading={doing === 'cancel-wait'} onClick={() => act('cancel-wait')} data-tour="igloo-cancel-wait">
             {igloo.waiting.action === 'create' ? 'Cancel' : 'Stop waiting'}
+          </Button>
+        </div>
+      )}
+      {igloo.finish_after_jobs && (
+        <div className="notice igloo__waiting" role="status" data-tour="igloo-finish-after-jobs">
+          <p>Finishes work once its jobs have ended.</p>
+          <Button loading={staying} onClick={stay}>
+            Keep it running
           </Button>
         </div>
       )}
@@ -698,20 +725,28 @@ function FinishWork({ igloo, onClose, onFinished }: { igloo: Igloo; onClose: () 
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState('')
   const [awake, setAwake] = useState<string[]>([])
+  const [jobs, setJobs] = useState<string[]>([])
+  const [jobsThen, setJobsThen] = useState<'wait' | 'cancel'>('wait')
   useEffect(() => {
     // Only a warning: an igloo whose sites cannot be read finishes without it.
     getJSON<{ sites: Site[] }>(`/api/igloos/${igloo.id}/sites`).then(({ sites }) => setAwake(keptAwake(sites)), () => undefined)
+    // The server refuses without an answer about the jobs, so asking now only saves that trip.
+    getJSON<{ jobs: Job[] }>(`/api/igloos/${igloo.id}/jobs`).then(({ jobs }) => setJobs(jobs.filter((j) => going(j.last_run?.status)).map((j) => j.name)), () => undefined)
   }, [igloo.id])
   const [send] = useState(sendOnce)
 
   const finish = () => {
     setSending(true)
     setProblem('')
-    const body = { note: note.trim() || undefined, save_anyway: (unsaved?.length ?? 0) > 0, replace: replace || undefined }
+    const body = { note: note.trim() || undefined, save_anyway: (unsaved?.length ?? 0) > 0, replace: replace || undefined, jobs: jobs.length > 0 ? jobsThen : undefined }
     send<Igloo>('POST', `/api/igloos/${igloo.id}/finish`, body).then(onFinished, (e: ApiError) => {
       setSending(false)
       if (e.code === 'unsaved_work' && Array.isArray(e.details.repos)) {
         setUnsaved(e.details.repos as UnsavedRepo[])
+        return
+      }
+      if (e.code === 'jobs_running' && Array.isArray(e.details.jobs)) {
+        setJobs((e.details.jobs as { name: string }[]).map((j) => j.name))
         return
       }
       if (e.code === 'save_points_full') {
@@ -739,7 +774,7 @@ function FinishWork({ igloo, onClose, onFinished }: { igloo: Igloo; onClose: () 
         <>
           <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" loading={sending} disabled={!unsaved || (full && !replace)} onClick={finish} data-tour="igloo-finish-confirm">
-            {full ? 'Replace and finish' : warn ? 'Save anyway' : 'Finish work'}
+            {jobs.length > 0 && jobsThen === 'wait' ? 'Finish when they end' : full ? 'Replace and finish' : warn ? 'Save anyway' : jobs.length > 0 ? 'Cancel jobs and finish' : 'Finish work'}
           </Button>
         </>
       }
@@ -750,6 +785,7 @@ function FinishWork({ igloo, onClose, onFinished }: { igloo: Igloo; onClose: () 
           {awake.length === 1 ? 'This site keeps' : 'These sites keep'} the igloo awake and will go to sleep: {awake.join(', ')}.
         </p>
       )}
+      {jobs.length > 0 && <RunningJobs names={jobs} then={jobsThen} onChange={setJobsThen} />}
       <Unsaved repos={unsaved} advice="A save point lives only on this server and is not a backup. Push your work first, or save anyway." />
       <TextField label="Note" help="Shown beside the save point. Optional." value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
       {full &&
@@ -778,5 +814,32 @@ function FinishWork({ igloo, onClose, onFinished }: { igloo: Igloo; onClose: () 
         </p>
       )}
     </Dialog>
+  )
+}
+
+/** What Finish does about the jobs in its way (spec §12.8). */
+function RunningJobs({ names, then, onChange }: { names: string[]; then: 'wait' | 'cancel'; onChange: (then: 'wait' | 'cancel') => void }) {
+  const id = useId()
+  const choices = [
+    ['wait', 'Keep running until the jobs finish', 'The igloo is then saved and stopped by itself.'],
+    ['cancel', 'Cancel the jobs and finish now', 'Their programs are stopped. Files they have written are saved.'],
+  ] as const
+  return (
+    <fieldset className="finish__jobs" data-tour="igloo-finish-jobs">
+      <legend>
+        {names.length === 1 ? 'A job is running or waiting' : `${names.length} jobs are running or waiting`}: {names.join(', ')}
+      </legend>
+      {choices.map(([value, label, note]) => (
+        <div className="check" key={value}>
+          <input id={`${id}-${value}`} type="radio" className="check__box" name={id} checked={then === value} onChange={() => onChange(value)} aria-describedby={`${id}-${value}-note`} />
+          <label className="check__label" htmlFor={`${id}-${value}`}>
+            {label}
+          </label>
+          <p id={`${id}-${value}-note`} className="check__note">
+            {note}
+          </p>
+        </div>
+      ))}
+    </fieldset>
   )
 }
