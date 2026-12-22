@@ -30,7 +30,7 @@ const dialogDefaults = "defaults.dialog"
 // entitlements (spec §5.4): settings may be stricter, never wider. It
 // returns every igloo setting normalised (a setting left out starts from the
 // policy's dialog default held within the entitlement, or the entitlement
-// itself) and the violations, each clamped in the result. It is pure, so the
+// itself, or for one to opt in to its own default) and the violations, each clamped in the result. It is pure, so the
 // dry run, creation and the reconcile loop all judge alike.
 func ValidateSettings(defs []registry.Definition, ents map[string]Field, settings map[string]json.RawMessage) (map[string]json.RawMessage, []Violation, error) {
 	var violations []Violation
@@ -79,7 +79,9 @@ func ValidateSettings(defs []registry.Definition, ents map[string]Field, setting
 		case def.PickFromGlobs:
 			v = []any{}
 		default:
-			v = ent
+			if v = ent; def.OptIn {
+				v = def.Default
+			}
 			if d, ok := dialog[key]; ok {
 				v = within(def, d, ent)
 			}

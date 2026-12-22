@@ -123,6 +123,9 @@ type Definition struct {
 	// stays when it matches a pattern, and an igloo that chooses nothing
 	// gets nothing, because a pattern is not a choice.
 	PickFromGlobs bool
+	// OptIn marks an igloo setting that starts at its default, however much
+	// its owner may have: they turn it on for each igloo that needs it.
+	OptIn bool
 
 	// Objects. Fields are the parts of an object with fixed keys, each declared
 	// like a setting (Key is the part's name). Values is the type of every value

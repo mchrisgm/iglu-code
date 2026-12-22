@@ -58,7 +58,7 @@ func TestCrossFieldRulesHoldForAnIgloosOwnSettings(t *testing.T) {
 		refused  bool
 	}{
 		"all on":                        {`{"sync.local_ide":"ssh_gateway","features.file_upload":"on","features.file_download":"on"}`, `"ssh_gateway"`, false},
-		"left out":                      {`{}`, `"ssh_gateway"`, false},
+		"left out":                      {`{}`, `"off"`, false}, // each igloo's owner turns it on
 		"downloads need approval":       {`{"sync.local_ide":"ssh_gateway","features.file_download":"approval"}`, `"off"`, true},
 		"uploads off":                   {`{"sync.local_ide":"ssh_gateway","features.file_upload":"off"}`, `"off"`, true},
 		"uploads off, editor not asked": {`{"features.file_upload":"off"}`, `"off"`, false},
