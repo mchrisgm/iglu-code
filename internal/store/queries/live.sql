@@ -25,8 +25,9 @@ SELECT i.id, i.name, i.status, i.workspace_kind, i.template_id, i.template_versi
                  FROM data_attachments a JOIN data_sources d ON d.id = a.source_id WHERE a.igloo_id = i.id), '[]')::jsonb AS data_sources,
        coalesce((SELECT json_agg(json_build_object('id', s.id, 'name', s.name, 'exposure', s.exposure, 'state', s.state) ORDER BY s.name)
                  FROM sites s WHERE s.igloo_id = i.id AND s.ended_at IS NULL), '[]')::jsonb AS sites,
-       -- The iglu command's open tunnels, by the port or site they reach (§24.7).
-       coalesce((SELECT json_agg(json_build_object('kind', 'tunnel', 'id', t.id, 'app', coalesce(ts.name, 'port ' || t.port, 'a site'), 'since', t.opened_at) ORDER BY t.opened_at, t.id)
+       -- The iglu command's open tunnels, by the port or site they reach
+       -- (§24.7), and the SSH gateway's connections (§26.3).
+       coalesce((SELECT json_agg(json_build_object('kind', t.kind, 'id', t.id, 'app', CASE t.kind WHEN 'ssh' THEN 'SSH' ELSE coalesce(ts.name, 'port ' || t.port, 'a site') END, 'since', t.opened_at) ORDER BY t.opened_at, t.id)
                  FROM tunnels t LEFT JOIN sites ts ON ts.id = t.site_id WHERE t.igloo_id = i.id AND t.closed_at IS NULL), '[]')::jsonb AS tunnels,
        EXISTS (SELECT 1 FROM templates mine JOIN templates n ON n.id = mine.id AND n.status = 'current' AND n.built_at > mine.built_at
                WHERE mine.id = i.template_id AND mine.version = i.template_version)::bool AS update_available,

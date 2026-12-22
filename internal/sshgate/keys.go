@@ -20,11 +20,12 @@ import (
 )
 
 const (
-	// MaxKeys is how many keys one person may register, and MaxDays how long
-	// one may last (spec §26.3).
-	MaxKeys, MaxDays = 5, 365
-	mostLabel        = 100
-	mostKey          = 4096
+	// MaxKeys is how many keys one person may register (spec §26.3).
+	MaxKeys = 5
+	// MaxDays is how long one may last (spec §26.3).
+	MaxDays   = 365
+	mostLabel = 100
+	mostKey   = 4096
 )
 
 // Allowed is the value of sync.local_ide that opens the gateway.

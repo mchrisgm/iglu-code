@@ -107,7 +107,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `status_incidents` | a user id: who made or changed it | Status page incidents | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `status_overrides` | a user id: who made or changed it | Status overrides | Admins | Until they expire |
 | `training_due` | user id, tutorials due and when | Required training | Policies | Until the person is deleted (inactive viewers, suspended people, erasure) |
-| `tunnels` | user id, igloo id, port, bytes | Connections the iglu command opened into igloos | The person's iglu command | `privacy.retention_usage_months` |
+| `tunnels` | user id, igloo id, port, bytes | Connections into igloos from the person's computer: the iglu command's tunnels and SSH | The iglu command and the person's SSH client | `privacy.retention_usage_months` |
 | `tutorial_progress` | user id, tutorial steps, quiz answers and scores | Tutorial progress and training records | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `user_data_keys` | user id, data key (encrypted) | Encrypts the person's audit fields | Iglu | Destroyed with the person (crypto-shredding) |
 | `user_overrides` | user id, reason | Per-person setting overrides | Admins | Until the person is deleted (inactive viewers, suspended people, erasure) |

@@ -1489,6 +1489,8 @@ type Tunnel struct {
 	BytesIn     int64
 	BytesOut    int64
 	KilledAt    pgtype.Timestamptz
+	Kind        string
+	SshKeyID    pgtype.UUID
 }
 
 type TutorialImage struct {

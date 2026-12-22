@@ -36,6 +36,78 @@ func (q *Queries) DeleteSSHKey(ctx context.Context, arg DeleteSSHKeyParams) (Ssh
 	return i, err
 }
 
+const iglooByName = `-- name: IglooByName :one
+SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, data_files_hash, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json, scm_providers, save_points_bytes FROM igloos WHERE owner_id = $1 AND name = $2
+`
+
+type IglooByNameParams struct {
+	OwnerID pgtype.UUID
+	Name    string
+}
+
+// The person's igloo that an SSH connection names (spec §26.3).
+func (q *Queries) IglooByName(ctx context.Context, arg IglooByNameParams) (Igloo, error) {
+	row := q.db.QueryRow(ctx, iglooByName, arg.OwnerID, arg.Name)
+	var i Igloo
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Name,
+		&i.Description,
+		&i.Kind,
+		&i.WorkspaceKind,
+		&i.Node,
+		&i.AppsJson,
+		&i.GpuJson,
+		&i.PrRefJson,
+		&i.TemplateID,
+		&i.TemplateVersion,
+		&i.Vmid,
+		&i.Ip,
+		&i.Mac,
+		&i.Status,
+		&i.StatusAt,
+		&i.StatusDetail,
+		&i.Error,
+		&i.SettingsJson,
+		&i.SettingsHash,
+		&i.BillingGroupID,
+		&i.AgentTokenHash,
+		&i.AgentCertFingerprint,
+		&i.AgentVersion,
+		&i.RepoRefsJson,
+		&i.LegalHold,
+		&i.QuarantineJson,
+		&i.SavedAt,
+		&i.ArchiveRef,
+		&i.CreatedAt,
+		&i.LastActiveAt,
+		&i.ExpiresAt,
+		&i.AgentControlSealed,
+		&i.ShortID,
+		&i.DeliveredSecrets,
+		&i.ProjectID,
+		&i.DataFilesHash,
+		&i.PolicyVersionsJson,
+		&i.WaitAction,
+		&i.WaitSavePoint,
+		&i.WaitGroupID,
+		&i.WaitReason,
+		&i.WaitSince,
+		&i.WaitUntil,
+		&i.WaitPriority,
+		&i.RestoreFrom,
+		&i.Practice,
+		&i.PracticeTutorial,
+		&i.NetworkCutAt,
+		&i.MovedFrom,
+		&i.RuntimesJson,
+		&i.ScmProviders,
+		&i.SavePointsBytes,
+	)
+	return i, err
+}
+
 const insertSSHKey = `-- name: InsertSSHKey :one
 INSERT INTO ssh_keys (user_id, label, public_key, fingerprint, created_at, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -72,6 +144,49 @@ func (q *Queries) InsertSSHKey(ctx context.Context, arg InsertSSHKeyParams) (Ssh
 		&i.LastUsedAt,
 	)
 	return i, err
+}
+
+const sSHKeyByFingerprint = `-- name: SSHKeyByFingerprint :one
+SELECT k.id, k.user_id, k.label, k.public_key, k.fingerprint, k.created_at, k.expires_at, k.last_used_at, u.status AS user_status, u.display_name FROM ssh_keys k JOIN users u ON u.id = k.user_id
+WHERE k.fingerprint = $1
+`
+
+type SSHKeyByFingerprintRow struct {
+	SshKey      SshKey
+	UserStatus  string
+	DisplayName string
+}
+
+func (q *Queries) SSHKeyByFingerprint(ctx context.Context, fingerprint string) (SSHKeyByFingerprintRow, error) {
+	row := q.db.QueryRow(ctx, sSHKeyByFingerprint, fingerprint)
+	var i SSHKeyByFingerprintRow
+	err := row.Scan(
+		&i.SshKey.ID,
+		&i.SshKey.UserID,
+		&i.SshKey.Label,
+		&i.SshKey.PublicKey,
+		&i.SshKey.Fingerprint,
+		&i.SshKey.CreatedAt,
+		&i.SshKey.ExpiresAt,
+		&i.SshKey.LastUsedAt,
+		&i.UserStatus,
+		&i.DisplayName,
+	)
+	return i, err
+}
+
+const sSHKeyUsed = `-- name: SSHKeyUsed :exec
+UPDATE ssh_keys SET last_used_at = $1 WHERE id = $2
+`
+
+type SSHKeyUsedParams struct {
+	Now pgtype.Timestamptz
+	ID  pgtype.UUID
+}
+
+func (q *Queries) SSHKeyUsed(ctx context.Context, arg SSHKeyUsedParams) error {
+	_, err := q.db.Exec(ctx, sSHKeyUsed, arg.Now, arg.ID)
+	return err
 }
 
 const sSHKeysOf = `-- name: SSHKeysOf :many

@@ -98,6 +98,7 @@ func TestKeysOfAPerson(t *testing.T) {
 	if _, err := k.Add(ctx, alice, "desktop", ecLine, MaxDays); err != nil {
 		t.Fatal(err)
 	}
+	clock = clock.Add(time.Minute) // keys are listed by age
 	for range MaxKeys - 2 {
 		_, line := newKey(t)
 		if _, err := k.Add(ctx, alice, "more", line, 1); err != nil {

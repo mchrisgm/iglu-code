@@ -477,7 +477,7 @@ SELECT json_build_object(
       FROM cli_tokens c WHERE c.user_id = $1),
   'ssh_keys', (SELECT coalesce(json_agg(json_build_object('label', k.label, 'public_key', k.public_key, 'fingerprint', k.fingerprint, 'created_at', k.created_at, 'expires_at', k.expires_at, 'last_used_at', k.last_used_at) ORDER BY k.created_at), '[]')
       FROM ssh_keys k WHERE k.user_id = $1),
-  'tunnels', (SELECT coalesce(json_agg(json_build_object('igloo_id', t.igloo_id, 'port', t.port, 'site_id', t.site_id, 'opened_at', t.opened_at, 'closed_at', t.closed_at, 'bytes_in', t.bytes_in, 'bytes_out', t.bytes_out) ORDER BY t.opened_at), '[]')
+  'tunnels', (SELECT coalesce(json_agg(json_build_object('kind', t.kind, 'igloo_id', t.igloo_id, 'port', t.port, 'site_id', t.site_id, 'opened_at', t.opened_at, 'closed_at', t.closed_at, 'bytes_in', t.bytes_in, 'bytes_out', t.bytes_out) ORDER BY t.opened_at), '[]')
       FROM tunnels t WHERE t.user_id = $1),
   'igloos', (SELECT coalesce(json_agg(json_build_object('name', i.name, 'status', i.status, 'legal_hold', i.legal_hold, 'created_at', i.created_at, 'last_active_at', i.last_active_at) ORDER BY i.created_at), '[]')
       FROM igloos i WHERE i.owner_id = $1),
