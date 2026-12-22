@@ -95,7 +95,8 @@ did not work.
 | "the repository was not cloned" | The person lost access to it, or the igloo may not reach the git host |
 
 An emergency stop and a quarantine do not save the settings first, because they must not wait for
-the igloo.
+the igloo. While an igloo is under an emergency stop, its settings are not saved and no dotfiles or
+extensions go into it. Lifting the stop lets both carry on.
 
 The [audit log](../audit-events.md) has `settings_sync.restore`, `settings_sync.clear`,
 `dotfiles.set` and `dotfiles.clear`.

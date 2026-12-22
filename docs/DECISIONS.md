@@ -10631,8 +10631,10 @@ flags of an unprivileged container; and a container takes new flags only when it
   `hosting.local_forward` is not asked: it is about the `iglu` command, and SSH already needs
   uploads and downloads on.
 - **`sync.local_ide` is an igloo setting**, off until the owner turns it on, because the spec
-  checks the igloo's settings and most igloos never need the port. The rule that it needs
-  uploads and downloads holds for the igloo's own values too.
+  checks the igloo's settings and most igloos never need the port. Other settings that are left
+  out start from what the policy allows (D-098), so the registry marks this one
+  `OptIn`. A policy's `defaults.dialog` can still suggest it. The rule that it needs uploads and
+  downloads holds for the igloo's own values too.
 - **The gateway's host key is a sealed server key** in the database, made on first use, so
   several Iglu servers have the same key and there is no file to look after.
 - **Limits:** ten connections signing in at once from one address and 100 in all, 30 seconds to
@@ -10681,6 +10683,9 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **Stopping an igloo waits 20 seconds** at most for the save. An emergency stop and a quarantine do
   not wait. A failure never keeps an igloo from starting or stopping: it is tried five times and
   then shown in the igloo's events.
+- **An igloo under an emergency stop gives and gets nothing.** It may be compromised, so its
+  settings do not reach the person's other igloos, and it is not sent the token that clones their
+  dotfiles. What was still to come waits until the stop is lifted.
 
 ## D-807: Dotfiles run once, as the person (§26.2)
 
