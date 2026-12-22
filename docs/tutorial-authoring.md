@@ -276,6 +276,7 @@ ids of their own that are not listed.
 | User Definitions | `users-build-saved` |
 | Users | `users-invitations`, `users-list`, `users-merge`, `users-saved-igloos`, `users-search` |
 | Workspace Logs | `live-workspace-logs` |
+| use Leave Guard | `leave-unsaved` |
 <!-- targets:end -->
 
 ## Checking a tutorial

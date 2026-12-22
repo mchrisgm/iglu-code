@@ -2,7 +2,8 @@ import { useEffect, useId, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Me, type PermissionCategory, type Role, type RoleImpact } from '../api/client'
 import { Button, Checkbox, ErrorState, Skeleton, TextField } from '../components'
-import { cannotInherit, graph, impactSentence, inherited, stepUp, type Graph } from './roleDraft'
+import { cannotInherit, changedDraft, graph, impactSentence, inherited, stepUp, type Graph } from './roleDraft'
+import { useLeaveGuard } from './useLeaveGuard'
 import { summary } from './roleView'
 import './shell.css'
 import { StepUp } from './StepUp'
@@ -82,9 +83,9 @@ function Editor({ roles, categories, role, back }: { roles: Role[]; categories: 
     const kept = stepUp.take(sessionStorage, pathname)
     return isDraft(kept) ? kept : undefined
   })
-  const [draft, setDraft] = useState<Draft>(
-    () => restored ?? { name: role?.name ?? '', description: role?.description ?? '', parents: role?.parents.map((p) => p.id) ?? [], permissions: role?.permissions ?? [] },
-  )
+  const saved = { name: role?.name ?? '', description: role?.description ?? '', parents: role?.parents.map((p) => p.id) ?? [], permissions: role?.permissions ?? [] }
+  const [draft, setDraft] = useState<Draft>(() => restored ?? saved)
+  const guard = useLeaveGuard(changedDraft(saved, draft))
   const [saving, setSaving] = useState(false)
   const [nameError, setNameError] = useState<string>()
   const [failed, setFailed] = useState<string>()
@@ -103,7 +104,10 @@ function Editor({ roles, categories, role, back }: { roles: Role[]; categories: 
     setFailed(undefined)
     const sent = role ? sendJSON<Role>('PATCH', `/api/admin/roles/${role.id}`, { version: role.version, ...draft }) : sendJSON<Role>('POST', '/api/admin/roles', draft)
     sent.then(
-      (saved) => navigate(`/admin/roles/${saved.id}`),
+      (made) => {
+        guard.release()
+        navigate(`/admin/roles/${made.id}`)
+      },
       (error: unknown) => {
         setSaving(false)
         const { code, detail } = error instanceof ApiError ? error : new ApiError(0)
@@ -224,6 +228,7 @@ function Editor({ roles, categories, role, back }: { roles: Role[]; categories: 
         </section>
       </form>
       <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} />
+      {guard.dialog}
     </main>
   )
 }
