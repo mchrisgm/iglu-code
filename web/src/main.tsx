@@ -177,6 +177,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/ca-bundles/:id" element={<CABundlePage />} />
           <Route path="admin/secrets" element={<Secrets />} />
           <Route path="admin/secrets/:id" element={<SecretPage />} />
+          <Route path="admin/secrets/:id/history" element={<HistoryPage kind="secret" />} />
           <Route path="admin/ca-bundles/:id/history" element={<HistoryPage kind="ca_bundle" />} />
           <Route path="admin/package-profiles" element={<PackageProfiles />} />
           <Route path="admin/package-profiles/:id" element={<PackageProfilePage />} />
