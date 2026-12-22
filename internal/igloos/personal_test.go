@@ -435,6 +435,33 @@ func TestDotfilesGoIntoANewIglooOnce(t *testing.T) {
 	}
 }
 
+// An igloo under an emergency stop may be compromised: it gets no token for
+// the person's dotfiles, and its settings do not reach their other igloos.
+func TestAnIglooThatWasCutOffGetsAndGivesNothing(t *testing.T) {
+	f := newFixture(t, 20000, 20099)
+	f.Entitlements = synced
+	d := &dialled{own: own{now: agentapi.EditorSettings{Files: fontSize(10)}}}
+	id := f.built(t, d)
+	f.tended(t)
+	before := len(f.versions(t))
+	d.own.now.Files = fontSize(20)
+	f.exec(t, `UPDATE igloos SET network_cut_at = now() WHERE id = $1`, id)
+	f.exec(t, `UPDATE igloo_personal SET dotfiles_due = true`)
+	f.later(settingsEvery + time.Hour)
+	f.tended(t)
+	if _, err := f.Stop(t.Context(), id.String(), audit.Event{}); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	if got := len(f.versions(t)); got != before || len(d.own.dotfiles) != 0 {
+		t.Errorf("%d versions after %d, dotfiles asked for %d times", got, before, len(d.own.dotfiles))
+	}
+	var due bool
+	if err := f.pool.QueryRow(t.Context(), `SELECT dotfiles_due FROM igloo_personal WHERE igloo_id = $1`, id).Scan(&due); err != nil || !due {
+		t.Errorf("the dotfiles still to come = %v, %v", due, err)
+	}
+}
+
 func TestOneInstanceWorksOnAnIglooAtATime(t *testing.T) {
 	f := newFixture(t, 20000, 20099)
 	f.Entitlements = synced

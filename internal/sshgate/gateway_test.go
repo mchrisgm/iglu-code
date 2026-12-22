@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strings"
 	"sync"
@@ -396,6 +397,90 @@ func TestAForwardedPortIsCheckedAgain(t *testing.T) {
 	_ = c.Wait()
 	if got := g.heard(); !slices.Equal(got, []string{"ssh_session.open success", "ssh_session.close success not_allowed"}) {
 		t.Errorf("heard %q", got)
+	}
+}
+
+// deaf is a computer that stops reading what Iglu sends it.
+type deaf struct {
+	net.Conn
+	now, closed chan struct{}
+}
+
+func (d *deaf) Read(b []byte) (int, error) {
+	select {
+	case <-d.now:
+		<-d.closed
+		return 0, net.ErrClosed
+	default:
+		return d.Conn.Read(b)
+	}
+}
+
+type closing struct {
+	net.Conn
+	closed func()
+}
+
+func (c *closing) Close() error {
+	c.closed()
+	return c.Conn.Close()
+}
+
+// A computer that reads nothing blocks every answer to it, and is cut off all
+// the same.
+func TestAConnectionThatReadsNothingIsCut(t *testing.T) {
+	g := newGate(t)
+	cut := make(chan struct{})
+	dial := g.Dial
+	g.Dial = func(ctx context.Context, addr netip.AddrPort) (net.Conn, error) {
+		c, err := dial(ctx, addr)
+		return &closing{c, sync.OnceFunc(func() { close(cut) })}, err
+	}
+	tcp, err := net.Dial("tcp", g.addr) //nolint:noctx // closed below
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn := &deaf{Conn: tcp, now: make(chan struct{}), closed: make(chan struct{})}
+	t.Cleanup(func() { close(conn.closed); _ = tcp.Close() })
+	c, chans, reqs, err := ssh.NewClientConn(conn, g.addr, &ssh.ClientConfig{User: "risk", Auth: []ssh.AuthMethod{ssh.PublicKeys(g.key)}, HostKeyCallback: ssh.FixedHostKey(g.Host.PublicKey())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := ssh.NewClient(c, chans, reqs)
+	var typing []io.Writer
+	for range 6 {
+		s, err := client.NewSession()
+		if err != nil {
+			t.Fatal(err)
+		}
+		in, err := s.StdinPipe()
+		if err := errors.Join(err, s.Shell()); err != nil {
+			t.Fatal(err)
+		}
+		typing = append(typing, in)
+	}
+	close(conn.now)
+	for _, in := range typing { // each return is answered with a prompt, more than the connection holds
+		go func() { _, _ = io.WriteString(in, strings.Repeat("\r", 200_000)) }()
+	}
+	time.Sleep(2 * time.Second)
+	for range mostChannels + 20 {
+		go func() { _, _, _ = client.OpenChannel("session", nil) }()
+	}
+	time.Sleep(500 * time.Millisecond)
+	select {
+	case <-cut:
+		t.Fatal("it was cut before anything happened")
+	default:
+	}
+	g.run(t, "UPDATE tunnels SET killed_at = now()")
+	if err := g.Tunnels.Pass(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-cut:
+	case <-time.After(5 * time.Second):
+		t.Error("the igloo's half is still open 5 seconds after the connection was closed")
 	}
 }
 

@@ -52,7 +52,7 @@ func editorFiles(root string) (map[string]string, error) {
 	}
 	defer func() { _ = home.Close() }()
 	names := []string{"settings.json", "keybindings.json"}
-	if dir, err := home.Open(editorUser + "/snippets"); err == nil {
+	if dir, err := home.OpenFile(editorUser+"/snippets", os.O_RDONLY|syscall.O_NONBLOCK, 0); err == nil {
 		entries, err := dir.ReadDir(1000)
 		_ = dir.Close()
 		if err != nil && !errors.Is(err, io.EOF) {
@@ -66,6 +66,7 @@ func editorFiles(root string) (map[string]string, error) {
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("the snippets folder: %w", err)
 	}
+	left := int64(agentapi.MaxEditorSettings + 1) // Check refuses that much
 	for _, name := range names {
 		f, err := openOwn(home, filepath.Join(editorUser, name))
 		if errors.Is(err, fs.ErrNotExist) {
@@ -74,12 +75,13 @@ func editorFiles(root string) (map[string]string, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
-		text, err := io.ReadAll(io.LimitReader(f, agentapi.MaxEditorSettings+1)) // Check refuses one that long
+		text, err := io.ReadAll(io.LimitReader(f, left))
 		_ = f.Close()
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 		files[name] = string(text)
+		left -= int64(len(text))
 	}
 	return files, nil
 }

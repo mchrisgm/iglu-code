@@ -321,43 +321,40 @@ func carry(person *ssh.ServerConn, channels <-chan ssh.NewChannel, requests <-ch
 	var work sync.WaitGroup
 	terminals := &terminals{open: map[ssh.Channel]struct{}{}}
 	ctx, cancel := context.WithCancel(context.Background()) // of the forwarded ports
-	defer func() {
-		cancel()
-		_ = person.Close()
-		_ = in.igloo.Close()
-		work.Wait()
-	}()
-	places := make(chan struct{}, mostChannels)
-	for {
+	// The cut does not wait for the loop below, which can be stuck on a
+	// computer that reads nothing.
+	work.Go(func() {
 		select {
 		case <-in.held.Done():
 			terminals.tell("Iglu closed this connection to " + in.name + ": " + words(in.held.Why()))
-			return
 		case <-in.gone:
-			return
-		case ch, ok := <-channels:
-			if !ok {
-				return
-			}
-			select {
-			case places <- struct{}{}:
-			default:
-				_ = ch.Reject(ssh.ResourceShortage, "too many channels are open")
-				continue
-			}
-			work.Go(func() {
-				defer func() { <-places }()
-				switch ch.ChannelType() {
-				case "session":
-					session(ch, in, terminals)
-				case "direct-tcpip":
-					forward(ctx, ch, in)
-				default:
-					_ = ch.Reject(ssh.Prohibited, "Iglu does not carry this")
-				}
-			})
 		}
+		cancel()
+		_ = person.Close()
+		_ = in.igloo.Close()
+	})
+	places := make(chan struct{}, mostChannels)
+	for ch := range channels { // ends once the person's half is closed
+		select {
+		case places <- struct{}{}:
+		default:
+			_ = ch.Reject(ssh.ResourceShortage, "too many channels are open")
+			continue
+		}
+		work.Go(func() {
+			defer func() { <-places }()
+			switch ch.ChannelType() {
+			case "session":
+				session(ch, in, terminals)
+			case "direct-tcpip":
+				forward(ctx, ch, in)
+			default:
+				_ = ch.Reject(ssh.Prohibited, "Iglu does not carry this")
+			}
+		})
 	}
+	_ = in.igloo.Close() // which ends the wait above
+	work.Wait()
 }
 
 // words says why Iglu cut a connection.
