@@ -90,8 +90,23 @@ func TestTheSetupWizardTracksEightSteps(t *testing.T) {
 	if setupStep(t, st, SetupWizardStepIdConfiguration).State != SetupWizardStepStateDone {
 		t.Errorf("configuration after the starter set = %+v", setupStep(t, st, SetupWizardStepIdConfiguration))
 	}
+	// With the last steps done or confirmed the wizard is finished.
+	if _, err := pool.Exec(ctx, `INSERT INTO templates (id, version, name, flavour, vmid, status) VALUES ('base', '1', 'Base', 'base', 9000, 'current')`); err != nil {
+		t.Fatal(err)
+	}
+	signIn(t, s, "github", "hugo")    // the other provider's test sign-in
+	signIn(t, s, "microsoft", "lucy") // a second admin, who can approve too
+	for _, step := range []string{"proxmox", "storage", "security"} {
+		if st.Finished {
+			t.Errorf("finished before %s", step)
+		}
+		st = decode[SetupState](t, send(s, http.MethodPut, path+"/steps/"+step, `{"state":"done"}`, carol))
+	}
+	if !st.Finished || st.Done != 8 {
+		t.Errorf("after every step: %d of %d done, finished %v: %+v", st.Done, st.Total, st.Finished, st.Steps)
+	}
 	var audited int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE action IN ('setup.step', 'setup.web_zone_test')`).Scan(&audited); err != nil || audited != 5 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE action IN ('setup.step', 'setup.web_zone_test')`).Scan(&audited); err != nil || audited != 8 {
 		t.Errorf("setup audit = %d (%v)", audited, err)
 	}
 }

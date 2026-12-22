@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -20,7 +21,15 @@ func TestProjectWithANewRepository(t *testing.T) {
 	s, pool := authServer(t)
 	alice := signIn(t, s, "microsoft", "alice")
 	dave := signIn(t, s, "microsoft", "dave")
-	tokens := func(context.Context, string, string) (string, error) { return "tok", nil }
+	// Only Alice's own sign-in reaches GitHub: made or read as anyone else, or
+	// as Iglu itself, the repository could not be (§10.1).
+	owner := userID(t, pool, "Alice Adams")
+	tokens := func(_ context.Context, person, _ string) (string, error) {
+		if person != owner {
+			return "", errors.New("the repository is made as " + person + ", not as Alice")
+		}
+		return "tok", nil
+	}
 	s.source = source.New(map[string]source.Provider{source.GitHub: source.MockProvider{Name: source.GitHub, Prefix: "tok", Made: &source.MockMade{}}}, tokens, sourceEnts{})
 	expect := func(what, body string, who *http.Cookie, status int, code string) []byte {
 		t.Helper()

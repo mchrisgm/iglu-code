@@ -207,9 +207,11 @@ func TestAnAdminChangesSettings(t *testing.T) {
 	rec = send(s, http.MethodPatch, path, `{"changes":[
 		{"key":"system.auto_migrate","value":false},
 		{"key":"admins.min_admins","value":0},
+		{"key":"IGLU_BASE_URL","value":"https://elsewhere.example"},
 		{"key":"no.such.key","value":1}]}`, carol)
 	got := decode[Error](t, rec)
-	if rec.Code != http.StatusUnprocessableEntity || got.Error != "invalid" || got.Details == nil || len(*got.Details) != 2 ||
+	if rec.Code != http.StatusUnprocessableEntity || got.Error != "invalid" || got.Details == nil || len(*got.Details) != 3 ||
+		(*got.Details)["IGLU_BASE_URL"] != "There is no such setting." || // what the host sets is read only here (§6.3)
 		(*got.Details)["no.such.key"] != "There is no such setting." || (*got.Details)["admins.min_admins"] == nil {
 		t.Errorf("a wrong change = %d %+v (details %v)", rec.Code, got, got.Details)
 	}

@@ -196,3 +196,71 @@ func TestAStopReachesItsScopeTenAtATimeAndLeavesAFreeze(t *testing.T) {
 		t.Error("Bob is not frozen after the tag stop")
 	}
 }
+
+// Spec §15.1: a stop by group reaches the members of the groups below it,
+// one by template the igloos made from it, and each leaves a freeze on the
+// same people and templates.
+func TestAStopByGroupAndByTemplateReachesOnlyThose(t *testing.T) {
+	ctx := t.Context()
+	s, pool := newService(t)
+	keys, err := keyring.Parse("k1:" + base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Audit = audit.New(pool, keys)
+	desks := row(t, pool, `INSERT INTO groups (name) VALUES ('Desks') RETURNING id::text`)
+	rates := row(t, pool, `INSERT INTO groups (name) VALUES ('Rates') RETURNING id::text`)
+	row(t, pool, `INSERT INTO group_parents (parent_group_id, group_id) VALUES ($1, $2) RETURNING group_id::text`, desks, rates)
+	person := func(name, group string) (id pgtype.UUID) {
+		_ = id.Scan(row(t, pool, `INSERT INTO users (display_name) VALUES ($1) RETURNING id::text`, name))
+		if group != "" {
+			row(t, pool, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2) RETURNING user_id::text`, group, id)
+		}
+		return id
+	}
+	anna, bob, cleo := person("Anna", desks), person("Bob", rates), person("Cleo", "")
+	igloo := func(owner pgtype.UUID, template string, vmid int) string {
+		return row(t, pool, `INSERT INTO igloos (owner_id, name, status, vmid, template_id) VALUES ($1, 'ig-' || $2::int, 'running', $2::int, $3) RETURNING id::text`, owner, vmid, template)
+	}
+	annas, bobs, cleos, gpu := igloo(anna, "base", 21000), igloo(bob, "base", 21001), igloo(cleo, "base", 21002), igloo(cleo, "gpu", 21003)
+	var mu sync.Mutex
+	var halted []string
+	s.Halt = func(_ context.Context, id, _ string, _ audit.Event) (bool, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		halted = append(halted, id)
+		return true, nil
+	}
+	frozen := func(who pgtype.UUID, template string) bool {
+		t.Helper()
+		msg, err := s.Frozen(ctx, who, template)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return msg != ""
+	}
+	for _, c := range []struct {
+		d       StopDraft
+		reached []string
+	}{
+		{StopDraft{Scope: ScopeGroups, Targets: []string{desks}}, []string{annas, bobs}},
+		{StopDraft{Scope: ScopeTemplates, Targets: []string{"gpu"}}, []string{gpu}},
+	} {
+		halted = nil
+		c.d.Mode, c.d.Reason = igloos.HardStop, "Breach"
+		stop, err := s.Begin(ctx, c.d, audit.Event{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Run(ctx, stop.ID, audit.Event{}); err != nil {
+			t.Fatal(err)
+		}
+		slices.Sort(halted)
+		if want := slices.Sorted(slices.Values(c.reached)); !slices.Equal(halted, want) {
+			t.Errorf("%s: halted %v, want %v (Cleo's own is %s)", c.d.Scope, halted, want, cleos)
+		}
+	}
+	if !frozen(anna, "base") || !frozen(bob, "base") || frozen(cleo, "base") || !frozen(cleo, "gpu") {
+		t.Errorf("frozen: Anna %v, Bob %v, Cleo %v, Cleo on gpu %v", frozen(anna, "base"), frozen(bob, "base"), frozen(cleo, "base"), frozen(cleo, "gpu"))
+	}
+}

@@ -143,12 +143,24 @@ func TestPriorityGroupsJumpTheQueueAndAdminsCancelAndPromote(t *testing.T) {
 	if got := order(); strings.Join(got, " ") != "urgent first second" {
 		t.Errorf("queue = %v, want urgent first second", got)
 	}
+	// With room for one, it is the priority request that gets in, though the
+	// others asked before it.
+	if _, err := pool.Exec(ctx, `UPDATE igloos SET status = 'stopped' WHERE name = 'running'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.igloos.AdmitWaiting(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := order(); strings.Join(got, " ") != "first second" {
+		t.Errorf("after room for one = %v, want first second", got)
+	}
+	create(alice, "urgent-2")
 
 	// An admin promotes the last request to the front, and cancels another.
 	if rec := send(s, http.MethodPost, "/api/admin/capacity/queue/"+second.Id.String()+"/promote", "", carol); rec.Code != http.StatusOK {
 		t.Fatalf("promote = %d %s", rec.Code, rec.Body)
 	}
-	if got := order(); strings.Join(got, " ") != "second urgent first" {
+	if got := order(); strings.Join(got, " ") != "second urgent-2 first" {
 		t.Errorf("after promoting = %v", got)
 	}
 	if rec := send(s, http.MethodPost, "/api/admin/capacity/queue/"+first.Id.String()+"/promote", "", dave); rec.Code != http.StatusForbidden && rec.Code != http.StatusNotFound {
@@ -160,7 +172,7 @@ func TestPriorityGroupsJumpTheQueueAndAdminsCancelAndPromote(t *testing.T) {
 	if rec := send(s, http.MethodPost, "/api/admin/capacity/queue/"+first.Id.String()+"/cancel", "", carol); rec.Code != http.StatusNotFound {
 		t.Errorf("cancelling a deleted request = %d", rec.Code)
 	}
-	if got := order(); strings.Join(got, " ") != "second urgent" {
+	if got := order(); strings.Join(got, " ") != "second urgent-2" {
 		t.Errorf("after cancelling = %v", got)
 	}
 	var told int

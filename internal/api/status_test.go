@@ -154,6 +154,13 @@ func TestAdminsPostIncidentsAndMaintenance(t *testing.T) {
 		t.Fatalf("states = %v", got)
 	}
 	html := call(s, http.MethodGet, "/status").Body.String()
+	// Who posted is for admins: anyone on the LAN reads these pages (§19.6).
+	for _, path := range []string{"/status", "/status.json", "/status/feed.atom"} {
+		if rec := call(s, http.MethodGet, path); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Git pushes fail") ||
+			strings.Contains(strings.ToLower(rec.Body.String()), "jane") || strings.Contains(rec.Body.String(), userID(t, pool, "Jane Jones")) {
+			t.Errorf("%s = %d, names who posted or lacks the incident: %s", path, rec.Code, rec.Body)
+		}
+	}
 	for _, want := range []string{"Happening now", "Git pushes fail", "<strong>looking</strong>", "Planned maintenance", "Firewall upgrade"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("page lacks %q", want)

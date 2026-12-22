@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -412,6 +413,20 @@ func TestTheFirstDayFollowsTheGroupsOnboarding(t *testing.T) {
 	mine := decode[FirstDay](t, call(s, http.MethodGet, "/api/me/first-day", session))
 	if mine.Persona != "analyst" || mine.PersonaFrom != "user" || mine.WelcomeNote != "Hi Sam." || len(mine.Welcome) != 1 {
 		t.Errorf("Sam's first day = %+v", mine)
+	}
+	// What the admin was shown is what Sam gets, step for step.
+	if got, want := mustJSON(t, mine.Tutorials), mustJSON(t, preview.Tutorials); got != want {
+		t.Errorf("Sam's steps = %s\nthe preview said %s", got, want)
+	}
+	values := func(e Entitlements) map[string]string {
+		out := map[string]string{}
+		for _, f := range e.Fields {
+			out[f.Key] = mustJSON(t, f.Value)
+		}
+		return out
+	}
+	if got, want := values(mine.Entitlements), values(preview.Entitlements); !maps.Equal(got, want) {
+		t.Errorf("Sam's entitlements = %v\nthe preview said %v", got, want)
 	}
 	if rec := call(s, http.MethodGet, "/api/admin/users/"+userID(t, pool, "Sam Singh")+"/first-day", carol); rec.Code != http.StatusOK {
 		t.Errorf("user preview = %d %s", rec.Code, rec.Body)
