@@ -7,6 +7,10 @@ are on. Keep sections short and in plain words: they are read in a narrow panel.
 ## Your dashboard
 <!-- routes: / -->
 
+**Quick start** opens New igloo already filled in: **Python notebook** for data work, **Code
+workspace** for writing code. Your answer to "What will you mostly do?" decides which comes first,
+and, if your firm has not set one, whether your igloos open in JupyterLab or VS Code.
+
 The Dashboard lists your igloos. An igloo is your own workspace: a small computer with your
 tools, your repositories and the data you may use.
 

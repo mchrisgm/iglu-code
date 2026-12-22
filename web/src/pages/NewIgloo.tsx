@@ -10,7 +10,7 @@ import { NewIglooData, type Picks } from './NewIglooData'
 import { mayCreateRepos, ProjectStart } from './ProjectFields'
 import { reposPath, type ProjectChoices, type ProjectDetail } from './projectView'
 import { busy, statusLabel, type Igloo } from './iglooView'
-import { changedSettings, choiceWord, progress, ruledName, sections, startOfProject, suggestName, summary, rstudioWithoutR, withShippedApps, type Drawn, cloneProgress, startTemplate } from './newIglooView'
+import { changedSettings, choiceWord, progress, ruledName, sections, startOfProject, suggestName, summary, rstudioWithoutR, withShippedApps, quickStart, type Drawn, cloneProgress, startTemplate } from './newIglooView'
 import './new-igloo.css'
 import { chosenRuntimes, langName, pickerLabel } from './runtimeView'
 import { severityText } from './templateView'
@@ -49,6 +49,8 @@ type Props = {
   onSaved?: (igloo: Igloo, restart: string[]) => void
   /** Made from a project's page (spec §10.1): the igloo joins the project and clones its repositories. */
   project?: ForProject
+  /** A Dashboard quick start (spec §29.1): the template and app to begin with. */
+  start?: 'notebook' | 'code'
 }
 
 type ForProject = { id: string; name: string; template?: string; repos: { provider: Clone['provider']; full_name: string }[] }
@@ -56,7 +58,7 @@ type ForProject = { id: string; name: string; template?: string; repos: { provid
 type Edited = { igloo: Igloo; restart: string[] }
 
 /** Making an igloo (spec §6): every control drawn from the person's entitlements, checked as they choose. */
-export function NewIgloo({ taken = [], onClose, onCreated, editing, onSaved, project }: Props) {
+export function NewIgloo({ taken = [], onClose, onCreated, editing, onSaved, project, start }: Props) {
   const [loaded, setLoaded] = useState<Loaded>()
   const [failed, setFailed] = useState(false)
   const [created, setCreated] = useState<Igloo>()
@@ -114,6 +116,7 @@ export function NewIgloo({ taken = [], onClose, onCreated, editing, onSaved, pro
           taken={taken}
           editing={editing}
           project={project}
+          start={start}
           onDirty={() => setDirty(true)}
           onCancel={close}
           onCreated={(i) => {
@@ -158,20 +161,22 @@ type SetUpProps = {
   taken: string[]
   editing?: Igloo
   project?: ForProject
+  start?: 'notebook' | 'code'
   onDirty: () => void
   onCancel: () => void
   onCreated: (i: Igloo) => void
   onSaved: (r: Edited) => void
 }
 
-function SetUp({ loaded, taken, editing, project: given, onDirty, onCancel, onCreated, onSaved }: SetUpProps) {
+function SetUp({ loaded, taken, editing, project: given, start, onDirty, onCancel, onCreated, onSaved }: SetUpProps) {
   const { choices, ents, defaults, requestable } = loaded
   // The page's project, or one made in "Start from".
   const [project, setProject] = useState(given)
   const formId = useId()
   const entValues = useMemo(() => Object.fromEntries([...ents].map(([k, e]) => [k, e.value])), [ents])
   const usable = choices.templates.filter((t) => t.allowed && t.status !== 'blocked')
-  const [template, setTemplate] = useState(() => startTemplate(usable, given?.template))
+  const [quick] = useState(() => quickStart(start, usable, entValues['workspace.apps']))
+  const [template, setTemplate] = useState(() => startTemplate(usable, given?.template ?? quick.template))
   const shipped = choices.templates.find((t) => t.id === (editing?.template_id ?? template))?.apps
   // The policy grants secret patterns; the dialog offers the catalogue entries they match (spec §12.10).
   // Apps are those the policy allows that the template ships (spec §12.15).
@@ -198,7 +203,7 @@ function SetUp({ loaded, taken, editing, project: given, onDirty, onCancel, onCr
   const [rows, setRows] = useState<Row[]>(() =>
     project?.repos.length ? project.repos.slice(0, maxRepos).map((r, id) => ({ id, provider: r.provider, repo: r.full_name })) : [{ id: 0, provider: 'github', repo: '' }],
   )
-  const [settings, setSettings] = useState<Settings>(defaults)
+  const [settings, setSettings] = useState<Settings>(() => (quick.app ? { ...defaults, 'workspace.default_app': quick.app } : defaults))
   // The Languages picker (spec §12.22): each language's default picked first.
   const [langs, setLangs] = useState<Record<string, string>>(() =>
     Object.fromEntries(choices.languages.map((l) => [l.lang, l.default ?? ''])),

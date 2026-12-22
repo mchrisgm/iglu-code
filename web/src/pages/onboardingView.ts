@@ -15,6 +15,15 @@ export const stepText: Record<StepID, string> = {
   data: 'Attach a data source',
 }
 
+export type QuickStart = 'notebook' | 'code'
+
+/** The Dashboard's quick-start buttons (spec §29.1), the persona's own first. */
+export function quickStarts(persona: Onboarding['persona']): { id: QuickStart; label: string }[] {
+  const code = { id: 'code', label: 'Code workspace' } as const
+  const notebook = { id: 'notebook', label: 'Python notebook' } as const
+  return persona === 'analyst' ? [notebook, code] : [code, notebook]
+}
+
 /** The tutorial that shows each step, where one does. */
 export const stepTutorial: Partial<Record<StepID, string>> = {
   create: 'first-igloo',

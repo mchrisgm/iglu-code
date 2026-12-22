@@ -15,9 +15,9 @@ const save = (body: { welcome?: 'done' | 'skipped' | 'pending'; persona?: Person
 
 /** The persona question's answers (spec §4.2): who Iglu suggests tutorials for. */
 const personas: { id: Persona; label: string }[] = [
-  { id: 'developer', label: 'I write code: apps, services, scripts' },
-  { id: 'analyst', label: 'I work with data: notebooks, reports, dashboards' },
-  { id: 'other', label: 'Something else' },
+  { id: 'developer', label: 'Write code' },
+  { id: 'analyst', label: 'Analyse data' },
+  { id: 'other', label: 'Just look around' },
 ]
 
 /**
@@ -89,7 +89,7 @@ export function Welcome({ again, onClosed }: { again: boolean; onClosed: () => v
         {state?.welcome_note && <p className="welcome__note">{state.welcome_note}</p>}
         {asking && (
           <fieldset className="welcome__persona" data-tour="welcome-persona">
-            <legend>What kind of work do you do? We’ll suggest tutorials to match.</legend>
+            <legend>What will you mostly do? We’ll set up your dashboard and suggest tutorials to match.</legend>
             {personas.map((p) => (
               <label key={p.id}>
                 <input type="radio" name="persona" checked={persona === p.id} onChange={() => setPersona(p.id)} /> {p.label}

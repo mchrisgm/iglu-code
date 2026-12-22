@@ -15,6 +15,7 @@ type UnsavedRepo = components['schemas']['UnsavedRepo']
 type SavePoint = components['schemas']['SavePoint']
 import './dashboard.css'
 import { dayText } from './pendingView'
+import { quickStarts, type QuickStart } from './onboardingView'
 
 /** How often the cards refresh while an igloo is on its way somewhere. */
 const watchEvery = 3000
@@ -27,7 +28,12 @@ export function Dashboard() {
   const [igloos, setIgloos] = useState<Igloo[]>()
   const [failed, setFailed] = useState(false)
   const [said, setSaid] = useState('')
-  const [making, setMaking] = useState(false)
+  const [making, setMaking] = useState<QuickStart | true>()
+  const [persona, setPersona] = useState<components['schemas']['Onboarding']['persona']>()
+  useEffect(() => {
+    // Without it the quick starts keep their usual order.
+    getJSON<components['schemas']['Onboarding']>('/api/me/onboarding').then((o) => setPersona(o.persona), () => undefined)
+  }, [])
   const known = useRef(new Map<string, Igloo['status']>())
   const [projects, setProjects] = useState<Project[]>()
   // An editor's deep link (spec §12.20) opens one dialog once; the address is cleared so a reload does not.
@@ -102,6 +108,16 @@ export function Dashboard() {
           <p>Until then you can read the Learn pages. Your groups and their access arrive on that day.</p>
         </section>
       )}
+      {igloos && (
+        <div className="dashboard__quick" role="group" aria-label="Quick start" data-tour="quick-start">
+          <span className="rows__meta">Quick start:</span>
+          {quickStarts(persona ?? '').map((q) => (
+            <Button key={q.id} onClick={() => setMaking(q.id)} data-tour={`quick-start-${q.id}`}>
+              {q.label}
+            </Button>
+          ))}
+        </div>
+      )}
       <GettingStarted onNewIgloo={() => setMaking(true)} firstIgloo={igloos?.find((i) => !i.practice)?.id} />
       {!igloos ? (
         failed ? (
@@ -147,7 +163,7 @@ export function Dashboard() {
         </div>
       )}
       <SavedDefinitions onProvisioned={load} />
-      {making && <NewIgloo taken={igloos?.map((i) => i.name) ?? []} onClose={() => setMaking(false)} onCreated={() => load()} />}
+      {making && <NewIgloo start={making === true ? undefined : making} taken={igloos?.map((i) => i.name) ?? []} onClose={() => setMaking(undefined)} onCreated={() => load()} />}
     </main>
   )
 }
