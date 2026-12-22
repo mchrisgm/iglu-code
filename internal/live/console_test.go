@@ -131,26 +131,39 @@ func TestConsoleEndsWhenTheViewerIsLost(t *testing.T) {
 
 func TestConsoleFilterAndTopics(t *testing.T) {
 	d := Delta{Igloos: map[string]map[string]any{"1": {"cpu": 1}}, Removed: []string{"2"}, Header: map[string]json.RawMessage{"queue": json.RawMessage("1")}}
-	if got := (Console{Topics: []string{"host"}}).filter(d); got.Igloos != nil || got.Removed != nil || got.Header == nil {
+	if got := (Console{Topics: []string{"host"}}).filter(d); len(got.Igloos) > 0 || got.Removed != nil || len(got.Header) == 0 {
 		t.Errorf("host only = %+v", got)
 	}
-	if got := (Console{Topics: []string{"igloos"}}).filter(d); got.Header != nil || got.Igloos == nil {
+	if got := (Console{Topics: []string{"igloos"}}).filter(d); len(got.Header) > 0 || len(got.Igloos) == 0 {
 		t.Errorf("igloos only = %+v", got)
 	}
-	if got, err := ParseTopics([]string{"igloos", "igloos", "events"}); err != nil || len(got) != 2 {
+	d = Delta{Igloos: map[string]map[string]any{"1": {"cpu": 1, "alerts": 2}, "2": {"cpu": 1}}, Header: map[string]json.RawMessage{"queue": json.RawMessage("1"), "alerts": json.RawMessage("null")}}
+	if got := (Console{Topics: []string{"igloos", "host"}}).filter(d); len(got.Igloos["1"]) != 1 || len(got.Igloos["2"]) != 1 || len(got.Header) != 1 || got.Header["queue"] == nil {
+		t.Errorf("without alerts = %+v", got)
+	}
+	if got := (Console{Topics: []string{"alerts"}}).filter(d); len(got.Igloos) != 1 || got.Igloos["1"]["alerts"] != 2 || len(got.Igloos["1"]) != 1 || len(got.Header) != 1 || got.Header["alerts"] == nil {
+		t.Errorf("alerts only = %+v", got)
+	}
+	if len(d.Igloos["1"]) != 2 {
+		t.Error("filter changed the delta it was given")
+	}
+	if got, err := ParseTopics([]string{"igloos", "igloos", "events", "alerts"}); err != nil || len(got) != 3 {
 		t.Errorf("ParseTopics = %v %v", got, err)
 	}
 	const id = "0c7a1f0e-3c5e-4a53-9c55-6f0f6f5f0a11"
 	if got, err := ParseTopics([]string{"logs:data", "logs:edge", "logs:egress:" + id}); err != nil || len(got) != 3 {
 		t.Errorf("log topics = %v %v", got, err)
 	}
-	for _, bad := range []string{"logs:jobs", "alerts", "", "logs:egress:", "logs:egress:quant", "logs:egress:" + strings.ToUpper(id), "logs:jobs:" + id, "igloos:" + id, "logs:egress:" + id + ":x"} {
+	for _, bad := range []string{"logs:jobs", "", "logs:egress:", "logs:egress:quant", "logs:egress:" + strings.ToUpper(id), "logs:jobs:" + id, "igloos:" + id, "logs:egress:" + id + ":x"} {
 		if _, err := ParseTopics([]string{bad}); err == nil {
 			t.Errorf("topic %q accepted", bad)
 		}
 	}
 	if _, err := ParseTopicsIn(OwnerTopics, []string{"logs:egress:" + id}); err == nil {
 		t.Error("an owner's view follows logs")
+	}
+	if _, err := ParseTopicsIn(OwnerTopics, []string{"alerts"}); err == nil {
+		t.Error("an owner's view follows alerts")
 	}
 }
 

@@ -4348,6 +4348,7 @@ const (
 	ActionStart           TimelineEventKind = "action.start"
 	ActionStop            TimelineEventKind = "action.stop"
 	AgentEnrolled         TimelineEventKind = "agent.enrolled"
+	AlertRaised           TimelineEventKind = "alert.raised"
 	CloneDone             TimelineEventKind = "clone.done"
 	CloneFailed           TimelineEventKind = "clone.failed"
 	Created               TimelineEventKind = "created"
@@ -4401,6 +4402,8 @@ func (e TimelineEventKind) Valid() bool {
 	case ActionStop:
 		return true
 	case AgentEnrolled:
+		return true
+	case AlertRaised:
 		return true
 	case CloneDone:
 		return true
@@ -10631,6 +10634,9 @@ type LiveHaltScope string
 
 // LiveHeader defines model for LiveHeader.
 type LiveHeader struct {
+	// Alerts The unresolved alerts the caller may see; null without alerts.read.
+	Alerts *AlertCounts `json:"alerts"`
+
 	// BrowserSessions Open workspace tabs and editors.
 	BrowserSessions       int     `json:"browserSessions"`
 	EgressDeniesPerMinute float64 `json:"egressDeniesPerMinute"`
@@ -10671,6 +10677,12 @@ type LiveHistory struct {
 
 // LiveIgloo One row of the console's igloos table. Usage is null while the container is not running.
 type LiveIgloo struct {
+	// AlertSeverity The worst of them; empty for none.
+	AlertSeverity string `json:"alertSeverity"`
+
+	// Alerts Its unresolved alerts that the caller may see (spec §17).
+	Alerts int `json:"alerts"`
+
 	// Apps The workspace apps it runs (spec §12.15).
 	Apps []string `json:"apps"`
 
@@ -13462,7 +13474,9 @@ type TimelineEvent struct {
 	At     time.Time `json:"at"`
 
 	// By Who asked, for an action or a settings edit.
-	By    *string `json:"by,omitempty"`
+	By *string `json:"by,omitempty"`
+
+	// Error Why something failed, or what an alert noticed.
 	Error *string `json:"error,omitempty"`
 
 	// Id Absent on the `created` entry.
@@ -13491,7 +13505,7 @@ type TimelineEvent struct {
 	// Skipped The owner's editor extensions that the igloo's extension policy does not allow.
 	Skipped *[]string `json:"skipped,omitempty"`
 
-	// What What the reconcile loop put right.
+	// What What the reconcile loop put right, or the name of the rule an alert came from.
 	What *string `json:"what,omitempty"`
 }
 

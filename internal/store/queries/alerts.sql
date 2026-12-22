@@ -368,11 +368,22 @@ ORDER BY a.first_at DESC, a.id DESC
 LIMIT @max_rows;
 
 -- name: OpenAlertCounts :many
--- How many alerts a viewer may see are not closed yet, by severity.
-SELECT a.severity, count(*)::int AS n FROM alerts a
+-- How many alerts a viewer may see are not closed yet, by igloo and severity.
+SELECT a.igloo_id, a.severity, count(*)::int AS n FROM alerts a
 WHERE a.status IN ('open', 'acknowledged')
   AND alert_shown(a.user_id, a.igloo_id, a.subject_json, @viewer::uuid, @everywhere::bool, @cost_centres::text[], @groups::uuid[], @barred::uuid[], @opened::uuid[])
-GROUP BY a.severity;
+GROUP BY a.igloo_id, a.severity;
+
+-- name: AlertEvidence :one
+-- An igloo's alerts, for its forensic bundle (spec §15.2).
+SELECT coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'rule_id', a.rule_id, 'rule', a.rule_name, 'severity', a.severity, 'user_id', a.user_id,
+    'first_at', a.first_at, 'last_at', a.last_at, 'count', a.count, 'status', a.status, 'status_at', a.status_at, 'status_by', a.status_by, 'assignee_id', a.assignee_id,
+    'note', a.resolution_note, 'evidence', a.evidence_json, 'actions', a.actions_json) ORDER BY a.first_at, a.id), '[]')::jsonb AS evidence
+FROM alerts a WHERE a.igloo_id = @igloo_id;
+
+-- name: AlertOnTimeline :exec
+-- Shows an alert its owner was told of among the igloo's events (spec §19.3).
+INSERT INTO igloo_events (igloo_id, kind, data_json) SELECT i.id, 'alert.raised', @data_json FROM igloos i WHERE i.id = @igloo_id;
 
 -- name: AlertForChange :one
 SELECT * FROM alerts WHERE id = @id FOR UPDATE;

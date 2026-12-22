@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { applyDelta, columns, csvField, durationText, eventLink, eventText, filterIgloos, flags, groups, haltText, historyLength, nodeBadge, noFilters, parseViews, sessionText, sortIgloos, sparkline, toCSV, windowed, withView, type LiveIgloo, type Snapshot } from './liveView'
+import { alertBadge, applyDelta, columns, csvField, durationText, eventLink, eventText, filterIgloos, flags, groups, haltText, historyLength, nodeBadge, noFilters, parseViews, sessionText, sortIgloos, sparkline, toCSV, windowed, withView, type LiveIgloo, type Snapshot } from './liveView'
 
 const igloo = (over: Partial<LiveIgloo>): LiveIgloo => ({
   id: 'a', name: 'alpha', status: 'running', kind: 'lxc', owner: 'Alice Adams', ownerId: 'u1', groups: [], template: 'python', version: '1',
   node: 'pve1', ip: '10.0.0.2', uptime: 60, idle: 0, cpu: 0.1, memory: 100, memoryMax: 400, netIn: null, netOut: null, disk: 0.2,
   apps: [], gpus: 0, dataSources: [], sites: [], jobs: [], sessions: [], updateAvailable: false, templateBlocked: false, setupFailed: false, practice: false,
-  quarantined: false, legalHold: false, ...over,
+  quarantined: false, legalHold: false, alerts: 0, alertSeverity: '', ...over,
 })
 
 const snap = (igloos: LiveIgloo[]): Snapshot => ({
   sampledAt: '2026-12-20T10:00:00Z',
-  header: { nodes: [], queue: 0, workers: [], egressDeniesPerMinute: 0, loginsLastHour: 0, running: 0, runningCap: 0, browserSessions: 0, tunnels: 0, sshSessions: 0, sitesUp: 0, sitesDown: 0, halts: [] },
+  header: { nodes: [], queue: 0, workers: [], egressDeniesPerMinute: 0, loginsLastHour: 0, running: 0, runningCap: 0, browserSessions: 0, tunnels: 0, sshSessions: 0, sitesUp: 0, sitesDown: 0, halts: [], alerts: null },
   igloos,
   history: Object.fromEntries(igloos.map((ig) => [ig.id, { cpu: [0.1], memory: [100] }])),
 })
@@ -109,9 +109,9 @@ describe('CSV', () => {
     const shown = columns.filter((c) => ['name', 'owner', 'cpu'].includes(c.key))
     const csv = toCSV([igloo({ cpu: 0.256, groups: [{ id: 'g1', name: 'Rates' }, { id: 'g2', name: 'Quants' }] }), igloo({ id: 'b', name: 'beta', status: 'stopped', cpu: null })], shown)
     expect(csv.split('\r\n')).toEqual([
-      'Name,Quarantined,Legal hold,Update available,Blocked template,Setup failed,Practice,Owner,Primary group,Groups,CPU (%)',
-      'alpha,no,no,no,no,no,no,Alice Adams,Rates,Rates; Quants,25.6',
-      'beta,no,no,no,no,no,no,Alice Adams,,,',
+      'Name,Alerts,Quarantined,Legal hold,Update available,Blocked template,Setup failed,Practice,Owner,Primary group,Groups,CPU (%)',
+      'alpha,0,no,no,no,no,no,no,Alice Adams,Rates,Rates; Quants,25.6',
+      'beta,0,no,no,no,no,no,no,Alice Adams,,,',
       '',
     ])
   })
@@ -147,6 +147,14 @@ describe('sessions, sites and flags', () => {
     expect(filterIgloos(rows, { ...noFilters, firm: true }).map((ig) => ig.id)).toEqual(['a'])
     expect(filterIgloos(rows, { ...noFilters, q: 'riskapp' }).map((ig) => ig.id)).toEqual(['a'])
     expect(filterIgloos(rows, { ...noFilters, q: 'jupyter' }).map((ig) => ig.id)).toEqual(['b'])
+  })
+  it('filters to igloos with alerts, names the worst of them, and keeps the filter in a saved view', () => {
+    const rows = [igloo({ id: 'a' }), igloo({ id: 'b', name: 'beta', alerts: 2, alertSeverity: 'high' })]
+    expect(filterIgloos(rows, { ...noFilters, alerts: true }).map((ig) => ig.id)).toEqual(['b'])
+    expect(alertBadge(rows[0])).toBeUndefined()
+    expect(alertBadge(rows[1])).toEqual({ label: '2 alerts', tone: 'danger', title: '2 unresolved alerts, the worst high' })
+    expect(alertBadge(igloo({ alerts: 1, alertSeverity: 'low' }))).toEqual({ label: '1 alert', tone: 'neutral', title: '1 unresolved alert, low' })
+    expect(parseViews(JSON.stringify([{ name: 'a', filters: { alerts: true } }]))[0].filters.alerts).toBe(true)
   })
   it('sorts by how many sessions an igloo has', () => {
     const s = { kind: 'browser' as const, userId: 'u1', user: 'Alice Adams', since: '2026-12-21T10:00:00Z' }
@@ -185,6 +193,7 @@ describe('the events feed', () => {
       [action('download.approve', 'download', 'pending'), 'A download from alpha was approved once, and waits for another approver', '/approvals/downloads/7'],
       [action('access_request.decide', 'access_request', 'denied'), 'An access request was refused', '/requests'],
       [action('change_request.propose', 'change_request', 'changePolicy'), 'Change proposed: change a policy', '/admin/changes/7'],
+      [action('alert.raise', 'alert', 'high'), 'High alert: alpha', '/admin/alerts/7'],
       [action('ops.freeze', 'freeze', 'groups'), 'A freeze on some groups was set', '/admin/operations'],
     ] as const) {
       expect(eventText(event)).toBe(text)

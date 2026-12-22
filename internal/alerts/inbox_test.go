@@ -60,8 +60,9 @@ func TestWhoSeesWhichAlert(t *testing.T) {
 		}
 	}
 
-	open, err := f.svc.Open(t.Context(), everyone)
-	if err != nil || open["low"] != 2 || open["high"] != 1 || open["medium"] != 1 || open["critical"] != 0 {
+	left, err := f.svc.Open(t.Context(), everyone)
+	open := left.All
+	if err != nil || open != (Counts{Low: 2, Medium: 1, High: 1}) {
 		t.Errorf("open alerts = %v, %v", open, err)
 	}
 	for what, c := range map[string]struct {

@@ -66,7 +66,7 @@ func (s *Server) ListAlerts(ctx context.Context, request ListAlertsRequestObject
 	if err != nil {
 		return nil, err
 	}
-	out := ListAlerts200JSONResponse{Alerts: make([]Alert, len(list)), Unresolved: AlertCounts{Low: open["low"], Medium: open["medium"], High: open["high"], Critical: open["critical"]}}
+	out := ListAlerts200JSONResponse{Alerts: make([]Alert, len(list)), Unresolved: AlertCounts{Low: open.All.Low, Medium: open.All.Medium, High: open.All.High, Critical: open.All.Critical}}
 	for i, a := range list {
 		out.Alerts[i] = alertRow(a)
 	}

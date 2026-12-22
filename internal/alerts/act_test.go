@@ -63,6 +63,12 @@ func TestAnIdleGPUIsStoppedAfterItsNotice(t *testing.T) {
 		owner[0].Body != "Used only 1% of its GPUs on average for 1 hour. If that goes on, Iglu saves and stops the igloo in 2 hours." {
 		t.Errorf("told the owner %+v", owner)
 	}
+	// What the owner was told is on the igloo's timeline too.
+	var event string
+	if err := f.pool.QueryRow(t.Context(), `SELECT string_agg(kind || ' ' || (data_json ->> 'what') || ': ' || (data_json ->> 'error'), '|') FROM igloo_events WHERE igloo_id = $1`, f.igloo).Scan(&event); err != nil ||
+		event != "alert.raised GPU idle while allocated: Used only 1% of its GPUs on average for 1 hour." {
+		t.Errorf("timeline = %q, %v", event, err)
+	}
 
 	// It fires again after its cooldown: it is done again, not before.
 	f.now = f.now.Add(121 * time.Minute)

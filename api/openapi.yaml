@@ -18682,7 +18682,7 @@ components:
             action.snapshot, action.save_point.delete, action.restore, action.reset, action.clone, action.delete,
             action.done, action.failed, provision.failed, agent.enrolled, settings.edited, reconcile.fixed,
             clone.done, clone.failed, recovery.error, action.runtime.upgrade, placement, moved, action.move_off,
-            settings.imported, settings.extensions, settings.not_saved, settings.failed, dotfiles.applied, dotfiles.failed]
+            settings.imported, settings.extensions, settings.not_saved, settings.failed, dotfiles.applied, dotfiles.failed, alert.raised]
         by:
           type: string
           description: Who asked, for an action or a settings edit.
@@ -18691,6 +18691,7 @@ components:
           description: The action that a done or failed event ends.
         error:
           type: string
+          description: Why something failed, or what an alert noticed.
         repo:
           type: string
         keys:
@@ -18700,7 +18701,7 @@ components:
           description: The settings an edit changed.
         what:
           type: string
-          description: What the reconcile loop put right.
+          description: What the reconcile loop put right, or the name of the rule an alert came from.
         installed:
           type: array
           items: {type: string}
@@ -18934,7 +18935,7 @@ components:
     LiveHeader:
       type: object
       additionalProperties: false
-      required: [nodes, queue, workers, egressDeniesPerMinute, loginsLastHour, running, runningCap, browserSessions, tunnels, sshSessions, sitesUp, sitesDown, halts]
+      required: [nodes, queue, workers, egressDeniesPerMinute, loginsLastHour, running, runningCap, browserSessions, tunnels, sshSessions, sitesUp, sitesDown, halts, alerts]
       properties:
         nodes:
           type: array
@@ -18980,6 +18981,11 @@ components:
           description: Emergency stops still running, then the freezes in force.
           items:
             $ref: "#/components/schemas/LiveHalt"
+        alerts:
+          nullable: true
+          description: The unresolved alerts the caller may see; null without alerts.read.
+          allOf:
+            - $ref: "#/components/schemas/AlertCounts"
     LiveHalt:
       type: object
       additionalProperties: false
@@ -19073,8 +19079,14 @@ components:
       type: object
       additionalProperties: false
       description: One row of the console's igloos table. Usage is null while the container is not running.
-      required: [id, name, status, kind, owner, ownerId, groups, template, version, node, ip, uptime, idle, cpu, memory, memoryMax, netIn, netOut, disk, apps, gpus, dataSources, sites, jobs, sessions, quarantined, legalHold, updateAvailable, templateBlocked, setupFailed, practice]
+      required: [id, name, status, kind, owner, ownerId, groups, template, version, node, ip, uptime, idle, cpu, memory, memoryMax, netIn, netOut, disk, apps, gpus, dataSources, sites, jobs, sessions, quarantined, legalHold, updateAvailable, templateBlocked, setupFailed, practice, alerts, alertSeverity]
       properties:
+        alerts:
+          type: integer
+          description: Its unresolved alerts that the caller may see (spec §17).
+        alertSeverity:
+          type: string
+          description: The worst of them; empty for none.
         id:
           type: string
           format: uuid

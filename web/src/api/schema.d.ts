@@ -10846,16 +10846,17 @@ export interface components {
             /** Format: date-time */
             at: string;
             /** @enum {string} */
-            kind: "created" | "action.start" | "action.stop" | "action.restart" | "action.finish" | "action.park" | "action.autosave" | "action.snapshot" | "action.save_point.delete" | "action.restore" | "action.reset" | "action.clone" | "action.delete" | "action.done" | "action.failed" | "provision.failed" | "agent.enrolled" | "settings.edited" | "reconcile.fixed" | "clone.done" | "clone.failed" | "recovery.error" | "action.runtime.upgrade" | "placement" | "moved" | "action.move_off" | "settings.imported" | "settings.extensions" | "settings.not_saved" | "settings.failed" | "dotfiles.applied" | "dotfiles.failed";
+            kind: "created" | "action.start" | "action.stop" | "action.restart" | "action.finish" | "action.park" | "action.autosave" | "action.snapshot" | "action.save_point.delete" | "action.restore" | "action.reset" | "action.clone" | "action.delete" | "action.done" | "action.failed" | "provision.failed" | "agent.enrolled" | "settings.edited" | "reconcile.fixed" | "clone.done" | "clone.failed" | "recovery.error" | "action.runtime.upgrade" | "placement" | "moved" | "action.move_off" | "settings.imported" | "settings.extensions" | "settings.not_saved" | "settings.failed" | "dotfiles.applied" | "dotfiles.failed" | "alert.raised";
             /** @description Who asked, for an action or a settings edit. */
             by?: string;
             /** @description The action that a done or failed event ends. */
             action?: string;
+            /** @description Why something failed, or what an alert noticed. */
             error?: string;
             repo?: string;
             /** @description The settings an edit changed. */
             keys?: string[];
-            /** @description What the reconcile loop put right. */
+            /** @description What the reconcile loop put right, or the name of the rule an alert came from. */
             what?: string;
             /** @description The owner's editor extensions that were installed. */
             installed?: string[];
@@ -11017,6 +11018,8 @@ export interface components {
             sitesDown: number;
             /** @description Emergency stops still running, then the freezes in force. */
             halts: components["schemas"]["LiveHalt"][];
+            /** @description The unresolved alerts the caller may see; null without alerts.read. */
+            alerts: components["schemas"]["AlertCounts"] | null;
         };
         LiveHalt: {
             /** @enum {string} */
@@ -11071,6 +11074,10 @@ export interface components {
         };
         /** @description One row of the console's igloos table. Usage is null while the container is not running. */
         LiveIgloo: {
+            /** @description Its unresolved alerts that the caller may see (spec §17). */
+            alerts: number;
+            /** @description The worst of them; empty for none. */
+            alertSeverity: string;
             /** Format: uuid */
             id: string;
             name: string;

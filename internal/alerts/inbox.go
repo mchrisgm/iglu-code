@@ -123,18 +123,74 @@ func (s *Service) Get(ctx context.Context, v Viewer, id string) (Seen, error) {
 	return rows[0], nil
 }
 
-// Open counts the alerts that are not closed yet, by severity.
-func (s *Service) Open(ctx context.Context, v Viewer) (map[string]int, error) {
-	rows, err := store.New(s.pool).OpenAlertCounts(ctx, store.OpenAlertCountsParams{Viewer: uuid(v.ID), Everywhere: v.Everywhere, CostCentres: append([]string{}, v.CostCentres...),
+// Counts are alerts by severity.
+type Counts struct {
+	Low      int `json:"low"`
+	Medium   int `json:"medium"`
+	High     int `json:"high"`
+	Critical int `json:"critical"`
+}
+
+// Total is how many there are.
+func (c Counts) Total() int { return c.Low + c.Medium + c.High + c.Critical }
+
+// Worst is the highest severity among them, empty for none.
+func (c Counts) Worst() string {
+	switch {
+	case c.Critical > 0:
+		return "critical"
+	case c.High > 0:
+		return "high"
+	case c.Medium > 0:
+		return "medium"
+	case c.Low > 0:
+		return "low"
+	}
+	return ""
+}
+
+func (c *Counts) add(severity string, n int) {
+	switch severity {
+	case "low":
+		c.Low += n
+	case "medium":
+		c.Medium += n
+	case "high":
+		c.High += n
+	case "critical":
+		c.Critical += n
+	}
+}
+
+// Unresolved counts the alerts that are not closed yet: all of them, and
+// those about each igloo by its id.
+type Unresolved struct {
+	All    Counts
+	Igloos map[string]Counts
+}
+
+// Open counts the alerts the viewer may see that are not closed yet.
+func Open(ctx context.Context, q *store.Queries, v Viewer) (Unresolved, error) {
+	rows, err := q.OpenAlertCounts(ctx, store.OpenAlertCountsParams{Viewer: uuid(v.ID), Everywhere: v.Everywhere, CostCentres: append([]string{}, v.CostCentres...),
 		Groups: uuids(v.Groups), Barred: uuids(v.Barred), Opened: uuids(v.Opened)})
 	if err != nil {
-		return nil, fmt.Errorf("alerts: count: %w", err)
+		return Unresolved{}, fmt.Errorf("alerts: count: %w", err)
 	}
-	out := map[string]int{}
+	out := Unresolved{Igloos: map[string]Counts{}}
 	for _, r := range rows {
-		out[r.Severity] = int(r.N)
+		out.All.add(r.Severity, int(r.N))
+		if r.IglooID.Valid {
+			c := out.Igloos[r.IglooID.String()]
+			c.add(r.Severity, int(r.N))
+			out.Igloos[r.IglooID.String()] = c
+		}
 	}
 	return out, nil
+}
+
+// Open is Open on the service's database.
+func (s *Service) Open(ctx context.Context, v Viewer) (Unresolved, error) {
+	return Open(ctx, store.New(s.pool), v)
 }
 
 // SetStatus acknowledges an alert, or closes it as resolved, with a note, or

@@ -160,8 +160,12 @@ func (s *Service) tellOwner(ctx context.Context, a store.Alert) error {
 			n.Body += " If that goes on, Iglu saves and stops the igloo in " + span(int(x.DueAt.Sub(s.Now()).Round(5*60e9).Minutes())) + "."
 		}
 	}
-	_, err := s.Notices.Send(ctx, []string{a.UserID.String()}, n)
-	return err
+	if _, err := s.Notices.Send(ctx, []string{a.UserID.String()}, n); err != nil || !a.IglooID.Valid {
+		return err
+	}
+	// An alert the owner knows of is among the igloo's events (spec §19.3).
+	raw, _ := json.Marshal(map[string]string{"what": a.RuleName, "error": e.Summary}) // two strings
+	return store.New(s.pool).AlertOnTimeline(ctx, store.AlertOnTimelineParams{IglooID: a.IglooID, DataJson: raw})
 }
 
 func (s *Service) tellTeam(ctx context.Context, on Subject, e Evidence) error {

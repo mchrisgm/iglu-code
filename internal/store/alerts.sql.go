@@ -11,6 +11,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const alertEvidence = `-- name: AlertEvidence :one
+SELECT coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'rule_id', a.rule_id, 'rule', a.rule_name, 'severity', a.severity, 'user_id', a.user_id,
+    'first_at', a.first_at, 'last_at', a.last_at, 'count', a.count, 'status', a.status, 'status_at', a.status_at, 'status_by', a.status_by, 'assignee_id', a.assignee_id,
+    'note', a.resolution_note, 'evidence', a.evidence_json, 'actions', a.actions_json) ORDER BY a.first_at, a.id), '[]')::jsonb AS evidence
+FROM alerts a WHERE a.igloo_id = $1
+`
+
+// An igloo's alerts, for its forensic bundle (spec §15.2).
+func (q *Queries) AlertEvidence(ctx context.Context, iglooID pgtype.UUID) ([]byte, error) {
+	row := q.db.QueryRow(ctx, alertEvidence, iglooID)
+	var evidence []byte
+	err := row.Scan(&evidence)
+	return evidence, err
+}
+
 const alertForChange = `-- name: AlertForChange :one
 SELECT id, rule_id, rule_name, severity, user_id, igloo_id, subject_key, subject_json, evidence_json, evidence_at, status, status_at, status_by, assignee_id, count, first_at, last_at, resolution_note, actions_json, acting_until, told_at, webhook_due_at, webhook_tries FROM alerts WHERE id = $1 FOR UPDATE
 `
@@ -112,6 +127,21 @@ func (q *Queries) AlertLines(ctx context.Context, arg AlertLinesParams) ([]Alert
 		return nil, err
 	}
 	return items, nil
+}
+
+const alertOnTimeline = `-- name: AlertOnTimeline :exec
+INSERT INTO igloo_events (igloo_id, kind, data_json) SELECT i.id, 'alert.raised', $1 FROM igloos i WHERE i.id = $2
+`
+
+type AlertOnTimelineParams struct {
+	DataJson []byte
+	IglooID  pgtype.UUID
+}
+
+// Shows an alert its owner was told of among the igloo's events (spec §19.3).
+func (q *Queries) AlertOnTimeline(ctx context.Context, arg AlertOnTimelineParams) error {
+	_, err := q.db.Exec(ctx, alertOnTimeline, arg.DataJson, arg.IglooID)
+	return err
 }
 
 const alertSeries = `-- name: AlertSeries :many
@@ -1625,10 +1655,10 @@ func (q *Queries) NightWork(ctx context.Context, arg NightWorkParams) ([]NightWo
 }
 
 const openAlertCounts = `-- name: OpenAlertCounts :many
-SELECT a.severity, count(*)::int AS n FROM alerts a
+SELECT a.igloo_id, a.severity, count(*)::int AS n FROM alerts a
 WHERE a.status IN ('open', 'acknowledged')
   AND alert_shown(a.user_id, a.igloo_id, a.subject_json, $1::uuid, $2::bool, $3::text[], $4::uuid[], $5::uuid[], $6::uuid[])
-GROUP BY a.severity
+GROUP BY a.igloo_id, a.severity
 `
 
 type OpenAlertCountsParams struct {
@@ -1641,11 +1671,12 @@ type OpenAlertCountsParams struct {
 }
 
 type OpenAlertCountsRow struct {
+	IglooID  pgtype.UUID
 	Severity string
 	N        int32
 }
 
-// How many alerts a viewer may see are not closed yet, by severity.
+// How many alerts a viewer may see are not closed yet, by igloo and severity.
 func (q *Queries) OpenAlertCounts(ctx context.Context, arg OpenAlertCountsParams) ([]OpenAlertCountsRow, error) {
 	rows, err := q.db.Query(ctx, openAlertCounts,
 		arg.Viewer,
@@ -1662,7 +1693,7 @@ func (q *Queries) OpenAlertCounts(ctx context.Context, arg OpenAlertCountsParams
 	var items []OpenAlertCountsRow
 	for rows.Next() {
 		var i OpenAlertCountsRow
-		if err := rows.Scan(&i.Severity, &i.N); err != nil {
+		if err := rows.Scan(&i.IglooID, &i.Severity, &i.N); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

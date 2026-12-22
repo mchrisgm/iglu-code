@@ -100,6 +100,8 @@ export function eventText(e: TimelineEvent): string {
       return `Applied dotfiles from ${e.repo ?? 'a repository'}: ${e.script ? `ran ${e.script}` : e.linked?.length ? `linked ${e.linked.join(', ')}` : 'nothing to link'}`
     case 'dotfiles.failed':
       return `Couldn’t apply dotfiles${e.repo ? ` from ${e.repo}` : ''}${why}`
+    case 'alert.raised':
+      return `Alert: ${e.what ?? 'something unusual'}${why}`
     case 'moved':
       return `Moved from ${e.what ?? 'one node to another'}`
     default:
@@ -117,7 +119,7 @@ function extensionsText(e: TimelineEvent): string {
 }
 
 /** Failures stand out in the list. */
-export const eventFailed = (e: TimelineEvent) => e.kind.endsWith('failed') || e.kind === 'recovery.error' || e.kind === 'settings.not_saved' || !!e.not_installed?.length
+export const eventFailed = (e: TimelineEvent) => e.kind.endsWith('failed') || e.kind === 'recovery.error' || e.kind === 'alert.raised' || e.kind === 'settings.not_saved' || !!e.not_installed?.length
 
 /** The "clean up" hint of spec §19.3: name the biggest folder, say what to do. */
 export function cleanupHint(usage: DiskUsage): string {
