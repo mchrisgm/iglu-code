@@ -15,15 +15,27 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
 
+// listen takes a free port that a site may use: the system also hands out
+// ports from the range that Iglu keeps for itself, which the agent refuses.
+func listen(t *testing.T) (ln net.Listener, port int) {
+	t.Helper()
+	for {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = ln.Close() })
+		if port := ln.Addr().(*net.TCPAddr).Port; agentapi.Hostable(port) {
+			return ln, port
+		}
+	}
+}
+
 // echo is an app on the igloo's loopback that sends back what it gets, says
 // goodbye when its client has finished, and closes.
 func echo(t *testing.T) (port int) {
 	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = ln.Close() })
+	ln, port := listen(t)
 	go func() {
 		for {
 			c, err := ln.Accept()
@@ -37,7 +49,7 @@ func echo(t *testing.T) (port int) {
 			}()
 		}
 	}()
-	return ln.Addr().(*net.TCPAddr).Port
+	return port
 }
 
 func tunnelClient(t *testing.T, http2 bool) *agentapi.Client {
@@ -90,11 +102,7 @@ func TestATunnelCarriesAConnectionBothWays(t *testing.T) {
 
 func TestATunnelIsRefusedWithAReason(t *testing.T) {
 	c := tunnelClient(t, true)
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	free := ln.Addr().(*net.TCPAddr).Port
+	ln, free := listen(t)
 	_ = ln.Close()
 	for port, want := range map[int]int{free: 404, 22: 400, agentapi.Port: 400, 0: 400, 40001: 400} {
 		_, err := c.Tunnel(context.Background(), port)
@@ -107,11 +115,7 @@ func TestATunnelIsRefusedWithAReason(t *testing.T) {
 func TestATunnelEndsWhenIgluLetsGo(t *testing.T) {
 	c := tunnelClient(t, true)
 	closed := make(chan struct{})
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = ln.Close() })
+	ln, port := listen(t)
 	go func() {
 		conn, err := ln.Accept()
 		if err != nil {
@@ -120,7 +124,7 @@ func TestATunnelEndsWhenIgluLetsGo(t *testing.T) {
 		_, _ = io.Copy(io.Discard, conn)
 		close(closed)
 	}()
-	st, err := c.Tunnel(context.Background(), ln.Addr().(*net.TCPAddr).Port)
+	st, err := c.Tunnel(context.Background(), port)
 	if err != nil {
 		t.Fatal(err)
 	}
