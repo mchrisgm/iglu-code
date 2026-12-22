@@ -2,7 +2,7 @@ import { expect, overflow, scan, settled, signInAs, test } from './helpers'
 
 // Developers may push (Dev-Standard sets source.git_push). Each project uses
 // its own person so the projects can run side by side.
-const people: Record<string, string> = { desktop: 'Kim Khan', 'phone-360': 'Alice Adams' }
+const people: Record<string, string> = { desktop: 'Kim Khan', 'phone-360': 'Wes Wong' }
 
 test('allow pushing to Azure DevOps from the profile, then stop it', async ({ page }, testInfo) => {
   const person = people[testInfo.project.name]
