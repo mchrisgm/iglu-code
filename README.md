@@ -327,6 +327,16 @@ is committed or pushed, but `git commit --no-verify` skips them. Turn on
 and Azure DevOps secret scanning (GitHub Advanced Security for Azure DevOps) as the hard
 control. See [Secret scanning](docs/admin/secret-scanning.md).
 
+## Data sources
+
+With a service account, the database or share sees Iglu's account, not the person:
+Iglu's data broker log is the record of who connected, so give each source its own
+service account. Turn on the source's own auditing too. The gateway either gives
+all igloos one address or is routed so each keeps its own, and files copied off a
+drive are controlled by the download level. Both are explained in the admin guide,
+under [activity](docs/admin/data-sources.md#activity) and
+[network drives](docs/admin/data-sources.md#network-drives).
+
 ## Network limits
 
 Igloos reach the outside only through Iglu's egress proxy, and an igloo gateway that
@@ -393,6 +403,7 @@ transfer and export (§25), settings sync and local IDE access (§26), command a
 (§12.13), read-only sharing and support access (§12.14), cold archive, server HA and DR
 (§15.3), rolling upgrades (§15.4), team templates (§12.16), GPU workspaces (§12.17), VM
 and Windows workspaces (§12.18), live collaboration (§12.19) and ticketing (§13.5).
+Kerberos sign-in to data sources (§8.2) is a future option and is not offered.
 
 **Out of scope:** email and Teams delivery of notifications (§22); only the alert
 webhook (§17.4) sends anything outside Iglu.
