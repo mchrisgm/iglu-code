@@ -5,11 +5,13 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"slices"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
+	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/packages"
 )
 
@@ -113,6 +115,13 @@ func (s *Server) ChangeDataSource(ctx context.Context, request ChangeDataSourceR
 	if err != nil {
 		return nil, err
 	}
+	old, err := s.dataSources.Get(ctx, request.Source)
+	if ref, ok := dataRefusal(err); ok {
+		return ref, nil
+	}
+	if err != nil {
+		return nil, err
+	}
 	d, err := s.dataSources.Change(ctx, request.Source, request.Body.Version, draft)
 	if ref, ok := dataRefusal(err); ok {
 		return ref, nil
@@ -121,8 +130,24 @@ func (s *Server) ChangeDataSource(ctx context.Context, request ChangeDataSourceR
 		return nil, err
 	}
 	s.record(ctx, dataSourceEvent("data_source.change", d))
+	if old.Enabled && !d.Enabled {
+		s.tellDisabled(ctx, d)
+	}
 	row, err := dataSourceRow(d)
 	return ChangeDataSource200JSONResponse(row), err
+}
+
+// tellDisabled tells owners and users that a source is off (spec §8.1), with
+// or without a running igloo.
+func (s *Server) tellDisabled(ctx context.Context, d datasources.Source) {
+	people, err := s.dataSources.Affected(ctx, d)
+	if err != nil {
+		slog.ErrorContext(ctx, "cannot list who to tell", "event", "notify.recipients_failed", "source", d.Slug, "error", err.Error())
+		return
+	}
+	s.tell(ctx, people, notify.Notice{Kind: notify.DataAttachmentChanged, Severity: "warning",
+		Title: d.Name + " has been disabled",
+		Body:  "Igloos it is attached to lose access to it within a few minutes."})
 }
 
 // DeleteDataSource removes a source.

@@ -12,7 +12,8 @@ create, change and delete needs a recent sign-in, goes through
 [change approval](change-approval.md) and keeps a version in the object's history
 (`/api/admin/history/data_source/{slug}`). Changes are audited as
 `data_source.create`, `.change` and `.delete`. To disable a source, change it with
-`enabled: false`.
+`enabled: false`: its owners and everyone with an igloo it is attached to are
+told, and every igloo loses it within a minute, bound drives included.
 A source with an attachment, a live grant or a pending request cannot be deleted
 (`in_use`): disable it instead.
 

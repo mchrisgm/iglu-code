@@ -216,3 +216,36 @@ func TestADataRequestIsNotRoutedAcrossABarrier(t *testing.T) {
 		t.Errorf("the requester's list %+v", got.Mine)
 	}
 }
+
+func TestDisablingASourceTellsItsOwnersAndWhoHasItAttached(t *testing.T) {
+	s, pool := changeServer(t)
+	frank := signIn(t, s, "microsoft", "frank")
+	carol := signIn(t, s, "microsoft", "carol")
+	dave := signIn(t, s, "microsoft", "dave")
+	const src = `{"slug":"trades-uat","name":"Trades UAT","type":"postgres","environment":"uat","classification":"confidential",
+		"owners":[%q],"config":{"host":"trades.db.firm.example","database":"trades"},"auth_modes":["service"],"secrets":{"read":"trades-ro"}%s}`
+	owner := userID(t, pool, "Carol Clark")
+	if rec := send(s, http.MethodPost, "/api/admin/data-sources", fmt.Sprintf(src, owner, ""), frank); rec.Code != http.StatusCreated {
+		t.Fatalf("source = %d %s", rec.Code, rec.Body)
+	}
+	// Dave's stopped igloo has it attached.
+	daveID := userID(t, pool, "Dave Diaz")
+	for _, q := range []string{
+		`INSERT INTO templates (id, version, name, flavour, status, vmid) VALUES ('base', '1', 'Base', 'base', 'current', 9000)`,
+		`INSERT INTO igloos (owner_id, name, status, template_id, template_version) VALUES ('` + daveID + `', 'work', 'stopped', 'base', '1')`,
+		`INSERT INTO data_attachments (igloo_id, source_id, mode, auth_mode) SELECT i.id, d.id, 'read', 'service' FROM igloos i, data_sources d`,
+	} {
+		if _, err := pool.Exec(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rec := send(s, http.MethodPut, "/api/admin/data-sources/trades-uat", fmt.Sprintf(src, owner, `,"enabled":false,"version":1`), frank)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("disable = %d %s", rec.Code, rec.Body)
+	}
+	for name, who := range map[string]*http.Cookie{"the owner": carol, "who has it attached": dave} {
+		if got := send(s, http.MethodGet, "/api/notifications", "", who).Body.String(); !strings.Contains(got, "Trades UAT has been disabled") {
+			t.Errorf("%s was not told: %s", name, got)
+		}
+	}
+}

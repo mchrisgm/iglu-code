@@ -140,6 +140,21 @@ func (c *Catalog) Get(ctx context.Context, slugName string) (Source, error) {
 	return sourceOf(r)
 }
 
+// Affected are the people to tell when src stops being available: its owners
+// and everyone with an igloo it is attached to (spec §8.1).
+func (c *Catalog) Affected(ctx context.Context, src Source) ([]string, error) {
+	ids, err := store.New(c.pool).DataAttachedPeople(ctx, src.Slug)
+	if err != nil {
+		return nil, fmt.Errorf("datasources: who has it attached: %w", err)
+	}
+	out := slices.Clone(src.Owners)
+	for _, id := range ids {
+		out = append(out, id.String())
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
 // Create stores a new source under slugName.
 func (c *Catalog) Create(ctx context.Context, slugName string, d Draft) (Source, error) {
 	if !slug.MatchString(slugName) {

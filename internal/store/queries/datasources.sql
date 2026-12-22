@@ -229,3 +229,8 @@ DELETE FROM data_flow_reads WHERE node = ANY(@nodes::text[]) OR node NOT IN (SEL
 INSERT INTO data_flow_reads (node, igloo_ip, target_ip, port, connections, bytes_up, bytes_down)
 SELECT unnest(@nodes::text[]), unnest(@igloo_ips::inet[]), unnest(@target_ips::inet[]), unnest(@ports::int[]),
        unnest(@connections::bigint[]), unnest(@bytes_up::bigint[]), unnest(@bytes_down::bigint[]);
+
+-- name: DataAttachedPeople :many
+-- Who has an igloo with the source attached, running or not.
+SELECT DISTINCT i.owner_id FROM data_attachments a JOIN igloos i ON i.id = a.igloo_id
+JOIN data_sources s ON s.id = a.source_id WHERE s.slug = @slug;

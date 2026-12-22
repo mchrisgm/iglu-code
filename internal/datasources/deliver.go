@@ -91,6 +91,11 @@ func (d *Delivery) Deliver(ctx context.Context, iglooID, owner, template string,
 			return nil, nil, err
 		}
 		status, reason := StatusOf(no)
+		if src.ID == "" { // disabled or gone: its type still says whether a drive is bound
+			if src, err = d.Checker.Catalog.Get(ctx, at.Source); err != nil {
+				return nil, nil, err
+			}
+		}
 		var r Reach
 		if status == "attached" {
 			if r, err = d.reach(ctx, src, allowed); err != nil {
@@ -109,9 +114,9 @@ func (d *Delivery) Deliver(ctx context.Context, iglooID, owner, template string,
 				status, reason = "error", DriveUnavailable
 			}
 		}
-		// A barrier closes a bound drive now, not at the next stop (§5.9).
-		shut := status == "outside_hours" || no != nil && no.Code == "barred"
-		if shut && IsDrive(src.Type) && drives != nil {
+		// A drive the person may not use now is closed now, not at the next
+		// stop, whatever the reason (§5.9, §8.1).
+		if no != nil && IsDrive(src.Type) && drives != nil {
 			if st := drives[src.Slug]; st.Bound {
 				st.Suspend = true
 				drives[src.Slug] = st
@@ -126,11 +131,6 @@ func (d *Delivery) Deliver(ctx context.Context, iglooID, owner, template string,
 			}
 		}
 		if status != at.Status || reason != at.StatusReason {
-			if src.ID == "" { // gone from the catalogue: it stays listed as expired
-				if src, err = d.Checker.Catalog.Get(ctx, at.Source); err != nil {
-					return nil, nil, err
-				}
-			}
 			if err := d.Checker.Access.setStatus(ctx, iglooID, src.ID, status, reason); err != nil {
 				return nil, nil, err
 			}

@@ -123,6 +123,32 @@ func (q *Queries) AttachedElsewhere(ctx context.Context, arg AttachedElsewherePa
 	return column_1, err
 }
 
+const dataAttachedPeople = `-- name: DataAttachedPeople :many
+SELECT DISTINCT i.owner_id FROM data_attachments a JOIN igloos i ON i.id = a.igloo_id
+JOIN data_sources s ON s.id = a.source_id WHERE s.slug = $1
+`
+
+// Who has an igloo with the source attached, running or not.
+func (q *Queries) DataAttachedPeople(ctx context.Context, slug string) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, dataAttachedPeople, slug)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var owner_id pgtype.UUID
+		if err := rows.Scan(&owner_id); err != nil {
+			return nil, err
+		}
+		items = append(items, owner_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const dataAttachmentsOf = `-- name: DataAttachmentsOf :many
 SELECT igloo_id, source_id, mode, auth_mode, grant_id, rule_ref, status, status_reason, attached_at FROM data_attachments WHERE igloo_id = $1 ORDER BY attached_at
 `
