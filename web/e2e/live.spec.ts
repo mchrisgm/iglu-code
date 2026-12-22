@@ -50,7 +50,50 @@ const playBack = async (page: Page) => {
     await route.fulfill({ json: real })
   })
   await page.route(/\/api\/admin\/igloos\/[^/]+\/live$/, (route) => route.fulfill({ json: { data: [], sites: [] } }))
+  await page.route(/\/api\/admin\/igloos\/[^/]+\/ports$/, (route) => route.fulfill({ json: { ports: [{ port: 8080, address: '127.0.0.1', process: 'node' }] } }))
 }
+
+test('the header strip says what is halted and draining, and the feed links each event to its object', async ({ page }, testInfo) => {
+  const node = { status: 'online', cpu: 0.4, cores: 32, memory: 2 ** 36, memoryMax: 2 ** 37, disk: 2 ** 40, diskMax: 2 ** 42 }
+  await page.routeWebSocket('**/api/admin/live', (ws) => {
+    const send = (type: string, data: unknown) => ws.send(JSON.stringify({ type, data }))
+    send('snapshot', {
+      sampledAt: '2026-12-20T10:00:00Z',
+      history: {},
+      igloos: [],
+      header: {
+        nodes: [{ ...node, name: 'pve1', running: 9, state: 'draining', toMove: 3 }, { ...node, name: 'pve2', running: 12, state: 'active', toMove: 0 }],
+        queue: 1, workers: [{ name: 'provisioner', state: 'ok' }], egressDeniesPerMinute: 2, loginsLastHour: 7,
+        running: 21, runningCap: 40, browserSessions: 14, sitesUp: 5, sitesDown: 1,
+        halts: [
+          { kind: 'emergency_stop', scope: 'groups', targets: 1, message: '', finished: 4, total: 11 },
+          { kind: 'freeze', scope: 'all', targets: 0, message: 'Upgrading Proxmox tonight.', finished: 0, total: 0 },
+        ],
+      },
+    })
+    const at = (s: number) => `2026-12-20T10:00:0${s}Z`
+    send('event', { at: at(1), kind: 'site', igloo: 'i1', name: 'riskapp', from: 'live', to: 'down' })
+    send('event', { at: at(2), kind: 'action', action: 'change_request.propose', detail: 'changePolicy', target: 'change_request', id: 'c1', name: '' })
+    send('event', { at: at(3), kind: 'action', action: 'igloo.quarantine', target: 'igloo', id: 'i2', name: 'pricing-model' })
+  })
+  await openLive(page)
+  const strip = page.getByRole('region', { name: 'Platform' })
+  const halts = strip.getByRole('list', { name: 'Freezes and emergency stops' }).getByRole('listitem')
+  await expect(halts.first()).toContainText('Emergency stop of the igloos of 1 group: 4 of 11 igloos done.')
+  await expect(halts.last()).toContainText('“Upgrading Proxmox tonight.”')
+  await expect(strip).toContainText('Draining, 3 to move')
+  await expect(strip).toContainText('21 of at most 40 igloos')
+  await expect(strip).toContainText('5 up, 1 down')
+
+  const feed = page.getByRole('list', { name: 'Events', exact: true })
+  await expect(feed.getByRole('link', { name: 'The site riskapp went from Live to Down' })).toHaveAttribute('href', '/admin/hosting')
+  await expect(feed.getByRole('link', { name: 'Change proposed: change a policy' })).toHaveAttribute('href', '/admin/changes/c1')
+  await expect(feed.getByRole('link', { name: 'pricing-model was quarantined' })).toHaveAttribute('href', '/igloos/i2')
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/live-header-${testInfo.project.name}.png` })
+})
 
 test('without WebSocket or event stream the console polls, and its table sorts and filters', async ({ page }, testInfo) => {
   await playBack(page)
@@ -207,6 +250,9 @@ test('the detail drawer shows an igloo and acts on it', async ({ page }, testInf
   // Jane is helpdesk, without ops.logs.read_workspace.
   await expect(drawer.getByRole('region', { name: 'Logs inside the igloo' })).toHaveCount(0)
   await expect(drawer.getByRole('list', { name: 'Busiest processes over the last second' })).toHaveCount(0)
+  await expect(drawer.getByRole('region', { name: 'Logs about the igloo' })).toHaveCount(0)
+  // What listens is for everyone who may open the drawer.
+  await expect(drawer.getByRole('list', { name: 'Listening ports' })).toContainText('127.0.0.1:8080 node')
 
   await drawer.getByRole('button', { name: 'Message the owner' }).click()
   await drawer.getByRole('textbox', { name: 'Message' }).fill('This node restarts at 6 pm. Please save your work.')
@@ -250,8 +296,17 @@ test('an admin sees the access log, puts a legal hold on and revokes a site from
   await page.route(`**/api/igloos/${id}/disk-usage`, (route) =>
     route.fulfill({ json: { checked: true, path: '/home/dev/work', folders: [{ name: 'data', bytes: 3e9 }], restBytes: 1e8, complete: true, measuredAt: '2026-12-20T10:00:00Z' } }),
   )
+  const asked: string[] = []
+  const line = (seq: number, line: Record<string, unknown>) => ({ seq, ts: `2026-12-20T10:0${seq}:00Z`, level: 'INFO', msg: String(line.msg), line })
+  await page.route(/\/api\/admin\/logs\/.*[?&]igloo=/, (route) => {
+    const url = new URL(route.request().url())
+    const source = url.pathname.split('/').pop()!
+    asked.push(`${source} ${url.searchParams.get('igloo')}`)
+    const lines: Record<string, unknown[]> = { edge: [line(1, { msg: 'GET /report 200' })], data: [line(2, { msg: 'connection to trades allowed' })] }
+    return route.fulfill({ json: { lines: lines[source] ?? [] } })
+  })
   await page.route(`**/api/admin/igloos/${id}/processes`, (route) =>
-    route.fulfill({ json: { processes: [{ pid: 412, user: 'dev', cpu: 0.62, memory: 9e8, command: 'streamlit run app.py' }], ports: [{ port: 8501, address: '0.0.0.0', pid: 412, process: 'streamlit' }] } }),
+    route.fulfill({ json: { processes: [{ pid: 412, user: 'dev', cpu: 0.62, memory: 9e8, command: 'streamlit run app.py' }], ports: [] } }),
   )
   await page.route(`**/api/admin/igloos/${id}/legal-hold`, (route) => {
     sent.push(`${route.request().method()} ${route.request().postData()}`)
@@ -269,6 +324,12 @@ test('an admin sees the access log, puts a legal hold on and revokes a site from
 
   await drawer.getByText('Last requests (1)').click()
   await expect(drawer.getByRole('list', { name: 'Last requests to riskapp, newest first' })).toContainText('GET /report 200 · 12 ms · Sam Singh')
+  // The igloo's own lines from the platform's logs, asked for this igloo alone.
+  const about = drawer.getByRole('region', { name: 'Logs about the igloo' })
+  for (const source of ['Data', 'Edge']) await about.getByRole('checkbox', { name: source }).check()
+  await expect(about).toContainText('GET /report 200')
+  await expect(about).toContainText('connection to trades allowed')
+  expect(asked).toEqual(expect.arrayContaining([`edge ${id}`, `data ${id}`]))
   await drawer.getByRole('heading', { name: 'Data sources' }).scrollIntoViewIfNeeded()
   await settled(page)
   expect((await scan(page)).violations).toEqual([])
@@ -279,7 +340,7 @@ test('an admin sees the access log, puts a legal hold on and revokes a site from
   const hold = drawer.getByRole('form', { name: 'Put pricing-model on legal hold?' })
   await hold.getByRole('textbox', { name: 'Reason' }).fill('Litigation LIT-42')
   await hold.getByRole('button', { name: 'Put on legal hold' }).click()
-  await expect(drawer.getByRole('status')).toContainText('pricing-model is on legal hold')
+  await expect(drawer.getByRole('status').first()).toContainText('pricing-model is on legal hold') // the log viewer has one too
 
   await drawer.getByRole('button', { name: 'Revoke' }).click()
   const revoke = page.getByRole('dialog', { name: 'Revoke riskapp' })
@@ -313,7 +374,7 @@ test('logs inside an igloo need a reason, and a security investigation can skip 
           { pid: 412, user: 'dev', cpu: 0.62, memory: 9e8, command: 'python train.py --token [masked]' },
           { pid: 1, user: 'root', cpu: 0, memory: 1.2e7, command: '/sbin/init' },
         ],
-        ports: [{ port: 8080, address: '127.0.0.1', pid: 188, process: 'node' }],
+        ports: [],
       },
     }),
   )

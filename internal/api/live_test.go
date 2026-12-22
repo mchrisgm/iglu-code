@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/hosting"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
@@ -481,4 +482,78 @@ func iglooID(t *testing.T, pool *pgxpool.Pool, name string) string {
 		t.Fatal(err)
 	}
 	return id
+}
+
+func TestTheLiveFeedShowsWhatTheRoleReaches(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	signIn(t, s, "microsoft", "bob")
+	signIn(t, s, "microsoft", "nina")
+	bob, nina := userID(t, pool, "Bob Brown"), userID(t, pool, "Nina Nash")
+	if _, err := pool.Exec(ctx, `
+		UPDATE users SET cost_centre = 'CC-1' WHERE display_name = 'Bob Brown';
+		UPDATE users SET cost_centre = 'CC-2' WHERE display_name = 'Nina Nash';
+		INSERT INTO igloos (owner_id, name, status) SELECT id, 'bobs', 'running' FROM users WHERE display_name = 'Bob Brown'`); err != nil {
+		t.Fatal(err)
+	}
+	var asked string
+	if err := pool.QueryRow(ctx, `INSERT INTO access_requests (user_id, field, value, justification, days)
+		VALUES ($1, 'features.docker', 'true', 'Builds', 2) RETURNING id::text`, nina).Scan(&asked); err != nil {
+		t.Fatal(err)
+	}
+	sampler := live.NewSampler(live.Sources{}.WithDatabase(store.New(pool)))
+	everyone := live.Reach{Everywhere: true}
+	_, start, err := sampler.Feed(ctx, everyone, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	igloo, change := iglooID(t, pool, "bobs"), "7d3c1a52-6f0e-4c8e-9d0b-2f1a5b6c7d8e"
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.audit.Record(ctx, tx,
+		audit.Event{Action: "igloo.quarantine", TargetType: "igloo", TargetID: igloo, Outcome: audit.Success, Details: map[string]any{"reason": "Odd traffic"}},
+		audit.Event{Action: "igloo.quarantine", TargetType: "igloo", TargetID: igloo, Outcome: audit.Success, Details: map[string]any{"retried": true}},
+		audit.Event{Action: "igloo.quarantine", TargetType: "igloo", TargetID: igloo, Outcome: audit.Denied},
+		audit.Event{Action: "igloo.open", TargetType: "igloo", TargetID: igloo, Outcome: audit.Success},
+		audit.Event{Action: "access_request.decide", TargetType: "access_request", TargetID: asked, Outcome: audit.Success, Details: map[string]any{"status": "approved"}},
+		audit.Event{Action: "change_request.propose", TargetType: "change_request", TargetID: change, Outcome: audit.Success, Details: map[string]any{"operation": "updatePolicy"}},
+		audit.Event{Action: "ops.freeze", TargetType: "freeze", TargetID: change, Outcome: audit.Success, Details: map[string]any{"scope": "all"}},
+	); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	feed := func(reach live.Reach) string {
+		t.Helper()
+		got, next, err := sampler.Feed(ctx, reach, start)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if again, _, err := sampler.Feed(ctx, reach, next); err != nil || len(again) != 0 {
+			t.Errorf("read on from %d = %+v, %v; want nothing", next, again, err)
+		}
+		var out []string
+		for _, e := range got {
+			out = append(out, strings.TrimSpace(strings.Join([]string{e.Action, e.Name, e.Detail}, " ")))
+		}
+		return strings.Join(out, ", ")
+	}
+	quarantine, decided, proposed, freeze := "igloo.quarantine bobs", "access_request.decide  approved", "change_request.propose  updatePolicy", "ops.freeze  all"
+	for name, c := range map[string]struct {
+		reach live.Reach
+		want  []string
+	}{
+		"everyone":                      {everyone, []string{quarantine, decided, proposed, freeze}},
+		"a cost centre":                 {live.Reach{CostCentres: []string{"CC-1"}}, []string{quarantine, freeze}},
+		"another":                       {live.Reach{CostCentres: []string{"CC-2"}}, []string{decided, freeze}},
+		"everyone but across a wall":    {live.Reach{Everywhere: true, Barred: map[string]bool{bob: true}}, []string{decided, proposed, freeze}},
+		"a cost centre across the wall": {live.Reach{CostCentres: []string{"CC-1"}, Barred: map[string]bool{bob: true}}, []string{freeze}},
+	} {
+		if got := feed(c.reach); got != strings.Join(c.want, ", ") {
+			t.Errorf("%s: feed = %q, want %q", name, got, strings.Join(c.want, ", "))
+		}
+	}
 }

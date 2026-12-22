@@ -489,9 +489,10 @@ func statusPage(pve proxmox.API, monitor *workers.Monitor, checks map[string]api
 // liveSampler reads what the live operations console shows (spec §19.5):
 // containers from Proxmox, igloos and sign-ins from the database, workers
 // and egress denials from this process's memory.
-func liveSampler(pool *pgxpool.Pool, pve proxmox.API, monitor *workers.Monitor, siteAddress func(string) string, open func() []workspace.OpenSession) *live.Sampler {
+func liveSampler(pool *pgxpool.Pool, pve proxmox.API, monitor *workers.Monitor, platform func(context.Context) (live.Platform, error), siteAddress func(string) string, open func() []workspace.OpenSession) *live.Sampler {
 	return live.NewSampler(live.Sources{
 		Resources: pve.Resources,
+		Platform:  platform,
 		Workers: func() []live.Worker {
 			now := time.Now()
 			var out []live.Worker
@@ -780,7 +781,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		controls.Halt, controls.Tagged = iglooRecords.Halt, func(ctx context.Context, tag string) ([]int32, error) { return proxmox.Tagged(ctx, pve, tag) }
 		iglooRecords.BaseURL = cfg.baseURL
-		liveConsole = liveSampler(pool, pve, monitor, func(name string) string { return sites.Address(name) }, func() []workspace.OpenSession { return workspaces.OpenSessions() })
+		liveConsole = liveSampler(pool, pve, monitor, livePlatform(room, config, controls), func(name string) string { return sites.Address(name) }, func() []workspace.OpenSession { return workspaces.OpenSessions() })
 		iglooRecords.Internal = iglooNet.Internal
 		iglooRecords.Entitlements = ents
 		iglooRecords.Secrets = &secrets.Delivery{Catalog: secrets.NewCatalog(pool), Vault: vault}

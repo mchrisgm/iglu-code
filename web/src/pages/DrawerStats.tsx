@@ -69,18 +69,66 @@ export function DrawerCharts({ id, running }: { id: string; running: boolean }) 
   )
 }
 
-/** The igloo's busiest processes and listening ports, from its agent (spec §19.5). */
-export function DrawerProcesses({ id }: { id: string }) {
-  const [state, setState] = useState<{ ps?: Processes; error?: ApiError; loading: boolean }>({ loading: true })
+/** Asks a running igloo's agent, again on load(); what it last answered stays while it is asked. */
+function useAgent<T>(path: string) {
+  const [state, setState] = useState<{ got?: T; error?: ApiError; loading: boolean }>({ loading: true })
   const load = () => {
     setState((s) => ({ ...s, loading: true }))
-    getJSON<Processes>(`/api/admin/igloos/${id}/processes`).then(
-      (ps) => setState({ ps, loading: false }),
+    getJSON<T>(path).then(
+      (got) => setState({ got, loading: false }),
       (e: unknown) => setState((s) => ({ ...s, error: e instanceof ApiError ? e : new ApiError(0), loading: false })),
     )
   }
-  useEffect(load, [id])
-  const { ps, error, loading } = state
+  useEffect(load, [path])
+  return { ...state, load }
+}
+
+/** The ports the igloo listens on, with the process behind each, for whoever may open the drawer (spec §19.5). */
+export function DrawerPorts({ id }: { id: string }) {
+  const { got, error, loading, load } = useAgent<{ ports: components['schemas']['IglooPort'][] }>(`/api/admin/igloos/${id}/ports`)
+  return (
+    <Card title="Listening ports" data-tour="live-drawer-ports">
+      {!got ? (
+        error ? (
+          <ErrorState title="Can’t list the ports" onRetry={load}>
+            {error.detail || 'Check your connection and try again.'}
+          </ErrorState>
+        ) : (
+          <Skeleton label="Listing the ports" lines={2} />
+        )
+      ) : (
+        <>
+          {got.ports.length === 0 ? (
+            <p className="igloo-page__muted">Nothing is listening.</p>
+          ) : (
+            <ul className="live-drawer__ports" aria-label="Listening ports">
+              {got.ports.map((p) => (
+                <li key={`${p.address}:${p.port}`}>
+                  <code>
+                    {p.address.includes(':') ? `[${p.address}]` : p.address}:{p.port}
+                  </code>{' '}
+                  {p.process || 'unknown process'}
+                </li>
+              ))}
+            </ul>
+          )}
+          {error && (
+            <p className="notice notice--error" role="alert">
+              {error.detail || 'Unable to list the ports again. Check your connection and try again.'}
+            </p>
+          )}
+          <Button variant="ghost" loading={loading} onClick={load}>
+            Refresh
+          </Button>
+        </>
+      )}
+    </Card>
+  )
+}
+
+/** The igloo's busiest processes, from its agent (spec §19.5). */
+export function DrawerProcesses({ id }: { id: string }) {
+  const { got: ps, error, loading, load } = useAgent<Processes>(`/api/admin/igloos/${id}/processes`)
   return (
     <Card title="Processes" className="live-drawer__processes" data-tour="live-drawer-processes">
       {!ps ? (
@@ -103,21 +151,6 @@ export function DrawerProcesses({ id }: { id: string }) {
               </li>
             ))}
           </ol>
-          <h3 className="live-drawer__ports-title">Listening ports</h3>
-          {ps.ports.length === 0 ? (
-            <p className="igloo-page__muted">Nothing is listening.</p>
-          ) : (
-            <ul className="live-drawer__ports" aria-label="Listening ports">
-              {ps.ports.map((p) => (
-                <li key={`${p.address}:${p.port}`}>
-                  <code>
-                    {p.address.includes(':') ? `[${p.address}]` : p.address}:{p.port}
-                  </code>{' '}
-                  {p.process ?? 'unknown process'}
-                </li>
-              ))}
-            </ul>
-          )}
           {error && (
             <p className="notice notice--error" role="alert">
               {error.detail || 'Unable to list the processes again. Check your connection and try again.'}

@@ -99,6 +99,38 @@ type Node struct {
 	DiskMax   int64   `json:"diskMax"`
 	// Running counts the igloos running on it.
 	Running int `json:"running"`
+	NodeState
+}
+
+// NodeState is what Iglu does with a node (spec §15.3): active, draining,
+// maintenance or offline, empty for a node it has not sampled yet; ToMove is
+// how many igloos a draining one still has.
+type NodeState struct {
+	State  string `json:"state"`
+	ToMove int    `json:"toMove"`
+}
+
+// Halt is a freeze in force or an emergency stop still running (spec §15.1).
+type Halt struct {
+	Kind  string `json:"kind"` // freeze or emergency_stop
+	Scope string `json:"scope"`
+	// Targets counts the groups, templates, users or tags it covers.
+	Targets int `json:"targets"`
+	// Message is a freeze's text, empty for one on named people: it was
+	// written for them.
+	Message string `json:"message"`
+	// Finished and Total are an emergency stop's igloos so far and in all.
+	Finished int `json:"finished"`
+	Total    int `json:"total"`
+}
+
+// Platform is Iglu's own share of the header strip: its nodes by name, the
+// igloos that count against the running limit (0 is no limit), and what is
+// halted.
+type Platform struct {
+	Nodes               map[string]NodeState
+	Running, RunningCap int
+	Halts               []Halt
 }
 
 // Worker is one background worker's health dot: ok, failing (its last pass
@@ -122,6 +154,13 @@ type Header struct {
 	Workers               []Worker `json:"workers"`
 	EgressDeniesPerMinute float64  `json:"egressDeniesPerMinute"`
 	LoginsLastHour        int      `json:"loginsLastHour"`
+	// Running is held against RunningCap, 0 when there is no limit.
+	Running         int    `json:"running"`
+	RunningCap      int    `json:"runningCap"`
+	BrowserSessions int    `json:"browserSessions"`
+	SitesUp         int    `json:"sitesUp"`
+	SitesDown       int    `json:"sitesDown"`
+	Halts           []Halt `json:"halts"`
 }
 
 // Snapshot is everything a console shows at one moment.
@@ -153,7 +192,7 @@ func (s Snapshot) Only(owner func(id string) bool) Snapshot {
 // the host header, nodes or addresses, which are the operators' (spec §19.5).
 func (s Snapshot) Own(owner string) Snapshot {
 	out := s.Only(func(id string) bool { return id == owner })
-	out.Header = Header{Nodes: []Node{}, Workers: []Worker{}}
+	out.Header = Header{Nodes: []Node{}, Workers: []Worker{}, Halts: []Halt{}}
 	for i := range out.Igloos {
 		out.Igloos[i].Node, out.Igloos[i].IP = "", ""
 	}

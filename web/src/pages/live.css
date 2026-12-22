@@ -30,6 +30,20 @@
   margin-block: var(--space-4);
 }
 
+/* What is halted comes before the gauges, across the whole strip. */
+.live__halts {
+  display: grid;
+  gap: var(--space-2);
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.live__halts > li {
+  border-radius: var(--radius-card);
+}
+
 .live__gauge .card__header {
   margin-bottom: var(--space-2);
 }
@@ -433,11 +447,6 @@
 .live-drawer__command {
   overflow-wrap: anywhere;
   font-size: var(--text-xs);
-}
-
-.live-drawer__ports-title {
-  margin: var(--space-3) 0 var(--space-1);
-  font-size: var(--text-sm);
 }
 
 .live-drawer__ports {

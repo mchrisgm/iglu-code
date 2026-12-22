@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { ApiError, getJSON, sendJSON } from '../api/client'
 import { Button, Checkbox, Dialog, StatusBadge, TextField } from '../components'
 import { DrawerDataAndSites, DrawerSessions } from './LiveDrawerParts'
-import { DrawerCharts, DrawerProcesses } from './DrawerStats'
+import { DrawerCharts, DrawerPorts, DrawerProcesses } from './DrawerStats'
 import { Disk, Events } from './IglooPage'
 import { statusTone, type IglooStatus } from './iglooView'
 import { LiveLogs } from './LiveLogs'
@@ -243,6 +243,7 @@ export function LiveDrawer({ igloo: ig, permissions, logs, transport, onClose }:
         <DrawerCharts id={ig.id} running={running} />
         <div className="igloo-page__columns">
           <DrawerSessions igloo={ig} />
+          {running && <DrawerPorts id={ig.id} />}
         </div>
         <DrawerDataAndSites igloo={ig} permissions={permissions} />
         <div className="igloo-page__columns">

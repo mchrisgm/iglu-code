@@ -83,27 +83,42 @@ func canonical(id string) bool {
 	return err == nil && u.String() == id
 }
 
-// Event is something that happened between two samples, for the events
-// feed: for now an igloo changing status.
+// Event is something that happened, for the events feed: an igloo that went
+// from one status to another (Kind status), a site that did (Kind site), or
+// an audited action (Kind action) on the object of type Target.
 type Event struct {
 	At    time.Time `json:"at"`
-	Igloo string    `json:"igloo"`
+	Igloo string    `json:"igloo,omitempty"`
 	Name  string    `json:"name"`
 	Kind  string    `json:"kind"`
 	From  string    `json:"from,omitempty"`
 	To    string    `json:"to,omitempty"`
+	// Action, Detail, Target and ID are an action's: Detail is the word that
+	// completes it, such as approved.
+	Action string `json:"action,omitempty"`
+	Detail string `json:"detail,omitempty"`
+	Target string `json:"target,omitempty"`
+	ID     string `json:"id,omitempty"`
 }
 
-// Events are the status changes from prev to next.
+// Events are the changes of igloos' and sites' states from prev to next.
 func Events(prev, next Snapshot) []Event {
-	was := make(map[string]string, len(prev.Igloos))
+	was, sites := make(map[string]string, len(prev.Igloos)), map[string]string{}
 	for _, ig := range prev.Igloos {
 		was[ig.ID] = ig.Status
+		for _, s := range ig.Sites {
+			sites[s.ID] = s.State
+		}
 	}
 	var out []Event
 	for _, ig := range next.Igloos {
 		if from, ok := was[ig.ID]; ok && from != ig.Status {
 			out = append(out, Event{At: next.SampledAt, Igloo: ig.ID, Name: ig.Name, Kind: "status", From: from, To: ig.Status})
+		}
+		for _, s := range ig.Sites {
+			if from, ok := sites[s.ID]; ok && from != s.State {
+				out = append(out, Event{At: next.SampledAt, Igloo: ig.ID, Name: s.Name, Kind: "site", From: from, To: s.State})
+			}
 		}
 	}
 	return out
@@ -153,6 +168,9 @@ type Console struct {
 	// Every, HiddenOften and Recheck override DeltaEvery, HiddenEvery and
 	// the minute between checks of the viewer (tests).
 	Every, HiddenOften, Recheck time.Duration
+	// Feed reads the audited actions of the events feed after a cursor, as
+	// Sampler.Feed does; nil sends none, as for an owner's own view.
+	Feed func(ctx context.Context, reach Reach, after int64) ([]Event, int64, error)
 	// Done ends the console when the server stops.
 	Done <-chan struct{}
 	// Activity reads the viewer's own actions after a cursor, for the
@@ -184,6 +202,12 @@ func (c Console) Run(ctx context.Context, control <-chan Control) error {
 	var acted int64
 	if c.Activity != nil {
 		if _, acted, err = c.Activity(ctx, -1); err != nil {
+			return err
+		}
+	}
+	var fed int64
+	if c.Feed != nil {
+		if _, fed, err = c.Feed(ctx, reach, -1); err != nil {
 			return err
 		}
 	}
@@ -247,7 +271,15 @@ func (c Console) Run(ctx context.Context, control <-chan Control) error {
 				sent = time.Now()
 			}
 			if slices.Contains(c.Topics, "events") {
-				for _, e := range Events(prev, next) {
+				events := Events(prev, next)
+				if c.Feed != nil {
+					var acts []Event
+					if acts, fed, err = c.Feed(ctx, reach, fed); err != nil {
+						return err
+					}
+					events = append(events, acts...)
+				}
+				for _, e := range events {
 					if err := c.Send(ctx, "event", e); err != nil {
 						return err
 					}

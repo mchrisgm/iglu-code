@@ -39,10 +39,14 @@ type Sources struct {
 	Workers func() []Worker
 	// EgressDenies is the egress proxy's running count of refusals.
 	EgressDenies func() float64
+	// Platform is Iglu's own share of the header; nil leaves it out.
+	Platform func(ctx context.Context) (Platform, error)
 	// SiteAddress is a site's address by name; nil leaves addresses empty.
 	SiteAddress func(name string) string
 	// Sessions are the open workspace sessions by igloo id; nil means none.
 	Sessions func() map[string][]Session
+	// Feed reads the events feed's actions; nil has none.
+	Feed func(ctx context.Context, reach Reach, after int64) ([]Event, int64, error)
 	// Detail reads an igloo's attachments and sites with this hour's counts.
 	Detail func(ctx context.Context, igloo pgtype.UUID, since time.Time) (Detail, error)
 	Now    func() time.Time
@@ -115,6 +119,12 @@ func (s *Sampler) Sample(ctx context.Context) (Snapshot, error) {
 		s.slowAt = now
 	}
 
+	var iglu Platform
+	if s.src.Platform != nil {
+		if iglu, err = s.src.Platform(ctx); err != nil {
+			return Snapshot{}, fmt.Errorf("live: platform: %w", err)
+		}
+	}
 	var sessions map[string][]Session
 	if s.src.Sessions != nil {
 		sessions = s.src.Sessions()
@@ -144,7 +154,14 @@ func (s *Sampler) Sample(ctx context.Context) (Snapshot, error) {
 		for i := range ig.Sessions { // only the owner opens a workspace
 			ig.Sessions[i].UserID, ig.Sessions[i].User = ig.OwnerID, ig.Owner
 		}
+		snap.Header.BrowserSessions += len(ig.Sessions)
 		for i := range ig.Sites {
+			switch ig.Sites[i].State {
+			case "live":
+				snap.Header.SitesUp++
+			case "down":
+				snap.Header.SitesDown++
+			}
 			if s.src.SiteAddress != nil {
 				ig.Sites[i].Address = s.src.SiteAddress(ig.Sites[i].Name)
 			}
@@ -182,10 +199,14 @@ func (s *Sampler) Sample(ctx context.Context) (Snapshot, error) {
 
 	for _, n := range s.nodes {
 		snap.Header.Nodes = append(snap.Header.Nodes, Node{Name: n.Node, Status: n.Status, CPU: n.CPU, Cores: n.MaxCPU,
-			Memory: n.Mem, MemoryMax: n.MaxMem, Disk: n.Disk, DiskMax: n.MaxDisk, Running: running[n.Node]})
+			Memory: n.Mem, MemoryMax: n.MaxMem, Disk: n.Disk, DiskMax: n.MaxDisk, Running: running[n.Node], NodeState: iglu.Nodes[n.Node]})
 	}
 	slices.SortFunc(snap.Header.Nodes, func(a, b Node) int { return strings.Compare(a.Name, b.Name) })
 	snap.Header.Workers = s.src.Workers()
+	snap.Header.Running, snap.Header.RunningCap = iglu.Running, iglu.RunningCap
+	if snap.Header.Halts = iglu.Halts; snap.Header.Halts == nil {
+		snap.Header.Halts = []Halt{}
+	}
 	snap.Header.LoginsLastHour = s.logins
 	snap.Header.EgressDeniesPerMinute = s.deniesPerMinute(now)
 	s.snapshot = snap
@@ -279,10 +300,11 @@ func (s *Sampler) reached(ctx context.Context, reach Reach) (Snapshot, error) {
 	return snap.Only(func(id string) bool { return in[id] }), nil
 }
 
-// WithDatabase fills in the sources the database answers: igloos, sign-ins
-// and the owners inside a reach.
+// WithDatabase fills in the sources the database answers: igloos, sign-ins,
+// the owners inside a reach and the events feed.
 func (src Sources) WithDatabase(q *store.Queries) Sources {
 	src.Igloos = q.LiveIgloos
+	src.Feed = feedOf(q)
 	src.Detail = func(ctx context.Context, igloo pgtype.UUID, since time.Time) (Detail, error) {
 		at := pgtype.Timestamptz{Time: since, Valid: true}
 		data, err := q.LiveIglooData(ctx, store.LiveIglooDataParams{Since: at, IglooID: igloo})
@@ -304,11 +326,9 @@ func (src Sources) WithDatabase(q *store.Queries) Sources {
 		return int(n), err
 	}
 	src.Owners = func(ctx context.Context, reach Reach) ([]string, error) {
-		groups := make([]pgtype.UUID, len(reach.Groups))
-		for i, g := range reach.Groups {
-			if err := groups[i].Scan(g); err != nil {
-				return nil, err
-			}
+		groups, err := uuids(reach.Groups)
+		if err != nil {
+			return nil, err
 		}
 		ids, err := q.OwnersInReach(ctx, store.OwnersInReachParams{Everywhere: reach.Everywhere, CostCentres: reach.CostCentres, Groups: groups})
 		out := make([]string, len(ids))

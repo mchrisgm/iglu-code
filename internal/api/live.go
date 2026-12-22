@@ -94,6 +94,7 @@ func (s *Server) liveConsole(ctx context.Context, session identity.Session, send
 			}
 			return reach, err
 		},
+		Feed: s.live.Feed,
 		Logs: func(ctx context.Context, topic string) (live.LogSource, error) { return s.liveLog(ctx, session, topic) },
 	}
 }

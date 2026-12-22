@@ -2052,6 +2052,51 @@ func (e ImportValidationSignatureStatus) Valid() bool {
 	}
 }
 
+// Defines values for LiveHaltKind.
+const (
+	LiveHaltKindEmergencyStop LiveHaltKind = "emergency_stop"
+	LiveHaltKindFreeze        LiveHaltKind = "freeze"
+)
+
+// Valid indicates whether the value is a known member of the LiveHaltKind enum.
+func (e LiveHaltKind) Valid() bool {
+	switch e {
+	case LiveHaltKindEmergencyStop:
+		return true
+	case LiveHaltKindFreeze:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LiveHaltScope.
+const (
+	LiveHaltScopeAll       LiveHaltScope = "all"
+	LiveHaltScopeGroups    LiveHaltScope = "groups"
+	LiveHaltScopeTag       LiveHaltScope = "tag"
+	LiveHaltScopeTemplates LiveHaltScope = "templates"
+	LiveHaltScopeUsers     LiveHaltScope = "users"
+)
+
+// Valid indicates whether the value is a known member of the LiveHaltScope enum.
+func (e LiveHaltScope) Valid() bool {
+	switch e {
+	case LiveHaltScopeAll:
+		return true
+	case LiveHaltScopeGroups:
+		return true
+	case LiveHaltScopeTag:
+		return true
+	case LiveHaltScopeTemplates:
+		return true
+	case LiveHaltScopeUsers:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LiveIglooSiteExposure.
 const (
 	LiveIglooSiteExposureFirm      LiveIglooSiteExposure = "firm"
@@ -8124,6 +8169,15 @@ type IglooOrphan struct {
 	Vmid int    `json:"vmid"`
 }
 
+// IglooPort defines model for IglooPort.
+type IglooPort struct {
+	Address string `json:"address"`
+	Port    int    `json:"port"`
+
+	// Process The process's name, or empty when the agent could not tell.
+	Process string `json:"process"`
+}
+
 // IglooPreset defines model for IglooPreset.
 type IglooPreset struct {
 	Id   openapi_types.UUID `json:"id"`
@@ -8333,14 +8387,52 @@ type LearningReportRow struct {
 	TutorialTitle string `json:"tutorial_title"`
 }
 
+// LiveHalt defines model for LiveHalt.
+type LiveHalt struct {
+	// Finished The igloos an emergency stop is done with.
+	Finished int          `json:"finished"`
+	Kind     LiveHaltKind `json:"kind"`
+
+	// Message A freeze's message; empty for one on named people.
+	Message string        `json:"message"`
+	Scope   LiveHaltScope `json:"scope"`
+
+	// Targets How many groups, templates, people or tags it covers; 0 for all.
+	Targets int `json:"targets"`
+	Total   int `json:"total"`
+}
+
+// LiveHaltKind defines model for LiveHalt.Kind.
+type LiveHaltKind string
+
+// LiveHaltScope defines model for LiveHalt.Scope.
+type LiveHaltScope string
+
 // LiveHeader defines model for LiveHeader.
 type LiveHeader struct {
-	EgressDeniesPerMinute float64     `json:"egressDeniesPerMinute"`
-	LoginsLastHour        int         `json:"loginsLastHour"`
-	Nodes                 *[]LiveNode `json:"nodes"`
+	// BrowserSessions Open workspace tabs and editors.
+	BrowserSessions       int     `json:"browserSessions"`
+	EgressDeniesPerMinute float64 `json:"egressDeniesPerMinute"`
+
+	// Halts Emergency stops still running, then the freezes in force.
+	Halts          []LiveHalt  `json:"halts"`
+	LoginsLastHour int         `json:"loginsLastHour"`
+	Nodes          *[]LiveNode `json:"nodes"`
 
 	// Queue Igloos waiting in the provisioning queue.
-	Queue   int           `json:"queue"`
+	Queue int `json:"queue"`
+
+	// Running Igloos that count against the running limit, on every node.
+	Running int `json:"running"`
+
+	// RunningCap capacity.max_running_igloos_global; 0 is no limit.
+	RunningCap int `json:"runningCap"`
+
+	// SitesDown Hosted sites whose igloo or port does not answer.
+	SitesDown int `json:"sitesDown"`
+
+	// SitesUp Hosted sites that answer.
+	SitesUp int           `json:"sitesUp"`
 	Workers *[]LiveWorker `json:"workers"`
 }
 
@@ -8479,8 +8571,15 @@ type LiveNode struct {
 	// Running Igloos running on the node.
 	Running int `json:"running"`
 
+	// State What Iglu does with the node: active, draining, maintenance or
+	// offline; empty for one it has not sampled yet.
+	State string `json:"state"`
+
 	// Status Proxmox's node status, such as online or offline.
 	Status string `json:"status"`
+
+	// ToMove Igloos a draining node still has to move.
+	ToMove int `json:"toMove"`
 }
 
 // LiveSession Someone using an igloo now.
@@ -14821,6 +14920,9 @@ type ServerInterface interface {
 	// SendIglooMessage Send an igloo's owner an in-app message.
 	// (POST /api/admin/igloos/{id}/message)
 	SendIglooMessage(w http.ResponseWriter, r *http.Request, id IglooId)
+	// GetIglooPorts The ports a running igloo listens on.
+	// (GET /api/admin/igloos/{id}/ports)
+	GetIglooPorts(w http.ResponseWriter, r *http.Request, id IglooId)
 	// GetIglooProcesses A running igloo's busiest processes and listening ports.
 	// (GET /api/admin/igloos/{id}/processes)
 	GetIglooProcesses(w http.ResponseWriter, r *http.Request, id IglooId)
@@ -20236,6 +20338,32 @@ func (siw *ServerInterfaceWrapper) SendIglooMessage(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SendIglooMessage(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetIglooPorts operation middleware
+func (siw *ServerInterfaceWrapper) GetIglooPorts(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIglooPorts(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -30385,6 +30513,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/igloos/{id}/message", wrapper.SendIglooMessage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/{id}/stats", wrapper.StreamIglooStats)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/{id}/processes", wrapper.GetIglooProcesses)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/{id}/ports", wrapper.GetIglooPorts)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/{id}/live", wrapper.GetIglooLiveDetail)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/igloos/{id}/workspace-logs", wrapper.StreamWorkspaceLogs)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/orphans", wrapper.ListIglooOrphans)
@@ -39843,6 +39972,100 @@ func (response SendIglooMessage404JSONResponse) VisitSendIglooMessageResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooPortsRequestObject struct {
+	Id IglooId `json:"id"`
+}
+
+type GetIglooPortsResponseObject interface {
+	VisitGetIglooPortsResponse(w http.ResponseWriter) error
+}
+
+type GetIglooPorts200JSONResponse struct {
+	Ports []IglooPort `json:"ports"`
+}
+
+func (response GetIglooPorts200JSONResponse) VisitGetIglooPortsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooPorts401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetIglooPorts401JSONResponse) VisitGetIglooPortsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooPorts403JSONResponse Error
+
+func (response GetIglooPorts403JSONResponse) VisitGetIglooPortsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooPorts404JSONResponse Error
+
+func (response GetIglooPorts404JSONResponse) VisitGetIglooPortsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooPorts409JSONResponse Error
+
+func (response GetIglooPorts409JSONResponse) VisitGetIglooPortsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooPorts502JSONResponse Error
+
+func (response GetIglooPorts502JSONResponse) VisitGetIglooPortsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -61733,6 +61956,9 @@ type StrictServerInterface interface {
 	// SendIglooMessage Send an igloo's owner an in-app message.
 	// (POST /api/admin/igloos/{id}/message)
 	SendIglooMessage(ctx context.Context, request SendIglooMessageRequestObject) (SendIglooMessageResponseObject, error)
+	// GetIglooPorts The ports a running igloo listens on.
+	// (GET /api/admin/igloos/{id}/ports)
+	GetIglooPorts(ctx context.Context, request GetIglooPortsRequestObject) (GetIglooPortsResponseObject, error)
 	// GetIglooProcesses A running igloo's busiest processes and listening ports.
 	// (GET /api/admin/igloos/{id}/processes)
 	GetIglooProcesses(ctx context.Context, request GetIglooProcessesRequestObject) (GetIglooProcessesResponseObject, error)
@@ -66016,6 +66242,32 @@ func (sh *strictHandler) SendIglooMessage(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SendIglooMessageResponseObject); ok {
 		if err := validResponse.VisitSendIglooMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetIglooPorts operation middleware
+func (sh *strictHandler) GetIglooPorts(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request GetIglooPortsRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetIglooPorts(ctx, request.(GetIglooPortsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetIglooPorts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetIglooPortsResponseObject); ok {
+		if err := validResponse.VisitGetIglooPortsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

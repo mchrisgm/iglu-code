@@ -11,6 +11,94 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const liveFeed = `-- name: LiveFeed :many
+WITH recent AS (
+    SELECT e.id, e.ts, e.action, e.target_type, e.target_id, e.details_json,
+           coalesce(i.name, s.name, d.details_name, '') AS name,
+           coalesce(i.owner_id, s.owner_id, a.user_id, r.user_id, w.requester_id) AS person
+    FROM audit_events e
+    CROSS JOIN LATERAL (SELECT coalesce(e.details_json->>'name', e.details_json->>'igloo_name') AS details_name) d
+    LEFT JOIN igloos i ON i.id = CASE WHEN e.target_type = 'igloo' THEN e.target_id::uuid END
+    LEFT JOIN sites s ON s.id = CASE WHEN e.target_type = 'site' THEN e.target_id::uuid END
+    LEFT JOIN access_requests a ON a.id = CASE WHEN e.target_type = 'access_request' THEN e.target_id::uuid END
+    LEFT JOIN data_access_requests r ON r.id = CASE WHEN e.target_type = 'data_access_request' THEN e.target_id::uuid END
+    LEFT JOIN download_requests w ON w.id = CASE WHEN e.target_type = 'download' THEN e.target_id::uuid END
+    WHERE e.id > $5 AND e.id <= $6 AND e.outcome = 'success' AND e.action = ANY($7::text[])
+)
+SELECT recent.id, recent.ts, recent.action, recent.target_type, recent.target_id, recent.details_json, recent.name::text AS name
+FROM recent
+LEFT JOIN users u ON u.id = recent.person
+WHERE recent.target_type IN ('freeze', 'emergency_stop')
+   OR CASE WHEN u.id IS NULL
+           THEN $1::bool AND (recent.target_type = 'change_request' OR cardinality($2::uuid[]) = 0)
+           ELSE u.id <> ALL($2::uuid[])
+                AND ($1::bool OR u.cost_centre = ANY($3::text[])
+                     OR EXISTS (SELECT 1 FROM member_groups_of(u.id) AS g WHERE g = ANY($4::uuid[])))
+      END
+ORDER BY recent.id
+`
+
+type LiveFeedParams struct {
+	Everywhere  bool
+	Barred      []pgtype.UUID
+	CostCentres []string
+	Groups      []pgtype.UUID
+	After       int64
+	Upto        int64
+	Actions     []string
+}
+
+type LiveFeedRow struct {
+	ID          int64
+	Ts          pgtype.Timestamptz
+	Action      string
+	TargetType  string
+	TargetID    string
+	DetailsJson []byte
+	Name        string
+}
+
+// What people and Iglu did after an audit event, up to another, for the live
+// console's events feed (spec §19.5): each with its object's name and the
+// person it concerns, for whoever the viewer's role reaches. Freezes and
+// emergency stops name nobody, so every viewer sees them; an event about
+// nobody known, such as a change request, is for a role without limits.
+func (q *Queries) LiveFeed(ctx context.Context, arg LiveFeedParams) ([]LiveFeedRow, error) {
+	rows, err := q.db.Query(ctx, liveFeed,
+		arg.Everywhere,
+		arg.Barred,
+		arg.CostCentres,
+		arg.Groups,
+		arg.After,
+		arg.Upto,
+		arg.Actions,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LiveFeedRow
+	for rows.Next() {
+		var i LiveFeedRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Ts,
+			&i.Action,
+			&i.TargetType,
+			&i.TargetID,
+			&i.DetailsJson,
+			&i.Name,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const liveIglooData = `-- name: LiveIglooData :many
 SELECT d.slug, d.name, (d.environment = 'prod')::bool AS prod, a.mode,
        coalesce((SELECT sum(u.connections) FROM data_usage u

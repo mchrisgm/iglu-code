@@ -66,7 +66,13 @@ func TestConsoleSendsSnapshotDeltasAndEvents(t *testing.T) {
 	done := make(chan struct{})
 	control := make(chan Control)
 	c := Console{Sampler: NewSampler(src), Send: rec.send, Every: 5 * time.Millisecond, Done: done,
-		Reach: func(context.Context) (Reach, error) { return Reach{Everywhere: true}, nil }}
+		Reach: func(context.Context) (Reach, error) { return Reach{Everywhere: true}, nil },
+		Feed: func(_ context.Context, _ Reach, after int64) ([]Event, int64, error) {
+			if after != 10 { // the start, and every tick after the one with news
+				return nil, max(after, 10), nil
+			}
+			return []Event{{Kind: "action", Action: "ops.freeze"}}, 11, nil
+		}}
 	result := make(chan error, 1)
 	go func() { result <- c.Run(context.Background(), control) }()
 
@@ -82,8 +88,17 @@ func TestConsoleSendsSnapshotDeltasAndEvents(t *testing.T) {
 	if len(d.Igloos[id.String()]) == 0 {
 		t.Fatalf("delta = %+v", d)
 	}
-	if e := rec.wait(t, "event").data.(Event); e.From != "running" || e.To != "stopping" {
+	// The audited action and the change of status, in either order.
+	kinds := map[string]Event{}
+	for range 2 {
+		e := rec.wait(t, "event").data.(Event)
+		kinds[e.Kind] = e
+	}
+	if e := kinds["status"]; e.From != "running" || e.To != "stopping" {
 		t.Fatalf("event = %+v", e)
+	}
+	if kinds["action"].Action != "ops.freeze" {
+		t.Fatalf("events = %+v", kinds)
 	}
 
 	// Without the host topic, a header change is not sent.
@@ -233,5 +248,19 @@ func TestConsoleSendsTheViewersActivity(t *testing.T) {
 	defer mu.Unlock()
 	if asked[0] != -1 || asked[1] != 41 {
 		t.Errorf("asked after %v", asked)
+	}
+}
+
+func TestEventsNameSitesThatChangedState(t *testing.T) {
+	with := func(states ...string) Snapshot {
+		ig := Igloo{ID: "1", Status: "running"}
+		for i, state := range states {
+			ig.Sites = append(ig.Sites, Site{ID: fmt.Sprint(i), Name: fmt.Sprintf("site%d", i), State: state})
+		}
+		return Snapshot{Igloos: []Igloo{ig}}
+	}
+	got := Events(with("live", "live"), with("live", "down", "starting"))
+	if len(got) != 1 || got[0].Kind != "site" || got[0].Name != "site1" || got[0].Igloo != "1" || got[0].From != "live" || got[0].To != "down" {
+		t.Errorf("events = %+v, want site1 going down", got)
 	}
 }

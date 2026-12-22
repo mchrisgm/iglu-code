@@ -2318,6 +2318,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/igloos/{id}/ports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The ports a running igloo listens on.
+         * @description The live console drawer's listening ports (spec §19.5), from the
+         *     agent's `GET /ps`, each with the name of the process that holds it and
+         *     nothing else of it. Needs `ops.live.view` for the owner's part of the
+         *     organisation. 409 when the igloo is not running, 502 when its agent
+         *     does not answer.
+         */
+        get: operations["getIglooPorts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/igloos/{id}/live": {
         parameters: {
             query?: never;
@@ -9090,6 +9114,12 @@ export interface components {
             disk_read: number;
             disk_write: number;
         };
+        IglooPort: {
+            port: number;
+            address: string;
+            /** @description The process's name, or empty when the agent could not tell. */
+            process: string;
+        };
         IglooProcesses: {
             processes: {
                 pid: number;
@@ -9164,6 +9194,31 @@ export interface components {
             /** Format: double */
             egressDeniesPerMinute: number;
             loginsLastHour: number;
+            /** @description Igloos that count against the running limit, on every node. */
+            running: number;
+            /** @description capacity.max_running_igloos_global; 0 is no limit. */
+            runningCap: number;
+            /** @description Open workspace tabs and editors. */
+            browserSessions: number;
+            /** @description Hosted sites that answer. */
+            sitesUp: number;
+            /** @description Hosted sites whose igloo or port does not answer. */
+            sitesDown: number;
+            /** @description Emergency stops still running, then the freezes in force. */
+            halts: components["schemas"]["LiveHalt"][];
+        };
+        LiveHalt: {
+            /** @enum {string} */
+            kind: "freeze" | "emergency_stop";
+            /** @enum {string} */
+            scope: "all" | "groups" | "templates" | "users" | "tag";
+            /** @description How many groups, templates, people or tags it covers; 0 for all. */
+            targets: number;
+            /** @description A freeze's message; empty for one on named people. */
+            message: string;
+            /** @description The igloos an emergency stop is done with. */
+            finished: number;
+            total: number;
         };
         LiveNode: {
             name: string;
@@ -9186,6 +9241,13 @@ export interface components {
             diskMax: number;
             /** @description Igloos running on the node. */
             running: number;
+            /**
+             * @description What Iglu does with the node: active, draining, maintenance or
+             *     offline; empty for one it has not sampled yet.
+             */
+            state: string;
+            /** @description Igloos a draining node still has to move. */
+            toMove: number;
         };
         LiveWorker: {
             name: string;
@@ -16530,6 +16592,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IglooProcesses"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    getIglooPorts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ports, lowest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ports: components["schemas"]["IglooPort"][];
+                    };
                 };
             };
             401: components["responses"]["Error"];

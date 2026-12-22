@@ -3525,6 +3525,43 @@ paths:
           $ref: "#/components/responses/Error"
         "502":
           $ref: "#/components/responses/Error"
+  /api/admin/igloos/{id}/ports:
+    get:
+      operationId: getIglooPorts
+      summary: The ports a running igloo listens on.
+      description: |
+        The live console drawer's listening ports (spec §19.5), from the
+        agent's `GET /ps`, each with the name of the process that holds it and
+        nothing else of it. Needs `ops.live.view` for the owner's part of the
+        organisation. 409 when the igloo is not running, 502 when its agent
+        does not answer.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "200":
+          description: The ports, lowest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [ports]
+                properties:
+                  ports:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/IglooPort"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
   /api/admin/igloos/{id}/live:
     get:
       operationId: getIglooLiveDetail
@@ -15484,6 +15521,18 @@ components:
           type: number
         disk_write:
           type: number
+    IglooPort:
+      type: object
+      additionalProperties: false
+      required: [port, address, process]
+      properties:
+        port:
+          type: integer
+        address:
+          type: string
+        process:
+          type: string
+          description: The process's name, or empty when the agent could not tell.
     IglooProcesses:
       type: object
       additionalProperties: false
@@ -15600,7 +15649,7 @@ components:
     LiveHeader:
       type: object
       additionalProperties: false
-      required: [nodes, queue, workers, egressDeniesPerMinute, loginsLastHour]
+      required: [nodes, queue, workers, egressDeniesPerMinute, loginsLastHour, running, runningCap, browserSessions, sitesUp, sitesDown, halts]
       properties:
         nodes:
           type: array
@@ -15620,10 +15669,52 @@ components:
           format: double
         loginsLastHour:
           type: integer
+        running:
+          type: integer
+          description: Igloos that count against the running limit, on every node.
+        runningCap:
+          type: integer
+          description: capacity.max_running_igloos_global; 0 is no limit.
+        browserSessions:
+          type: integer
+          description: Open workspace tabs and editors.
+        sitesUp:
+          type: integer
+          description: Hosted sites that answer.
+        sitesDown:
+          type: integer
+          description: Hosted sites whose igloo or port does not answer.
+        halts:
+          type: array
+          description: Emergency stops still running, then the freezes in force.
+          items:
+            $ref: "#/components/schemas/LiveHalt"
+    LiveHalt:
+      type: object
+      additionalProperties: false
+      required: [kind, scope, targets, message, finished, total]
+      properties:
+        kind:
+          type: string
+          enum: [freeze, emergency_stop]
+        scope:
+          type: string
+          enum: [all, groups, templates, users, tag]
+        targets:
+          type: integer
+          description: How many groups, templates, people or tags it covers; 0 for all.
+        message:
+          type: string
+          description: A freeze's message; empty for one on named people.
+        finished:
+          type: integer
+          description: The igloos an emergency stop is done with.
+        total:
+          type: integer
     LiveNode:
       type: object
       additionalProperties: false
-      required: [name, status, cpu, cores, memory, memoryMax, disk, diskMax, running]
+      required: [name, status, cpu, cores, memory, memoryMax, disk, diskMax, running, state, toMove]
       properties:
         name:
           type: string
@@ -15652,6 +15743,14 @@ components:
         running:
           type: integer
           description: Igloos running on the node.
+        state:
+          type: string
+          description: |
+            What Iglu does with the node: active, draining, maintenance or
+            offline; empty for one it has not sampled yet.
+        toMove:
+          type: integer
+          description: Igloos a draining node still has to move.
     LiveWorker:
       type: object
       additionalProperties: false
