@@ -73,7 +73,9 @@ func (s *Server) mountArgs(m hostapi.MountRequest, path string) ([]string, error
 		}
 		opts := []string{"vers=" + m.SMBVersion}
 		if m.Seal {
-			opts = append(opts, "seal")
+			opts = append(opts, "seal") // sealing signs as well
+		} else {
+			opts = append(opts, "sign") // spec §8.1: signing is required
 		}
 		opts = append(opts, access, "credentials="+filepath.Join(s.Creds, m.Credential),
 			"uid="+devID, "gid="+devID, "file_mode="+file, "dir_mode="+dir, "nosuid", "nodev", "noexec")

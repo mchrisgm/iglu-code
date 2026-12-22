@@ -48,12 +48,12 @@ func TestMountSourceBuildsTheSpecsOptions(t *testing.T) {
 		"smb per igloo read-write": {
 			hostapi.MountRequest{Drive: hostapi.Drive{Source: "team", Igloo: anIgloo, Mode: "rw"}, Type: "smb", Remote: "//files.firm/team/q4", Credential: "team-" + anIgloo[:8], SMBVersion: "3.0"},
 			"/igloo-" + anIgloo + "/team",
-			"vers=3.0,rw,credentials=CREDS/team-7f3a9c1e,uid=101000,gid=101000,file_mode=0660,dir_mode=0770,nosuid,nodev,noexec",
+			"vers=3.0,sign,rw,credentials=CREDS/team-7f3a9c1e,uid=101000,gid=101000,file_mode=0660,dir_mode=0770,nosuid,nodev,noexec",
 		},
 		"smb subpath with a space, one argument": {
 			hostapi.MountRequest{Drive: hostapi.Drive{Source: "team", Igloo: anIgloo, Mode: "ro", Sub: "q4-close"}, Type: "smb", Remote: "//files.firm/team/Q4 Close", Credential: "team-q4", SMBVersion: "3.1.1"},
 			"/igloo-" + anIgloo + "/team+q4-close",
-			"vers=3.1.1,ro,credentials=CREDS/team-q4,uid=101000,gid=101000,file_mode=0640,dir_mode=0750,nosuid,nodev,noexec",
+			"vers=3.1.1,sign,ro,credentials=CREDS/team-q4,uid=101000,gid=101000,file_mode=0640,dir_mode=0750,nosuid,nodev,noexec",
 		},
 		"nfs": {
 			hostapi.MountRequest{Drive: hostapi.Drive{Source: "scratch", Mode: "rw"}, Type: "nfs", Remote: "nas1.firm:/export/scratch"},
