@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activityText, byProject, newProjectBody, previewBody, setupSummary, starterFits, stepText, type ProjectSetup } from './projectView'
+import { activityText, byProject, newProjectBody, previewBody, setupSummary, starterFits, stepText, type ProjectSetup, reposPath } from './projectView'
 
 const setup = (patch: Partial<ProjectSetup>): ProjectSetup => ({
   location: 'firm-github',
@@ -158,5 +158,12 @@ describe('activityText', () => {
   it('reads known actions and keeps unknown ones', () => {
     expect(activityText('project.repo_add')).toBe('Added a repository')
     expect(activityText('project.future')).toBe('project.future')
+  })
+})
+
+describe('reposPath', () => {
+  it('asks the providers again only for a refresh', () => {
+    expect(reposPath(false)).toBe('/api/repos')
+    expect(reposPath(true)).toBe('/api/repos?refresh=true')
   })
 })

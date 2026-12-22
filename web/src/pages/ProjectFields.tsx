@@ -1,8 +1,8 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode, useRef } from 'react'
 import { ApiError, getJSON, sendJSON } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, EmptyState, ErrorState, Select, Skeleton, TextField } from '../components'
-import { newProjectBody, previewBody, starterFits, type ProjectChoices, type ProjectDetail, type ProjectDraft, type RepoRef } from './projectView'
+import { newProjectBody, previewBody, reposPath, starterFits, type ProjectChoices, type ProjectDetail, type ProjectDraft, type RepoRef } from './projectView'
 import './shell.css'
 import { useLoad } from './useLoad'
 
@@ -252,7 +252,21 @@ function NameCheck({ preview }: { preview: NamePreview }) {
 }
 
 function RepoPicker({ picked, onChange }: { picked: RepoRef[]; onChange: (r: RepoRef[]) => void }) {
-  const loaded = useLoad(() => getJSON<{ repos: Repo[] }>('/api/repos'))
+  const fresh = useRef(false)
+  const loaded = useLoad(() => getJSON<{ repos: Repo[] }>(reposPath(fresh.current)))
+  const refresh = (
+    <div>
+      <Button
+        variant="ghost"
+        onClick={() => {
+          fresh.current = true
+          loaded.retry()
+        }}
+      >
+        Refresh list
+      </Button>
+    </div>
+  )
   if (loaded.status === 'loading') return <Skeleton label="Loading your repositories" lines={3} />
   if (loaded.status === 'error') {
     return (
@@ -261,11 +275,18 @@ function RepoPicker({ picked, onChange }: { picked: RepoRef[]; onChange: (r: Rep
       </ErrorState>
     )
   }
-  if (loaded.data.repos.length === 0) return <EmptyState title="No repositories you can reach">Sign in with GitHub or Microsoft on your Profile page to see yours.</EmptyState>
+  if (loaded.data.repos.length === 0)
+    return (
+      <>
+        <EmptyState title="No repositories you can reach">Sign in with GitHub or Microsoft on your Profile page to see yours.</EmptyState>
+        {refresh}
+      </>
+    )
   const has = (r: Repo) => picked.some((p) => p.provider === r.provider && p.full_name === r.full_name)
   return (
     <fieldset className="checks" data-tour="project-existing-repos">
       <legend>Repositories</legend>
+      {refresh}
       {loaded.data.repos.map((r) => (
         <div className="check" key={r.provider + r.full_name}>
           <input

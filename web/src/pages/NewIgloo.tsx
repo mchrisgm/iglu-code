@@ -8,7 +8,7 @@ import { RequestAccess } from './Access'
 import { Languages } from './Languages'
 import { NewIglooData, type Picks } from './NewIglooData'
 import { mayCreateRepos, ProjectStart } from './ProjectFields'
-import type { ProjectChoices, ProjectDetail } from './projectView'
+import { reposPath, type ProjectChoices, type ProjectDetail } from './projectView'
 import { busy, statusLabel, type Igloo } from './iglooView'
 import { changedSettings, choiceWord, progress, ruledName, sections, startOfProject, suggestName, summary, withShippedApps, type Drawn, cloneProgress } from './newIglooView'
 import './new-igloo.css'
@@ -448,7 +448,7 @@ function SetUp({ loaded, taken, editing, project: given, onDirty, onCancel, onCr
                 )}
               </fieldset>
               {offered && (from === 'new' || from === 'existing') && <ProjectStart key={from} choices={offered} from={from} onMade={made} />}
-              {cloning && <Repositories repos={repos} rows={rows} onRows={changed(setRows)} />}
+              {cloning && <Repositories repos={repos.list} refresh={repos.refresh} refreshing={repos.refreshing} rows={rows} onRows={changed(setRows)} />}
             </Part>
             {choices.languages.length > 0 && (
               <Part id={anchor('languages')} title="Languages">
@@ -1014,22 +1014,43 @@ function AIProviders({ providers, ackText, value, error, onChange }: { providers
 type RepoList = { status: 'loading' } | { status: 'error' } | { status: 'ready'; repos: Repo[]; problems: { provider: string; message: string }[] }
 
 /** The person's repositories; read again when after changes, such as a repository just made. */
-function useRepos(after?: string): RepoList {
+function useRepos(after?: string) {
   const [list, setList] = useState<RepoList>({ status: 'loading' })
+  const [asked, setAsked] = useState(0)
+  const [refreshing, setRefreshing] = useState(false)
   useEffect(() => {
-    getJSON<{ repos: Repo[]; problems: { provider: string; message: string }[] }>('/api/repos').then(
-      (r) => setList({ status: 'ready', ...r }),
-      () => setList({ status: 'error' }),
-    )
-  }, [after])
-  return list
+    getJSON<{ repos: Repo[]; problems: { provider: string; message: string }[] }>(reposPath(asked > 0))
+      .then(
+        (r) => setList({ status: 'ready', ...r }),
+        // A refresh that fails keeps the list already shown.
+        () => setList((had) => (had.status === 'ready' ? had : { status: 'error' })),
+      )
+      .finally(() => setRefreshing(false))
+  }, [after, asked])
+  const refresh = () => {
+    setRefreshing(true)
+    setAsked((n) => n + 1)
+  }
+  return { list, refresh, refreshing }
 }
 
 const providerName: Record<string, string> = { github: 'GitHub', azure_devops: 'Azure DevOps' }
 const repoKey = (r: { provider: string; full_name?: string; repo?: string }) => `${r.provider} ${r.full_name ?? r.repo}`
 
 /** The repositories to clone, each with its branch (spec §6, §10). */
-function Repositories({ repos, rows, onRows }: { repos: RepoList; rows: Row[]; onRows: (rows: Row[]) => void }) {
+function Repositories({
+  repos,
+  refresh,
+  refreshing,
+  rows,
+  onRows,
+}: {
+  repos: RepoList
+  refresh: () => void
+  refreshing: boolean
+  rows: Row[]
+  onRows: (rows: Row[]) => void
+}) {
   if (repos.status === 'loading') return <Skeleton label="Loading your repositories" lines={2} />
   if (repos.status === 'error')
     return <p className="notice notice--error">Unable to list your repositories. Check your connection, or start from a blank workspace.</p>
@@ -1037,6 +1058,11 @@ function Repositories({ repos, rows, onRows }: { repos: RepoList; rows: Row[]; o
   return (
     <fieldset className="new-igloo__group" data-tour="new-igloo-repos">
       <legend>Repositories</legend>
+      <div>
+        <Button variant="ghost" loading={refreshing} onClick={refresh}>
+          Refresh list
+        </Button>
+      </div>
       {repos.problems.map((p) => (
         <p key={p.provider} className="notice">
           {providerName[p.provider] ?? p.provider}: {p.message}

@@ -120,3 +120,6 @@ const activities: Record<string, string> = {
 
 /** What an audited action on a project reads as in its Activity list; an unknown one as itself. */
 export const activityText = (action: string) => activities[action] ?? action
+
+/** The person's repository list; refresh skips the server's five-minute copy (spec §10). */
+export const reposPath = (refresh: boolean) => (refresh ? '/api/repos?refresh=true' : '/api/repos')
