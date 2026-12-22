@@ -69,6 +69,11 @@ const AIProviderPage = page(() => import('./pages/AIProviders'), 'AIProviderPage
 const AIProviders = page(() => import('./pages/AIProviders'), 'AIProviders')
 const PendingUserPage = page(() => import('./pages/PendingUsers'), 'PendingUserPage')
 const PendingUsers = page(() => import('./pages/PendingUsers'), 'PendingUsers')
+const AdminUsage = page(() => import('./pages/AdminUsage'), 'AdminUsage')
+const UsageRatesPage = page(() => import('./pages/AdminUsage'), 'UsageRatesPage')
+const Budgets = page(() => import('./pages/Budgets'), 'Budgets')
+const GroupBudgetPage = page(() => import('./pages/Budgets'), 'GroupBudgetPage')
+const MyUsagePage = page(() => import('./pages/Usage'), 'MyUsagePage')
 const AIUsage = page(() => import('./pages/AIUsage'), 'AIUsage')
 const CodeQualityProfilePage = page(() => import('./pages/CodeQualityProfiles'), 'CodeQualityProfilePage')
 const CodeQualityProfiles = page(() => import('./pages/CodeQualityProfiles'), 'CodeQualityProfiles')
@@ -124,6 +129,7 @@ function App() {
         <Route path="igloos/:id" element={<IglooPage />} />
         <Route path="sites/:id" element={<SitePage />} />
         <Route path="jobs" element={<MyJobs />} />
+        <Route path="usage" element={<MyUsagePage />} />
         <Route path="projects" element={<Projects />} />
         <Route path="repos" element={<ReposPage />} />
         <Route path="shared" element={<SharedPage />} />
@@ -161,6 +167,12 @@ function App() {
         <Route path="admin/groups/:id/history" element={<HistoryPage kind="group" />} />
         <Route path="admin/groups/:id/quotas" element={<GroupQuotasPage />} />
         <Route path="admin/groups/:id/quotas/changes" element={<HistoryPage kind="group_quota" />} />
+        <Route path="admin/groups/:id/budget" element={<GroupBudgetPage />} />
+        <Route path="admin/groups/:id/budget/history" element={<HistoryPage kind="budget" />} />
+        <Route path="admin/usage" element={<AdminUsage />} />
+        <Route path="admin/usage/rates" element={<UsageRatesPage />} />
+        <Route path="admin/usage/rates/:id/history" element={<HistoryPage kind="usage_rates" />} />
+        <Route path="admin/budgets" element={<Budgets />} />
         <Route path="admin/groups/:id/policies/history" element={<HistoryPage kind="group_policies" />} />
         <Route path="admin/policies" element={<Policies />} />
         <Route path="admin/policies/:id" element={<PolicyPage />} />

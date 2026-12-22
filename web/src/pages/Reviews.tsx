@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import { ApiError, getJSON, sendJSON, type GroupDetail } from '../api/client'
 import { Button, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
-import { byGroup, decidable, trainingWords, decisionWords, dueWords, filtered, givesWords, howWords, inactive, noFilter, progress, removalWords, type Filter, type ReviewItem } from './reviewView'
+import { byGroup, decidable, costWords, trainingWords, decisionWords, dueWords, filtered, givesWords, howWords, inactive, noFilter, progress, removalWords, type Filter, type ReviewItem } from './reviewView'
 import './shell.css'
 import { useLoad } from './useLoad'
 import { timeZone } from '../time'
@@ -195,6 +195,7 @@ function Row({ item: i, busy, chosen, onChoose, onKeep, onRemove, onDelegate }: 
         <div className="rows__meta">
           <span>Last sign-in {date(i.last_login_at)}</span>
           <span>Last igloo use {date(i.last_igloo_activity_at)}</span>
+          {costWords(i) && <span data-tour="review-item-cost">{costWords(i)}</span>}
           {trainingWords(i) && <span data-tour="review-item-training">{trainingWords(i)}</span>}
           {policies.length > 0 && <span>Gives {policies.map((p) => `${p.name} v${p.version}`).join(', ')}</span>}
           {i.decision && i.reason && <span>“{i.reason}”</span>}

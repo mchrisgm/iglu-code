@@ -30,6 +30,7 @@ export const holdLabels: [string, string][] = [
   ['data_access_requests', 'Data access requests you made or decided'],
   ['data_access_grants', 'Data access grants'],
   ['usage', 'Days of egress usage'],
+  ['metered', 'What your igloos had and used, by day'],
   ['data_usage', 'Days of data source usage'],
   ['notifications', 'Notifications'],
   ['hosted_sites', 'Hosted sites'],

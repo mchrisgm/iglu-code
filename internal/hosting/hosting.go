@@ -66,6 +66,12 @@ type Service struct {
 	// Passed lists the tutorials a person has passed, for
 	// hosting.require_tutorials; nil passes none.
 	Passed func(ctx context.Context, userID string) ([]string, error)
+	// Budgeted says whether a budget pays for what is billed to group, which
+	// an always-on igloo needs (spec §24.5); nil never does.
+	Budgeted func(ctx context.Context, group pgtype.UUID) (bool, error)
+	// Budget is why a used-up budget holds owner's igloos billed to group, or
+	// "" (spec §14.4); nil never does.
+	Budget func(ctx context.Context, owner, group pgtype.UUID) (string, error)
 	Audit  *audit.Log
 	// Notify tells users something; nil tells nobody.
 	Notify  func(ctx context.Context, users []string, n Notice)

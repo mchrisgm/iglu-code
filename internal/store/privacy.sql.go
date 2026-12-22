@@ -522,6 +522,10 @@ SELECT json_build_object(
       FROM (SELECT date_trunc('day', e.at)::date AS day, sum(e.connections) AS connections, sum(e.bytes_up) AS up, sum(e.bytes_down) AS down
             FROM (SELECT minute AS at, connections, bytes_up, bytes_down FROM egress_usage WHERE user_id = $1
                   UNION ALL SELECT hour, connections, bytes_up, bytes_down FROM egress_usage_hours WHERE user_id = $1) e GROUP BY 1) x),
+  'metered', (SELECT coalesce(json_agg(json_build_object('day', x.day, 'igloo', x.igloo, 'cost_centre', x.cost_centre, 'core_hours', x.cores, 'core_hours_used', x.used, 'memory_gb_hours', x.memory, 'disk_gb_hours', x.disk, 'job_hours', x.jobs) ORDER BY x.day, x.igloo), '[]')
+      FROM (SELECT date_trunc('day', h.hour)::date AS day, h.igloo_name AS igloo, h.cost_centre, sum(h.cpu_core_hours_alloc) AS cores, sum(h.cpu_core_hours_used) AS used,
+                   sum(h.mem_gb_hours_alloc) AS memory, sum(h.disk_gb_hours_rootfs + h.disk_gb_hours_snapshots) AS disk, sum(h.job_hours) AS jobs
+            FROM usage_hourly h WHERE h.user_id = $1 GROUP BY 1, 2, 3) x),
   'connection_log', (SELECT coalesce(json_agg(json_build_object('day', x.day, 'host', x.host, 'port', x.port, 'refused_because', x.reason, 'connections', x.count) ORDER BY x.day, x.host, x.port, x.reason), '[]')
       FROM (SELECT date_trunc('day', ed.minute)::date AS day, ed.host, ed.port, ed.reason, sum(ed.count) AS count
             FROM egress_decisions ed WHERE ed.user_id = $1 GROUP BY 1, 2, 3, 4) x),

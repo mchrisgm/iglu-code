@@ -35,6 +35,7 @@ var Tables = map[string]Table{
 	"barrier_suspensions":      {"user ids of owners and those kept out", "What a barrier cuts off that was shared before", "Iglu", "Until it no longer crosses the barrier"},
 	"barriers":                 {actorOnly + " (owner)", "Information barriers", "Compliance", withObject},
 	"break_glass":              {"user id, TOTP secret (encrypted), password hash", "The emergency account", "Admins", "Until break-glass is removed"},
+	"budget_topups":            {"asking and deciding ids, reasons", "Asks for more budget", "Group owners, budget managers", withObject},
 	"change_requests":          {"author and decider ids, reasons, before and after", "Change approval", "Admins", withObject},
 	"cli_tokens":               {"user id, machine name, operating system, IP", "Machines signed in with the iglu command", "The person's iglu command", "30 days after the sign-in, or until it ends"},
 	"code_quality_blocks":      {"igloo and owner ids, daily counts", "Code-quality hook blocks", "Igloos", withIgloo},
@@ -59,6 +60,7 @@ var Tables = map[string]Table{
 	"egress_usage_hours":       {"user id, igloo id, hourly counts; the host only for AI services", "Metering and AI usage", "egress_usage", "privacy.retention_usage_months"},
 	"git_credential_issues":    {"linked to an igloo, so its owner", "Git credentials issued", "Iglu", withIgloo},
 	"grants":                   {"user ids", "Granted access requests", "Deciders", withAccount},
+	"group_budgets":            {actorOnly, "Monthly budgets", "Admins", withObject},
 	"group_members":            {"user ids", "Group membership", "Admins, owners, directory sync", withAccount},
 	"group_owners":             {"user ids", "Group ownership", "Admins", withAccount},
 	"group_quotas":             {actorOnly, "Pooled team quotas", "Admins", withObject},
@@ -122,6 +124,9 @@ var Tables = map[string]Table{
 	"status_overrides":         {actorOnly, "Status overrides", "Admins", "Until they expire"},
 	"user_data_keys":           {"user id, data key (encrypted)", "Encrypts the person's audit fields", "Iglu", "Destroyed with the person (crypto-shredding)"},
 	"user_overrides":           {"user id, reason", "Per-person setting overrides", "Admins", withAccount},
+	"usage_hourly":             {"user id, igloo id and name, hourly totals", "Metering, chargeback and budgets", "usage_samples, the egress proxy, job runs", "privacy.retention_usage_months"},
+	"usage_rates":              {actorOnly, "What usage costs, by date", "Admins", withObject},
+	"usage_samples":            {"user id, igloo id and name, per-minute size and use", "Metering", "Iglu, Proxmox", "7 days, then only usage_hourly"},
 	"users":                    {"name, email, department, job title, cost centre, manager, persona, status", "People", "Entra ID, GitHub, invitations", "privacy.retention_inactive_viewers_days; suspended people after privacy.pseudonymise_delay_days"},
 	"workspace_sessions":       {"user id", "Open workspace sessions", "The person's browser", "8 hours"},
 	"workspace_tickets":        {"user id", "Workspace sign-in tickets", "Iglu", ticketLife},
@@ -129,9 +134,9 @@ var Tables = map[string]Table{
 
 // Impersonal are the tables that hold nothing about people.
 var Impersonal = []string{
-	"ai_providers", "barrier_sides", "ca_bundles", "capacity_nodes", "capacity_samples", "change_approval_state",
+	"ai_providers", "barrier_sides", "budget_events", "ca_bundles", "capacity_nodes", "capacity_samples", "change_approval_state",
 	"code_quality_profiles", "config_signing_keys", "custom_tutorials", "dlp_patterns", "external_groups", "first_start_imports", "group_external_links",
-	"group_parents", "group_policies", "group_quota_samples", "igloo_orphans", "internal_ca", "naming_rules", "package_profiles",
+	"group_parents", "group_policies", "group_quota_samples", "group_spend", "igloo_orphans", "internal_ca", "naming_rules", "package_profiles",
 	"package_registries", "privacy_purge_runs", "repo_locations", "repo_templates", "role_parents", "roles", "runtime_rollouts", "server_keys",
 	"setup_progress", "site_health_checks", "status_days", "templates", "tutorial_images",
 }

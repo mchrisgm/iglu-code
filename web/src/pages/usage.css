@@ -1,0 +1,207 @@
+/* Usage and budgets (spec §14): a column a month, a bar for each thing charged for, and report rows. */
+.months {
+  display: flex;
+  gap: 2px;
+  max-width: 40rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.months > li {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.months button {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: center;
+  width: 100%;
+  padding: var(--space-2) 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.months button:hover {
+  background: var(--color-bg-subtle);
+}
+
+.months button[aria-pressed='true'] {
+  background: var(--color-accent-subtle);
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+.months__value {
+  font-variant-numeric: tabular-nums;
+}
+
+.months__plot {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  width: 100%;
+  height: 6rem;
+  border-bottom: 1px solid var(--color-border-control);
+}
+
+.months__bar {
+  width: 60%;
+  max-width: 1.5rem;
+  min-height: 1px;
+  border-radius: 4px 4px 0 0;
+  background: var(--color-chart-1);
+}
+
+.costs {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 40rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.costs > li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-1) var(--space-3);
+}
+
+.costs__label {
+  color: var(--color-text-secondary);
+}
+
+.costs__value {
+  font-variant-numeric: tabular-nums;
+}
+
+.costs__plot {
+  display: block;
+  grid-column: 1 / -1;
+  height: 0.5rem;
+}
+
+.costs__plot > span {
+  display: block;
+  height: 100%;
+  min-width: 1px;
+  border-radius: 0 4px 4px 0;
+  background: var(--color-chart-1);
+}
+
+.usage-row__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.usage-row__head strong {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.usage-row .costs__plot {
+  height: 4px;
+}
+
+.usage-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.usage-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.usage-chips button {
+  min-height: 2rem;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.usage-chips button:hover {
+  background: var(--color-bg-subtle);
+}
+
+/* A budget: its bar, with a tick at each alert level. */
+.budget__bar {
+  position: relative;
+  display: block;
+  max-width: 40rem;
+  height: 0.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-subtle);
+  overflow: hidden;
+}
+
+.budget__fill {
+  display: block;
+  height: 100%;
+  background: var(--color-chart-1);
+}
+
+.budget__fill--high {
+  background: var(--color-danger-solid);
+}
+
+.budget__tick {
+  position: absolute;
+  top: 0;
+  width: 2px;
+  height: 100%;
+  background: var(--color-bg-surface);
+}
+
+.rates__prices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-3);
+}
+
+.rates__named {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.rates__named > div {
+  display: grid;
+  grid-template-columns: 1fr 8rem auto;
+  align-items: end;
+  gap: var(--space-2);
+}
+
+.rates__fact {
+  display: contents;
+}
+
+/* Prices inside a row, which has its own surface already. */
+.rows .facts {
+  padding: 0;
+  border: 0;
+  background: none;
+}

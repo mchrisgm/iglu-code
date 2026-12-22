@@ -35,6 +35,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/jobs"
 	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/live"
+	"github.com/mchrisgm/iglu-code/internal/metering"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/naming"
 	"github.com/mchrisgm/iglu-code/internal/notify"
@@ -226,6 +227,8 @@ type Config struct {
 	Hosting *hosting.Service
 	// Jobs runs commands and notebooks in igloos (spec §23); nil has none.
 	Jobs *jobs.Service
+	// Metering adds up what igloos used and what it cost.
+	Metering *metering.Service
 	// Live samples what the live operations console shows (spec §19.5). Nil
 	// while Proxmox is not connected.
 	Live *live.Sampler
@@ -308,6 +311,7 @@ type Server struct {
 	workspace      *workspace.Service
 	hosting        *hosting.Service
 	jobs           *jobs.Service
+	metering       *metering.Service
 	live           *live.Sampler
 	liveOpened     openedConsoles
 	liveSeats      live.Seats // operations consoles
@@ -401,6 +405,7 @@ func New(cfg Config) *Server {
 		workspace:      cfg.Workspace,
 		hosting:        cfg.Hosting,
 		jobs:           cfg.Jobs,
+		metering:       cfg.Metering,
 		live:           cfg.Live,
 		liveSeats:      live.Seats{Open: metrics.LiveConsoles},
 		ownSeats:       live.Seats{Total: live.MaxOwnTotal},
