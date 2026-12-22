@@ -50,6 +50,11 @@ type Rules struct {
 	// inside DataNetworks (DATA_ALLOWED_CIDRS).
 	Data         []string
 	DataNetworks []netip.Prefix
+	// Internal is the igloo's own registry and AI provider hosts, which may
+	// resolve to internal addresses inside InternalNetworks
+	// (network.internal_service_cidrs). It allows nothing by itself.
+	Internal         []string
+	InternalNetworks []netip.Prefix
 }
 
 // Allows reports whether host:port may be reached, and why not when it may
@@ -128,8 +133,14 @@ func matchHost(pattern, host string) bool {
 }
 
 // internalAllowed reports whether host may resolve to the internal address
-// a: only an attached data source's target, inside the data networks.
+// a: an attached data source's target inside the data networks, or one of
+// the igloo's registry or AI provider hosts inside the internal service
+// networks. A name a domain set or an extra domain allows is neither.
 func (r Rules) internalAllowed(host string, port int, a netip.Addr) bool {
-	return matchAny(r.Data, strings.TrimSuffix(strings.ToLower(host), "."), port, false) &&
-		slices.ContainsFunc(r.DataNetworks, func(p netip.Prefix) bool { return p.Contains(a.Unmap()) })
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	within := func(networks []netip.Prefix) bool {
+		return slices.ContainsFunc(networks, func(p netip.Prefix) bool { return p.Contains(a.Unmap()) })
+	}
+	return matchAny(r.Data, host, port, false) && within(r.DataNetworks) ||
+		matchAny(r.Internal, host, port, false) && within(r.InternalNetworks)
 }

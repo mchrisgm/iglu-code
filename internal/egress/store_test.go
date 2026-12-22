@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/netip"
+	"slices"
 	"testing"
 	"time"
 
@@ -164,6 +165,9 @@ func TestTheIgloosProfilesOpenTheirRegistryHosts(t *testing.T) {
 			t.Errorf("%s:%d refused (%s); always = %v", host, port, why, ig.Rules.Always)
 		}
 	}
+	if !slices.Contains(ig.Rules.Internal, "nexus.firm.example") || !slices.Contains(ig.Rules.Internal, "npm.firm.example:8081") {
+		t.Errorf("profile hosts may be inside the firm; internal = %v", ig.Rules.Internal)
+	}
 	for _, host := range []string{"off.firm.example", "unused.firm.example"} {
 		if ok, _ := ig.Rules.Allows(host, 443); ok {
 			t.Errorf("%s allowed; always = %v", host, ig.Rules.Always)
@@ -219,6 +223,14 @@ func TestAIProvidersAreOpenOnlyWhereChosenAndAllowed(t *testing.T) {
 				t.Errorf("%s: %v %q, want %q", host, ok, why, reason)
 			}
 		}
+	}
+	open, err := Lookup(store.New(pool), global, aiEnts{"gw", "copilot"}, nil)(ctx, netip.MustParseAddr("10.77.0.30"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(open.Rules.Internal)
+	if want := []string{"ai.firm.example", "copilot-proxy.githubusercontent.com"}; !slices.Equal(open.Rules.Internal, want) {
+		t.Errorf("internal = %v, want %v (never a wildcard)", open.Rules.Internal, want)
 	}
 	check(aiEnts{"gw", "copilot", "off"}, map[string]string{"ai.firm.example": "", "x.githubcopilot.com": "", "off.example": DenyAIProvider, "example.org": ""})
 	// The policy no longer allows Copilot: it closes at once, even its host under the always-open *.githubusercontent.com.

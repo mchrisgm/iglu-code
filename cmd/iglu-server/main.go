@@ -822,7 +822,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				logDecision(ig, host, port, reason)
 				connections.Decided(ig, host, port, reason)
 			},
-			MaxConns: cfg.egressMaxConns, BytesPerSecond: cfg.egressBytesPerSecond}
+			MaxConns: cfg.egressMaxConns, BytesPerSecond: cfg.egressBytesPerSecond, Never: neverProxied(iglooNet)}
 		dataActivity := datasources.NewActivity(pool, dataCheck)
 		writeUsage := egress.WriteUsage(store.New(pool))
 		flushUsage := usage.Flush(func(ctx context.Context, rows []egress.UsageRow) error {
@@ -1187,8 +1187,15 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Capacity:       room,
 		Policies:       policies.New(pool),
 		EgressSets:     egress.NewSets(pool), NamingRules: naming.NewRules(pool), RepoLocations: projects.NewLocations(pool), RepoTemplates: repoTemplates, Projects: projects.New(pool),
-		Barriers:        barrierSvc,
-		Registries:      packages.NewRegistries(pool),
+		Barriers:   barrierSvc,
+		Registries: packages.NewRegistries(pool),
+		Unreachable: func(ctx context.Context, host string) string {
+			networks, err := egress.Networks(config, "network.internal_service_cidrs")
+			if err != nil {
+				return ""
+			}
+			return egress.Unreachable(ctx, nil, host, networks, neverProxied(iglooNet))
+		},
 		DataSources:     dataCatalog,
 		DataAccess:      dataAccess,
 		DataCredentials: dataCreds,
@@ -1488,6 +1495,33 @@ func dataNetworks(config *settings.Service) func() []netip.Prefix {
 		}
 		return out
 	}
+}
+
+// neverProxied are the addresses the egress proxy refuses whatever any list
+// says: the igloo subnet and this host's own.
+func neverProxied(n network.Config) []netip.Prefix {
+	var out []netip.Prefix
+	one := func(a netip.Addr) {
+		if a = a.Unmap(); a.IsValid() {
+			out = append(out, netip.PrefixFrom(a, a.BitLen()))
+		}
+	}
+	if n.Subnet.IsValid() {
+		out = append(out, n.Subnet)
+	}
+	one(n.Internal)
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		slog.Error("egress: this host's addresses cannot be listed", "event", "egress.own_addresses_failed", "error", err.Error())
+	}
+	for _, a := range addrs {
+		if ip, ok := a.(*net.IPNet); ok {
+			if own, ok := netip.AddrFromSlice(ip.IP); ok {
+				one(own)
+			}
+		}
+	}
+	return out
 }
 
 // forensicDir is where forensic bundles go (spec §15.2): IGLU_FORENSIC_EXPORT_PATH,

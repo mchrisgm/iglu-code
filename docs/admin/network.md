@@ -177,7 +177,9 @@ In every mode:
   `example.com` itself.
 - IP addresses are refused, and so is any name that resolves to an address that is
   not public (private, loopback, link-local, shared or reserved). The proxy connects
-  to the address it checked, so a name cannot be pointed inside the firm.
+  to the address it checked, so a name cannot be pointed inside the firm. The
+  exceptions are attached data sources (inside `data.allowed_cidrs`) and the
+  internal registries and AI gateways below.
 - `https://` goes through `CONNECT`; plain `http://` is forwarded without the
   igloo's address.
 - A stopped, quarantined or unknown igloo gets nothing.

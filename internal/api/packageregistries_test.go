@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -89,5 +90,11 @@ func TestTestConnectionAsksTheRegistryWithoutStepUp(t *testing.T) {
 	var n int
 	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'package_registry.test' AND outcome = 'success'`).Scan(&n); err != nil || n != 1 {
 		t.Errorf("audited %d, %v", n, err)
+	}
+	// An answer to Iglu is no success when the egress proxy would refuse igloos.
+	s.unreachable = func(_ context.Context, host string) string { return "Igloos cannot reach " + host }
+	rec = send(s, http.MethodPost, "/api/admin/package-registries/local-pypi/test", "", frank)
+	if got := decode[RegistryTest](t, rec); got.Reachable || got.Error != "Igloos cannot reach 127.0.0.1" {
+		t.Errorf("test of an address igloos cannot reach = %s", rec.Body)
 	}
 }

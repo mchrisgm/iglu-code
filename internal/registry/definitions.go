@@ -1071,6 +1071,23 @@ var globalSettings = []Definition{
 		Since:       "0.1.0",
 	},
 	{
+		Key:   "network.internal_service_cidrs",
+		Label: "Internal registry and AI gateway networks",
+		Help: "The internal networks package registries and AI gateways may be in. An igloo reaches an internal address through the egress proxy " +
+			"only when the name is a registry of its own package profiles or a domain of an AI provider it chose (a wildcard domain never does), " +
+			"and the address is in one of these. Empty allows none.",
+		Type:        TypeList,
+		Elem:        TypeCIDR,
+		Default:     []string{},
+		Category:    "network_egress",
+		Subcategory: "Egress",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		FourEyes:    &yes, // it opens a path into the firm
+		Since:       "0.1.0",
+	},
+	{
 		Key:   "data.allowed_cidrs",
 		Label: "Networks data sources may be in",
 		Help: "Every data source's servers must lie inside these networks, so nobody can grant a whole private range. " +

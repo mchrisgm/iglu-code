@@ -89,24 +89,29 @@ func Lookup(q *store.Queries, global Settings, ents Entitlements, data DataHosts
 			for _, a := range addresses {
 				if e := entryOf(a); e != "" {
 					ig.Rules.Always = append(ig.Rules.Always, e)
+					ig.Rules.Internal = append(ig.Rules.Internal, e)
 				}
 			}
 		}
 		if err := aiRules(ctx, q, global, &ig.Rules, chosenAI, entitledAI); err != nil {
 			return Igloo{}, fmt.Errorf("egress: AI providers of %s: %w", ig.ID, err)
 		}
+		// A wildcard never leads inside: whoever controls one name under it
+		// could point it at anything in the listed networks.
+		for _, d := range ig.Rules.AIOpen {
+			if !strings.HasPrefix(d, "*.") {
+				ig.Rules.Internal = append(ig.Rules.Internal, d)
+			}
+		}
+		if ig.Rules.InternalNetworks, err = Networks(global, "network.internal_service_cidrs"); err != nil {
+			return Igloo{}, err
+		}
 		if data != nil {
 			if ig.Rules.Data, err = data(ctx, ig.ID); err != nil {
 				return Igloo{}, fmt.Errorf("egress: data of %s: %w", ig.ID, err)
 			}
-			var networks []string
-			if err := global.Decode("data.allowed_cidrs", &networks); err != nil {
+			if ig.Rules.DataNetworks, err = Networks(global, "data.allowed_cidrs"); err != nil {
 				return Igloo{}, err
-			}
-			for _, n := range networks {
-				if p, err := netip.ParsePrefix(n); err == nil {
-					ig.Rules.DataNetworks = append(ig.Rules.DataNetworks, p.Masked())
-				}
 			}
 		}
 		if err := global.Decode("network.egress_blocklist", &ig.Rules.Blocklist); err != nil {
@@ -117,6 +122,21 @@ func Lookup(q *store.Queries, global Settings, ents Entitlements, data DataHosts
 		}
 		return ig, nil
 	}
+}
+
+// Networks reads a setting that lists CIDRs.
+func Networks(global Settings, key string) ([]netip.Prefix, error) {
+	var raw []string
+	if err := global.Decode(key, &raw); err != nil {
+		return nil, err
+	}
+	var out []netip.Prefix
+	for _, r := range raw {
+		if p, err := netip.ParsePrefix(r); err == nil {
+			out = append(out, p.Masked())
+		}
+	}
+	return out, nil
 }
 
 // aiRules opens the AI providers the igloo reaches and closes the rest of

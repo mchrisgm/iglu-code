@@ -1713,6 +1713,22 @@ Public registry domains. The public package registries. While a person's policie
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `network.internal_service_cidrs`
+
+Internal registry and AI gateway networks. The internal networks package registries and AI gateways may be in. An igloo reaches an internal address through the egress proxy only when the name is a registry of its own package profiles or a domain of an AI provider it chose (a wildcard domain never does), and the address is in one of these. Empty allows none.
+
+| | |
+|---|---|
+| Type | list of cidr |
+| Default | `[]` |
+| Subcategory | Egress |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `network.network_mode`
 
 Network access. What an igloo may reach outside Iglu: nothing, only the allowed egress sets and domains, or the open internet.
