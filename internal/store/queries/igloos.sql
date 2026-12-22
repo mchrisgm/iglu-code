@@ -43,10 +43,11 @@ SELECT vmid, node, name, tags, first_seen, last_seen FROM igloo_orphans ORDER BY
 -- name: InsertIgloo :one
 -- A new igloo waits in the provision queue.
 INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json, repo_refs_json, moved_from, runtimes_json, billing_group_id, project_id, restore_from,
-                    practice, practice_tutorial, scm_providers)
+                    practice, practice_tutorial, scm_providers, kind, pr_ref_json)
 VALUES (@owner_id, @name, @description, @template_id, @template_version, @settings_json, coalesce(sqlc.narg(repo_refs_json)::jsonb, '[]'),
         sqlc.narg(moved_from), coalesce(sqlc.narg(runtimes_json)::jsonb, '{}'), sqlc.narg(billing_group_id), sqlc.narg(project_id), sqlc.narg(restore_from),
-        sqlc.narg(practice_tutorial)::text IS NOT NULL, sqlc.narg(practice_tutorial), coalesce(sqlc.narg(scm_providers)::text[], '{}'))
+        sqlc.narg(practice_tutorial)::text IS NOT NULL, sqlc.narg(practice_tutorial), coalesce(sqlc.narg(scm_providers)::text[], '{}'),
+        CASE WHEN sqlc.narg(pr_ref_json)::jsonb IS NULL THEN 'normal' ELSE 'pr' END, coalesce(sqlc.narg(pr_ref_json)::jsonb, '{}'))
 RETURNING id;
 
 -- name: AddIglooProvider :exec
@@ -290,8 +291,28 @@ SELECT pg_advisory_xact_lock(hashtextextended('igloos.create:' || @owner_id::tex
 -- A quarantined igloo still counts, unless an admin excluded it (§15.2).
 -- Practice igloos never count (§29.3).
 SELECT count(*) FILTER (WHERE kind = 'normal' AND NOT COALESCE((quarantine_json->>'quota_excluded')::boolean, false)) AS total,
+       count(*) FILTER (WHERE kind = 'pr' AND NOT COALESCE((quarantine_json->>'quota_excluded')::boolean, false)) AS prs,
        count(*) FILTER (WHERE status NOT IN ('stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined') OR wait_action IS NOT NULL) AS running
 FROM igloos WHERE owner_id = @owner_id AND NOT practice;
+
+-- name: PRIgloos :many
+-- The pull request igloos to look after (spec §11.2): those of one pull
+-- request, or with no provider all of them. A repository's name has no case
+-- at either provider.
+SELECT * FROM igloos
+WHERE kind = 'pr' AND status <> 'deleting'
+  AND (@provider::text = '' OR (pr_ref_json->>'provider' = @provider AND lower(pr_ref_json->>'repo') = lower(@repo::text) AND (pr_ref_json->>'number')::int = @number::int))
+ORDER BY id;
+
+-- name: LockPRIgloo :one
+SELECT * FROM igloos WHERE id = @id AND kind = 'pr' FOR UPDATE;
+
+-- name: SetIglooPR :exec
+UPDATE igloos SET pr_ref_json = @pr_ref_json WHERE id = @id;
+
+-- name: KeepPRIgloo :one
+-- Makes a pull request igloo a normal one (spec §11.2, "Keep").
+UPDATE igloos SET kind = 'normal' WHERE id = @id AND kind = 'pr' AND status <> 'deleting' RETURNING *;
 
 -- name: LatestTemplates :many
 -- The version new igloos get of each template (spec §12.7): the newest one

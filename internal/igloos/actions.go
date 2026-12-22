@@ -161,6 +161,9 @@ func (s *Service) retryable(ctx context.Context, ig Igloo) error {
 }
 
 func (s *Service) startWork(ctx context.Context, ig Igloo) error {
+	if err := s.noteWork(ctx, ig.ID, WorkUnknown); err != nil {
+		return err
+	}
 	if err := s.resize(ctx, ig); err != nil {
 		return err
 	}
@@ -265,9 +268,13 @@ func diskMB(entry string) (int64, bool) {
 	return 0, false
 }
 
-// stopWork saves the editor settings of an igloo that is up and stops it.
+// stopWork saves the editor settings of an igloo that is up and stops it. A
+// pull request igloo's unpushed work is noted, as nobody can ask after this.
 func (s *Service) stopWork(ctx context.Context, ig Igloo) error {
 	s.saveSettings(ctx, ig)
+	if err := s.noteWork(ctx, ig.ID, s.workIn(ctx, ig)); err != nil {
+		return err
+	}
 	return s.shutDown(ctx, ig)
 }
 

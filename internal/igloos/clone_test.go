@@ -25,7 +25,16 @@ func (d *dialled) Clone(_ context.Context, req agentapi.CloneRequest) (agentapi.
 	if d.cloneErr != nil {
 		return agentapi.Cloned{}, d.cloneErr
 	}
-	return agentapi.Cloned{Dir: req.Dir, Pins: d.pins}, nil
+	got := agentapi.Cloned{Dir: req.Dir, Pins: d.pins}
+	if req.PR != nil {
+		got.Head = "c1"
+	}
+	return got, nil
+}
+
+func (d *dialled) UpdatePR(_ context.Context, req agentapi.PRUpdate) (agentapi.Cloned, error) {
+	d.prUpdates = append(d.prUpdates, req)
+	return agentapi.Cloned{Dir: req.Dir, Head: "c2"}, d.prErr
 }
 
 func (d *dialled) CloneProgress(context.Context, string) (int, error) {
@@ -35,8 +44,21 @@ func (d *dialled) CloneProgress(context.Context, string) (int, error) {
 	return d.percent, nil
 }
 
-// repos is what the owner may clone: firm/app on GitHub, with a token.
-type repos struct{ signedOut bool }
+// repos is what the owner may clone: firm/app on GitHub, with a token. pull
+// is its one pull request.
+type repos struct {
+	signedOut bool
+	pull      func() (source.PullRequest, error)
+}
+
+func (r repos) Pull(ctx context.Context, user, provider, fullName string, _ int) (source.Repo, source.PullRequest, error) {
+	repo, err := r.Repo(ctx, user, provider, fullName)
+	if err != nil {
+		return repo, source.PullRequest{}, err
+	}
+	pr, err := r.pull()
+	return repo, pr, err
+}
 
 func (r repos) Repo(_ context.Context, _, provider, fullName string) (source.Repo, error) {
 	if r.signedOut {

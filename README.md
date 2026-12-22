@@ -226,6 +226,8 @@ wins. A value that is not valid stops the server from starting.
 | `GITHUB_ORGS` | `[]` | `identity.github_orgs`: The firm's GitHub organisations. Only an active member of at least one of them can sign in with GitHub, checked at every sign-in. With none listed, GitHub sign-in is off. |
 | `ADO_ORGS` | `[]` | `source.ado_orgs`: The firm's Azure DevOps organisations. People who signed in with Microsoft see the repositories Azure DevOps lets them see in these organisations, so Iglu asks them to consent to reading Azure DevOps code. With none listed, Azure DevOps is off. |
 | `TRUSTED_REPO_PATTERNS` | `[]` | `source.trusted_repo_patterns`: The repositories whose .iglu.yml or devcontainer.json may shape the igloos made from them, as globs over org/repo or org/project/repo, such as firm/*. Whoever can change such a repository chooses what its setup runs in those igloos, so list only repositories the firm controls. People also need the Repository settings files policy. With none listed, no file is honoured. |
+| `ALLOW_FORK_PRS` | `false` | `source.allow_fork_prs`: Whether a pull request igloo may be made for a pull request that comes from another repository. Its code may be from somebody who may not write to the repository, and it runs in the igloo of whoever opens it. |
+| `PR_IGLOO_GRACE_HOURS` | `24` | `source.pr_igloo_grace_hours`: How many hours after a pull request is merged or closed its igloos are deleted. They are saved and stopped at once, and kept when their owner keeps them, when they hold work that is not pushed, and while they are on legal hold. |
 | `SUSPENDED_DELETE_DAYS` | `14` | `identity.suspended_delete_days`: How many days after a person is suspended their igloos are deleted. Igloos on legal hold are kept. Reinstating the person before then keeps them. |
 | `CPU_OVERCOMMIT` | `3` | `capacity.cpu_overcommit`: How many igloo cores Iglu admits for each physical core on the cluster. Above this, a create, start or resume waits for capacity. |
 | `MEM_OVERCOMMIT` | `1` | `capacity.mem_overcommit`: How much igloo memory Iglu admits for each byte of memory on the cluster. 1 admits no more than the cluster has. |
@@ -479,6 +481,7 @@ could work around it (spec §5.6). The table is generated from the settings regi
 | `data.download_from_drives` | Download from drives | hard |
 | `features.download_approval` | Download approval | hard |
 | `defaults.dialog` | Pre-selected dialog values | advisory |
+| `defaults.pr_size` | Size of pull request igloos | advisory |
 <!-- control-table:end -->
 
 Secret scanning is one of the advisory ones: the hooks in the igloo catch a secret before it

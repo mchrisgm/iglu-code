@@ -97,7 +97,7 @@ func (s *Server) updatePR(w http.ResponseWriter, r *http.Request) {
 	}
 	slog.Info("updated a pull request", "dir", req.Dir, "number", req.PR.Number)
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(agentapi.Cloned{Dir: req.Dir, Head: head})
+	_ = json.NewEncoder(w).Encode(agentapi.Cloned{Dir: req.Dir, Head: head, Pins: s.clonedPins(req.Dir)})
 }
 
 // lostByReset says what checking a branch out anew would lose: files changed

@@ -389,3 +389,17 @@ func dialogDefaults(fields []Definition) Definition {
 	return policy(Definition{Key: "defaults.dialog", Label: "Pre-selected dialog values", Help: "Values the new-igloo dialog starts with, such as the size or the apps. A suggestion: the person can change them, and a value beyond what they are allowed is not offered.",
 		Type: TypeObject, Fields: parts, Default: map[string]any{}, Category: "igloos_resources", Subcategory: "Dialog defaults", Merge: MergeFieldwise, Control: ControlAdvisory})
 }
+
+// prSize declares the other half of the defaults block: the smaller size a
+// pull request igloo starts with (spec §11.2).
+func prSize(fields []Definition) Definition {
+	var parts []Definition
+	for _, f := range fields {
+		if slices.Contains([]string{"igloos.cores", "igloos.memory_mb", "igloos.disk_gb"}, f.Key) {
+			f.Merge = MergePreference
+			parts = append(parts, f)
+		}
+	}
+	return policy(Definition{Key: "defaults.pr_size", Label: "Size of pull request igloos", Help: "The size the dialog starts with for an igloo that reviews a pull request, where it is smaller than the person's usual size. A part left out is as usual. A suggestion: the person can change it within what they are allowed.",
+		Type: TypeObject, Fields: parts, Default: map[string]any{"igloos.cores": 2, "igloos.memory_mb": 4096}, Category: "igloos_resources", Subcategory: "Dialog defaults", Merge: MergeFieldwise, Control: ControlAdvisory})
+}

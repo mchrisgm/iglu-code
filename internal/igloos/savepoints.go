@@ -215,6 +215,13 @@ func (s *Service) rollback(ctx context.Context, id, name, verb string, by audit.
 				return fmt.Errorf("save point %s could not be deleted: %w", l, err)
 			}
 		}
+		work := WorkUnknown
+		if name == BaseSnapshot { // taken before anything was cloned
+			work = WorkNone
+		}
+		if err := s.noteWork(ctx, ig.ID, work); err != nil {
+			return err
+		}
 		if err := s.task(ctx, func() (string, error) { return s.pve.Rollback(ctx, ig.Node, vmid, name) }); err != nil {
 			return fmt.Errorf("the igloo could not go back to %s: %w", name, err)
 		}
