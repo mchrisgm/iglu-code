@@ -186,6 +186,11 @@ sign-in app for write would make everyone's tokens writable (D-132, D-169). Crea
 Azure DevOps repository needs `vso.code_manage`, which the push app asks only from people
 whose policies allow `projects.create_repos` with an Azure DevOps location.
 
+**GitHub App permission for new repositories.** If people may make repositories from
+projects, the GitHub App needs the repository permission **Administration: Read and
+write**: creating a repository and adding a team to it both require it. The
+[GitHub sign-in guide](docs/admin/sign-in-github.md) lists the calls.
+
 **Matching GitHub sign-ins by email.** People can be set up before their first sign-in
 ([invitations](docs/admin/invitations.md)); GitHub-only people are matched on the login an
 admin enters. `identity.match_github_by_email` is off by default. Turned on, a verified
