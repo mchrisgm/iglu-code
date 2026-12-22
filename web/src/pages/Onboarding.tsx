@@ -183,6 +183,11 @@ export function GettingStarted({ onNewIgloo, firstIgloo }: { onNewIgloo: () => v
                         New igloo
                       </Button>
                     )}
+                    {s.id === 'sample' && (
+                      <Link className="btn btn--secondary" to="/projects">
+                        Go to Projects
+                      </Link>
+                    )}
                     {(s.id === 'site' || s.id === 'data') && firstIgloo && (
                       <Link className="btn btn--secondary" to={s.id === 'site' ? `/igloos/${firstIgloo}?tab=hosting` : `/igloos/${firstIgloo}`}>
                         Go to your igloo

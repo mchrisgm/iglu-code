@@ -19,11 +19,12 @@ type ChecklistStep struct {
 	Requires string
 }
 
-// Checklist is the getting-started checklist in order. "Run a sample" joins
-// it with the sample projects (issue #311).
+// Checklist is the getting-started checklist in order. A sample is run by
+// making a project from one of the guided sample starters.
 var Checklist = []ChecklistStep{
 	{ID: "create", Action: "igloo.create"},
 	{ID: "open", Action: "igloo.open"},
+	{ID: "sample", Action: "project.sample", Requires: "learning.samples && projects.enabled && projects.create_repos"},
 	{ID: "finish", Action: "igloo.finish"},
 	{ID: "site", Action: "site.create", Requires: "hosting.enabled"},
 	{ID: "data", Action: "data.attach", Requires: "size(data_access) > 0"},

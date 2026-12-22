@@ -90,6 +90,12 @@ the page the person is on. "What's new" comes from the release notes built into 
 release (`releasenotes/notes.yaml`): after an upgrade, each person sees the notes for
 features they are entitled to, once.
 
+Two guided samples, **Analyst sample** and **Developer sample**, are built-in repository
+starters with a README walkthrough. Making a project from one ticks "Run a sample" on the
+checklist, which shows to people who may create repositories. The policy field
+`learning.samples` (on by default) offers them without listing them in
+`projects.repo_templates`; turn it off for a group to hide them.
+
 ## First-day path and required training
 
 Each person's first-day path lists, in order, the tutorials their policies require

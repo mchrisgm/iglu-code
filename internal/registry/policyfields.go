@@ -291,6 +291,8 @@ var policyFields = []Definition{
 		Type: TypeBool, Default: true, Category: "general", Subcategory: "Learning", Merge: MergeOr, Control: ControlHard}),
 	policy(Definition{Key: "learning.nudges", Label: "Learning nudges", Help: "Whether Iglu suggests a short tutorial when a person first meets a feature.",
 		Type: TypeBool, Default: true, Category: "general", Subcategory: "Learning", Merge: MergeOr, Control: ControlHard}),
+	policy(Definition{Key: "learning.samples", Label: "Guided samples", Help: "Whether the guided analyst and developer samples are offered as repository templates and on the getting-started checklist.",
+		Type: TypeBool, Default: true, Category: "general", Subcategory: "Learning", Merge: MergeOr, Control: ControlHard}),
 	// Data access (§8.3) and download approval (§16.1).
 	policy(Definition{Key: "data.data_access", Label: "Data access rules", Help: "Which data sources a person may attach, how, and under what conditions. Each rule names its sources with a selector such as slug:trades-uat or env:uat&class:internal; a restricted source is matched only by its slug. Rules are kept apart: any rule whose conditions an igloo meets may be used. Read access is enforced for drives, storage and service accounts; for a person's own or Entra sign-in to a database it is advisory, since the database's permissions decide.",
 		Type: TypeList, Elem: TypeObject, Item: &Definition{Key: "rule", Label: "Rule", Type: TypeObject, Fields: []Definition{

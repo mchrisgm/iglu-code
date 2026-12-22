@@ -224,6 +224,23 @@ Learning nudges. Whether Iglu suggests a short tutorial when a person first meet
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `learning.samples`
+
+Guided samples. Whether the guided analyst and developer samples are offered as repository templates and on the getting-started checklist.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `true` |
+| Subcategory | Learning |
+| Scopes | global, policy, user_override |
+| Policy merge | or |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ## Identity & sessions
 
 ### `identity.login_providers`

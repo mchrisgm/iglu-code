@@ -15084,7 +15084,7 @@ components:
       properties:
         id:
           type: string
-          enum: [create, open, finish, site, data]
+          enum: [create, open, sample, finish, site, data]
         done:
           type: boolean
         done_at:

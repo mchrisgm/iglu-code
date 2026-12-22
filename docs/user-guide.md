@@ -74,6 +74,9 @@ works on it.
 
 - **New project** can make a new repository for you, named by your firm's rules and with
   starter files, or use repositories you already have.
+- **Guided samples.** Choose **Analyst sample** or **Developer sample** as the starter to learn by
+  doing: open the new repository in an igloo and follow its README. It is the "Run a sample" step
+  of Getting started.
 - **Collaborators** see the project and can make igloos for it. Each repository still decides
   for itself who may open it, so ask its owner if a colleague cannot.
 - **Archive project** takes it off your list. Its repositories and igloos stay as they are.

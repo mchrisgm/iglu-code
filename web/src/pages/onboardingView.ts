@@ -9,6 +9,7 @@ type StepID = Onboarding['steps'][number]['id']
 export const stepText: Record<StepID, string> = {
   create: 'Create your first igloo',
   open: 'Open it in your browser',
+  sample: 'Run a sample: make a project from a guided sample',
   finish: 'Save your work with Finish',
   site: 'Name a hosted site',
   data: 'Attach a data source',

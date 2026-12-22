@@ -2580,6 +2580,7 @@ const (
 	OnboardingStepIdData   OnboardingStepId = "data"
 	OnboardingStepIdFinish OnboardingStepId = "finish"
 	OnboardingStepIdOpen   OnboardingStepId = "open"
+	OnboardingStepIdSample OnboardingStepId = "sample"
 	OnboardingStepIdSite   OnboardingStepId = "site"
 )
 
@@ -2593,6 +2594,8 @@ func (e OnboardingStepId) Valid() bool {
 	case OnboardingStepIdFinish:
 		return true
 	case OnboardingStepIdOpen:
+		return true
+	case OnboardingStepIdSample:
 		return true
 	case OnboardingStepIdSite:
 		return true

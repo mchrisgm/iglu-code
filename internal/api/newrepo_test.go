@@ -158,7 +158,7 @@ func TestProjectChoicesAndIglooProjects(t *testing.T) {
 	}
 	c := decode[GetProjectChoices200JSONResponse](t, send(s, http.MethodGet, "/api/projects/choices", "", alice))
 	if !c.Enabled || !c.CreateRepos || c.GitPush || c.AllowedVisibility != "private" || len(c.Locations) != 1 || c.Locations[0].Id != "on" ||
-		len(c.NamingRules) != 1 || c.NamingRules[0].Id != "r1" || len(c.Templates) != 2 || c.Templates[0].Id != "react-vite" {
+		len(c.NamingRules) != 1 || c.NamingRules[0].Id != "r1" || len(c.Templates) != 4 || c.Templates[0].Id != "react-vite" {
 		t.Errorf("choices = %+v", c)
 	}
 	p := decode[ProjectDetail](t, send(s, http.MethodPost, "/api/projects", `{"name":"Mine"}`, alice))

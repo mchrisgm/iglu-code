@@ -8846,7 +8846,7 @@ export interface components {
         };
         OnboardingStep: {
             /** @enum {string} */
-            id: "create" | "open" | "finish" | "site" | "data";
+            id: "create" | "open" | "sample" | "finish" | "site" | "data";
             done: boolean;
             /** Format: date-time */
             done_at?: string;
