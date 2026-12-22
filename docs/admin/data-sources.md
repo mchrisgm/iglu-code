@@ -50,7 +50,7 @@ read answers carry `people`, the names of the owners and steward by id.
 | `postgres` | `host`, `port` (5432), `database`, `sslmode` (verify-full), `target_session_attrs`, `ca_bundle` |
 | `mysql` | `host`, `port` (3306), `database`, `tls_mode` (VERIFY_IDENTITY), `ca_bundle` |
 | `oracle` | `host`, `port` (1521), `service_name`, `ca_bundle` |
-| `odbc_generic` | `host`, `port`, `driver`, `dsn` (no credentials in it) |
+| `odbc_generic` | `host`, `port`, `driver` (`ODBC Driver 18 for SQL Server`, `PostgreSQL Unicode` or `ANSI`, `MariaDB Unicode`, `Oracle 23 ODBC driver`), `dsn` (only the driver's known connection keys, such as `Server`; no credentials) |
 | `snowflake` | `account`, `warehouse`, `database`, `schema`, `token_scope` (with `entra_token`) |
 | `databricks` | `host`, `http_path`, `catalog`, `schema` |
 | `azure_blob`, `adls` | `account`, `container`, `prefix` |

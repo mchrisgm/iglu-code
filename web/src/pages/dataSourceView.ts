@@ -72,8 +72,14 @@ export const configFields: Record<DataSourceType, ConfigField[]> = {
   odbc_generic: [
     host,
     { key: 'port', label: 'Port', kind: 'number', required: true },
-    { key: 'driver', label: 'Driver', kind: 'text', required: true, help: 'The name of a driver installed in the template.' },
-    { key: 'dsn', label: 'DSN settings', kind: 'pairs', help: 'One key=value per line. Never a user name or password: those come from the broker.' },
+    {
+      key: 'driver',
+      label: 'Driver',
+      kind: 'choice',
+      choices: ['ODBC Driver 18 for SQL Server', 'PostgreSQL Unicode', 'PostgreSQL ANSI', 'MariaDB Unicode', 'Oracle 23 ODBC driver'],
+      help: 'A driver installed in the template.',
+    },
+    { key: 'dsn', label: 'DSN settings', kind: 'pairs', help: 'One key=value per line, such as Server=db1. Only settings the driver is known to take. Never a user name or password: those come from the broker.' },
   ],
   snowflake: [
     { key: 'account', label: 'Account', kind: 'text', required: true, placeholder: 'myorg-myaccount' },

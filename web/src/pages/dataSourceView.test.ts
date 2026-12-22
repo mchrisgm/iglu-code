@@ -57,10 +57,10 @@ describe('the data source form', () => {
       seal: true,
       subpaths_allowed: ['desk', 'other'],
     })
-    expect(configBody('odbc_generic', { host: 'db', port: '6000', driver: 'Vertica', dsn: 'Database=sales\nSSLMode = require' })).toEqual({
+    expect(configBody('odbc_generic', { host: 'db', port: '6000', driver: 'PostgreSQL Unicode', dsn: 'Database=sales\nSSLMode = require' })).toEqual({
       host: 'db',
       port: 6000,
-      driver: 'Vertica',
+      driver: 'PostgreSQL Unicode',
       dsn: { Database: 'sales', SSLMode: 'require' },
     })
     expect(configBody('nfs', { server: 'nas', export: '/x', nfs_version: '4.2', options: 'ro, nosuid', host: 'ignored' })).toEqual({
