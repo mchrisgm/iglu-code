@@ -89,6 +89,16 @@ test('finance sets rates that start later, and takes them back', async ({ page }
   await settled(page)
   expect((await scan(page)).violations).toEqual([])
   await shot(page, 'usage-rates-new', project)
+  // The first try needs a sign-in from the last few minutes; what was typed is there again after it.
+  await page.route(
+    '**/api/admin/usage-rates',
+    (route) => route.fulfill({ status: 403, json: { error: 'step_up_required', message: "Sign in again to confirm it's you, then try again.", details: { sign_in: '/auth/login/microsoft?fresh=true' } } }),
+    { times: 1 },
+  )
+  await dialog.getByRole('button', { name: 'Set rates' }).click()
+  await page.getByRole('dialog', { name: 'Sign in again to continue' }).getByRole('link', { name: 'Sign in again' }).click()
+  await page.getByRole('link', { name: 'Ivan Iyer' }).click()
+  await expect(dialog.getByLabel('From')).toHaveValue(from)
   await dialog.getByRole('button', { name: 'Set rates' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Rates set.' })).toBeVisible()
   const made = rates.getByRole('listitem').filter({ hasText: from.slice(0, 4) })

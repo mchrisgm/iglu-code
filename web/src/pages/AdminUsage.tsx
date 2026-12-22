@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useOutletContext, useSearchParams } from 'react-router'
+import { Link, useLocation, useOutletContext, useSearchParams } from 'react-router'
 import { getJSON, sendJSON, type Me } from '../api/client'
 import { Button, ButtonLink, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { dateFormat, dayOf, fromWall } from '../time'
+import { stepUp } from './roleDraft'
 import { StepUp } from './StepUp'
 import { Report } from './Usage'
-import { draftOfRates, formOfRates, monthName, priceText, prices, rateState, statementPath, type RatesForm, type UsageRates } from './usageView'
+import { draftOfRates, formOfRates, keptRates, monthName, priceText, prices, rateState, statementPath, type RatesForm, type UsageRates } from './usageView'
 import { refusal, useChange } from './useChange'
 import { useLoad } from './useLoad'
 import './usage.css'
@@ -42,12 +43,18 @@ export function UsageRatesPage() {
   const me = useOutletContext<Me>()
   const may = me.permissions.includes('rates.propose')
   const loaded = useLoad(() => getJSON<{ rates: UsageRates[] }>('/api/admin/usage-rates'))
-  const [adding, setAdding] = useState(false)
+  const { pathname } = useLocation()
+  const [kept, setKept] = useState(() => keptRates(stepUp.take(sessionStorage, pathname)))
+  const [adding, setAdding] = useState(!!kept)
   const [removing, setRemoving] = useState<UsageRates>()
   const [notice, setNotice] = useState('')
   const rates = loaded.status === 'ready' ? loaded.data.rates : []
-  const done = (said: string) => {
+  const closeNew = () => {
     setAdding(false)
+    setKept(undefined)
+  }
+  const done = (said: string) => {
+    closeNew()
     setRemoving(undefined)
     setNotice(said)
     loaded.refresh()
@@ -124,14 +131,14 @@ export function UsageRatesPage() {
           })}
         </ul>
       )}
-      {adding && <NewRates from={rates.find((r) => r.in_force) ?? rates[0]} onClose={() => setAdding(false)} onDone={done} />}
+      {adding && loaded.status === 'ready' && <NewRates from={rates.find((r) => r.in_force) ?? rates[0]} kept={kept} onClose={closeNew} onDone={done} />}
       {removing && <RemoveRates rates={removing} onClose={() => setRemoving(undefined)} onDone={done} />}
     </main>
   )
 }
 
-function NewRates({ from, onClose, onDone }: { from?: UsageRates; onClose: () => void; onDone: (said: string) => void }) {
-  const [form, setForm] = useState<RatesForm>(() => formOfRates(from))
+function NewRates({ from, kept, onClose, onDone }: { from?: UsageRates; kept?: RatesForm; onClose: () => void; onDone: (said: string) => void }) {
+  const [form, setForm] = useState<RatesForm>(() => kept ?? formOfRates(from))
   const set = (change: Partial<RatesForm>) => setForm({ ...form, ...change })
   const { draft, wrong } = draftOfRates(form, fromWall)
   const change = useChange(() => onDone('Rates set.'), onClose)
@@ -179,7 +186,7 @@ function NewRates({ from, onClose, onDone }: { from?: UsageRates; onClose: () =>
           </p>
         )}
       </form>
-      <StepUp open={change.askSignIn} onClose={change.closeSignIn} />
+      <StepUp open={change.askSignIn} onClose={change.closeSignIn} draft={form} />
     </Dialog>
   )
 }
@@ -193,7 +200,7 @@ function NamedPrices({ legend, item, rows, onRows, error }: { legend: string; it
     <fieldset className="rates__named">
       <legend>{legend}</legend>
       {rows.map((r, i) => (
-        <div key={i}>
+        <div key={i} role="group" aria-label={`${item} ${i + 1}`}>
           <TextField label={item} value={r.name} maxLength={100} onChange={(e) => change(i, { name: e.target.value })} />
           <TextField label="Price" inputMode="decimal" value={r.price} onChange={(e) => change(i, { price: e.target.value })} />
           <Button variant="ghost" onClick={() => onRows(rows.filter((_, j) => j !== i))} aria-label={`Remove ${r.name || `this ${item.toLowerCase()}`}`}>

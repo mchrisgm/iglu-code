@@ -16,9 +16,11 @@ export type UsageRatesDraft = Schemas['UsageRatesDraft']
 /** "£12.40"; usage from before the first rates has no currency, and so no price. */
 export const money = (n: number, currency: string) => (currency ? new Intl.NumberFormat('en-GB', { style: 'currency', currency }).format(n) : 'No price')
 
-/** For above a bar, where pence stop mattering at a hundred. */
+/** For above a bar, where pence stop mattering at a hundred and a phone has room for six characters. */
 export const shortMoney = (n: number, currency: string) =>
-  n < 100 || !currency ? money(n, currency) : new Intl.NumberFormat('en-GB', { style: 'currency', currency, maximumFractionDigits: 0 }).format(n)
+  n < 100 || !currency
+    ? money(n, currency)
+    : new Intl.NumberFormat('en-GB', { style: 'currency', currency, ...(n < 10_000 ? { maximumFractionDigits: 0 } : { notation: 'compact', maximumFractionDigits: 1 }) }).format(n)
 
 /** A typed amount, to the penny: null for an empty field, undefined for one that is not an amount. */
 export function parseMoney(typed: string): number | null | undefined {
@@ -89,8 +91,9 @@ const nothing = { ...Object.fromEntries(parts.map((p) => [p.key, 0])), total: 0 
 export function perMonth(rows: UsageRow[], months: string[]): MonthCost[] {
   const latest = rows.filter((r) => r.currency).at(-1)?.currency ?? ''
   return months.map((month) => {
-    const priced = rows.find((r) => r.key === month && r.currency)
-    return { month, currency: priced?.currency ?? latest, cost: priced?.cost ?? nothing }
+    const used = rows.filter((r) => r.key === month)
+    const priced = used.find((r) => r.currency)
+    return { month, currency: priced?.currency ?? (used.length > 0 ? '' : latest), cost: priced?.cost ?? nothing }
   })
 }
 
@@ -151,9 +154,9 @@ export function rowName(by: string, r: UsageRow): string {
   return r.key ? deleted || r.key : none
 }
 
-const measures: { key: keyof UsageRow['used']; one: string; many: string }[] = [
-  { key: 'core_hours', one: 'core hour', many: 'core hours' },
-  { key: 'memory_gb_hours', one: 'GB hour of memory', many: 'GB hours of memory' },
+const measures: { key: keyof UsageRow['used']; busy?: keyof UsageRow['used']; one: string; many: string }[] = [
+  { key: 'core_hours', busy: 'core_hours_used', one: 'core hour', many: 'core hours' },
+  { key: 'memory_gb_hours', busy: 'memory_gb_hours_used', one: 'GB hour of memory', many: 'GB hours of memory' },
   { key: 'gpu_hours', one: 'GPU hour', many: 'GPU hours' },
   { key: 'windows_vm_hours', one: 'Windows VM hour', many: 'Windows VM hours' },
   { key: 'disk_gb_hours', one: 'GB hour of disk', many: 'GB hours of disk' },
@@ -162,11 +165,11 @@ const measures: { key: keyof UsageRow['used']; one: string; many: string }[] = [
   { key: 'job_hours', one: 'job hour', many: 'job hours' },
 ]
 
-/** What was used, in words, without what rounds to nothing. */
+/** What was used, in words, without what rounds to nothing: what an igloo was given, and how much of it was in use. */
 export const usedText = (used: UsageRow['used']) =>
-  measures.flatMap(({ key, one, many }) => {
-    const n = Number(used[key].toFixed(1))
-    return n > 0 ? [`${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`] : []
+  measures.flatMap(({ key, busy, one, many }) => {
+    const [n, inUse] = [used[key], busy ? used[busy] : 0].map((v) => Number(v.toFixed(1)))
+    return n > 0 ? [`${n.toLocaleString('en-GB')} ${n === 1 ? one : many}${inUse > 0 ? ` (${inUse.toLocaleString('en-GB')} in use)` : ''}`] : []
   })
 
 /** "£560.00 of £800.00, 70%", with the month's top-ups in the budget. */
@@ -224,6 +227,19 @@ export function formOfRates(r?: UsageRates): RatesForm {
     gpu: rows(r?.per_gpu_hour),
   }
 }
+
+const texts = (v: unknown, ...keys: string[]) => !!v && typeof v === 'object' && keys.every((k) => typeof (v as Record<string, unknown>)[k] === 'string')
+
+/** A form for new rates put away to sign in again, or undefined for anything else. */
+export function keptRates(v: unknown): RatesForm | undefined {
+  const f = v as RatesForm
+  const named = (rows: unknown) => Array.isArray(rows) && rows.every((r) => texts(r, 'name', 'price'))
+  return texts(v, 'from', 'currency', 'basis') && f.prices && texts(f.prices, ...Object.keys(f.prices)) && named(f.ai) && named(f.gpu) ? f : undefined
+}
+
+/** What was typed for a budget (its amount and alert levels) or a top-up (its amount and reason), put away in the same way. */
+export type BudgetWork = { doing: 'set' | 'ask'; first: string; second: string }
+export const keptBudget = (v: unknown): BudgetWork | undefined => (texts(v, 'doing', 'first', 'second') && ['set', 'ask'].includes((v as BudgetWork).doing) ? (v as BudgetWork) : undefined)
 
 const asPrice = (typed: string) => {
   const n = Number(typed.trim())

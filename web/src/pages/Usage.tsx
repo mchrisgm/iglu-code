@@ -81,7 +81,7 @@ function Mine({ mine, months }: { mine: MyUsage; months: MonthCost[] }) {
           {budgetLine(b)}
         </p>
       ))}
-      {!picked.currency && <p className="notice">No prices are set yet, so this shows only what was used.</p>}
+      {!picked.currency && <p className="notice">{monthName(picked.month)} has no prices, so this shows only what was used.</p>}
       <MonthBars months={months} picked={month} onPick={setMonth} />
       <MonthDetail key={month} month={picked} />
     </>
@@ -239,7 +239,8 @@ export function Report({ scope, month }: { scope: 'groups' | 'all'; month: strin
       {on.length > 0 && (
         <ul className="usage-chips" aria-label="Narrowed to">
           {on.map((f) => {
-            const what = `${filterWords[f]} ${names[f] ?? (f === 'cost_centre' || f === 'template' ? params.get(f) : 'chosen')}`
+            const name = names[f] ?? (f === 'cost_centre' || f === 'template' ? params.get(f) : undefined)
+            const what = name ? `${filterWords[f]} ${name}` : `One ${filterWords[f].toLowerCase()}`
             return (
               <li key={f}>
                 <button type="button" onClick={() => set({ [f]: undefined })} aria-label={`Show all, not only ${what}`}>

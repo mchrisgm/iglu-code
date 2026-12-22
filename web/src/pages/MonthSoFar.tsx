@@ -6,9 +6,16 @@ import { budgetLine, money, type MyUsage } from './usageView'
 /** The Dashboard's "This month so far" (spec §14.5), and a team budget that is nearly or wholly used. */
 export function MonthSoFar() {
   const [mine, setMine] = useState<MyUsage>()
+  const [failed, setFailed] = useState(false)
   useEffect(() => {
-    getJSON<MyUsage>('/api/me/usage').then(setMine, () => undefined) // the Usage page says what went wrong
+    getJSON<MyUsage>('/api/me/usage').then(setMine, () => setFailed(true))
   }, [])
+  if (failed)
+    return (
+      <p className="rows__meta">
+        <span>Unable to load this month’s usage.</span> <Link to="/usage">Open Usage</Link>
+      </p>
+    )
   if (!mine) return null
   return (
     <>

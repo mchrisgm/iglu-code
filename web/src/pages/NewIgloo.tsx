@@ -242,16 +242,16 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
   useEffect(() => {
     let current = true // an answer about older settings must not replace a newer one
     const timer = setTimeout(() => {
-      sendJSON<Checked>('POST', '/api/igloos/validate-settings', { settings: chosen(), billing_group }).then(
+      sendJSON<Checked>('POST', '/api/igloos/validate-settings', { settings: chosen(), billing_group: billTo || undefined }).then(
         (r) => current && (setViolations(r.violations), setCosts(r)),
-        () => undefined, // Create checks again and says what is wrong
+        () => current && setCosts({}), // Create checks again and says what is wrong
       )
     }, checkAfter)
     return () => {
       current = false
       clearTimeout(timer)
     }
-  }, [settings, billing_group])
+  }, [settings, billTo])
 
   // Whether an igloo this size would start now or wait for capacity (spec §12.9), checked as the settings are.
   const [estimate, setEstimate] = useState('')
@@ -709,7 +709,8 @@ const dataRefusal = (detail: string, sources: DataRefusal[]) =>
 
 /** What an edit changes, and when it takes effect (spec §5.4: the dialog says which changes need a restart). */
 function RestartNote({ igloo, edits, rebilled }: { igloo: Igloo; edits: { changed: string[]; restart: string[] }; rebilled: boolean }) {
-  if (!edits.changed.length) return <p className="new-igloo__counts">{rebilled ? 'The new team is billed from the next hour.' : 'No changes yet.'}</p>
+  const billed = 'The new team is billed from the next hour.'
+  if (!edits.changed.length) return <p className="new-igloo__counts">{rebilled ? billed : 'No changes yet.'}</p>
   const list = new Intl.ListFormat('en', { type: 'conjunction' })
   const takes = (l: string[]) => (l.length === 1 ? 'takes' : 'take')
   return (
@@ -719,6 +720,7 @@ function RestartNote({ igloo, edits, rebilled }: { igloo: Igloo; edits: { change
         : edits.restart.length
           ? `${list.format(edits.restart)} ${takes(edits.restart)} effect when ${igloo.name} restarts.${edits.restart.length < edits.changed.length ? ' The rest apply within a minute.' : ''}`
           : 'These apply within a minute, with no restart.'}
+      {rebilled && ` ${billed}`}
     </p>
   )
 }

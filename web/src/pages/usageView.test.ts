@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blocked, breakdown, budgetLine, draftOfRates, drill, estimateLine, exportPath, formOfRates, money, monthName, monthsBack, monthSpan, parseMoney, parseThresholds, periods, perMonth, priceText, rateState, rowName, shortMoney, spanOf, spentText, statementPath, usedText, type UsageCost, type UsageRow } from './usageView'
+import { blocked, breakdown, budgetLine, draftOfRates, drill, estimateLine, exportPath, formOfRates, keptBudget, keptRates, money, monthName, monthsBack, monthSpan, parseMoney, parseThresholds, periods, perMonth, priceText, rateState, rowName, shortMoney, spanOf, spentText, statementPath, usedText, type UsageCost, type UsageRow } from './usageView'
 
 const cost = (over: Partial<UsageCost> = {}): UsageCost => ({ cpu: 0, memory: 0, disk: 0, snapshots: 0, archive: 0, backups: 0, egress: 0, ai: 0, gpu: 0, windows: 0, total: 0, ...over })
 const row = (key: string, currency: string, total: number): UsageRow => ({ key, label: '', currency, igloos: 1, used: {} as UsageRow['used'], cost: cost({ total }) })
@@ -15,6 +15,9 @@ describe('money', () => {
   it('drops the pence above a bar once there are hundreds', () => {
     expect(shortMoney(99.5, 'GBP')).toBe('£99.50')
     expect(shortMoney(1234.5, 'GBP')).toBe('£1,235')
+    expect(shortMoney(9999.4, 'GBP')).toBe('£9,999')
+    expect(shortMoney(12345, 'GBP')).toMatch(/^£12\.3k$/i) // the case is the browser's
+    expect(shortMoney(12345, '')).toBe('No price')
   })
   it('reads a typed amount to the penny', () => {
     expect(parseMoney('1,200.50')).toBe(1200.5)
@@ -48,6 +51,10 @@ describe('months', () => {
     // Usage from before the first rates has no currency and no price.
     const got = perMonth([row('2026-11', '', 0), row('2026-11', 'GBP', 5), row('2026-12', 'GBP', 7)], ['2026-10', '2026-11', '2026-12'])
     expect(got.map((m) => [m.month, m.currency, m.cost.total])).toEqual([['2026-10', 'GBP', 0], ['2026-11', 'GBP', 5], ['2026-12', 'GBP', 7]])
+  })
+  it('have no price when everything in them ran before the first rates', () => {
+    const got = perMonth([row('2026-11', '', 0), row('2026-12', 'GBP', 7)], ['2026-11', '2026-12'])
+    expect(got.map((m) => m.currency)).toEqual(['', 'GBP'])
   })
 })
 
@@ -92,8 +99,10 @@ describe('the finance report', () => {
     expect(named('month', '2026-12')).toBe('December 2026')
   })
   it('says what was used, leaving out what was not', () => {
-    const used = Object.fromEntries(['core_hours', 'memory_gb_hours', 'disk_gb_hours', 'egress_gb', 'ai_requests', 'gpu_hours', 'windows_vm_hours', 'job_hours'].map((k) => [k, 0])) as UsageRow['used']
+    const used = Object.fromEntries(['core_hours', 'core_hours_used', 'memory_gb_hours', 'memory_gb_hours_used', 'disk_gb_hours', 'egress_gb', 'ai_requests', 'gpu_hours', 'windows_vm_hours', 'job_hours'].map((k) => [k, 0])) as UsageRow['used']
     expect(usedText({ ...used, core_hours: 312.4, memory_gb_hours: 1248, egress_gb: 0.26 })).toEqual(['312.4 core hours', '1,248 GB hours of memory', '0.3 GB of traffic'])
+    // Rates charge for what was given or what was in use, so both are there to check a cost against.
+    expect(usedText({ ...used, core_hours: 8, core_hours_used: 2.14 })).toEqual(['8 core hours (2.1 in use)'])
     expect(usedText(used)).toEqual([])
     expect(usedText({ ...used, ai_requests: 1, gpu_hours: 0.01 })).toEqual(['1 AI request'])
   })
@@ -111,6 +120,17 @@ describe('budgets', () => {
     expect(parseThresholds('80 50 50')).toEqual([50, 80])
     expect(parseThresholds('')).toEqual([])
     for (const wrong of ['0', '201', 'half', '50.5']) expect(parseThresholds(wrong)).toBeUndefined()
+  })
+})
+
+describe('work kept over a sign-in', () => {
+  it('comes back only as what was put away', () => {
+    expect(keptRates(JSON.parse(JSON.stringify(formOfRates())))).toEqual(formOfRates())
+    expect(keptBudget({ doing: 'set', first: '800', second: '50, 80' })).toEqual({ doing: 'set', first: '800', second: '50, 80' })
+    for (const other of [undefined, null, 'x', {}, { doing: 'delete', first: '', second: '' }, { doing: 'ask', first: 3, second: '' }, { from: '', currency: 'GBP', basis: 'allocated', prices: {}, ai: [{ name: 1 }], gpu: [] }]) {
+      expect(keptRates(other)).toBeUndefined()
+      expect(keptBudget(other)).toBeUndefined()
+    }
   })
 })
 

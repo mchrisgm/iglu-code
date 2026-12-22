@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import { getJSON, sendJSON } from '../api/client'
 import { Button, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
 import { dateFormat } from '../time'
 import { ObjectTabs } from './History'
+import { stepUp } from './roleDraft'
 import { StepUp } from './StepUp'
-import { money, monthName, parseMoney, parseThresholds, spentText, type BudgetTopUp, type GroupBudget } from './usageView'
+import { keptBudget, money, monthName, parseMoney, parseThresholds, spentText, type BudgetTopUp, type BudgetWork, type GroupBudget } from './usageView'
 import { refusal, useChange } from './useChange'
 import { useLoad } from './useLoad'
 import './usage.css'
@@ -86,7 +87,9 @@ export function GroupBudgetPage() {
 
 function GroupBudgetView({ id }: { id: string }) {
   const loaded = useLoad(() => getJSON<GroupBudget>(`/api/admin/budgets/${id}`))
-  const [doing, setDoing] = useState<'set' | 'ask'>()
+  const { pathname } = useLocation()
+  const [kept, setKept] = useState(() => keptBudget(stepUp.take(sessionStorage, pathname)))
+  const [doing, setDoing] = useState(kept?.doing)
   const [notice, setNotice] = useState('')
   const back = (
     <Link to={`/admin/groups/${id}`} className="page__back">
@@ -112,10 +115,15 @@ function GroupBudgetView({ id }: { id: string }) {
     )
   }
   const b = loaded.data
-  const done = (said: string) => {
+  // Loads again after a refusal too, so that opening it again starts from how the budget stands now.
+  const close = () => {
     setDoing(undefined)
-    setNotice(said)
+    setKept(undefined)
     loaded.refresh()
+  }
+  const done = (said: string) => {
+    setNotice(said)
+    close()
   }
   return (
     <main className="page">
@@ -186,20 +194,20 @@ function GroupBudgetView({ id }: { id: string }) {
           <h2 id="budget-topups">Top-ups this month</h2>
           <ul className="rows" aria-label="Top-ups">
             {b.top_ups!.map((t) => (
-              <TopUp key={t.id} topUp={t} budget={b} onDone={done} />
+              <TopUp key={t.id} topUp={t} budget={b} onClose={close} onDone={done} />
             ))}
           </ul>
         </section>
       )}
-      {doing === 'set' && <SetBudget budget={b} onClose={() => setDoing(undefined)} onDone={done} />}
-      {doing === 'ask' && <AskTopUp budget={b} onClose={() => setDoing(undefined)} onDone={done} />}
+      {doing === 'set' && <SetBudget budget={b} kept={kept} onClose={close} onDone={done} />}
+      {doing === 'ask' && <AskTopUp budget={b} kept={kept} onClose={close} onDone={done} />}
     </main>
   )
 }
 
 const states = { pending: ['info', 'Waiting'], approved: ['success', 'Approved'], rejected: ['neutral', 'Rejected'] } as const
 
-function TopUp({ topUp: t, budget: b, onDone }: { topUp: BudgetTopUp; budget: GroupBudget; onDone: (said: string) => void }) {
+function TopUp({ topUp: t, budget: b, onClose, onDone }: { topUp: BudgetTopUp; budget: GroupBudget; onClose: () => void; onDone: (said: string) => void }) {
   const [deciding, setDeciding] = useState<'approve' | 'reject'>()
   const [tone, word] = states[t.status]
   return (
@@ -233,7 +241,7 @@ function TopUp({ topUp: t, budget: b, onDone }: { topUp: BudgetTopUp; budget: Gr
           </Button>
         </div>
       )}
-      {deciding && <Decide topUp={t} budget={b} decision={deciding} onClose={() => setDeciding(undefined)} onDone={(said) => (setDeciding(undefined), onDone(said))} />}
+      {deciding && <Decide topUp={t} budget={b} decision={deciding} onClose={() => (setDeciding(undefined), onClose())} onDone={(said) => (setDeciding(undefined), onDone(said))} />}
     </li>
   )
 }
@@ -278,9 +286,9 @@ function Decide({ topUp, budget, decision, onClose, onDone }: { topUp: BudgetTop
   )
 }
 
-function SetBudget({ budget: b, onClose, onDone }: { budget: GroupBudget; onClose: () => void; onDone: (said: string) => void }) {
-  const [amount, setAmount] = useState(b.amount === undefined ? '' : String(b.amount))
-  const [alerts, setAlerts] = useState(b.alert_thresholds.join(', '))
+function SetBudget({ budget: b, kept, onClose, onDone }: { budget: GroupBudget; kept?: BudgetWork; onClose: () => void; onDone: (said: string) => void }) {
+  const [amount, setAmount] = useState(kept?.first ?? (b.amount === undefined ? '' : String(b.amount)))
+  const [alerts, setAlerts] = useState(kept?.second ?? b.alert_thresholds.join(', '))
   const change = useChange(() => onDone('Budget saved.'), onClose)
   const parsed = parseMoney(amount)
   const levels = parseThresholds(alerts)
@@ -328,14 +336,14 @@ function SetBudget({ budget: b, onClose, onDone }: { budget: GroupBudget; onClos
           </p>
         )}
       </form>
-      <StepUp open={change.askSignIn} onClose={change.closeSignIn} />
+      <StepUp open={change.askSignIn} onClose={change.closeSignIn} draft={{ doing: 'set', first: amount, second: alerts } satisfies BudgetWork} />
     </Dialog>
   )
 }
 
-function AskTopUp({ budget: b, onClose, onDone }: { budget: GroupBudget; onClose: () => void; onDone: (said: string) => void }) {
-  const [amount, setAmount] = useState('')
-  const [reason, setReason] = useState('')
+function AskTopUp({ budget: b, kept, onClose, onDone }: { budget: GroupBudget; kept?: BudgetWork; onClose: () => void; onDone: (said: string) => void }) {
+  const [amount, setAmount] = useState(kept?.first ?? '')
+  const [reason, setReason] = useState(kept?.second ?? '')
   const change = useChange(() => onDone('Asked. Finance has been told, and you hear when it is decided.'), onClose)
   const parsed = parseMoney(amount)
   const ready = !!parsed && !!reason.trim()
@@ -367,7 +375,7 @@ function AskTopUp({ budget: b, onClose, onDone }: { budget: GroupBudget; onClose
           </p>
         )}
       </form>
-      <StepUp open={change.askSignIn} onClose={change.closeSignIn} />
+      <StepUp open={change.askSignIn} onClose={change.closeSignIn} draft={{ doing: 'ask', first: amount, second: reason } satisfies BudgetWork} />
     </Dialog>
   )
 }
