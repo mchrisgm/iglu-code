@@ -16,13 +16,14 @@ import (
 
 // Fake is the mock agent (spec §30): it answers as an enrolled agent in a
 // healthy igloo would.
-// shortcut: it clones nothing and reports the repositories it is given; jobs and the file tree join it with
-// the features that call them (§23).
+// shortcut: it clones nothing and reports the repositories it is given.
 type Fake struct {
 	Version string
 	Repos   []RepoStatus
 	// Editor keeps what SetEditor receives; nil keeps none of it.
 	Editor func(EditorInfo) error
+	// Jobs runs the mock igloos' jobs; nil takes them and runs none.
+	Jobs *FakeJobs
 }
 
 // ApplyConfig implements the agent's POST /apply-config.
@@ -93,6 +94,9 @@ func (f Fake) DiskUsage(context.Context) (DiskUsage, error) {
 func (f Fake) LogStream(ctx context.Context, unit string, _ time.Time, follow bool, fn func(LogLine) error) error {
 	if !LogUnit.MatchString(unit) {
 		return &Refused{Status: 400, Message: "that unit's logs are not available"}
+	}
+	if run, ok := strings.CutPrefix(unit, JobUnit("")); ok && f.Jobs != nil {
+		return f.jobStream(ctx, run, follow, fn)
 	}
 	start := time.Now().UTC()
 	for i, m := range []string{"Started " + unit + ".", "listening on 127.0.0.1:8080", "GET /healthz 200", "token=[masked] refreshed"} {
@@ -286,6 +290,8 @@ var fakeDownloads = map[string]string{
 	"results/summary.csv": "desk,trades,pnl\nRates,412,1200.50\nCredit,128,-310.25\nFX,77,95.00\n",
 	"results/curve.py":    "import os\n\n# the token the notebook used\nTOKEN = \"ghp_" + "8kQ2mZ7xV4nR1tY6uW3pL9sD5fH0jC2bA7eG\"\n\nprint(os.environ.get(\"DESK\"))\n",
 	"config/.env":         "DB_PASS=hunter2\n",
+	// A notebook with a parameters cell, for jobs (spec §23.1).
+	"notebooks/analysis.ipynb": `{"cells":[{"cell_type":"code","execution_count":null,"metadata":{"tags":["parameters"]},"outputs":[],"source":["desk = \"fx\"\n","days = 7"]}],"metadata":{},"nbformat":4,"nbformat_minor":5}`,
 	// On an attached drive, listed only under DriveFolder.
 	DriveFolder + "/research/q3.csv": "desk,pnl\nRates,1200.50\n",
 }

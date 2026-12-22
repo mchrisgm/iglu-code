@@ -1373,11 +1373,35 @@ export interface paths {
          *     stop. Refused with 409 `unsaved_work`, `details.repos` listing them,
          *     while repositories hold work on no remote, unless `save_anyway`; with
          *     409 `save_points_full` when the igloo keeps as many named save points
-         *     as allowed, unless `replace` names one of them. Who may, and
+         *     as allowed, unless `replace` names one of them. Refused with 409
+         *     `jobs_running`, `details.jobs` listing them, while jobs run or wait
+         *     in the igloo, unless `jobs` says what to do about them. Who may, and
          *     `Idempotency-Key`, as for start.
          */
         post: operations["finishIgloo"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/finish-after-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Forget a Finish that waits for the igloo's jobs.
+         * @description The igloo no longer finishes once its jobs have ended (spec §12.8);
+         *     what each job says about the igloo afterwards still holds. Who may,
+         *     as for start. Audited as `igloo.finish_after_jobs_cancel`.
+         */
+        delete: operations["keepIglooRunning"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2839,6 +2863,31 @@ export interface paths {
          *     the value.
          */
         post: operations["issueDataCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/job-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * An igloo's agent reports that a job's run started, goes on or ended.
+         * @description Served only on the internal listener (spec §23.3). The agent sends
+         *     its token as a bearer token, from its igloo's address; anything else
+         *     is a bare 403. It reports each run's start, a heartbeat every 30 s and
+         *     its end, which it sends until Iglu answers. 404 for a run that is not
+         *     this igloo's; 410 for a start or heartbeat of a run that is over for
+         *     Iglu, on which the agent stops its unit.
+         */
+        post: operations["reportJobEvent"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7238,8 +7287,9 @@ export interface paths {
          *     person, so it is checked against their entitlements now and answered
          *     as that route answers (422 `settings_not_allowed`, 409 `name_taken`,
          *     `igloo_limit`, `template_blocked` …). Once the igloo is queued the
-         *     definition is deleted, and its sites are hosted through the site
-         *     route; any it refuses are listed in `sites_not_hosted`. 404
+         *     definition is deleted, its sites are hosted through the site route
+         *     and its jobs are made, switched off, through the job route; any they
+         *     refuse are listed in `sites_not_hosted` and `jobs_not_added`. 404
          *     `not_found` when the person has no definition with that id.
          */
         post: operations["provisionIglooDefinition"];
@@ -8796,6 +8846,246 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The igloo's jobs and what may run there.
+         * @description The igloo's owner, or an admin with `igloos.control` for them (spec
+         *     §23.4). `limits` are the owner's job entitlements narrowed by the igloo's
+         *     own Jobs setting; with `limits.jobs` off, `limits.why` says what turned
+         *     them off, and jobs saved before are kept but not run.
+         */
+        get: operations["listIglooJobs"];
+        put?: never;
+        /**
+         * Save a command or a notebook to run in the igloo.
+         * @description Only the igloo's owner (spec §23): a job is user-level command execution
+         *     in their own igloo, with the igloo's network, data, secrets and AI. The
+         *     command is a program and its arguments, never a shell line. 409 says why
+         *     the rules refuse it, with one of these codes: `not_allowed`, `name`,
+         *     `type`, `command`, `notebook`, `params`, `outputs`, `schedule`,
+         *     `max_schedules`, `timeout`, `options`. Audited as `job.create`, without
+         *     the values of arguments, parameters and variables.
+         */
+        post: operations["createIglooJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/notebooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pick a notebook in the igloo's work folder.
+         * @description Only the igloo's owner: the folders and the notebooks (`.ipynb`) in one
+         *     folder of a running igloo's work folder, for the job editor's picker
+         *     (spec §23.4). 409 `not_running` when the igloo is not running.
+         */
+        get: operations["listIglooNotebooks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every job in the caller's igloos.
+         * @description The My jobs page (spec §23.4), soonest first.
+         */
+        get: operations["listMyJobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/schedule-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The next times a schedule comes round.
+         * @description For the job editor (spec §23.4): the next five times of a five-field
+         *     cron line in a time zone, between two days. A line that is not a schedule
+         *     is not an error: `problem` says what is wrong with it.
+         */
+        get: operations["previewJobSchedule"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A job and what may run in its igloo.
+         * @description The igloo's owner, or an admin with `igloos.control` for them.
+         */
+        get: operations["getJob"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a job and its run history.
+         * @description Only the igloo's owner. Logs and output files stay in the igloo. 409
+         *     `running` while a run is going. Audited as `job.delete`.
+         */
+        delete: operations["deleteJob"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a job, or switch it off and on.
+         * @description Only the igloo's owner. The whole draft is sent. A run already going keeps
+         *     to what it was started with. 409 as for creating. Audited as `job.change`.
+         */
+        patch: operations["updateJob"];
+        trace?: never;
+    };
+    "/api/jobs/{job}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a job now.
+         * @description Only the igloo's owner. A stopped or saved igloo is started for it through
+         *     admission (spec §12.9), and the run waits while the igloo waits for
+         *     capacity. 409 `not_allowed`, or `running` while the job runs already and
+         *     does not queue. Audited as `job.run`.
+         */
+        post: operations["runJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a run of a job, or all that are going.
+         * @description The igloo's owner, or an admin with `igloos.control` for them. The
+         *     program is stopped; a run that waits never starts. 409 `ended` for a run
+         *     that has ended. Audited as `job.cancel`.
+         */
+        post: operations["cancelJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A job's run history.
+         * @description The igloo's owner, or an admin with `igloos.control` for them. The newest 100, kept for `jobs.log_retention_days`.
+         */
+        get: operations["listJobRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/job-runs/{run}/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The end of a run's output.
+         * @description Only the igloo's owner (spec §23.3): up to the last 10 MB of what the
+         *     run wrote, read from the igloo, which keeps the whole log, with injected
+         *     secrets and common tokens masked. `download` sends it as a file, only
+         *     while the igloo's `features.file_download` is on (409 `download_off`
+         *     otherwise), audited as `job.log_download`. 409 `not_running` when the
+         *     igloo is not running, `no_log` when the igloo no longer has it.
+         */
+        get: operations["getJobRunLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/job-runs/{run}/log/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Follow the output of a run that is going.
+         * @description Only the igloo's owner: the run's output from its last 200 lines, as JSON
+         *     lines (`LogLine`) until the run ends, the reader closes it or an hour
+         *     passes, masked as `getJobRunLog` is. 409 `not_running` when the igloo is
+         *     not running.
+         */
+        get: operations["streamJobRunLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/sites": {
         parameters: {
             query?: never;
@@ -9432,7 +9722,7 @@ export interface components {
             body: string;
         };
         /** @enum {string} */
-        SearchType: "igloo" | "project" | "repo" | "site" | "site_name" | "data_source" | "person" | "help" | "setting" | "setting_category" | "group" | "policy" | "role" | "template" | "change_request";
+        SearchType: "igloo" | "project" | "repo" | "site" | "site_name" | "data_source" | "job" | "person" | "help" | "setting" | "setting_category" | "group" | "policy" | "role" | "template" | "change_request";
         SearchRef: {
             type: components["schemas"]["SearchType"];
             id: string;
@@ -10006,6 +10296,8 @@ export interface components {
             }[];
             /** @description The sites it hosts that have not ended (spec §24). */
             sites: components["schemas"]["LiveSite"][];
+            /** @description The jobs running in it now (spec §23). */
+            jobs: components["schemas"]["LiveJobRun"][];
             /**
              * @description The people using it now. Only browser sessions exist until the SSH
              *     gateway, CLI tunnels, desktops and collaboration are built.
@@ -10074,6 +10366,14 @@ export interface components {
             exposure: "private" | "iglu_users" | "firm";
             state: string;
             address: string;
+        };
+        /** @description A job running in an igloo now; its log is the unit iglu-job-RUN. */
+        LiveJobRun: {
+            /** Format: uuid */
+            run: string;
+            name: string;
+            /** Format: date-time */
+            since: string;
         };
         /** @description Someone using an igloo now. */
         LiveSession: {
@@ -10426,6 +10726,8 @@ export interface components {
             data: components["schemas"]["IglooDataChoice"][];
             /** @description Sites hosted again once it is provisioned, checked then (spec §24). */
             sites: components["schemas"]["IglooDefinitionSite"][];
+            /** @description Jobs made again, switched off, once it is provisioned, checked then (spec §23). */
+            jobs: components["schemas"]["JobDraft"][];
             /** Format: date-time */
             created_at: string;
         };
@@ -10994,6 +11296,10 @@ export interface components {
              * @description When a running igloo is stopped unless used; in `GET /api/igloos` only.
              */
             idle_stop_at?: string;
+            /** @description How many of its jobs run or wait to; absent when none, and in `GET /api/igloos` and one igloo's page only. */
+            jobs_running?: number;
+            /** @description It finishes once its jobs have ended (`POST /api/igloos/{id}/finish` with `jobs` as `wait`); absent otherwise. */
+            finish_after_jobs?: boolean;
             /** @description A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none. */
             template_update?: string;
             /** @description Its template version is deprecated, so the Dashboard says so (spec §12.7); absent unless deprecated. */
@@ -11219,6 +11525,11 @@ export interface components {
             access_starts_on?: string;
             /** @description The note their invitation left them, shown with the start date. */
             welcome_note?: string;
+            /**
+             * @description Whether this person may run jobs in their igloos (spec §23.2), or
+             *     has some, which shows the My jobs page.
+             */
+            jobs?: boolean;
             /**
              * @description How many items of open access reviews (spec §13.3) this person may
              *     decide, decided or not, which opens the Reviews page.
@@ -11699,6 +12010,10 @@ export interface components {
         };
         ProvisionedIgloo: components["schemas"]["Igloo"] & {
             sites_not_hosted?: {
+                name: string;
+                message: string;
+            }[];
+            jobs_not_added?: {
                 name: string;
                 message: string;
             }[];
@@ -14135,6 +14450,178 @@ export interface components {
                 [key: string]: "ok" | "failing";
             };
         };
+        /** @description A job as its owner wants it (spec §23.1). Concurrency is skip, after_run return_to_previous and notify_on failure when left out. */
+        JobDraft: {
+            /** @description Unique in its igloo. */
+            name: string;
+            /** @description run_now, scheduled or notebook (a notebook may have a schedule). */
+            type: string;
+            /** @description The program and its arguments, never a shell line; not for a notebook. */
+            argv?: string[];
+            /** @description A notebook's path under /home/dev/work. */
+            notebook?: string;
+            /** @description A notebook's parameters - text, numbers, true or false by name. */
+            params?: {
+                [key: string]: unknown;
+            };
+            /** @description The folder it runs in, /home/dev/work or one inside it. The work folder, or the notebook's own folder, when empty. */
+            workdir?: string;
+            /** @description Environment variables, never secrets. The igloo's own secrets are there too. */
+            env?: {
+                [key: string]: string;
+            };
+            /** @description A five-field cron line - minute, hour, day of the month, month, day of the week. */
+            cron?: string;
+            /** @description The IANA time zone of the schedule; system.display_tz when empty. */
+            tz?: string;
+            /** Format: date */
+            starts_on?: string;
+            /** Format: date */
+            ends_on?: string;
+            timeout_minutes: number;
+            /** @description What a run does while another of the job goes on - skip or queue (at most 5 wait). */
+            concurrency?: string;
+            /** @description What the igloo does once its last job has ended - keep_running, return_to_previous or save_and_stop. */
+            after_run?: string;
+            /** @description success, failure, both or neither. */
+            notify_on?: string[];
+            /** @description Patterns, relative to the folder, of the files a run lists when it ends. */
+            output_files?: string[];
+            /** @description A job switched off is not run by its schedule. On when left out. */
+            enabled?: boolean;
+        };
+        Job: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            igloo_id: string;
+            /** Format: uuid */
+            owner_id: string;
+            /** @description In `GET /api/jobs` only. */
+            igloo_name?: string;
+            /** @description In `GET /api/jobs` only. */
+            igloo_status?: string;
+            /** @description Unique in its igloo. */
+            name: string;
+            /** @description run_now, scheduled or notebook (a notebook may have a schedule). */
+            type: string;
+            /** @description The program and its arguments, never a shell line; not for a notebook. */
+            argv: string[];
+            /** @description A notebook's path under /home/dev/work. */
+            notebook?: string;
+            /** @description A notebook's parameters - text, numbers, true or false by name. */
+            params: {
+                [key: string]: unknown;
+            };
+            /** @description The folder it runs in, /home/dev/work or one inside it. The work folder, or the notebook's own folder, when empty. */
+            workdir: string;
+            /** @description Environment variables, never secrets. The igloo's own secrets are there too. */
+            env: {
+                [key: string]: string;
+            };
+            /** @description A five-field cron line - minute, hour, day of the month, month, day of the week. */
+            cron: string;
+            /** @description The IANA time zone of the schedule; system.display_tz when empty. */
+            tz: string;
+            /** Format: date */
+            starts_on?: string;
+            /** Format: date */
+            ends_on?: string;
+            timeout_minutes: number;
+            /** @description What a run does while another of the job goes on - skip or queue (at most 5 wait). */
+            concurrency: string;
+            /** @description What the igloo does once its last job has ended - keep_running, return_to_previous or save_and_stop. */
+            after_run: string;
+            /** @description success, failure, both or neither. */
+            notify_on: string[];
+            /** @description Patterns, relative to the folder, of the files a run lists when it ends. */
+            output_files: string[];
+            /** @description A job switched off is not run by its schedule. On when left out. */
+            enabled: boolean;
+            /**
+             * Format: date-time
+             * @description When its schedule next starts it; absent with none, or while it is switched off.
+             */
+            next_run_at?: string;
+            last_run?: components["schemas"]["JobLastRun"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        JobLastRun: {
+            /** Format: uuid */
+            id: string;
+            status: components["schemas"]["JobRunStatus"];
+            reason: string;
+            exit_code?: number;
+            /** Format: date-time */
+            queued_at: string;
+            /** Format: date-time */
+            ended_at?: string;
+        };
+        /** @enum {string} */
+        JobRunStatus: "queued" | "starting" | "running" | "succeeded" | "failed" | "timed_out" | "cancelled" | "skipped";
+        JobRun: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            job_id: string;
+            /** Format: uuid */
+            igloo_id: string;
+            status: components["schemas"]["JobRunStatus"];
+            /** @description Why it waits, was skipped or cancelled, or failed; empty otherwise. */
+            reason: string;
+            /** @enum {string} */
+            trigger: "manual" | "schedule" | "api";
+            /**
+             * Format: date-time
+             * @description The time of the schedule it is for.
+             */
+            due_at?: string;
+            /** Format: date-time */
+            queued_at: string;
+            /** Format: date-time */
+            started_at?: string;
+            /** Format: date-time */
+            ended_at?: string;
+            exit_code?: number;
+            /** @description The files its patterns named when it ended, by their path in the work folder. Downloading them follows the igloo's download rules (spec §16). */
+            outputs: components["schemas"]["JobFile"][];
+        };
+        JobFile: {
+            path: string;
+            /** Format: int64 */
+            bytes: number;
+        };
+        /** @description What the owner's policies and the igloo's settings let jobs do (spec §23.2). */
+        JobLimits: {
+            /** @enum {string} */
+            jobs: "off" | "run_now" | "scheduled";
+            /** @description What turned jobs off. */
+            why?: string;
+            max_concurrent: number;
+            max_hours: number;
+            max_schedules: number;
+            /** @description How many schedules the owner has switched on, in all their igloos. */
+            schedules: number;
+            /** @description The time zone a new schedule starts from. */
+            tz: string;
+        };
+        JobEvent: {
+            /** Format: uuid */
+            run_id: string;
+            /** @enum {string} */
+            event: "started" | "heartbeat" | "ended";
+            /**
+             * @description How an ended run went.
+             * @enum {string}
+             */
+            result?: "succeeded" | "failed" | "timed_out" | "cancelled";
+            exit_code?: number;
+            reason?: string;
+            outputs?: components["schemas"]["JobFile"][];
+        };
         /** @description A site as its owner wants it (spec §24.6). */
         SiteDraft: {
             name: string;
@@ -14463,6 +14950,8 @@ export interface components {
         VersionedObject: string;
         VersionNumber: number;
         ChangeRequestId: string;
+        JobId: string;
+        RunId: string;
         SiteId: string;
         IglooId: string;
         DownloadId: string;
@@ -16259,6 +16748,14 @@ export interface operations {
                     save_anyway?: boolean;
                     /** @description A named save point to delete in favour of this one. */
                     replace?: string;
+                    /**
+                     * @description With jobs running (spec §12.8): `wait` keeps the igloo
+                     *     running and finishes it once they have ended (202 with
+                     *     the igloo still `running` and `finish_after_jobs` set);
+                     *     `cancel` cancels them and finishes now.
+                     * @enum {string}
+                     */
+                    jobs?: "wait" | "cancel";
                 };
             };
         };
@@ -16278,6 +16775,32 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    keepIglooRunning: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     restoreIgloo: {
@@ -18284,6 +18807,32 @@ export interface operations {
             400: components["responses"]["Error"];
             403: components["responses"]["Error"];
             429: components["responses"]["Error"];
+        };
+    };
+    reportJobEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobEvent"];
+            };
+        };
+        responses: {
+            /** @description Taken. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
         };
     };
     reportTutorialEvent: {
@@ -28110,6 +28659,378 @@ export interface operations {
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
             410: components["responses"]["Error"];
+        };
+    };
+    listIglooJobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The jobs, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        jobs: components["schemas"]["Job"][];
+                        limits: components["schemas"]["JobLimits"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    createIglooJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobDraft"];
+            };
+        };
+        responses: {
+            /** @description The job, with its next run when it has a schedule. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listIglooNotebooks: {
+        parameters: {
+            query?: {
+                /** @description The folder, relative to the work folder; empty for the work folder itself. */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The folder. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        path: string;
+                        /** @description The folder holds more than were listed. */
+                        truncated: boolean;
+                        entries: {
+                            name: string;
+                            folder: boolean;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    listMyJobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The jobs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        jobs: components["schemas"]["Job"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    previewJobSchedule: {
+        parameters: {
+            query: {
+                cron: string;
+                /** @description An IANA time zone, such as Europe/London. */
+                tz: string;
+                starts_on?: string;
+                ends_on?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The times, or what is wrong. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        times: string[];
+                        problem?: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+        };
+    };
+    getJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job: components["parameters"]["JobId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The job. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        job: components["schemas"]["Job"];
+                        limits: components["schemas"]["JobLimits"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job: components["parameters"]["JobId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The job is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    updateJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job: components["parameters"]["JobId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobDraft"];
+            };
+        };
+        responses: {
+            /** @description The job as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    runJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job: components["parameters"]["JobId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run, queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRun"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    cancelJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job: components["parameters"]["JobId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description The run to cancel; without it, every run of the job that has not ended.
+                     */
+                    run?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The job's newest runs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        runs: components["schemas"]["JobRun"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listJobRuns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job: components["parameters"]["JobId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The runs, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        runs: components["schemas"]["JobRun"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getJobRunLog: {
+        parameters: {
+            query?: {
+                download?: boolean;
+            };
+            header?: never;
+            path: {
+                run: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The log. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    streamJobRunLog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The log lines, one JSON object per line. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     listIglooSites: {

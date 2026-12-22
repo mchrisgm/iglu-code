@@ -67,6 +67,32 @@ sources with ready snippets and **Test connection**, the ports your apps listen 
 sites, your required tutorials and Help. Anything that changes something, such as naming a
 port or asking for data, opens this site so you confirm it here.
 
+## Jobs
+<!-- routes: /jobs -->
+
+A job runs a command or a notebook in one of your igloos without your browser open: when you ask, or
+on a schedule. Make one on the igloo's **Jobs** tab. **My jobs** lists the jobs of all your igloos,
+the soonest first.
+
+1. Choose **New job** and give it a name.
+2. Choose **A command** and fill in the program and each of its arguments, or **A notebook** and its
+   parameters. The command is not a shell line, so quotes and `$` stay as you type them. For a pipe
+   or a redirect, put the lines in a script and run that.
+3. To repeat it, tick **Run it on a schedule** and pick a preset, or write your own cron line. Iglu
+   shows the next five times before you save.
+4. Choose how long it may run, what the igloo does afterwards, and when you hear about it.
+
+- A saved igloo starts for its job. With **Return the igloo to how it was**, it is saved again
+  when its last job ends, unless you used it meanwhile.
+- If Iglu could not start a run on time, it starts late, once, within the time your firm sets
+  (normally an hour). Later than that, the run is listed as skipped, with the reason.
+- Open a job to see its runs, how each one went, its log and the files it made. The log stays in
+  the igloo, so start the igloo to read it.
+- Don't put passwords in arguments or variables. The igloo's own secrets are there for the job.
+- **Finish** asks what to do while jobs run: keep the igloo running until they end, or stop them.
+
+A job can reach only what its igloo can: the same network, data and secrets.
+
 ## A site's page
 <!-- routes: /sites/* -->
 

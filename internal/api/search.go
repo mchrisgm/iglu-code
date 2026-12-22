@@ -231,11 +231,18 @@ func (s *Server) viewableSites(ctx context.Context, userID string, shared []stri
 // searchResults are hits as the API gives them: where each leads, and an
 // igloo's status or a site's address for the palette's actions.
 func (s *Server) searchResults(ctx context.Context, session identity.Session, shared []string, hits []search.Hit) ([]SearchResult, error) {
-	var igloos []string
+	var igloos, jobs []string
 	for _, h := range hits {
-		if h.Type == search.Igloo {
+		switch h.Type {
+		case search.Igloo:
 			igloos = append(igloos, h.ID)
+		case search.Job:
+			jobs = append(jobs, h.ID)
 		}
+	}
+	jobIgloo, err := s.search.JobIgloos(ctx, jobs)
+	if err != nil {
+		return nil, err
 	}
 	status, err := s.search.IglooStatuses(ctx, session.UserID, igloos)
 	if err != nil {
@@ -263,6 +270,10 @@ func (s *Server) searchResults(ctx context.Context, session identity.Session, sh
 		switch h.Type {
 		case search.Igloo:
 			r.Status = optional(status[h.ID])
+		case search.Job:
+			if ig, ok := jobIgloo[h.ID]; ok {
+				r.Link = new("/igloos/" + ig + "?tab=jobs&job=" + h.ID)
+			}
 		case search.Site:
 			if s.hosting != nil {
 				r.Address = optional(s.hosting.Address(h.Title))

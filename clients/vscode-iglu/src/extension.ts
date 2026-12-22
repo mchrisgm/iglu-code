@@ -218,6 +218,10 @@ export function activate(context: vscode.ExtensionContext) {
       const site = which(info?.sites, i)
       if (site) void open((x) => renameSiteLink(x, site.name))()
     }),
+    vscode.commands.registerCommand('iglu.runJob', (i?: unknown) => {
+      const url = which(info?.jobs, i)?.run_url
+      if (url?.startsWith('https://')) void vscode.env.openExternal(vscode.Uri.parse(url))
+    }),
     vscode.commands.registerCommand('iglu.requestAccess', (i: number) => {
       const url = info?.discoverable[i]?.url
       if (url?.startsWith('https://')) void vscode.env.openExternal(vscode.Uri.parse(url))

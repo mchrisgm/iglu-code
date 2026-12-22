@@ -545,6 +545,22 @@ var globalSettings = []Definition{
 		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
 	},
 	{
+		Key:   "jobs.missed_run_grace_minutes",
+		Label: "Make up for a missed run within",
+		Help:  "When Iglu was not running at a job's scheduled time, the job runs once if that was less than this long ago. Later than that, the run is recorded as skipped.",
+		Type:  TypeInt, Default: 60, Min: new(0.0), Max: new(1440.0), Unit: "minutes",
+		Category: "jobs", Subcategory: "Runs", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "jobs.log_retention_days",
+		Label: "Keep job runs and logs for",
+		Help:  "How long a job's run history is kept, and its logs in the igloo.",
+		Type:  TypeInt, Default: 30, Min: new(1.0), Max: new(365.0), Unit: "days",
+		Category: "jobs", Subcategory: "Runs", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
 		Key:   "hygiene.secret_rules",
 		Label: "Firm secret-scanning rules",
 		Help: "Rules igloos check commits and pushes with, beside gitleaks' built-in ones: each has an id, what it finds, " +

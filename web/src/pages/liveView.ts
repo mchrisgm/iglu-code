@@ -50,7 +50,7 @@ export function applyDelta(snap: Snapshot, d: Delta): Snapshot {
   return { sampledAt: d.sampledAt, header: { ...snap.header, ...d.header }, igloos, history }
 }
 
-export type SortKey = 'status' | 'name' | 'owner' | 'kind' | 'apps' | 'template' | 'node' | 'uptime' | 'idle' | 'cpu' | 'memory' | 'netIn' | 'netOut' | 'disk' | 'gpus' | 'sessions' | 'data' | 'sites'
+export type SortKey = 'status' | 'name' | 'owner' | 'kind' | 'apps' | 'template' | 'node' | 'uptime' | 'idle' | 'cpu' | 'memory' | 'netIn' | 'netOut' | 'disk' | 'gpus' | 'sessions' | 'data' | 'sites' | 'jobs'
 
 export type Filters = {
   q: string
@@ -81,7 +81,7 @@ export function filterIgloos(igloos: LiveIgloo[], f: Filters): LiveIgloo[] {
       (!f.hot || (ig.cpu ?? 0) > 0.8) &&
       (!f.idle || (ig.status === 'running' && ig.idle > 2 * 3600)) &&
       (!f.firm || ig.sites.some((s) => s.exposure === 'firm')) &&
-      (!q || [ig.name, ig.owner, ig.ip, templateOf(ig), ig.node, ...ig.apps, ...ig.sites.map((s) => s.name)].some((v) => v.toLowerCase().includes(q))),
+      (!q || [ig.name, ig.owner, ig.ip, templateOf(ig), ig.node, ...ig.apps, ...ig.sites.map((s) => s.name), ...ig.jobs.map((j) => j.name)].some((v) => v.toLowerCase().includes(q))),
   )
 }
 
@@ -90,7 +90,7 @@ export function sortIgloos(igloos: LiveIgloo[], key: SortKey, descending: boolea
   const value = (ig: LiveIgloo): string | number | null => {
     if (key === 'template') return templateOf(ig)
     if (key === 'apps') return ig.apps.join(', ')
-    if (key === 'sessions' || key === 'sites') return ig[key].length
+    if (key === 'sessions' || key === 'sites' || key === 'jobs') return ig[key].length
     if (key === 'data') return ig.dataSources.length
     return ig[key] ?? null
   }
@@ -277,6 +277,7 @@ export const columns: Column[] = [
   { key: 'disk', label: 'Disk', numeric: true, width: '4.5rem', min: 4.5, csv: [['Disk (%)', (ig) => share(ig.disk)]] },
   { key: 'gpus', label: 'GPUs', numeric: true, width: '4.5rem', min: 4.5, csv: [['GPUs', (ig) => ig.gpus]] },
   { key: 'sessions', label: 'Sessions', width: 'minmax(9rem, 1fr)', min: 9, csv: [['Sessions', (ig) => ig.sessions.length], ['In the igloo', sessionText]] },
+  { key: 'jobs', label: 'Running jobs', width: 'minmax(9rem, 1fr)', min: 9, csv: [['Running jobs', (ig) => ig.jobs.map((j) => j.name).join('; ')]] },
   { key: 'data', label: 'Data', width: 'minmax(8rem, 1fr)', min: 8, csv: [['Data sources', (ig) => ig.dataSources.map((d) => (d.prod ? `${d.name} (PROD)` : d.name)).join('; ')]] },
   { key: 'sites', label: 'Sites', width: 'minmax(10rem, 1.2fr)', min: 10, csv: [['Sites', (ig) => ig.sites.map((s) => `${s.name} (${s.exposure}, ${s.state})`).join('; ')]] },
 ]

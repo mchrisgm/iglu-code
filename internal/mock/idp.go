@@ -66,6 +66,7 @@ var directory = []person{
 	{code: "uma", name: "Uma Usher", note: "Analyst who asks for files out", microsoft: "uma@firm.example", department: "Research", title: "Analyst", costCentre: "CC-100", manager: "maya"},
 	{code: "vic", name: "Vic Vance", note: "Analyst who asks for files out", microsoft: "vic@firm.example", department: "Research", title: "Analyst", costCentre: "CC-100", manager: "maya"},
 	{code: "wes", name: "Wes Wong", note: "Developer who hosts sites", microsoft: "wes@firm.example", department: "Technology", title: "Developer", costCentre: "CC-300", manager: "carol"},
+	{code: "theo", name: "Theo Tran", note: "Developer who runs jobs", microsoft: "theo@firm.example", department: "Technology", title: "Developer", costCentre: "CC-300", manager: "carol"},
 	// Two pairs of the same person signed up twice, for merging users (one per screen size).
 	{code: "olga", name: "Olga Ortiz", note: "Signed up twice: this is her Microsoft account", microsoft: "olga@firm.example", department: "Research", title: "Analyst", costCentre: "CC-100"},
 	{code: "olga-gh", name: "O. Ortiz", note: "Signed up twice: this is Olga's GitHub account", github: "olga-ortiz"},
@@ -237,7 +238,7 @@ type Team struct {
 // Teams are the seed groups with members. Their parents and policies are
 // seeded by the server in mock mode.
 var Teams = []Team{
-	{Name: "Developers", Entra: "00000000-0000-4000-8000-000000000201", Members: []string{"alice", "kim", "wes"}},
+	{Name: "Developers", Entra: "00000000-0000-4000-8000-000000000201", Members: []string{"alice", "kim", "theo", "wes"}},
 	{Name: "Analysts", Entra: "00000000-0000-4000-8000-000000000202", Members: []string{"bob", "kim", "maya", "sam", "uma", "vic"}},
 	{Name: "Trading", Entra: "00000000-0000-4000-8000-000000000203", Members: []string{"pete"}},
 	{Name: "Contractors", GitHub: "9002", Members: []string{"hugo"}},

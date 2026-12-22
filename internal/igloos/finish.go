@@ -2,10 +2,14 @@ package igloos
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
 // UnsavedWork refuses Finish while repositories hold work on no remote,
@@ -14,6 +18,62 @@ type UnsavedWork struct{ Repos []agentapi.RepoStatus }
 
 func (u *UnsavedWork) Error() string {
 	return fmt.Sprintf("%d repositories hold work that is not pushed", len(u.Repos))
+}
+
+// RunningJobs refuses Finish while jobs run or wait in the igloo, until the
+// person chooses to wait for them or to cancel them (spec §12.8).
+type RunningJobs struct{ Runs []store.OpenRunsOfIglooRow }
+
+func (r *RunningJobs) Error() string { return fmt.Sprintf("%d jobs are running", len(r.Runs)) }
+
+// LaterFinish is a Finish to do once the igloo's jobs have finished
+// (igloos.finish_after_jobs, spec §12.8).
+type LaterFinish struct {
+	Note    string `json:"note,omitempty"`
+	Keep    int    `json:"keep"`
+	Replace string `json:"replace,omitempty"`
+	// By is the ID of the person who asked.
+	By string `json:"by"`
+}
+
+// FinishAfterJobs has a running igloo finish once its jobs have, instead of
+// now; the jobs' own pass does it.
+func (s *Service) FinishAfterJobs(ctx context.Context, id string, fin LaterFinish, by audit.Event) (Igloo, error) {
+	ig, err := s.Get(ctx, id)
+	if err != nil {
+		return ig, err
+	}
+	raw, err := json.Marshal(fin)
+	if err != nil {
+		return Igloo{}, err
+	}
+	return s.later(ctx, ig, raw, "igloo.finish_after_jobs", by)
+}
+
+// KeepRunning forgets a Finish that waits for the igloo's jobs.
+func (s *Service) KeepRunning(ctx context.Context, id string, by audit.Event) (Igloo, error) {
+	ig, err := s.Get(ctx, id)
+	if err != nil || ig.FinishAfterJobs == nil {
+		return ig, err
+	}
+	return s.later(ctx, ig, nil, "igloo.finish_after_jobs_cancel", by)
+}
+
+func (s *Service) later(ctx context.Context, ig Igloo, raw []byte, action string, by audit.Event) (Igloo, error) {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		n, err := store.New(tx).SetFinishAfterJobs(ctx, store.SetFinishAfterJobsParams{ID: ig.ID, FinishAfterJobs: raw})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return &Busy{Status: ig.Status}
+		}
+		by.Action, by.TargetType, by.TargetID, by.Outcome = action, "igloo", ig.ID.String(), audit.Success
+		by.Details = map[string]any{"owner": ig.OwnerID.String()}
+		return s.audit.Record(ctx, tx, by)
+	})
+	ig.FinishAfterJobs = raw
+	return ig, err
 }
 
 // UnsavedWork asks a running igloo's agent which repositories under the
@@ -50,6 +110,9 @@ type Finish struct {
 	Replace string
 	// Anyway saves although repositories hold unpushed work.
 	Anyway bool
+	// CancelJobs cancels the igloo's jobs, once nothing else stands in the
+	// way; nil refuses with RunningJobs while there are any.
+	CancelJobs func(ctx context.Context) error
 }
 
 // Finish saves and stops a running igloo: the agent reports unpushed work
@@ -70,16 +133,25 @@ func (s *Service) Finish(ctx context.Context, id string, fin Finish, by audit.Ev
 		name: "finish", from: []string{"running"}, to: "saving", detail: "Saving and stopping", done: "saved",
 		details: details,
 		check: func(ctx context.Context, ig Igloo) error {
+			runs, err := store.New(s.pool).OpenRunsOfIgloo(ctx, ig.ID)
+			if err != nil {
+				return err
+			}
+			if len(runs) > 0 && fin.CancelJobs == nil {
+				return &RunningJobs{Runs: runs}
+			}
 			if fin.Keep > 0 {
 				if err := s.roomFor(ctx, ig, name, fin); err != nil {
 					return err
 				}
 			}
-			if fin.Anyway {
-				return nil
+			if !fin.Anyway {
+				if repos, _ := s.UnsavedWork(ctx, ig); len(repos) > 0 {
+					return &UnsavedWork{Repos: repos}
+				}
 			}
-			if repos, _ := s.UnsavedWork(ctx, ig); len(repos) > 0 {
-				return &UnsavedWork{Repos: repos}
+			if len(runs) > 0 {
+				return fin.CancelJobs(ctx)
 			}
 			return nil
 		},

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,11 +9,14 @@ import (
 	"net/http"
 	"time"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/jobs"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 )
 
@@ -31,7 +35,7 @@ func iglooDefinition(d igloos.Definition) IglooDefinition {
 		data[i] = IglooDataChoice{Source: c.Source, Mode: IglooDataChoiceMode(c.Mode)}
 	}
 	return IglooDefinition{Id: mustUUID(d.ID), Name: d.Name, Description: d.Description, TemplateId: d.Template, Settings: settings, Data: data,
-		Sites: definitionSitesOut(d.Sites), CreatedAt: d.CreatedAt}
+		Sites: definitionSitesOut(d.Sites), Jobs: definitionJobsOut(d.Jobs), CreatedAt: d.CreatedAt}
 }
 
 func definitionSitesOut(sites []igloos.SiteChoice) []IglooDefinitionSite {
@@ -46,6 +50,42 @@ func definitionSitesOut(sites []igloos.SiteChoice) []IglooDefinitionSite {
 		}
 	}
 	return out
+}
+
+// definitionJobsOut are the jobs of a definition as they are made again:
+// switched off, so an import never starts anything by itself.
+func definitionJobsOut(list []igloos.JobChoice) []JobDraft {
+	out := make([]JobDraft, len(list))
+	for i, c := range list {
+		out[i] = JobDraft{Name: c.Name, Type: jobs.RunNow, Argv: optionalList(c.Run), Notebook: optional(c.Notebook), Workdir: optional(c.Workdir),
+			Cron: optional(c.Cron), Tz: optional(c.TZ), StartsOn: dayOf(c.StartsOn), EndsOn: dayOf(c.EndsOn), TimeoutMinutes: cmp.Or(c.TimeoutMinutes, 60),
+			Concurrency: optional(c.Concurrency), AfterRun: optional(c.AfterRun), OutputFiles: optionalList(c.OutputFiles), Enabled: new(false)}
+		if len(c.Params) > 0 {
+			out[i].Params = &c.Params
+		}
+		if len(c.Env) > 0 {
+			out[i].Env = &c.Env
+		}
+		if c.NotifyOn != nil {
+			out[i].NotifyOn = &c.NotifyOn
+		}
+		switch {
+		case c.Notebook != "":
+			out[i].Type = jobs.Notebook
+		case c.Cron != "":
+			out[i].Type = jobs.Scheduled
+		}
+	}
+	return out
+}
+
+// dayOf reads a definition's day, which was checked when it was saved.
+func dayOf(text string) *openapi_types.Date {
+	t, err := time.Parse(time.DateOnly, text)
+	if err != nil {
+		return nil
+	}
+	return &openapi_types.Date{Time: t}
 }
 
 // definitionSites is what an igloo file hosts, as a definition keeps it.
@@ -159,7 +199,7 @@ func (s *Server) provisionDefinition(ctx context.Context, rp replay, id string) 
 			return nil, err
 		}
 		s.record(ctx, definitionEvent("igloo_definition.provision", d))
-		s.hostAgain(ctx, rp, d, rec)
+		s.setAgain(ctx, rp, d, rec)
 	}
 	return rec, nil
 }
@@ -222,30 +262,38 @@ func (a passOn) VisitProvisionUserIglooDefinitionResponse(w http.ResponseWriter)
 	return nil
 }
 
-// hostAgain hosts the definition's sites from the new igloo through their
-// route, and names in the answer those it refused: the definition is gone by
-// now, so this is the owner's one notice of them.
-func (s *Server) hostAgain(ctx context.Context, rp replay, d igloos.Definition, rec *recorded) {
+// setAgain hosts the definition's sites from the new igloo and makes its
+// jobs, through their routes, and names in the answer those they refused: the
+// definition is gone by now, so this is the owner's one notice of them.
+func (s *Server) setAgain(ctx context.Context, rp replay, d igloos.Definition, rec *recorded) {
 	var made map[string]any
-	if len(d.Sites) == 0 || json.Unmarshal(rec.body.Bytes(), &made) != nil {
+	if len(d.Sites)+len(d.Jobs) == 0 || json.Unmarshal(rec.body.Bytes(), &made) != nil {
 		return
 	}
 	id, _ := made["id"].(string)
-	var refusedSites []map[string]string
-	for _, c := range definitionSitesOut(d.Sites) {
-		body, _ := json.Marshal(SiteDraft{Name: c.Name, Type: c.Type, Port: c.Port, Folder: c.Folder, Exposure: &c.Exposure}) // our own type
-		got := s.run(ctx, rp, http.MethodPost, "/api/igloos/"+id+"/sites", body)
+	missing := map[string][]map[string]string{}
+	set := func(route, name, list string, draft any) {
+		body, _ := json.Marshal(draft) // our own type
+		got := s.run(ctx, rp, http.MethodPost, "/api/igloos/"+id+"/"+route, body)
 		if got.ok() {
-			continue
+			return
 		}
 		var e Error
 		_ = json.Unmarshal(got.body.Bytes(), &e) // our own error body
-		refusedSites = append(refusedSites, map[string]string{"name": c.Name, "message": e.Message})
+		missing[list] = append(missing[list], map[string]string{"name": name, "message": e.Message})
 	}
-	if len(refusedSites) == 0 {
+	for _, c := range definitionSitesOut(d.Sites) {
+		set("sites", c.Name, "sites_not_hosted", SiteDraft{Name: c.Name, Type: c.Type, Port: c.Port, Folder: c.Folder, Exposure: &c.Exposure})
+	}
+	for _, j := range definitionJobsOut(d.Jobs) {
+		set("jobs", j.Name, "jobs_not_added", j)
+	}
+	if len(missing) == 0 {
 		return
 	}
-	made["sites_not_hosted"] = refusedSites
+	for list, names := range missing {
+		made[list] = names
+	}
 	if b, err := json.Marshal(made); err == nil {
 		rec.body.Reset()
 		rec.body.Write(b)
@@ -282,7 +330,7 @@ func (s *Server) ImportIglooSettings(ctx context.Context, request ImportIglooSet
 		return nil, err
 	}
 	d, err := s.igloos.SaveDefinition(ctx, session.UserID, igloos.Definition{Owner: session.UserID, Name: f.Name, Description: f.Description,
-		Template: f.Template, Settings: settings, Data: definitionData(f), Sites: definitionSites(f)})
+		Template: f.Template, Settings: settings, Data: definitionData(f), Sites: definitionSites(f), Jobs: f.Jobs})
 	if no := (*igloos.Refusal)(nil); errors.As(err, &no) {
 		return ImportIglooSettings400JSONResponse{ErrorJSONResponse{Error: no.Code, Message: no.Message}}, nil
 	}

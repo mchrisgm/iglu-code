@@ -313,6 +313,13 @@ func TestAnIdleIglooIsWarnedThenSavedAndStopped(t *testing.T) {
 		t.Fatalf("kept awake by a shared site: %s", status)
 	}
 	f.exec(t, `UPDATE sites SET exposure = 'private' WHERE igloo_id = $1`, id)
+	// So does a job, running or waiting to (spec §23.3).
+	_, run := f.jobRunning(t, id.String())
+	pass()
+	if status, _ := f.statusOf(t, id); status != "running" {
+		t.Fatalf("with a job running: %s", status)
+	}
+	f.exec(t, `UPDATE job_runs SET status = 'succeeded', ended_at = now() WHERE id = $1`, run)
 	pass()
 	if status, reason := f.statusOf(t, id); status != "saved" {
 		t.Fatalf("idle for 31 minutes: %s (%s)", status, reason)

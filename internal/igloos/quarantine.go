@@ -55,7 +55,7 @@ func QuarantineOf(ig Igloo) *Quarantine {
 // Quarantine takes an igloo out of its owner's hands for investigation
 // (spec §15.2), in the spec's order: the firewall cut but for Iglu's agent
 // access (the egress proxy and anything checking the cut deny it from then
-// on), its secrets and data credentials deleted from tmpfs, a live forensic-<time> snapshot, and,
+// on), its secrets and data credentials deleted from tmpfs, its jobs frozen where they stand, a live forensic-<time> snapshot, and,
 // when stop is set, a graceful stop and a second snapshot of the still disk;
 // then legal hold and the status quarantined. A step that fails is recorded
 // and the rest go on: an igloo under review must not stay open because one
@@ -106,6 +106,9 @@ func (s *Service) Quarantine(ctx context.Context, id, reason string, stop bool, 
 	if running {
 		if q.SecretsCleared, err = s.wipeSecrets(ctx, ig); err != nil {
 			problem("secrets", err)
+		}
+		if err := s.freezeJobs(ctx, ig); err != nil {
+			problem("jobs", err)
 		}
 	} else if known {
 		q.SecretsCleared = true // tmpfs is empty while the container is stopped
@@ -188,6 +191,19 @@ func (s *Service) cutAndSettle(ctx context.Context, ig Igloo, reason string, by 
 	return ig, nil
 }
 
+// freezeJobs has the agent stop an igloo's jobs where they stand, so they can
+// be examined (spec §15.2); the container's stop ends them.
+func (s *Service) freezeJobs(ctx context.Context, ig Igloo) error {
+	if runs, err := store.New(s.pool).IglooHasRuns(ctx, ig.ID); err != nil || !runs {
+		return err
+	}
+	agent, err := s.AgentOf(ig)
+	if err != nil {
+		return err
+	}
+	return agent.FreezeJobs(ctx)
+}
+
 // wipeSecrets has the agent delete an igloo's secrets and its cached data
 // credentials from tmpfs. It reports true once the agent has, whatever
 // recording that then does.
@@ -209,7 +225,8 @@ func (s *Service) wipeSecrets(ctx context.Context, ig Igloo) (bool, error) {
 }
 
 // requarantine runs again the steps of a quarantine that failed and left the
-// igloo open: the cut, the token revocation and the secrets wipe. With stop
+// igloo open: the cut, the token revocation, the secrets wipe and the jobs'
+// freeze. With stop
 // it also stops a container left running, which a drain waits for.
 func (s *Service) requarantine(ctx context.Context, ig Igloo, stop bool, by audit.Event) (Igloo, error) {
 	q := QuarantineOf(ig)
@@ -219,7 +236,7 @@ func (s *Service) requarantine(ctx context.Context, ig Igloo, stop bool, by audi
 	var again, problems []string
 	for _, p := range q.Problems {
 		switch step, _, _ := strings.Cut(p, ": "); step {
-		case "firewall", "agent token", "secrets", "container state":
+		case "firewall", "agent token", "secrets", "jobs", "container state":
 			again = append(again, step)
 		default:
 			problems = append(problems, p) // a save point or a stop: not retried
@@ -250,6 +267,11 @@ func (s *Service) requarantine(ctx context.Context, ig Igloo, stop bool, by audi
 			problem("agent token", err)
 		} else {
 			q.TokenRevoked = true
+		}
+	}
+	if slices.Contains(again, "jobs") {
+		if err := s.freezeJobs(ctx, ig); err != nil {
+			problem("jobs", err)
 		}
 	}
 	if !q.SecretsCleared {

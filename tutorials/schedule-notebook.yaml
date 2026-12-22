@@ -1,5 +1,5 @@
 id: schedule-notebook
-version: 1
+version: 2
 title: Schedule a notebook to run overnight
 summary: Refresh a report every morning without opening your igloo.
 audience: [analyst]
@@ -7,8 +7,14 @@ duration_min: 5
 prerequisites: [notebook-basics]
 requires: "jobs.jobs == 'scheduled'"
 steps:
-  - title: Pick the notebook
-    body: "Open `tutorials/04-schedule-a-notebook.ipynb`; it explains which notebooks run well unattended."
+  - title: Choose the notebook
+    body: "Open `tutorials/04-schedule-a-notebook.ipynb` in your igloo; it explains which notebooks run well unattended. Save the one you want in `work`."
+  - title: Make a job of it
+    body: "On the igloo's **Jobs** tab, choose **New job**, then **A notebook**, and pick it from the list."
+    target: igloo-jobs-tab
+    where: the Jobs tab on the igloo's page
   - title: Schedule it
-    body: "Schedule it for 06:00 on weekdays. Each run keeps its output so you can read it in the morning."
+    body: "Tick **Run it on a schedule** and set 06:00 on weekdays. Each run keeps its own copy with the results, so you can read it in the morning."
+    target: job-schedule
+    where: the When it runs part of the job editor
     complete_when: { event: job.scheduled, owner: me }

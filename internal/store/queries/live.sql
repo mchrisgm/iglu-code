@@ -28,6 +28,8 @@ SELECT i.id, i.name, i.status, i.workspace_kind, i.template_id, i.template_versi
        -- The iglu command's open tunnels, by the port or site they reach (§24.7).
        coalesce((SELECT json_agg(json_build_object('kind', 'tunnel', 'id', t.id, 'app', coalesce(ts.name, 'port ' || t.port, 'a site'), 'since', t.opened_at) ORDER BY t.opened_at, t.id)
                  FROM tunnels t LEFT JOIN sites ts ON ts.id = t.site_id WHERE t.igloo_id = i.id AND t.closed_at IS NULL), '[]')::jsonb AS tunnels,
+       coalesce((SELECT json_agg(json_build_object('run', r.id, 'name', j.name, 'since', r.started_at) ORDER BY r.started_at, r.id)
+                 FROM job_runs r JOIN jobs j ON j.id = r.job_id WHERE r.igloo_id = i.id AND r.status = 'running'), '[]')::jsonb AS jobs,
        EXISTS (SELECT 1 FROM templates mine JOIN templates n ON n.id = mine.id AND n.status = 'current' AND n.built_at > mine.built_at
                WHERE mine.id = i.template_id AND mine.version = i.template_version)::bool AS update_available,
        EXISTS (SELECT 1 FROM templates t WHERE t.id = i.template_id AND t.version = i.template_version AND t.status = 'blocked')::bool AS template_blocked,

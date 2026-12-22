@@ -40,11 +40,11 @@ func TestANewRequestWaitsBehindAnOlderOneForTheSameTeam(t *testing.T) {
 	}
 
 	// Room for the older one only: it gets in, and the later one keeps waiting.
-	f.exec(t, `UPDATE group_quotas SET running_cores = 10`)
-	// These igloos have no container, so a start fails and gives its place back.
-	// Alice's is held until bob has been answered too.
+	// The older one's start holds its cores until both have been looked at; it
+	// has no container, so it would fail and give them back.
 	held := &heldStarts{API: f.pve, gate: make(chan struct{})}
 	f.pve = held
+	f.exec(t, `UPDATE group_quotas SET running_cores = 10`)
 	err := f.AdmitWaiting(ctx)
 	close(held.gate)
 	f.actions.Wait()

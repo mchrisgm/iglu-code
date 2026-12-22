@@ -114,8 +114,13 @@ tenant. Each of those can do everything Iglu can.
   between them, and allows only Iglu's listener, the DNS resolver and the igloo gateway.
 - The internal listener asks for the igloo's own token on a call from the igloo's own address,
   limits how often each igloo may call, and never returns anything about another igloo.
-- The agent takes calls only from Iglu, with a token and a fresh timestamp, and never runs a
-  command it is given. Iglu checks the certificate the agent named when it enrolled.
+- The agent takes calls only from Iglu, with a token and a fresh timestamp. Iglu checks the
+  certificate the agent named when it enrolled.
+- One call hands the agent a program to run: a job (§23). Whoever controls Iglu can therefore
+  run a program in an igloo as `dev`, which is what its owner can do there anyway, and never as
+  root. Only the igloo's owner can make or start a job; an administrator can cancel one. It is
+  a program and a list of arguments that no shell reads, checked by Iglu and again by the
+  agent, in a unit with a time and a memory limit. The audit log names each program and run.
 - `iglu-hostd` accepts only mutual TLS from Iglu's own certificate, only its fixed actions, and
   only paths under `/srv/iglu/drives/`.
 - Iglu's Proxmox role holds the rights that one pool of igloos needs and no more
@@ -193,6 +198,7 @@ A test checks that the tests named here exist.
 | Rate limits per address, on sign-in, per igloo, and on egress connections | `internal/api/clientip.go`, `internal/internalapi`, `internal/egress/limits.go` | `TestServerAnswers429InTheErrorShapeWithRetryAfter`, `TestLinkStartSharesTheSignInLimit`, `TestEachIglooAddressIsRateLimited`, `TestAnIglooHasAConnectionLimit` |
 | Workspaces and sites have their own origins and cookies | `internal/workspace`, `internal/hosting/edge.go` | `TestEachAppHasItsOwnHostTicketAndCookie`, `TestOpeningTakesATicketToTheWorkspaceAndSetsItsCookie` |
 | Commands are fixed argument lists; paths, names and addresses are checked | `internal/agent`, `internal/hostd` | `TestCloneRequestsAreChecked`, `TestMountSourceRefusesWhatCouldEscapeOrInjectOptions`, `TestBindDrivesRefusesWhatItCannotCheck` |
+| Jobs are the owner's alone, run as `dev`, and no shell reads their arguments | `internal/jobs`, `internal/agent/jobs.go`, `internal/api/jobs.go` | `TestAJobIsHeldToThePoliciesAndToItsForm`, `TestAJobRunsAsDevInItsOwnUnitAndItsEndIsReported`, `TestAJobIsRefusedWhereItCannotRun`, `TestAnAdminCancelsAJobButDoesNotRunOrReadIt` |
 | The agent checks the address, the token and the time of each call; Iglu checks its certificate | `internal/agent`, `internal/agentapi` | `TestAuthorizeChecksAddressTokenAndTime`, `TestIgluCallsTheAgentThroughThePinnedCertificate` |
 | Iglu refuses to start without HTTPS and a workspace domain; development mode shows a red bar | `cmd/iglu-server/main.go` | `TestLoadConfigChecksTheBaseURL`, `TestWorkspaceConfigNeedsADomainOutsideDevelopment` |
 | When a check cannot be made, the answer is no | `internal/roles`, `internal/entitlements` | `TestAnAdminAccountRuleThatCannotBeReadMatchesNobody`, `TestSessionLimitsFailWhenRolesCannotBeRead`, `TestAScopeIgluDoesNotUnderstandMatchesNothing` |

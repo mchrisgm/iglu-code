@@ -26,6 +26,7 @@ const (
 	EdgeLogs          = "egress_edge_logs"
 	PlatformLogs      = "platform_logs"
 	Notifications     = "notifications"
+	JobRuns           = "job_runs"
 	Usage             = "usage_hourly"
 	Downloads         = "download_ticket_metadata"
 	InactiveViewers   = "inactive_viewers"

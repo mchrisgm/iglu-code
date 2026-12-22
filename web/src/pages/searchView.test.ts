@@ -33,6 +33,13 @@ describe('search options', () => {
     expect(labels).toContain('Finish all my running igloos')
   })
 
+  it('offers My jobs only to someone who has any use for it', () => {
+    const me = { permissions: [], owns_groups: false, review_items: 0, data_requests: 0, approvals: 0, jobs: true } as unknown as Me
+    expect(staticOptions(me).map((o) => o.label)).toContain('Go to My jobs')
+    expect(staticOptions({ ...me, jobs: false }).map((o) => o.label)).not.toContain('Go to My jobs')
+    expect(resultOptions(r({ type: 'job', id: 'j1', title: 'Nightly risk report', link: '/igloos/i1?tab=jobs&job=j1' }))[0].act).toEqual({ kind: 'go', to: '/igloos/i1?tab=jobs&job=j1' })
+  })
+
   it('matches every typed word', () => {
     expect(matches('Finish all my running igloos', 'fin run')).toBe(true)
     expect(matches('Finish all my running igloos', 'fin stop')).toBe(false)

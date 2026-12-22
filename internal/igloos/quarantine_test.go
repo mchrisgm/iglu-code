@@ -162,8 +162,9 @@ func TestQuarantineAgainRunsTheStepsThatFailed(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, 20000, 20099)
 	f.Internal = testNetwork.Internal
-	d := &dialled{}
+	d := &dialled{freezeErr: errors.New("no answer")}
 	id := f.built(t, d)
+	f.jobRunning(t, id.String())
 	by := audit.Event{Actor: audit.Actor{UserID: f.owner}}
 	f.pve = firstApplyFails{API: f.pve, failed: new(bool)}
 
@@ -171,15 +172,19 @@ func TestQuarantineAgainRunsTheStepsThatFailed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if q := QuarantineOf(ig); q == nil || len(q.Problems) != 1 || !strings.HasPrefix(q.Problems[0], "firewall: ") {
-		t.Fatalf("after the failed cut: %+v", q)
+	if q := QuarantineOf(ig); q == nil || len(q.Problems) != 2 || !strings.HasPrefix(q.Problems[0], "firewall: ") || q.Problems[1] != "jobs: no answer" {
+		t.Fatalf("after the failed cut and freeze: %+v", q)
 	}
+	d.freezeErr = nil
 	ig, err = f.Quarantine(ctx, id.String(), "Again", false, by)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if q := QuarantineOf(ig); q == nil || len(q.Problems) != 0 || q.Reason != "Beaconing" {
 		t.Errorf("after trying again: %+v", q)
+	}
+	if d.froze != 2 {
+		t.Errorf("the jobs were frozen %d times", d.froze)
 	}
 	rules, _ := f.fake.FirewallRules(ctx, proxmox.FakeNode, f.vmidOf(t, id))
 	if len(rules) != 1 || rules[0].Dport != "8081" {

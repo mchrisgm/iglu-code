@@ -349,6 +349,11 @@ func TestTheLiveSnapshotCarriesAppsDataSitesAndTemplateFlags(t *testing.T) {
 			SELECT i.id, d.id, 'read', 'service' FROM igloos i, data_sources d WHERE i.name = 'bobs';
 		INSERT INTO sites (igloo_id, owner_id, name, type, port, exposure, keep_awake)
 			SELECT id, owner_id, 'riskapp', 'live_port', 8501, 'firm', false FROM igloos WHERE name = 'bobs';
+		INSERT INTO jobs (igloo_id, owner_id, name, type, workdir, timeout_minutes, argv_json)
+			SELECT id, owner_id, 'Nightly VaR', 'run_now', '/home/dev/work', 60, '["true"]' FROM igloos WHERE name = 'bobs';
+		INSERT INTO job_runs (job_id, igloo_id, owner_id, status, trigger, started_at, ended_at, igloo_was)
+			SELECT j.id, j.igloo_id, j.owner_id, r.status, 'manual', now() - interval '1 hour', r.ended, 'running'
+			FROM jobs j, (VALUES ('running', NULL), ('succeeded', now())) r (status, ended);
 		INSERT INTO igloo_events (igloo_id, kind, data_json)
 			SELECT id, 'clone.failed', '{}' FROM igloos WHERE name = 'ninas'`); err != nil {
 		t.Fatal(err)
@@ -384,6 +389,9 @@ func TestTheLiveSnapshotCarriesAppsDataSitesAndTemplateFlags(t *testing.T) {
 	}
 	if len(bob.Sites) != 1 || bob.Sites[0].Exposure != LiveSiteExposureFirm || bob.Sites[0].Address != "https://riskapp.iglu.test" {
 		t.Errorf("bob sites = %+v", bob.Sites)
+	}
+	if len(bob.Jobs) != 1 || bob.Jobs[0].Name != "Nightly VaR" || time.Since(bob.Jobs[0].Since) < time.Hour || nina.Jobs == nil {
+		t.Errorf("jobs = %+v, nina's %v: want only the one that runs, and an empty list", bob.Jobs, nina.Jobs)
 	}
 	if len(bob.Sessions) != 1 || bob.Sessions[0].App != "vscode" {
 		t.Errorf("bob sessions = %+v", bob.Sessions)

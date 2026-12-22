@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { ApiError, getJSON, postJSON, type AdminUser, type IglooDefinition } from '../api/client'
 import { Button, Dialog, EmptyState, ErrorState, Skeleton } from '../components'
+import { leftOut, type Made } from './definitionsView'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
-
-type Made = { sites_not_hosted?: { name: string; message: string }[] }
 
 /** Builds one of a person's saved igloos for them, within what they may use (spec §13.4). */
 export function UserDefinitions({ user, onClose, onDone }: { user: AdminUser; onClose: () => void; onDone: (text: string) => void }) {
@@ -19,8 +18,7 @@ export function UserDefinitions({ user, onClose, onDone }: { user: AdminUser; on
     setFailed(undefined)
     postJSON<Made>(`${path}/${d.id}/provision`).then(
       (made) => {
-        const missing = (made.sites_not_hosted ?? []).map((s) => ` The site ${s.name} was not hosted: ${s.message}`)
-        onDone(`${d.name} is being built for ${user.name}.${missing.join('')}`)
+        onDone([`${d.name} is being built for ${user.name}.`, ...leftOut(made)].join(' '))
       },
       (error: unknown) => {
         setDoing(undefined)

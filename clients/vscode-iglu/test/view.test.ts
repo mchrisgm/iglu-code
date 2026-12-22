@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import type { EditorInfo } from '../src/info'
 import { keepWorking, readIgloo, reportStep, testSource } from '../src/socket'
-import { dataRows, hostingRows, iglooRows, learnRows, pinWarnings, shouldWarn, snippetsOf, statusText, testText, namePortLink, renameSiteLink, hostedSites } from '../src/view'
+import { dataRows, hostingRows, iglooRows, jobRows, learnRows, pinWarnings, shouldWarn, snippetsOf, statusText, testText, namePortLink, renameSiteLink, hostedSites } from '../src/view'
 
 const now = Date.parse('2026-12-20T12:00:00Z')
 const info: EditorInfo = {
@@ -62,6 +62,12 @@ test('empty panels say so, and sources carry their actions', () => {
   const tutorials = learnRows({ ...info, tutorials: [{ id: 'a', title: 'Optional', required: false, done: true, url: 'u' }, { id: 'b', title: 'Required', required: true, done: false, url: 'v' }] })
   assert.deepEqual(tutorials.map((r) => r.label), ['Get started in your igloo', 'Required', 'Optional'])
   assert.deepEqual(tutorials[1].command, { id: 'iglu.openTutorial', args: [0] })
+})
+
+test('a job can be run from the panel, unless the agent is too old to say how', () => {
+  const rows = jobRows({ ...info, jobs: [{ name: 'Nightly VaR', next_run: '2026-12-23T02:00:00Z', last_result: 'failed', run_url: 'https://iglu.example/r' }, { name: 'Old', last_result: '' }] }, () => 'tonight')
+  assert.deepEqual(rows[0], { label: 'Nightly VaR', description: 'next tonight · last: failed', context: 'iglu.job', command: { id: 'iglu.runJob', args: [0] }, tooltip: 'Run now… (opens Iglu)', icon: 'clock' })
+  assert.equal(rows[1].command, undefined)
 })
 
 test('a source offers its snippets by language', () => {

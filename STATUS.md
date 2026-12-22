@@ -4,12 +4,12 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P2 (scale and convenience). P1 is closed; see "P1 tier summary".
-**Next task:** P2 row 1, jobs (§23). The rows and which of them can run side by side are
-under "P2 order of work".
+**Next task:** P2 row 2, usage metering (§14), in the thread for group A. The rows and which
+of them can run side by side are under "P2 order of work".
 
 ## Open pull requests
 
-None.
+- [#385](https://github.com/mchrisgm/iglu-code/pull/385) P2 row 1: scheduled and long-running jobs (§23).
 
 ## Merged pull requests
 
@@ -236,6 +236,8 @@ None.
 - [#377](https://github.com/mchrisgm/iglu-code/pull/377) P1 close, part 3: the should-fix audit issues ([#349](https://github.com/mchrisgm/iglu-code/issues/349) to [#356](https://github.com/mchrisgm/iglu-code/issues/356)), row 31's leftovers ([#372](https://github.com/mchrisgm/iglu-code/issues/372)) and the quiz test ([#373](https://github.com/mchrisgm/iglu-code/issues/373)) traced; the real findings fixed with tests (D-187 to D-193). What stays open is one issue ([#376](https://github.com/mchrisgm/iglu-code/issues/376)).
 - [#378](https://github.com/mchrisgm/iglu-code/pull/378) P1 close, part 4: the reported spec gaps ([#357](https://github.com/mchrisgm/iglu-code/issues/357) to [#370](https://github.com/mchrisgm/iglu-code/issues/370)).
 - [#379](https://github.com/mchrisgm/iglu-code/pull/379) P1 close, part 5: the rest of the audit ([#371](https://github.com/mchrisgm/iglu-code/issues/371)), the small things ([#376](https://github.com/mchrisgm/iglu-code/issues/376)) and the end of the tier.
+- [#380](https://github.com/mchrisgm/iglu-code/pull/380) P2 planned as 24 rows, with the groups that can run side by side.
+- [#381](https://github.com/mchrisgm/iglu-code/pull/381) CI runs the Go tests, the browser tests and lint with audit side by side.
 
 ## P0 order of work
 
@@ -880,8 +882,8 @@ Mock mode, tests and docs land with the row. The issues named in a row close wit
 
 | # | Row | Spec | Needs | State |
 |---|---|---|---|---|
-| 1 | Scheduled and long-running jobs: definitions, runs, the scheduler, the agent's job units, admission, after-run, the Jobs tab and My jobs; jobs in search, bundles and the live console ([#295](https://github.com/mchrisgm/iglu-code/issues/295), part of [#315](https://github.com/mchrisgm/iglu-code/issues/315) and [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §23, §12.9 | none | next |
-| 2 | Usage metering and chargeback: samples, hourly rows, billing group choice, rates, budgets with hard stop and top-ups, My usage, finance reports, the Dashboard widget, always-on sites and usage in access reviews ([#290](https://github.com/mchrisgm/iglu-code/issues/290), part of [#285](https://github.com/mchrisgm/iglu-code/issues/285)) | §14, §24.5 | 1 | |
+| 1 | Scheduled and long-running jobs: definitions, runs, the scheduler, the agent's job units, admission, after-run, the Jobs tab and My jobs; jobs in search, bundles and the live console ([#295](https://github.com/mchrisgm/iglu-code/issues/295), part of [#315](https://github.com/mchrisgm/iglu-code/issues/315) and [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §23, §12.9 | none | in review (#385, D-623 to D-627) |
+| 2 | Usage metering and chargeback: samples, hourly rows, billing group choice, rates, budgets with hard stop and top-ups, My usage, finance reports, the Dashboard widget, always-on sites and usage in access reviews ([#290](https://github.com/mchrisgm/iglu-code/issues/290), part of [#285](https://github.com/mchrisgm/iglu-code/issues/285)); a budget's hard stop also holds job starts (§23.3, [#383](https://github.com/mchrisgm/iglu-code/issues/383)) | §14, §24.5 | 1 | next |
 | 3 | Command auditing: the shell hook, redaction, `command_events` with its own retention, audited reads for `command_auditor`, the notices, commands in the privacy tools | §12.13 | none | |
 | 4 | Encryption-at-rest checks: the host script, `iglu-admin storage import-check`, the status card, `REQUIRE_ENCRYPTED_STORAGE`, the staging-volume check, key management docs | §18 | none | |
 | 5 | Anomaly detection and alerts: rules under change approval, evaluator and baselines, actions, the Alerts page, the webhook; alerts in search and the live console (rest of [#315](https://github.com/mchrisgm/iglu-code/issues/315), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §17 | 1, 2, 3 | |
@@ -891,7 +893,7 @@ Mock mode, tests and docs land with the row. The issues named in a row close wit
 | 9 | The user CLI: device sign-in, CLI tokens, tunnels, `.localhost` names, `iglu host` (rest of [#285](https://github.com/mchrisgm/iglu-code/issues/285), part of [#101](https://github.com/mchrisgm/iglu-code/issues/101) and [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §24.7 | none | done; signing the command for Windows and macOS is [#382](https://github.com/mchrisgm/iglu-code/issues/382) |
 | 10 | Settings sync, dotfiles and the SSH gateway (rest of [#101](https://github.com/mchrisgm/iglu-code/issues/101), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §26.1 to §26.3 | 9 (session and port rules) | |
 | 11 | `iglu mcp`: read and action tools with previews, policy, audit and limits | §26.4 | 1, 9 | |
-| 12 | Repo-declared setup: `.iglu.yml` and the devcontainer subset, setup steps, suggested sites and jobs | §11.1 | 1 | |
+| 12 | Repo-declared setup: `.iglu.yml` and the devcontainer subset, setup steps, suggested sites and jobs ("Add suggested job", §23.4, [#383](https://github.com/mchrisgm/iglu-code/issues/383)) | §11.1 | 1 | |
 | 13 | PR environments: open pull requests on the Repos page, PR igloos, the watcher and the GitHub and Azure DevOps webhooks | §11.2 | 12 (setup steps) | |
 | 14 | Branch protection profiles for new repositories ([#309](https://github.com/mchrisgm/iglu-code/issues/309)) | §10.1 | none | |
 | 15 | Configuration as code: commits to `configio.git_repo`, drift, Propose from git | §13.4 | none | |

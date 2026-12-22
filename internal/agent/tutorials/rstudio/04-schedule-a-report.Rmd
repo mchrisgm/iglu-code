@@ -17,9 +17,13 @@ you arrive.
 
 ## Schedule it
 
-Save your own copy of a report in `work`, then schedule it from the igloo's page in Iglu.
-Each run keeps its output so you can read it later. Whether you may schedule jobs comes
-from your policies.
+1. Save your own copy of a report in `work`.
+2. On the igloo's page in Iglu, choose **Jobs**, then **New job**. The program is `Rscript`,
+   with two arguments: `-e` and `rmarkdown::render("my-report.Rmd")`.
+3. Tick **Run it on a schedule**, and check the next runs it shows.
+
+Each run keeps its log, and the page it knits stays in `work`. Whether you may schedule jobs
+comes from your policies.
 
 ```{r done}
 igluaddin::tutorial_done("schedule")
