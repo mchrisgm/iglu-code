@@ -133,8 +133,9 @@ owners see their own group without the permission. **Download CSV** saves the sa
 rows. Access reviews show each person's required training beside them ("Training 1
 of 2 passed, 1 overdue"), so a reviewer can weigh it.
 
-
 ## Writing your own tutorials
+
+[Writing tutorials](../tutorial-authoring.md) describes the format, every event and every target.
 
 Admin → Learning → **Tutorials** lists your own tutorials and the built-in ones. A
 built-in cannot be changed, so open it and choose **Duplicate to change it**, or

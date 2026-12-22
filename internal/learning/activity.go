@@ -35,6 +35,7 @@ var activityEvents = map[string][]string{
 	"download.approve":       {"download.decided"},
 	"download.reject":        {"download.decided"},
 	"site.create":            {"site.named"}, // naming a site is making one (§24.4)
+	"project.create":         {"project.created"},
 	"data.attach":            {"data_source.attached"},
 	"access_review.decide":   {"review.decided"},
 	"change_request.approve": {"change.decided"},

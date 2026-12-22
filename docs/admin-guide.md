@@ -195,6 +195,7 @@ reviews](admin/change-approval.md#access-reviews).
 | [Audit log](admin/audit.md) | Reading, verifying, exporting and archiving it |
 | [Privacy and records](admin/privacy.md) | Retention, legal hold, requests from people about their data |
 | [Tutorials](admin/tutorials.md) | Onboarding, required training, your own tutorials |
+| [Writing tutorials](tutorial-authoring.md) | The tutorial format, events and targets |
 | [Notifications](admin/notifications.md) | What Iglu tells people, and which they can turn off |
 
 ### Running it
