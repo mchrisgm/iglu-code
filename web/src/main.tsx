@@ -80,6 +80,7 @@ const Approvals = page(() => import('./pages/Approvals'), 'Approvals')
 const DownloadApprovalPage = page(() => import('./pages/Downloads'), 'DownloadApprovalPage')
 const DownloadApprovals = page(() => import('./pages/Downloads'), 'DownloadApprovals')
 const MyDownloads = page(() => import('./pages/Downloads'), 'MyDownloads')
+const Device = page(() => import('./pages/Device'), 'Device')
 const Runtimes = page(() => import('./pages/Runtimes'), 'Runtimes')
 const Templates = page(() => import('./pages/Templates'), 'Templates')
 const PackageRegistries = page(() => import('./pages/PackageRegistries'), 'PackageRegistries')
@@ -127,6 +128,7 @@ function App() {
         <Route path="projects/new" element={<NewProject />} />
         <Route path="projects/:id" element={<ProjectPage />} />
         <Route path="profile" element={<Profile />} />
+        <Route path="device" element={<Device />} />
         <Route path="learn" element={<Learn />} />
         <Route path="learn/:id" element={<Learn />} />
         <Route path="search" element={<SearchPage />} />

@@ -112,6 +112,8 @@ export const postJSON = async <T>(path: string): Promise<T> => (await call(path,
 /** Sends a DELETE and returns the JSON answer. The server checks its Origin. */
 export const deleteJSON = async <T>(path: string): Promise<T> => (await call(path, { method: 'DELETE' })).json()
 
+export type CliToken = components['schemas']['CliToken']
+export type DeviceRequest = components['schemas']['DeviceRequest']
 export type PermissionCategory = components['schemas']['PermissionCategory']
 export type Role = components['schemas']['Role']
 export type RoleImpact = components['schemas']['RoleImpact']
