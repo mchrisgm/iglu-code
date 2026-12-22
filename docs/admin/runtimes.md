@@ -263,6 +263,13 @@ agent reports what it wrote on its socket, so the igloo needs the newer agent an
 extension). An override Iglu wrote stays after the
 pinned version becomes allowed, until the person deletes `.mise.local.toml`.
 
+### Changing an igloo's languages
+
+**Edit settings → Languages** also adds, removes or changes the languages of a running
+igloo (`PUT /api/igloos/{id}/runtimes`), within its `runtimes.allowed`. A language left
+out is removed unless a repository pinned it; a changed version keeps the old one
+installed. An igloo that runs RStudio cannot leave out R.
+
 ### Upgrading a language in an igloo
 
 Minor and major upgrades (3.12 to 3.13) are opt-in per igloo. **Edit settings** lists

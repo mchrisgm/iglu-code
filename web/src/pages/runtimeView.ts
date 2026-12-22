@@ -145,3 +145,10 @@ export function importRequest(f: ImportFields): { body?: Record<string, string>;
     body: { lang: f.lang, version, url, ...sum, ...(signature && { signature_url: signature }), ...(f.eol_date && { eol_date: f.eol_date }), ...(notes && { notes }) },
   }
 }
+
+/** The languages to send from Edit settings, or undefined while the picks match what the igloo has. */
+export function changedLanguages(current: { lang: string; version: string }[], picked: Record<string, string>): Record<string, string> | undefined {
+  const had = Object.fromEntries(current.map((l) => [l.lang, l.version]))
+  const want = { ...had, ...picked }
+  return Object.keys(want).some((lang) => (want[lang] ?? '') !== (had[lang] ?? '')) ? chosenRuntimes(want) : undefined
+}

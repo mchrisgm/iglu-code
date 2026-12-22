@@ -1,20 +1,21 @@
 import { useState } from 'react'
 import { ApiError, getJSON, sendJSON } from '../api/client'
 import type { components } from '../api/schema'
-import { Button, ErrorState, Skeleton, StatusBadge } from '../components'
+import { Button, ErrorState, Select, Skeleton, StatusBadge } from '../components'
 import type { Igloo } from './iglooView'
-import { langName, statusTone, upgradeLabel, versionWarning } from './runtimeView'
+import { changedLanguages, langName, pickerLabel, statusTone, upgradeLabel, versionWarning } from './runtimeView'
 import { Unsaved, useUnsaved } from './SavePoints'
 import { useLoad } from './useLoad'
 
 type IglooLanguage = components['schemas']['IglooLanguage']
+type Offer = components['schemas']['IglooChoices']['languages'][number]
 type UnsavedRepo = components['schemas']['UnsavedRepo']
 type Upgrade = { lang: string; from: string; to: string }
 
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
 
-/** The igloo's languages in Edit settings, with the opt-in minor and major upgrades (spec §12.22). */
-export function Languages({ igloo, onUpgraded }: { igloo: Igloo; onUpgraded: (igloo: Igloo) => void }) {
+/** The igloo's languages in Edit settings: change the set, or take a minor or major upgrade (spec §12.22). */
+export function Languages({ igloo, offers, onUpgraded }: { igloo: Igloo; offers: Offer[]; onUpgraded: (igloo: Igloo) => void }) {
   const loaded = useLoad(() => getJSON<{ languages: IglooLanguage[] }>(`/api/igloos/${igloo.id}/languages`))
   const [asked, setAsked] = useState<Upgrade>()
   if (loaded.status === 'loading') return <Skeleton label="Loading the igloo's languages" />
@@ -26,15 +27,9 @@ export function Languages({ igloo, onUpgraded }: { igloo: Igloo; onUpgraded: (ig
     )
   const langs = loaded.data.languages
   const running = igloo.status === 'running'
-  if (langs.length === 0)
-    return (
-      <>
-        <p className="page__hint">This igloo has no language versions from Iglu.</p>
-        {running && <CheckPins igloo={igloo} onDone={loaded.retry} />}
-      </>
-    )
   return (
     <div className="languages" data-tour="igloo-languages">
+      {langs.length === 0 && <p className="page__hint">This igloo has no language versions from Iglu.</p>}
       <ul className="languages__list">
         {langs.map((l) => {
           const warning = versionWarning(l.status, l.eol_date, day)
@@ -54,9 +49,57 @@ export function Languages({ igloo, onUpgraded }: { igloo: Igloo; onUpgraded: (ig
           )
         })}
       </ul>
+      {running && offers.length > 0 && <ChangeLanguages igloo={igloo} offers={offers} current={langs} onDone={onUpgraded} />}
       {running && <CheckPins igloo={igloo} onDone={loaded.retry} />}
-      {!running && langs.some((l) => l.upgrades.length > 0) && <p className="page__hint">Start the igloo to upgrade a language.</p>}
+      {!running && (offers.length > 0 || langs.some((l) => l.upgrades.length > 0)) && <p className="page__hint">Start the igloo to change its languages.</p>}
       {asked && <Confirm igloo={igloo} upgrade={asked} onCancel={() => setAsked(undefined)} onDone={onUpgraded} />}
+    </div>
+  )
+}
+
+/** Adds, removes or changes the igloo's languages among the versions offered (spec §12.22). */
+function ChangeLanguages({ igloo, offers, current, onDone }: { igloo: Igloo; offers: Offer[]; current: IglooLanguage[]; onDone: (igloo: Igloo) => void }) {
+  const [picked, setPicked] = useState<Record<string, string>>({})
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState<string>()
+  const changed = changedLanguages(current, picked)
+  const save = () => {
+    setSending(true)
+    setError(undefined)
+    sendJSON<Igloo>('PUT', `/api/igloos/${igloo.id}/runtimes`, { runtimes: changed }, { 'Idempotency-Key': crypto.randomUUID() }).then(onDone, (e: unknown) => {
+      setSending(false)
+      const err = e instanceof ApiError ? e : new ApiError(0)
+      setError((err.status && err.detail) || 'Unable to change the languages. Check your connection and try again.')
+    })
+  }
+  return (
+    <div data-tour="igloo-change-languages">
+      <div className="new-igloo__languages">
+        {offers.map((o) => {
+          const has = current.find((l) => l.lang === o.lang)?.version
+          return (
+            <Select key={o.lang} label={langName(o.lang)} value={picked[o.lang] ?? has ?? ''} onChange={(e) => setPicked({ ...picked, [o.lang]: e.target.value })}>
+              <option value="">None</option>
+              {has && !o.versions.some((v) => v.version === has) && <option value={has}>{has}</option>}
+              {o.versions.map((v) => (
+                <option key={v.version} value={v.version}>
+                  {pickerLabel(v, day)}
+                </option>
+              ))}
+            </Select>
+          )
+        })}
+      </div>
+      {error && (
+        <p className="notice notice--error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="languages__actions">
+        <Button loading={sending} disabled={!changed} onClick={save}>
+          Change languages
+        </Button>
+      </div>
     </div>
   )
 }

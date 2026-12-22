@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RuntimeVersion } from '../api/client'
-import { byLang, changesFrom, chosenRuntimes, importRequest, rolloutState, stageLabel, daysToEOL, endingSoon, eolSoon, langName, lineOf, offeredChecksum, pickerLabel, readChecksum, upgradeLabel, usageByGroup, versionWarning } from './runtimeView'
+import { byLang, changedLanguages, changesFrom, chosenRuntimes, importRequest, rolloutState, stageLabel, daysToEOL, endingSoon, eolSoon, langName, lineOf, offeredChecksum, pickerLabel, readChecksum, upgradeLabel, usageByGroup, versionWarning } from './runtimeView'
 
 const v = (lang: string, version: string, extra: Partial<RuntimeVersion> = {}): RuntimeVersion => ({
   lang,
@@ -123,5 +123,17 @@ describe('import from address', () => {
       checksum: expect.any(String),
       signature_url: expect.any(String),
     })
+  })
+})
+
+describe('changedLanguages', () => {
+  const has = [{ lang: 'python', version: '3.12.8' }]
+  it('is nothing until a pick differs', () => {
+    expect(changedLanguages(has, {})).toBeUndefined()
+    expect(changedLanguages(has, { python: '3.12.8', node: '' })).toBeUndefined()
+  })
+  it('keeps the others, adds, and leaves out None', () => {
+    expect(changedLanguages(has, { node: '22.12.0' })).toEqual({ python: '3.12.8', node: '22.12.0' })
+    expect(changedLanguages(has, { python: '' })).toEqual({})
   })
 })

@@ -2360,6 +2360,55 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/runtimes:
+    put:
+      operationId: setIglooRuntimes
+      summary: Change the languages of a running igloo.
+      description: |
+        `runtimes` (language to version) becomes the igloo's languages (spec
+        §12.22). A new one must be allowed by the igloo's `runtimes.allowed`,
+        else 409 `not_entitled`; one the igloo has may stay as it is. A
+        language left out is removed, unless a repository pinned it, and a
+        changed version keeps the old one installed. 409 `r_needed` when the
+        igloo runs RStudio and R is left out. 202 with the igloo in `saving`,
+        then `running`. Only a running igloo. Audited as `igloo.runtime.set`.
+        Who may, and `Idempotency-Key`, as for start.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [runtimes]
+              properties:
+                runtimes:
+                  type: object
+                  additionalProperties:
+                    type: string
+      responses:
+        "202":
+          description: The igloo as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/languages/{lang}/upgrade:
     post:
       operationId: upgradeIglooLanguage

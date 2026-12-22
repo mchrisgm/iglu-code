@@ -1576,6 +1576,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/runtimes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change the languages of a running igloo.
+         * @description `runtimes` (language to version) becomes the igloo's languages (spec
+         *     §12.22). A new one must be allowed by the igloo's `runtimes.allowed`,
+         *     else 409 `not_entitled`; one the igloo has may stay as it is. A
+         *     language left out is removed, unless a repository pinned it, and a
+         *     changed version keeps the old one installed. 409 `r_needed` when the
+         *     igloo runs RStudio and R is left out. 202 with the igloo in `saving`,
+         *     then `running`. Only a running igloo. Audited as `igloo.runtime.set`.
+         *     Who may, and `Idempotency-Key`, as for start.
+         */
+        put: operations["setIglooRuntimes"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/languages/{lang}/upgrade": {
         parameters: {
             query?: never;
@@ -15494,6 +15521,49 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    setIglooRuntimes: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    runtimes: {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     upgradeIglooLanguage: {

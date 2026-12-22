@@ -500,7 +500,7 @@ function SetUp({ loaded, taken, editing, project: given, onDirty, onCancel, onCr
         )}
         {editing && (
           <Part id={anchor('languages')} title="Languages">
-            <Languages igloo={editing} onUpgraded={(igloo) => onSaved({ igloo, restart: [] })} />
+            <Languages igloo={editing} offers={choices.languages} onUpgraded={(igloo) => onSaved({ igloo, restart: [] })} />
           </Part>
         )}
         {rstudioWithoutR(settings['workspace.apps'], shipped, choices.languages) && (
