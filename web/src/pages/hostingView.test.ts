@@ -3,7 +3,7 @@ import { allowedExposures, draftOf, formOf, hourly, latestEnd, line, sparkPath, 
 
 const limits: HostingLimits = {
   enabled: true, types: ['live_port', 'static_live'], managed_processes: true, max_exposure: 'iglu_users', audience: 'same_group', audience_groups: [], ports: ['1024-65535'],
-  max_sites: 5, sites: 1, max_days: { iglu_users: 30 }, keep_awake: 'while_shared', wake_on_request: true, default_exposure: 'private', csp_sources: [], zone: 'apps.firm.internal',
+  max_sites: 5, sites: 1, max_days: { iglu_users: 30 }, keep_awake: 'while_shared', in_project: false, wake_on_request: true, default_exposure: 'private', csp_sources: [], zone: 'apps.firm.internal',
 }
 
 describe('suggestName', () => {
@@ -46,6 +46,9 @@ describe('summary', () => {
       'Who can open this: members of Quant Research and 2 people, on the firm network. Same rules as this igloo.',
     )
     expect(summary({ ...f, exposure: 'iglu_users' }, [])).toContain('nobody yet')
+    expect(summary({ ...f, collaborators: true }, [])).toContain('you and the project’s collaborators')
+    expect(draftOf({ ...f, collaborators: true })).toMatchObject({ include_collaborators: true })
+    expect(draftOf({ ...f, collaborators: true, exposure: 'firm' })).toMatchObject({ include_collaborators: false })
     expect(summary({ ...f, exposure: 'firm', expires: '2027-01-16' }, [])).toMatch(/^Who can open this: anyone at the firm who signs in, on the firm network\. Until (16 Jan|Jan 16)\./)
   })
 })

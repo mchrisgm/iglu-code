@@ -113,7 +113,7 @@ func (s *Service) Narrow(ctx context.Context, by audit.Actor, id, exposure strin
 			ID: old.ID, Name: old.Name, Port: old.Port, Folder: old.Folder, RelayPort: old.RelayPort, StaticPort: old.StaticPort,
 			ProcessJson: old.ProcessJson, Exposure: row.Exposure, AudienceJson: row.AudienceJson, ExpiresAt: row.ExpiresAt, KeepAwake: old.KeepAwake,
 			WakeOnRequest: old.WakeOnRequest, HealthPath: old.HealthPath, PassIdentity: old.PassIdentity, AllowEmbed: old.AllowEmbed,
-			CspSources: old.CspSources, WarnedAt: pgtype.Timestamptz{},
+			CspSources: old.CspSources, WarnedAt: pgtype.Timestamptz{}, IncludeCollaborators: old.IncludeCollaborators,
 		})
 		if err != nil {
 			return err

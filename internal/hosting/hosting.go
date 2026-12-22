@@ -130,6 +130,8 @@ type Draft struct {
 	PassIdentity  bool
 	AllowEmbed    bool
 	CSPSources    []string
+	// IncludeCollaborators opens a private site to the igloo's project too.
+	IncludeCollaborators bool
 }
 
 // Site is a hosted site with its address and its igloo's limits.
@@ -235,7 +237,7 @@ func (s *Service) Create(ctx context.Context, by audit.Actor, iglooID pgtype.UUI
 			IglooID: ig.ID, OwnerID: ig.OwnerID, Name: row.Name, Type: row.Type, Port: row.Port, Folder: row.Folder, RelayPort: row.RelayPort,
 			StaticPort: row.StaticPort, ProcessJson: row.ProcessJson, Exposure: row.Exposure, AudienceJson: row.AudienceJson, ExpiresAt: row.ExpiresAt,
 			KeepAwake: row.KeepAwake, WakeOnRequest: row.WakeOnRequest, HealthPath: row.HealthPath, PassIdentity: row.PassIdentity,
-			AllowEmbed: row.AllowEmbed, CspSources: row.CspSources, State: row.State,
+			AllowEmbed: row.AllowEmbed, CspSources: row.CspSources, State: row.State, IncludeCollaborators: row.IncludeCollaborators,
 		})
 		if err != nil {
 			return err
@@ -308,7 +310,7 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, id string, d Draft
 			ID: old.ID, Name: row.Name, Port: row.Port, Folder: row.Folder, RelayPort: row.RelayPort, StaticPort: row.StaticPort,
 			ProcessJson: row.ProcessJson, Exposure: row.Exposure, AudienceJson: row.AudienceJson, ExpiresAt: row.ExpiresAt, KeepAwake: row.KeepAwake,
 			WakeOnRequest: row.WakeOnRequest, HealthPath: row.HealthPath, PassIdentity: row.PassIdentity, AllowEmbed: row.AllowEmbed,
-			CspSources: row.CspSources, WarnedAt: warned,
+			CspSources: row.CspSources, WarnedAt: warned, IncludeCollaborators: row.IncludeCollaborators,
 		})
 		if err != nil {
 			return err
@@ -528,6 +530,7 @@ func (s *Service) check(ctx context.Context, q *store.Queries, ig store.Igloo, l
 		return store.Site{}, err
 	}
 	row.AudienceJson, _ = json.Marshal(aud)
+	row.IncludeCollaborators = d.IncludeCollaborators && row.Exposure == "private" && ig.ProjectID.Valid
 	now := s.Now()
 	latest := l.latestEnd(row.Exposure, now)
 	switch {
@@ -635,6 +638,7 @@ func changes(a, b store.Site) map[string]any {
 	diff("health_path", a.HealthPath, b.HealthPath)
 	diff("pass_identity", a.PassIdentity, b.PassIdentity)
 	diff("allow_embed", a.AllowEmbed, b.AllowEmbed)
+	diff("include_collaborators", a.IncludeCollaborators, b.IncludeCollaborators)
 	diff("csp_sources", string(a.CspSources), string(b.CspSources))
 	return out
 }

@@ -274,6 +274,9 @@ export function HostDialog({ iglooId, limits, start = {}, site, onClose, onSaved
             </option>
           ))}
         </Select>
+        {f.exposure === 'private' && limits.in_project && (
+          <Checkbox label="Include project collaborators" checked={f.collaborators} onChange={(e) => set({ collaborators: e.target.checked })} note="People in this igloo’s project can open it too." />
+        )}
         {f.exposure === 'iglu_users' && (
           <AudiencePicker iglooId={iglooId} users={f.users} groups={f.groups} error={errorAt('users')} onChange={(users, groups) => set({ users, groups })} onGroupNames={setGroupNames} />
         )}

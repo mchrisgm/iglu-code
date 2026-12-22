@@ -22183,6 +22183,9 @@ components:
         pass_identity:
           type: boolean
           description: Send the viewer's UPN and name to the app as X-Iglu-Viewer.
+        include_collaborators:
+          type: boolean
+          description: A private site of an igloo in a project also opens for the project's collaborators.
         allow_embed:
           type: boolean
           description: Let Iglu's own pages frame the site.
@@ -22271,6 +22274,8 @@ components:
           type: boolean
         allow_embed:
           type: boolean
+        include_collaborators:
+          type: boolean
         csp_sources:
           type: array
           items:
@@ -22298,8 +22303,11 @@ components:
     HostingLimits:
       type: object
       required: [enabled, types, managed_processes, max_exposure, audience, audience_groups, ports, max_sites, sites, max_days, keep_awake,
-        wake_on_request, default_exposure, csp_sources, zone]
+        wake_on_request, default_exposure, csp_sources, zone, in_project]
       properties:
+        in_project:
+          type: boolean
+          description: The igloo is in a project, so a private site may include its collaborators.
         enabled:
           type: boolean
         types:

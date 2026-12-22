@@ -73,6 +73,7 @@ export type Form = {
   wakeOnRequest: boolean
   healthPath: string
   passIdentity: boolean
+  collaborators: boolean
 }
 
 /** An empty form for a new site of type, or one filled from an existing site. */
@@ -92,6 +93,7 @@ export function formOf(l: HostingLimits, start: Partial<Form> = {}, site?: Site)
       wakeOnRequest: site.wake_on_request,
       healthPath: site.health_path,
       passIdentity: site.pass_identity,
+      collaborators: !!site.include_collaborators,
     }
   }
   return {
@@ -108,6 +110,7 @@ export function formOf(l: HostingLimits, start: Partial<Form> = {}, site?: Site)
     wakeOnRequest: false,
     healthPath: '/',
     passIdentity: false,
+    collaborators: false,
     ...start,
   }
 }
@@ -128,6 +131,7 @@ export function draftOf(f: Form, site?: Site): SiteDraft {
     wake_on_request: f.type !== 'static_snapshot' && f.wakeOnRequest,
     health_path: f.healthPath || '/',
     pass_identity: f.passIdentity,
+    include_collaborators: f.exposure === 'private' && f.collaborators,
     allow_embed: site?.allow_embed,
     csp_sources: site?.csp_sources,
   }
@@ -142,7 +146,7 @@ export function summary(f: Form, groupNames: string[]): string {
   else if (f.exposure === 'iglu_users') {
     const parts = [...(groupNames.length > 0 ? [`members of ${groupNames.join(', ')}`] : []), ...(f.users.length > 0 ? [f.users.length === 1 ? '1 person' : `${f.users.length} people`] : [])]
     who = parts.length > 0 ? `${parts.join(' and ')}, on the firm network` : 'nobody yet: choose people or groups'
-  } else who = 'only you'
+  } else who = f.collaborators ? 'you and the project’s collaborators' : 'only you'
   const until = f.expires ? ` Until ${day(new Date(`${f.expires}T23:59:00`))}.` : ''
   return `Who can open this: ${who}.${until} Same rules as this igloo.`
 }

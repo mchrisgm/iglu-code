@@ -13347,6 +13347,8 @@ export interface components {
             health_path?: string;
             /** @description Send the viewer's UPN and name to the app as X-Iglu-Viewer. */
             pass_identity?: boolean;
+            /** @description A private site of an igloo in a project also opens for the project's collaborators. */
+            include_collaborators?: boolean;
             /** @description Let Iglu's own pages frame the site. */
             allow_embed?: boolean;
             csp_sources?: string[];
@@ -13388,6 +13390,7 @@ export interface components {
             health_path: string;
             pass_identity: boolean;
             allow_embed: boolean;
+            include_collaborators?: boolean;
             csp_sources: string[];
             /** @description live, starting, down, asleep, waking, paused, expired, revoked or suspended. */
             state: string;
@@ -13404,6 +13407,8 @@ export interface components {
             dlp_warnings?: components["schemas"]["DownloadFinding"][];
         };
         HostingLimits: {
+            /** @description The igloo is in a project, so a private site may include its collaborators. */
+            in_project: boolean;
             enabled: boolean;
             types: string[];
             managed_processes: boolean;

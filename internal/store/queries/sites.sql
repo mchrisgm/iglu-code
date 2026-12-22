@@ -1,8 +1,8 @@
 -- name: InsertSite :one
 INSERT INTO sites (igloo_id, owner_id, name, type, port, folder, relay_port, static_port, process_json, exposure, audience_json,
-    expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state)
+    expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state, include_collaborators)
 VALUES (@igloo_id, @owner_id, @name, @type, @port, @folder, @relay_port, @static_port, @process_json, @exposure, @audience_json,
-    @expires_at, @keep_awake, @wake_on_request, @health_path, @pass_identity, @allow_embed, @csp_sources, @state)
+    @expires_at, @keep_awake, @wake_on_request, @health_path, @pass_identity, @allow_embed, @csp_sources, @state, @include_collaborators)
 RETURNING *;
 
 -- name: SiteByID :one
@@ -29,7 +29,8 @@ SELECT relay_port, static_port FROM sites WHERE igloo_id = @igloo_id AND ended_a
 UPDATE sites SET name = @name, port = @port, folder = @folder, relay_port = @relay_port, static_port = @static_port,
     process_json = @process_json, exposure = @exposure, audience_json = @audience_json, expires_at = @expires_at,
     keep_awake = @keep_awake, wake_on_request = @wake_on_request, health_path = @health_path, pass_identity = @pass_identity,
-    allow_embed = @allow_embed, csp_sources = @csp_sources, warned_at = @warned_at, updated_at = now()
+    allow_embed = @allow_embed, csp_sources = @csp_sources, warned_at = @warned_at,
+    include_collaborators = @include_collaborators, updated_at = now()
 WHERE id = @id AND ended_at IS NULL
 RETURNING *;
 
@@ -168,6 +169,9 @@ SELECT sqlc.embed(s), u.display_name AS owner_name, i.name AS igloo_name
 FROM sites s JOIN users u ON u.id = s.owner_id JOIN igloos i ON i.id = s.igloo_id
 WHERE s.ended_at IS NULL ORDER BY s.name;
 
+-- name: IsProjectMember :one
+SELECT EXISTS (SELECT 1 FROM project_members WHERE project_id = @project_id AND user_id = @user_id)::boolean;
+
 -- name: SiteViewer :one
 -- A viewer's name, status and Microsoft sign-in name (spec §24.3, §24.6).
 SELECT u.display_name, u.status,
@@ -217,4 +221,4 @@ WHERE id = @id AND ended_at IS NULL AND state IN ('starting', 'live', 'down', 'a
 -- name: IglooKeptAwake :one
 -- Whether a shared site keeps its igloo from its idle stop (spec §24.5).
 SELECT EXISTS (SELECT 1 FROM sites WHERE igloo_id = @igloo_id AND ended_at IS NULL AND keep_awake
-    AND exposure <> 'private' AND state NOT IN ('paused', 'suspended'))::boolean;
+    AND (exposure <> 'private' OR include_collaborators) AND state NOT IN ('paused', 'suspended'))::boolean;

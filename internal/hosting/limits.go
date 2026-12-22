@@ -46,6 +46,8 @@ type Limits struct {
 	DefaultExposure  string         `json:"default_exposure"`
 	CSPSources       []string       `json:"csp_sources"`
 	Zone             string         `json:"zone"`
+	// InProject says the igloo is in a project, so it has collaborators.
+	InProject bool `json:"in_project"`
 }
 
 // limits reads what owner may do with ig's sites now.
@@ -54,7 +56,7 @@ func (s *Service) limits(ctx context.Context, q *store.Queries, ig store.Igloo) 
 	if err != nil {
 		return Limits{}, err
 	}
-	l := Limits{MaxDays: map[string]int{}, Zone: s.zone()}
+	l := Limits{MaxDays: map[string]int{}, Zone: s.zone(), InProject: ig.ProjectID.Valid}
 	read := func(key string, into any) {
 		if raw, ok := ents[key]; ok {
 			_ = json.Unmarshal(raw, into) // validated by the registry when stored
