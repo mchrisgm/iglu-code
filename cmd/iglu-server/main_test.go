@@ -440,3 +440,35 @@ func TestReadmeNamesEveryEnvironmentVariable(t *testing.T) {
 		}
 	}
 }
+
+func TestTheSecurityChecklistNamesTestsThatExist(t *testing.T) {
+	doc, err := os.ReadFile("../../docs/threat-model.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, list, _ := strings.Cut(string(doc), "\n## Security checklist\n")
+	list, _, _ = strings.Cut(list, "\n## ")
+	named := regexp.MustCompile("`(Test[A-Za-z0-9]+)`").FindAllStringSubmatch(list, -1)
+	if len(named) < 30 {
+		t.Fatalf("the checklist names %d tests", len(named))
+	}
+	var tests strings.Builder
+	for _, root := range []string{"..", "../../internal"} {
+		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(path, "_test.go") {
+				return err
+			}
+			src, err := os.ReadFile(path) //nolint:gosec // a test reading this repository's own source
+			tests.Write(src)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, m := range named {
+		if !strings.Contains(tests.String(), "\nfunc "+m[1]+"(") {
+			t.Errorf("docs/threat-model.md names %s, which does not exist", m[1])
+		}
+	}
+}
