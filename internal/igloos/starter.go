@@ -11,6 +11,8 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/codequality"
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/projects"
 )
 
@@ -47,6 +49,24 @@ func (s *Service) Starter(ctx context.Context, source netip.Addr, token string) 
 	}
 	archive, err := s.Starters.StarterArchive(ctx, owed)
 	if err != nil {
+		return nil, err
+	}
+	// The firm's code-quality files, from the owner's profile (spec §12.21).
+	ig, err := s.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	var ents map[string]entitlements.Field
+	if s.Entitlements != nil {
+		if ents, err = s.Entitlements.For(ctx, ig.OwnerID.String()); err != nil {
+			return nil, err
+		}
+	}
+	profile, rules, err := s.codeQuality(ctx, ents)
+	if err != nil {
+		return nil, err
+	}
+	if archive, err = projects.AddFiles(archive, codequality.StarterFiles(profile, rules)); err != nil {
 		return nil, err
 	}
 	return archive, s.audit.Write(ctx, audit.Event{
