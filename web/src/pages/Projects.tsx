@@ -1,11 +1,11 @@
-import { useId, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
-import { ApiError, getJSON, sendJSON } from '../api/client'
-import { Button, ButtonLink, Dialog, EmptyState, ErrorState, Select, Skeleton, TextField, StatusBadge } from '../components'
+import { useId, useRef, useState, type FormEvent } from 'react'
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
+import { ApiError, getJSON, sendJSON, type Me } from '../api/client'
+import { Button, ButtonLink, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, TextField, StatusBadge } from '../components'
 import { NewIgloo } from './NewIgloo'
 import { PersonPicker } from './PersonPicker'
-import { Choice, ProjectFields, providerName, useProjectForm } from './ProjectFields'
-import { activityText, setupSummary, stepText, type Project, type ProjectChoices, type ProjectDetail, type RepoRef } from './projectView'
+import { Choice, mayCreateRepos, NewRepoFields, ProjectFields, providerName, useProjectForm } from './ProjectFields'
+import { activityText, editProjectBody, setupSummary, shownFields, stepText, type Project, type ProjectChoices, type ProjectDetail, type RepoRef } from './projectView'
 import './shell.css'
 import { useLoad } from './useLoad'
 import { dateFormat, timeZone } from '../time'
@@ -23,7 +23,11 @@ const back = (
 
 /** Projects (spec §10.1): the person's projects and those shared with them. */
 export function Projects() {
-  const loaded = useLoad(() => Promise.all([getJSON<{ projects: Project[] }>('/api/projects'), getJSON<ProjectChoices>('/api/projects/choices')]))
+  // Those who manage projects can reach anyone's, to change its owner.
+  const me = useOutletContext<Me | undefined>()
+  const every = useRef(false)
+  const [showAll, setShowAll] = useState(false)
+  const loaded = useLoad(() => Promise.all([getJSON<{ projects: Project[] }>(every.current ? '/api/projects?all=true' : '/api/projects'), getJSON<ProjectChoices>('/api/projects/choices')]))
   const choices = loaded.status === 'ready' ? loaded.data[1] : undefined
   const newButton = choices?.enabled && (
     <Link to="/projects/new" className="btn btn--primary" data-tour="project-new">
@@ -37,6 +41,17 @@ export function Projects() {
         {loaded.status === 'ready' && loaded.data[0].projects.length > 0 && newButton}
       </div>
       <p className="page__hint">A project keeps a piece of work’s repositories, igloos and sites together, and who works on it.</p>
+      {me?.permissions.includes('catalog.projects.manage') && (
+        <Checkbox
+          label="Show everyone’s projects"
+          checked={showAll}
+          onChange={(e) => {
+            every.current = e.target.checked
+            setShowAll(e.target.checked)
+            loaded.retry()
+          }}
+        />
+      )}
       {loaded.status === 'loading' && <Skeleton label="Loading your projects" lines={5} />}
       {loaded.status === 'error' && (
         <ErrorState title="Unable to load your projects" onRetry={loaded.retry}>
@@ -101,6 +116,9 @@ function ProjectView({ project: p, onChanged, onReload }: { project: ProjectDeta
   const [busy, setBusy] = useState('')
   const [making, setMaking] = useState(false)
   const [archiving, setArchiving] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [handing, setHanding] = useState(false)
+  const [owner, setOwner] = useState('')
   const base = `/api/projects/${p.id}`
   const run = (what: string, request: Promise<ProjectDetail>) => {
     setBusy(what)
@@ -170,7 +188,7 @@ function ProjectView({ project: p, onChanged, onReload }: { project: ProjectDeta
           )}
         </section>
       )}
-      <Repos project={p} busy={busy} run={run} />
+      <Repos project={p} busy={busy} run={run} onChanged={onChanged} />
       <section aria-label="Igloos">
         <h2>Igloos</h2>
         {p.igloos.length === 0 ? (
@@ -223,6 +241,16 @@ function ProjectView({ project: p, onChanged, onReload }: { project: ProjectDeta
         )}
       </section>
       <p className="page__actions">
+        {p.can_manage && !p.archived_at && (
+          <Button onClick={() => setEditing(true)} data-tour="project-edit">
+            Edit
+          </Button>
+        )}
+        {p.can_change_owner && (
+          <Button onClick={() => setHanding(true)} data-tour="project-change-owner">
+            Change owner
+          </Button>
+        )}
         <ButtonLink href={`${base}/export`} download variant="ghost" data-tour="project-export">
           Export settings
         </ButtonLink>
@@ -232,6 +260,41 @@ function ProjectView({ project: p, onChanged, onReload }: { project: ProjectDeta
           </Button>
         )}
       </p>
+      {editing && (
+        <EditProject
+          project={p}
+          onClose={() => setEditing(false)}
+          onSaved={(r) => {
+            setEditing(false)
+            onChanged(r)
+          }}
+        />
+      )}
+      <Dialog
+        open={handing}
+        onClose={() => setHanding(false)}
+        title={`Change the owner of ${p.name}`}
+        footer={
+          <>
+            <Button onClick={() => setHanding(false)}>Cancel</Button>
+            <Button
+              variant="primary"
+              disabled={!owner || owner === p.owner.id}
+              loading={busy === 'owner'}
+              onClick={() => {
+                setHanding(false)
+                setOwner('')
+                run('owner', sendJSON<ProjectDetail>('PUT', `${base}/owner`, { owner }))
+              }}
+            >
+              Change owner
+            </Button>
+          </>
+        }
+      >
+        <p>{p.owner.name} stays as a collaborator, unless their account is suspended or being erased.</p>
+        {handing && <PersonPicker label="New owner" value={owner} onChange={setOwner} find={findPeople} />}
+      </Dialog>
       <Dialog
         open={archiving}
         onClose={() => setArchiving(false)}
@@ -276,14 +339,77 @@ function ProjectView({ project: p, onChanged, onReload }: { project: ProjectDeta
   )
 }
 
+function EditProject({ project: p, onClose, onSaved }: { project: ProjectDetail; onClose: () => void; onSaved: (p: ProjectDetail) => void }) {
+  const formId = useId()
+  const [edit, setEdit] = useState({ name: p.name, description: p.description, group: p.group?.id ?? '' })
+  const [problem, setProblem] = useState<{ field?: string; text: string }>()
+  const [sending, setSending] = useState(false)
+  // The groups on offer are the reader's, so only the owner is offered them.
+  const choices = useLoad(() => getJSON<ProjectChoices>('/api/projects/choices'))
+  const own = p.mine && choices.status === 'ready' ? choices.data.groups : []
+  const groups = p.group && !own.some((g) => g.id === p.group?.id) ? [p.group, ...own] : own
+  const change = (patch: Partial<typeof edit>) => {
+    setEdit({ ...edit, ...patch })
+    setProblem(undefined)
+  }
+  const failed = (field: string) => (problem?.field === field ? problem.text : undefined)
+  const save = (e: FormEvent) => {
+    e.preventDefault()
+    const body = editProjectBody(p, edit)
+    if (!body) return onClose()
+    setSending(true)
+    sendJSON<ProjectDetail>('PATCH', `/api/projects/${p.id}`, body).then(onSaved, (err: unknown) => {
+      setSending(false)
+      const { detail, details } = err instanceof ApiError ? err : new ApiError(0)
+      setProblem({ field: typeof details.field === 'string' ? details.field : undefined, text: detail || 'Unable to save. Check your connection and try again.' })
+    })
+  }
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Edit project"
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" type="submit" form={formId} loading={sending} disabled={!edit.name.trim()} data-tour="project-edit-save">
+            Save
+          </Button>
+        </>
+      }
+    >
+      <form id={formId} className="page__form" onSubmit={save} noValidate>
+        <TextField label="Name" value={edit.name} maxLength={100} onChange={(e) => change({ name: e.target.value })} error={failed('name')} required />
+        <TextField label="Description" value={edit.description} maxLength={500} onChange={(e) => change({ description: e.target.value })} error={failed('description')} />
+        {groups.length > 0 && (
+          <Select label="Group" value={edit.group} onChange={(e) => change({ group: e.target.value })} help="Who the project is for." error={failed('group')}>
+            <option value="">No group</option>
+            {groups.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
+            ))}
+          </Select>
+        )}
+        {problem && !['name', 'description', 'group'].includes(problem.field ?? '') && (
+          <p className="notice notice--error" role="alert">
+            {problem.text}
+          </p>
+        )}
+      </form>
+    </Dialog>
+  )
+}
+
 type Part = {
   project: ProjectDetail
   busy: string
   run: (what: string, r: Promise<ProjectDetail>) => void
 }
 
-function Repos({ project: p, busy, run }: Part) {
+function Repos({ project: p, busy, run, onChanged }: Part & { onChanged: (p: ProjectDetail) => void }) {
   const [adding, setAdding] = useState(false)
+  const [making, setMaking] = useState(false)
   const [provider, setProvider] = useState<RepoRef['provider']>('github')
   const [fullName, setFullName] = useState('')
   const base = `/api/projects/${p.id}/repos`
@@ -308,7 +434,22 @@ function Repos({ project: p, busy, run }: Part) {
             Add repository
           </Button>
         )}
+        {p.can_manage && (
+          <Button onClick={() => setMaking(true)} data-tour="project-create-repo">
+            New repository
+          </Button>
+        )}
       </div>
+      {making && (
+        <CreateRepo
+          project={p}
+          onClose={() => setMaking(false)}
+          onCreated={(r) => {
+            setMaking(false)
+            onChanged(r)
+          }}
+        />
+      )}
       {adding && (
         <form className="page__form" onSubmit={add} aria-label="Add a repository">
           <Select label="Provider" value={provider} onChange={(e) => setProvider(e.target.value as RepoRef['provider'])}>
@@ -359,6 +500,52 @@ function Repos({ project: p, busy, run }: Part) {
         </ul>
       )}
     </section>
+  )
+}
+
+function CreateRepo({ project, onClose, onCreated }: { project: ProjectDetail; onClose: () => void; onCreated: (p: ProjectDetail) => void }) {
+  const loaded = useLoad(() => getJSON<ProjectChoices>('/api/projects/choices'))
+  return (
+    <Dialog open onClose={onClose} title={`New repository for ${project.name}`}>
+      {loaded.status === 'loading' ? (
+        <Skeleton label="Loading what you may choose" lines={4} />
+      ) : loaded.status === 'error' ? (
+        <ErrorState title="Unable to load what you may choose" onRetry={loaded.retry}>
+          Check your connection and try again.
+        </ErrorState>
+      ) : !mayCreateRepos(loaded.data) ? (
+        <p>Your policies don’t let you create repositories here. Ask whoever looks after your group’s policies.</p>
+      ) : (
+        <CreateRepoForm project={project} choices={loaded.data} onCreated={onCreated} />
+      )}
+    </Dialog>
+  )
+}
+
+function CreateRepoForm({ project, choices, onCreated }: { project: ProjectDetail; choices: ProjectChoices; onCreated: (p: ProjectDetail) => void }) {
+  const form = useProjectForm(choices, onCreated, 'new', project)
+  const { problem, sending, submit } = form
+  return (
+    <form
+      className="page__form"
+      onSubmit={(e) => {
+        e.preventDefault()
+        submit()
+      }}
+      noValidate
+    >
+      <NewRepoFields form={form} />
+      {problem && !problem.suggestion && !shownFields.includes(problem.field ?? '') && (
+        <p className="notice notice--error" role="alert">
+          {problem.text}
+        </p>
+      )}
+      <p className="page__actions">
+        <Button variant="primary" type="submit" loading={sending} data-tour="project-create-repo-save">
+          Create repository
+        </Button>
+      </p>
+    </form>
   )
 }
 

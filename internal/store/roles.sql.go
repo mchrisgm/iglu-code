@@ -840,6 +840,28 @@ func (q *Queries) PersonForAccess(ctx context.Context, id pgtype.UUID) (PersonFo
 	return i, err
 }
 
+const principalGroupName = `-- name: PrincipalGroupName :one
+SELECT coalesce(
+    (SELECT g.name FROM groups g WHERE $1::text = 'iglu_group' AND g.id::text = $2::text),
+    (SELECT e.name FROM external_groups e WHERE $1::text = 'entra_group' AND e.provider = 'microsoft'
+        AND e.group_id = $2::text AND e.name <> '' ORDER BY e.name LIMIT 1),
+    '')::text
+`
+
+type PrincipalGroupNameParams struct {
+	Kind string
+	ID   string
+}
+
+// The name of the group a role was given to: an Iglu group's, or what Entra
+// called its own at someone's sign-in.
+func (q *Queries) PrincipalGroupName(ctx context.Context, arg PrincipalGroupNameParams) (string, error) {
+	row := q.db.QueryRow(ctx, principalGroupName, arg.Kind, arg.ID)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const roleHolders = `-- name: RoleHolders :many
 SELECT u.id, i.login, a.scope_json
 FROM role_assignments a

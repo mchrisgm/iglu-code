@@ -111,8 +111,13 @@ works on it.
 - **Guided samples.** Choose **Analyst sample** or **Developer sample** as the starter to learn by
   doing: open the new repository in an igloo and follow its README. It is the "Run a sample" step
   of Getting started.
+- **New repository**, on the project's page, makes another repository for a project that
+  exists, with the same choices. Finish any setup that is still waiting first.
 - **Collaborators** see the project and can make igloos for it. Each repository still decides
   for itself who may open it, so ask its owner if a colleague cannot.
+- **Edit** changes the project's name, description or group. Its address and its repositories
+  keep the names they have.
+- **Change owner** gives the project to someone else. You stay as a collaborator.
 - **Archive project** takes it off your list. Its repositories and igloos stay as they are.
 
 ## Downloads

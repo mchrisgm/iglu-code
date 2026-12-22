@@ -60,6 +60,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/docs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * This file as one page, for reading.
+         * @description Only for a signed-in person who holds at least one admin permission
+         *     (spec §28); routes tagged internal are left out.
+         */
+        get: operations["getApiDocs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/status": {
         parameters: {
             query?: never;
@@ -427,6 +448,38 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /**
+         * Change a project's name, description or group.
+         * @description For its owner or a holder of `catalog.projects.manage`, as for
+         *     archiving. What is left out stays; an empty `group` clears it. A new
+         *     name must meet the owner's project naming rules, and a new group must
+         *     be one of the owner's. The slug does not change. 409 `archived`.
+         */
+        patch: operations["changeProject"];
+        trace?: never;
+    };
+    "/api/projects/{project}/owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Give a project another owner.
+         * @description For its owner or a holder of `catalog.projects.manage`, archived or
+         *     not. The new owner must be an active user with `projects.enabled` and,
+         *     for an open project, room under `projects.max_projects` (409 `limit`),
+         *     and may not stand across an information barrier from the current
+         *     owner or a collaborator (403 `barrier`). The old owner stays as a
+         *     collaborator unless suspended or being erased.
+         */
+        put: operations["changeProjectOwner"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -517,6 +570,31 @@ export interface paths {
          * @description The repository itself stays at the provider.
          */
         delete: operations["removeProjectRepo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/create-repo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a new repository for a project.
+         * @description For its owner or a holder of `catalog.projects.manage`, made as that
+         *     person with their policies: the checks, naming rules, starters and
+         *     retry of `POST /api/projects` with `new_repo`. The project's one setup
+         *     record follows the newest repository, so 409 `setup_unfinished` while
+         *     the last one has a failed or waiting step. 409 `name_taken` with a
+         *     `suggestion`; the project is left as it was.
+         */
+        post: operations["createProjectRepo"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -10419,6 +10497,8 @@ export interface components {
             /** @description The person may link repositories, archive and (with can_share) set collaborators. */
             can_manage: boolean;
             can_share: boolean;
+            /** @description The person may give the project another owner; unlike can_manage, also once archived. */
+            can_change_owner?: boolean;
         };
         ProjectAccessWarning: {
             member: components["schemas"]["NamedRef"];
@@ -11146,6 +11226,11 @@ export interface components {
             admin_sessions: number;
             /**
              * Format: date-time
+             * @description The newest audit event they made with a role held that changed or exported something as an admin; absent when the log holds none.
+             */
+            last_admin_action_at?: string;
+            /**
+             * Format: date-time
              * @description When one of those sessions was last used. Left out when there is none.
              */
             last_active_at?: string;
@@ -11198,6 +11283,8 @@ export interface components {
             principal_type: string;
             /** @description The group's id; absent for `user` and `emergency_list`. */
             principal_id?: string;
+            /** @description The group's name; absent when there is none to give. */
+            principal_name?: string;
             scope: components["schemas"]["AssignmentScope"];
             /** @description The same in words, as Check access explains it. */
             how: string;
@@ -14151,6 +14238,28 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    getApiDocs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
     getStatusPage: {
         parameters: {
             query?: never;
@@ -14579,6 +14688,76 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    changeProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    description?: string;
+                    /** @description A group's id, or empty for none. */
+                    group?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The changed project. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    changeProjectOwner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    owner: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The project under its new owner. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     retryProjectSetup: {
         parameters: {
             query?: never;
@@ -14714,6 +14893,38 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    createProjectRepo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewProjectRepo"];
+            };
+        };
+        responses: {
+            /** @description The project with its new repository and setup steps. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            502: components["responses"]["Error"];
         };
     };
     setProjectMembers: {

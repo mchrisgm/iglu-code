@@ -191,13 +191,19 @@ func providerRefusal(err error) *refused {
 	return refusedP(http.StatusBadGateway, "provider_unavailable", "The provider could not be reached. Try again in a minute.")
 }
 
-// createRepo makes the planned repository for a just-made project and
-// records each step. A failure before the repository exists removes the
-// project, so nothing is left half-done; a failure after is recorded on
+// createRepo makes the planned repository for a project and records each
+// step. A failure before the repository exists removes a just-made project
+// (justMade), so nothing is left half-done; a failure after is recorded on
 // the project with Retry.
-func (s *Server) createRepo(ctx context.Context, userID string, p projects.Project, plan repoPlan) (*refused, error) {
+func (s *Server) createRepo(ctx context.Context, userID string, p projects.Project, plan repoPlan, justMade bool) (*refused, error) {
+	undo := func(ctx context.Context) error {
+		if !justMade {
+			return nil
+		}
+		return s.projects.Delete(ctx, p.ID)
+	}
 	if s.source == nil {
-		return refusedP(http.StatusUnprocessableEntity, "invalid", "No source control provider is set up."), s.projects.Delete(ctx, p.ID)
+		return refusedP(http.StatusUnprocessableEntity, "invalid", "No source control provider is set up."), undo(ctx)
 	}
 	loc := plan.loc
 	nr := source.NewRepo{Org: loc.Org, Project: loc.ADOProject, Name: plan.name, Visibility: plan.visibility}
@@ -235,7 +241,7 @@ func (s *Server) createRepo(ctx context.Context, userID string, p projects.Proje
 	if err != nil {
 		details["error"] = err.Error()
 		s.record(ctx, audit.Event{Action: "project.repo_create", TargetType: "project", TargetID: p.ID, Outcome: audit.Failure, Details: details})
-		if derr := s.projects.Delete(ctx, p.ID); derr != nil {
+		if derr := undo(ctx); derr != nil {
 			return nil, derr
 		}
 		if errors.Is(err, source.ErrRepoTaken) {
@@ -275,6 +281,61 @@ func (s *Server) createRepo(ctx context.Context, userID string, p projects.Proje
 	st.Problem = ""
 	st.TeamStep = s.addTeam(ctx, userID, p.ID, loc, repo.Name, &st.Problem)
 	return nil, s.projects.SetSteps(ctx, p.ID, st)
+}
+
+// CreateProjectRepo makes a new repository for a project that exists
+// (spec §28), with the checks, naming, starters and retry of a new one.
+func (s *Server) CreateProjectRepo(ctx context.Context, request CreateProjectRepoRequestObject) (CreateProjectRepoResponseObject, error) {
+	if _, ok := currentSession(ctx); !ok {
+		return CreateProjectRepo401JSONResponse{unauthenticated}, nil
+	}
+	p, session, acc, manager, ref, err := s.managedProject(ctx, request.Project.String())
+	if ref != nil {
+		return ref, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	// The repository is made as the person asking, so their policies decide.
+	ents, err := s.entitlements.For(ctx, session.UserID)
+	if err != nil {
+		return nil, err
+	}
+	if !entitled[bool](ents, "projects.enabled") {
+		return projectRefused(http.StatusForbidden, "forbidden", "Your policies do not let you make projects."), nil
+	}
+	var group *openapi_types.UUID
+	if p.GroupID != "" {
+		g := mustUUID(p.GroupID)
+		group = &g
+	}
+	plan, ref, err := s.planRepo(ctx, session.UserID, ents, *request.Body, p.Name, group)
+	if ref != nil {
+		return ref, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	// A project keeps one setup record, so a new repository takes the place
+	// of a finished one and waits for an unfinished one.
+	// shortcut: two requests at once can both pass; the later record wins.
+	st, ok, err := s.projects.Setup(ctx, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	unfinished := func(step string) bool { return step == projects.StepFailed || step == projects.StepPending }
+	if ok && (unfinished(st.TeamStep) || unfinished(st.CommitStep)) {
+		return projectRefused(http.StatusConflict, "setup_unfinished", "Finish setting up "+st.FullName+" first: it is not complete yet."), nil
+	}
+	ref, err = s.createRepo(ctx, session.UserID, p, plan, false)
+	if ref != nil {
+		return ref, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.projectDetail(ctx, p, session, acc, manager)
+	return CreateProjectRepo201JSONResponse(out), err
 }
 
 // addTeam gives the location's team the repository, audits it, and
@@ -417,3 +478,5 @@ func repoTemplatesFor(ents map[string]entitlements.Field) []string {
 	}
 	return ids
 }
+
+func (r refused) VisitCreateProjectRepoResponse(w http.ResponseWriter) error { return r.write(w) }

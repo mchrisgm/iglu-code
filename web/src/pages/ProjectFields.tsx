@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type ReactNode, useRef } from 'react'
 import { ApiError, getJSON, sendJSON } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, EmptyState, ErrorState, Select, Skeleton, TextField } from '../components'
-import { newProjectBody, previewBody, reposPath, starterFits, type ProjectChoices, type ProjectDetail, type ProjectDraft, type RepoRef } from './projectView'
+import { formField, newProjectBody, previewBody, shownFields, reposPath, starterFits, type ProjectChoices, type ProjectDetail, type ProjectDraft, type RepoRef } from './projectView'
 import './shell.css'
 import { useLoad } from './useLoad'
 
@@ -26,14 +26,15 @@ const emptyDraft: ProjectDraft = {
   repos: [],
 }
 
-/** The state of a new project (spec §10.1), for the New project page and the new-igloo dialog. */
-export function useProjectForm(choices: ProjectChoices, onCreated: (p: ProjectDetail) => void, initial?: ProjectDraft['from']) {
+/** The state of a new project (spec §10.1), for the New project page and the new-igloo dialog; with `of`, of a new repository for that project. */
+export function useProjectForm(choices: ProjectChoices, onCreated: (p: ProjectDetail) => void, initial?: ProjectDraft['from'], of?: ProjectDetail) {
   const canCreate = mayCreateRepos(choices)
   const [d, setD] = useState<ProjectDraft>({
     ...emptyDraft,
     from: initial ?? (canCreate ? 'new' : 'existing'),
     location: choices.locations[0]?.id ?? '',
     rule: choices.naming_rules[0]?.id ?? '',
+    ...(of && { name: of.name, group: of.group?.id }),
   })
   const [preview, setPreview] = useState<NamePreview>()
   const [problem, setProblem] = useState<{
@@ -71,7 +72,8 @@ export function useProjectForm(choices: ProjectChoices, onCreated: (p: ProjectDe
   const submit = () => {
     setSending(true)
     setProblem(undefined)
-    sendJSON<ProjectDetail>('POST', '/api/projects', newProjectBody(d)).then(
+    const body = newProjectBody(d)
+    sendJSON<ProjectDetail>('POST', of ? `/api/projects/${of.id}/create-repo` : '/api/projects', of ? body.new_repo : body).then(
       onCreated,
       (err: unknown) => {
         setSending(false)
@@ -83,7 +85,7 @@ export function useProjectForm(choices: ProjectChoices, onCreated: (p: ProjectDe
             suggestion: typeof details.suggestion === 'string' ? details.suggestion : undefined,
           })
         setProblem({
-          field: typeof details.field === 'string' ? details.field : undefined,
+          field: typeof details.field === 'string' ? formField(details.field) : undefined,
           text: detail || 'Unable to make the project. Check your connection and try again.',
         })
       },
@@ -95,7 +97,7 @@ export function useProjectForm(choices: ProjectChoices, onCreated: (p: ProjectDe
 
 /** The new project's fields; children are drawn under the description. */
 export function ProjectFields({ form, nameLabel = 'Name', children }: { form: ReturnType<typeof useProjectForm>; nameLabel?: string; children?: ReactNode }) {
-  const { choices, d, edit, preview, problem, failed, location, rule, starters, visibilities } = form
+  const { choices, d, edit, problem, failed, rule } = form
   return (
     <>
       <TextField label={nameLabel} value={d.name} maxLength={100} onChange={(e) => edit({ name: e.target.value, ...(rule?.user_editable !== 'editable_within_rules' && { name_edit: '' }) })} error={failed('name')} required />
@@ -110,102 +112,108 @@ export function ProjectFields({ form, nameLabel = 'Name', children }: { form: Re
           ))}
         </Select>
       )}
-      {d.from === 'new' && (
-        <div className="page__form" data-tour="project-new-repo">
-          <Select
-            label="Where"
-            value={d.location}
-            onChange={(e) => edit({ location: e.target.value, visibility: '', template: '' })}
-            help={location?.description || undefined}
-            error={failed('location')}
-          >
-            {choices.locations.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </Select>
-          {choices.naming_rules.length > 1 && (
-            <Select label="Naming rule" value={d.rule} onChange={(e) => edit({ rule: e.target.value, name_edit: '' })} error={failed('naming_rule')}>
-              {choices.naming_rules.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                </option>
-              ))}
-            </Select>
-          )}
-          {rule?.user_editable === 'editable_within_rules' ? (
-            <TextField
-              label="Repository name"
-              value={d.name_edit || preview?.name || ''}
-              spellCheck={false}
-              help={preview?.prefix ? `It must start with ${preview.prefix}.` : 'You may change the generated name within the rule.'}
-              onChange={(e) => edit({ name_edit: e.target.value })}
-              error={failed('repo_name') || failed('name_edit')}
-            />
-          ) : (
-            <p className="field__help" aria-live="polite" data-tour="project-name-preview">
-              Repository name: <strong>{preview?.name || '…'}</strong>
-            </p>
-          )}
-          {preview && <NameCheck preview={preview} />}
-          {problem?.suggestion && (
-            <p className="notice" role="status">
-              {problem.text}{' '}
-              <Button variant="ghost" onClick={() => edit({ name_edit: problem.suggestion! })}>
-                Use {problem.suggestion}
-              </Button>
-            </p>
-          )}
-          {choices.git_push && starters.length > 0 ? (
-            <Select
-              label="Starter"
-              value={d.template}
-              onChange={(e) => edit({ template: e.target.value })}
-              help="Committed as you from your first igloo for the project."
-              error={failed('template')}
-            >
-              <option value="">No starter: an empty repository</option>
-              {starters.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </Select>
-          ) : (
-            !choices.git_push && <p className="settings__help">Starters need permission to push from igloos, which your policies don’t give. The repository starts empty.</p>
-          )}
-          {location && (
-            <p className="field__help" data-tour="project-default-branch">
-              Default branch: <strong>{location.default_branch || 'main'}</strong>
-            </p>
-          )}
-          {visibilities.length > 1 && (
-            <Select
-              label="Visibility"
-              value={d.visibility || location?.default_visibility || 'private'}
-              onChange={(e) =>
-                edit({
-                  visibility: e.target.value as ProjectDraft['visibility'],
-                })
-              }
-            >
-              {visibilities.map((v) => (
-                <option key={v} value={v}>
-                  {v === 'private' ? 'Private' : 'Internal to the organisation'}
-                </option>
-              ))}
-            </Select>
-          )}
-        </div>
-      )}
+      {d.from === 'new' && <NewRepoFields form={form} />}
       {d.from === 'existing' && <RepoPicker picked={d.repos} onChange={(repos) => edit({ repos })} />}
-      {problem && !problem.field && !problem.suggestion && (
+      {problem && !problem.suggestion && !shownFields.concat('name', 'group').includes(problem.field ?? '') && (
         <p className="notice notice--error" role="alert">
           {problem.text}
         </p>
       )}
     </>
+  )
+}
+
+/** Where a new repository goes and what it starts with. */
+export function NewRepoFields({ form }: { form: ReturnType<typeof useProjectForm> }) {
+  const { choices, d, edit, preview, problem, failed, location, rule, starters, visibilities } = form
+  return (
+    <div className="page__form" data-tour="project-new-repo">
+      <Select
+        label="Where"
+        value={d.location}
+        onChange={(e) => edit({ location: e.target.value, visibility: '', template: '' })}
+        help={location?.description || undefined}
+        error={failed('location')}
+      >
+        {choices.locations.map((l) => (
+          <option key={l.id} value={l.id}>
+            {l.name}
+          </option>
+        ))}
+      </Select>
+      {choices.naming_rules.length > 1 && (
+        <Select label="Naming rule" value={d.rule} onChange={(e) => edit({ rule: e.target.value, name_edit: '' })} error={failed('naming_rule')}>
+          {choices.naming_rules.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.name}
+            </option>
+          ))}
+        </Select>
+      )}
+      {rule?.user_editable === 'editable_within_rules' ? (
+        <TextField
+          label="Repository name"
+          value={d.name_edit || preview?.name || ''}
+          spellCheck={false}
+          help={preview?.prefix ? `It must start with ${preview.prefix}.` : 'You may change the generated name within the rule.'}
+          onChange={(e) => edit({ name_edit: e.target.value })}
+          error={failed('repo_name') || failed('name_edit')}
+        />
+      ) : (
+        <p className="field__help" aria-live="polite" data-tour="project-name-preview">
+          Repository name: <strong>{preview?.name || '…'}</strong>
+        </p>
+      )}
+      {preview && <NameCheck preview={preview} />}
+      {problem?.suggestion && (
+        <p className="notice" role="status">
+          {problem.text}{' '}
+          <Button variant="ghost" onClick={() => edit({ name_edit: problem.suggestion! })}>
+            Use {problem.suggestion}
+          </Button>
+        </p>
+      )}
+      {choices.git_push && starters.length > 0 ? (
+        <Select
+          label="Starter"
+          value={d.template}
+          onChange={(e) => edit({ template: e.target.value })}
+          help="Committed as you from your first igloo for the project."
+          error={failed('template')}
+        >
+          <option value="">No starter: an empty repository</option>
+          {starters.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </Select>
+      ) : (
+        !choices.git_push && <p className="settings__help">Starters need permission to push from igloos, which your policies don’t give. The repository starts empty.</p>
+      )}
+      {location && (
+        <p className="field__help" data-tour="project-default-branch">
+          Default branch: <strong>{location.default_branch || 'main'}</strong>
+        </p>
+      )}
+      {visibilities.length > 1 && (
+        <Select
+          label="Visibility"
+          value={d.visibility || location?.default_visibility || 'private'}
+          onChange={(e) =>
+            edit({
+              visibility: e.target.value as ProjectDraft['visibility'],
+            })
+          }
+        >
+          {visibilities.map((v) => (
+            <option key={v} value={v}>
+              {v === 'private' ? 'Private' : 'Internal to the organisation'}
+            </option>
+          ))}
+        </Select>
+      )}
+    </div>
   )
 }
 

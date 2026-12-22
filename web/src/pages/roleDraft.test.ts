@@ -1,6 +1,6 @@
-import { expect, test } from 'vitest'
+import { describe, expect, it, test } from 'vitest'
 import type { Role } from '../api/client'
-import { cannotInherit, graph, impactSentence, inherited, returnPath, stepUp } from './roleDraft'
+import { cannotInherit, changedDraft, graph, impactSentence, inherited, returnPath, stepUp } from './roleDraft'
 
 const role = (name: string, own: string[], parents: Role[] = []): Role => {
   const effective = new Map<string, string[]>(own.map((p) => [p, [name]]))
@@ -97,4 +97,14 @@ test('remembers where to come back to after signing in again, once, and only ins
 
   kept.set('iglu.step-up', 'not json')
   expect(returnPath(storage)).toBeUndefined()
+})
+
+describe('changedDraft', () => {
+  const saved = { name: 'lead', description: 'd', parents: ['a'], permissions: ['x', 'y'] }
+  it('is false for the same choices in another order', () => {
+    expect(changedDraft(saved, { ...saved, permissions: ['y', 'x'] })).toBe(false)
+  })
+  it('is true once a field or a box differs', () => {
+    expect([{ name: 'n' }, { description: '' }, { parents: [] }, { permissions: ['x'] }].map((c) => changedDraft(saved, { ...saved, ...c }))).toEqual([true, true, true, true])
+  })
 })

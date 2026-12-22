@@ -52,3 +52,6 @@ const catalogues: Record<string, string[]> = {
 
 /** The catalogue pages to link from a settings category, for someone who may read them. */
 export const catalogueLinks = (category: string, me: Me) => adminSections.filter((s) => catalogues[category]?.includes(s.name) && opens(me, s))
+
+/** Whether a path stays on Admin → Settings, where changes waiting to be saved are kept. */
+export const onSettings = (path: string) => /^\/admin\/settings(\/[^/]+)?\/?$/.test(path)

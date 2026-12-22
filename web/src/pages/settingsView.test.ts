@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SettingCategory, SettingDefinition, SettingValue } from '../api/client'
-import { found, otherScopes, settingsHome, showValue, catalogueLinks } from './settingsView'
+import { found, onSettings, otherScopes, settingsHome, showValue, catalogueLinks } from './settingsView'
 
 const def = (over: Partial<SettingDefinition>): SettingDefinition => ({
   key: 'admins.min_admins',
@@ -113,5 +113,12 @@ describe('catalogueLinks', () => {
     expect(catalogueLinks('languages_tools_quality', me(['policies.read'])).map((s) => s.name)).toEqual(['Code quality'])
     expect(catalogueLinks('projects_repositories', me([]))).toEqual([])
     expect(catalogueLinks('igloos_resources', me(['policies.read']))).toEqual([])
+  })
+})
+
+describe('onSettings', () => {
+  it('is true for the pages that keep the unsaved changes, and no others', () => {
+    expect(['/admin/settings', '/admin/settings/admins_roles'].map(onSettings)).toEqual([true, true])
+    expect(['/admin/settings/history/a.b', '/admin/setup', '/'].map(onSettings)).toEqual([false, false, false])
   })
 })

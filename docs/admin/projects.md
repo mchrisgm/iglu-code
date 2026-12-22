@@ -103,6 +103,10 @@ the person, and pushed through Iglu's credential broker ([Git
 credentials](git-credentials.md)). Until then the project page says the starter is
 waiting for an igloo.
 
+An upload that no template ends up using is deleted after a day. One that a template used
+is kept while an earlier version of that template, or a change waiting for approval, names
+it.
+
 ## What happens when someone makes a project
 
 1. Iglu checks the name against the rule and, with the person's token, that it is free
@@ -125,6 +129,23 @@ file is a record and cannot be imported.
 Everything above is audited: `project.create`, `project.repo_create`, `project.team_add`,
 `project.initial_commit`, `project.repo_add`, `project.repo_remove`,
 `project.members_change`, `project.archive`, `project.export_settings`, and the starter download.
+
+## A new repository for an existing project
+
+**New repository** on the project's page (`POST /api/projects/{id}/create-repo`) makes one
+as the person asking, with their policies, exactly as for a new project. The page's setup
+steps follow the newest repository, so it is refused while the last one has a failed or
+waiting step.
+
+## Changing the owner
+
+On the project's page, **Change owner** gives the project to someone else. Its owner can
+do it, and so can someone with `catalog.projects.manage` (tick **Show everyone's projects**
+on the Projects page to find it), for an archived project too. The new owner must be an
+active user whose policies allow projects, with room under `projects.max_projects` if the
+project is open, and no information barrier between them and the current owner or a
+collaborator. The old owner stays as a collaborator, unless their account is suspended or
+being erased. The repositories, and who may open them at the provider, do not change.
 
 ## Mock mode
 

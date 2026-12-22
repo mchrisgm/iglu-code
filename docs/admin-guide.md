@@ -149,6 +149,11 @@ reviews](admin/change-approval.md#access-reviews).
 
 ## Every admin page
 
+The API itself is documented at `/api/docs` (also linked from **System status**). Only people
+who hold an admin permission, signed in with Microsoft, can open it.
+
+**Admin → Settings** and the role editor ask before you leave with changes you have not saved.
+
 ### People and access
 
 | Guide | What it covers |

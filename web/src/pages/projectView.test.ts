@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activityText, byProject, newProjectBody, previewBody, setupSummary, starterFits, stepText, type ProjectSetup, reposPath } from './projectView'
+import { activityText, byProject, newProjectBody, previewBody, setupSummary, starterFits, stepText, type ProjectSetup, reposPath, editProjectBody, formField } from './projectView'
 
 const setup = (patch: Partial<ProjectSetup>): ProjectSetup => ({
   location: 'firm-github',
@@ -165,5 +165,20 @@ describe('reposPath', () => {
   it('asks the providers again only for a refresh', () => {
     expect(reposPath(false)).toBe('/api/repos')
     expect(reposPath(true)).toBe('/api/repos?refresh=true')
+  })
+})
+
+describe('editProjectBody', () => {
+  const p = { name: 'Risk', description: 'Daily', group: { id: 'g1', name: 'Quant' } }
+  it('sends only what changed, and an empty group to clear it', () => {
+    expect(editProjectBody(p, { name: ' Risk ', description: 'Daily', group: 'g1' })).toBeNull()
+    expect(editProjectBody(p, { name: 'Exposure', description: 'Daily', group: '' })).toEqual({ name: 'Exposure', group: '' })
+    expect(editProjectBody({ ...p, group: undefined }, { name: 'Risk', description: '', group: '' })).toEqual({ description: '' })
+  })
+})
+
+describe('formField', () => {
+  it('names the field of the form that a refusal of the new repository is about', () => {
+    expect(['new_repo.location', 'new_repo.name', 'new_repo.template', 'name'].map(formField)).toEqual(['location', 'repo_name', 'template', 'name'])
   })
 })

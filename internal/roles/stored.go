@@ -400,3 +400,12 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 }
 
 var roleName = regexp.MustCompile(`^[a-z][a-z0-9_]{1,62}$`)
+
+// GroupName is the name of the group of a Grant, empty when none is known.
+func (s *Service) GroupName(ctx context.Context, principalType, id string) (string, error) {
+	name, err := store.New(s.pool).PrincipalGroupName(ctx, store.PrincipalGroupNameParams{Kind: principalType, ID: id})
+	if err != nil {
+		return "", fmt.Errorf("roles: group name: %w", err)
+	}
+	return name, nil
+}
