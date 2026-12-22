@@ -10145,3 +10145,183 @@ real. D-180 to D-186 record what the fixes decided.
 - A freeze over named people is shown without its message, which may say why.
 - Listening ports show to everyone who may open the drawer: they say what runs, as the
   apps do, and not what it holds.
+
+## D-609: Status states under change approval, history for every kind, and three governance choices reversed (§13.1, §13.2, §13.4, #365)
+
+- **A component state set by hand waits for a second approver**, as §13.1 lists status
+  components (replaces the opposite choice in D-321). Posting or updating an incident or
+  maintenance stays immediate, so news of one never waits; an admin with the emergency
+  permission can still set a state at once.
+- **Every kind of change now keeps versions** (replaces "or not at all" in D-207): policy
+  attachments, role assignments, template and runtime version statuses, and component
+  states. A whole list of a group's attachments can be set again, which is what roll back
+  uses. A role assignment keeps its making and its end, and is not rolled back: making it
+  again is a new, checked decision. Member lists and invitations keep no versions; the
+  audit log has each addition and removal.
+- **Key Vault and storage names are mapped on import** (updates D-221). The dry run lists
+  the names nothing here uses, with a field for the name this Iglu has. A name left empty
+  is imported as written, since the vault may be filled afterwards.
+- **The nightly backup is audited** as `config.backup`, by no actor, with its selection and
+  hash (replaces the exception in D-226): §13.4 audits every export.
+- **An admin can build someone's saved igloo** (D-224, #275) with `igloos.control` over that
+  person. The person's own entitlements, limits and freezes decide, not the admin's; the
+  audit log names the admin with the owner in the details; the person is told. A
+  suspended person's igloos cannot be built.
+
+## D-610: Reviews and configuration bundles (§13.3, §13.4, #365)
+
+- **Firm-wide sites older than 30 days are review items.** Age counts from the site's
+  creation, since Iglu keeps no "shared since" time. Removing one makes it private and
+  tells its owner. A campaign reviewed by group owners sends them to the helpdesk, as it
+  does overrides.
+- **Data access grants** join reviews over everything. An owner of the source reviews
+  them, whatever the campaign's rule, and the admins when the holder is its only owner.
+- "Entitlements granted by this group" lists the settings whose value through the group
+  differs from what Everyone gives.
+- **An import's versions name its change request** (replaces D-222's last line).
+- `change_approval.off` is written to the audit log at every start while approval is off.
+- **Bundles carry** projects, ceilings, overrides (updates D-217), barriers, pooled quotas,
+  component states and the runtime catalogue. A settings file that lists ceilings removes
+  the ones it leaves out; an older bundle without that part removes none.
+- **A project import writes the record and repository links directly**, without the limits
+  and naming checks of the create route, inside an approved change. It makes nothing at
+  the provider and refuses a collaborator across a barrier, even where a crossing exists:
+  crossings do not travel.
+- Barriers are never deleted by an import, because Iglu has no route that deletes one.
+- An igloo configuration carries its sites' names, types, ports, folders and audience, not
+  a managed process (its environment may hold secrets) or named people; a named audience
+  becomes private.
+- **Uploaded starter packs travel on request** (replaces the line in D-177). The nightly
+  backup leaves them out, to keep it small.
+- One tutorial's own YAML file names its pictures and does not carry them.
+
+## D-611: The data access gaps (§8, #361)
+
+- **ODBC sources name a known driver** (Microsoft 18, PostgreSQL, MariaDB, Oracle 23) and
+  only that driver's connection keys, since an unknown key can load a library or write a
+  trace file. Another driver is added in `internal/datasources/config.go`.
+- **Read access is labelled "enforced" or "advisory"**: enforced on drives, storage and
+  service accounts, advisory where someone signs in as themselves, because the server
+  decides then.
+- **Anyone may ask for a discoverable source** no rule gives them, for up to 90 days, with
+  an owner's approval. The grant stands on the source, so it ends by expiry, revocation,
+  disabling or a barrier, not with a policy. `owner_can_grant` limits what owners give
+  unasked and does not stop them answering a request.
+- `data.download_from_drives` also lets Security's viewer read a quarantined igloo's
+  drives. Drive files sit under `@drives/`; a real folder of that name at the top of the
+  work folder is hidden by it. Sites never include drive files.
+- **Upgrade `iglu-hostd` before the server**: an older one refuses the new mount fields.
+- **Iglu does not push nft files.** `iglu-admin gateway-config` prints them with or without
+  source translation. `network.snat_per_igloo` keeps the spec's variable name; on, all
+  igloos leave through the one translated address `network.egress_snat_ip`.
+- Recorded limits: sign-in probes exist for PostgreSQL, S3 and HTTP APIs only (DATA-19);
+  bytes over drives are counted for the shared host mount, not for each igloo
+  (DATA-25). Deleting a CA bundle that a source names is not refused; the source then
+  says it is missing.
+- The connection test inside an igloo runs as `dev` and does not follow redirects, so a
+  source cannot send its credential on to another host.
+
+## D-612: The template and runtime gaps (§6, §12.7, §12.10, §12.22, #363)
+
+- **"Current default versions" baked into a template** are the newest published versions
+  matching `runtimes.defaults` of any policy on a group. Overrides for one person do not
+  count.
+- **An igloo that runs RStudio always has an R version**, also when RStudio is added later.
+- **Changing languages needs a running igloo** and takes no save point. A version left out
+  is removed, versions a repository pins stay, and the old one stays installed after a
+  change.
+- **Stopping an igloo ends its app sessions** (replaces D-434's note), so an app opens
+  again from Iglu after a resume and each end is audited with its reason.
+- **Go's signature is checked** with Google's Linux package signing key, EB4C 1BFD 4F04 2F6D
+  DDCC EC91 7721 F63B D38B 4796 (corrects D-414: Go does publish `.asc` files). Sigstore
+  attestations of ruff, uv and python-build-standalone are not checked.
+- **Personal secrets of 4 to 7 characters** are matched as whole words (updates D-452).
+  Shorter ones, and short lines of a secret that also has long ones, are not matched.
+- **An imported runtime catalogue adds missing versions, unpublished.** It never changes a
+  status and never brings a signature result: this Iglu checks the file itself.
+- `min_role` on templates stays unread (D-405), and Go strings holding a secret are not
+  wiped (D-168): the Azure SDK, TLS and HTTP buffers keep copies either way.
+- The mock seeds one igloo on a blocked version (updates D-425).
+
+## D-613: The editor gaps (§12.20, #364)
+
+- **Snippets are built once**, in `internal/datasources`, and served to the web and to both
+  editors, so a fix reaches all three.
+- The editors list **required tutorials only**, as §12.20 says.
+- **A link from an editor opens a dialog that the person sends by hand.** It changes
+  nothing by itself, so it needs no token; what the dialog sends is audited with
+  `source: editor`.
+- **A connection test counts as a read** on the agent's socket: it runs as `dev` with a
+  credential `dev` can already fetch.
+- The JupyterLab sidebar shows no warning about pins; §12.22 names the Iglu extension.
+
+## D-614: The download and privacy gaps (§16, §21.1, #366, #88)
+
+- **A restrict policy can only make approval stricter**: more approvers, more blocked
+  types, smaller files. It can no longer lower a number or empty a list.
+- **Holders of `downloads.approve_any`** see and decide any request in their scope, and it
+  counts in their badge. They are not notified: they cover for approvers.
+- The staging folder (`IGLU_DOWNLOAD_STAGING_PATH`) is read at start only, since moving it
+  would strand the files in it.
+- A suspended person's requests and links end within five minutes.
+- **What Iglu cannot look inside is refused**: 7z, RAR, archives with a password, nested
+  more than three deep, or unpacking to more than 1 GB (updates D-502).
+- **With downloads on**, the workspace proxy checks the files JupyterLab, RStudio and VS Code
+  send and records each one. VS Code's own Download item stays off, because it sends
+  files over a WebSocket Iglu cannot check. `allowed_extensions` applies only under
+  approval, as §16.1 writes it (updates D-505).
+- **One "My approvals" list** (updates D-503) covers access, data, downloads, sites,
+  policy changes and wall crossings. It asks each kind's own rule, so nobody sees a
+  request they could not decide.
+- **After 90 days** the counts of hosts an igloo reached are summed per igloo and hour, and
+  name only AI services, which the usage page needs for 25 months (updates D-466). The
+  connection log also goes at 90 days (updates D-602).
+- **Personal data exports wait in the staging store** behind a link that works once, for 24
+  hours, for whoever asked (updates D-467). Without a staging store they are refused. An
+  officer who has lost `privacy.manage` by then loses the link too.
+- Erasing a person also deletes the invitation they came in with.
+- **Object settings are edited by parts built from the registry** (#88, replaces the JSON
+  text in D-086 and D-099). A part can be left unset, which is what lets policies add up.
+
+## D-615: The hosting gaps, and publishing through download approval (§24, #368, #298)
+
+- **Publishing a site from an approval-level igloo is a download request that names the
+  site** (replaces the refusal in D-333). It uses the same checks, approvers, expiry and
+  report.
+  - It never approves itself, however small, and gives no link.
+  - `allowed_extensions` does not apply: a firm lists `csv` and `xlsx` there, and a site is
+    HTML, CSS and scripts. The blocked types, sizes, archive checks and scan do.
+  - A newer request replaces the one that waits.
+  - Approving publishes the staged files once, after checking that their hashes match what
+    the approver saw. If the copy fails, a sweep tries again until the link time.
+  - Nothing is published if downloads were switched off, or the site was suspended or
+    ended, in the meantime.
+  - The approver reads who can open the site now. Widening it later asks for no new
+    approval: §24.2 says there is "nothing extra to approve", and the hosting settings cap
+    it.
+- **Publishing at once runs the owner's scan and only warns.** The first 100 matches are
+  shown, masked, and audited.
+- "Include project collaborators" is kept only on a private site of an igloo in a project.
+- **An emergency stop suspends the sites** of every igloo it covers until its freeze is
+  lifted, not when only the network comes back.
+- Viewers are checked again as soon as a session, account, project or barrier changes, on
+  the channel that already announces entitlement changes.
+- No `site-default` naming rule is seeded. Without a rule any free name will do, which is
+  what that rule would say.
+
+## D-616: Groups in the app, guides, and how Iglu is installed (§5.1, §32, §33, #370)
+
+- Groups can be made, edited, linked and deleted in the app. The routes existed; the
+  "Create a group" tutorial pointed at a button that did not.
+- The README links the guides instead of repeating them. `docs/audit-events.md`,
+  `docs/data-model.md`, the policy reference and the tutorial reference are checked
+  against the code or the database by tests, so they cannot fall behind.
+- **The container image is distroless with static binaries** and has no Trivy. Template
+  scans need the host install, or Trivy beside it.
+- **Compose**: the host network, because Iglu must reach Proxmox and the igloo network; the
+  database is a bind mount, because `make db-down` runs `down --volumes`; required
+  variables use `:-` and are checked by the server, because `:?` also fails for profiles
+  that are not used.
+- **An igloo that Proxmox HA restarted elsewhere** (#309) is started once more by Iglu when
+  the node has mounted its drives, because no start step of Iglu's ran there. Admins are
+  told when the node cannot take it or lacks a label, a GPU or the room.

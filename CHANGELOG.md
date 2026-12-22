@@ -754,6 +754,49 @@ Iglu has no release yet. Progress towards the first one is tracked in
   systemd unit, and a guide to installing, upgrading and going back (§3, §32).
 - A generated reference of every policy field and how groups' values combine
   ([docs/policy-reference.md](docs/policy-reference.md)).
+- The owner of a running igloo can test an attached data source from inside it, and copy
+  Python, R and command line snippets for it. A drive shows its folder and free space.
+- `iglu-admin gateway-config` prints the igloo gateway's rules, with source translation as the
+  settings have it.
+- An igloo's languages can be added, changed or removed in Edit settings while it runs.
+- The editor extensions list the igloo's data sources with snippets and **Test connection**,
+  the ports that listen, the sites, the required tutorials and Help. They can name a port,
+  rename a site, ask for data and open the Downloads tab, each opening Iglu pre-filled, and
+  the status bar shows the igloo's state. Mock mode serves the editor socket too.
+- **My approvals** (§16.2, §28) lists everything that waits for a person in one place:
+  access, data, downloads, sites, policy changes and wall crossings.
+- **A site can be published from an igloo whose downloads need approval** (§24.2). The owner
+  says why, the approvers see every file and who can open the site, and approving puts
+  exactly those files online.
+- With downloads on, files taken from JupyterLab, RStudio and VS Code are checked and recorded
+  like those from the Downloads tab.
+- `downloads.approve_any` works: its holders see and decide any request in their scope. How
+  long a request waits is a setting.
+- Settings made of parts, such as data rules, download approval and backup retention, have
+  proper forms with pickers instead of a JSON box, wherever they are edited (§5.7).
+- Sites (§24): a private site can include project collaborators; a static site can set its
+  index file and turn off the single-page-app answer; the host dialog sets the working
+  folder, environment, embedding and extra content sources; publishing warns about possible
+  secrets. Admin → Hosting shows the project, address and creation date and filters by
+  sensitive data. **Finish work** names the sites that will go to sleep.
+- Access reviews (§13.3) list firm-wide sites older than 30 days, and say what each group
+  gives and whether a removal is immediate.
+- Status page states set by hand need a second approver, and policy attachments, role
+  assignments, template and runtime statuses keep a history like everything else (§13.2).
+- Configuration bundles (§13.4) also carry projects, global ceilings, user overrides,
+  information barriers, pooled quotas, status page states, the runtime catalogue and, when
+  asked, uploaded starters. The export page picks settings categories and policy versions.
+  An import lists the Key Vault and storage names that nothing here uses and lets you map
+  them.
+- **Export as YAML** on secrets, naming rules, repository locations, repository templates,
+  tutorials and invitations. A group's members can be downloaded as CSV.
+- An exported igloo configuration includes its hosted sites. An admin can build a person's
+  saved igloo for them from the Users page.
+- Personal data exports include barrier crossings, access reviews, overrides, requests, role
+  activations, secret names and saved configurations (§21.1).
+- References of every audited action ([docs/audit-events.md](docs/audit-events.md)) and every
+  table ([docs/data-model.md](docs/data-model.md)), a threat model, a tutorial authoring
+  guide, and admin pages for editor integrations and restoring a configuration.
 
 ### Changed
 
@@ -843,6 +886,26 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - App sessions end when their igloo stops, and each end is audited with its reason.
 - Personal secrets of 4 to 7 characters are flagged when committed, as whole words.
 - Owners watching their own igloos no longer use live console seats.
+- **Rebuild the templates and update running igloos' agents** for the editor changes: an older
+  agent refuses the new editor information, which fails that step until it is updated.
+- A restrict policy can no longer lower the approvals a download needs or empty the list of
+  blocked types.
+- 7z and RAR files, archives with a password, and archives nested more than three deep or
+  unpacking to more than 1 GB can no longer be downloaded: Iglu cannot check them.
+- VS Code's own **Download** menu item is off at every level. Use the igloo's Downloads tab.
+- `IGLU_DOWNLOAD_REQUEST_TTL_HOURS` only seeds a setting at the first start.
+- **Personal data exports need a staging folder** (`IGLU_DOWNLOAD_STAGING_PATH`). They wait
+  there behind a link that works once, for 24 hours.
+- Connection counts and the connection log are kept per minute for 90 days. Older counts are
+  summed per hour and name only AI services. **The first nightly purge after the upgrade
+  does this for everything older.**
+- Importing Go needs the address of its signature. **Check for updates** fills it in.
+- Setting a status page state by hand waits for a second approver when change approval is
+  on. Posting an incident does not.
+- An older Iglu refuses a configuration bundle made by this version.
+- In the API, `Me.approvals` replaces `Me.download_approvals`.
+- New migrations 00500 to 00571. They add tables and columns and fill in values; they drop
+  nothing an older server reads.
 
 ### Fixed
 
@@ -897,6 +960,16 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Moving an igloo to a new template keeps the personal secrets scoped to it.
 - A published runtime version names its change request.
 - The drawer says whether a data source is attached read-only or read-write.
+- A deleted igloo's site names, old names included, are held for the cooldown.
+- Removing someone's access to a site takes effect at their next request, and a site being
+  woken says so.
+- An emergency stop suspends hosted sites too, published snapshots included.
+- A suspended person's waiting download requests end, and their unused links stop working.
+- Approvers limited to a group or cost centre are asked about its download requests.
+- An import's versions and the changes applied without a second approver are recorded with
+  what applied them, and every exported file with its hash.
+- Linked-group members are listed for every reviewer of the group.
+- The site not-found page answers 404.
 
 ### Security
 
@@ -955,3 +1028,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   credentials.
 - A starter is pushed to a new repository only when the person's policy allows pushing.
 - Ending a data source's access for any reason closes its drives in running igloos at once.
+- Nobody can review a role they hold through a group.
+- What an igloo's own apps send to the browser passes the download checks (see Added).
+- Erasing a person also deletes the invitation they came in with.
