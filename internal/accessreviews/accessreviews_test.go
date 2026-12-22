@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
@@ -281,6 +282,33 @@ func TestARemovalCanTakeEffectAtOnce(t *testing.T) {
 	}
 	if _, err := s.Decide(ctx, items[0].ID, Reviewer{UserID: owner}, Action{Decision: "keep"}); problem(err) != "applied" {
 		t.Fatalf("changing an applied removal = %v", err)
+	}
+}
+
+func TestARemovalThatLeavesTooFewAdminsIsRefused(t *testing.T) {
+	pool := newPool(t)
+	ctx := t.Context()
+	owner, member := person(t, pool, "Owner"), person(t, pool, "Member")
+	group := row(t, pool, `INSERT INTO groups (name) VALUES ('Platform') RETURNING id::text`)
+	sqlDo(t, pool, `INSERT INTO group_owners (group_id, user_id) VALUES ($1, $2)`, group, owner)
+	sqlDo(t, pool, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, group, member)
+	s := New(pool)
+	s.Now = func() time.Time { return day0 }
+	s.RemoveNow = func(context.Context) bool { return true }
+	s.KeepAdmins = func(_ context.Context, _ pgx.Tx, change func() error) error {
+		if err := change(); err != nil {
+			return err
+		}
+		return errors.New("too few admins")
+	}
+	if _, err := s.Create(ctx, Draft{Name: "Platform", GroupIDs: []string{group}, ReviewerRule: "group_owners", Cadence: "one_off",
+		StartAt: day0, DueAt: day0.AddDate(0, 0, 7), AutoAction: "keep"}, owner); err != nil {
+		t.Fatal(err)
+	}
+	items, _ := s.Mine(ctx, Reviewer{UserID: owner})
+	got, err := s.Decide(ctx, items[0].ID, Reviewer{UserID: owner}, Action{Decision: "remove", Reason: "Moved team"})
+	if err != nil || got.ApplyError != "Not removed: too few admins" || count(t, pool, `SELECT count(*) FROM group_members`) != 1 {
+		t.Fatalf("remove = %+v, %v", got, err)
 	}
 }
 

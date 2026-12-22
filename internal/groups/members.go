@@ -10,6 +10,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -96,9 +97,6 @@ func (s *Service) AddMembers(ctx context.Context, group, actor string, users []s
 }
 
 // RemoveMember takes away a membership that was added by hand.
-//
-// shortcut: admins.min_admins is not checked when this takes the admin role
-// away from someone who held it through the group; see issue #78.
 func (s *Service) RemoveMember(ctx context.Context, group, user string) error {
 	_, _, key, err := s.find(ctx, group, true)
 	if err != nil {
@@ -106,14 +104,18 @@ func (s *Service) RemoveMember(ctx context.Context, group, user string) error {
 	}
 	var person pgtype.UUID
 	_ = person.Scan(user) // an id that is none matches no row
-	n, err := store.New(s.pool).DeleteGroupMember(ctx, store.DeleteGroupMemberParams{GroupID: key, UserID: person})
-	if err != nil {
-		return fmt.Errorf("groups: %w", err)
-	}
-	if n == 0 {
-		return &Problem{"not_direct", "This person was not added to the group by hand. Someone who is a member through a linked group stays until the link is removed."}
-	}
-	return nil
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		return s.leaving(ctx, tx, func() error {
+			n, err := store.New(tx).DeleteGroupMember(ctx, store.DeleteGroupMemberParams{GroupID: key, UserID: person})
+			if err != nil {
+				return fmt.Errorf("groups: %w", err)
+			}
+			if n == 0 {
+				return &Problem{"not_direct", "This person was not added to the group by hand. Someone who is a member through a linked group stays until the link is removed."}
+			}
+			return nil
+		})
+	})
 }
 
 // AddLink links a group to an Entra group or a GitHub team. Linking the same
@@ -160,14 +162,18 @@ func (s *Service) RemoveLink(ctx context.Context, group, provider, ref string) e
 	if provider == "microsoft" {
 		ref = strings.ToLower(ref) // the one spelling AddLink stores
 	}
-	n, err := store.New(s.pool).DeleteGroupLink(ctx, store.DeleteGroupLinkParams{GroupID: key, Provider: provider, GroupRef: ref})
-	if err != nil {
-		return fmt.Errorf("groups: %w", err)
-	}
-	if n == 0 {
-		return &Problem{"not_found", "The group has no such link."}
-	}
-	return nil
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		return s.leaving(ctx, tx, func() error {
+			n, err := store.New(tx).DeleteGroupLink(ctx, store.DeleteGroupLinkParams{GroupID: key, Provider: provider, GroupRef: ref})
+			if err != nil {
+				return fmt.Errorf("groups: %w", err)
+			}
+			if n == 0 {
+				return &Problem{"not_found", "The group has no such link."}
+			}
+			return nil
+		})
+	})
 }
 
 // Links lists a group's links, by provider and id.

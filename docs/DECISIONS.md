@@ -1798,8 +1798,11 @@ kinds of membership count for a role.
   assignment names its principal by id in a text column, without a foreign
   key, so a deleted group would leave an assignment that points at nothing.
   Taking the roles away first is one more step and leaves a record of it.
-- **Not yet**: the fewest-admins guard (`admins.min_admins`) does not run when
-  someone is removed from a group that holds `admin` (issue #78). The admin
+- **The fewest-admins guard** (`admins.min_admins`) runs when a group is changed or
+  deleted, a member or link is taken out, and an access review removes a membership
+  (#78). It counts the admins before and after inside the change's transaction. A
+  sign-in is never refused for it: what Entra says about someone's groups holds.
+- **Not yet**: the admin
   directory and "my permissions" show such a group by its id; names come with
   the Give-role screen (row 11c3).
 
@@ -2535,7 +2538,9 @@ themselves, "including nested groups". It does not say what
   key, their events list as `Unreadable #<id>`. If one field can't be opened with
   the current data key (the person was shredded and came back, so they have a new
   key), the event shows them as `Former user #<id>`. Before this, either case failed
-  the whole page with a 500. Writes still fail in that case (#117).
+  the whole page with a 500. Events are still written in that case, with the person's
+  id but without their name, address and browser, and the server logs
+  `audit.key_unreadable` (#117).
 - **Mock mode uses a fixed, published key** (SHA-256 of a constant) in place of
   a random one per start. The database outlives the process, and audit data keys
   sealed in one demo run must open in the next. Mock mode holds no real secrets, so

@@ -336,7 +336,16 @@ func (s *Service) apply(ctx context.Context, item store.AccessReviewItem, fallba
 	var err error
 	switch item.SubjectType {
 	case "membership":
-		_, err = q.RemoveReviewedMembership(ctx, store.RemoveReviewedMembershipParams{GroupID: item.GroupID, UserID: item.UserID})
+		err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+			remove := func() error {
+				_, err := store.New(tx).RemoveReviewedMembership(ctx, store.RemoveReviewedMembershipParams{GroupID: item.GroupID, UserID: item.UserID})
+				return err
+			}
+			if s.KeepAdmins == nil {
+				return remove()
+			}
+			return s.KeepAdmins(ctx, tx, remove)
+		})
 	case "pending_member":
 		pendingID, _, _ := strings.Cut(item.SubjectID, ":")
 		var n int64

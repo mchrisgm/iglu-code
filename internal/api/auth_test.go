@@ -97,11 +97,13 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 	exports := privacy.New(pool, log, settings.New(pool))
 	exports.Staging = t.TempDir()
 	sessions.Claim = invites.ClaimHook(log)
+	access, memberships := roles.New(pool), groups.New(pool)
+	memberships.KeepAdmins = access.KeepAdmins
 	return New(Config{
 		Identity:        sessions,
-		Roles:           roles.New(pool),
+		Roles:           access,
 		Settings:        config,
-		Groups:          groups.New(pool),
+		Groups:          memberships,
 		Quotas:          quotas.New(pool),
 		Policies:        policies.New(pool),
 		EgressSets:      egress.NewSets(pool),

@@ -242,6 +242,10 @@ people, accounts outside the admin account rule, or roles that are scoped, expir
 or eligible (just-in-time). People on the emergency admin list do not count, and
 neither do members of an Entra group who have never signed in to Iglu.
 
+The same rule holds where a group carries the role: changing or deleting the group,
+taking a person or an Entra group out of it, and a removal decided in an access
+review are all refused when they would leave fewer admins.
+
 While fewer people than that hold it (and never fewer than two, whatever
 `admins.min_admins` says), every page of the admin area shows a red warning to anyone
 with `roles.read`, with a link to give the role to someone else for those who can

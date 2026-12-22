@@ -135,6 +135,8 @@ type Service struct {
 	// Unassign takes away a role assignment as actor, with the roles
 	// service's own guards (the admin minimum).
 	Unassign func(ctx context.Context, actor, id string) error
+	// KeepAdmins runs the removal of a membership in tx, with the same guard.
+	KeepAdmins func(ctx context.Context, tx pgx.Tx, change func() error) error
 	// NarrowSite makes a hosted site private as actor; the owner is told why.
 	NarrowSite func(ctx context.Context, actor, id, reason string) error
 	// RemoveNow says whether a removal takes effect when it is decided

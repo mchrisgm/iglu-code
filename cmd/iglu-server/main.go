@@ -628,6 +628,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		return minimum
 	}
+	memberships := groups.New(pool)
+	memberships.KeepAdmins = access.KeepAdmins
 	access.ActivationLimit = func() int {
 		hours := 4 // the built-in default, if the setting cannot be read
 		if err := config.Decode("admins.activation_max_hours", &hours); err != nil {
@@ -742,7 +744,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// Access reviews (spec §13.3): campaigns start, remind and close on time.
 	reviews := accessreviews.New(pool)
 	reviews.Audit = auditLog
-	reviews.Unassign = access.Unassign
+	reviews.Unassign, reviews.KeepAdmins = access.Unassign, access.KeepAdmins
 	reviews.RemoveNow = func(context.Context) bool {
 		on := false // unreadable: removals wait for the close, as by default
 		if err := config.Decode("admins.review_remove_immediately", &on); err != nil {
@@ -1204,7 +1206,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	}
 	go monitor.Every(ctx, "download-sweep", 5*time.Minute, nil, downloadRequests.Sweep)
 	exporter := &configio.Exporter{Keys: signingKeys(pool, cfg.keys, config, vault), Settings: config, Policies: policies.New(pool),
-		Versions: changeRequests, Groups: groups.New(pool), Roles: access, Pool: pool, Now: time.Now,
+		Versions: changeRequests, Groups: memberships, Roles: access, Pool: pool, Now: time.Now,
 		EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool), Profiles: packages.NewProfiles(pool),
 		CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), DataSources: dataCatalog, Reviews: reviews, Audit: auditLog, Archives: projects.NewArchives(pool, cfg.keys), Entitlements: ents, Pending: invites}
 	// The nightly configuration backup (spec §13.4), when a folder is set.
@@ -1267,7 +1269,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Roles:          access,
 		Settings:       config,
 		Environment:    api.Environment(os.Getenv),
-		Groups:         groups.New(pool),
+		Groups:         memberships,
 		Quotas:         pools,
 		Capacity:       room,
 		Policies:       policies.New(pool),

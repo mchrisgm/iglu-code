@@ -274,6 +274,10 @@ var groupRefusals = map[string]int{
 // groupRefusal turns a *groups.Problem into its answer. Any other error,
 // and a problem this table does not know, is the caller's to return.
 func groupRefusal(err error) (refused, bool) {
+	var last *roles.Problem
+	if errors.As(err, &last) && last.Code == "min_admins" { // the change takes the admin role from one of the last admins
+		return refused{status: http.StatusConflict, body: Error{Error: last.Code, Message: last.Message}}, true
+	}
 	var p *groups.Problem
 	if !errors.As(err, &p) {
 		return refused{}, false
