@@ -277,8 +277,8 @@ for metering and the data access report.
 By default the gateway gives every igloo one address towards your services
 (`IGLU_EGRESS_SNAT_IP`), so a database sees one client. To let DBAs match their
 own audit logs (SQL Server Audit, pgaudit) to Iglu's broker log by address and
-time, route the igloo subnet in your network instead of translating it, and every
-igloo shows its own address. Either way, turn on the database's own auditing for
+time, turn `network.snat_per_igloo` off and route the igloo subnet in your network
+([network](network.md)); every igloo then shows its own address. Either way, turn on the database's own auditing for
 confidential and restricted sources: Iglu sees bytes, not queries.
 
 ## Network drives

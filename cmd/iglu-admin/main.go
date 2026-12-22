@@ -21,6 +21,7 @@ Commands:
   template register FLAGS       Register a built template; its enrolment key is read from stdin
   template import-scan FLAGS    Store a template version's vulnerability scan, read from stdin
   resolver-config -forward IP   Print unbound configuration for the data source catalogue's internal names
+  gateway-config                Print the igloo gateway's nftables rules, with SNAT as the settings have it
   internal-ca                   Print the internal CA certificate that templates must trust
   breakglass setup              Make the break-glass account, or give it a new TOTP secret
   breakglass enable --minutes N Switch it on for N minutes (at most 240) and print a one-time password
@@ -30,7 +31,7 @@ Commands:
 
 rotate-keys, template import-scan, internal-ca and breakglass read
 IGLU_DATABASE_URL and IGLU_ENC_KEYS from the environment, as iglu-server does;
-template register and resolver-config need IGLU_DATABASE_URL; verify-audit-archive needs neither;
+template register, resolver-config and gateway-config need IGLU_DATABASE_URL; verify-audit-archive needs neither;
 status post also stores the post when the database answers; emergency-stop
 needs both, and IGLU_PVE_TOKEN_SECRET.
 Run "iglu-admin template register -h", "iglu-admin template import-scan -h",
@@ -64,6 +65,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 	}
 	if flags.NArg() >= 1 && flags.Arg(0) == "resolver-config" {
 		return resolverConfig(ctx, flags.Args()[1:], getenv, stdout, stderr)
+	}
+	if flags.NArg() >= 1 && flags.Arg(0) == "gateway-config" {
+		return gatewayConfig(ctx, flags.Args()[1:], getenv, stdout, stderr)
 	}
 	if flags.NArg() == 1 && flags.Arg(0) == "internal-ca" {
 		return internalCA(ctx, getenv, stdout, stderr)

@@ -1664,6 +1664,40 @@ Igloo gateway. The igloo gateway's address on the igloo subnet: the only route o
 | Since | 0.1.0 |
 | First-start value from | the `IGLU_GATEWAY_IP` environment variable |
 
+### `network.snat_per_igloo`
+
+Gateway gives igloos one address. On, the igloo gateway translates all igloos to one address towards your services. Off, you route the igloo subnet in your network and services see each igloo's address. Apply it with iglu-admin gateway-config.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `true` |
+| Subcategory | Igloo network |
+| Scopes | global |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `SNAT_PER_IGLOO` environment variable |
+
+### `network.egress_snat_ip`
+
+Gateway's address towards your services. The one address the gateway gives igloo traffic when it translates, for service owners to allowlist. Apply it with iglu-admin gateway-config.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Igloo network |
+| Scopes | global |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `IGLU_EGRESS_SNAT_IP` environment variable |
+
 ### `network.iglu_internal_ip`
 
 Iglu address for igloos. The address on the igloo subnet where Iglu's internal listener and egress proxy answer igloos. Igloos may reach only this address, the resolver and their attached data sources; only this address may reach an igloo's agent and apps.

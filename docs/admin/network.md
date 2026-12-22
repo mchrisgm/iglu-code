@@ -87,8 +87,15 @@ igloo traffic to two sets of addresses and drops the rest:
   attached data sources (§8). Iglu's per-igloo firewall still decides which igloo may
   reach which of them.
 
-It also rewrites the source of that traffic to one address, `IGLU_EGRESS_SNAT_IP`,
-so a service owner allowlists one address rather than the whole igloo subnet.
+By default it also rewrites the source of that traffic to one address (setting
+`network.egress_snat_ip`, `IGLU_EGRESS_SNAT_IP`), so a service owner allowlists one
+address rather than the whole igloo subnet. Turn `network.snat_per_igloo`
+(`SNAT_PER_IGLOO`) off to route the igloo subnet in your network instead, so that
+services see each igloo's address.
+
+`iglu-admin gateway-config > iglu-gateway.nft` prints the file below as those two
+settings have it. Iglu does not push it: copy it to the gateway and reload, and again
+after you change either setting.
 
 [`deploy/igloo-gateway.nft`](../../deploy/igloo-gateway.nft) is the nftables
 configuration. Copy it to `/etc/nftables.d/iglu-gateway.nft` on the gateway, put in
