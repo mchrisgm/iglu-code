@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { getJSON } from '../api/client'
 import { Button, Checkbox, ErrorState, Icon, Select, Skeleton } from '../components'
 import { AskForData } from './AskForData'
-import { askable, attachable, cardFacts, kindOf, lockedBy, modeText, notesOf, optionFor, unmetBy, type GateTutorial, type MySource } from './iglooDataView'
+import { askable, attachable, cardFacts, kindOf, lockedBy, modeText, notesOf, optionFor, ruleLines, unmetBy, type GateTutorial, type MySource } from './iglooDataView'
 import { useTutorialPlayer } from './TutorialPlayer'
 import { useLoad } from './useLoad'
 import './igloo-page.css'
@@ -69,7 +69,8 @@ export function NewIglooData({ template, settings, fixable, picks, onPicks, onFi
               {here.map((s) => {
                 const a = now.get(s.slug)
                 const mode = picks[s.slug]
-                const option = mode && optionFor(s, mode)
+                const tutorials = loaded.data.tutorials ?? []
+                const option = mode && optionFor(s, mode, (o) => unmetBy(o.conditions, template, settings).length === 0 && lockedBy(o.conditions, tutorials).length === 0)
                 const unmet = option ? unmetBy(option.conditions, template, settings) : []
                 return (
                   <li key={s.slug} className="data-list__item">
@@ -103,9 +104,13 @@ export function NewIglooData({ template, settings, fixable, picks, onPicks, onFi
                         ))}
                       </Select>
                     )}
-                    {a && mode && (
-                      <p className="igloo-page__muted">{[modeText(mode), option ? `From ${option.rule.policy}` : 'Your approved access'].join(' · ')}</p>
-                    )}
+                    {a &&
+                      mode &&
+                      (option ? [modeText(mode), ...ruleLines(option)] : [modeText(mode), 'Your approved access']).map((line) => (
+                        <p key={line} className="igloo-page__muted">
+                          {line}
+                        </p>
+                      ))}
                     {unmet.map((u) => (
                       <p key={u.text} className="data-unmet">
                         {u.text}{' '}
@@ -117,7 +122,7 @@ export function NewIglooData({ template, settings, fixable, picks, onPicks, onFi
                       </p>
                     ))}
                     {option &&
-                      lockedBy(option.conditions, loaded.data.tutorials ?? []).map((g) => (
+                      lockedBy(option.conditions, tutorials).map((g) => (
                         <p key={g.id} className="data-unmet" data-tour={`data-locked-${g.id}`}>
                           Complete {g.title} to unlock.{' '}
                           <Button variant="ghost" onClick={() => start(g.id)}>

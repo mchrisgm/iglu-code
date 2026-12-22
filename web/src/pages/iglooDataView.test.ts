@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askable, attachable, cardFacts, kindOf, lockedBy, modeText, notesOf, optionFor, statusTone, unmetBy, viaText, type Attachment, type MySource } from './iglooDataView'
+import { askable, attachable, cardFacts, ruleLines, kindOf, lockedBy, modeText, notesOf, optionFor, statusTone, unmetBy, viaText, type Attachment, type MySource } from './iglooDataView'
 
 const source = (slug: string, more: Partial<MySource> = {}): MySource => ({
   slug, name: slug, description: '', type: 'postgres', environment: 'uat', classification: 'internal', owners: [], tags: [], docs_url: '', options: [], ...more,
@@ -74,5 +74,14 @@ describe('the dialog’s data', () => {
     const s = source('a', { classification: 'confidential', owners: [{ id: '1', name: 'Olga Owen' }, { id: '2', name: 'Sam Lee' }], options: [option('read')] })
     expect(cardFacts(s, s.options[0])).toEqual(['PostgreSQL', 'confidential', 'Owners: Olga Owen, Sam Lee', 'Service account'])
     expect(cardFacts(source('b'))).toEqual(['PostgreSQL', 'internal'])
+  })
+  it('picks the widest rule the igloo meets, and says which and what limits it', () => {
+    const desk = { ...option('read'), rule: { policy: 'Desk', version: 2 }, conditions: [{ templates: ['python-data'] }] }
+    const firm = { ...option('read'), rule: { policy: 'Quant', group: 'Quant Research', version: 3 }, applied: ['Firm limits the mode to read'] }
+    const s = source('a', { options: [desk, firm] })
+    expect(optionFor(s, 'read', (o) => unmetBy(o.conditions, 'base', {}).length === 0)).toBe(firm)
+    expect(optionFor(s, 'read', () => false)).toBe(desk)
+    expect(ruleLines(firm)).toEqual(['From Quant (group Quant Research, version 3)', 'Firm limits the mode to read'])
+    expect(ruleLines(desk)).toEqual(['From Desk (version 2)'])
   })
 })

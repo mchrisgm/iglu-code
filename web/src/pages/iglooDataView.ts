@@ -74,8 +74,20 @@ export function askable(s: MySource): Mode[] {
   return (['read_write', 'read'] as Mode[]).filter((m) => modes.has(m))
 }
 
-/** The rule a choice stands on: the widest one for that mode needing no approval. */
-export const optionFor = (s: MySource, mode: Mode): Option | undefined => s.options.find((o) => o.mode === mode && o.requires_approval === 'none')
+/**
+ * The rule a choice stands on (spec §8.3): the widest one for that mode needing
+ * no approval whose conditions the igloo meets; if none does, the widest.
+ */
+export function optionFor(s: MySource, mode: Mode, meets: (o: Option) => boolean = () => true): Option | undefined {
+  const free = s.options.filter((o) => o.mode === mode && o.requires_approval === 'none')
+  return free.find(meets) ?? free[0]
+}
+
+/** Which rule applies, then each restriction it carries. A temporary grant has no version. */
+export function ruleLines(o: Option): string[] {
+  const from = [o.rule.group && `group ${o.rule.group}`, o.rule.version > 0 && `version ${o.rule.version}`].filter(Boolean).join(', ')
+  return [`From ${o.rule.policy}${from ? ` (${from})` : ''}`, ...o.applied]
+}
 
 /** One condition an igloo does not meet yet, and the setting that would meet it, if one does. */
 export type Unmet = { text: string; fix?: { key: string; value: unknown; label: string } }
