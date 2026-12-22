@@ -1172,6 +1172,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Barriers:   barrierSvc,
 		Registries: packages.NewRegistries(pool),
 		Unreachable: func(ctx context.Context, host string) string {
+			// The demo and its browser tests use Iglu itself as a registry.
+			if a, err := netip.ParseAddr(host); cfg.mock && (host == "localhost" || err == nil && a.IsLoopback()) {
+				return ""
+			}
 			networks, err := egress.Networks(config, "network.internal_service_cidrs")
 			if err != nil {
 				return ""

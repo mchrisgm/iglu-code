@@ -520,7 +520,7 @@ func TestReconcileOpensTheFirewallToAttachedDataAndClosesItWhenAccessEnds(t *tes
 	on := true
 	r.Data = &datasources.Delivery{Allowed: allowed,
 		Checker: &datasources.Checker{Catalog: catalog, Access: access, Fields: dataRules{&on}, Decode: func(string, any) error { return nil }}}
-	f.Service.Data = &datasources.Broker{Checker: r.Data.Checker}
+	f.Data = &datasources.Broker{Checker: r.Data.Checker}
 	f.Internal = testNetwork.Internal
 	gateway := hostapi.NewFake()
 	r.Hosts = gateway.Hosts()
