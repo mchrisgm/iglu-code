@@ -9,11 +9,9 @@ import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 import { ObjectTabs } from './History'
-import { dateFormat } from '../time'
+import { dayText } from '../time'
 
 const manage = 'catalog.egress.manage'
-const day = dateFormat({ dateStyle: 'medium', timeZone: 'UTC' }).format
-const dueOn = (due: string) => day(new Date(`${due}T00:00:00Z`))
 const plural = new Intl.PluralRules('en')
 const counted = (n: number, one: string, other: string) => `${n} ${plural.select(n) === 'one' ? one : other}`
 const back = (
@@ -25,9 +23,9 @@ const noAccess = <ErrorState title="You don’t have access to egress sets">Read
 
 function Review({ due }: { due: string }) {
   const state = reviewState(due)
-  if (state === 'overdue') return <StatusBadge tone="danger">{`Review overdue since ${dueOn(due)}`}</StatusBadge>
-  if (state === 'soon') return <StatusBadge tone="info">{`Review due ${dueOn(due)}`}</StatusBadge>
-  return <span>Review by {dueOn(due)}</span>
+  if (state === 'overdue') return <StatusBadge tone="danger">{`Review overdue since ${dayText(due)}`}</StatusBadge>
+  if (state === 'soon') return <StatusBadge tone="info">{`Review due ${dayText(due)}`}</StatusBadge>
+  return <span>Review by {dayText(due)}</span>
 }
 
 /** Admin → Egress sets: named lists of destinations that policies give igloos in allowlist mode (spec §7.6). */

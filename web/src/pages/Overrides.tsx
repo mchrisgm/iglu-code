@@ -4,13 +4,13 @@ import { ApiError, getJSON, sendJSON, type Me, type SettingsRegistry, type UserO
 import { Button, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField, Time } from '../components'
 import { FieldList } from './FieldList'
 import { PersonPicker } from './PersonPicker'
-import { dayOf, keptOverride, overrideBody, type OverrideDraft } from './overrideView'
+import { keptOverride, overrideBody, type OverrideDraft } from './overrideView'
 import { stepUp } from './roleDraft'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 import { ObjectTabs } from './History'
-import { dateFormat } from '../time'
+import { dateFormat, dayOf } from '../time'
 
 const inWords = dateFormat({ dateStyle: 'medium' })
 const day = (iso: string) => inWords.format(new Date(iso))

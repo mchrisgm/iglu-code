@@ -368,7 +368,6 @@ export function HelpButton({ pathname, onWelcome }: { pathname: string; onWelcom
   )
 }
 
-/** A guide section's markdown as paragraphs and lists of text. */
 function HelpPanel({ pathname, section, onClose, onWelcome }: { pathname: string; section?: string; onClose: () => void; onWelcome: () => void }) {
   const help = useLoad(() => getJSON<Help>(`/api/help?route=${encodeURIComponent(pathname)}`))
   const first = help.status === 'ready' ? (help.data.sections.find((s) => s.id === section) ?? firstSection(help.data)) : undefined

@@ -10530,6 +10530,8 @@ export interface components {
             address: string;
             /** @description The narrower of the site's own and what its igloo allows. */
             exposure: string;
+            /** @description Whether the igloo's project may open it too. */
+            include_collaborators: boolean;
             state: string;
         };
         Igloo: {

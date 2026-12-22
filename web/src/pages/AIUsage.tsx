@@ -6,9 +6,8 @@ import { usageTotals } from './aiProviderView'
 import { bytesText } from './iglooPageView'
 import './shell.css'
 import { useLoad } from './useLoad'
-import { dateFormat } from '../time'
+import { dayText } from '../time'
 
-const day = dateFormat({ dateStyle: 'medium' }).format
 const plural = new Intl.PluralRules('en')
 const counted = (n: number, one: string, other: string) => `${n.toLocaleString()} ${plural.select(n) === 'one' ? one : other}`
 const periods = [7, 30, 90, 365]
@@ -86,7 +85,7 @@ function UsageView({ days }: { days: number }) {
                 <span className="rows__source">{name(u.provider)}</span>
               </div>
               <div className="rows__meta">
-                <span>{day(new Date(`${u.day}T00:00:00`))}</span>
+                <span>{dayText(u.day)}</span>
                 <span>{u.owner_name || 'Deleted account'}</span>
                 <span>{counted(u.requests, 'request', 'requests')}</span>
                 <span>{`${bytesText(u.bytes_up)} sent, ${bytesText(u.bytes_down)} received`}</span>

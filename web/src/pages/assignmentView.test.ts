@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest'
 import type { PermissionCategory, Role } from '../api/client'
 import type { AdminRole } from '../api/client'
-import { adminSessions, costCentres, endOfDay, expiry, heldThrough, ignoredWhenScoped, missingToGive, scopeText, who } from './assignmentView'
+import { adminSessions, costCentres, expiry, heldThrough, ignoredWhenScoped, missingToGive, scopeText, who } from './assignmentView'
+import { endOfDay } from '../time'
 
 const now = new Date(2026, 11, 17, 15, 30) // 17 December 2026, mid-afternoon, local time
 const on = (day: number, hour = 12) => new Date(2026, 11, day, hour).toISOString()

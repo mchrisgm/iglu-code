@@ -821,7 +821,7 @@ func (s *Server) onCard(ctx context.Context, ig igloos.Igloo, note igloos.Templa
 	}
 	chips := make([]IglooSiteChip, len(sites))
 	for i, v := range sites {
-		chips[i] = IglooSiteChip{Id: v.ID.Bytes, Name: v.Name, Address: v.Address, Exposure: v.Effective, State: v.State}
+		chips[i] = IglooSiteChip{Id: v.ID.Bytes, Name: v.Name, Address: v.Address, Exposure: v.Effective, IncludeCollaborators: v.IncludeCollaborators, State: v.State}
 	}
 	out.Sites = &chips
 	return nil

@@ -1,4 +1,5 @@
 import type { AvailableRuntime, RuntimeGroupUse, RuntimeRollout, RuntimeStatus, RuntimeVersion } from '../api/client'
+import { dayOf, dayText } from '../time'
 
 const names: Record<string, string> = { python: 'Python', node: 'Node.js', java: 'Java (Temurin)', go: 'Go', r: 'R', dotnet: '.NET', rust: 'Rust' }
 
@@ -38,7 +39,7 @@ const dayMs = 24 * 60 * 60 * 1000
 export function daysToEOL(eol: string | undefined, now: Date): number | undefined {
   if (!eol) return undefined
   const [y, m, d] = eol.split('-').map(Number)
-  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+  const today = Date.parse(dayOf(now))
   return Math.round((Date.UTC(y, m - 1, d) - today) / dayMs)
 }
 
@@ -106,10 +107,10 @@ export const lineOf = (version: string) => version.split(/[.+_-]/).slice(0, 2).j
 export const upgradeLabel = (lang: string, from: string, to: string) => `Upgrade ${langName(lang)} ${lineOf(from)} → ${lineOf(to)}`
 
 /** The warning a deprecated or blocked version carries, with its end of life when known. */
-export function versionWarning(status: RuntimeStatus, eol: string | undefined, format: (d: Date) => string): string | undefined {
+export function versionWarning(status: RuntimeStatus, eol: string | undefined): string | undefined {
   if (status === 'blocked') return 'Blocked: it is switched to an allowed version at a start after the grace period'
   if (status !== 'deprecated') return undefined
-  return eol ? `Deprecated, end of life ${format(new Date(`${eol}T00:00:00`))}` : 'Deprecated'
+  return eol ? `Deprecated, end of life ${dayText(eol)}` : 'Deprecated'
 }
 
 /** How far a patch rollout reaches (spec §12.22). */

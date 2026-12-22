@@ -4,12 +4,11 @@ import { EmptyState, ErrorState, Skeleton, StatusBadge } from '../components'
 import './shell.css'
 import { endingSoon, langName, statusLabel, statusTone, usageByGroup } from './runtimeView'
 import { useLoad } from './useLoad'
-import { dateFormat } from '../time'
+import { dateFormat, dayText } from '../time'
 
 const day = dateFormat({ dateStyle: 'medium' }).format
 const plural = new Intl.PluralRules('en')
 const counted = (n: number, one: string, other: string) => `${n} ${plural.select(n) === 'one' ? one : other}`
-const date = (d: string) => day(new Date(`${d}T00:00:00`))
 
 type Report = { by_group: RuntimeGroupUse[]; at_risk: RuntimeIglooAtRisk[] }
 
@@ -59,7 +58,7 @@ export function RuntimeReport() {
                     <div className="rows__meta">
                       <span>{a.owner_name}</span>
                       {a.blocked_at && <span>Blocked since {day(new Date(a.blocked_at))}</span>}
-                      {a.eol_date && <span>End of life {date(a.eol_date)}</span>}
+                      {a.eol_date && <span>End of life {dayText(a.eol_date)}</span>}
                     </div>
                   </li>
                 ))}
@@ -80,7 +79,7 @@ export function RuntimeReport() {
                     </div>
                     <div className="rows__meta">
                       <span className="runtimes__eol--soon">
-                        {v.days < 0 ? `Ended ${date(v.eol_date ?? '')}` : `Ends ${date(v.eol_date ?? '')}, ${counted(v.days, 'day', 'days')} left`}
+                        {v.days < 0 ? `Ended ${dayText(v.eol_date ?? '')}` : `Ends ${dayText(v.eol_date ?? '')}, ${counted(v.days, 'day', 'days')} left`}
                       </span>
                       <span>{counted(v.igloos, 'igloo', 'igloos')}</span>
                     </div>

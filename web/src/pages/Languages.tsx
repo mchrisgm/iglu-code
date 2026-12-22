@@ -33,7 +33,7 @@ export function Languages({ igloo, offers, onUpgraded }: { igloo: Igloo; offers:
       {langs.length === 0 && <p className="page__hint">This igloo has no language versions from Iglu.</p>}
       <ul className="languages__list">
         {langs.map((l) => {
-          const warning = versionWarning(l.status, l.eol_date, day)
+          const warning = versionWarning(l.status, l.eol_date)
           return (
             <li key={l.lang} className="languages__row">
               <span className="languages__name">

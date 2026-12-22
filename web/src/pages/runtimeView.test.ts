@@ -91,11 +91,10 @@ describe('language upgrades', () => {
   })
 
   it('warns about deprecated and blocked versions only', () => {
-    const iso = (d: Date) => d.toISOString().slice(0, 10)
-    expect(versionWarning('current', '2028-10-31', iso)).toBeUndefined()
-    expect(versionWarning('deprecated', undefined, iso)).toBe('Deprecated')
-    expect(versionWarning('deprecated', '2028-10-31', (d) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`)).toBe('Deprecated, end of life 2028-10-31')
-    expect(versionWarning('blocked', undefined, iso)).toMatch(/^Blocked/)
+    expect(versionWarning('current', '2028-10-31')).toBeUndefined()
+    expect(versionWarning('deprecated', undefined)).toBe('Deprecated')
+    expect(versionWarning('deprecated', '2028-10-31')).toMatch(/^Deprecated, end of life .*2028/)
+    expect(versionWarning('blocked', undefined)).toMatch(/^Blocked/)
   })
 })
 

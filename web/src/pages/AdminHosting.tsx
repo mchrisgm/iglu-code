@@ -7,7 +7,7 @@ import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 import './hosting.css'
 import './igloo-page.css'
-import { dateFormat } from '../time'
+import { dateFormat, fromWall } from '../time'
 
 const day = dateFormat({ dateStyle: 'medium' }).format
 
@@ -157,7 +157,7 @@ export function ActionDialog({ action, onClose, onDone }: { action: Action; onCl
     try {
       const base = `/api/admin/sites/${site.id}`
       if (kind === 'narrow') {
-        await sendJSON('PATCH', base, { reason, ...(exposure !== site.exposure && { exposure }), ...(end && { expires_at: new Date(`${end}T23:59:00`).toISOString() }) })
+        await sendJSON('PATCH', base, { reason, ...(exposure !== site.exposure && { exposure }), ...(end && { expires_at: fromWall(`${end}T23:59:00`) }) })
       } else if (kind === 'inspect') {
         const { url } = await sendJSON<{ url: string }>('POST', `${base}/inspect`, { reason, security_investigation: secret })
         window.open(url, '_blank', 'noopener')

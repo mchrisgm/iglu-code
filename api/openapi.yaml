@@ -17799,7 +17799,7 @@ components:
 
     IglooSiteChip:
       type: object
-      required: [id, name, address, exposure, state]
+      required: [id, name, address, exposure, include_collaborators, state]
       properties:
         id: {type: string, format: uuid}
         name: {type: string}
@@ -17807,6 +17807,9 @@ components:
         exposure:
           type: string
           description: The narrower of the site's own and what its igloo allows.
+        include_collaborators:
+          description: Whether the igloo's project may open it too.
+          type: boolean
         state: {type: string}
     Igloo:
       type: object

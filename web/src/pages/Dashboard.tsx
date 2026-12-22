@@ -8,7 +8,7 @@ import { GettingStarted } from './Onboarding'
 import { byProject, type Project } from './projectView'
 import { SavedDefinitions } from './SavedDefinitions'
 import { SavePoints, Unsaved, useUnsaved } from './SavePoints'
-import { pendingItems, sectionsOf, vulnText, actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, badgeOf, hostDown, lifetimeText, moveName, policyText, practiceText, repoText, sizeText, startLabel, statusLabel, underReview, waitText, type Igloo, pollEvery } from './iglooView'
+import { chipReach, pendingItems, sectionsOf, vulnText, actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, badgeOf, hostDown, lifetimeText, moveName, policyText, practiceText, repoText, sizeText, startLabel, statusLabel, underReview, waitText, type Igloo, pollEvery } from './iglooView'
 import { decidable, type ReviewItem } from './reviewView'
 import { cloneProgress } from './newIglooView'
 
@@ -22,7 +22,6 @@ import { dateFormat } from '../time'
 
 const when = dateFormat({ dateStyle: 'medium', timeStyle: 'short' }).format
 const clock = dateFormat({ timeStyle: 'short' })
-const siteExposure = (e: string) => (e === 'private' ? 'only you' : e === 'firm' ? 'everyone at the firm' : 'people you name')
 
 /** The signed-in person's igloos as cards, kept current while any is busy (spec §29). */
 export function Dashboard() {
@@ -172,25 +171,25 @@ export function Dashboard() {
                 projects && projects.length > 0 && <h2>Other igloos</h2>
               )}
               {sectionsOf(g.igloos).map((s) => (
-              <div key={s.name} className="dashboard__section">
-              <h3 className="dashboard__state">{s.name}</h3>
-              <ul className="igloos" aria-label={`${s.name} ${g.project ? `igloos in ${g.project.name}` : 'igloos'}`}>
-                {s.igloos.map((i) => (
-                  <li key={i.id}>
-                    <IglooCard
-                      igloo={i}
-                      movedFrom={igloos.find((o) => o.id === i.moved_from)}
-                      taken={igloos.map((o) => o.name)}
-                      onChanged={changed}
-                      onMoved={() => load()}
-                      askFinish={finishAsked === i.id}
-                      onFinishAsked={() => setFinishAsked(undefined)}
-                      deepLink={deep?.igloo === i.id ? deep.action : undefined}
-                    />
-                  </li>
-                ))}
-              </ul>
-              </div>
+                <div key={s.name} className="dashboard__section">
+                  <h3 className="dashboard__state">{s.name}</h3>
+                  <ul className="igloos" aria-label={`${s.name} ${g.project ? `igloos in ${g.project.name}` : 'igloos'}`}>
+                    {s.igloos.map((i) => (
+                      <li key={i.id}>
+                        <IglooCard
+                          igloo={i}
+                          movedFrom={igloos.find((o) => o.id === i.moved_from)}
+                          taken={igloos.map((o) => o.name)}
+                          onChanged={changed}
+                          onMoved={() => load()}
+                          askFinish={finishAsked === i.id}
+                          onFinishAsked={() => setFinishAsked(undefined)}
+                          deepLink={deep?.igloo === i.id ? deep.action : undefined}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               ))}
             </section>
           ))}
@@ -355,11 +354,11 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink, askF
             <dd className="igloo__chips" data-tour="igloo-card-sites">
               {igloo.sites.map((v) => (
                 <a key={v.id} href={v.address} target="_blank" rel="noreferrer" className="igloo__chip">
-                  <Icon name={v.exposure === 'private' ? 'lock' : 'open'} />
-                  <span className={`igloo__dot igloo__dot--${v.state === 'running' ? 'up' : 'down'}`} aria-hidden="true" />
+                  <Icon name={v.exposure === 'private' && !v.include_collaborators ? 'lock' : 'open'} />
+                  <span className={`igloo__dot igloo__dot--${v.state === 'live' ? 'up' : 'down'}`} aria-hidden="true" />
                   {v.name}
                   <span className="visually-hidden">
-                    , {siteExposure(v.exposure)}, {v.state}
+                    , {chipReach(v)}, {v.state}
                   </span>
                 </a>
               ))}
@@ -500,26 +499,26 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink, askF
               More
             </summary>
             <div className="igloo__more" onClick={(e) => e.currentTarget.closest('details')?.removeAttribute('open')}>
-        {igloo.status === 'running' && (
-          <Button variant="ghost" loading={doing === 'patch'} onClick={() => act('patch')} data-tour="igloo-patch">
-            Patch now
-          </Button>
-        )}
-        {can.stop && hasSecrets && (
-          <Button variant="ghost" loading={doing === 'refresh-secrets'} onClick={() => act('refresh-secrets')} data-tour="igloo-refresh-secrets">
-            Refresh secrets
-          </Button>
-        )}
-        {can.savePoints && (
-          <Button variant="ghost" onClick={() => (setResetting(true), setPoints(true))} data-tour="igloo-reset">
-            Reset
-          </Button>
-        )}
-        {can.remove && (
-          <Button variant="ghost" onClick={() => setDeleting(true)} data-tour="igloo-delete">
-            Delete
-          </Button>
-        )}
+              {igloo.status === 'running' && (
+                <Button variant="ghost" loading={doing === 'patch'} onClick={() => act('patch')} data-tour="igloo-patch">
+                  Patch now
+                </Button>
+              )}
+              {can.stop && hasSecrets && (
+                <Button variant="ghost" loading={doing === 'refresh-secrets'} onClick={() => act('refresh-secrets')} data-tour="igloo-refresh-secrets">
+                  Refresh secrets
+                </Button>
+              )}
+              {can.savePoints && (
+                <Button variant="ghost" onClick={() => (setResetting(true), setPoints(true))} data-tour="igloo-reset">
+                  Reset
+                </Button>
+              )}
+              {can.remove && (
+                <Button variant="ghost" onClick={() => setDeleting(true)} data-tour="igloo-delete">
+                  Delete
+                </Button>
+              )}
             </div>
           </details>
         )}

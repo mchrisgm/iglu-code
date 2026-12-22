@@ -254,3 +254,7 @@ export function pendingItems(approvals: number, reviewsDue: string[], now: Date)
   if (soonest) out.push({ to: '/reviews', text: `Access review ${dueWords(soonest, now.getTime()).toLowerCase()}` })
   return out
 }
+
+/** Who a card's site chip says may open the site, for people who cannot see its icon. */
+export const chipReach = (v: { exposure: string; include_collaborators: boolean }) =>
+  v.exposure === 'firm' ? 'everyone at the firm' : v.exposure === 'iglu_users' ? 'people you name' : v.include_collaborators ? 'you and your project' : 'only you'

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pendingItems, sectionsOf, vulnText } from './iglooView'
+import { chipReach, pendingItems, sectionsOf, vulnText } from './iglooView'
 
 describe('dashboard cards', () => {
   it('sorts igloos into running, saved, archived and quarantined, leaving out empty ones', () => {
@@ -14,6 +14,11 @@ describe('dashboard cards', () => {
   it('says what a template scan found', () => {
     expect(vulnText({ critical: 1, high: 2 })).toBe('Template has 1 critical and 2 high vulnerabilities')
     expect(vulnText({ critical: 0, high: 1 })).toBe('Template has 1 high vulnerability')
+  })
+
+  it('says who may open a site', () => {
+    const chip = (exposure: string, include_collaborators = false) => chipReach({ exposure, include_collaborators })
+    expect([chip('private'), chip('private', true), chip('iglu_users'), chip('firm')]).toEqual(['only you', 'you and your project', 'people you name', 'everyone at the firm'])
   })
 
   it('lists what waits for the person', () => {

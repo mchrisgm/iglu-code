@@ -2,12 +2,13 @@ import { useEffect, useId, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useOutletContext } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Group, type Me, type PermissionCategory, type Person, type Role, type RoleAssignment } from '../api/client'
 import { Button, Checkbox, ErrorState, Icon, Select, Skeleton, TextField } from '../components'
-import { costCentres, endOfDay, ignoredWhenScoped, missingToGive, who } from './assignmentView'
+import { costCentres, ignoredWhenScoped, missingToGive, who } from './assignmentView'
 import { stepUp } from './roleDraft'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useGroups } from './useGroups'
 import { useLoad } from './useLoad'
+import { endOfDay } from '../time'
 
 type Draft = {
   roleId: string

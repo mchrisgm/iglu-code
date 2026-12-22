@@ -29,7 +29,7 @@ import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 import { Nudge } from './Nudge'
-import { dateFormat } from '../time'
+import { dateFormat, dayText } from '../time'
 
 const manage = 'catalog.data.manage'
 const environments = ['dev', 'test', 'uat', 'prod']
@@ -614,7 +614,7 @@ function DataSourceDetails({ source: s, canEdit }: { source: DataSource; canEdit
         {s.review_due && (
           <>
             <dt>Review by</dt>
-            <dd>{day(new Date(s.review_due))}</dd>
+            <dd>{dayText(s.review_due)}</dd>
           </>
         )}
         {s.tags.length > 0 && (

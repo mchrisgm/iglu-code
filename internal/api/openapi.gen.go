@@ -8779,8 +8779,11 @@ type IglooSiteChip struct {
 	// Exposure The narrower of the site's own and what its igloo allows.
 	Exposure string             `json:"exposure"`
 	Id       openapi_types.UUID `json:"id"`
-	Name     string             `json:"name"`
-	State    string             `json:"state"`
+
+	// IncludeCollaborators Whether the igloo's project may open it too.
+	IncludeCollaborators bool   `json:"include_collaborators"`
+	Name                 string `json:"name"`
+	State                string `json:"state"`
 }
 
 // IglooStatsSample An igloo's use over the last 5 seconds, from its agent (spec §19.5).
