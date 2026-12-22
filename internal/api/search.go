@@ -11,6 +11,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/search"
+	"github.com/mchrisgm/iglu-code/internal/source"
 )
 
 // adminSearch is the permission that lets an admin find each type of object,
@@ -79,6 +80,11 @@ func (s *Server) Search(ctx context.Context, req SearchRequestObject) (SearchRes
 		}
 		g := &out.Groups[len(out.Groups)-1]
 		g.Results = append(g.Results, results[i])
+	}
+	if only == "" || only == search.Repo {
+		if err := s.addProviderRepos(ctx, session.UserID, *p.Q, limit, &out); err != nil {
+			return nil, err
+		}
 	}
 	return Search200JSONResponse(out), nil
 }
@@ -257,4 +263,46 @@ func searchLink(h search.Hit) string {
 		return "/admin/changes/" + esc(h.ID)
 	}
 	return ""
+}
+
+// addProviderRepos adds the repositories in the caller's cached provider
+// lists (spec §29.2). One linked to a project is left to the index, and the
+// rest have no page: the palette opens New igloo with them.
+func (s *Server) addProviderRepos(ctx context.Context, userID, typed string, limit int, out *SearchResults) error {
+	_, words := search.Query(typed)
+	if s.source == nil || words == "" {
+		return nil
+	}
+	repos, err := s.source.Cached(ctx, userID)
+	if err != nil {
+		return err
+	}
+	at := slices.IndexFunc(out.Groups, func(g SearchGroup) bool { return string(g.Type) == search.Repo })
+	linked := map[string]bool{}
+	if at >= 0 {
+		for _, r := range out.Groups[at].Results {
+			linked[r.Title] = true
+		}
+	}
+	for _, repo := range repos {
+		name := strings.ToLower(repo.FullName)
+		if linked[repo.FullName] || slices.ContainsFunc(strings.Fields(words), func(w string) bool { return !strings.Contains(name, w) }) {
+			continue
+		}
+		if at < 0 {
+			at = len(out.Groups)
+			out.Groups = append(out.Groups, SearchGroup{Type: SearchType(search.Repo), Results: []SearchResult{}})
+		}
+		g := &out.Groups[at]
+		g.Total++
+		if len(g.Results) < min(max(limit, 1), 50) {
+			host := "GitHub"
+			if repo.Provider == source.AzureDevOps {
+				host = "Azure DevOps"
+			}
+			g.Results = append(g.Results, SearchResult{Type: SearchType(search.Repo), Id: repo.Provider + " " + repo.FullName,
+				Title: repo.FullName, Subtitle: host + " repository"})
+		}
+	}
+	return nil
 }

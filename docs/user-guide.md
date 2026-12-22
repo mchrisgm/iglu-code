@@ -188,6 +188,10 @@ keys and **Enter** to open a result or run an action such as **New igloo**. Befo
 type, your pinned and recent results are listed. **Show all results** opens the search
 page, where you can filter by kind and pin up to 20 results.
 
+Search also finds the repositories you can clone, once Iglu has read your list from GitHub or
+Azure DevOps in the last few minutes (opening New igloo does that). Choosing one opens New igloo
+with it filled in.
+
 ## Keyboard shortcuts
 <!-- routes: -->
 

@@ -34,7 +34,7 @@ export type Act =
   | { kind: 'help'; section: string }
   | { kind: 'request'; source: string }
   | { kind: 'copy'; text: string }
-  | { kind: 'new-igloo' }
+  | { kind: 'new-igloo'; repo?: { provider: 'github' | 'azure_devops'; full_name: string } }
   | { kind: 'finish-all' }
 
 /** One choice in the palette, with the keyboard path Enter takes. */
@@ -59,6 +59,13 @@ export function resultOptions(r: SearchResult): Option[] {
       return [{ ...base, key, label: r.title, detail: 'Help', act: { kind: 'help', section: r.id } }]
     case 'setting_category':
       return [{ ...base, key, label: `Go to Settings → ${r.title}`, detail: undefined, act: { kind: 'go', to: r.link! } }]
+    case 'repo':
+      // A repository of no project: from the person's provider list (spec §29.2).
+      if (!r.link) {
+        const provider = r.id.startsWith('azure_devops ') ? 'azure_devops' : 'github'
+        return [{ ...base, key, label: `Open ${r.title} in a new igloo`, act: { kind: 'new-igloo', repo: { provider, full_name: r.title } } }]
+      }
+      break
     case 'data_source':
       if (!r.link) return [{ ...base, key, label: `Request access to ${r.title}`, act: { kind: 'request', source: r.id } }]
       break

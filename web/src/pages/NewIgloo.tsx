@@ -51,14 +51,18 @@ type Props = {
   project?: ForProject
   /** A Dashboard quick start (spec §29.1): the template and app to begin with. */
   start?: 'notebook' | 'code'
+  /** A repository to clone, picked before the dialog opened. */
+  repo?: PickedRepo
 }
+
+export type PickedRepo = { provider: Clone['provider']; full_name: string }
 
 type ForProject = { id: string; name: string; template?: string; repos: { provider: Clone['provider']; full_name: string }[] }
 
 type Edited = { igloo: Igloo; restart: string[] }
 
 /** Making an igloo (spec §6): every control drawn from the person's entitlements, checked as they choose. */
-export function NewIgloo({ taken = [], onClose, onCreated, editing, onSaved, project, start }: Props) {
+export function NewIgloo({ taken = [], onClose, onCreated, editing, onSaved, project, start, repo }: Props) {
   const [loaded, setLoaded] = useState<Loaded>()
   const [failed, setFailed] = useState(false)
   const [created, setCreated] = useState<Igloo>()
@@ -117,6 +121,7 @@ export function NewIgloo({ taken = [], onClose, onCreated, editing, onSaved, pro
           editing={editing}
           project={project}
           start={start}
+          repo={repo}
           onDirty={() => setDirty(true)}
           onCancel={close}
           onCreated={(i) => {
@@ -162,13 +167,14 @@ type SetUpProps = {
   editing?: Igloo
   project?: ForProject
   start?: 'notebook' | 'code'
+  repo?: PickedRepo
   onDirty: () => void
   onCancel: () => void
   onCreated: (i: Igloo) => void
   onSaved: (r: Edited) => void
 }
 
-function SetUp({ loaded, taken, editing, project: given, start, onDirty, onCancel, onCreated, onSaved }: SetUpProps) {
+function SetUp({ loaded, taken, editing, project: given, start, repo: preset, onDirty, onCancel, onCreated, onSaved }: SetUpProps) {
   const { choices, ents, defaults, requestable } = loaded
   // The page's project, or one made in "Start from".
   const [project, setProject] = useState(given)
@@ -201,7 +207,7 @@ function SetUp({ loaded, taken, editing, project: given, start, onDirty, onCance
   const [named, setNamed] = useState(false) // the person typed a name: stop suggesting one
   const [description, setDescription] = useState('')
   const [rows, setRows] = useState<Row[]>(() =>
-    project?.repos.length ? project.repos.slice(0, maxRepos).map((r, id) => ({ id, provider: r.provider, repo: r.full_name })) : [{ id: 0, provider: 'github', repo: '' }],
+    project?.repos.length ? project.repos.slice(0, maxRepos).map((r, id) => ({ id, provider: r.provider, repo: r.full_name })) : [{ id: 0, provider: preset?.provider ?? 'github', repo: preset?.full_name ?? '' }],
   )
   const [settings, setSettings] = useState<Settings>(() => (quick.app ? { ...defaults, 'workspace.default_app': quick.app } : defaults))
   // The Languages picker (spec §12.22): each language's default picked first.

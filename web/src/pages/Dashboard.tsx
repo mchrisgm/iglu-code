@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } fro
 import { ApiError, deleteJSON, getJSON, postJSON, sendJSON, tagSource, type Me } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
-import { NewIgloo } from './NewIgloo'
+import { NewIgloo, type PickedRepo } from './NewIgloo'
 import { GettingStarted } from './Onboarding'
 import { byProject, type Project } from './projectView'
 import { SavedDefinitions } from './SavedDefinitions'
@@ -43,10 +43,13 @@ export function Dashboard() {
     if (deep) setParams({}, { replace: true })
   }, [])
   // The palette's New igloo (spec §29.2) arrives as navigation state, cleared so a reload does not open it again.
+  const [repo, setRepo] = useState<PickedRepo>()
   const { state } = useLocation()
   const navigate = useNavigate()
   useEffect(() => {
-    if ((state as { newIgloo?: boolean } | null)?.newIgloo) {
+    const asked = state as { newIgloo?: boolean; repo?: PickedRepo } | null
+    if (asked?.newIgloo) {
+      setRepo(asked.repo)
       setMaking(true)
       navigate('.', { replace: true, state: null })
     }
@@ -169,7 +172,7 @@ export function Dashboard() {
         </div>
       )}
       <SavedDefinitions onProvisioned={load} />
-      {making && <NewIgloo start={making === true ? undefined : making} taken={igloos?.map((i) => i.name) ?? []} onClose={() => setMaking(undefined)} onCreated={() => load()} />}
+      {making && <NewIgloo start={making === true ? undefined : making} taken={igloos?.map((i) => i.name) ?? []} repo={repo} onClose={() => (setMaking(undefined), setRepo(undefined))} onCreated={() => load()} />}
     </main>
   )
 }
