@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -40,6 +41,18 @@ func (s *Server) trustsRepos(ents map[string]entitlements.Field) (func(source.Re
 	return func(r source.Repo) bool { return source.Matches(patterns, r) }, nil
 }
 
+// commitID is what git may read as a commit, whole or shortened.
+var commitID = regexp.MustCompile(`^[0-9a-fA-F]{4,40}$`)
+
+// ownRef says whether ref can only be a branch or a tag, which only people
+// with write access to the repository make. A commit or a pull request may be
+// from a fork, and GitHub finds those through the repository too.
+func ownRef(ref string) bool {
+	name := strings.TrimPrefix(ref, "refs/")
+	return !commitID.MatchString(ref) && !strings.HasPrefix(name, "pull/") && !strings.ContainsAny(ref, "~^:") && !strings.Contains(ref, "@{") &&
+		(name == ref || strings.HasPrefix(name, "heads/") || strings.HasPrefix(name, "tags/"))
+}
+
 // lookAtRepo reads a repository's settings file as the person. The file is
 // empty when there is none, and read holds nothing when the repository is
 // not trusted: what such a file says never leaves here.
@@ -56,7 +69,7 @@ func (s *Server) lookAtRepo(ctx context.Context, user string, ents map[string]en
 		return v, read, false, err
 	}
 	v = igloos.RepoSetup{Provider: provider, Repo: repo.FullName, Ref: ref, Dir: agentapi.DirFor(repo.Name), File: file}
-	if trusted = trusts(repo); trusted && file != "" {
+	if trusted = trusts(repo) && ownRef(ref); trusted && file != "" {
 		read = repoconfig.Parse(file, data)
 		v.SHA256, v.Config = repoconfig.Digest(data), read.Config
 	}

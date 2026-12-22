@@ -10914,6 +10914,9 @@ flags of an unprivileged container; and a container takes new flags only when it
   [ceiling](admin/policies.md#ceilings): a ceiling of `off` turns it off for everyone.
 - **The file is read with the person's own access**, at the branch, tag or commit they chose. Only the
   first repository in the dialog counts: two files could not both decide the size.
+- **Only a branch or a tag counts as the repository's own.** GitHub also finds a fork's commits and
+  pull requests through the repository, and their writers were never trusted. A branch whose name looks
+  like a commit (`deadbeef`) is therefore not trusted either.
 - **For an untrusted repository the API gives the file's name and nothing of what it says.**
 - **The digest ties the three readings together.** The dialog sends back the SHA-256 it was given, Create
   reads the file again and refuses with `repo_config_changed` when they differ, and the agent

@@ -30,6 +30,9 @@ branch, and then that branch's file counts.
 For any other repository the dialog says the file was "found but not trusted", and Iglu does
 nothing with it.
 
+Only the file on a branch or a tag counts. A commit or a pull request can come from a fork, whose
+owner needs no access to your repository.
+
 ## What a file can do
 
 Everything in it is a request. A person gets what their policies allow and no more. The dialog

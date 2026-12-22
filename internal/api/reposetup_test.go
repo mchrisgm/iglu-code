@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -98,6 +99,13 @@ func TestARepositorysFileIsCheckedAgainstWhatThePersonMayHave(t *testing.T) {
 	}
 	if got := badges(); got != "iglu-demo risk-dashboard pricing risk-models " && got != "pricing risk-models iglu-demo risk-dashboard " {
 		t.Errorf("trusted repositories = %q", got)
+	}
+	// A commit or a pull request may be a fork's, whose writers nobody trusted.
+	for ref, trusted := range map[string]bool{"develop": true, "refs/heads/develop": true, "refs/tags/v1": true, "release/2026": true,
+		"refs/pull/5/head": false, "pull/5/head": false, "a1b2c3d": false, strings.Repeat("a", 40): false, "develop~1": false, "develop@{1}": false} {
+		if got := look("github", "firm/risk-dashboard&ref="+url.QueryEscape(ref)); got.Trusted != trusted || (got.Sha256 != nil) != trusted {
+			t.Errorf("at %s trusted = %v", ref, got.Trusted)
+		}
 	}
 	if rec := call(s, http.MethodGet, "/api/source/github/repo-config?repo=firm/nothing", dave); rec.Code != http.StatusNotFound {
 		t.Errorf("no such repository = %d", rec.Code)
