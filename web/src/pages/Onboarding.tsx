@@ -113,7 +113,13 @@ export function Welcome({ again, onClosed }: { again: boolean; onClosed: () => v
  * The getting-started checklist on the Dashboard (spec §29.1), until every
  * step is done or the person hides it, with "What's new" after an upgrade.
  */
-export function GettingStarted({ onNewIgloo, firstIgloo }: { onNewIgloo: () => void; firstIgloo?: string }) {
+export function GettingStarted({ onNewIgloo, onFinish, firstIgloo, openIgloo }: {
+  onNewIgloo: () => void
+  /** Opens the Finish dialog of an igloo that has one. */
+  onFinish?: () => void
+  firstIgloo?: string
+  openIgloo?: string
+}) {
   const [state, setState] = useState<Onboarding>()
   const { start } = useTutorialPlayer()
   useEffect(() => {
@@ -182,6 +188,26 @@ export function GettingStarted({ onNewIgloo, firstIgloo }: { onNewIgloo: () => v
                       <Button onClick={onNewIgloo} data-tour="getting-started-new-igloo">
                         New igloo
                       </Button>
+                    )}
+                    {s.id === 'open' && openIgloo && (
+                      <a className="btn btn--secondary" href={`/api/igloos/${openIgloo}/open`} target="_blank" rel="noopener noreferrer" data-tour="getting-started-open-igloo">
+                        Open your igloo
+                      </a>
+                    )}
+                    {s.id === 'open' && !openIgloo && firstIgloo && (
+                      <Link className="btn btn--secondary" to={`/igloos/${firstIgloo}`}>
+                        Go to your igloo
+                      </Link>
+                    )}
+                    {s.id === 'finish' && onFinish && (
+                      <Button onClick={onFinish} data-tour="getting-started-finish-work">
+                        Finish work
+                      </Button>
+                    )}
+                    {s.id === 'finish' && !onFinish && firstIgloo && (
+                      <Link className="btn btn--secondary" to={`/igloos/${firstIgloo}`}>
+                        Go to your igloo
+                      </Link>
                     )}
                     {s.id === 'sample' && (
                       <Link className="btn btn--secondary" to="/projects">

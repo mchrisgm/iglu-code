@@ -218,7 +218,7 @@ ids of their own that are not listed.
 | New Igloo | `edit-igloo-restart`, `edit-igloo-save`, `new-igloo-ai`, `new-igloo-capacity`, `new-igloo-create`, `new-igloo-data`, `new-igloo-discard`, `new-igloo-languages`, `new-igloo-name`, `new-igloo-preset-save`, `new-igloo-presets`, `new-igloo-progress`, `new-igloo-repo`, `new-igloo-repos`, `new-igloo-reset`, `new-igloo-save-preset`, `new-igloo-start`, `new-igloo-summary`, `new-igloo-team`, `new-igloo-template-scan`, `new-igloo-templates` |
 | Notifications | `mark-all-read-button`, `notification-kinds`, `notifications-list` |
 | Nudge | `profile-learning`, `profile-nudges` |
-| Onboarding | `getting-started-dismiss`, `getting-started-new-igloo`, `getting-started`, `help-button`, `help-learn`, `help-panel`, `help-section`, `help-support`, `help-welcome`, `recommended`, `required-training`, `welcome-persona`, `welcome-skip`, `welcome-tour`, `welcome`, `whats-new-dismiss`, `whats-new` |
+| Onboarding | `getting-started-dismiss`, `getting-started-finish-work`, `getting-started-new-igloo`, `getting-started-open-igloo`, `getting-started`, `help-button`, `help-learn`, `help-panel`, `help-section`, `help-support`, `help-welcome`, `recommended`, `required-training`, `welcome-persona`, `welcome-skip`, `welcome-tour`, `welcome`, `whats-new-dismiss`, `whats-new` |
 | Operations | `ops-freezes`, `ops-live-stop`, `ops-new-freeze`, `ops-new-stop`, `ops-stop-confirm`, `ops-stops` |
 | Overrides | `override-edit`, `override-form`, `override-save`, `overrides-list`, `overrides-new` |
 | Package Profiles | `profile-edit`, `profile-files`, `profile-form`, `profile-save`, `profiles-list`, `profiles-new` |

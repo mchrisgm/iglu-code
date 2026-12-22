@@ -15,6 +15,15 @@ export const stepText: Record<StepID, string> = {
   data: 'Attach a data source',
 }
 
+/** Where Open and Finish on the checklist act: the first igloo of the person's own that can, if any. */
+export function stepIgloos<T extends { id: string; practice?: unknown; status: string }>(
+  igloos: T[],
+  can: (status: T['status']) => { open: boolean; finish: boolean },
+): { first?: T; open?: T; finish?: T } {
+  const own = igloos.filter((i) => !i.practice)
+  return { first: own[0], open: own.find((i) => can(i.status).open), finish: own.find((i) => can(i.status).finish) }
+}
+
 export type QuickStart = 'notebook' | 'code'
 
 /** The Dashboard's quick-start buttons (spec §29.1), the persona's own first. */

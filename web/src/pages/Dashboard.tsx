@@ -15,7 +15,7 @@ type UnsavedRepo = components['schemas']['UnsavedRepo']
 type SavePoint = components['schemas']['SavePoint']
 import './dashboard.css'
 import { dayText } from './pendingView'
-import { quickStarts, type QuickStart } from './onboardingView'
+import { quickStarts, stepIgloos, type QuickStart } from './onboardingView'
 
 /** How often the cards refresh while an igloo is on its way somewhere. */
 const watchEvery = 3000
@@ -81,6 +81,10 @@ export function Dashboard() {
     if (inProjects && !projects) getJSON<{ projects: Project[] }>('/api/projects').then((p) => setProjects(p.projects), () => setProjects([]))
   }, [inProjects])
 
+  // The checklist's Finish asks that igloo's card for its dialog.
+  const [finishAsked, setFinishAsked] = useState<string>()
+  const step = stepIgloos(igloos ?? [], (s) => actions(s))
+
   const changed = (one: Igloo) => {
     known.current.set(one.id, one.status)
     setIgloos((all) => all?.map((i) => (i.id === one.id ? one : i)))
@@ -118,7 +122,7 @@ export function Dashboard() {
           ))}
         </div>
       )}
-      <GettingStarted onNewIgloo={() => setMaking(true)} firstIgloo={igloos?.find((i) => !i.practice)?.id} />
+      <GettingStarted onNewIgloo={() => setMaking(true)} firstIgloo={step.first?.id} openIgloo={step.open?.id} onFinish={step.finish && (() => setFinishAsked(step.finish?.id))} />
       {!igloos ? (
         failed ? (
           <ErrorState title="Can’t load your igloos" onRetry={load}>
@@ -153,6 +157,8 @@ export function Dashboard() {
                       taken={igloos.map((o) => o.name)}
                       onChanged={changed}
                       onMoved={() => load()}
+                      askFinish={finishAsked === i.id}
+                      onFinishAsked={() => setFinishAsked(undefined)}
                       deepLink={deep?.igloo === i.id ? deep.action : undefined}
                     />
                   </li>
@@ -180,9 +186,12 @@ type CardProps = {
   onMoved: () => void
   /** The dialog an editor's deep link asks this card to open. */
   deepLink?: EditorAction
+  /** The checklist asked for this card's Finish dialog. */
+  askFinish?: boolean
+  onFinishAsked: () => void
 }
 
-function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: CardProps) {
+function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink, askFinish, onFinishAsked }: CardProps) {
   const [doing, setDoing] = useState<Action>()
   const [problem, setProblem] = useState('')
   const [done, setDone] = useState('')
@@ -210,6 +219,11 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: Ca
     else if (deepLink === 'settings') setEditing(true)
     else setPoints(true)
   }, [])
+  useEffect(() => {
+    if (!askFinish) return
+    setFinishing(true)
+    onFinishAsked()
+  }, [askFinish])
   // What the deep-linked dialog sends is audited as coming from the editor, until it closes.
   const open = fromEditor && (finishing || editing || points)
   useEffect(() => (open ? tagSource('editor') : undefined), [open])

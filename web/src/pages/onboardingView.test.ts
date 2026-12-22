@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blocks, checklistShown, doneText, firstSection, helpAsked, nudgeShown, paragraphs, welcomeDue, type Help, type Onboarding, type TutorialSummary } from './onboardingView'
+import { blocks, checklistShown, doneText, firstSection, helpAsked, stepIgloos, nudgeShown, paragraphs, welcomeDue, type Help, type Onboarding, type TutorialSummary } from './onboardingView'
 
 const base: Onboarding = {
   welcome: 'pending',
@@ -71,4 +71,11 @@ describe('onboarding', () => {
     ])
     expect(blocks('1. Ask.\n2. Wait\n   a bit.')).toEqual([{ list: 'steps', items: ['Ask.', 'Wait a bit.'] }])
   })
+})
+
+it('points Open and Finish at an igloo that can, never a practice one', () => {
+  const can = (s: string) => ({ open: s === 'running', finish: s === 'running' })
+  const got = stepIgloos([{ id: 'p', practice: {}, status: 'running' }, { id: 'a', status: 'stopped' }, { id: 'b', status: 'running' }], can)
+  expect([got.first?.id, got.open?.id, got.finish?.id]).toEqual(['a', 'b', 'b'])
+  expect(stepIgloos([], can).open).toBeUndefined()
 })
