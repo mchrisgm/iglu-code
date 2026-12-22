@@ -262,6 +262,7 @@ type ChangeRequest struct {
 	ReviewedBy      pgtype.UUID
 	ReviewedAt      pgtype.Timestamptz
 	ReviewComment   string
+	GitCommit       string
 }
 
 type CliToken struct {
@@ -310,6 +311,18 @@ type ConfigExport struct {
 	CreatedBy     pgtype.UUID
 	CreatedAt     pgtype.Timestamptz
 	Path          string
+}
+
+type ConfigGit struct {
+	One         bool
+	Repo        string
+	Branch      string
+	CommitSha   string
+	CommittedAt pgtype.Timestamptz
+	AgreedJson  []byte
+	DriftJson   []byte
+	Problem     string
+	CheckedAt   pgtype.Timestamptz
 }
 
 type ConfigImport struct {
