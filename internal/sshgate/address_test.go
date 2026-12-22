@@ -17,6 +17,7 @@ func TestTheSnippetsForAPersonsComputer(t *testing.T) {
   User risk
   IdentityFile ~/.ssh/id_ed25519
   IdentitiesOnly yes
+  ServerAliveInterval 60
 `
 	if got := a.Config([]string{"risk", "fx"}); got != want+"\n"+strings.ReplaceAll(want, "risk", "fx") {
 		t.Errorf("config:\n%s", got)

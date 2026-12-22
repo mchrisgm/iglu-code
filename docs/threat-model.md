@@ -90,6 +90,10 @@ tenant. Each of those can do everything Iglu can.
   lasts 12 hours, and is renewed for up to 30 days with a token that works once: using a copy
   ends the sign-in.
   The approval page names the computer and asks people to refuse a code they did not ask for.
+- **An SSH key on a profile** opens its owner's igloos and nothing else in Iglu. Adding one needs
+  a recent sign-in, it expires within a year, and Iglu checks it every 5 seconds while a
+  connection is open. The key itself stops at Iglu's gateway, which signs in to the igloo with
+  one made for that connection.
 - **The break-glass account** is off until someone with a shell on the host turns it on for a
   set time. Using it is loud: a red bar, a notice to every admin, and audit events.
 
@@ -137,6 +141,9 @@ tenant. Each of those can do everything Iglu can.
   they are off unless policy turns them on and lets files be downloaded without approval. They
   reach the person's own igloos only. Iglu checks each one every 5 seconds, and records who
   opened it and how much went through.
+- **SSH from a laptop** ([local editors](admin/local-editor.md)) can carry anything too, so it is
+  off unless policy turns it on and lets files go both ways without approval, and each igloo
+  has a switch of its own. The checks are those of tunnels. Igloos take SSH from Iglu alone.
 
 ### Stealing credentials
 
@@ -210,6 +217,7 @@ A test checks that the tests named here exist.
 | Data credentials come only from the broker, into memory; `iglu-hostd` takes only Iglu's certificate and its own folders | `internal/datasources/broker.go`, `internal/hostd` | `TestTheDataBrokerChecksEverythingAgainAndAuditsEachIssue`, `TestSecretsNeverReachADisk`, `TestOnlyIglusClientCertificateGetsIn` |
 | Log streams are checked per source, and injected secrets are masked | `internal/api/live.go`, `internal/agent/logs.go` | `TestLogPagesNeedTheirPermission`, `TestTheConsoleFollowsLogsItsViewerMayRead`, `TestLogStreamReadsAnAllowedUnitAndMasksSecrets` |
 | The `iglu` command's tokens open tunnels to their owner's igloos and nothing else, and renewing with a used token ends the sign-in | `internal/clitoken`, `internal/tunnel` | `TestACLITokenOpensOnlyItsOwnOperations`, `TestATunnelNeedsWhatTheOwnerAndTheIglooAllow`, `TestARefreshTokenUsedTwiceEndsTheSignIn` |
+| An SSH connection needs a live key, its owner's own igloo, its switch and the policy, and forwards only ports policy allows | `internal/sshgate`, `internal/tunnel/ssh.go`, `internal/agent/ssh.go` | `TestWhoIsNotLetIn`, `TestAnOpenConnectionIsCut`, `TestOnlyTheIgloosOwnPortsAreForwarded`, `TestTheSSHPortOpensWithTheLocalEditor` |
 | Dependencies are pinned and checked | `go.sum`, `web/package-lock.json` | `make audit`, on every pull request |
 
 Not met yet, because the feature comes later: refusing to start without encrypted storage, signed
@@ -241,5 +249,4 @@ Each of these changes this model when it is built: virtual machine and Windows i
 (another kernel boundary, desktop passwords, clipboard limits), GPU pass-through, live
 collaboration (guests in an igloo), read-only sharing and support access, command auditing,
 encryption-at-rest checks, anomaly alerts, repository-declared setup and pull request
-environments (code from outside the firm), `iglu mcp` on laptops, local editor access,
-igloo export, running Iglu on more than one server, and signed updates for agents.
+environments (code from outside the firm), `iglu mcp` on laptops, igloo export, running Iglu on more than one server, and signed updates for agents.

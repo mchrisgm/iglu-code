@@ -10527,3 +10527,45 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **Only the command is released.** Iglu itself is still built from a checkout, as
   `docs/admin/installing.md` says.
 - `make lint` vets the command for Windows and macOS too, so a break shows before a release.
+
+## D-804: The SSH gateway signs in to igloos itself (§26.3)
+
+- **Two SSH connections, joined by Iglu.** The person's ends at the gateway, which opens a second
+  one to the igloo with a key made for that connection. The person's key never reaches an
+  igloo, and nothing a person leaves in an igloo's `~/.ssh` opens the port.
+- **The igloo is reached before the sign-in succeeds**, so every reason it cannot be shows in the
+  same way: a line above `Permission denied` that starts with `Iglu:`. Refusals are audited
+  once the key is recognised, except those an editor runs into while it waits for its igloo
+  (not running, starting, too many connections).
+- **Connections are rows of `tunnels`** with the kind `ssh`, so the checks every 5 seconds, the
+  policy check every 30, the byte counts, the live console and its close button are those of
+  the `iglu` command. The audit log names them `ssh_session`.
+- **The gateway forwards ports itself**, through the igloo's agent and by `hosting.ports`. The
+  igloo's own SSH server forwards nothing, so it needs no list of ports.
+  `hosting.local_forward` is not asked: it is about the `iglu` command, and SSH already needs
+  uploads and downloads on.
+- **`sync.local_ide` is an igloo setting**, off until the owner turns it on, because the spec
+  checks the igloo's settings and most igloos never need the port. The rule that it needs
+  uploads and downloads holds for the igloo's own values too.
+- **The gateway's host key is a sealed server key** in the database, made on first use, so
+  several Iglu servers have the same key and there is no file to look after.
+- **Limits:** ten connections signing in at once from one address and 100 in all, 30 seconds to
+  sign in, 100 channels on a connection, 20 connections for each person.
+- **`SSH_GATEWAY_PORT=off`** runs without it. A port that is taken is logged, and the rest of
+  Iglu starts: people would lose their igloos' web editor over it otherwise.
+- **VS Code's own server** needs a forwarded port. The guide gives the VS Code setting that picks
+  one within `hosting.ports`. Its socket mode needs forwarded sockets, which Iglu refuses,
+  because a socket is not a port that policy can name. This is not tested with VS Code itself.
+
+## D-805: The igloo's SSH server is the agent's (§26.3)
+
+- **A unit of its own, `iglu-sshd.service`,** with a configuration of its own, written while the
+  switch is on and removed with it. Debian's `ssh.service` is masked in the template. Nothing in
+  `/etc/ssh` is read, so a package upgrade or the person cannot loosen it.
+- **It takes `dev`, a key and Iglu's address only,** and the container's firewall lets nobody
+  else reach port 22. The keys are in `/run`, owned by root, each with an `expiry-time` one
+  minute away, which OpenSSH enforces even if the agent stops.
+- **The host key is made in the igloo** and reaches Iglu over the agent's pinned TLS for every
+  connection. That is the pin the spec asks for, and a reset igloo needs no attention.
+- **A template without OpenSSH** makes igloos that work and refuse local editors with a line
+  that says to move to the newest template.

@@ -34,6 +34,9 @@ changes nothing and records nothing, except a refused sign-in.
 | `tunnel.open` | tunnel | The `iglu` command opened a port of an igloo, or one of its sites, on its person's computer. One event for each port or site, not for each connection. | `igloo_id`, `port` and, for a site, `site_id` |
 | `tunnel.close` | tunnel | The tunnel ended. | As `tunnel.open`, with `reason` (`finished`, `signed_out`, `killed`, `not_allowed`, `quarantined`, `emergency_stop`, `site_closed`, `not_owner`, `stopping`, `server_stopped` or `unchecked`), `bytes_in` (to the igloo) and `bytes_out` |
 | `tunnel.kill` | tunnel | Someone closed a tunnel from the live console. | `igloo_id`, `port` or `site_id`, `owner` |
+| `ssh_session.open` | ssh_session | Someone's own editor or terminal connected to an igloo through the SSH gateway (spec §26.3). One event for each connection. A connection that is refused after its key was recognised is `denied`, and its target is the `ssh_key`. | `igloo_id`, `ssh_key_id`; `denied`: `reason` (`suspended`, `key_expired`, `not_found`, `local_ide_off`, `no_ssh_server`, `quarantined` or `emergency_stop`) |
+| `ssh_session.close` | ssh_session | The connection ended. | As `ssh_session.open`, with `reason` as for `tunnel.close`, where `signed_out` is a key that was removed or expired, or `unreachable` when the igloo's SSH server could not be reached, `bytes_in` (to the igloo) and `bytes_out` |
+| `ssh_session.kill` | ssh_session | Someone closed a connection from the live console. | `igloo_id`, `ssh_key_id`, `owner` |
 | `break_glass.setup` | user | `iglu-admin breakglass setup` makes the account or a new key. No actor. | `host` |
 | `break_glass.enable` | user | `iglu-admin breakglass enable` switches it on. No actor. | `host`, `until` |
 | `break_glass.disable` | user | `iglu-admin breakglass disable` switches it off. No actor. | `host` |

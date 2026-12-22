@@ -188,6 +188,8 @@ What you are given ends by itself on its last day. For a data source, ask in the
 **Command line** lists the computers signed in with the `iglu` command, with a button to sign
 each one out.
 
+**SSH keys** lets [your own editor or terminal](#your-own-editor-or-terminal) into your igloos.
+
 ## The iglu command
 <!-- routes: /device -->
 
@@ -214,6 +216,34 @@ where your profile has **Local forwarding** on.
 `forward` and `up` run until you press Ctrl+C, and connect again by themselves when the network
 comes back. Only programs on your computer can use what they open. While one is running, your
 igloo counts as in use only when something passes through.
+
+## Your own editor or terminal
+
+Your own VS Code or terminal can work in a running igloo over SSH. It works where your
+profile has **Local editor** on, and it needs **File upload** and **File download** on too.
+
+1. Open the igloo's settings and turn on **Local editor**.
+2. On your computer, run `ssh-keygen -t ed25519` if you have no key yet.
+3. Under **Profile → SSH keys**, choose **Add key** and paste the file that ends in `.pub`.
+   Never paste the other file: it is the secret half, and Iglu does not need it.
+4. Copy the lines under **Connect** to the two files they name.
+5. Run `ssh iglu-my-igloo`, or in VS Code choose **Remote-SSH: Connect to Host** and pick the
+   igloo.
+
+`scp` and `sftp` work with the same name. `ssh -L 8501:localhost:8501 iglu-my-igloo` opens a
+port of the igloo on your computer, for the ports your policy allows.
+
+If VS Code connects but cannot open a window, its server is on a port that your policy does not
+allow. Add this to your VS Code settings, with your igloo's name and ports from
+**Profile → Site ports**:
+
+```json
+"remote.SSH.serverPickPortsFromRange": { "iglu-my-igloo": "8000-8999" }
+```
+
+When Iglu refuses a connection, the line above `Permission denied` that starts with `Iglu:` says
+why. A key opens your igloos until it expires, one year at most. If you lose a computer,
+remove its key: its connections close within seconds.
 
 ## My data
 <!-- routes: /my-data -->

@@ -24,14 +24,15 @@ func (a Address) KnownHost() string {
 }
 
 // Config is an entry for ~/.ssh/config for each of the named igloos (spec
-// §26.3). Editors such as VS Code list these entries as hosts.
+// §26.3). Editors such as VS Code list these entries as hosts. The keepalive
+// stops firewalls and proxies on the way from closing a quiet connection.
 func (a Address) Config(igloos []string) string {
 	var b strings.Builder
 	for i, name := range igloos {
 		if i > 0 {
 			b.WriteByte('\n')
 		}
-		fmt.Fprintf(&b, "Host iglu-%s\n  HostName %s\n  Port %d\n  User %s\n  IdentityFile ~/.ssh/id_ed25519\n  IdentitiesOnly yes\n", name, a.Host, a.Port, name)
+		fmt.Fprintf(&b, "Host iglu-%s\n  HostName %s\n  Port %d\n  User %s\n  IdentityFile ~/.ssh/id_ed25519\n  IdentitiesOnly yes\n  ServerAliveInterval 60\n", name, a.Host, a.Port, name)
 	}
 	return b.String()
 }

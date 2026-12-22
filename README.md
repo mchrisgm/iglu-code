@@ -72,6 +72,8 @@ In this order. Each guide names what it needs from the one before.
 
 10. **The `iglu` command**, for people who want an igloo's ports or their sites on their own
     computer: [The iglu command](docs/admin/command-line.md).
+11. **The SSH gateway**, for people who want their own VS Code or terminal in their igloos:
+    [Local editors over SSH](docs/admin/local-editor.md).
 
 ## Operations
 
@@ -190,6 +192,7 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | `IGLU_WORKSPACE_DOMAIN` | none (required, except in mock mode and with `IGLU_ALLOW_INSECURE_DEV`) | The domain igloos' workspaces are served under, such as `ws.iglu.firm.example`: each igloo opens at `https://<short id>.ws.iglu.firm.example/`. It needs a wildcard DNS record (`*.ws.iglu.firm.example`) pointing at Iglu's reverse proxy and a wildcard TLS certificate for it. Keep it off the main address's cookie scope: not a parent of `IGLU_BASE_URL`'s host. See [Workspaces](docs/admin/workspaces.md). |
 | `IGLU_ALLOW_PATH_WORKSPACES` | off | `1` serves workspaces at `/w/<short id>/` on Iglu's own address instead. Only with `IGLU_MOCK=1` or `IGLU_ALLOW_INSECURE_DEV=1`: a workspace on the main origin runs its JavaScript next to Iglu's, so it could call Iglu's API as you. Never with real users or data. |
 | `IGLU_SHORT_NAME_ADDR` | none | Where Iglu listens on plain HTTP for bare site names, such as `:80` on the internal interface. It only redirects `http://myriskapp/` to `https://myriskapp.<web zone>/`. Unset, short names are not served. See [Hosted sites](docs/admin/hosting.md#short-names). |
+| `SSH_GATEWAY_PORT` | `2222` | The port Iglu listens on for people's own editors and terminals. `off` runs Iglu without its SSH gateway. In mock mode it listens on this machine only. See [Local editors over SSH](docs/admin/local-editor.md). |
 | `IGLU_ALLOW_INSECURE_DEV` | off | `1` accepts a plain-HTTP `IGLU_BASE_URL`, and a red bar on every page says so. For local development only, never with real users or data. |
 | `IGLU_MOCK` | off | `1` simulates every external system (identity provider, Proxmox, source control and the rest). For demos and tests only, never with real users or data. |
 | `IGLU_DEMO` | off | Only with `IGLU_MOCK=1`. `1` adds the demo data: igloos, hosted sites, projects, package mirrors, roles, tutorial progress and status posts. `fresh` leaves the setup wizard half done instead. Both are written once per database. `make demo` sets `1`, `make demo-fresh` sets `fresh`. |
