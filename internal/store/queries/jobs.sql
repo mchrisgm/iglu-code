@@ -101,7 +101,7 @@ RETURNING *;
 
 -- name: EndJobRun :one
 UPDATE job_runs SET status = @status, reason = @reason, exit_code = @exit_code, output_files_json = @output_files_json, ended_at = @at,
-    settled_at = CASE WHEN started_at IS NULL AND start_asked_at IS NULL THEN @at::timestamptz END
+    settled_at = coalesce(settled_at, CASE WHEN started_at IS NULL AND start_asked_at IS NULL THEN @at::timestamptz END)
 WHERE id = @id AND ended_at IS NULL
 RETURNING *;
 
@@ -115,6 +115,11 @@ ORDER BY job_runs.igloo_id, job_runs.ended_at DESC;
 
 -- name: SettleRunsOfIgloo :exec
 UPDATE job_runs SET settled_at = @at WHERE igloo_id = @igloo_id AND ended_at IS NOT NULL AND settled_at IS NULL;
+
+-- name: SettleOpenRunsOfIgloo :exec
+-- Whatever becomes of its runs, the igloo is not to be saved, stopped or
+-- kept for them: someone is finishing it.
+UPDATE job_runs SET settled_at = @at WHERE igloo_id = @igloo_id AND settled_at IS NULL;
 
 -- name: PruneJobRuns :execrows
 DELETE FROM job_runs WHERE ended_at < @before AND settled_at IS NOT NULL;

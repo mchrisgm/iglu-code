@@ -110,6 +110,9 @@ type Finish struct {
 	Replace string
 	// Anyway saves although repositories hold unpushed work.
 	Anyway bool
+	// CancelJobs cancels the igloo's jobs, once nothing else stands in the
+	// way; nil refuses with RunningJobs while there are any.
+	CancelJobs func(ctx context.Context) error
 }
 
 // Finish saves and stops a running igloo: the agent reports unpushed work
@@ -130,9 +133,11 @@ func (s *Service) Finish(ctx context.Context, id string, fin Finish, by audit.Ev
 		name: "finish", from: []string{"running"}, to: "saving", detail: "Saving and stopping", done: "saved",
 		details: details,
 		check: func(ctx context.Context, ig Igloo) error {
-			if runs, err := store.New(s.pool).OpenRunsOfIgloo(ctx, ig.ID); err != nil {
+			runs, err := store.New(s.pool).OpenRunsOfIgloo(ctx, ig.ID)
+			if err != nil {
 				return err
-			} else if len(runs) > 0 {
+			}
+			if len(runs) > 0 && fin.CancelJobs == nil {
 				return &RunningJobs{Runs: runs}
 			}
 			if fin.Keep > 0 {
@@ -140,11 +145,13 @@ func (s *Service) Finish(ctx context.Context, id string, fin Finish, by audit.Ev
 					return err
 				}
 			}
-			if fin.Anyway {
-				return nil
+			if !fin.Anyway {
+				if repos, _ := s.UnsavedWork(ctx, ig); len(repos) > 0 {
+					return &UnsavedWork{Repos: repos}
+				}
 			}
-			if repos, _ := s.UnsavedWork(ctx, ig); len(repos) > 0 {
-				return &UnsavedWork{Repos: repos}
+			if len(runs) > 0 {
+				return fin.CancelJobs(ctx)
 			}
 			return nil
 		},

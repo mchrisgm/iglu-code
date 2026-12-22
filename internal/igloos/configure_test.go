@@ -30,6 +30,7 @@ type dialled struct {
 	down          bool
 	statusAnswers int
 	froze         int
+	freezeErr     error
 	editor        []agentapi.EditorInfo
 	editorHash    string
 	hooks         []agentapi.HooksRequest
@@ -94,7 +95,7 @@ func (d *dialled) CancelJob(context.Context, string) error { return nil }
 
 func (d *dialled) FreezeJobs(context.Context) error {
 	d.froze++
-	return nil
+	return d.freezeErr
 }
 
 func (d *dialled) JobLog(context.Context, string) ([]byte, error) { return nil, nil }

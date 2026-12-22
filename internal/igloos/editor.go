@@ -3,8 +3,10 @@ package igloos
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -129,8 +131,23 @@ func (r *Reconciler) editor(ctx context.Context, t store.ReconcileTargetsRow, ag
 		// The main origin's open link signs the owner in to the site wherever it is served (spec §24.6).
 		info.Sites = append(info.Sites, agentapi.EditorSite{Name: site.Name, State: site.State, URL: r.svc.BaseURL + "/sites/open?name=" + url.QueryEscape(site.Name)})
 	}
+	jobs, err := store.New(r.svc.pool).JobsOfIgloo(ctx, t.ID)
+	if err != nil {
+		return err
+	}
+	for _, j := range jobs {
+		one := agentapi.EditorJob{Name: j.Job.Name, LastResult: strings.ReplaceAll(j.LastStatus, "_", " "),
+			RunURL: r.svc.BaseURL + "/igloos/" + url.PathEscape(t.ID.String()) + "?action=run-job&job=" + j.Job.ID.String() + "&source=editor"}
+		if j.LastExitCode.Valid && j.LastExitCode.Int32 != 0 {
+			one.LastResult += fmt.Sprintf(" (exit code %d)", j.LastExitCode.Int32)
+		}
+		if j.Job.Enabled && j.Job.NextRunAt.Valid {
+			one.NextRun = new(j.Job.NextRunAt.Time.UTC())
+		}
+		info.Jobs = append(info.Jobs, one)
+	}
 	if info.IdleStopAt != nil {
-		kept, err := store.New(r.svc.pool).IglooKeptAwake(ctx, t.ID)
+		kept, err := r.svc.keptAwake(ctx, t.ID)
 		if err != nil {
 			return err
 		}

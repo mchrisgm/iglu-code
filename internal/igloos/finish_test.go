@@ -110,20 +110,27 @@ func TestUnsavedWorkListsDirtyRepositoriesOfARunningIgloo(t *testing.T) {
 	}
 }
 
+// jobRunning gives an igloo a job with a run going.
+func (f *fixture) jobRunning(t *testing.T, igloo string) (job, run string) {
+	t.Helper()
+	ctx := context.Background()
+	if err := f.pool.QueryRow(ctx, `INSERT INTO jobs (igloo_id, owner_id, name, type, argv_json, workdir, timeout_minutes)
+		SELECT id, owner_id, 'train', 'run_now', '["python"]', '/home/dev/work', 60 FROM igloos WHERE id = $1 RETURNING id::text`, igloo).Scan(&job); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.pool.QueryRow(ctx, `INSERT INTO job_runs (job_id, igloo_id, owner_id, status, "trigger", igloo_was)
+		SELECT $2, id, owner_id, 'running', 'manual', 'running' FROM igloos WHERE id = $1 RETURNING id::text`, igloo, job).Scan(&run); err != nil {
+		t.Fatal(err)
+	}
+	return job, run
+}
+
 func TestFinishAsksAboutRunningJobs(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, 20000, 20099)
 	uid := f.built(t, &dialled{})
 	id := uid.String()
-	var job, run string
-	if err := f.pool.QueryRow(ctx, `INSERT INTO jobs (igloo_id, owner_id, name, type, argv_json, workdir, timeout_minutes)
-		SELECT id, owner_id, 'train', 'run_now', '["python"]', '/home/dev/work', 60 FROM igloos WHERE id = $1 RETURNING id::text`, id).Scan(&job); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.pool.QueryRow(ctx, `INSERT INTO job_runs (job_id, igloo_id, owner_id, status, "trigger", igloo_was)
-		SELECT $2, id, owner_id, 'running', 'manual', 'running' FROM igloos WHERE id = $1 RETURNING id::text`, id, job).Scan(&run); err != nil {
-		t.Fatal(err)
-	}
+	_, run := f.jobRunning(t, id)
 	_, err := f.Finish(ctx, id, Finish{Keep: 2, Anyway: true}, audit.Event{})
 	var jobs *RunningJobs
 	if !errors.As(err, &jobs) || len(jobs.Runs) != 1 || jobs.Runs[0].Name != "train" {

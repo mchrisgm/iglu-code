@@ -96,7 +96,7 @@ func (q *Queries) DueJobs(ctx context.Context, now pgtype.Timestamptz) ([]Job, e
 
 const endJobRun = `-- name: EndJobRun :one
 UPDATE job_runs SET status = $1, reason = $2, exit_code = $3, output_files_json = $4, ended_at = $5,
-    settled_at = CASE WHEN started_at IS NULL AND start_asked_at IS NULL THEN $5::timestamptz END
+    settled_at = coalesce(settled_at, CASE WHEN started_at IS NULL AND start_asked_at IS NULL THEN $5::timestamptz END)
 WHERE id = $6 AND ended_at IS NULL
 RETURNING id, job_id, igloo_id, owner_id, status, reason, trigger, due_at, queued_at, started_at, ended_at, exit_code, log_ref, output_files_json, heartbeat_at, igloo_was, start_asked_at, sent_at, settled_at
 `
@@ -1052,6 +1052,22 @@ type SetRunWaitingParams struct {
 
 func (q *Queries) SetRunWaiting(ctx context.Context, arg SetRunWaitingParams) error {
 	_, err := q.db.Exec(ctx, setRunWaiting, arg.Reason, arg.ID)
+	return err
+}
+
+const settleOpenRunsOfIgloo = `-- name: SettleOpenRunsOfIgloo :exec
+UPDATE job_runs SET settled_at = $1 WHERE igloo_id = $2 AND settled_at IS NULL
+`
+
+type SettleOpenRunsOfIglooParams struct {
+	At      pgtype.Timestamptz
+	IglooID pgtype.UUID
+}
+
+// Whatever becomes of its runs, the igloo is not to be saved, stopped or
+// kept for them: someone is finishing it.
+func (q *Queries) SettleOpenRunsOfIgloo(ctx context.Context, arg SettleOpenRunsOfIglooParams) error {
+	_, err := q.db.Exec(ctx, settleOpenRunsOfIgloo, arg.At, arg.IglooID)
 	return err
 }
 

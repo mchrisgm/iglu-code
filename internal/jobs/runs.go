@@ -194,8 +194,12 @@ func (s *Service) cut(ctx context.Context, by audit.Actor, r store.JobRun, j sto
 // CancelAll cancels every run of an igloo that has not ended, for Finish
 // with "Cancel jobs and save" (spec §12.8).
 func (s *Service) CancelAll(ctx context.Context, by audit.Actor, igloo pgtype.UUID, why string) error {
-	open, err := store.New(s.pool).OpenRunsOfIgloo(ctx, igloo)
+	q := store.New(s.pool)
+	open, err := q.OpenRunsOfIgloo(ctx, igloo)
 	if err != nil {
+		return err
+	}
+	if err := q.SettleOpenRunsOfIgloo(ctx, store.SettleOpenRunsOfIglooParams{IglooID: igloo, At: s.at()}); err != nil {
 		return err
 	}
 	var errs []error
@@ -206,6 +210,16 @@ func (s *Service) CancelAll(ctx context.Context, by audit.Actor, igloo pgtype.UU
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// Running counts the runs of each of igloos that have not ended.
+func (s *Service) Running(ctx context.Context, igloos []pgtype.UUID) (map[pgtype.UUID]int, error) {
+	rows, err := store.New(s.pool).OpenRunCounts(ctx, igloos)
+	out := make(map[pgtype.UUID]int, len(rows))
+	for _, r := range rows {
+		out[r.IglooID] = int(r.Runs)
+	}
+	return out, err
 }
 
 // ErrOver means the run a report is about has ended, as far as Iglu knows:
