@@ -493,7 +493,7 @@ func (s *Service) check(ctx context.Context, q *store.Queries, ig store.Igloo, l
 	}
 	switch row.Type {
 	case "live_port":
-		if !l.portAllowed(d.Port) {
+		if !l.PortAllowed(d.Port) {
 			return store.Site{}, refuse("port", "Port %d cannot be hosted. Your policies allow %s, never 22, 8080–8089, 8788 or 40000–41999.", d.Port, orNone(l.Ports))
 		}
 		row.Port = pgtype.Int4{Int32: int32(d.Port), Valid: true} //nolint:gosec // checked above

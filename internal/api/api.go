@@ -20,6 +20,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/capacity"
 	"github.com/mchrisgm/iglu-code/internal/changes"
+	"github.com/mchrisgm/iglu-code/internal/clitoken"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
@@ -53,6 +54,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/source"
 	"github.com/mchrisgm/iglu-code/internal/status"
+	"github.com/mchrisgm/iglu-code/internal/tunnel"
 	"github.com/mchrisgm/iglu-code/internal/workers"
 	"github.com/mchrisgm/iglu-code/internal/workspace"
 )
@@ -91,6 +93,14 @@ type Config struct {
 	// Identity signs people in and checks sessions. Nil means nobody can sign
 	// in and every request is anonymous.
 	Identity *identity.Service
+	// CLITokens signs the iglu command in (spec §24.7). Nil refuses it.
+	CLITokens *clitoken.Service
+	// Tunnels are the iglu command's connections into igloos (spec §24.7).
+	// Nil refuses them.
+	Tunnels *tunnel.Service
+	// BaseURL is the main origin as browsers see it, for the address the
+	// iglu command shows.
+	BaseURL string
 	// Roles answers what a session may do (spec §4.1). Nil means nobody
 	// holds any permission.
 	Roles *roles.Service
@@ -240,6 +250,9 @@ type Server struct {
 	limiter        *rateLimiter
 	ui             fs.FS
 	identity       *identity.Service
+	cliTokens      *clitoken.Service
+	tunnels        *tunnel.Service
+	baseURL        string
 	stepUpWindow   func() time.Duration
 	roles          *roles.Service
 	settings       *settings.Service
@@ -334,6 +347,9 @@ func New(cfg Config) *Server {
 		ops:            cfg.Ops,
 		metricsAccess:  cfg.MetricsAccess,
 		identity:       cfg.Identity,
+		cliTokens:      cfg.CLITokens,
+		tunnels:        cfg.Tunnels,
+		baseURL:        cfg.BaseURL,
 		roles:          cfg.Roles,
 		settings:       cfg.Settings,
 		groups:         cfg.Groups,

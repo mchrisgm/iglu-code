@@ -10542,3 +10542,74 @@ flags of an unprivileged container; and a container takes new flags only when it
   secret, and without runs. Imported jobs are made switched off, so nothing starts on a
   schedule nobody looked at. A job the importer's policy refuses is named in `jobs_not_added`,
   as sites are.
+
+## D-800: The iglu command signs in with the OAuth device flow (§24.7, §15.4)
+
+- **RFC 8628, word for word.** `POST /api/device/code`, `/token` and `/revoke` take and give
+  what the RFCs say, so the command uses `golang.org/x/oauth2` and a test signs in with that
+  library. The command is a public client with no secret.
+- **User codes** have eight letters without vowels, about 34 bits. They live ten minutes, and
+  approving one needs a signed-in browser under the usual rate limit.
+- **The refresh token works once.** Using a spent one again means two machines hold the same
+  sign-in, so it ends (RFC 9700 §4.14.2). 30 days are counted from the approval; renewing
+  does not extend them.
+- **The `tunnel` scope also lets the command start an igloo.** The spec gives a token two
+  scopes and lists `iglu start` among the commands. A tunnel needs a running igloo, so the
+  right to start one belongs to that scope.
+- **A trigger ends the tokens** when an account stops being active, whichever of the several
+  ways that happens. They stay ended if the account comes back.
+- **The version check** is part of getting a token: the command sends its version, and the
+  answer carries the server's. A build that is not a release is not compared.
+- **The machine's name** is shown to its person on `/device` and Profile. It is not in the
+  audit log, because people name machines after themselves.
+- **The break-glass account** can approve no machine.
+
+## D-801: Tunnels are HTTP/2 streams on one WebSocket (§24.7, §19.5)
+
+- **One WebSocket per run of the command**, with HTTP/2 without TLS inside it. Go's standard
+  library then does the streams, their flow control, pings and limits. Each TCP connection is
+  a `POST` to `/igloos/{id}/ports/{port}` or `/sites/{id}` inside it, and a refusal is an HTTP
+  answer in Iglu's usual form.
+- **The agent dials.** The spec suggests the loopback relay for apps that listen on
+  127.0.0.1. The agent's new `/tunnel` route connects to the igloo's own loopback for any
+  port, so there is no relay to set up per port and nothing listens on the igloo's address.
+  If 127.0.0.1 refuses, it tries `::1`, where Node 17 and later listen. Site relays do the
+  same now.
+- **A tunnel is a port or a site in one run of the command**, not a TCP connection: a page load
+  can take dozens. The live console, the audit log and the byte counts use that unit.
+- **Checks repeat every 5 seconds**, and the full policy every 30. A command lives in the
+  memory of one server, and whatever closes a tunnel writes to the database, so quarantine,
+  an emergency stop, a revoked site or a suspended person all work the same way. After a
+  minute without a working check everything closes.
+- **A tunnel an admin closed stays closed** for that run of the command, or it would open again
+  with the browser's next request. Closing one is part of `igloos.control`.
+- **Limits:** 20 commands per person and 1,000 per server, as the live console has.
+
+## D-802: What the iglu command does on a person's computer (§24.7, §31)
+
+- **The sign-in is a file** with access for its owner alone, as `gh`, `aws` and `kubectl` keep
+  theirs. A keychain would need a library per system, and any program of the same person can
+  ask a keychain too. A lock file lets several terminals renew without spending the refresh
+  token twice.
+- **Plain HTTP only to this computer.** Any other server address must be `https`.
+- **It listens on 127.0.0.1 only**, and no option changes that.
+- **`iglu up` answers for `<site>.localhost` and nothing else**, so a DNS name that points at
+  127.0.0.1 gets nothing. It refuses requests other websites cause, by `Sec-Fetch-Site` or
+  `Origin`, except for following a link. The apps behind it often have no sign-in, because
+  Iglu's edge is theirs on the network.
+- **`iglu forward` passes bytes on unread**, as `ssh -L` does, so any protocol works. The threat
+  model says what that leaves open.
+- **"`iglu host`"** in the plan's row 9 is read as `iglu hosts`, the command the spec names.
+
+## D-803: Releases of the iglu command (§3, §24.7)
+
+- **GoReleaser 2** builds six archives when a tag `vX.Y.Z` is pushed, and `checksums.txt` is
+  signed with cosign. There is no signing key: the certificate names this repository's
+  release workflow and the tag, and Sigstore's public log records it.
+- **No Authenticode signature and no notarisation.** Both need a certificate in the firm's or
+  the maintainer's name, which costs money and an identity check. Windows and macOS warn about
+  a download until there is one; the guide says to hand the command out through the firm's own
+  software centre.
+- **Only the command is released.** Iglu itself is still built from a checkout, as
+  `docs/admin/installing.md` says.
+- `make lint` vets the command for Windows and macOS too, so a break shows before a release.

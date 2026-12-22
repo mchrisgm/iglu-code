@@ -156,6 +156,12 @@ Three failures in a row mark it **down** and tell the owner once; a site whose i
 stopped shows **asleep**. A site with keep awake stops its igloo's idle stop while it is
 shared. Each day Iglu writes one `site.access_summary` audit event per site and viewer.
 
+## On the owner's computer
+
+`iglu up` opens a person's sites at `http://<name>.localhost:7700` on their own computer, past
+the edge and its sign-in, because only the owner of the igloo can. See
+[The iglu command](command-line.md).
+
 ## Admin actions
 
 People with `hosting.read_all` see every site under **Admin → Hosting**. Those with

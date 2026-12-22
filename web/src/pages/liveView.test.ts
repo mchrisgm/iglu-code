@@ -10,7 +10,7 @@ const igloo = (over: Partial<LiveIgloo>): LiveIgloo => ({
 
 const snap = (igloos: LiveIgloo[]): Snapshot => ({
   sampledAt: '2026-12-20T10:00:00Z',
-  header: { nodes: [], queue: 0, workers: [], egressDeniesPerMinute: 0, loginsLastHour: 0, running: 0, runningCap: 0, browserSessions: 0, sitesUp: 0, sitesDown: 0, halts: [] },
+  header: { nodes: [], queue: 0, workers: [], egressDeniesPerMinute: 0, loginsLastHour: 0, running: 0, runningCap: 0, browserSessions: 0, tunnels: 0, sitesUp: 0, sitesDown: 0, halts: [] },
   igloos,
   history: Object.fromEntries(igloos.map((ig) => [ig.id, { cpu: [0.1], memory: [100] }])),
 })
@@ -150,9 +150,9 @@ describe('sessions, sites and flags', () => {
   })
   it('sorts by how many sessions an igloo has', () => {
     const s = { kind: 'browser' as const, userId: 'u1', user: 'Alice Adams', since: '2026-12-21T10:00:00Z' }
-    const rows = [igloo({ id: 'a', sessions: [] }), igloo({ id: 'b', name: 'beta', sessions: [{ ...s, app: 'vscode' }, { ...s, app: 'jupyter' }] })]
+    const rows = [igloo({ id: 'a', sessions: [] }), igloo({ id: 'b', name: 'beta', sessions: [{ ...s, app: 'vscode' }, { ...s, app: 'jupyter' }, { ...s, id: 't1', kind: 'tunnel', app: 'port 8501' }] })]
     expect(sortIgloos(rows, 'sessions', true).map((ig) => ig.id)).toEqual(['b', 'a'])
-    expect(sessionText(rows[1])).toBe('Alice Adams in vscode, jupyter')
+    expect(sessionText(rows[1])).toBe('Alice Adams in vscode, jupyter, a tunnel to port 8501')
   })
   it('lists flags worst first and keeps saved views’ firm filter', () => {
     expect(flags(igloo({ updateAvailable: true, quarantined: true, setupFailed: true })).map((f) => f.label)).toEqual(['Quarantined', 'Setup failed', 'Update available'])

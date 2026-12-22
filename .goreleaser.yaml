@@ -1,0 +1,38 @@
+# Builds the iglu command for people's computers (spec §3, §24.7). A pushed
+# tag vX.Y.Z runs it in .github/workflows/release.yml. To try it here:
+#   goreleaser release --snapshot --clean --skip=sign
+version: 2
+project_name: iglu
+
+builds:
+  - main: ./cmd/iglu
+    binary: iglu
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{ .Version }}"]
+    mod_timestamp: "{{ .CommitTimestamp }}" # the same commit gives the same bytes
+    goos: [windows, darwin, linux]
+    goarch: [amd64, arm64]
+
+archives:
+  - name_template: "iglu_{{ .Version }}_{{ if eq .Os \"darwin\" }}macos{{ else }}{{ .Os }}{{ end }}_{{ .Arch }}"
+    files: [LICENSE]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+
+checksum:
+  name_template: checksums.txt
+
+# Signed without a key to keep: the certificate names this repository's release
+# workflow and the tag. docs/user-guide.md says how to verify it.
+signs:
+  - cmd: cosign
+    signature: "${artifact}.sigstore.json"
+    args: [sign-blob, "--bundle=${signature}", "${artifact}", --yes]
+    artifacts: checksum
+
+release:
+  prerelease: auto
+changelog:
+  use: github-native

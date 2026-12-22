@@ -1,0 +1,58 @@
+-- name: InsertTunnel :one
+INSERT INTO tunnels (user_id, igloo_id, token_id, site_id, port, opened_at, seen_at)
+VALUES (@user_id, @igloo_id, @token_id, @site_id, @port, @now, @now) RETURNING id;
+
+-- name: SaveTunnels :exec
+-- The bytes so far of the tunnels a server holds, and that it still does.
+UPDATE tunnels t SET bytes_in = x.bytes_in, bytes_out = x.bytes_out, seen_at = @now
+FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@bytes_in::bigint[]) AS bytes_in, unnest(@bytes_out::bigint[]) AS bytes_out) x
+WHERE t.id = x.id AND t.closed_at IS NULL;
+
+-- name: CloseTunnel :execrows
+UPDATE tunnels SET closed_at = @now, seen_at = @now, close_reason = @reason, bytes_in = @bytes_in, bytes_out = @bytes_out
+WHERE id = @id AND closed_at IS NULL;
+
+-- name: CloseLostTunnels :many
+-- Ends the tunnels of a server that stopped without closing them.
+UPDATE tunnels SET closed_at = seen_at, close_reason = 'server_stopped'
+WHERE closed_at IS NULL AND seen_at < @before RETURNING *;
+
+-- name: LiveCLISignIns :many
+-- Which of these sign-ins of the iglu command still hold.
+SELECT t.id FROM cli_tokens t JOIN users u ON u.id = t.user_id
+WHERE t.id = ANY(@ids::uuid[]) AND t.revoked_at IS NULL AND t.token_expires_at > @now AND u.status = 'active';
+
+-- name: TunnelsToCut :many
+-- Which of these open tunnels must close, and why (spec §15.1, §15.2, §24.7).
+-- An igloo that stops ends its connections itself, and one being saved or
+-- patched keeps them.
+SELECT x.id, x.why::text AS why FROM (
+    SELECT t.id, CASE
+        WHEN t.killed_at IS NOT NULL THEN 'killed'
+        WHEN i.id IS NULL OR i.owner_id <> t.user_id THEN 'not_owner'
+        WHEN i.status = 'quarantined' OR i.quarantine_json <> '{}'::jsonb THEN 'quarantined'
+        WHEN i.network_cut_at IS NOT NULL OR EXISTS (SELECT 1 FROM ops_stop_items o JOIN ops_freezes f ON f.stop_id = o.stop_id
+            WHERE o.igloo_id = i.id AND f.lifted_at IS NULL) THEN 'emergency_stop'
+        WHEN s.ended_at IS NOT NULL OR s.state IN ('paused', 'suspended') THEN 'site_closed'
+        ELSE '' END AS why
+    FROM tunnels t LEFT JOIN igloos i ON i.id = t.igloo_id LEFT JOIN sites s ON s.id = t.site_id
+    WHERE t.id = ANY(@ids::uuid[])) x
+WHERE x.why <> '';
+
+-- name: MarkIgloosActive :exec
+-- Bytes through a tunnel are someone at work (spec §24.7). At most one write
+-- a minute for each igloo.
+UPDATE igloos SET last_active_at = @now::timestamptz WHERE id = ANY(@ids::uuid[]) AND last_active_at < @before::timestamptz;
+
+-- name: OpenTunnel :one
+SELECT * FROM tunnels WHERE id = @id AND closed_at IS NULL;
+
+-- name: KillTunnel :execrows
+UPDATE tunnels SET killed_at = @now WHERE id = @id AND closed_at IS NULL AND killed_at IS NULL;
+
+-- name: PurgeTunnels :execrows
+DELETE FROM tunnels WHERE id IN (
+    SELECT t.id FROM tunnels t
+    WHERE t.closed_at < @before
+      AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND (h.id = t.igloo_id OR h.owner_id = t.user_id))
+    LIMIT @max_rows);
