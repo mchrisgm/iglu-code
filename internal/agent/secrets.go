@@ -216,30 +216,44 @@ func onTmpfs(dir string) error {
 // personalScan is the gitleaks config that flags the owner's personal
 // secrets if committed (spec §12.10): the firm's config extended with one
 // rule per value, matched literally. "" when there is nothing to flag.
-// shortcut: values under 8 characters and lines of a file secret under 20
-// (or PEM armour lines) are not matched, as they would flag ordinary code;
-// upgrade if the firm needs short secrets caught.
+// A value of 4 to 7 characters, and the lines of a multi-line secret with no
+// line of 20, are matched only as whole words.
+// shortcut: values under 4 characters and PEM armour lines are not matched,
+// as they would flag ordinary code.
 func personalScan(list []agentapi.Secret) string {
 	q := func(s string) string { b, _ := json.Marshal(s); return string(b) } // a string always marshals
+	word := func(v string) string { return `(?:^|[^0-9A-Za-z_])` + regexp.QuoteMeta(v) + `(?:[^0-9A-Za-z_]|$)` }
 	var b strings.Builder
 	for _, sec := range list {
 		if !sec.Personal {
 			continue
 		}
 		var parts []string
-		if v := strings.TrimSpace(sec.Value); !strings.Contains(v, "\n") && len(v) >= 8 {
-			parts = []string{v}
+		if v := strings.TrimSpace(sec.Value); !strings.Contains(v, "\n") {
+			if len(v) >= 8 {
+				parts = []string{regexp.QuoteMeta(v)}
+			} else if len(v) >= 4 {
+				parts = []string{word(v)}
+			}
 		} else {
+			var short []string
 			for _, line := range strings.Split(v, "\n") {
-				if line = strings.TrimSpace(line); len(line) >= 20 && !strings.HasPrefix(line, "-----") {
-					parts = append(parts, line)
+				switch line = strings.TrimSpace(line); {
+				case strings.HasPrefix(line, "-----"):
+				case len(line) >= 20:
+					parts = append(parts, regexp.QuoteMeta(line))
+				case len(line) >= 4:
+					short = append(short, word(line))
 				}
+			}
+			if len(parts) == 0 {
+				parts = short
 			}
 		}
 		for i, part := range parts {
 			fmt.Fprintf(&b, "\n[[rules]]\nid = %s\ndescription = %s\nregex = %s\n",
 				q(fmt.Sprintf("personal-secret-%s", strings.ReplaceAll(strings.ToLower(sec.Name), "_", "-"))),
-				q(fmt.Sprintf("The value of your personal secret %s (part %d)", sec.Name, i+1)), q(regexp.QuoteMeta(part)))
+				q(fmt.Sprintf("The value of your personal secret %s (part %d)", sec.Name, i+1)), q(part))
 		}
 	}
 	if b.Len() == 0 {
