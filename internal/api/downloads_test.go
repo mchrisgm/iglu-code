@@ -43,7 +43,8 @@ func downloadIgloo(t *testing.T, s *Server, pool *pgxpool.Pool, level, rules str
 	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, keys, 20000, 29999)
 	s.igloos.Dial = func(netip.AddrPort, string, string) igloos.Agent { return agentapi.Fake{} }
 	staging = t.TempDir()
-	s.downloads = downloads.New(pool, staging, 72*time.Hour)
+	s.downloads = downloads.New(pool, staging, func() time.Duration { return 72 * time.Hour })
+	s.downloads.Holders, s.downloads.Audit = s.roles.HoldersOver, s.audit
 	s.downloads.Notify = notify.New(pool)
 	var r downloads.Rules
 	if err := json.Unmarshal([]byte(rules), &r); err != nil {
@@ -206,7 +207,7 @@ func TestApproversDecideAndTheLinkWorksOnceForTheRequester(t *testing.T) {
 	if pv := decode[DownloadPreview](t, call(s, http.MethodGet, at+"/files/1/preview", dave)); pv.Kind != "table" || pv.Rows == nil || len(*pv.Rows) != 4 || (*pv.Rows)[1][0] != "Rates" {
 		t.Errorf("an approver's preview %+v", pv)
 	}
-	if rec := call(s, http.MethodGet, at+"/files/1/preview", signIn(t, s, "microsoft", "carol")); rec.Code != http.StatusNotFound {
+	if rec := call(s, http.MethodGet, at+"/files/1/preview", signIn(t, s, "microsoft", "alice")); rec.Code != http.StatusNotFound {
 		t.Errorf("a stranger's preview = %d", rec.Code)
 	}
 	if rec := call(s, http.MethodGet, at+"/files/7/preview", dave); rec.Code != http.StatusNotFound {
@@ -342,6 +343,90 @@ func TestAnApproverAcrossABarrierSinceCannotDecide(t *testing.T) {
 	s.downloads.Across = nil
 	if rec := send(s, http.MethodPost, "/api/downloads/"+req.Id.String()+"/decision", `{"approve":true}`, dave); rec.Code != http.StatusOK {
 		t.Errorf("the same approver without a barrier: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// downloads.approve_any decides requests whose policy names someone else, for
+// the people in its scope and never one's own (spec §4.1).
+func TestHelpdeskDecidesAnyDownloadInItsScope(t *testing.T) {
+	s, pool := authServer(t)
+	bob := signIn(t, s, "microsoft", "bob")
+	jane := signIn(t, s, "microsoft", "jane") // helpdesk
+	signIn(t, s, "microsoft", "dave")
+	id, _ := downloadIgloo(t, s, pool, "approval", approvalRules)
+	if _, err := pool.Exec(t.Context(), `UPDATE users SET manager_user_id = (SELECT id FROM users WHERE display_name LIKE 'Dave%') WHERE display_name = 'Bob Brown'`); err != nil {
+		t.Fatal(err)
+	}
+	ask := func() string {
+		return "/api/downloads/" + decode[DownloadRequest](t, send(s, http.MethodPost, "/api/igloos/"+id+"/downloads", `{"paths":["notes.md"],"justification":"Board pack"}`, bob)).Id.String()
+	}
+	at := ask()
+	if me := decode[Me](t, call(s, http.MethodGet, "/api/me", jane)); me.DownloadApprovals != 1 {
+		t.Errorf("helpdesk counts %d to decide, want 1", me.DownloadApprovals)
+	}
+	if todo := decode[ListDownloadApprovals200JSONResponse](t, call(s, http.MethodGet, "/api/approvals/downloads", jane)); len(todo.Requests) != 1 {
+		t.Errorf("helpdesk's approvals: %+v", todo)
+	}
+	if rec := call(s, http.MethodGet, at+"/files/0/preview", jane); rec.Code != http.StatusOK {
+		t.Errorf("helpdesk's preview = %d", rec.Code)
+	}
+	if got := decode[DownloadRequest](t, send(s, http.MethodPost, at+"/decision", `{"approve":true}`, jane)); got.Status != "approved" {
+		t.Errorf("helpdesk's approval: %+v", got)
+	}
+	// Held for a cost centre Bob is not in, it reaches nothing of his.
+	at = ask()
+	if _, err := pool.Exec(t.Context(), `UPDATE role_assignments SET scope_json = '{"type":"cost_centres","values":["CC-none"]}'
+		WHERE role_id = (SELECT id FROM roles WHERE name = 'helpdesk')`); err != nil {
+		t.Fatal(err)
+	}
+	if rec := send(s, http.MethodPost, at+"/decision", `{"approve":true}`, jane); rec.Code != http.StatusNotFound {
+		t.Errorf("out of scope = %d %s", rec.Code, rec.Body)
+	}
+	if todo := decode[ListDownloadApprovals200JSONResponse](t, call(s, http.MethodGet, "/api/approvals/downloads", jane)); len(todo.Requests) != 0 {
+		t.Errorf("out of scope, helpdesk is listed %+v", todo)
+	}
+}
+
+// Suspension ends a person's waiting requests and unused links, and deletes
+// their staged files (spec §4).
+func TestSuspensionEndsAPersonsDownloads(t *testing.T) {
+	s, pool := authServer(t)
+	bob := signIn(t, s, "microsoft", "bob")
+	dave := signIn(t, s, "microsoft", "dave")
+	id, staging := downloadIgloo(t, s, pool, "approval", approvalRules)
+	if _, err := pool.Exec(t.Context(), `UPDATE users SET manager_user_id = (SELECT id FROM users WHERE display_name LIKE 'Dave%') WHERE display_name = 'Bob Brown'`); err != nil {
+		t.Fatal(err)
+	}
+	var asked []string
+	for range 2 {
+		asked = append(asked, decode[DownloadRequest](t, send(s, http.MethodPost, "/api/igloos/"+id+"/downloads", `{"paths":["notes.md"],"justification":"Board pack"}`, bob)).Id.String())
+	}
+	if rec := send(s, http.MethodPost, "/api/downloads/"+asked[0]+"/decision", `{"approve":true}`, dave); rec.Code != http.StatusOK {
+		t.Fatalf("approve = %d %s", rec.Code, rec.Body)
+	}
+	if err := s.downloads.Sweep(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := decode[DownloadRequest](t, call(s, http.MethodGet, "/api/downloads/"+asked[1], dave)); got.Status != "pending" {
+		t.Fatalf("before the suspension: %s", got.Status)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE users SET status = 'suspended', suspended_reason = 'manual' WHERE display_name = 'Bob Brown'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.downloads.Sweep(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range asked {
+		if got := decode[DownloadRequest](t, call(s, http.MethodGet, "/api/downloads/"+r, dave)); got.Status != "expired" {
+			t.Errorf("request %s is %s, want expired", r, got.Status)
+		}
+		if _, err := os.Stat(filepath.Join(staging, r)); !os.IsNotExist(err) {
+			t.Errorf("%s still staged: %v", r, err)
+		}
+	}
+	var audited int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'download.cancel' AND details_json ->> 'reason' = 'suspended'`).Scan(&audited); err != nil || audited != 2 {
+		t.Errorf("audited %d %v", audited, err)
 	}
 }
 

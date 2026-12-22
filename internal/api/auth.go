@@ -399,7 +399,11 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 		}
 	}
 	if s.downloads != nil {
-		if me.DownloadApprovals, err = s.downloads.ToDecide(ctx, session.UserID); err != nil {
+		by, err := s.downloadApprover(ctx, session)
+		if err != nil {
+			return nil, err
+		}
+		if me.DownloadApprovals, err = s.downloads.ToDecide(ctx, by); err != nil {
 			return nil, err
 		}
 	}

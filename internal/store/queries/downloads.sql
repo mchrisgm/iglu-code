@@ -66,12 +66,16 @@ WHERE id = @id;
 SELECT EXISTS (SELECT 1 FROM download_approvers WHERE request_id = @request_id AND user_id = @user_id);
 
 -- name: DownloadApprovals :many
--- The requests a person may decide, waiting ones first (My approvals).
-SELECT sqlc.embed(r), u.display_name AS requester_name,
-       EXISTS (SELECT 1 FROM download_decisions d WHERE d.request_id = r.id AND d.approver_id = @user_id) AS decided_by_me
+-- The requests a person may decide, waiting ones first (My approvals): those
+-- that name them and, with @any_request (downloads.approve_any), other
+-- people's that wait or that they decided.
+SELECT sqlc.embed(r), u.display_name AS requester_name, x.named, x.decided_by_me
 FROM download_requests r
-JOIN download_approvers a ON a.request_id = r.id AND a.user_id = @user_id
 JOIN users u ON u.id = r.requester_id
+CROSS JOIN LATERAL (SELECT
+    EXISTS (SELECT 1 FROM download_approvers a WHERE a.request_id = r.id AND a.user_id = @user_id) AS named,
+    EXISTS (SELECT 1 FROM download_decisions d WHERE d.request_id = r.id AND d.approver_id = @user_id) AS decided_by_me) x
+WHERE x.named OR (@any_request::bool AND r.requester_id <> @user_id AND (r.status = 'pending' OR x.decided_by_me))
 ORDER BY (r.status = 'pending') DESC, r.created_at DESC
 LIMIT 200;
 
@@ -103,10 +107,14 @@ WHERE id = @id AND requester_id = @requester_id AND status = 'approved' AND stag
 RETURNING *;
 
 -- name: ExpireDownloadRequests :many
--- Pending requests past their time, marked expired.
-UPDATE download_requests SET status = 'expired', decided_at = @now
-WHERE status = 'pending' AND expires_at <= @now
-RETURNING id, requester_id;
+-- Pending requests past their time, and what a suspended person asked for or
+-- was given (spec §4), marked expired.
+UPDATE download_requests r SET status = 'expired', decided_at = coalesce(r.decided_at, @now)
+FROM users u
+WHERE u.id = r.requester_id AND (
+       (r.status = 'pending' AND (r.expires_at <= @now OR u.status = 'suspended'))
+    OR (r.status = 'approved' AND r.staged AND u.status = 'suspended'))
+RETURNING r.id, r.requester_id, r.igloo_id, r.igloo_name, (u.status = 'suspended')::bool AS suspended;
 
 -- name: SpentDownloads :many
 -- Staged files no one may take any more: used up, expired, or rejected 7 days ago.
@@ -139,8 +147,10 @@ GROUP BY g.id, gr.name
 ORDER BY count(*) DESC, gr.name;
 
 -- name: DownloadRequestersToDecide :many
--- One row per pending request the person may still decide.
-SELECT r.requester_id FROM download_requests r
-JOIN download_approvers a ON a.request_id = r.id AND a.user_id = @user_id
-WHERE r.status = 'pending' AND r.expires_at > now()
+-- One row per pending request the person may still decide; named is false for
+-- one only downloads.approve_any (@any_request) lets them decide.
+SELECT r.requester_id, (a.user_id IS NOT NULL)::bool AS named FROM download_requests r
+LEFT JOIN download_approvers a ON a.request_id = r.id AND a.user_id = @user_id
+WHERE r.status = 'pending' AND r.expires_at > now() AND r.requester_id <> @user_id
+  AND (a.user_id IS NOT NULL OR @any_request::bool)
   AND NOT EXISTS (SELECT 1 FROM download_decisions d WHERE d.request_id = r.id AND d.approver_id = @user_id);

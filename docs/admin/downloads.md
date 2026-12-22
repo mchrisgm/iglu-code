@@ -24,7 +24,7 @@ approvals it needs.
 Set `IGLU_DOWNLOAD_STAGING_PATH` to a folder on an encrypted volume, readable only by
 Iglu. Requested files wait there for a decision; Iglu deletes them after the last use of
 the link, when the link expires, when the request expires
-(`IGLU_DOWNLOAD_REQUEST_TTL_HOURS`, default 72), and 7 days after a rejection. Without it,
+(**Admin → Settings → Files & downloads → Download requests wait**, 72 hours by default), and 7 days after a rejection. Without it,
 requests are refused.
 
 Staged files live on the server instance that staged them, so with several instances the

@@ -124,6 +124,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `download.request` | download | Someone asks to take files out of an igloo (spec §16.2). | `igloo`, `igloo_name`, `requester`, `files` (paths, sizes, hashes), `total_bytes`, `findings` (how many), `status` |
 | `download.blocked` | igloo | The checks refuse a request; outcome `denied`. | `paths`, `blocked` |
 | `download.approve`, `download.reject` | download | An approver decides one. | as `download.request`, plus `comment` |
+| `download.cancel` | download | Iglu ends a suspended person's waiting request or unused link and deletes its files. No actor. | `igloo`, `igloo_name`, `requester`, `reason` |
 | `download.file` | download | The requester uses the link; `failure` when the file did not arrive whole. | as `download.request`, plus `uses_left`, `sent` |
 | `igloo.enrol` | igloo | An igloo's agent enrols (`success`) or its enrolment is refused (`denied`). The actor is the agent's address. | `source`, `build_id`, `reason` on a refusal |
 | `igloo.reconcile` | igloo | The reconcile loop fixes drift: settings lowered to the owner's entitlements, the agent configuration pushed, or the firewall put back; or it finds that smaller processors, memory or docker wait for a restart and tells the owner (once for each change). No actor. | `what` (`settings`, `agent_config`, `firewall` or `restart_needed`), `changes` |

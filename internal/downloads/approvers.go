@@ -58,19 +58,14 @@ func (s *Service) approvers(ctx context.Context, requester string, rules Rules, 
 	if err != nil {
 		return nil, fmt.Errorf("downloads: approvers: %w", err)
 	}
-	if len(roleNames) > 0 {
-		roles, err := q.RoleIDsByName(ctx, roleNames)
-		if err != nil {
-			return nil, fmt.Errorf("downloads: approver roles: %w", err)
-		}
-		// shortcut: only holders of a role for the whole firm; a holder scoped to the requester's cost centre or group is not asked yet (#299).
-		holders, err := q.RoleHolders(ctx, store.RoleHoldersParams{RoleIds: roles, At: pgtype.Timestamptz{Time: s.Now(), Valid: true}})
+	if len(roleNames) > 0 && s.Holders != nil {
+		holders, err := s.Holders(ctx, roleNames, requester)
 		if err != nil {
 			return nil, fmt.Errorf("downloads: approver roles: %w", err)
 		}
 		for _, h := range holders {
-			if h.ID != in.RequesterID {
-				people = append(people, h.ID)
+			if h != requester {
+				people = append(people, pgUUID(h))
 			}
 		}
 	}
@@ -121,17 +116,50 @@ type Approval struct {
 	DecidedByMe bool
 }
 
+// Approver is someone deciding download requests.
+type Approver struct {
+	UserID string
+	// Any says whether they may decide this person's requests whoever the
+	// policy names (downloads.approve_any over them); nil when they may not.
+	Any func(ctx context.Context, requester string) (bool, error)
+}
+
+// may says whether the approver may decide a request of requester's that
+// names them or not. A barrier that has come to stand between the two since
+// rules it out (§5.9).
+func (s *Service) may(ctx context.Context, by Approver, requester string, named bool) (bool, error) {
+	if requester == by.UserID {
+		return false, nil
+	}
+	if !named {
+		if by.Any == nil {
+			return false, nil
+		}
+		if ok, err := by.Any(ctx, requester); err != nil || !ok {
+			return false, err
+		}
+	}
+	if s.Across == nil {
+		return true, nil
+	}
+	across, err := s.Across(ctx, requester, by.UserID)
+	if err != nil {
+		return false, fmt.Errorf("downloads: approver barriers: %w", err)
+	}
+	return !across, nil
+}
+
 // Approvals returns the requests a person may decide, waiting ones first.
-func (s *Service) Approvals(ctx context.Context, userID string) ([]Approval, error) {
-	rows, err := store.New(s.pool).DownloadApprovals(ctx, pgUUID(userID))
+func (s *Service) Approvals(ctx context.Context, by Approver) ([]Approval, error) {
+	rows, err := store.New(s.pool).DownloadApprovals(ctx, store.DownloadApprovalsParams{UserID: pgUUID(by.UserID), AnyRequest: by.Any != nil})
 	if err != nil {
 		return nil, fmt.Errorf("downloads: approvals: %w", err)
 	}
 	out := make([]Approval, 0, len(rows))
 	for _, r := range rows {
-		if barred, err := s.barred(ctx, r.DownloadRequest.RequesterID.String(), userID); err != nil {
+		if may, err := s.may(ctx, by, r.DownloadRequest.RequesterID.String(), r.Named); err != nil {
 			return nil, err
-		} else if barred {
+		} else if !may {
 			continue
 		}
 		out = append(out, Approval{Request: requestOf(r.DownloadRequest, r.RequesterName), DecidedByMe: r.DecidedByMe})
@@ -139,34 +167,13 @@ func (s *Service) Approvals(ctx context.Context, userID string) ([]Approval, err
 	return out, nil
 }
 
-// barred says whether a barrier has come to stand between a request's
-// requester and one of its approvers, who were fixed when it was made (§5.9).
-func (s *Service) barred(ctx context.Context, requester, approver string) (bool, error) {
-	if s.Across == nil {
-		return false, nil
-	}
-	across, err := s.Across(ctx, requester, approver)
-	if err != nil {
-		return false, fmt.Errorf("downloads: approver barriers: %w", err)
-	}
-	return across, nil
-}
-
 // IsApprover says whether a person may decide a request.
-func (s *Service) IsApprover(ctx context.Context, requestID, userID string) (bool, error) {
-	ok, err := store.New(s.pool).IsDownloadApprover(ctx, store.IsDownloadApproverParams{RequestID: pgUUID(requestID), UserID: pgUUID(userID)})
+func (s *Service) IsApprover(ctx context.Context, req Request, by Approver) (bool, error) {
+	named, err := store.New(s.pool).IsDownloadApprover(ctx, store.IsDownloadApproverParams{RequestID: pgUUID(req.ID), UserID: pgUUID(by.UserID)})
 	if err != nil {
 		return false, fmt.Errorf("downloads: approver: %w", err)
 	}
-	if !ok {
-		return false, nil
-	}
-	req, err := s.Get(ctx, requestID)
-	if err != nil {
-		return false, err
-	}
-	barred, err := s.barred(ctx, req.RequesterID, userID)
-	return !barred && err == nil, err
+	return s.may(ctx, by, req.RequesterID, named)
 }
 
 // GroupStats is one group's download requests in a period (spec §16.3).
@@ -194,18 +201,18 @@ func (s *Service) Report(ctx context.Context, since time.Time) ([]GroupStats, er
 }
 
 // ToDecide counts the pending requests a person may still decide.
-func (s *Service) ToDecide(ctx context.Context, userID string) (int, error) {
-	requesters, err := store.New(s.pool).DownloadRequestersToDecide(ctx, pgUUID(userID))
+func (s *Service) ToDecide(ctx context.Context, by Approver) (int, error) {
+	waiting, err := store.New(s.pool).DownloadRequestersToDecide(ctx, store.DownloadRequestersToDecideParams{UserID: pgUUID(by.UserID), AnyRequest: by.Any != nil})
 	if err != nil {
 		return 0, fmt.Errorf("downloads: to decide: %w", err)
 	}
 	n := 0
-	for _, r := range requesters {
-		barred, err := s.barred(ctx, r.String(), userID)
+	for _, r := range waiting {
+		may, err := s.may(ctx, by, r.RequesterID.String(), r.Named)
 		if err != nil {
 			return 0, err
 		}
-		if !barred {
+		if may {
 			n++
 		}
 	}

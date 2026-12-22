@@ -2385,6 +2385,23 @@ Log laptop AI tool calls. Whether every call a laptop AI tool makes to Iglu is l
 
 ## Files & downloads
 
+### `downloads.request_ttl_hours`
+
+Download requests wait. How many hours a download request waits for a decision before it expires and its files are deleted. A change counts for requests made after it.
+
+| | |
+|---|---|
+| Type | int, min 1, max 720, in hours |
+| Default | `72` |
+| Subcategory | Download approval |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `IGLU_DOWNLOAD_REQUEST_TTL_HOURS` environment variable |
+
 ### `features.file_upload`
 
 File upload. Whether files may be uploaded into an igloo from the browser.
@@ -2425,7 +2442,7 @@ Download approval. How downloads are approved when file download needs approval:
 
 | | |
 |---|---|
-| Type | object: approvers (list of string, merge union); min_approvals (int, min 1, max 2, merge max); self_approve_below_kb (int, min 0, in KB, merge min); max_file_mb (int, min 1, in MB, merge max); allowed_extensions (list of string, empty means all, merge union); blocked_extensions (list of string, merge union); dlp_scan (enum (off, secrets, secrets_and_patterns), merge strictest); dlp_patterns (list of string, merge union); justification_required (bool, merge or); link_expiry_hours (int, min 1, in hours, merge max); link_max_uses (int, min 1, merge max); notify_owner_on_download (bool, merge or) |
+| Type | object: approvers (list of string, merge union); min_approvals (int, min 1, max 2, merge strictest); self_approve_below_kb (int, min 0, in KB, merge min); max_file_mb (int, min 1, in MB, merge max); allowed_extensions (list of string, empty means all, merge union); blocked_extensions (list of string, merge strictest); dlp_scan (enum (off, secrets, secrets_and_patterns), merge strictest); dlp_patterns (list of string, merge strictest); justification_required (bool, merge strictest); link_expiry_hours (int, min 1, in hours, merge max); link_max_uses (int, min 1, merge max); notify_owner_on_download (bool, merge strictest) |
 | Default | `{"allowed_extensions":[".csv",".xlsx",".png",".pdf",".txt",".md",".py",".ipynb"],"approvers":["group_owners"],"blocked_extensions":[".pem",".key",".pfx",".env",".kdbx",".sqlite",".db"],"dlp_patterns":[],"dlp_scan":"secrets","justification_required":true,"link_expiry_hours":24,"link_max_uses":1,"max_file_mb":50,"min_approvals":1,"notify_owner_on_download":false,"self_approve_below_kb":0}` |
 | Subcategory | Download approval |
 | Scopes | global, policy, user_override |

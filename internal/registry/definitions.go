@@ -1408,6 +1408,14 @@ var globalSettings = []Definition{
 		Category: "privacy_records", Subcategory: "Retention", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
 	},
 	{
+		Key:   "downloads.request_ttl_hours",
+		Label: "Download requests wait",
+		Help:  "How many hours a download request waits for a decision before it expires and its files are deleted. A change counts for requests made after it.",
+		Type:  TypeInt, Default: 72, Min: seconds(1), Max: seconds(720), Unit: "hours",
+		Category: "files_downloads", Subcategory: "Download approval", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone,
+		EnvSeed: "IGLU_DOWNLOAD_REQUEST_TTL_HOURS", Since: "0.1.0",
+	},
+	{
 		Key:   "privacy.retention_downloads_days",
 		Label: "Keep download and ticket metadata for",
 		Help:  "How many days the records of download requests and decisions, and ticket links, are kept. File contents are never kept this long.",

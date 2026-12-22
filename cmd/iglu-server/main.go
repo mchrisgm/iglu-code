@@ -19,7 +19,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -677,8 +676,15 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	go monitor.Every(ctx, "training-reminders", time.Hour, nil, (&learning.Reminders{Progress: learning.NewProgress(pool), Fields: ents,
 		Groups: groups.New(pool), Notify: notices, Now: time.Now}).Once)
 	go monitor.Every(ctx, "audit-check", 10*time.Minute, nil, func(ctx context.Context) error { return auditLog.Daily(ctx) })
-	downloadRequests := downloads.New(pool, stagingDir(cfg.mock, os.Getenv), requestTTL(os.Getenv))
+	downloadRequests := downloads.New(pool, stagingDir(cfg.mock, os.Getenv), func() time.Duration {
+		hours := 72
+		if err := config.Decode("downloads.request_ttl_hours", &hours); err != nil {
+			slog.Error("cannot read a setting; using its default", "event", "settings.read_failed", "key", "downloads.request_ttl_hours", "error", err.Error())
+		}
+		return time.Duration(hours) * time.Hour
+	})
 	downloadRequests.Policy, downloadRequests.Notify = downloads.PolicyFrom(ents.For), notices
+	downloadRequests.Holders, downloadRequests.Audit = access.HoldersOver, auditLog
 	downloadRequests.Across = func(ctx context.Context, requester, approver string) (bool, error) {
 		return barredFor(ctx, barrierSvc, access, approver, requester) // the approver's own exemption counts
 	}
@@ -1523,15 +1529,6 @@ func stagingDir(mock bool, getenv func(string) string) string {
 		return dir
 	}
 	return filepath.Join(os.TempDir(), "iglu-downloads")
-}
-
-// requestTTL is how long a download request waits for a decision:
-// IGLU_DOWNLOAD_REQUEST_TTL_HOURS, 72 by default (spec §16.2 step 9).
-func requestTTL(getenv func(string) string) time.Duration {
-	if h, err := strconv.Atoi(getenv("IGLU_DOWNLOAD_REQUEST_TTL_HOURS")); err == nil && h > 0 {
-		return time.Duration(h) * time.Hour
-	}
-	return 72 * time.Hour
 }
 
 // dataNetworks reads data.allowed_cidrs as it is now (spec §8.1). The

@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -116,8 +117,8 @@ type Service struct {
 	pool *store.DB
 	// Dir is the staging store (DOWNLOAD_STAGING_PATH), on encrypted storage.
 	Dir string
-	// TTL is how long a request waits for a decision (DOWNLOAD_REQUEST_TTL_HOURS).
-	TTL time.Duration
+	// TTL is how long a request waits for a decision (downloads.request_ttl_hours).
+	TTL func() time.Duration
 	Now func() time.Time
 	// Patterns is the DLP library a scan reads.
 	Patterns *Patterns
@@ -128,10 +129,15 @@ type Service struct {
 	// Across says whether an information barrier stands between the requester
 	// and a candidate approver (spec §5.9); nil means there are no barriers.
 	Across func(ctx context.Context, requester, candidate string) (bool, error)
+	// Holders lists who holds one of the named roles over a person, for
+	// role:<name> approvers; nil means nobody does.
+	Holders func(ctx context.Context, roles []string, person string) ([]string, error)
+	// Audit records what the sweep ends for suspended people.
+	Audit *audit.Log
 }
 
 // New returns a Service staging files in dir.
-func New(pool *pgxpool.Pool, dir string, ttl time.Duration) *Service {
+func New(pool *pgxpool.Pool, dir string, ttl func() time.Duration) *Service {
 	return &Service{pool: store.Route(pool), Dir: dir, TTL: ttl, Now: time.Now, Patterns: NewPatterns(pool)}
 }
 
@@ -218,7 +224,7 @@ func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, er
 			ID: pid, IglooID: pgUUID(ask.IglooID), IglooName: ask.IglooName, RequesterID: pgUUID(ask.RequesterID),
 			Justification: ask.Justification, Files: filesJSON, TotalBytes: total, Checks: checksJSON, Rules: rulesJSON, GroupIds: groups,
 			ApprovalsNeeded: int32(needed), //nolint:gosec // G115: 1 or 2
-			ExpiresAt:       pgtype.Timestamptz{Time: s.Now().Add(s.TTL), Valid: true},
+			ExpiresAt:       pgtype.Timestamptz{Time: s.Now().Add(s.TTL()), Valid: true},
 		}); err != nil {
 			return err
 		}

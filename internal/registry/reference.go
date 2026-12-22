@@ -116,7 +116,7 @@ var mergeText = map[Merge][2]string{
 	MergeIntersect:       {"only what every grant lists", "keeps only what the restrict lists"},
 	MergeMostPermissive:  {"the most permissive", "lowers it to the restrict's level"},
 	MergeLeastPermissive: {"the least permissive", "lowers it to the restrict's level"},
-	MergeStrictest:       {"the strictest", "raises it to the restrict's level"},
+	MergeStrictest:       {"the strictest; lists add up", "makes it stricter, never looser"},
 	MergeFieldwise:       {"part by part, each by its own rule", "part by part, each by its own rule"},
 	MergePreference:      {"the nearest group's", "no effect: it is a suggestion"},
 	MergeRules:           {"every grant's rules, kept apart", "its rules are ceilings on the grants' rules they match"},

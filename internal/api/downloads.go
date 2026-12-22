@@ -16,6 +16,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/downloads"
+	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 )
 
@@ -191,7 +192,11 @@ func (s *Server) ListDownloadApprovals(ctx context.Context, _ ListDownloadApprov
 	if s.downloads == nil {
 		return out, nil
 	}
-	all, err := s.downloads.Approvals(ctx, session.UserID)
+	by, err := s.downloadApprover(ctx, session)
+	if err != nil {
+		return nil, err
+	}
+	all, err := s.downloads.Approvals(ctx, by)
 	if err != nil {
 		return nil, err
 	}
@@ -212,7 +217,7 @@ func (s *Server) GetDownloadRequest(ctx context.Context, request GetDownloadRequ
 	if s.downloads == nil {
 		return noDownload, nil
 	}
-	req, may, err := s.readableDownload(ctx, session.UserID, request.Download.String())
+	req, may, err := s.readableDownload(ctx, session, request.Download.String())
 	if err != nil {
 		return nil, err
 	}
@@ -250,8 +255,12 @@ func (s *Server) DecideDownloadRequest(ctx context.Context, request DecideDownlo
 	if s.downloads == nil {
 		return noDownload, nil
 	}
+	by, err := s.downloadApprover(ctx, session)
+	if err != nil {
+		return nil, err
+	}
 	b := request.Body
-	req, err := s.downloads.Decide(ctx, request.Download.String(), session.UserID, b.Approve, deref(b.Comment))
+	req, err := s.downloads.Decide(ctx, request.Download.String(), by, b.Approve, deref(b.Comment))
 	if r, ok := downloadRefusal(err); ok {
 		return r, nil
 	}
@@ -281,7 +290,7 @@ func (s *Server) PreviewDownloadFile(ctx context.Context, request PreviewDownloa
 	if s.downloads == nil {
 		return noDownload, nil
 	}
-	req, may, err := s.readableDownload(ctx, session.UserID, request.Download.String())
+	req, may, err := s.readableDownload(ctx, session, request.Download.String())
 	if err != nil {
 		return nil, err
 	}
@@ -376,16 +385,42 @@ func (s *Server) GetDownloadFile(ctx context.Context, request GetDownloadFileReq
 }
 
 // readableDownload is a request its requester or one of its approvers may read.
-func (s *Server) readableDownload(ctx context.Context, userID, id string) (downloads.Request, bool, error) {
+func (s *Server) readableDownload(ctx context.Context, session identity.Session, id string) (downloads.Request, bool, error) {
 	req, err := s.downloads.Get(ctx, id)
 	if _, missing := downloadRefusal(err); missing {
 		return req, false, nil
 	}
-	if err != nil || req.RequesterID == userID {
+	if err != nil || req.RequesterID == session.UserID {
 		return req, err == nil, err
 	}
-	may, err := s.downloads.IsApprover(ctx, id, userID)
+	by, err := s.downloadApprover(ctx, session)
+	if err != nil {
+		return req, false, err
+	}
+	may, err := s.downloads.IsApprover(ctx, req, by)
 	return req, may, err
+}
+
+// downloadApprover is the session as someone deciding download requests. An
+// approver a policy names needs no permission; downloads.approve_any reaches
+// the people in its scope and, like every permission, counts only with
+// Microsoft.
+func (s *Server) downloadApprover(ctx context.Context, session identity.Session) (downloads.Approver, error) {
+	by := downloads.Approver{UserID: session.UserID}
+	if s.roles == nil || !session.Admin() {
+		return by, nil
+	}
+	held, err := s.roles.Effective(ctx, session.UserID, true)
+	if err != nil {
+		return by, err
+	}
+	if slices.Contains(held.Names(), "downloads.approve_any") {
+		by.Any = func(ctx context.Context, requester string) (bool, error) {
+			on, err := s.roles.ResourceOf(ctx, requester)
+			return err == nil && held.Authorize("downloads.approve_any", on).Allowed, err
+		}
+	}
+	return by, nil
 }
 
 // GetDownloadReport reports requests per group for the groups the caller's

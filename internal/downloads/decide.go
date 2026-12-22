@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -46,7 +47,8 @@ func (s *Service) Decisions(ctx context.Context, id string) ([]Decision, error) 
 // Decide records an approver's decision (spec §16.2 step 6). One rejection
 // rejects the request; it is approved once approvals_needed distinct
 // approvers have approved it. Requesters never decide their own.
-func (s *Service) Decide(ctx context.Context, id, approver string, approve bool, comment string) (Request, error) {
+func (s *Service) Decide(ctx context.Context, id string, by Approver, approve bool, comment string) (Request, error) {
+	approver := by.UserID
 	comment = strings.TrimSpace(comment)
 	if len(comment) > 2000 {
 		return Request{}, invalid("comment", "Keep the comment to 2,000 characters.")
@@ -63,26 +65,23 @@ func (s *Service) Decide(ctx context.Context, id, approver string, approve bool,
 		if err != nil {
 			return err
 		}
-		may, err := q.IsDownloadApprover(ctx, store.IsDownloadApproverParams{RequestID: row.ID, UserID: pgUUID(approver)})
+		if row.RequesterID.String() == approver {
+			return &Problem{Code: "self_approval", Message: "You can't decide your own download request."}
+		}
+		named, err := q.IsDownloadApprover(ctx, store.IsDownloadApproverParams{RequestID: row.ID, UserID: pgUUID(approver)})
+		if err != nil {
+			return err
+		}
+		may, err := s.may(ctx, by, row.RequesterID.String(), named)
 		switch {
 		case err != nil:
 			return err
-		case row.RequesterID.String() == approver:
-			return &Problem{Code: "self_approval", Message: "You can't decide your own download request."}
 		case !may:
 			return errNoRequest
 		case row.Status == "pending" && !row.ExpiresAt.Time.After(s.Now()):
 			return &Problem{Code: "decided", Message: "This request has expired."}
 		case row.Status != "pending":
 			return &Problem{Code: "decided", Message: "This request is already " + row.Status + "."}
-		}
-		// Approvers are fixed when the request is made; a barrier may stand since.
-		if s.Across != nil {
-			if across, err := s.Across(ctx, row.RequesterID.String(), approver); err != nil {
-				return err
-			} else if across {
-				return errNoRequest
-			}
 		}
 		n, err := q.InsertDownloadDecision(ctx, store.InsertDownloadDecisionParams{RequestID: row.ID, ApproverID: pgUUID(approver), Approve: approve, Comment: comment})
 		if err != nil {
@@ -232,9 +231,10 @@ func (s *Service) Unstage(ctx context.Context, id string) error {
 	return store.New(s.pool).UnstageDownload(ctx, pgUUID(id))
 }
 
-// Sweep expires requests without a decision (DOWNLOAD_REQUEST_TTL_HOURS)
-// and deletes staged files after download or expiry, and rejected ones
-// after 7 days (spec §16.2 steps 8 and 9). Request metadata is kept.
+// Sweep expires requests without a decision (DOWNLOAD_REQUEST_TTL_HOURS) and
+// what suspended people asked for or were given (spec §4), and deletes staged
+// files after download or expiry, and rejected ones after 7 days (spec §16.2
+// steps 8 and 9). Request metadata is kept.
 func (s *Service) Sweep(ctx context.Context) error {
 	now := s.Now()
 	q := store.New(s.pool)
@@ -244,6 +244,16 @@ func (s *Service) Sweep(ctx context.Context) error {
 	}
 	metrics.Downloads.WithLabelValues("expired").Add(float64(len(expired)))
 	for _, e := range expired {
+		if e.Suspended {
+			slog.InfoContext(ctx, "a suspended person's download request was ended", "event", "downloads.suspended", "request", e.ID.String())
+			if s.Audit != nil {
+				if err := s.Audit.Write(ctx, audit.Event{Action: "download.cancel", TargetType: "download", TargetID: e.ID.String(), Outcome: audit.Success,
+					Details: map[string]any{"igloo": e.IglooID.String(), "igloo_name": e.IglooName, "requester": e.RequesterID.String(), "reason": "suspended"}}); err != nil {
+					return err
+				}
+			}
+			continue
+		}
 		if s.Notify != nil {
 			_, _ = s.Notify.Send(ctx, []string{e.RequesterID.String()}, notify.Notice{Kind: notify.DownloadDecided, Title: "Your download request expired",
 				Body: "No one decided it in time. Ask again if you still need the files.", Link: "/downloads", Severity: "warning"})

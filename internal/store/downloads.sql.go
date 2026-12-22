@@ -128,24 +128,34 @@ func (q *Queries) DecideDownload(ctx context.Context, arg DecideDownloadParams) 
 }
 
 const downloadApprovals = `-- name: DownloadApprovals :many
-SELECT r.id, r.igloo_id, r.igloo_name, r.requester_id, r.justification, r.status, r.files, r.total_bytes, r.checks, r.rules, r.group_ids, r.approvals_needed, r.auto_approved, r.created_at, r.expires_at, r.decided_at, r.link_expires_at, r.uses_left, r.staged, u.display_name AS requester_name,
-       EXISTS (SELECT 1 FROM download_decisions d WHERE d.request_id = r.id AND d.approver_id = $1) AS decided_by_me
+SELECT r.id, r.igloo_id, r.igloo_name, r.requester_id, r.justification, r.status, r.files, r.total_bytes, r.checks, r.rules, r.group_ids, r.approvals_needed, r.auto_approved, r.created_at, r.expires_at, r.decided_at, r.link_expires_at, r.uses_left, r.staged, u.display_name AS requester_name, x.named, x.decided_by_me
 FROM download_requests r
-JOIN download_approvers a ON a.request_id = r.id AND a.user_id = $1
 JOIN users u ON u.id = r.requester_id
+CROSS JOIN LATERAL (SELECT
+    EXISTS (SELECT 1 FROM download_approvers a WHERE a.request_id = r.id AND a.user_id = $1) AS named,
+    EXISTS (SELECT 1 FROM download_decisions d WHERE d.request_id = r.id AND d.approver_id = $1) AS decided_by_me) x
+WHERE x.named OR ($2::bool AND r.requester_id <> $1 AND (r.status = 'pending' OR x.decided_by_me))
 ORDER BY (r.status = 'pending') DESC, r.created_at DESC
 LIMIT 200
 `
 
+type DownloadApprovalsParams struct {
+	UserID     pgtype.UUID
+	AnyRequest bool
+}
+
 type DownloadApprovalsRow struct {
 	DownloadRequest DownloadRequest
 	RequesterName   string
+	Named           bool
 	DecidedByMe     bool
 }
 
-// The requests a person may decide, waiting ones first (My approvals).
-func (q *Queries) DownloadApprovals(ctx context.Context, userID pgtype.UUID) ([]DownloadApprovalsRow, error) {
-	rows, err := q.db.Query(ctx, downloadApprovals, userID)
+// The requests a person may decide, waiting ones first (My approvals): those
+// that name them and, with @any_request (downloads.approve_any), other
+// people's that wait or that they decided.
+func (q *Queries) DownloadApprovals(ctx context.Context, arg DownloadApprovalsParams) ([]DownloadApprovalsRow, error) {
+	rows, err := q.db.Query(ctx, downloadApprovals, arg.UserID, arg.AnyRequest)
 	if err != nil {
 		return nil, err
 	}
@@ -174,6 +184,7 @@ func (q *Queries) DownloadApprovals(ctx context.Context, userID pgtype.UUID) ([]
 			&i.DownloadRequest.UsesLeft,
 			&i.DownloadRequest.Staged,
 			&i.RequesterName,
+			&i.Named,
 			&i.DecidedByMe,
 		); err != nil {
 			return nil, err
@@ -379,26 +390,38 @@ func (q *Queries) DownloadRequest(ctx context.Context, id pgtype.UUID) (Download
 }
 
 const downloadRequestersToDecide = `-- name: DownloadRequestersToDecide :many
-SELECT r.requester_id FROM download_requests r
-JOIN download_approvers a ON a.request_id = r.id AND a.user_id = $1
-WHERE r.status = 'pending' AND r.expires_at > now()
+SELECT r.requester_id, (a.user_id IS NOT NULL)::bool AS named FROM download_requests r
+LEFT JOIN download_approvers a ON a.request_id = r.id AND a.user_id = $1
+WHERE r.status = 'pending' AND r.expires_at > now() AND r.requester_id <> $1
+  AND (a.user_id IS NOT NULL OR $2::bool)
   AND NOT EXISTS (SELECT 1 FROM download_decisions d WHERE d.request_id = r.id AND d.approver_id = $1)
 `
 
-// One row per pending request the person may still decide.
-func (q *Queries) DownloadRequestersToDecide(ctx context.Context, userID pgtype.UUID) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, downloadRequestersToDecide, userID)
+type DownloadRequestersToDecideParams struct {
+	UserID     pgtype.UUID
+	AnyRequest bool
+}
+
+type DownloadRequestersToDecideRow struct {
+	RequesterID pgtype.UUID
+	Named       bool
+}
+
+// One row per pending request the person may still decide; named is false for
+// one only downloads.approve_any (@any_request) lets them decide.
+func (q *Queries) DownloadRequestersToDecide(ctx context.Context, arg DownloadRequestersToDecideParams) ([]DownloadRequestersToDecideRow, error) {
+	rows, err := q.db.Query(ctx, downloadRequestersToDecide, arg.UserID, arg.AnyRequest)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []pgtype.UUID
+	var items []DownloadRequestersToDecideRow
 	for rows.Next() {
-		var requester_id pgtype.UUID
-		if err := rows.Scan(&requester_id); err != nil {
+		var i DownloadRequestersToDecideRow
+		if err := rows.Scan(&i.RequesterID, &i.Named); err != nil {
 			return nil, err
 		}
-		items = append(items, requester_id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -460,17 +483,24 @@ func (q *Queries) DownloadRequestsOf(ctx context.Context, requesterID pgtype.UUI
 }
 
 const expireDownloadRequests = `-- name: ExpireDownloadRequests :many
-UPDATE download_requests SET status = 'expired', decided_at = $1
-WHERE status = 'pending' AND expires_at <= $1
-RETURNING id, requester_id
+UPDATE download_requests r SET status = 'expired', decided_at = coalesce(r.decided_at, $1)
+FROM users u
+WHERE u.id = r.requester_id AND (
+       (r.status = 'pending' AND (r.expires_at <= $1 OR u.status = 'suspended'))
+    OR (r.status = 'approved' AND r.staged AND u.status = 'suspended'))
+RETURNING r.id, r.requester_id, r.igloo_id, r.igloo_name, (u.status = 'suspended')::bool AS suspended
 `
 
 type ExpireDownloadRequestsRow struct {
 	ID          pgtype.UUID
 	RequesterID pgtype.UUID
+	IglooID     pgtype.UUID
+	IglooName   string
+	Suspended   bool
 }
 
-// Pending requests past their time, marked expired.
+// Pending requests past their time, and what a suspended person asked for or
+// was given (spec §4), marked expired.
 func (q *Queries) ExpireDownloadRequests(ctx context.Context, now pgtype.Timestamptz) ([]ExpireDownloadRequestsRow, error) {
 	rows, err := q.db.Query(ctx, expireDownloadRequests, now)
 	if err != nil {
@@ -480,7 +510,13 @@ func (q *Queries) ExpireDownloadRequests(ctx context.Context, now pgtype.Timesta
 	var items []ExpireDownloadRequestsRow
 	for rows.Next() {
 		var i ExpireDownloadRequestsRow
-		if err := rows.Scan(&i.ID, &i.RequesterID); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.RequesterID,
+			&i.IglooID,
+			&i.IglooName,
+			&i.Suspended,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

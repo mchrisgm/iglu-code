@@ -178,7 +178,7 @@ write policies in [Policies](admin/policies.md).
 |---|---|---|---|---|---|---|
 | `ai.ai_providers` | AI providers. The AI assistants an igloo may reach, by provider ID from the catalogue. Empty means none. | list | `[]` | everything any grant lists | keeps only what the restrict lists | hard |
 | `ai.mcp` | Iglu for AI tools on laptops. Whether AI tools on a person's laptop may use Iglu: not at all, to read, or to act. | enum: off, read, actions | `"off"` | the most permissive | lowers it to the restrict's level | hard |
-| `ai.mcp_logs` | Log laptop AI tool calls. Whether every call a laptop AI tool makes to Iglu is logged. A requirement: the strictest value applies. | bool | `false` | the strictest | raises it to the restrict's level | hard |
+| `ai.mcp_logs` | Log laptop AI tool calls. Whether every call a laptop AI tool makes to Iglu is logged. A requirement: the strictest value applies. | bool | `false` | the strictest; lists add up | makes it stricter, never looser | hard |
 
 ## Files & downloads
 
@@ -188,17 +188,17 @@ write policies in [Policies](admin/policies.md).
 | `features.file_download` | File download. Whether files may be downloaded from an igloo: never, after approval, or freely. | enum: off, approval, on | `"off"` | the most permissive | lowers it to the restrict's level | hard |
 | `features.download_approval` | Download approval. How downloads are approved when file download needs approval: who approves, how many, which files, and the scanning applied. | object | `{"allowed_extensions":[".csv",".xlsx",".png",".pdf",".txt",".md",".py",".ipynb"],"approvers":["group_owners"],"blocked_extensions":[".pem",".key",".pfx",".env",".kdbx",".sqlite",".db"],"dlp_patterns":[],"dlp_scan":"secrets","justification_required":true,"link_expiry_hours":24,"link_max_uses":1,"max_file_mb":50,"min_approvals":1,"notify_owner_on_download":false,"self_approve_below_kb":0}` | part by part, each by its own rule | part by part, each by its own rule | hard |
 | `features.download_approval.approvers` | Approvers. | list |  | everything any grant lists | keeps only what the restrict lists | hard |
-| `features.download_approval.min_approvals` | Approvals needed. | int |  | the highest | lowers it to the restrict's value | hard |
+| `features.download_approval.min_approvals` | Approvals needed. | int |  | the strictest; lists add up | makes it stricter, never looser | hard |
 | `features.download_approval.self_approve_below_kb` | Self-approve below. | int |  | the lowest | lowers it to the restrict's value | hard |
 | `features.download_approval.max_file_mb` | Largest file. | int |  | the highest | lowers it to the restrict's value | hard |
 | `features.download_approval.allowed_extensions` | Allowed file types. | list |  | everything any grant lists | keeps only what the restrict lists | hard |
-| `features.download_approval.blocked_extensions` | Blocked file types. | list |  | everything any grant lists | keeps only what the restrict lists | hard |
-| `features.download_approval.dlp_scan` | Scan. | enum: off, secrets, secrets_and_patterns |  | the strictest | raises it to the restrict's level | hard |
-| `features.download_approval.dlp_patterns` | Scan patterns. | list |  | everything any grant lists | keeps only what the restrict lists | hard |
-| `features.download_approval.justification_required` | Reason required. | bool |  | on when any grant turns it on | off turns it off | hard |
+| `features.download_approval.blocked_extensions` | Blocked file types. | list |  | the strictest; lists add up | makes it stricter, never looser | hard |
+| `features.download_approval.dlp_scan` | Scan. | enum: off, secrets, secrets_and_patterns |  | the strictest; lists add up | makes it stricter, never looser | hard |
+| `features.download_approval.dlp_patterns` | Scan patterns. | list |  | the strictest; lists add up | makes it stricter, never looser | hard |
+| `features.download_approval.justification_required` | Reason required. | bool |  | the strictest; lists add up | makes it stricter, never looser | hard |
 | `features.download_approval.link_expiry_hours` | Link lasts. | int |  | the highest | lowers it to the restrict's value | hard |
 | `features.download_approval.link_max_uses` | Link uses. | int |  | the highest | lowers it to the restrict's value | hard |
-| `features.download_approval.notify_owner_on_download` | Tell the owner. | bool |  | on when any grant turns it on | off turns it off | hard |
+| `features.download_approval.notify_owner_on_download` | Tell the owner. | bool |  | the strictest; lists add up | makes it stricter, never looser | hard |
 
 ## Hosting & web names
 
@@ -234,9 +234,9 @@ write policies in [Policies](admin/policies.md).
 
 | Field | What it does | Type | Default | Several grants | A restrict | Control |
 |---|---|---|---|---|---|---|
-| `audit.command_audit` | Command audit. Whether the commands typed in an igloo's terminals are recorded. A requirement: the strictest value among a person's policies applies. | enum: off, commands | `"off"` | the strictest | raises it to the restrict's level | advisory |
-| `audit.session_recording` | Desktop session recording. Whether Windows desktop sessions are recorded. A requirement: the strictest value among a person's policies applies. | enum: off, on | `"off"` | the strictest | raises it to the restrict's level | hard |
-| `hygiene.secret_scanning` | Secret scanning. Whether commits are checked for secrets before they leave the igloo: not at all, with a warning, or blocked. A requirement: the strictest value applies. | enum: off, warn, block | `"off"` | the strictest | raises it to the restrict's level | advisory |
+| `audit.command_audit` | Command audit. Whether the commands typed in an igloo's terminals are recorded. A requirement: the strictest value among a person's policies applies. | enum: off, commands | `"off"` | the strictest; lists add up | makes it stricter, never looser | advisory |
+| `audit.session_recording` | Desktop session recording. Whether Windows desktop sessions are recorded. A requirement: the strictest value among a person's policies applies. | enum: off, on | `"off"` | the strictest; lists add up | makes it stricter, never looser | hard |
+| `hygiene.secret_scanning` | Secret scanning. Whether commits are checked for secrets before they leave the igloo: not at all, with a warning, or blocked. A requirement: the strictest value applies. | enum: off, warn, block | `"off"` | the strictest; lists add up | makes it stricter, never looser | advisory |
 | `secrets.secret_names` | Secrets. The secrets from the firm's vault that an igloo may receive, by name or glob. | list | `[]` | everything any grant lists | keeps only what the restrict lists | hard |
 | `secrets.personal` | Personal secrets. Whether a person may keep secrets of their own for their igloos. | bool | `false` | on when any grant turns it on | off turns it off | hard |
 | `secrets.max_personal` | Personal secrets per person. How many personal secrets a person may keep. 0 with personal secrets on means the usual 10. | int | `0` | the highest | lowers it to the restrict's value | hard |
@@ -265,4 +265,4 @@ write policies in [Policies](admin/policies.md).
 | `runtimes.defaults` | Default language versions. The version of each language picked first in the new-igloo dialog. A suggestion, within the allowed versions. | object | `{}` | the nearest group's | no effect: it is a suggestion | advisory |
 | `runtimes.auto_patch` | Patch versions automatically. Whether igloos move to a language's newest patch release on their own. | bool | `true` | on when any grant turns it on | off turns it off | hard |
 | `code_quality.profile` | Code-quality profile. The firm's lint and format profile that igloos use, by profile ID. Empty means the firm default. | string | `""` | the nearest group's | no effect: it is a suggestion | hard |
-| `code_quality.mode` | Code-quality checks. What the firm's checks do on commit: nothing, warn, or block. A requirement: the strictest value applies. | enum: off, warn, enforce | `"off"` | the strictest | raises it to the restrict's level | advisory |
+| `code_quality.mode` | Code-quality checks. What the firm's checks do on commit: nothing, warn, or block. A requirement: the strictest value applies. | enum: off, warn, enforce | `"off"` | the strictest; lists add up | makes it stricter, never looser | advisory |

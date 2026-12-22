@@ -242,7 +242,7 @@ func TestDataAccessAndDownloadApprovalAreDeclared(t *testing.T) {
 		t.Errorf("data.data_access_restrict: scopes = %v, want policy only", d.Scopes)
 	}
 	approval, _ := Lookup("features.download_approval")
-	for part, merge := range map[string]Merge{"approvers": MergeUnion, "min_approvals": MergeMax, "self_approve_below_kb": MergeMin, "blocked_extensions": MergeUnion, "dlp_scan": MergeStrictest} {
+	for part, merge := range map[string]Merge{"approvers": MergeUnion, "min_approvals": MergeStrictest, "self_approve_below_kb": MergeMin, "blocked_extensions": MergeStrictest, "dlp_scan": MergeStrictest} {
 		i := slices.IndexFunc(approval.Fields, func(f Definition) bool { return f.Key == part })
 		if i < 0 || approval.Fields[i].Merge != merge {
 			t.Errorf("download_approval.%s: want merge %s", part, merge)

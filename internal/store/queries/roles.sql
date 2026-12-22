@@ -132,7 +132,7 @@ DELETE FROM role_assignments WHERE id = $1;
 -- of their Microsoft account, as they would be without the assignment
 -- @without (null: with every assignment). A person appears once per
 -- assignment.
-SELECT u.id, i.login
+SELECT u.id, i.login, a.scope_json
 FROM role_assignments a
 JOIN users u ON u.status = 'active'
 JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
