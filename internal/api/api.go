@@ -97,6 +97,8 @@ type Config struct {
 	CLITokens *clitoken.Service
 	// SSHKeys keeps people's SSH keys (spec §26.3). Nil leaves them out.
 	SSHKeys *sshgate.Keys
+	// SSHGateway is where those keys work, nil while the gateway does not run.
+	SSHGateway *sshgate.Address
 	// Tunnels are the iglu command's connections into igloos (spec §24.7).
 	// Nil refuses them.
 	Tunnels *tunnel.Service
@@ -252,6 +254,7 @@ type Server struct {
 	identity       *identity.Service
 	cliTokens      *clitoken.Service
 	sshKeys        *sshgate.Keys
+	sshGateway     *sshgate.Address
 	tunnels        *tunnel.Service
 	baseURL        string
 	stepUpWindow   func() time.Duration
@@ -349,6 +352,7 @@ func New(cfg Config) *Server {
 		identity:       cfg.Identity,
 		cliTokens:      cfg.CLITokens,
 		sshKeys:        cfg.SSHKeys,
+		sshGateway:     cfg.SSHGateway,
 		tunnels:        cfg.Tunnels,
 		baseURL:        cfg.BaseURL,
 		roles:          cfg.Roles,

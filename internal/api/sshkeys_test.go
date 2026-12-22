@@ -4,10 +4,16 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/ssh"
+
+	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
+	"github.com/mchrisgm/iglu-code/internal/sshgate"
 )
 
 func publicKey(t *testing.T) string {
@@ -23,6 +29,17 @@ func publicKey(t *testing.T) string {
 	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))
 }
 
+// allowLocalEditor gives everyone their own editor.
+func allowLocalEditor(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), `
+		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Own editor', 'grant',
+			'{"sync.local_ide": "ssh_gateway", "features.file_upload": "on", "features.file_download": "on"}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone'`); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSSHKeysOnProfile(t *testing.T) {
 	s, pool := authServer(t)
 	dave, erin := signIn(t, s, "microsoft", "dave"), signIn(t, s, "microsoft", "erin")
@@ -35,12 +52,7 @@ func TestSSHKeysOnProfile(t *testing.T) {
 	if rec := send(s, http.MethodPost, path, draft, dave); rec.Code != http.StatusForbidden || decode[Error](t, rec).Error != "not_entitled" {
 		t.Fatalf("without sync.local_ide = %d %s", rec.Code, rec.Body)
 	}
-	if _, err := pool.Exec(t.Context(), `
-		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Own editor', 'grant',
-			'{"sync.local_ide": "ssh_gateway", "features.file_upload": "on", "features.file_download": "on"}') RETURNING id)
-		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone'`); err != nil {
-		t.Fatal(err)
-	}
+	allowLocalEditor(t, pool)
 
 	if _, err := pool.Exec(t.Context(), `UPDATE sessions SET authenticated_at = now() - interval '11 minutes'`); err != nil {
 		t.Fatal(err)
@@ -89,5 +101,41 @@ func TestSSHKeysOnProfile(t *testing.T) {
 	}
 	if len(audited) != 2 || audited[0] != "ssh_key.add "+made.Fingerprint || audited[1] != "ssh_key.remove "+made.Fingerprint {
 		t.Errorf("audited %q", audited)
+	}
+}
+
+func TestProfileSaysHowToConnect(t *testing.T) {
+	s, pool := authServer(t)
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	dave := signIn(t, s, "microsoft", "dave")
+	signIn(t, s, "microsoft", "erin")
+	if _, err := pool.Exec(t.Context(), `
+		WITH o AS (SELECT id FROM users WHERE display_name LIKE 'Dave%'), e AS (SELECT id FROM users WHERE display_name NOT LIKE 'Dave%' LIMIT 1)
+		INSERT INTO igloos (owner_id, name, status, settings_json)
+			SELECT id, 'zeta', 'stopped', '{"sync.local_ide": "ssh_gateway"}'::jsonb FROM o UNION ALL
+			SELECT id, 'alpha', 'running', '{"sync.local_ide": "ssh_gateway"}'::jsonb FROM o UNION ALL
+			SELECT id, 'closed', 'running', '{"sync.local_ide": "off"}'::jsonb FROM o UNION ALL
+			SELECT id, 'theirs', 'running', '{"sync.local_ide": "ssh_gateway"}'::jsonb FROM e`); err != nil {
+		t.Fatal(err)
+	}
+	get := func() *SshGateway {
+		return decode[ListMySshKeys200JSONResponse](t, call(s, http.MethodGet, "/api/me/ssh-keys", dave)).Gateway
+	}
+	host, _, _, _, err := ssh.ParseAuthorizedKey([]byte(publicKey(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.sshGateway = &sshgate.Address{Host: "iglu.firm.example", Port: 2222, Key: host}
+	if g := get(); g != nil {
+		t.Errorf("without sync.local_ide: %+v", g)
+	}
+	allowLocalEditor(t, pool)
+	g := get()
+	if g == nil || !slices.Equal(g.Igloos, []string{"alpha", "zeta"}) || !strings.HasPrefix(g.Config, "Host iglu-alpha\n") || g.Fingerprint != ssh.FingerprintSHA256(host) || !strings.HasPrefix(g.KnownHost, "[iglu.firm.example]:2222 ssh-ed25519 ") {
+		t.Errorf("gateway = %+v", g)
+	}
+	s.sshGateway = nil
+	if g := get(); g != nil {
+		t.Errorf("with no gateway running: %+v", g)
 	}
 }

@@ -4,10 +4,14 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
+
+	"golang.org/x/crypto/ssh"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/sshgate"
 )
 
@@ -51,7 +55,34 @@ func (s *Server) ListMySshKeys(ctx context.Context, _ ListMySshKeysRequestObject
 		}
 		out.Keys = append(out.Keys, row)
 	}
+	if out.Allowed && s.sshGateway != nil {
+		if out.Gateway, err = s.sshGatewayFor(ctx, session.UserID); err != nil {
+			return nil, err
+		}
+	}
 	return out, nil
+}
+
+// sshGatewayFor is how a person's own SSH programs reach the igloos of theirs
+// that take them.
+func (s *Server) sshGatewayFor(ctx context.Context, user string) (*SshGateway, error) {
+	mine, err := s.igloos.Of(ctx, user)
+	if err != nil {
+		return nil, err
+	}
+	names := []string{}
+	for _, ig := range mine {
+		on, err := igloos.LocalEditor(ig.SettingsJson)
+		if err != nil {
+			return nil, err
+		}
+		if on {
+			names = append(names, ig.Name)
+		}
+	}
+	slices.Sort(names)
+	g := s.sshGateway
+	return &SshGateway{Host: g.Host, Port: g.Port, Fingerprint: ssh.FingerprintSHA256(g.Key), KnownHost: g.KnownHost(), Igloos: names, Config: g.Config(names)}, nil
 }
 
 // AddMySshKey registers a public key for the caller. A key outlives the

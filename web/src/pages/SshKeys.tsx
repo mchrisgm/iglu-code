@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useLocation } from 'react-router'
 import { ApiError, getJSON, sendJSON, type SshKey } from '../api/client'
+import type { components } from '../api/schema'
 import { Button, Dialog, EmptyState, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField, Time } from '../components'
 import { dateFormat } from '../time'
 import { stepUp } from './roleDraft'
@@ -8,7 +9,8 @@ import { keptKey, keyProblem, lifetimes, newKey, type KeyDraft } from './sshKeyV
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 
-type Loaded = { keys: SshKey[]; allowed: boolean; max: number }
+type Gateway = components['schemas']['SshGateway']
+type Loaded = { keys: SshKey[]; allowed: boolean; max: number; gateway?: Gateway }
 
 const day = dateFormat({ dateStyle: 'medium' })
 const dateTime = dateFormat({ dateStyle: 'medium', timeStyle: 'short' })
@@ -108,9 +110,57 @@ export function SshKeys() {
           )}
         </>
       )}
+      {data?.allowed && <Connect gateway={data.gateway} />}
       {adding && data?.allowed && <AddDialog kept={kept} onClose={() => setAdding(false)} onAdded={(k) => finished(`${k.label} added. It opens your igloos until ${day.format(new Date(k.expires_at))}.`)} />}
       <RemoveDialog sshKey={removing} onClose={() => setRemoving(undefined)} onRemoved={(label) => finished(`${label} removed. Its sessions close within seconds.`)} />
     </section>
+  )
+}
+
+/** What to put on the person's computer, ready to copy (spec §26.3). */
+function Connect({ gateway: g }: { gateway?: Gateway }) {
+  return (
+    <div className="page__form" data-tour="ssh-keys-connect">
+      <h3>Connect</h3>
+      {!g ? (
+        <p className="notice">Iglu’s SSH gateway is not running, so your keys can’t connect now. Ask an admin to turn it on.</p>
+      ) : g.igloos.length === 0 ? (
+        <p>None of your igloos takes your own editor yet. Open an igloo’s settings and turn on Local editor.</p>
+      ) : (
+        <>
+          <p>
+            Add these lines to <code>~/.ssh/config</code>, and change <code>IdentityFile</code> if your key is in another file. Then run <code>{`ssh iglu-${g.igloos[0]}`}</code>, or pick the igloo in VS Code’s Remote-SSH.
+          </p>
+          <Snippet name="SSH config" text={g.config} />
+          <p>
+            Add this line to <code>~/.ssh/known_hosts</code>, so your computer knows it reached Iglu. Without it, check that ssh shows <code className="rows__wrap">{g.fingerprint}</code> the first time.
+          </p>
+          <Snippet name="known hosts line" text={g.known_host} />
+        </>
+      )}
+    </div>
+  )
+}
+
+function Snippet({ name, text }: { name: string; text: string }) {
+  const [said, setSaid] = useState('')
+  const copy = () =>
+    navigator.clipboard.writeText(text).then(
+      () => setSaid('Copied.'),
+      () => setSaid('Your browser did not allow copying. Select the text instead.'),
+    )
+  return (
+    <div className="filepreview">
+      <pre tabIndex={0} aria-label={name}>
+        {text}
+      </pre>
+      <div className="page__actions">
+        <Button onClick={copy} aria-label={`Copy the ${name}`}>
+          Copy
+        </Button>
+        <span role="status">{said}</span>
+      </div>
+    </div>
   )
 }
 
