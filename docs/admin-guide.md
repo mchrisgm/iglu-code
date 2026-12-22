@@ -184,6 +184,7 @@ who hold an admin permission, signed in with Microsoft, can open it.
 | [Git credentials](admin/git-credentials.md) | How igloos clone and push |
 | [Code quality](admin/code-quality.md) | Hooks and the firm's checks |
 | [AI assistants](admin/ai-assistants.md) | Which AI providers igloos may reach |
+| [Jobs](admin/jobs.md) | Commands and notebooks that run without a browser open, now or on a schedule |
 
 ### What may leave
 
