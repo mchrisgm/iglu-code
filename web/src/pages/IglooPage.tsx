@@ -12,6 +12,8 @@ import { useLoad } from './useLoad'
 import { useOwnLive } from './useOwnLive'
 import { HostingTab } from './Hosting'
 import { DownloadsTab } from './Downloads'
+import { JobsTab, watchJobs, type IglooJobs } from './Jobs'
+import { useWatched } from './useWatched'
 import './igloo-page.css'
 import { dateFormat, timeZone } from '../time'
 
@@ -78,13 +80,16 @@ function IglooOverview({ igloo }: { igloo: Igloo }) {
   // dialog sends is audited as coming from the editor until it closes.
   const [deep, setDeep] = useState(() => editorPageAction(params))
   useEffect(() => {
-    if (deep) setParams(deep.action === 'request-access' ? {} : { tab: 'hosting' }, { replace: true })
+    if (deep) setParams(deep.action === 'request-access' ? {} : { tab: deep.action === 'run-job' ? 'jobs' : 'hosting' }, { replace: true })
   }, [])
   useEffect(() => (deep?.editor ? tagSource('editor') : undefined), [deep])
   const done = () => setDeep(undefined)
   const live = useOwnLive(igloo.id)
   const status = (live.igloo?.status as Igloo['status'] | undefined) ?? igloo.status
   const size = sizeText(igloo.settings)
+  const jobs = useWatched<IglooJobs>(`/api/igloos/${igloo.id}/jobs`, (d) => watchJobs(d.jobs))
+  // Off in the person's policies hides jobs (spec §23.2), but not those saved before. An admin who may only look gets 404.
+  const noJobs = jobs.error?.status === 404 || (jobs.data?.limits.jobs === 'off' && jobs.data.jobs.length === 0)
   return (
     <main className="page igloo-page" data-tour="igloo-page">
       {back}
@@ -125,18 +130,25 @@ function IglooOverview({ igloo }: { igloo: Igloo }) {
         </p>
       )}
       <nav className="tabs" aria-label="Views of this igloo" data-tour="igloo-tabs">
-        <Link to={`/igloos/${igloo.id}`} aria-current={tab === 'hosting' || tab === 'downloads' ? undefined : 'page'}>
+        <Link to={`/igloos/${igloo.id}`} aria-current={tab === 'hosting' || tab === 'jobs' || tab === 'downloads' ? undefined : 'page'}>
           Overview
         </Link>
         <Link to={`/igloos/${igloo.id}?tab=hosting`} aria-current={tab === 'hosting' ? 'page' : undefined} data-tour="igloo-hosting-tab">
           Hosting
         </Link>
+        {!noJobs && (
+          <Link to={`/igloos/${igloo.id}?tab=jobs`} aria-current={tab === 'jobs' ? 'page' : undefined} data-tour="igloo-jobs-tab">
+            Jobs
+          </Link>
+        )}
         <Link to={`/igloos/${igloo.id}?tab=downloads`} aria-current={tab === 'downloads' ? 'page' : undefined} data-tour="igloo-downloads-tab">
           Downloads
         </Link>
       </nav>
       {tab === 'hosting' ? (
-        <HostingTab iglooId={igloo.id} running={status === 'running'} open={deep?.action === 'request-access' ? undefined : deep} onOpened={done} />
+        <HostingTab iglooId={igloo.id} running={status === 'running'} open={deep?.action === 'host-port' || deep?.action === 'rename-site' ? deep : undefined} onOpened={done} />
+      ) : tab === 'jobs' ? (
+        <JobsTab iglooId={igloo.id} owner={me?.id === igloo.owner_id} running={status === 'running'} downloads={String(igloo.settings['features.file_download'] ?? 'approval')} loaded={jobs} open={deep?.action === 'run-job' ? deep.job : undefined} onOpened={done} />
       ) : tab === 'downloads' ? (
         <DownloadsTab iglooId={igloo.id} running={status === 'running'} level={String(igloo.settings['features.file_download'] ?? 'approval')} />
       ) : (

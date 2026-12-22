@@ -192,7 +192,7 @@ export function editorAction(params: URLSearchParams): { igloo: string; action: 
 }
 
 /** The dialogs an editor's deep link may open on the igloo's page, pre-filled (spec §12.20). */
-export type PageAction = { editor: boolean } & ({ action: 'host-port'; port: number } | { action: 'rename-site'; site: string } | { action: 'request-access'; data: string })
+export type PageAction = { editor: boolean } & ({ action: 'host-port'; port: number } | { action: 'rename-site'; site: string } | { action: 'request-access'; data: string } | { action: 'run-job'; job: string })
 
 /** What the address of an igloo's page asks for, if it is something Iglu knows. Each only opens a dialog to send by hand. */
 export function editorPageAction(params: URLSearchParams): PageAction | undefined {
@@ -209,6 +209,10 @@ export function editorPageAction(params: URLSearchParams): PageAction | undefine
     case 'request-access': {
       const data = params.get('data')
       return data ? { action: 'request-access', data, editor } : undefined
+    }
+    case 'run-job': {
+      const job = params.get('job')
+      return job ? { action: 'run-job', job, editor } : undefined
     }
   }
 }
