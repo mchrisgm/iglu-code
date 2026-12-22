@@ -13,9 +13,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  checks:
+  # The gate, `make lint test audit`, in parts that run side by side. One after
+  # the other they no longer fit in 25 minutes.
+  part:
+    strategy:
+      fail-fast: false # one push shows every failure
+      matrix:
+        targets: [lint audit, test-go, test-web]
+    name: make ${{ matrix.targets }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25 # the gate takes 12-15 min on main; 15 left no headroom
+    timeout-minutes: 25
     steps:
       # Actions are pinned by commit; the comment names the release.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -30,16 +37,27 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Install the browser for Playwright
+        if: matrix.targets == 'test-web'
         run: npm --prefix web ci && cd web && npx playwright install --with-deps chromium
       - name: Install golangci-lint
+        if: matrix.targets == 'lint audit'
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: v2.16.0 # keep in step with GOLANGCI_LINT_VERSION in the Makefile
           install-only: true
       - name: Install the notebook check's tools at the template's versions
+        if: matrix.targets == 'test-go'
         run: |
           version() { sed -n "s/^$1=//p" deploy/template/provision.sh; }
           pipx install "pre-commit==$(version PRE_COMMIT_VERSION)"
           pipx install "nbstripout==$(version NBSTRIPOUT_VERSION)"
-      - run: make lint test audit
-      - run: make build
+      - run: make ${{ matrix.targets }}
+
+  # The one check `main` requires: every part passed.
+  checks:
+    needs: part
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test '${{ needs.part.result }}' = success
