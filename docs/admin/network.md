@@ -24,7 +24,8 @@ connected, if they do not fit together.
 - Each igloo gets the lowest free address in the subnet, never the network or broadcast
   address, the gateway, Iglu's address or the resolver.
 - A released address rests for 10 minutes before another igloo can have it.
-- When the subnet is full, creating an igloo fails with "No free addresses, contact IT".
+- When the subnet is full, creating an igloo fails with "No free addresses, contact IT",
+  and people who hold `roles.manage` are told, at most once an hour.
 - Each igloo also gets a fixed, locally administered MAC address made from its id, so
   the firewall's MAC filter always matches it.
 

@@ -8,12 +8,14 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/metrics/metricstest"
 	"github.com/mchrisgm/iglu-code/internal/network"
+	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -157,6 +159,34 @@ func TestAQueuedIglooIsBuiltIsolatedAndStarted(t *testing.T) {
 	}
 	if took, err := p.Next(ctx); err != nil || took {
 		t.Errorf("an empty queue gave %v, %v", took, err)
+	}
+}
+
+// §7.1: a full subnet tells the admins once an hour, not only the owner.
+func TestAFullSubnetAlertsTheAdminsOnceAnHour(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	p := f.provisioning(t)
+	p.network.Subnet = netip.MustParsePrefix("10.77.0.0/30") // the gateway, Iglu and the broadcast: nothing left
+	var admin string
+	if err := f.pool.QueryRow(ctx, `INSERT INTO users (display_name) VALUES ('Ada') RETURNING id::text`).Scan(&admin); err != nil {
+		t.Fatal(err)
+	}
+	f.Notices = notify.New(f.pool)
+	f.Admins = func(context.Context) ([]string, error) { return []string{admin}, nil }
+	f.Now = func() time.Time { return time.Date(2026, 3, 2, 9, 30, 0, 0, time.UTC) }
+	for _, name := range []string{"one", "two"} {
+		id := f.queue(t, name, "2026.12.1", size(1, 2048, 10, false))
+		if _, err := p.Next(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if status, reason := f.statusOf(t, id); status != "error" || !strings.Contains(reason, "no free addresses") {
+			t.Fatalf("status %s (%s)", status, reason)
+		}
+	}
+	var got int
+	if err := f.pool.QueryRow(ctx, "SELECT count(*) FROM notifications WHERE user_id = $1 AND kind = $2", admin, notify.AddressPoolFull).Scan(&got); err != nil || got != 1 {
+		t.Errorf("admin alerts %d, %v", got, err)
 	}
 }
 

@@ -190,6 +190,9 @@ func (b *build) fail(ctx context.Context, err error) {
 	if dbErr == nil && n > 0 {
 		dbErr = b.event(ctx, "provision.failed", map[string]any{"step": b.step, "error": reason})
 		b.p.svc.broke(ctx, b.id, reason)
+		if errors.Is(err, network.ErrNoAddress) {
+			b.p.svc.poolFull(ctx)
+		}
 	}
 	if dbErr != nil {
 		slog.Error("the igloo's failure was not recorded; recovery will catch it", "event", "provision.record_failed", "igloo_id", b.id.String(), "error", dbErr.Error())

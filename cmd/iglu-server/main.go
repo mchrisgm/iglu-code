@@ -857,6 +857,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		iglooRecords.Queued = provisioner.Wake
 		// Running igloos follow their settings and their owners' entitlements
 		// (spec §12.5): every minute, and at once when entitlements change.
+		iglooRecords.Admins = func(ctx context.Context) ([]string, error) { return access.Holders(ctx, "roles.manage") }
 		reconciler := igloos.NewReconciler(iglooRecords, iglooNet, ents, notices)
 		reconciler.Data = &datasources.Delivery{Checker: dataCheck, Allowed: dataNetworks(config)}
 		if cfg.mock {
