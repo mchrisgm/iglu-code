@@ -348,10 +348,10 @@ func TestWriteJoinsACallersTransaction(t *testing.T) {
 	}
 }
 
-func TestEventsFromAnEditorsDeepLinkAreTagged(t *testing.T) {
+func TestEventsCarryWhereTheyCameFrom(t *testing.T) {
 	l, pool := newLog(t)
 	anna := person(t, pool, "Anna Ash")
-	ctx := WithSource(context.Background(), "editor")
+	ctx := WithClient(WithSource(context.Background(), "editor"), "mcp")
 	if err := l.Write(ctx, Event{Actor: login(anna).Actor, Action: "igloo.finish", Outcome: Success, TargetType: "igloo", TargetID: "x",
 		Details: map[string]any{"reason": "end of day"}}); err != nil {
 		t.Fatal(err)
@@ -361,7 +361,7 @@ func TestEventsFromAnEditorsDeepLinkAreTagged(t *testing.T) {
 		t.Fatalf("found %d, %v", len(found), err)
 	}
 	var details map[string]string
-	if err := json.Unmarshal(found[0].Details, &details); err != nil || details["source"] != "editor" || details["reason"] != "end of day" {
+	if err := json.Unmarshal(found[0].Details, &details); err != nil || details["source"] != "editor" || details["client"] != "mcp" || details["reason"] != "end of day" {
 		t.Fatalf("details %s, %v", found[0].Details, err)
 	}
 	if v := verify(t, l); v.BrokenAt != 0 {

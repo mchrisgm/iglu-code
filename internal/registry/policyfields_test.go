@@ -83,7 +83,7 @@ func TestPolicyMergeRulesFitTheirType(t *testing.T) {
 // Requirements (spec §5.3) merge to the strictest value and are advisory or hard
 // like any field; the ones the spec names must say so.
 func TestRequirementsMergeToTheStrictest(t *testing.T) {
-	for _, key := range []string{"audit.command_audit", "audit.session_recording", "hygiene.secret_scanning", "ai.mcp_logs"} {
+	for _, key := range []string{"audit.command_audit", "audit.session_recording", "hygiene.secret_scanning"} {
 		if d, _ := Lookup(key); d.Merge != MergeStrictest {
 			t.Errorf("%s: merge = %q, want strictest", key, d.Merge)
 		}

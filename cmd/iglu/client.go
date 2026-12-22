@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -91,18 +92,30 @@ func (c *client) renew(ctx context.Context, old signIn) (signIn, error) {
 	return signIn{Server: old.Server, Access: t.Access, Refresh: t.Refresh, Expires: asked.Add(time.Duration(t.ExpiresIn) * time.Second), ServerVersion: t.Server}, nil
 }
 
-// call sends a request and reads its answer into out.
-func (c *client) call(ctx context.Context, method, path string, header http.Header, out any) error {
+// call sends a request, with in as its JSON unless that is nil, and reads the
+// answer into out.
+func (c *client) call(ctx context.Context, method, path string, header http.Header, in, out any) error {
 	token, err := c.token(ctx, spare, "")
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.server+path, http.NoBody)
+	var body io.Reader = http.NoBody
+	if in != nil {
+		raw, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(raw)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.server+path, body)
 	if err != nil {
 		return err
 	}
 	for k, v := range header {
 		req.Header[k] = v
+	}
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	resp, err := c.app.http().Do(req)
@@ -171,7 +184,7 @@ type account struct {
 
 func (c *client) account(ctx context.Context) (account, error) {
 	var out account
-	err := c.call(ctx, http.MethodGet, "/api/cli/igloos", nil, &out)
+	err := c.call(ctx, http.MethodGet, "/api/cli/igloos", nil, nil, &out)
 	return out, err
 }
 

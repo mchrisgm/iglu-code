@@ -10779,3 +10779,40 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **Only `on` lets files be downloaded** from Profile, as the spec says. With `approval`, a person
   can still read the files on the page.
 - **`DELETE /api/me/dotfiles`** is added to the spec's `GET` and `PUT`, to remove the choice.
+
+## D-808: The tools of iglu mcp run on the server (§26.4)
+
+- **`iglu mcp` only passes calls on.** The tools, their texts and schemas, the policy, the previews,
+  the limit and the audit are the server's (`GET /api/mcp`, `POST /api/mcp/tools/{tool}`). An old
+  command on a laptop cannot skip a check, and a new tool needs no new command. The command reads
+  the list once, when the assistant starts it, and the server checks every call again.
+- **A tool calls the handler of the page it stands for**, as the person and without their roles, and
+  passes on only the fields it names. So it can do no more than the page, and a field added to a
+  page later does not reach an AI service by itself.
+- **Built with the official Go SDK, v1.9.1.** It answers with the newest protocol version that it and
+  the assistant both know. The types of its tools' arguments become the JSON Schemas it lists.
+- **Only the `iglu` command's sign-in may call a tool.** A browser session is refused, because it
+  can hold roles.
+- **The scope `mcp` opens these two operations alone.** An existing sign-in cannot gain it:
+  `iglu login --mcp` makes a new one, which the person approves in the browser.
+
+## D-809: What an AI assistant is told, and when it may act (§26.4)
+
+- **A preview's token is sealed** with `IGLU_ENC_KEYS` for its person, tool and arguments, so Iglu
+  stores nothing for a preview that nobody confirms. It lasts 10 minutes and works once: a repeat
+  gets the first answer back. If what the preview said is no longer true, nothing is done and the
+  assistant gets a new preview.
+- **Iglu cannot see whether the person agreed.** `confirm` comes from the assistant. The two
+  steps make the consequence visible in the conversation, and the policy field `ai.mcp` is what
+  limits it.
+- **Left out of every answer:** other people's names and addresses, file names, a job's command,
+  parameters and environment, and the details of a refusal. `search` finds igloos, sites, jobs,
+  data sources, projects, repositories, templates and help, and not people or groups.
+- **`request_access`** can ask for a data source or a policy field. It never says who decides.
+- **`job_log_tail` needs `features.file_download: on`** for the igloo, besides `ai.mcp_logs`. A
+  log can print any file, so it would otherwise be a way around that setting. The igloo's agent
+  masks the secrets it was given, and the server then masks what looks like a token or password.
+- **The limit of 60 calls a minute** is `ai.mcp_calls_per_minute`, for each person and in each
+  server's memory, as the other limits are (D-020). Refused calls are audited up to the
+  same number a minute, so that a loop cannot fill the audit log.
+- **Profile shows the newest 50 calls of 30 days**, read from the audit log. Nothing else keeps them.

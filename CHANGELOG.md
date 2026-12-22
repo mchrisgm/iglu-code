@@ -11,6 +11,10 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- `iglu mcp` (§26.4): a person's AI assistant, on their own computer, can look at their igloos,
+  sites and jobs and, where policy allows it, start or finish an igloo, run a job and ask for
+  access. It gets a preview before each change, and Profile lists what it did. Policies turn it
+  on with **Iglu for AI tools on laptops**, and job logs with **Job logs for AI tools**.
 - Settings sync (§26.1): new igloos start with a person's VS Code settings, keyboard shortcuts,
   snippets and extensions, which Iglu saves from their igloos. Policies turn it on with
   **Settings sync**.

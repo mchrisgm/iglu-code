@@ -893,7 +893,7 @@ Mock mode, tests and docs land with the row. The issues named in a row close wit
 | 8 | Cold archive: archive to `PVE_ARCHIVE_STORAGE`, resume from it, expiry with warnings, legal hold | §12.8 | 7 (backup and restore path) | |
 | 9 | The user CLI: device sign-in, CLI tokens, tunnels, `.localhost` names, `iglu host` (rest of [#285](https://github.com/mchrisgm/iglu-code/issues/285), part of [#101](https://github.com/mchrisgm/iglu-code/issues/101) and [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §24.7 | none | done; signing the command for Windows and macOS is [#382](https://github.com/mchrisgm/iglu-code/issues/382) |
 | 10 | Settings sync, dotfiles and the SSH gateway (rest of [#101](https://github.com/mchrisgm/iglu-code/issues/101), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §26.1 to §26.3 | 9 (session and port rules) | done; tried with OpenSSH and mock igloos, not with VS Code or code-server themselves |
-| 11 | `iglu mcp`: read and action tools with previews, policy, audit and limits | §26.4 | 1, 9 | |
+| 11 | `iglu mcp`: read and action tools with previews, policy, audit and limits | §26.4 | 1, 9 | done; tried over the protocol itself, not with a real assistant |
 | 12 | Repo-declared setup: `.iglu.yml` and the devcontainer subset, setup steps, suggested sites and jobs ("Add suggested job", §23.4, [#383](https://github.com/mchrisgm/iglu-code/issues/383)) | §11.1 | 1 | |
 | 13 | PR environments: open pull requests on the Repos page, PR igloos, the watcher and the GitHub and Azure DevOps webhooks | §11.2 | 12 (setup steps) | |
 | 14 | Branch protection profiles for new repositories ([#309](https://github.com/mchrisgm/iglu-code/issues/309)) | §10.1 | none | |

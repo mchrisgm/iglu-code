@@ -34,6 +34,11 @@
   requires: "hosting.local_forward"
   tutorial: cli-localhost
 - version: 0.1.0
+  id: iglu-mcp
+  title: Let your AI assistant look after your igloos
+  body: Run `iglu login --mcp` on your computer to let Claude Code or another assistant see your igloos and jobs. What it reads goes to the AI service it uses.
+  requires: "ai.mcp != 'off'"
+- version: 0.1.0
   id: local-editor
   title: Your own VS Code, in your igloo
   body: Add an SSH key under **Profile → SSH keys** and turn on **Local editor** in an igloo's settings to connect to it.

@@ -1371,6 +1371,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		UI:             webui.Files(),
 		Identity:       sessions,
 		CLITokens:      cliTokens,
+		Keys:           cfg.keys,
 		SSHKeys:        sshgate.NewKeys(pool),
 		SSHGateway:     sshAddress,
 		Tunnels:        tunnels,

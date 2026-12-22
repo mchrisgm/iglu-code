@@ -28,7 +28,7 @@ var (
 	lifetime = def("igloos.max_lifetime_days", registry.TypeInt, registry.MergeMax, 30, func(d *registry.Definition) { d.ZeroIsUnlimited = true })
 	recert   = def("learning.recert_days", registry.TypeInt, registry.MergeMin, 0, func(d *registry.Definition) { d.ZeroIsUnlimited = true })
 	docker   = def("features.docker", registry.TypeBool, registry.MergeOr, false)
-	mcpLogs  = def("ai.mcp_logs", registry.TypeBool, registry.MergeStrictest, false)
+	required = def("test.required", registry.TypeBool, registry.MergeStrictest, false)
 	network  = def("network.network_mode", registry.TypeEnum, registry.MergeMostPermissive, "none", allowed("none", "allowlist", "open"))
 	audit    = def("audit.command_audit", registry.TypeEnum, registry.MergeStrictest, "off", allowed("off", "commands"))
 	egress   = def("network.egress_sets", registry.TypeList, registry.MergeUnion, []string{})
@@ -55,7 +55,7 @@ var (
 	})
 	rules   = def("data.data_access", registry.TypeList, registry.MergeRules, []any{})
 	global  = def("system.base_url", registry.TypeString, "", "", func(d *registry.Definition) { d.Scopes = []registry.Scope{registry.ScopeGlobal} })
-	allDefs = []registry.Definition{cores, lifetime, recert, docker, mcpLogs, network, audit, egress, repos, app, approval, runtimes, maxDays, rules, global}
+	allDefs = []registry.Definition{cores, lifetime, recert, docker, required, network, audit, egress, repos, app, approval, runtimes, maxDays, rules, global}
 )
 
 func src(policy, group string, depth int, fields string) Source {
@@ -115,9 +115,9 @@ func TestGrantsMergeByEachFieldsRule(t *testing.T) {
 		Global: raws(`{"igloos.cores":16,"source.repo_allow_patterns":[]}`),
 		Grants: []Source{
 			src("Developers", "Developers", 0, `{"igloos.cores":4,"features.docker":true,"network.network_mode":"allowlist","network.egress_sets":["pypi","npm"],
-				"audit.command_audit":"off","igloos.max_lifetime_days":10,"learning.recert_days":0,"source.repo_allow_patterns":["firm/*"],"ai.mcp_logs":false}`),
+				"audit.command_audit":"off","igloos.max_lifetime_days":10,"learning.recert_days":0,"source.repo_allow_patterns":["firm/*"],"test.required":false}`),
 			src("Firm", "All Staff", 2, `{"igloos.cores":2,"features.docker":false,"network.network_mode":"open","network.egress_sets":["npm","cran"],
-				"audit.command_audit":"commands","igloos.max_lifetime_days":0,"learning.recert_days":90,"ai.mcp_logs":true}`),
+				"audit.command_audit":"commands","igloos.max_lifetime_days":0,"learning.recert_days":90,"test.required":true}`),
 		},
 	})
 	// Grants replace the global value rather than merging with it, so a
@@ -128,7 +128,7 @@ func TestGrantsMergeByEachFieldsRule(t *testing.T) {
 	want(t, got, "network.network_mode", `"open"`)
 	want(t, got, "network.egress_sets", `["pypi","npm","cran"]`)
 	want(t, got, "audit.command_audit", `"commands"`) // requirements: strictest
-	want(t, got, "ai.mcp_logs", "true")
+	want(t, got, "test.required", "true")
 	want(t, got, "igloos.max_lifetime_days", "0") // 0 is no limit, the largest
 	want(t, got, "learning.recert_days", "90")    // 0 is never, so min skips it
 	want(t, got, "source.repo_allow_patterns", `["firm/*"]`)

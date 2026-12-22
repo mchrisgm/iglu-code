@@ -233,7 +233,7 @@ What you are given ends by itself on its last day. For a data source, ask in the
 **Data** tab or the new-igloo dialog; its owner decides.
 
 **Command line** lists the computers signed in with the `iglu` command, with a button to sign
-each one out.
+each one out, and what [your AI assistant](#your-ai-assistant) did for you.
 
 **SSH keys** lets [your own editor or terminal](#your-own-editor-or-terminal) into your igloos.
 
@@ -261,11 +261,39 @@ where your profile has **Local forwarding** on.
 | `iglu up` | Opens each of your sites at its name, such as `http://myriskapp.localhost:7700` |
 | `iglu open myriskapp` | Opens the site's own address in your browser |
 | `iglu hosts` | Prints lines for your hosts file, for programs that do not know `.localhost` names |
+| `iglu login --mcp` | Signs in so that [your AI assistant](#your-ai-assistant) can use Iglu too |
 | `iglu logout` | Signs this computer out |
 
 `forward` and `up` run until you press Ctrl+C, and connect again by themselves when the network
 comes back. Only programs on your computer can use what they open. While one is running, your
 igloo counts as in use only when something passes through.
+
+## Your AI assistant
+
+An AI assistant on your own computer, such as Claude Code, Claude Desktop or VS Code's agents, can
+look at your igloos, sites, jobs and data sources, start or finish an igloo, run a job, and ask
+for access. Your profile says how much of that your policies allow, under **Command line → AI
+assistants**.
+
+What the assistant reads goes to the AI service it uses. That is mostly names and statuses and,
+where your policies allow it, the end of a job's log. It never gets your files, passwords or data.
+
+1. [Install the `iglu` command](#the-iglu-command).
+2. Run `iglu login --mcp` with your Iglu address, even if the computer is signed in already, and
+   approve it in your browser.
+3. The command prints how to add Iglu to your assistant. For Claude Code that is
+   `claude mcp add --scope user iglu -- iglu mcp`. Other assistants take the printed lines in
+   their settings file, under `mcpServers`.
+4. Start the assistant again. Claude Desktop has to be quit first: closing its window leaves it
+   running.
+
+Then ask it something, such as "which of my igloos are running?". Before it changes anything,
+Iglu gives it a preview to show you. Read that before you agree: a preview of Finish lists work
+that was not pushed. If your assistant asks you before it uses a tool, keep that on for the tools
+that change something.
+
+Your profile lists what assistants did for you in the last 30 days. **Sign out** beside the
+computer ends their access.
 
 ## Your own editor or terminal
 
