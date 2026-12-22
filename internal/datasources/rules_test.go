@@ -180,3 +180,26 @@ func TestALimitOnClassRestrictedCapsARestrictedSource(t *testing.T) {
 		t.Errorf("options %+v", opts)
 	}
 }
+
+func TestADiscoverableSourceNoRuleGivesCanBeAskedOfItsOwners(t *testing.T) {
+	open := src("hr-prod", "prod", "internal")
+	open.Discoverable = true
+	hidden := src("secret", "uat", "internal")
+	limits := []Limit{{Source: "env:prod", MaxMode: "read", ForceApproval: "owner_and_manager", Conditions: Conditions{MaxFileDownload: "off"}, From: Origin{Policy: "Firm"}}}
+	got := Options([]Source{open, hidden}, nil, limits, Guardrails{ProdDenyOpenNetwork: true})
+	if len(got["secret"]) != 0 {
+		t.Errorf("a source that is not discoverable: %+v", got["secret"])
+	}
+	o := got["hr-prod"]
+	if len(o) != 1 || o[0].Mode != "read" || o[0].RequiresApproval != "owner_and_manager" || len(o[0].All) != 3 || o[0].AutoAttach {
+		t.Fatalf("options %+v", o)
+	}
+	grant := Grant{Source: "hr-prod", Mode: "read", Rule: &o[0].From}
+	if !Usable(grant, open, o) {
+		t.Error("the granted request is not usable")
+	}
+	// A grant made under a rule that has gone is not kept alive by this.
+	if Usable(Grant{Mode: "read", Rule: &Origin{Policy: "Gone", PolicyID: "p1"}}, open, o) {
+		t.Error("a grant outlived its rule")
+	}
+}

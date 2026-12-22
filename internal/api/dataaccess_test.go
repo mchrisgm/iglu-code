@@ -262,3 +262,47 @@ func TestDisablingASourceTellsItsOwnersAndWhoHasItAttached(t *testing.T) {
 		}
 	}
 }
+
+func TestADiscoverableSourceNoRuleGivesIsAskedForAndTheGrantStandsOnItsOwn(t *testing.T) {
+	s, pool := changeServer(t)
+	frank := signIn(t, s, "microsoft", "frank")
+	dave := signIn(t, s, "microsoft", "dave")
+	carol := signIn(t, s, "microsoft", "carol")
+	if _, err := pool.Exec(t.Context(), `INSERT INTO settings (key, value_json) VALUES ('admins.require_four_eyes', 'false')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.settings.Load(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	const src = `{"slug":"%s","name":"%s","type":"postgres","environment":"uat","classification":"internal","discoverable":%t,
+		"owners":[%q],"config":{"host":"trades.db.firm.example","database":"trades"},"auth_modes":["service"],"secrets":{"read":"trades-ro"}}`
+	owner := userID(t, pool, "Carol Clark")
+	for slug, open := range map[string]bool{"open": true, "hidden": false} {
+		if rec := send(s, http.MethodPost, "/api/admin/data-sources", fmt.Sprintf(src, slug, slug, open, owner), frank); rec.Code != http.StatusCreated {
+			t.Fatalf("source = %d %s", rec.Code, rec.Body)
+		}
+	}
+	mine := func() []MyDataSource {
+		return decode[ListMyDataSources200JSONResponse](t, send(s, http.MethodGet, "/api/data-sources", "", dave)).Sources
+	}
+	if got := mine(); len(got) != 1 || got[0].Slug != "open" || len(got[0].Options) == 0 || got[0].Options[0].RequiresApproval != "owner" {
+		t.Fatalf("before asking %+v", got)
+	}
+	if rec := send(s, http.MethodPost, "/api/data-access-requests", `{"source":"hidden","mode":"read","justification":"x"}`, dave); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("asking for a hidden source = %d %s", rec.Code, rec.Body)
+	}
+	rec := send(s, http.MethodPost, "/api/data-access-requests", `{"source":"open","mode":"read","justification":"Month end"}`, dave)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("ask = %d %s", rec.Code, rec.Body)
+	}
+	r := decode[DataAccessRequest](t, rec)
+	if rec := send(s, http.MethodPost, "/api/data-access-requests/"+r.Id.String()+"/decision", `{"approve":true}`, carol); rec.Code != http.StatusOK {
+		t.Fatalf("approve = %d %s", rec.Code, rec.Body)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE data_sources SET discoverable = false WHERE slug = 'open'`); err != nil {
+		t.Fatal(err)
+	}
+	if got := mine(); len(got) != 1 || got[0].Grant == nil || got[0].Grant.Mode != "read" {
+		t.Errorf("after approval, unlisted %+v", got)
+	}
+}

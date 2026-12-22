@@ -84,6 +84,18 @@ func (c *Checker) View(ctx context.Context, userID string) (View, error) {
 		return v, err
 	}
 	v.Grants = map[string]Grant{}
+	// A grant a request for a discoverable source gave stands on its own: it
+	// stays when a policy later covers the source or it stops being listed.
+	limits, err := LimitsOf(fields["data.data_access_restrict"])
+	if err != nil {
+		return v, err
+	}
+	for _, src := range v.Sources {
+		if slices.ContainsFunc(grants, func(g Grant) bool { return g.Source == src.Slug && g.Rule != nil && *g.Rule == openRequest }) &&
+			!slices.ContainsFunc(v.Options[src.Slug], func(o Option) bool { return o.From == openRequest }) {
+			v.Options[src.Slug] = append(v.Options[src.Slug], openOptions(src, limits, GuardrailsFrom(c.Decode))...)
+		}
+	}
 	for _, src := range v.Sources {
 		for _, g := range grants {
 			if g.Source == src.Slug && src.Enabled && !v.Barred[src.Slug] && Usable(g, src, v.Options[src.Slug]) {

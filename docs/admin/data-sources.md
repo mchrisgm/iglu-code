@@ -35,7 +35,7 @@ read answers carry `people`, the names of the owners and steward by id.
 | `config` | The type's own settings, below. Fields of other types are dropped. |
 | `auth_modes` | How connections authenticate: `service`, `user_password`, `entra_token` or `anonymous`, as the type allows. |
 | `secrets` | With `service`: the Key Vault secret names for read and, optionally, read-write. Iglu never stores the credentials. |
-| `discoverable` | Whether everyone sees it listed. Defaults to no for restricted sources and yes for the rest. |
+| `discoverable` | Whether everyone sees it listed. Defaults to no for restricted sources and yes for the rest. A listed source that no rule gives a person can still be asked for: an owner decides (and the manager, if a restrict entry says so), under every restrict entry and firm guardrail. |
 | `barrier_side` | Optionally, a group: the source is on that group's side of the [information barriers](barriers.md#data-sources), and people on the other side are never given access. |
 | `tags`, `docs_url`, `review_due` | For search, documentation and review reminders. |
 | `owner_can_grant` | Owners may grant access directly, without a policy change. |

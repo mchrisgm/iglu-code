@@ -145,8 +145,9 @@ func Usable(g Grant, s Source, opts []Option) bool {
 	if g.Rule == nil {
 		return s.OwnerCanGrant
 	}
+	// The way open to anyone never keeps a grant made under a rule that has gone.
 	return slices.ContainsFunc(opts, func(o Option) bool {
-		return o.RequiresApproval != "none" && modeRank[o.Mode] >= modeRank[g.Mode]
+		return o.RequiresApproval != "none" && modeRank[o.Mode] >= modeRank[g.Mode] && (o.From != openRequest || *g.Rule == openRequest)
 	})
 }
 
@@ -212,6 +213,9 @@ func Options(sources []Source, rules []Rule, limits []Limit, g Guardrails) map[s
 				out[s.Slug] = append(out[s.Slug], o)
 			}
 		}
+		if len(out[s.Slug]) == 0 && s.Discoverable && s.Slug != DemoSource {
+			out[s.Slug] = openOptions(s, limits, g)
+		}
 		slices.SortStableFunc(out[s.Slug], func(a, b Option) int { return wider(b, a) })
 	}
 	return out
@@ -221,6 +225,23 @@ var (
 	modeRank     = map[string]int{"read": 1, "read_write": 2}
 	approvalRank = map[string]int{"none": 0, "owner": 1, "owner_and_manager": 2}
 )
+
+// openRequest stands for the rule of a request for a discoverable source that
+// no policy gives the person (spec §8.1, §8.4). No policy has this id.
+var openRequest = Origin{Policy: "A request to the owners", PolicyID: "discoverable"}
+
+// openOptions are the ways anyone may ask a discoverable source's owners for
+// it: always their approval, under every ceiling and guardrail.
+func openOptions(s Source, limits []Limit, g Guardrails) []Option {
+	var out []Option
+	for _, mode := range []string{"read_write", "read"} {
+		o, ok := option(s, Rule{Source: "slug:" + s.Slug, Mode: mode, RequiresApproval: "owner", Subpaths: s.Config.SubpathsAllowed, From: openRequest}, limits, g)
+		if ok && !slices.ContainsFunc(out, func(x Option) bool { return x.Mode == o.Mode }) {
+			out = append(out, o)
+		}
+	}
+	return out
+}
 
 // option fills in r's defaults for s and applies the ceilings. A rule whose
 // sign-in the source does not allow gives no option.
