@@ -76,6 +76,8 @@ type Server struct {
 	Starter func(ctx context.Context) ([]byte, error)
 	// Sites serves hosted sites (spec §24).
 	Sites *Sites
+	// SSH is the igloo's SSH server for Iglu's gateway (spec §26.3).
+	SSH *SSH
 	// CodeQuality is where the firm's code-quality checks are written
 	// (agentapi.CodeQualityDir outside tests).
 	CodeQuality string
@@ -159,6 +161,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /file", s.file)
 	mux.HandleFunc("GET /ports", s.listeningPorts)
 	mux.HandleFunc("POST /tunnel", s.tunnel)
+	mux.HandleFunc("POST /ssh/session", s.sshSession)
 	mux.HandleFunc("POST /sites/apply", s.applySites)
 	mux.HandleFunc("POST /sites/snapshot", s.snapshot)
 	mux.HandleFunc("POST /downloads/stage", s.stage)
