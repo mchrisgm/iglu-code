@@ -18197,7 +18197,7 @@ components:
             text, never as HTML.
     SearchType:
       type: string
-      enum: [igloo, project, repo, site, site_name, data_source, job, person, help, setting, setting_category, group, policy, role, template, change_request]
+      enum: [igloo, project, repo, site, site_name, data_source, job, person, help, setting, setting_category, group, policy, role, template, change_request, alert]
     SearchRef:
       type: object
       additionalProperties: false

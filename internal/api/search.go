@@ -28,6 +28,7 @@ var adminSearch = map[string]roles.Permission{
 	search.ChangeRequest:   "policies.read",
 	search.Site:            "hosting.read_all",
 	search.SiteName:        "hosting.names.manage",
+	search.Alert:           "alerts.read",
 }
 
 // globalOnly are the types whose admin pages need the permission for the
@@ -320,6 +321,8 @@ func searchLink(h search.Hit) string {
 	switch h.Type {
 	case search.Person:
 		return "/admin/users?q=" + url.QueryEscape(h.Title)
+	case search.Alert:
+		return "/admin/alerts/" + esc(h.ID)
 	case search.Group:
 		return "/admin/groups/" + esc(h.ID)
 	case search.Policy:

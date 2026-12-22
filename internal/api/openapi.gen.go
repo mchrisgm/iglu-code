@@ -3746,6 +3746,7 @@ func (e SavePointKind) Valid() bool {
 
 // Defines values for SearchType.
 const (
+	SearchTypeAlert           SearchType = "alert"
 	SearchTypeChangeRequest   SearchType = "change_request"
 	SearchTypeDataSource      SearchType = "data_source"
 	SearchTypeGroup           SearchType = "group"
@@ -3767,6 +3768,8 @@ const (
 // Valid indicates whether the value is a known member of the SearchType enum.
 func (e SearchType) Valid() bool {
 	switch e {
+	case SearchTypeAlert:
+		return true
 	case SearchTypeChangeRequest:
 		return true
 	case SearchTypeDataSource:
