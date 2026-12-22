@@ -51,14 +51,14 @@ func TestMountSourceBuildsTheSpecsOptions(t *testing.T) {
 			"vers=3.0,sign,rw,credentials=CREDS/team-7f3a9c1e,uid=101000,gid=101000,file_mode=0660,dir_mode=0770,nosuid,nodev,noexec",
 		},
 		"smb subpath with a space, one argument": {
-			hostapi.MountRequest{Drive: hostapi.Drive{Source: "team", Igloo: anIgloo, Mode: "ro", Sub: "q4-close"}, Type: "smb", Remote: "//files.firm/team/Q4 Close", Credential: "team-q4", SMBVersion: "3.1.1"},
+			hostapi.MountRequest{Drive: hostapi.Drive{Source: "team", Igloo: anIgloo, Mode: "ro", Sub: "q4-close"}, Type: "smb", Remote: "//files.firm/team/Q4 Close", Credential: "team-q4", SMBVersion: "3.1.1", NoDFS: true},
 			"/igloo-" + anIgloo + "/team+q4-close",
-			"vers=3.1.1,sign,ro,credentials=CREDS/team-q4,uid=101000,gid=101000,file_mode=0640,dir_mode=0750,nosuid,nodev,noexec",
+			"vers=3.1.1,sign,nodfs,ro,credentials=CREDS/team-q4,uid=101000,gid=101000,file_mode=0640,dir_mode=0750,nosuid,nodev,noexec",
 		},
 		"nfs": {
-			hostapi.MountRequest{Drive: hostapi.Drive{Source: "scratch", Mode: "rw"}, Type: "nfs", Remote: "nas1.firm:/export/scratch"},
+			hostapi.MountRequest{Drive: hostapi.Drive{Source: "scratch", Mode: "rw"}, Type: "nfs", Remote: "nas1.firm:/export/scratch", NFSVersion: "4.1", Sec: "krb5"},
 			"/shared/scratch/rw",
-			"rw,nosuid,nodev,noexec",
+			"vers=4.1,sec=krb5,rw,nosuid,nodev,noexec",
 		},
 	} {
 		s, r := mounting(t)
@@ -119,7 +119,14 @@ func TestMountSourceRefusesWhatCouldEscapeOrInjectOptions(t *testing.T) {
 		"smb without a credential":    func(m *hostapi.MountRequest) { m.Credential = "" },
 		"a credential id with a path": func(m *hostapi.MountRequest) { m.Credential = "../x" },
 		"an old smb version":          func(m *hostapi.MountRequest) { m.SMBVersion = "1.0" },
-		"nfs with a credential":       func(m *hostapi.MountRequest) { m.Type, m.Remote = "nfs", "nas:/export" },
+		"an nfs version below 4.1": func(m *hostapi.MountRequest) {
+			m.Type, m.Remote, m.Credential, m.SMBVersion, m.NFSVersion = "nfs", "nas:/export", "", "", "3"
+		},
+		"an nfs sec of its own": func(m *hostapi.MountRequest) {
+			m.Type, m.Remote, m.Credential, m.SMBVersion, m.Sec = "nfs", "nas:/export", "", "", "none,suid"
+		},
+		"an nfs version for smb": func(m *hostapi.MountRequest) { m.NFSVersion = "4.2" },
+		"nfs with a credential":  func(m *hostapi.MountRequest) { m.Type, m.Remote = "nfs", "nas:/export" },
 	} {
 		s, r := mounting(t)
 		m := ok

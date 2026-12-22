@@ -66,6 +66,8 @@ func (s *Server) mountArgs(m hostapi.MountRequest, path string) ([]string, error
 			return nil, errors.New("an smb mount needs a credential put with put_credential")
 		case !slices.Contains(smbVersions, m.SMBVersion):
 			return nil, errors.New("the smb version must be 3, 3.0, 3.02 or 3.1.1")
+		case m.NFSVersion != "" || m.Sec != "":
+			return nil, errors.New("an smb mount takes no nfs version or sec")
 		}
 		file, dir := "0640", "0750"
 		if m.Mode == "rw" {
@@ -77,6 +79,9 @@ func (s *Server) mountArgs(m hostapi.MountRequest, path string) ([]string, error
 		} else {
 			opts = append(opts, "sign") // spec §8.1: signing is required
 		}
+		if m.NoDFS {
+			opts = append(opts, "nodfs")
+		}
 		opts = append(opts, access, "credentials="+filepath.Join(s.Creds, m.Credential),
 			"uid="+devID, "gid="+devID, "file_mode="+file, "dir_mode="+dir, "nosuid", "nodev", "noexec")
 		return []string{"-t", "cifs", "-o", strings.Join(opts, ","), m.Remote, path}, nil
@@ -84,10 +89,22 @@ func (s *Server) mountArgs(m hostapi.MountRequest, path string) ([]string, error
 		switch {
 		case !nfsRemote.MatchString(m.Remote):
 			return nil, errors.New("an nfs remote is server:/export[/subpath]")
-		case m.Credential != "" || m.SMBVersion != "" || m.Seal:
-			return nil, errors.New("an nfs mount takes no credential, smb version or seal")
+		case m.Credential != "" || m.SMBVersion != "" || m.Seal || m.NoDFS:
+			return nil, errors.New("an nfs mount takes no credential, smb version, seal or dfs")
+		case m.NFSVersion != "" && m.NFSVersion != "4.1" && m.NFSVersion != "4.2":
+			return nil, errors.New("the nfs version must be 4.1 or 4.2")
+		case m.Sec != "" && m.Sec != "sys" && m.Sec != "krb5":
+			return nil, errors.New("sec must be sys or krb5")
 		}
-		return []string{"-t", "nfs", "-o", access + ",nosuid,nodev,noexec", m.Remote, path}, nil
+		var opts []string
+		if m.NFSVersion != "" {
+			opts = append(opts, "vers="+m.NFSVersion)
+		}
+		if m.Sec != "" {
+			opts = append(opts, "sec="+m.Sec)
+		}
+		opts = append(opts, access, "nosuid", "nodev", "noexec")
+		return []string{"-t", "nfs", "-o", strings.Join(opts, ","), m.Remote, path}, nil
 	}
 	return nil, errors.New("the type must be smb or nfs")
 }

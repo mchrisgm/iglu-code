@@ -234,6 +234,11 @@ type MountRequest struct {
 	SMBVersion string `json:"smb_version,omitempty"`
 	// Seal asks for SMB encryption.
 	Seal bool `json:"seal,omitempty"`
+	// NoDFS stops an SMB mount following DFS referrals.
+	NoDFS bool `json:"no_dfs,omitempty"`
+	// NFSVersion is 4.1 or 4.2, and Sec is sys or krb5; nfs only.
+	NFSVersion string `json:"nfs_version,omitempty"`
+	Sec        string `json:"sec,omitempty"`
 }
 
 // Flows is conntrack_flush: the established flows from an igloo to a target
