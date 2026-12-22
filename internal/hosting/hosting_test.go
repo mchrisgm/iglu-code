@@ -192,6 +192,73 @@ func TestRenameRedirectsAndEndingHoldsTheName(t *testing.T) {
 	}
 }
 
+func TestARenamedSitesOldNameIsFreeAfterThirtyDays(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	a, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "myriskapp", Type: "live_port", Port: 8501})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.svc.Update(ctx, alice, a.ID.String(), Draft{Name: "riskboard", Port: 8501}); err != nil {
+		t.Fatal(err)
+	}
+	redirects := func() int {
+		rows, err := store.New(f.pool).Redirects(ctx, at(f.now))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(rows)
+	}
+	f.now = f.now.AddDate(0, 0, 29)
+	if n, _ := f.svc.CheckName(ctx, f.other, "", "myriskapp"); n.Available || redirects() != 1 {
+		t.Errorf("after 29 days: free %v, %d redirects", n.Available, redirects())
+	}
+	f.now = f.now.AddDate(0, 0, 2)
+	if n, _ := f.svc.CheckName(ctx, f.other, "", "myriskapp"); !n.Available || redirects() != 0 {
+		t.Errorf("after 31 days: free %v (%s), %d redirects", n.Available, n.Problem, redirects())
+	}
+}
+
+// Spec §24.3: firm means every member of the tenant, never a guest, a GitHub
+// account or someone suspended.
+func TestAFirmSiteIsForMembersOfTheFirmOnly(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET settings_json = settings_json || '{"hosting.max_exposure": "firm"}'`); err != nil {
+		t.Fatal(err)
+	}
+	site, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "myapp", Type: "live_port", Port: 8501, Exposure: "firm"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	person := func(name, provider, login, status string) string {
+		id := f.row(t, `INSERT INTO users (display_name, status, suspended_reason)
+			VALUES ($1, $2, CASE WHEN $2 = 'suspended' THEN 'manual' END) RETURNING id::text`, name, status)
+		f.row(t, `INSERT INTO identities (user_id, provider, subject, login) VALUES ($1, $2, $3, $3) RETURNING user_id::text`, id, provider, login)
+		return id
+	}
+	for _, c := range []struct {
+		who, id string
+		want    bool
+	}{
+		{"a member who has no igloos", person("Vera", "microsoft", "vera@firm.example", "active"), true},
+		{"a guest", person("Gus", "microsoft", "gus_other.example#EXT#@firm.onmicrosoft.com", "active"), false},
+		{"a GitHub account", person("Hal", "github", "hal", "active"), false},
+		{"a suspended member", person("Sue", "microsoft", "sue@firm.example", "suspended"), false},
+	} {
+		if got, err := f.svc.MayView(ctx, site.Site, c.id); err != nil || got != c.want {
+			t.Errorf("%s: %v %v", c.who, got, err)
+		}
+	}
+	// The igloo's own limit still narrows it.
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET settings_json = settings_json || '{"hosting.max_exposure": "private"}'`); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.svc.MayView(ctx, site.Site, person("Max", "microsoft", "max@firm.example", "active")); err != nil || got {
+		t.Errorf("a member, once the igloo allows private only: %v %v", got, err)
+	}
+}
+
 func TestAudienceStaysWithinTheEntitlement(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()

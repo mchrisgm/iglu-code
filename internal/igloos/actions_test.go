@@ -92,6 +92,23 @@ func TestStopAndStartMoveTheIglooAndItsContainer(t *testing.T) {
 	}
 }
 
+func TestAFreezeKeepsStoppedAndSavedIgloosFromStarting(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id := f.built(t, &dialled{})
+	f.Frozen = func(context.Context, pgtype.UUID, string) (string, error) { return "Patching the cluster", nil }
+	for _, status := range []string{"stopped", "saved"} {
+		f.exec(t, `UPDATE igloos SET status = $2 WHERE id = $1`, id, status)
+		var refused *Refusal
+		if _, err := f.Start(ctx, id.String(), audit.Event{Actor: audit.Actor{UserID: f.owner}}); !errors.As(err, &refused) || refused.Code != "frozen" || !strings.Contains(refused.Message, "Patching the cluster") {
+			t.Errorf("starting a %s igloo under a freeze: %v", status, err)
+		}
+		if now, _ := f.statusOf(t, id); now != status {
+			t.Errorf("the %s igloo is now %s", status, now)
+		}
+	}
+}
+
 func TestAnIglooTakesOneActionAtATime(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, 20000, 20099)

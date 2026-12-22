@@ -274,6 +274,14 @@ func TestAIProvidersAreOpenOnlyWhereChosenAndAllowed(t *testing.T) {
 		t.Errorf("internal = %v, want %v (never a wildcard)", open.Rules.Internal, want)
 	}
 	check(aiEnts{"gw", "copilot", "off"}, map[string]string{"ai.firm.example": "", "x.githubcopilot.com": "", "off.example": DenyAIProvider, "example.org": ""})
+	// Allowed, but not chosen for this igloo.
+	if _, err := pool.Exec(ctx, `UPDATE igloos SET settings_json = settings_json || '{"ai.ai_providers": ["gw"]}'`); err != nil {
+		t.Fatal(err)
+	}
+	check(aiEnts{"gw", "copilot"}, map[string]string{"ai.firm.example": "", "x.githubcopilot.com": DenyAIProvider})
+	if _, err := pool.Exec(ctx, `UPDATE igloos SET settings_json = settings_json || '{"ai.ai_providers": ["gw", "copilot", "off"]}'`); err != nil {
+		t.Fatal(err)
+	}
 	// The policy no longer allows Copilot: it closes at once, even its host under the always-open *.githubusercontent.com.
 	check(aiEnts{"gw"}, map[string]string{"ai.firm.example": "", "x.githubcopilot.com": DenyAIProvider, "copilot-proxy.githubusercontent.com": DenyAIProvider})
 	// Gateway-only needs the gateway's address too.

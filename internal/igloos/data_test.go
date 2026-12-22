@@ -113,10 +113,10 @@ func TestTheDataBrokerChecksEverythingAgainAndAuditsEachIssue(t *testing.T) {
 	}
 }
 
-type fakeTokens map[string]string // scope -> token
+type fakeTokens map[[2]string]string // person and scope -> token
 
-func (f fakeTokens) ResourceToken(_ context.Context, _, scope string) (string, time.Time, error) {
-	if t, ok := f[scope]; ok {
+func (f fakeTokens) ResourceToken(_ context.Context, person, scope string) (string, time.Time, error) {
+	if t, ok := f[[2]string{person, scope}]; ok {
 		return t, time.Now().Add(time.Hour), nil
 	}
 	return "", time.Time{}, datasources.ErrNoEntra
@@ -146,7 +146,8 @@ func TestTheDataBrokerIssuesEntraTokensAndRoleSessionsAsTheOwner(t *testing.T) {
 	allowed := func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")} }
 	catalog, access := datasources.NewCatalog(f.pool, allowed), datasources.NewAccess(f.pool)
 	var caller, session string
-	tokens := fakeTokens{"2ff814a6-3304-4ab8-85cb-cd0e6f879c1d/.default": "entra-at"}
+	theirs := [2]string{f.owner, "2ff814a6-3304-4ab8-85cb-cd0e6f879c1d/.default"}
+	tokens := fakeTokens{theirs: "entra-at"} // nobody else's token exists, so the broker must ask as the owner
 	f.Data = &datasources.Broker{Tokens: tokens, Roles: fakeRoles{&caller, &session}, AWS: datasources.AWSKeys{AccessKeyID: "AKIAIGLU", SecretAccessKey: "s"},
 		Checker: &datasources.Checker{Catalog: catalog, Access: access, Fields: cloudRules{}, Decode: func(string, any) error { return nil }}}
 	lake, err := catalog.Create(ctx, "lake", datasources.Draft{Name: "Lake", Type: "databricks", Environment: "uat", Classification: "internal",
@@ -175,7 +176,7 @@ func TestTheDataBrokerIssuesEntraTokensAndRoleSessionsAsTheOwner(t *testing.T) {
 		t.Errorf("role session %+v %v (caller %q, session %q)", got, err, caller, session)
 	}
 
-	delete(tokens, "2ff814a6-3304-4ab8-85cb-cd0e6f879c1d/.default") // the owner's Microsoft sign-in is gone
+	delete(tokens, theirs) // the owner's Microsoft sign-in is gone
 	_, err = f.DataCredential(ctx, igloo, "lake", "connect")
 	var p *datasources.Problem
 	if !errors.As(err, &p) || p.Code != "no_credential" {
