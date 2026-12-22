@@ -32,7 +32,7 @@ func TestEditorsAreToldAboutTheIglooAndKeepWorkingCountsAsUse(t *testing.T) {
 	}
 	got := d.editor[0]
 	page := "https://iglu.example/igloos/" + id.String()
-	if got.IglooID != id.String() || got.Name == "" || got.TemplateVersion == "" || len(got.Apps) != 1 || got.Cores == 0 ||
+	if got.IglooID != id.String() || got.Name == "" || got.Status != "running" || got.TemplateVersion == "" || len(got.Apps) != 1 || got.Cores == 0 ||
 		got.IdleStopAt == nil || got.Links.Finish != page+"?action=finish&source=editor" || got.Links.Igloo != page+"?source=editor" ||
 		got.Sources == nil || got.Ports == nil {
 		t.Fatalf("editor info %+v", got)

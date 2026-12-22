@@ -4,7 +4,7 @@ import { INotebookTracker, NotebookActions } from '@jupyterlab/notebook'
 import { ServerConnection } from '@jupyterlab/services'
 import { LabIcon } from '@jupyterlab/ui-components'
 import { Widget } from '@lumino/widgets'
-import { appsText, idleText, namePortLink, renameSiteLink, shouldWarn, sizeText, snippetsOf, templateText, type EditorInfo } from './view'
+import { appsText, idleText, namePortLink, renameSiteLink, shouldWarn, sizeText, snippetsOf, stateText, templateText, type EditorInfo } from './view'
 
 const igluIcon = new LabIcon({
   name: 'jupyterlab-iglu:igloo',
@@ -95,7 +95,7 @@ class Sidebar extends Widget {
       this.node.replaceChildren(el('h2', {}, 'Iglu'), empty('Iglu can’t be reached from JupyterLab yet. It appears here once the igloo has started.'))
       return
     }
-    const idle = idleText(i, Date.now())
+    const idle = [stateText(i), idleText(i, Date.now())].filter(Boolean).join(' · ')
     this.node.replaceChildren(
       el('h2', {}, i.name),
       ...(idle ? [el('p', { className: 'iglu-Idle' }, idle)] : []),

@@ -2,6 +2,7 @@
 export type EditorInfo = {
   igloo_id: string
   name: string
+  status?: string
   template: string
   template_version: string
   template_update?: string

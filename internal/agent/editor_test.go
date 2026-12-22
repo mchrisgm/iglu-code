@@ -172,3 +172,23 @@ func TestEditorsTestAConnectionThroughTheSocket(t *testing.T) {
 		}
 	}
 }
+
+func TestTheSocketSaysWhenTheIglooIsPatching(t *testing.T) {
+	s := &Server{Git: Git{WorkDir: filepath.Join(t.TempDir(), "work")}, ProcRoot: t.TempDir()}
+	s.editor.info = &agentapi.EditorInfo{Status: "running"}
+	status := func() string {
+		rec := httptest.NewRecorder()
+		s.Socket().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/igloo", nil))
+		var got agentapi.EditorInfo
+		_ = json.Unmarshal(rec.Body.Bytes(), &got)
+		return got.Status
+	}
+	s.patching.Add(1)
+	if got := status(); got != "patching" {
+		t.Errorf("while patching = %q", got)
+	}
+	s.patching.Add(-1)
+	if got := status(); got != "running" {
+		t.Errorf("after = %q", got)
+	}
+}

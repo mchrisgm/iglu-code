@@ -3,6 +3,7 @@ package igloos
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/url"
 	"time"
 
@@ -12,7 +13,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
-// editorInfo is what the editor extensions in t read on the agent's socket
+// editorInfo is what the editor extensions in t, a running igloo, read on the agent's socket
 // (spec §12.20): no credentials, and deep links for every action with side
 // effects, so those run in the browser under the user's own session.
 func (r *Reconciler) editorInfo(t store.ReconcileTargetsRow, settings []byte) (agentapi.EditorInfo, error) {
@@ -33,7 +34,7 @@ func (r *Reconciler) editorInfo(t store.ReconcileTargetsRow, settings []byte) (a
 	page := r.svc.BaseURL + "/igloos/" + url.PathEscape(id)
 	deep := func(action string) string { return page + "?action=" + action + "&source=editor" }
 	info := agentapi.EditorInfo{
-		IglooID: id, Name: t.Name, Template: t.TemplateID, TemplateVersion: t.TemplateVersion,
+		IglooID: id, Name: t.Name, Status: "running", Template: t.TemplateID, TemplateVersion: t.TemplateVersion,
 		Apps: apps.Apps, Cores: size.Cores, MemoryMB: size.MemoryMB, DiskGB: size.DiskGB,
 		Links: agentapi.EditorLinks{
 			Igloo: page + "?source=editor", Finish: deep("finish"), Settings: deep("settings"),
@@ -54,6 +55,22 @@ func (r *Reconciler) editorInfo(t store.ReconcileTargetsRow, settings []byte) (a
 		info.IdleStopAt = &at
 	}
 	return info, nil
+}
+
+// editorUnderReview tells the editors the igloo is under review, with no
+// data sources left. The reconcile loop passes a quarantined igloo by, so it
+// is said here; a release brings the full information back. It is only what
+// the status bar shows, so a failure is logged.
+func (s *Service) editorUnderReview(ctx context.Context, ig Igloo, agent Agent) {
+	info, err := (&Reconciler{svc: s}).editorInfo(store.ReconcileTargetsRow{ID: ig.ID, Name: ig.Name,
+		TemplateID: ig.TemplateID, TemplateVersion: ig.TemplateVersion, AppsJson: ig.AppsJson}, ig.SettingsJson)
+	if err == nil {
+		info.IdleStopAt, info.Status = nil, "quarantined"
+		err = agent.SetEditor(ctx, info)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "the editors were not told of a quarantine", "event", "igloo.editor_failed", "igloo_id", ig.ID.String(), "error", err.Error())
+	}
 }
 
 // editor sends the editor information when the agent's copy differs, and

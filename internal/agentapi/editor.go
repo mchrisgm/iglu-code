@@ -18,8 +18,11 @@ const SocketPath = "/run/iglu/agent.sock"
 // side effects are not offered on the socket; Links are Iglu deep links that
 // run them in the browser under the signed-in user's own session.
 type EditorInfo struct {
-	IglooID         string `json:"igloo_id"`
-	Name            string `json:"name"`
+	IglooID string `json:"igloo_id"`
+	Name    string `json:"name"`
+	// Status is the igloo's, as Iglu has it (running, quarantined); the agent
+	// says patching while it installs updates.
+	Status          string `json:"status"`
 	Template        string `json:"template"`
 	TemplateVersion string `json:"template_version"`
 	// TemplateUpdate is the template's newer current version, if any.

@@ -77,6 +77,9 @@ func (s *Server) Socket() http.Handler {
 		out := *info
 		out.Fallbacks = s.fallbacks()
 		out.Ports = s.hostablePorts()
+		if s.patching.Load() > 0 {
+			out.Status = "patching"
+		}
 		_ = json.NewEncoder(w).Encode(out)
 	})
 	mux.HandleFunc("POST /v1/data-credential", s.dataCredential)

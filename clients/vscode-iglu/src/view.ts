@@ -14,10 +14,15 @@ export function idleMinutes(info: EditorInfo, now: number): number | undefined {
   return Math.max(0, Math.ceil((Date.parse(info.idle_stop_at) - now) / 60_000))
 }
 
-/** "risk-model · idle stop in 25 min" for the status bar. */
+const statusNames: Record<string, string> = { quarantined: 'under review', configuring: 'setting up' }
+
+/** The igloo's state in words; nothing from an agent that does not say. */
+export const stateText = (info: EditorInfo) => (info.status ? (statusNames[info.status] ?? info.status) : '')
+
+/** "risk-model · running · idle stop in 25 min" for the status bar. */
 export function statusText(info: EditorInfo, now: number): string {
   const mins = idleMinutes(info, now)
-  return mins === undefined ? info.name : `${info.name} · idle stop in ${mins} min`
+  return [info.name, stateText(info), mins === undefined ? '' : `idle stop in ${mins} min`].filter(Boolean).join(' · ')
 }
 
 /** Whether to warn now about the idle stop: inside the last ten minutes, once per stop time. */

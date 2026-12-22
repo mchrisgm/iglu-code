@@ -10,7 +10,7 @@ import { dataRows, hostingRows, iglooRows, learnRows, pinWarnings, shouldWarn, s
 
 const now = Date.parse('2026-12-20T12:00:00Z')
 const info: EditorInfo = {
-  igloo_id: 'ig-1', name: 'risk-model', template: 'python-data', template_version: '2026.12.1', template_update: '2026.12.2',
+  igloo_id: 'ig-1', name: 'risk-model', status: 'running', template: 'python-data', template_version: '2026.12.1', template_update: '2026.12.2',
   apps: ['jupyterlab', 'vscode'], cores: 2, memory_mb: 4096, disk_gb: 20, idle_stop_at: '2026-12-20T12:25:00Z',
   links: { igloo: 'https://iglu.example/igloos/ig-1?source=editor', finish: 'f', settings: 's', save_points: 'p', host_port: 'h?action=host-port', rename_site: 'r?action=rename-site' },
   discoverable: [],
@@ -18,8 +18,9 @@ const info: EditorInfo = {
 }
 
 test('the status bar names the igloo and the idle stop', () => {
-  assert.equal(statusText(info, now), 'risk-model · idle stop in 25 min')
-  assert.equal(statusText({ ...info, idle_stop_at: undefined }, now), 'risk-model')
+  assert.equal(statusText(info, now), 'risk-model · running · idle stop in 25 min')
+  assert.equal(statusText({ ...info, idle_stop_at: undefined }, now), 'risk-model · running')
+  assert.equal(statusText({ ...info, status: 'quarantined', idle_stop_at: undefined }, now), 'risk-model · under review')
 })
 
 test('the idle warning comes in the last ten minutes, once per stop time', () => {

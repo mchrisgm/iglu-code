@@ -23,6 +23,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -31,6 +32,8 @@ import (
 
 // Server answers Iglu's calls.
 type Server struct {
+	// patching counts the upgrades running now, for the editors' status bar.
+	patching atomic.Int32
 	// Iglu is the only address calls are accepted from.
 	Iglu netip.Addr
 	// ControlHash is the hash of the control token Iglu was given at

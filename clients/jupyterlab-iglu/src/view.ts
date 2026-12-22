@@ -2,6 +2,7 @@
 export type EditorInfo = {
   igloo_id: string
   name: string
+  status?: string
   template: string
   template_version: string
   template_update?: string
@@ -51,3 +52,8 @@ export const namePortLink = (i: EditorInfo, port: number) => `${i.links.host_por
 
 /** "Rename…": the site's own dialog in Iglu. */
 export const renameSiteLink = (i: EditorInfo, site: string) => `${i.links.rename_site}&site=${encodeURIComponent(site)}`
+
+const statusNames: Record<string, string> = { quarantined: 'under review', configuring: 'setting up' }
+
+/** The igloo's state in words; nothing from an agent that does not say. */
+export const stateText = (i: EditorInfo) => (i.status ? (statusNames[i.status] ?? i.status) : '')
