@@ -5320,6 +5320,116 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/naming-rules/{slug}/export:
+    get:
+      operationId: exportNamingRule
+      summary: Export a naming rule as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/repo-locations/{slug}/export:
+    get:
+      operationId: exportRepoLocation
+      summary: Export a repository location as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/repo-templates/{slug}/export:
+    get:
+      operationId: exportRepoTemplate
+      summary: Export a repository template as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/tutorials/{slug}/export:
+    get:
+      operationId: exportTutorial
+      summary: Export a custom tutorial as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/pending-users/{slug}/export:
+    get:
+      operationId: exportPendingUser
+      summary: Export an invitation as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/ai-providers/{slug}/export:
     get:
       operationId: exportAIProvider

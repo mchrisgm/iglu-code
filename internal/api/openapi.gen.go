@@ -4812,6 +4812,24 @@ func (e ChangeNamingRuleJSONBodyUserEditable) Valid() bool {
 	}
 }
 
+// Defines values for ExportNamingRuleParamsFormat.
+const (
+	ExportNamingRuleParamsFormatJson ExportNamingRuleParamsFormat = "json"
+	ExportNamingRuleParamsFormatYaml ExportNamingRuleParamsFormat = "yaml"
+)
+
+// Valid indicates whether the value is a known member of the ExportNamingRuleParamsFormat enum.
+func (e ExportNamingRuleParamsFormat) Valid() bool {
+	switch e {
+	case ExportNamingRuleParamsFormatJson:
+		return true
+	case ExportNamingRuleParamsFormatYaml:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExportPackageProfileParamsFormat.
 const (
 	ExportPackageProfileParamsFormatJson ExportPackageProfileParamsFormat = "json"
@@ -4863,6 +4881,24 @@ func (e ChangePendingUserJSONBodyPersona) Valid() bool {
 	case ChangePendingUserJSONBodyPersonaDeveloper:
 		return true
 	case ChangePendingUserJSONBodyPersonaOther:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportPendingUserParamsFormat.
+const (
+	ExportPendingUserParamsFormatJson ExportPendingUserParamsFormat = "json"
+	ExportPendingUserParamsFormatYaml ExportPendingUserParamsFormat = "yaml"
+)
+
+// Valid indicates whether the value is a known member of the ExportPendingUserParamsFormat enum.
+func (e ExportPendingUserParamsFormat) Valid() bool {
+	switch e {
+	case ExportPendingUserParamsFormatJson:
+		return true
+	case ExportPendingUserParamsFormatYaml:
 		return true
 	default:
 		return false
@@ -5013,6 +5049,24 @@ func (e ChangeRepoLocationJSONBodyProvider) Valid() bool {
 	}
 }
 
+// Defines values for ExportRepoLocationParamsFormat.
+const (
+	ExportRepoLocationParamsFormatJson ExportRepoLocationParamsFormat = "json"
+	ExportRepoLocationParamsFormatYaml ExportRepoLocationParamsFormat = "yaml"
+)
+
+// Valid indicates whether the value is a known member of the ExportRepoLocationParamsFormat enum.
+func (e ExportRepoLocationParamsFormat) Valid() bool {
+	switch e {
+	case ExportRepoLocationParamsFormatJson:
+		return true
+	case ExportRepoLocationParamsFormatYaml:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateRepoTemplateJSONBodySource.
 const (
 	CreateRepoTemplateJSONBodySourceBuiltin      CreateRepoTemplateJSONBodySource = "builtin"
@@ -5028,6 +5082,24 @@ func (e CreateRepoTemplateJSONBodySource) Valid() bool {
 	case CreateRepoTemplateJSONBodySourceTemplateRepo:
 		return true
 	case CreateRepoTemplateJSONBodySourceUpload:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportRepoTemplateParamsFormat.
+const (
+	ExportRepoTemplateParamsFormatJson ExportRepoTemplateParamsFormat = "json"
+	ExportRepoTemplateParamsFormatYaml ExportRepoTemplateParamsFormat = "yaml"
+)
+
+// Valid indicates whether the value is a known member of the ExportRepoTemplateParamsFormat enum.
+func (e ExportRepoTemplateParamsFormat) Valid() bool {
+	switch e {
+	case ExportRepoTemplateParamsFormatJson:
+		return true
+	case ExportRepoTemplateParamsFormatYaml:
 		return true
 	default:
 		return false
@@ -5160,6 +5232,24 @@ func (e ExportTemplateParamsFormat) Valid() bool {
 	case ExportTemplateParamsFormatJson:
 		return true
 	case ExportTemplateParamsFormatYaml:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportTutorialParamsFormat.
+const (
+	ExportTutorialParamsFormatJson ExportTutorialParamsFormat = "json"
+	ExportTutorialParamsFormatYaml ExportTutorialParamsFormat = "yaml"
+)
+
+// Valid indicates whether the value is a known member of the ExportTutorialParamsFormat enum.
+func (e ExportTutorialParamsFormat) Valid() bool {
+	switch e {
+	case ExportTutorialParamsFormatJson:
+		return true
+	case ExportTutorialParamsFormatYaml:
 		return true
 	default:
 		return false
@@ -12672,6 +12762,14 @@ type ChangeNamingRuleJSONBodyUniqueness string
 // ChangeNamingRuleJSONBodyUserEditable defines model for ChangeNamingRuleJSONBody.UserEditable.
 type ChangeNamingRuleJSONBodyUserEditable string
 
+// ExportNamingRuleParams defines parameters for ExportNamingRule.
+type ExportNamingRuleParams struct {
+	Format *ExportNamingRuleParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ExportNamingRuleParamsFormat defines parameters for ExportNamingRule.
+type ExportNamingRuleParamsFormat string
+
 // DeleteOverrideParams defines parameters for DeleteOverride.
 type DeleteOverrideParams struct {
 	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
@@ -13003,6 +13101,14 @@ type ChangePendingUserParams struct {
 // ChangePendingUserJSONBodyPersona defines model for ChangePendingUserJSONBody.Persona.
 type ChangePendingUserJSONBodyPersona string
 
+// ExportPendingUserParams defines parameters for ExportPendingUser.
+type ExportPendingUserParams struct {
+	Format *ExportPendingUserParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ExportPendingUserParamsFormat defines parameters for ExportPendingUser.
+type ExportPendingUserParamsFormat string
+
 // CreatePolicyParams defines parameters for CreatePolicy.
 type CreatePolicyParams struct {
 	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
@@ -13187,6 +13293,14 @@ type ChangeRepoLocationJSONBodyDefaultVisibility string
 // ChangeRepoLocationJSONBodyProvider defines model for ChangeRepoLocationJSONBody.Provider.
 type ChangeRepoLocationJSONBodyProvider string
 
+// ExportRepoLocationParams defines parameters for ExportRepoLocation.
+type ExportRepoLocationParams struct {
+	Format *ExportRepoLocationParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ExportRepoLocationParamsFormat defines parameters for ExportRepoLocation.
+type ExportRepoLocationParamsFormat string
+
 // CreateRepoTemplateJSONBody defines body for CreateRepoTemplate for application/json ContentType.
 type CreateRepoTemplateJSONBody struct {
 	Description *string `json:"description,omitempty"`
@@ -13225,6 +13339,14 @@ type CreateRepoTemplateParams struct {
 
 // CreateRepoTemplateJSONBodySource defines model for CreateRepoTemplateJSONBody.Source.
 type CreateRepoTemplateJSONBodySource string
+
+// ExportRepoTemplateParams defines parameters for ExportRepoTemplate.
+type ExportRepoTemplateParams struct {
+	Format *ExportRepoTemplateParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ExportRepoTemplateParamsFormat defines parameters for ExportRepoTemplate.
+type ExportRepoTemplateParamsFormat string
 
 // DeleteRepoTemplateParams defines parameters for DeleteRepoTemplate.
 type DeleteRepoTemplateParams struct {
@@ -13683,6 +13805,14 @@ type CreateTutorialParams struct {
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
 }
+
+// ExportTutorialParams defines parameters for ExportTutorial.
+type ExportTutorialParams struct {
+	Format *ExportTutorialParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ExportTutorialParamsFormat defines parameters for ExportTutorial.
+type ExportTutorialParamsFormat string
 
 // DeleteTutorialParams defines parameters for DeleteTutorial.
 type DeleteTutorialParams struct {
@@ -15112,6 +15242,9 @@ type ServerInterface interface {
 	// ChangeNamingRule Replace a naming rule.
 	// (PUT /api/admin/naming-rules/{rule})
 	ChangeNamingRule(w http.ResponseWriter, r *http.Request, rule string, params ChangeNamingRuleParams)
+	// ExportNamingRule Export a naming rule as YAML.
+	// (GET /api/admin/naming-rules/{slug}/export)
+	ExportNamingRule(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportNamingRuleParams)
 	// ListOverrides Every user override.
 	// (GET /api/admin/overrides)
 	ListOverrides(w http.ResponseWriter, r *http.Request)
@@ -15190,6 +15323,9 @@ type ServerInterface interface {
 	// LookUpPendingUser Look an open invitation's email up in the directory again.
 	// (POST /api/admin/pending-users/{pending}/lookup)
 	LookUpPendingUser(w http.ResponseWriter, r *http.Request, pending PendingID)
+	// ExportPendingUser Export an invitation as YAML.
+	// (GET /api/admin/pending-users/{slug}/export)
+	ExportPendingUser(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportPendingUserParams)
 	// ListPermissions The permission catalogue, by category.
 	// (GET /api/admin/permissions)
 	ListPermissions(w http.ResponseWriter, r *http.Request)
@@ -15241,6 +15377,9 @@ type ServerInterface interface {
 	// ChangeRepoLocation Replace a repository location.
 	// (PUT /api/admin/repo-locations/{location})
 	ChangeRepoLocation(w http.ResponseWriter, r *http.Request, location string, params ChangeRepoLocationParams)
+	// ExportRepoLocation Export a repository location as YAML.
+	// (GET /api/admin/repo-locations/{slug}/export)
+	ExportRepoLocation(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportRepoLocationParams)
 	// ListRepoTemplates List repository templates.
 	// (GET /api/admin/repo-templates)
 	ListRepoTemplates(w http.ResponseWriter, r *http.Request)
@@ -15250,6 +15389,9 @@ type ServerInterface interface {
 	// UploadRepoTemplateArchive Upload a starter's files, for an upload template.
 	// (POST /api/admin/repo-templates/archives)
 	UploadRepoTemplateArchive(w http.ResponseWriter, r *http.Request)
+	// ExportRepoTemplate Export a repository template as YAML.
+	// (GET /api/admin/repo-templates/{slug}/export)
+	ExportRepoTemplate(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportRepoTemplateParams)
 	// DeleteRepoTemplate Delete a repository template.
 	// (DELETE /api/admin/repo-templates/{template})
 	DeleteRepoTemplate(w http.ResponseWriter, r *http.Request, template string, params DeleteRepoTemplateParams)
@@ -15442,6 +15584,9 @@ type ServerInterface interface {
 	// CreateTutorial Publish a new custom tutorial.
 	// (POST /api/admin/tutorials)
 	CreateTutorial(w http.ResponseWriter, r *http.Request, params CreateTutorialParams)
+	// ExportTutorial Export a custom tutorial as YAML.
+	// (GET /api/admin/tutorials/{slug}/export)
+	ExportTutorial(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportTutorialParams)
 	// DeleteTutorial Delete a custom tutorial.
 	// (DELETE /api/admin/tutorials/{tutorial})
 	DeleteTutorial(w http.ResponseWriter, r *http.Request, tutorial string, params DeleteTutorialParams)
@@ -21750,6 +21895,48 @@ func (siw *ServerInterfaceWrapper) ChangeNamingRule(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// ExportNamingRule operation middleware
+func (siw *ServerInterfaceWrapper) ExportNamingRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug ExportSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportNamingRuleParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportNamingRule(w, r, slug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListOverrides operation middleware
 func (siw *ServerInterfaceWrapper) ListOverrides(w http.ResponseWriter, r *http.Request) {
 
@@ -22847,6 +23034,48 @@ func (siw *ServerInterfaceWrapper) LookUpPendingUser(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// ExportPendingUser operation middleware
+func (siw *ServerInterfaceWrapper) ExportPendingUser(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug ExportSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportPendingUserParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportPendingUser(w, r, slug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListPermissions operation middleware
 func (siw *ServerInterfaceWrapper) ListPermissions(w http.ResponseWriter, r *http.Request) {
 
@@ -23462,6 +23691,48 @@ func (siw *ServerInterfaceWrapper) ChangeRepoLocation(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ExportRepoLocation operation middleware
+func (siw *ServerInterfaceWrapper) ExportRepoLocation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug ExportSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportRepoLocationParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportRepoLocation(w, r, slug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListRepoTemplates operation middleware
 func (siw *ServerInterfaceWrapper) ListRepoTemplates(w http.ResponseWriter, r *http.Request) {
 
@@ -23541,6 +23812,48 @@ func (siw *ServerInterfaceWrapper) UploadRepoTemplateArchive(w http.ResponseWrit
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UploadRepoTemplateArchive(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportRepoTemplate operation middleware
+func (siw *ServerInterfaceWrapper) ExportRepoTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug ExportSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportRepoTemplateParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportRepoTemplate(w, r, slug, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -25640,6 +25953,48 @@ func (siw *ServerInterfaceWrapper) CreateTutorial(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateTutorial(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportTutorial operation middleware
+func (siw *ServerInterfaceWrapper) ExportTutorial(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug ExportSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportTutorialParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportTutorial(w, r, slug, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -30825,6 +31180,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-profiles/{slug}/export", wrapper.ExportPackageProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/code-quality-profiles/{slug}/export", wrapper.ExportCodeQualityProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/dlp-patterns/{slug}/export", wrapper.ExportDLPPattern)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/naming-rules/{slug}/export", wrapper.ExportNamingRule)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/repo-locations/{slug}/export", wrapper.ExportRepoLocation)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/repo-templates/{slug}/export", wrapper.ExportRepoTemplate)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/tutorials/{slug}/export", wrapper.ExportTutorial)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/pending-users/{slug}/export", wrapper.ExportPendingUser)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ai-providers/{slug}/export", wrapper.ExportAIProvider)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ca-bundles/{slug}/export", wrapper.ExportCABundle)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/secrets-catalog/{slug}/export", wrapper.ExportCatalogSecret)
@@ -42765,6 +43125,122 @@ func (response ChangeNamingRule422JSONResponse) VisitChangeNamingRuleResponse(w 
 	return err
 }
 
+type ExportNamingRuleRequestObject struct {
+	Slug   ExportSlug `json:"slug"`
+	Params ExportNamingRuleParams
+}
+
+type ExportNamingRuleResponseObject interface {
+	VisitExportNamingRuleResponse(w http.ResponseWriter) error
+}
+
+type ExportNamingRule200JSONResponse struct{ ExportedObjectJSONResponse }
+
+func (response ExportNamingRule200JSONResponse) VisitExportNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportNamingRule200ApplicationyamlResponse struct {
+	ExportedObjectApplicationyamlResponse
+}
+
+func (response ExportNamingRule200ApplicationyamlResponse) VisitExportNamingRuleResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/yaml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportNamingRule401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportNamingRule401JSONResponse) VisitExportNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportNamingRule403JSONResponse Error
+
+func (response ExportNamingRule403JSONResponse) VisitExportNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportNamingRule404JSONResponse Error
+
+func (response ExportNamingRule404JSONResponse) VisitExportNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportNamingRule422JSONResponse Error
+
+func (response ExportNamingRule422JSONResponse) VisitExportNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListOverridesRequestObject struct {
 }
 
@@ -44839,6 +45315,122 @@ func (response LookUpPendingUser409JSONResponse) VisitLookUpPendingUserResponse(
 	return err
 }
 
+type ExportPendingUserRequestObject struct {
+	Slug   ExportSlug `json:"slug"`
+	Params ExportPendingUserParams
+}
+
+type ExportPendingUserResponseObject interface {
+	VisitExportPendingUserResponse(w http.ResponseWriter) error
+}
+
+type ExportPendingUser200JSONResponse struct{ ExportedObjectJSONResponse }
+
+func (response ExportPendingUser200JSONResponse) VisitExportPendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportPendingUser200ApplicationyamlResponse struct {
+	ExportedObjectApplicationyamlResponse
+}
+
+func (response ExportPendingUser200ApplicationyamlResponse) VisitExportPendingUserResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/yaml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportPendingUser401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportPendingUser401JSONResponse) VisitExportPendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportPendingUser403JSONResponse Error
+
+func (response ExportPendingUser403JSONResponse) VisitExportPendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportPendingUser404JSONResponse Error
+
+func (response ExportPendingUser404JSONResponse) VisitExportPendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportPendingUser422JSONResponse Error
+
+func (response ExportPendingUser422JSONResponse) VisitExportPendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListPermissionsRequestObject struct {
 }
 
@@ -46069,6 +46661,122 @@ func (response ChangeRepoLocation422JSONResponse) VisitChangeRepoLocationRespons
 	return err
 }
 
+type ExportRepoLocationRequestObject struct {
+	Slug   ExportSlug `json:"slug"`
+	Params ExportRepoLocationParams
+}
+
+type ExportRepoLocationResponseObject interface {
+	VisitExportRepoLocationResponse(w http.ResponseWriter) error
+}
+
+type ExportRepoLocation200JSONResponse struct{ ExportedObjectJSONResponse }
+
+func (response ExportRepoLocation200JSONResponse) VisitExportRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportRepoLocation200ApplicationyamlResponse struct {
+	ExportedObjectApplicationyamlResponse
+}
+
+func (response ExportRepoLocation200ApplicationyamlResponse) VisitExportRepoLocationResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/yaml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportRepoLocation401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportRepoLocation401JSONResponse) VisitExportRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportRepoLocation403JSONResponse Error
+
+func (response ExportRepoLocation403JSONResponse) VisitExportRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportRepoLocation404JSONResponse Error
+
+func (response ExportRepoLocation404JSONResponse) VisitExportRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportRepoLocation422JSONResponse Error
+
+func (response ExportRepoLocation422JSONResponse) VisitExportRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListRepoTemplatesRequestObject struct {
 }
 
@@ -46286,6 +46994,122 @@ func (response UploadRepoTemplateArchive413JSONResponse) VisitUploadRepoTemplate
 type UploadRepoTemplateArchive422JSONResponse Error
 
 func (response UploadRepoTemplateArchive422JSONResponse) VisitUploadRepoTemplateArchiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportRepoTemplateRequestObject struct {
+	Slug   ExportSlug `json:"slug"`
+	Params ExportRepoTemplateParams
+}
+
+type ExportRepoTemplateResponseObject interface {
+	VisitExportRepoTemplateResponse(w http.ResponseWriter) error
+}
+
+type ExportRepoTemplate200JSONResponse struct{ ExportedObjectJSONResponse }
+
+func (response ExportRepoTemplate200JSONResponse) VisitExportRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportRepoTemplate200ApplicationyamlResponse struct {
+	ExportedObjectApplicationyamlResponse
+}
+
+func (response ExportRepoTemplate200ApplicationyamlResponse) VisitExportRepoTemplateResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/yaml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportRepoTemplate401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportRepoTemplate401JSONResponse) VisitExportRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportRepoTemplate403JSONResponse Error
+
+func (response ExportRepoTemplate403JSONResponse) VisitExportRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportRepoTemplate404JSONResponse Error
+
+func (response ExportRepoTemplate404JSONResponse) VisitExportRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportRepoTemplate422JSONResponse Error
+
+func (response ExportRepoTemplate422JSONResponse) VisitExportRepoTemplateResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -51084,6 +51908,122 @@ func (response CreateTutorial409JSONResponse) VisitCreateTutorialResponse(w http
 type CreateTutorial422JSONResponse Error
 
 func (response CreateTutorial422JSONResponse) VisitCreateTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportTutorialRequestObject struct {
+	Slug   ExportSlug `json:"slug"`
+	Params ExportTutorialParams
+}
+
+type ExportTutorialResponseObject interface {
+	VisitExportTutorialResponse(w http.ResponseWriter) error
+}
+
+type ExportTutorial200JSONResponse struct{ ExportedObjectJSONResponse }
+
+func (response ExportTutorial200JSONResponse) VisitExportTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportTutorial200ApplicationyamlResponse struct {
+	ExportedObjectApplicationyamlResponse
+}
+
+func (response ExportTutorial200ApplicationyamlResponse) VisitExportTutorialResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/yaml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportTutorial401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportTutorial401JSONResponse) VisitExportTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportTutorial403JSONResponse Error
+
+func (response ExportTutorial403JSONResponse) VisitExportTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportTutorial404JSONResponse Error
+
+func (response ExportTutorial404JSONResponse) VisitExportTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportTutorial422JSONResponse Error
+
+func (response ExportTutorial422JSONResponse) VisitExportTutorialResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -62668,6 +63608,9 @@ type StrictServerInterface interface {
 	// ChangeNamingRule Replace a naming rule.
 	// (PUT /api/admin/naming-rules/{rule})
 	ChangeNamingRule(ctx context.Context, request ChangeNamingRuleRequestObject) (ChangeNamingRuleResponseObject, error)
+	// ExportNamingRule Export a naming rule as YAML.
+	// (GET /api/admin/naming-rules/{slug}/export)
+	ExportNamingRule(ctx context.Context, request ExportNamingRuleRequestObject) (ExportNamingRuleResponseObject, error)
 	// ListOverrides Every user override.
 	// (GET /api/admin/overrides)
 	ListOverrides(ctx context.Context, request ListOverridesRequestObject) (ListOverridesResponseObject, error)
@@ -62746,6 +63689,9 @@ type StrictServerInterface interface {
 	// LookUpPendingUser Look an open invitation's email up in the directory again.
 	// (POST /api/admin/pending-users/{pending}/lookup)
 	LookUpPendingUser(ctx context.Context, request LookUpPendingUserRequestObject) (LookUpPendingUserResponseObject, error)
+	// ExportPendingUser Export an invitation as YAML.
+	// (GET /api/admin/pending-users/{slug}/export)
+	ExportPendingUser(ctx context.Context, request ExportPendingUserRequestObject) (ExportPendingUserResponseObject, error)
 	// ListPermissions The permission catalogue, by category.
 	// (GET /api/admin/permissions)
 	ListPermissions(ctx context.Context, request ListPermissionsRequestObject) (ListPermissionsResponseObject, error)
@@ -62797,6 +63743,9 @@ type StrictServerInterface interface {
 	// ChangeRepoLocation Replace a repository location.
 	// (PUT /api/admin/repo-locations/{location})
 	ChangeRepoLocation(ctx context.Context, request ChangeRepoLocationRequestObject) (ChangeRepoLocationResponseObject, error)
+	// ExportRepoLocation Export a repository location as YAML.
+	// (GET /api/admin/repo-locations/{slug}/export)
+	ExportRepoLocation(ctx context.Context, request ExportRepoLocationRequestObject) (ExportRepoLocationResponseObject, error)
 	// ListRepoTemplates List repository templates.
 	// (GET /api/admin/repo-templates)
 	ListRepoTemplates(ctx context.Context, request ListRepoTemplatesRequestObject) (ListRepoTemplatesResponseObject, error)
@@ -62806,6 +63755,9 @@ type StrictServerInterface interface {
 	// UploadRepoTemplateArchive Upload a starter's files, for an upload template.
 	// (POST /api/admin/repo-templates/archives)
 	UploadRepoTemplateArchive(ctx context.Context, request UploadRepoTemplateArchiveRequestObject) (UploadRepoTemplateArchiveResponseObject, error)
+	// ExportRepoTemplate Export a repository template as YAML.
+	// (GET /api/admin/repo-templates/{slug}/export)
+	ExportRepoTemplate(ctx context.Context, request ExportRepoTemplateRequestObject) (ExportRepoTemplateResponseObject, error)
 	// DeleteRepoTemplate Delete a repository template.
 	// (DELETE /api/admin/repo-templates/{template})
 	DeleteRepoTemplate(ctx context.Context, request DeleteRepoTemplateRequestObject) (DeleteRepoTemplateResponseObject, error)
@@ -62998,6 +63950,9 @@ type StrictServerInterface interface {
 	// CreateTutorial Publish a new custom tutorial.
 	// (POST /api/admin/tutorials)
 	CreateTutorial(ctx context.Context, request CreateTutorialRequestObject) (CreateTutorialResponseObject, error)
+	// ExportTutorial Export a custom tutorial as YAML.
+	// (GET /api/admin/tutorials/{slug}/export)
+	ExportTutorial(ctx context.Context, request ExportTutorialRequestObject) (ExportTutorialResponseObject, error)
 	// DeleteTutorial Delete a custom tutorial.
 	// (DELETE /api/admin/tutorials/{tutorial})
 	DeleteTutorial(ctx context.Context, request DeleteTutorialRequestObject) (DeleteTutorialResponseObject, error)
@@ -67737,6 +68692,33 @@ func (sh *strictHandler) ChangeNamingRule(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// ExportNamingRule operation middleware
+func (sh *strictHandler) ExportNamingRule(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportNamingRuleParams) {
+	var request ExportNamingRuleRequestObject
+
+	request.Slug = slug
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportNamingRule(ctx, request.(ExportNamingRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportNamingRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportNamingRuleResponseObject); ok {
+		if err := validResponse.VisitExportNamingRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListOverrides operation middleware
 func (sh *strictHandler) ListOverrides(w http.ResponseWriter, r *http.Request) {
 	var request ListOverridesRequestObject
@@ -68470,6 +69452,33 @@ func (sh *strictHandler) LookUpPendingUser(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// ExportPendingUser operation middleware
+func (sh *strictHandler) ExportPendingUser(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportPendingUserParams) {
+	var request ExportPendingUserRequestObject
+
+	request.Slug = slug
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportPendingUser(ctx, request.(ExportPendingUserRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportPendingUser")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportPendingUserResponseObject); ok {
+		if err := validResponse.VisitExportPendingUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListPermissions operation middleware
 func (sh *strictHandler) ListPermissions(w http.ResponseWriter, r *http.Request) {
 	var request ListPermissionsRequestObject
@@ -68929,6 +69938,33 @@ func (sh *strictHandler) ChangeRepoLocation(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+// ExportRepoLocation operation middleware
+func (sh *strictHandler) ExportRepoLocation(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportRepoLocationParams) {
+	var request ExportRepoLocationRequestObject
+
+	request.Slug = slug
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportRepoLocation(ctx, request.(ExportRepoLocationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportRepoLocation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportRepoLocationResponseObject); ok {
+		if err := validResponse.VisitExportRepoLocationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListRepoTemplates operation middleware
 func (sh *strictHandler) ListRepoTemplates(w http.ResponseWriter, r *http.Request) {
 	var request ListRepoTemplatesRequestObject
@@ -69005,6 +70041,33 @@ func (sh *strictHandler) UploadRepoTemplateArchive(w http.ResponseWriter, r *htt
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UploadRepoTemplateArchiveResponseObject); ok {
 		if err := validResponse.VisitUploadRepoTemplateArchiveResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportRepoTemplate operation middleware
+func (sh *strictHandler) ExportRepoTemplate(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportRepoTemplateParams) {
+	var request ExportRepoTemplateRequestObject
+
+	request.Slug = slug
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportRepoTemplate(ctx, request.(ExportRepoTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportRepoTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportRepoTemplateResponseObject); ok {
+		if err := validResponse.VisitExportRepoTemplateResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -70803,6 +71866,33 @@ func (sh *strictHandler) CreateTutorial(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateTutorialResponseObject); ok {
 		if err := validResponse.VisitCreateTutorialResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportTutorial operation middleware
+func (sh *strictHandler) ExportTutorial(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportTutorialParams) {
+	var request ExportTutorialRequestObject
+
+	request.Slug = slug
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportTutorial(ctx, request.(ExportTutorialRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportTutorial")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportTutorialResponseObject); ok {
+		if err := validResponse.VisitExportTutorialResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

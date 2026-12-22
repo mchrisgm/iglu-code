@@ -1,7 +1,8 @@
 import { useEffect, useId, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
-import { ApiError, getJSON, sendFile, sendJSON } from '../api/client'
+import { Link, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router'
+import { ApiError, getJSON, sendFile, sendJSON, type Me } from '../api/client'
 import { Button, Checkbox, Dialog, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { ExportLinks } from './History'
 import { paragraphs } from './onboardingView'
 import { stepUp } from './roleDraft'
 import { StepUp } from './StepUp'
@@ -94,6 +95,7 @@ function keptDraft(value: unknown): TutorialDocument | undefined {
 }
 
 function Editor({ existing, start, library, onSaved }: { existing?: AdminTutorial; start: TutorialDocument; library: Library; onSaved: () => void }) {
+  const me = useOutletContext<Me>()
   const navigate = useNavigate()
   const { pathname, search } = useLocation()
   const [kept] = useState(() => keptDraft(stepUp.take(sessionStorage, pathname)))
@@ -151,6 +153,7 @@ function Editor({ existing, start, library, onSaved }: { existing?: AdminTutoria
             <Link to={`/admin/learning/tutorials/${encodeURIComponent(existing.id)}/history`} className="btn btn--ghost" data-tour="tutorial-history">
               History
             </Link>
+            {me.permissions.includes('config.export') && <ExportLinks kind="tutorials" id={existing.id} />}
             <Button variant="danger" onClick={() => setDeleting(true)} data-tour="tutorial-delete">
               Delete
             </Button>

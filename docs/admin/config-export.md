@@ -89,7 +89,8 @@ counts and the bundle's SHA-256.
 ## Export as YAML
 
 Policy, group, role, egress set, data source, registry, registry profile and
-CA bundle pages, every settings category, each template on Admin → Templates and each
+CA bundle, naming rule, repository location, repository template, custom tutorial and
+invitation pages, every settings category, each template on Admin → Templates and each
 access review carry **Export as YAML** for people with `config.export`. It
 downloads that one object's file, the same file a bundle would hold, unsigned.
 A group also offers **Export with entitlements**, which adds what its members
@@ -99,8 +100,9 @@ given to.
 The address is `GET /api/admin/{type}/{slug}/export`, with `type` one of
 `settings` (the slug is a category id), `policies`, `groups`, `roles`,
 `role-assignments` (the role's slug), `egress-sets`, `data-sources`, `package-registries`,
-`package-profiles`, `ca-bundles`, `code-quality-profiles`, `ai-providers`, `secrets-catalog`, `templates` or
-`access-reviews`. The slug is the one a bundle uses; the object's id works
+`package-profiles`, `ca-bundles`, `code-quality-profiles`, `ai-providers`, `secrets-catalog`, `templates`,
+`naming-rules`, `repo-locations`, `repo-templates`, `tutorials`, `pending-users` or
+`access-reviews`. A tutorial's file names its pictures; the pictures travel in a bundle only. The slug is the one a bundle uses; the object's id works
 too. Optional
 `format=json`, `group_members=true`, `entitlements=true` and
 `policy_versions=all`. Each download is in the audit log as

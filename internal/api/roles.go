@@ -212,6 +212,11 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ExportCatalogSecret":      "config.export",
 	"ExportTemplate":           "config.export",
 	"ExportAccessReview":       "config.export",
+	"ExportNamingRule":         "config.export",
+	"ExportRepoLocation":       "config.export",
+	"ExportRepoTemplate":       "config.export",
+	"ExportTutorial":           "config.export",
+	"ExportPendingUser":        "config.export",
 
 	// Policy editors choose egress sets, which hold only domain names.
 	"ListBarrierCrossings":      "barriers.cross_approve",
@@ -358,7 +363,8 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	// Capacity lists only the people the role reaches; queue actions check the igloo's owner.
 	"GetCapacity": true, "CancelQueuedIgloo": true, "PromoteQueuedIgloo": true,
 	"ExportConfig":           true,
-	"ExportSettingsCategory": true, "ExportPolicy": true, "ExportGroup": true, "ExportRole": true, "ExportRoleAssignments": true, "ExportEgressSet": true, "ExportDataSource": true, "ExportPackageRegistry": true, "ExportPackageProfile": true, "ExportCABundle": true, "ExportCodeQualityProfile": true, "ExportAIProvider": true, "ExportDLPPattern": true, "ExportCatalogSecret": true, "ExportTemplate": true, "ExportAccessReview": true}
+	"ExportSettingsCategory": true, "ExportPolicy": true, "ExportGroup": true, "ExportRole": true, "ExportRoleAssignments": true, "ExportEgressSet": true, "ExportDataSource": true, "ExportPackageRegistry": true, "ExportPackageProfile": true, "ExportCABundle": true, "ExportCodeQualityProfile": true, "ExportAIProvider": true, "ExportDLPPattern": true, "ExportCatalogSecret": true, "ExportTemplate": true, "ExportAccessReview": true,
+	"ExportNamingRule": true, "ExportRepoLocation": true, "ExportRepoTemplate": true, "ExportTutorial": true, "ExportPendingUser": true}
 
 // barrierLess are the operations on a person that only contain or take away:
 // an information barrier does not stop someone from ending access.
