@@ -284,7 +284,8 @@ function SetBudget({ budget: b, onClose, onDone }: { budget: GroupBudget; onClos
   const change = useChange(() => onDone('Budget saved.'), onClose)
   const parsed = parseMoney(amount)
   const levels = parseThresholds(alerts)
-  const ready = parsed !== undefined && levels !== undefined && (parsed !== null || b.amount !== undefined)
+  const wrong = parsed === undefined || parsed === 0
+  const ready = !wrong && levels !== undefined && (parsed !== null || b.amount !== undefined)
   const save = (e: FormEvent) => {
     e.preventDefault()
     if (ready) change.run(() => sendJSON('PUT', `/api/admin/budgets/${b.group.id}`, { version: b.version, amount: parsed ?? undefined, alert_thresholds: levels }))
@@ -309,7 +310,7 @@ function SetBudget({ budget: b, onClose, onDone }: { budget: GroupBudget; onClos
           inputMode="decimal"
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
-          error={parsed === undefined ? 'An amount from 0, such as 800 or 800.50' : undefined}
+          error={wrong ? 'An amount above 0, such as 800 or 800.50' : undefined}
           help={b.amount === undefined ? undefined : 'Empty takes the budget away.'}
         />
         <TextField

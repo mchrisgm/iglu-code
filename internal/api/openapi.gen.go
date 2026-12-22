@@ -1516,6 +1516,7 @@ const (
 	ExportSelectionKindsStatusComponents    ExportSelectionKinds = "status_components"
 	ExportSelectionKindsTemplates           ExportSelectionKinds = "templates"
 	ExportSelectionKindsTutorials           ExportSelectionKinds = "tutorials"
+	ExportSelectionKindsUsageRates          ExportSelectionKinds = "usage_rates"
 )
 
 // Valid indicates whether the value is a known member of the ExportSelectionKinds enum.
@@ -1572,6 +1573,8 @@ func (e ExportSelectionKinds) Valid() bool {
 	case ExportSelectionKindsTemplates:
 		return true
 	case ExportSelectionKindsTutorials:
+		return true
+	case ExportSelectionKindsUsageRates:
 		return true
 	default:
 		return false
