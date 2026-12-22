@@ -154,7 +154,22 @@ Once a minute Iglu checks every site against its igloo and its owner's settings
 Health checks ask each live site's health path every `hosting.health_check_interval`.
 Three failures in a row mark it **down** and tell the owner once; a site whose igloo is
 stopped shows **asleep**. A site with keep awake stops its igloo's idle stop while it is
-shared. Each day Iglu writes one `site.access_summary` audit event per site and viewer.
+shared ([below](#keeping-an-igloo-awake)). Each day Iglu writes one `site.access_summary` audit event per site and viewer.
+
+### Keeping an igloo awake
+
+An owner ticks **Keep awake** on a site. What that does depends on `hosting.keep_awake`, which a
+policy sets and the owner can lower for one igloo:
+
+| Value | What it allows |
+|---|---|
+| `off` | Nothing: the igloo stops when idle, and its sites sleep |
+| `while_shared` | The igloo stays up while such a site is shared with someone |
+| `always_on` | It stays up for such a site, also a private one |
+
+`always_on` needs a [budget](usage.md#budgets) on the igloo's billing group or a group above it.
+Without one it works as `while_shared`. When that budget is used up and stops starts for the
+owner, the igloo goes back to its idle stop.
 
 ## Admin actions
 

@@ -554,7 +554,7 @@ with its decision or issue.
 
 **Scale and convenience (P2), not built yet:** `iglu mcp` (§26.4), Packer VM templates
 (§12.7), the user CLI and tunnels (§24.7), branch protection (§10.1), config-as-code
-(§13.4), metering and chargeback (§14), anomaly alerts (§17), encryption-at-rest checks
+(§13.4), anomaly alerts (§17), encryption-at-rest checks
 (§18), repo-declared setup (§11.1), PR environments (§11.2), duplicate,
 transfer and export (§25), settings sync and local IDE access (§26), command auditing
 (§12.13), read-only sharing and support access (§12.14), cold archive, server HA and DR
