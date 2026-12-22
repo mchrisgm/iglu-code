@@ -896,7 +896,7 @@ Mock mode, tests and docs land with the row. The issues named in a row close wit
 | 12 | Repo-declared setup: `.iglu.yml` and the devcontainer subset, setup steps, suggested sites and jobs ("Add suggested job", §23.4, [#383](https://github.com/mchrisgm/iglu-code/issues/383)) | §11.1 | 1 | |
 | 13 | PR environments: open pull requests on the Repos page, PR igloos, the watcher and the GitHub and Azure DevOps webhooks | §11.2 | 12 (setup steps) | |
 | 14 | Branch protection profiles for new repositories ([#309](https://github.com/mchrisgm/iglu-code/issues/309)) | §10.1 | none | done (D-810, D-811); not tried against the real GitHub and Azure DevOps |
-| 15 | Configuration as code: commits to `configio.git_repo`, drift, Propose from git | §13.4 | none | |
+| 15 | Configuration as code: commits to `configio.git_repo`, drift, Propose from git | §13.4 | none | done (D-812, D-813); not tried against the real GitHub and Azure DevOps |
 | 16 | Team templates: publish, sanitise, scan, approve, version, use ([#288](https://github.com/mchrisgm/iglu-code/issues/288), part of [#280](https://github.com/mchrisgm/iglu-code/issues/280) and [#319](https://github.com/mchrisgm/iglu-code/issues/319)) | §12.16, §5.8 | 7 (clone path) | |
 | 17 | Iglu server high availability, DR targets and restore drills: leader election, shared limits, single samplers, `iglu-admin dr`, the DR runbook | §15.3 | 5, 8 | |
 | 18 | Rolling upgrades and staged agent rollout: upgrade check and rollback, signed agent updates, release channels and feature flags | §15.4 | 17 | |

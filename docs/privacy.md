@@ -29,6 +29,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `cli_tokens` | user id, machine name, operating system, IP | Machines signed in with the iglu command | The person's iglu command | 30 days after the sign-in, or until it ends |
 | `code_quality_blocks` | igloo and owner ids, daily counts | Code-quality hook blocks | Igloos | Until the igloo is deleted |
 | `config_exports` | a user id: who made or changed it | Configuration exports | Admins | `configio.backup_retention_days` for backups; otherwise until deleted |
+| `config_git` | file paths, which may hold a person's sign-in name | The state of the configuration repository | Iglu | Replaced at each look at the repository |
 | `config_imports` | a user id: who made or changed it; bundles may name people by UPN | Configuration imports | Admins | 30 days for a bundle validated and not imported; otherwise kept |
 | `data_access_grants` | user ids, approver ids | Data access grants | Approvers | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `data_access_requests` | user ids, justification, manager and decider ids | Data access requests | The person; approvers | Until the person is deleted (inactive viewers, suspended people, erasure) |

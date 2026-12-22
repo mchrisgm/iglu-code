@@ -20,6 +20,10 @@ Iglu has no release yet. Progress towards the first one is tracked in
   location. Iglu puts it on after the first commit, on GitHub with the GitHub App's private key
   and on Azure DevOps with a service identity. Without either, the branch stays open and the
   project says so.
+- Configuration as code (§13.4): name a git repository, and Iglu commits its configuration there
+  as YAML after every applied change, with the change request in the message. Files edited in
+  the repository show in Admin settings, and **Propose from git** turns them into an import
+  that a second admin approves.
 - Jobs (§23): a command or a notebook runs in an igloo without a browser open, when asked or on
   a schedule. A saved igloo starts for its job and is saved again afterwards. Each igloo has a
   Jobs tab, **My jobs** lists all of a person's, and Finish asks what to do while jobs run.
