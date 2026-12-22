@@ -1,4 +1,5 @@
 import type { components } from '../api/schema'
+import { authModeNames, typeNames } from './dataSourceView'
 
 export type Attachment = components['schemas']['IglooDataAttachment']
 export type MySource = components['schemas']['MyDataSource']
@@ -25,6 +26,17 @@ export function attachable(sources: MySource[], attached: string[]): Attachable[
 export const modeText = (m: Mode) => (m === 'read' ? 'Read' : 'Read and write')
 
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
+
+/** The facts a dialog card shows under a source's name (spec §8.4). */
+export function cardFacts(s: MySource, option?: Option): string[] {
+  const auth = option?.auth_mode ?? s.grant?.auth_mode ?? s.options[0]?.auth_mode
+  return [
+    typeNames[s.type],
+    s.classification,
+    ...(s.owners.length ? [`Owners: ${s.owners.map((o) => o.name).join(', ')}`] : []),
+    ...(auth ? [authModeNames[auth]] : []),
+  ]
+}
 
 /** Where an attachment's right to exist comes from (spec §8.3, §8.4). */
 export function viaText(a: Attachment, date: (d: Date) => string = day): string {

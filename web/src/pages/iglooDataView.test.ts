@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askable, attachable, kindOf, lockedBy, modeText, notesOf, optionFor, statusTone, unmetBy, viaText, type Attachment, type MySource } from './iglooDataView'
+import { askable, attachable, cardFacts, kindOf, lockedBy, modeText, notesOf, optionFor, statusTone, unmetBy, viaText, type Attachment, type MySource } from './iglooDataView'
 
 const source = (slug: string, more: Partial<MySource> = {}): MySource => ({
   slug, name: slug, description: '', type: 'postgres', environment: 'uat', classification: 'internal', owners: [], tags: [], docs_url: '', options: [], ...more,
@@ -69,5 +69,10 @@ describe('the dialog’s data', () => {
       tutorials[0],
       { id: 'gone', title: 'gone', passed: false },
     ])
+  })
+  it('says on a card what the source is, who owns it and how it signs in', () => {
+    const s = source('a', { classification: 'confidential', owners: [{ id: '1', name: 'Olga Owen' }, { id: '2', name: 'Sam Lee' }], options: [option('read')] })
+    expect(cardFacts(s, s.options[0])).toEqual(['PostgreSQL', 'confidential', 'Owners: Olga Owen, Sam Lee', 'Service account'])
+    expect(cardFacts(source('b'))).toEqual(['PostgreSQL', 'internal'])
   })
 })

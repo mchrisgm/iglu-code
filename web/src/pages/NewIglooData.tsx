@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { getJSON } from '../api/client'
-import { Button, Checkbox, ErrorState, Select, Skeleton } from '../components'
+import { Button, Checkbox, ErrorState, Icon, Select, Skeleton } from '../components'
 import { AskForData } from './AskForData'
-import { askable, attachable, kindOf, lockedBy, modeText, notesOf, optionFor, unmetBy, type GateTutorial, type MySource } from './iglooDataView'
+import { askable, attachable, cardFacts, kindOf, lockedBy, modeText, notesOf, optionFor, unmetBy, type GateTutorial, type MySource } from './iglooDataView'
 import { useTutorialPlayer } from './TutorialPlayer'
 import { useLoad } from './useLoad'
 import './igloo-page.css'
@@ -22,6 +22,7 @@ type Props = {
 }
 
 const kinds = ['Drives', 'Databases', 'Storage', 'APIs'] as const
+const kindIcons = { Drives: 'drive', Databases: 'database', Storage: 'storage', APIs: 'api' } as const
 
 /**
  * The new-igloo dialog's Data section (spec §8.6): the sources a person may
@@ -89,6 +90,9 @@ export function NewIglooData({ template, settings, fixable, picks, onPicks, onFi
                       )}
                       <span className={s.environment === 'prod' ? 'env env--prod' : 'env'}>{s.environment.toUpperCase()}</span>
                     </div>
+                    <p className="igloo-page__muted">
+                      <Icon name={kindIcons[kind]} /> {cardFacts(s, option || undefined).join(' · ')}
+                    </p>
                     {s.description && <p className="igloo-page__muted">{s.description}</p>}
                     {a && mode && a.modes.length > 1 && (
                       <Select label={`Access to ${s.name}`} value={mode} onChange={(e) => onPicks({ ...picks, [s.slug]: e.target.value as Mode })}>
