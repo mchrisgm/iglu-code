@@ -88,6 +88,25 @@ func ValidateSettings(defs []registry.Definition, ents map[string]Field, setting
 			return nil, nil, err
 		}
 	}
+	// The rules between fields hold for the igloo's own values too: a person who
+	// may use both, but turns downloads off here, gets no way round that.
+	get := func(key string) any {
+		v, _ := decode(out[key]) // marshalled above
+		return v
+	}
+	for _, r := range crossRules {
+		if _, ok := byKey[r.field]; !ok || r.needs(get) || same(get(r.field), r.off) {
+			continue
+		}
+		if _, chosen := settings[r.field]; chosen {
+			refuse(r.field, "not_entitled", r.why, nil)
+		}
+		raw, err := json.Marshal(r.off)
+		if err != nil {
+			return nil, nil, err
+		}
+		out[r.field] = raw
+	}
 	slices.SortFunc(violations, func(a, b Violation) int { return cmp.Compare(a.Field, b.Field) })
 	return out, violations, nil
 }

@@ -99,7 +99,7 @@ var policyFields = []Definition{
 	policy(Definition{Key: "sync.dotfiles", Label: "Dotfiles", Help: "Whether the person's dotfiles repository is applied to new igloos.",
 		Type: TypeBool, Default: false, Category: "igloos_resources", Subcategory: "Sync and local IDE", Merge: MergeOr, Control: ControlHard}),
 	policy(Definition{Key: "sync.local_ide", Label: "Local editor", Help: "Whether a desktop editor may connect to the igloo through Iglu's SSH gateway. It needs file upload and download on, since it would bypass them.",
-		Type: TypeEnum, Allowed: []string{"off", "ssh_gateway"}, Default: "off", Category: "igloos_resources", Subcategory: "Sync and local IDE", Merge: MergeMostPermissive, Control: ControlHard}),
+		Type: TypeEnum, Allowed: []string{"off", "ssh_gateway"}, Default: "off", Category: "igloos_resources", Subcategory: "Sync and local IDE", Merge: MergeMostPermissive, Control: ControlHard, Scopes: igloo}),
 	policy(Definition{Key: "budget.hard_budget_stop", Label: "Stop at the budget", Help: "Whether going over a group's budget blocks new igloo starts for its members.",
 		Type: TypeBool, Default: false, Category: "usage_billing", Subcategory: "Budgets", Merge: MergeOr, Control: ControlHard}),
 
