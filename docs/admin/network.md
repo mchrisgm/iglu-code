@@ -153,7 +153,9 @@ gateway address between them:
 When it applies an igloo's settings, the agent writes `/etc/iglu/proxy.env` with
 `http_proxy`, `https_proxy`, `no_proxy` and their upper-case forms, pointing at
 `http://<network.iglu_internal_ip>:3128`. `no_proxy` holds `localhost`, `127.0.0.1`,
-`::1` and Iglu's address. It also writes `/etc/apt/apt.conf.d/80iglu-proxy`, so `apt`
+`::1`, Iglu's address and the hosts of the igloo's attached data sources that are
+reached directly (databases and S3), which follow attach and detach within a reconcile
+pass. It also writes `/etc/apt/apt.conf.d/80iglu-proxy`, so `apt`
 under `sudo` finds the proxy too. The agent's own `git clone` uses the same
 variables. The template makes code-server and login shells read the file (see
 [Proxmox](proxmox.md#the-agent)). The variables only point tools at the proxy: an

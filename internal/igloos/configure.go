@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/netip"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -228,7 +229,7 @@ func (s *Service) applyRuntimes(ctx context.Context, id pgtype.UUID, agent Agent
 // applyConfig pushes the configuration the igloo's settings call for to its
 // agent and records its hash, which the reconcile loop compares.
 func (s *Service) applyConfig(ctx context.Context, id, owner pgtype.UUID, agent Agent, settings []byte) error {
-	cfg, err := s.agentConfig(ctx, owner, settings)
+	cfg, err := s.agentConfig(ctx, id, owner, settings)
 	if err != nil {
 		return err
 	}
@@ -244,7 +245,7 @@ func (s *Service) applyConfig(ctx context.Context, id, owner pgtype.UUID, agent 
 // through the egress proxy on Iglu's igloo-facing address (§7.5). Whether
 // package settings are locked and public registries allowed are the
 // owner's entitlements, not igloo settings.
-func (s *Service) agentConfig(ctx context.Context, owner pgtype.UUID, settings []byte) (agentapi.Config, error) {
+func (s *Service) agentConfig(ctx context.Context, id, owner pgtype.UUID, settings []byte) (agentapi.Config, error) {
 	var v struct {
 		Download string   `json:"features.file_download"`
 		Upload   string   `json:"features.file_upload"`
@@ -281,8 +282,15 @@ func (s *Service) agentConfig(ctx context.Context, owner pgtype.UUID, settings [
 	}
 	if s.Internal.IsValid() {
 		cfg.Proxy = "http://" + netip.AddrPortFrom(s.Internal, 3128).String()
-		// shortcut: only Iglu itself is reached directly; attached data sources (§8) join this list.
-		cfg.NoProxy = "localhost,127.0.0.1,::1," + s.Internal.String()
+		direct := []string{"localhost", "127.0.0.1", "::1", s.Internal.String()}
+		if s.Data != nil {
+			hosts, err := s.Data.Checker.Direct(ctx, id.String())
+			if err != nil {
+				return cfg, err
+			}
+			direct = append(direct, hosts...)
+		}
+		cfg.NoProxy = strings.Join(direct, ",")
 	}
 	return cfg, nil
 }

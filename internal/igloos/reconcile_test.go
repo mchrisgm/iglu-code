@@ -510,6 +510,8 @@ func TestReconcileOpensTheFirewallToAttachedDataAndClosesItWhenAccessEnds(t *tes
 	on := true
 	r.Data = &datasources.Delivery{Allowed: allowed,
 		Checker: &datasources.Checker{Catalog: catalog, Access: access, Fields: dataRules{&on}, Decode: func(string, any) error { return nil }}}
+	f.Service.Data = &datasources.Broker{Checker: r.Data.Checker}
+	f.Internal = testNetwork.Internal
 	var flushed []hostapi.Flows
 	r.Flush = func(_ context.Context, _ string, fl hostapi.Flows) error { flushed = append(flushed, fl); return nil }
 	dataRule := func() *proxmox.Rule {
@@ -548,6 +550,10 @@ func TestReconcileOpensTheFirewallToAttachedDataAndClosesItWhenAccessEnds(t *tes
 	}
 	if len(agent.data) != 1 {
 		t.Errorf("unchanged data sent again: %d", len(agent.data))
+	}
+	// §7.5: a source reached directly skips the proxy; an HTTPS API does not.
+	if got := agent.applied[len(agent.applied)-1].NoProxy; got != "localhost,127.0.0.1,::1,10.77.0.2,10.20.1.5" {
+		t.Errorf("no_proxy %q", got)
 	}
 	// The gateway forwards to the address; an entry added by hand stays.
 	if set, _ := f.fake.IPSet(ctx, ServicesIPSet); len(set) != 1 || set[0] != (proxmox.IPSetEntry{CIDR: "10.20.1.5", Comment: "iglu:data"}) {
