@@ -893,6 +893,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			reconciler.Data.Resolve = mockResolve
 		}
 		reconciler.Hosts = cfg.hosts
+		reconciler.Learning = tutorialProgress
 		reconciler.Activity = dataActivity
 		if cfg.hosts != nil {
 			reconciler.Flush = func(ctx context.Context, node string, f hostapi.Flows) error {

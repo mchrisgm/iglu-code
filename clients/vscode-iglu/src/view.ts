@@ -81,12 +81,14 @@ export function jobRows(info: EditorInfo, format: (iso: string) => string): Row[
   return info.jobs.map((j) => ({ label: j.name, description: [j.next_run && `next ${format(j.next_run)}`, j.last_result && `last: ${j.last_result}`].filter(Boolean).join(' · '), icon: 'clock' }))
 }
 
-/** The Learn panel: the walkthrough, then the owner's tutorials, required ones first. */
+/** The owner's tutorials, required ones first, in the order the Learn panel shows them. */
+export const tutorialsOf = (info: EditorInfo) => [...info.tutorials].sort((a, b) => Number(b.required) - Number(a.required))
+
+/** The Learn panel: the walkthrough, then the owner's tutorials, each opening in Iglu. */
 export function learnRows(info: EditorInfo): Row[] {
-  const tutorials = [...info.tutorials].sort((a, b) => Number(b.required) - Number(a.required))
   return [
     { label: 'Get started in your igloo', command: { id: 'workbench.action.openWalkthrough', args: ['iglu.iglu#iglu.start'] }, icon: 'mortar-board' },
-    ...tutorials.map((t) => ({ label: t.title, description: [t.required && 'required', t.done && 'done'].filter(Boolean).join(' · '), icon: t.done ? 'pass' : 'circle-large-outline' })),
+    ...tutorialsOf(info).map((t, i) => ({ label: t.title, description: [t.required && 'required', t.done && 'done'].filter(Boolean).join(' · '), tooltip: 'Open this tutorial in Iglu', command: { id: 'iglu.openTutorial', args: [i] }, icon: t.done ? 'pass' : 'circle-large-outline' })),
   ]
 }
 

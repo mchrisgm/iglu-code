@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useNavigate, useParams } from 'react-router'
 import { getJSON } from '../api/client'
 import { Button, EmptyState, ErrorState, Skeleton, StatusBadge } from '../components'
 import { Recommended, RequiredTraining } from './Onboarding'
@@ -20,6 +21,15 @@ export function Learn() {
     getJSON<Onboarding>('/api/me/onboarding').then(setMine, () => undefined) // the full list stands alone
   }, [])
   const { start, active } = useTutorialPlayer()
+  // A link to one tutorial (the editors' Learn panel, spec §12.20) starts it.
+  const { id } = useParams()
+  const navigate = useNavigate()
+  const linked = load.status === 'ready' ? load.data.tutorials.find((t) => t.id === id) : undefined
+  useEffect(() => {
+    if (!linked) return
+    start(linked.id, linked.progress?.status === 'completed')
+    void navigate('/learn', { replace: true }) // a reload does not start it again
+  }, [linked, start, navigate])
   return (
     <main className="page">
       <h1>Learn</h1>

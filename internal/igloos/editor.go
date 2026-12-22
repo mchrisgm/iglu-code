@@ -78,6 +78,14 @@ func (r *Reconciler) editor(ctx context.Context, t store.ReconcileTargetsRow, ag
 			return err
 		}
 	}
+	if r.Learning != nil {
+		if info.Tutorials, err = r.Learning.Required(ctx, t.OwnerID.String(), r.ents); err != nil {
+			return err
+		}
+		for i, x := range info.Tutorials {
+			info.Tutorials[i].URL = r.svc.BaseURL + "/learn/" + url.PathEscape(x.ID) + "?source=editor"
+		}
+	}
 	sites, err := store.New(r.svc.pool).SitesOfIgloo(ctx, t.ID)
 	if err != nil {
 		return err

@@ -111,6 +111,11 @@
         "category": "Iglu"
       },
       {
+        "command": "iglu.openTutorial",
+        "title": "Open tutorial",
+        "category": "Iglu"
+      },
+      {
         "command": "iglu.shortcuts",
         "title": "Keyboard shortcuts",
         "category": "Iglu"
@@ -157,6 +162,10 @@
         },
         {
           "command": "iglu.openSite",
+          "when": "false"
+        },
+        {
+          "command": "iglu.openTutorial",
           "when": "false"
         }
       ]

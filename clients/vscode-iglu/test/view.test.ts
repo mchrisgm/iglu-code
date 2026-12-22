@@ -56,8 +56,9 @@ test('empty panels say so, and sources carry their actions', () => {
   assert.deepEqual(dataRows(withSource)[0], {
     label: 'demo', description: 'dev · read · ok', tooltip: 'postgres. Environment variables: DEMO_URL', context: 'iglu.source', command: { id: 'iglu.copySnippet', args: [0] }, icon: 'database',
   })
-  const tutorials = learnRows({ ...info, tutorials: [{ id: 'a', title: 'Optional', required: false, done: true }, { id: 'b', title: 'Required', required: true, done: false }] })
+  const tutorials = learnRows({ ...info, tutorials: [{ id: 'a', title: 'Optional', required: false, done: true, url: 'u' }, { id: 'b', title: 'Required', required: true, done: false, url: 'v' }] })
   assert.deepEqual(tutorials.map((r) => r.label), ['Get started in your igloo', 'Required', 'Optional'])
+  assert.deepEqual(tutorials[1].command, { id: 'iglu.openTutorial', args: [0] })
 })
 
 test('a source offers its snippets by language', () => {

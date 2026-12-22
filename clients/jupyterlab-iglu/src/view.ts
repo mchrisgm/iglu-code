@@ -15,7 +15,7 @@ export type EditorInfo = {
   ports: { port: number; process: string }[]
   sites: { name: string; state: string; url: string }[]
   jobs: { name: string; next_run?: string; last_result: string }[]
-  tutorials: { id: string; title: string; required: boolean; done: boolean }[]
+  tutorials: { id: string; title: string; required: boolean; done: boolean; url: string }[]
 }
 
 /** How long before an idle stop JupyterLab warns, as Iglu's notice does. */

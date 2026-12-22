@@ -1,7 +1,7 @@
 import * as vscode from 'vscode'
 import { socketPath, type EditorInfo } from './info'
 import { keepWorking, readIgloo, reportStep } from './socket'
-import { dataRows, hostingRows, iglooRows, jobRows, learnRows, pinWarnings, shouldWarn, snippetsOf, statusText, type Row } from './view'
+import { dataRows, hostingRows, iglooRows, jobRows, learnRows, pinWarnings, shouldWarn, snippetsOf, statusText, tutorialsOf, type Row } from './view'
 
 /** How often the extension asks the agent again. */
 const every = 30_000
@@ -165,6 +165,10 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('iglu.openSite', (i?: unknown) => {
       const site = which(info?.sites, i)
       if (site?.url.startsWith('https://')) void vscode.env.openExternal(vscode.Uri.parse(site.url))
+    }),
+    vscode.commands.registerCommand('iglu.openTutorial', (i: number) => {
+      const url = info && tutorialsOf(info)[i]?.url
+      if (url?.startsWith('https://')) void vscode.env.openExternal(vscode.Uri.parse(url))
     }),
     vscode.commands.registerCommand('iglu.shortcuts', () => vscode.commands.executeCommand('workbench.action.openGlobalKeybindings', 'iglu.')),
   )

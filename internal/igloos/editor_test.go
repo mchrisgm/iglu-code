@@ -9,7 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
+	"github.com/mchrisgm/iglu-code/internal/learning"
 )
 
 func TestEditorsAreToldAboutTheIglooAndKeepWorkingCountsAsUse(t *testing.T) {
@@ -111,5 +113,33 @@ func TestEditorsListTheAttachedSourcesWithSnippetsAndNoCredential(t *testing.T) 
 	if !strings.Contains(s.Snippets["python"], `iglu_data.read("trades-uat"`) || !strings.Contains(s.Snippets["r"], "DBI::dbConnect") ||
 		s.Snippets["sql"] != "iglu-data env trades-uat -- psql service=trades-uat" {
 		t.Errorf("snippets %+v", s.Snippets)
+	}
+}
+
+func TestEditorsListTheOwnersRequiredTutorials(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20200, 20299)
+	f.BaseURL = "https://iglu.example"
+	e := ents{"learning.required_tutorials": `[{"id":"handling-firm-data","due_days":14},{"id":"gone","due_days":1}]`}
+	maps.Copy(e, generous)
+	_, d, r := f.running(t, e)
+	r.Learning = learning.NewProgress(f.pool)
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	want := agentapi.EditorTutorial{ID: "handling-firm-data", Title: "Handling firm data in Iglu", Required: true, URL: "https://iglu.example/learn/handling-firm-data?source=editor"}
+	if got := d.editor[len(d.editor)-1].Tutorials; len(got) != 1 || got[0] != want {
+		t.Fatalf("tutorials %+v", got)
+	}
+	// Passing it in Iglu shows it done.
+	if _, err := f.pool.Exec(ctx, `INSERT INTO tutorial_progress (user_id, tutorial_id, version, status, passed_version, passed_at, completed_at)
+		VALUES ($1, 'handling-firm-data', 1, 'completed', 1, now(), now())`, f.owner); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.editor[len(d.editor)-1].Tutorials; !got[0].Done {
+		t.Errorf("after passing %+v", got)
 	}
 }

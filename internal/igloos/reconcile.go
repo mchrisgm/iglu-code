@@ -26,6 +26,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/hostapi"
+	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/notify"
@@ -80,6 +81,9 @@ type Reconciler struct {
 	// or not been bound by a running igloo.
 	drives                  *nodeDrives
 	staleSince, unusedSince map[string]time.Time
+	// Learning gives the owner's required tutorials to the editors (§12.20);
+	// nil sends none.
+	Learning *learning.Progress
 	// Activity records data traffic (§8.7); nil leaves it uncounted.
 	Activity *datasources.Activity
 	// flowsPrimed says this server has read the gateways' data counters

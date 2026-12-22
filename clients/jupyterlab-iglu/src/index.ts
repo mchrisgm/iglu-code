@@ -150,7 +150,7 @@ class Sidebar extends Widget {
         'Learn',
         ...(i.tutorials.length === 0
           ? [empty('The tutorial notebooks are in ~/tutorials.')]
-          : [el('ul', { className: 'iglu-List' }, ...[...i.tutorials].sort((a, b) => Number(b.required) - Number(a.required)).map((t) => el('li', {}, el('span', { className: 'iglu-Name' }, t.title), el('span', { className: 'iglu-Meta' }, [t.required && 'required', t.done && 'done'].filter(Boolean).join(' · ')))))]),
+          : [el('ul', { className: 'iglu-List' }, ...[...i.tutorials].sort((a, b) => Number(b.required) - Number(a.required)).map((t) => el('li', {}, t.url.startsWith('https://') ? el('a', { href: t.url, target: '_blank', rel: 'noopener noreferrer', className: 'iglu-Name' }, t.title) : el('span', { className: 'iglu-Name' }, t.title), el('span', { className: 'iglu-Meta' }, [t.required && 'required', t.done && 'done'].filter(Boolean).join(' · ')))))]),
       ),
       section('Help', el('div', { className: 'iglu-Actions' }, button('Open the igloo in Iglu', () => openLink(i.links.igloo)))),
     )

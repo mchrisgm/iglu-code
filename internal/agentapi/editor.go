@@ -99,6 +99,8 @@ type EditorTutorial struct {
 	Title    string `json:"title"`
 	Required bool   `json:"required"`
 	Done     bool   `json:"done"`
+	// URL opens the tutorial in Iglu.
+	URL string `json:"url"`
 }
 
 // SetEditor implements POST /editor.
