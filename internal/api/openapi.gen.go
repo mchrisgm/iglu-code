@@ -10685,6 +10685,9 @@ type ProjectDetail struct {
 		// Actor Who did it, by name.
 		Actor string    `json:"actor"`
 		At    time.Time `json:"at"`
+
+		// Failed It was tried and did not happen.
+		Failed bool `json:"failed"`
 	} `json:"activity"`
 	ArchivedAt *time.Time `json:"archived_at,omitempty"`
 
@@ -66971,6 +66974,9 @@ type SetProjectMembers200JSONResponse struct {
 		// Actor Who did it, by name.
 		Actor string    `json:"actor"`
 		At    time.Time `json:"at"`
+
+		// Failed It was tried and did not happen.
+		Failed bool `json:"failed"`
 	} `json:"activity"`
 	ArchivedAt *time.Time `json:"archived_at,omitempty"`
 

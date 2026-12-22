@@ -130,6 +130,9 @@ const activities: Record<string, string> = {
   'project.team_add': 'Added the team to the repository',
   'project.initial_commit': 'Committed the starter',
   'project.initial_commit_failed': 'Could not commit the starter',
+  'project.protection_apply': 'Protected the default branch',
+  'project.protection_apply_failed': 'Could not protect the default branch',
+  'project.protection_skip_failed': 'Left the default branch unprotected',
   'project.starter_download': 'Downloaded the starter',
   'project.starter_refused': 'Was refused the starter',
   'project.repo_add': 'Added a repository',
@@ -141,7 +144,8 @@ const activities: Record<string, string> = {
 }
 
 /** What an audited action on a project reads as in its Activity list; an unknown one as itself. */
-export const activityText = (action: string) => activities[action] ?? action
+export const activityText = (action: string, failed = false) =>
+  failed ? (activities[`${action}_failed`] ?? `Failed: ${activities[action] ?? action}`) : (activities[action] ?? action)
 
 export type ProjectEdit = { name: string; description: string; group: string }
 

@@ -135,6 +135,9 @@ func TestANewRepositorysBranchIsProtectedAfterItsFirstCommit(t *testing.T) {
 	if st := step(SetupStepFailed, 2); st.ProtectProblem == "" || st.Problem != "" {
 		t.Errorf("problems = %q and %q", st.ProtectProblem, st.Problem)
 	}
+	if a := decode[ProjectDetail](t, send(s, http.MethodGet, page, "", alice)).Activity; a[0].Action != "project.protection_apply" || !a[0].Failed || a[1].Failed {
+		t.Errorf("activity = %+v, want the failed step told apart", a)
+	}
 	tick()
 	step(SetupStepFailed, 2)
 	retry(http.StatusOK)

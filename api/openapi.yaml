@@ -18849,7 +18849,7 @@ components:
               description: The 20 latest audited changes to the project.
               items:
                 type: object
-                required: [at, action, actor]
+                required: [at, action, actor, failed]
                 properties:
                   at:
                     type: string
@@ -18859,6 +18859,9 @@ components:
                   actor:
                     type: string
                     description: Who did it, by name.
+                  failed:
+                    type: boolean
+                    description: It was tried and did not happen.
             can_manage:
               type: boolean
               description: The person may link repositories, archive and (with can_share) set collaborators.

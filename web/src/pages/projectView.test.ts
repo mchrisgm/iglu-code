@@ -174,6 +174,11 @@ describe('activityText', () => {
     expect(activityText('project.repo_add')).toBe('Added a repository')
     expect(activityText('project.future')).toBe('project.future')
   })
+  it('never reads a failure as done', () => {
+    expect(activityText('project.initial_commit', true)).toBe('Could not commit the starter')
+    expect(activityText('project.protection_skip', true)).toBe('Left the default branch unprotected')
+    expect(activityText('project.repo_create', true)).toBe('Failed: Created the repository')
+  })
 })
 
 describe('reposPath', () => {

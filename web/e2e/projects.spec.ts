@@ -256,6 +256,7 @@ test('a project says when its branch could not be protected', async ({ page }, t
   }).toPass({ timeout: 45_000 })
   await tidy(page)
   await shot(page, 'project-unprotected', project)
+  await expect(page.getByRole('list', { name: 'Latest changes' })).toContainText('Left the default branch unprotected')
   await setup.getByRole('button', { name: 'Retry' }).click()
   await expect(setup.getByRole('alert')).toContainText('An admin can set one up.')
 

@@ -62,6 +62,8 @@ type Catalogue<T extends Item, D extends { id: string; name: string }> = {
   meta: (item: T) => ReactNode[]
   /** What the admin must know above the list, from the list's answer. */
   notice?: (answer: Record<string, unknown>) => ReactNode
+  /** What names one, when that is not policies. */
+  namedBy?: string
   /** What deleting one takes, where it is not policies that name it. */
   deleting?: string
   Fields: (props: FieldsProps<D, T>) => ReactNode
@@ -267,7 +269,7 @@ function CatalogueEditor<T extends Item, D extends { id: string; name: string }>
               value={draft.id}
               maxLength={64}
               spellCheck={false}
-              help="Policies name it by this. It can’t be changed later."
+              help={`${c.namedBy ?? 'Policies'} name it by this. It can’t be changed later.`}
               onChange={(e) => {
                 setIdTouched(true)
                 edit({ id: e.target.value } as Partial<D>)
@@ -807,6 +809,7 @@ const protections: Catalogue<BranchProtection, ProtectionDraft> = {
   tour: 'branch-protection',
   hint: 'What a new repository’s default branch asks for. A repository location names the profile its new repositories get, and Iglu puts it on once the first commit is in.',
   empty: 'Create a profile, then choose it on a repository location.',
+  namedBy: 'Repository locations',
   deleting: 'Repository locations that name it must choose another first. Branches already protected keep their rules.',
   notice: (answer) => <IdentityNotice text={identityWarning(answer.identities as Identities)} />,
   draft: protectionDraft,

@@ -11132,6 +11132,8 @@ export interface components {
                 action: string;
                 /** @description Who did it, by name. */
                 actor: string;
+                /** @description It was tried and did not happen. */
+                failed: boolean;
             }[];
             /** @description The person may link repositories, archive and (with can_share) set collaborators. */
             can_manage: boolean;

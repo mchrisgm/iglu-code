@@ -235,7 +235,7 @@ function ProjectView({ project: p, onChanged, onReload }: { project: ProjectDeta
                 <div className="rows__meta">
                   <span>{when(new Date(a.at))}</span>
                   <span>{a.actor}</span>
-                  <span>{activityText(a.action)}</span>
+                  <span>{activityText(a.action, a.failed)}</span>
                 </div>
               </li>
             ))}
