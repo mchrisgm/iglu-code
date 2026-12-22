@@ -43,6 +43,11 @@ const (
 // odbc-postgresql, odbc-mariadb), by source type.
 var odbcDrivers = map[string]string{"mssql": "ODBC Driver 18 for SQL Server", "postgres": "PostgreSQL Unicode", "mysql": "MariaDB Unicode"}
 
+// systemCAs is the igloo's trust store in one file, with Iglu's CA bundles
+// (§9.1). Debian 12's libpq has no "system", and without a file named the
+// Postgres clients look for ~/.postgresql/root.crt and refuse to connect.
+const systemCAs = "/etc/ssl/certs/ca-certificates.crt"
+
 // driverLibs is where each driver's library is installed, as a glob.
 var driverLibs = map[string]string{
 	"ODBC Driver 18 for SQL Server": "/opt/microsoft/msodbcsql18/lib64/libmsodbcsql-18.*.so*",
@@ -266,6 +271,14 @@ func yesNo(v string) string {
 	return "no"
 }
 
+// pqRoot is the ODBC line that names the CAs a verifying Postgres sslmode needs.
+func pqRoot(sslmode string) string {
+	if !strings.HasPrefix(sslmode, "verify-") {
+		return ""
+	}
+	return "pqopt = sslrootcert=" + systemCAs + "\n"
+}
+
 // dataFiles is every data file's content by path.
 func dataFiles(sources []agentapi.DataSource) map[string]string {
 	const head = "# Written by iglu-agent from the igloo's attached data sources (spec §8.6). Changes here are replaced.\n"
@@ -287,23 +300,28 @@ func dataFiles(sources []agentapi.DataSource) map[string]string {
 				"IGLU_"+name, s.Name, odbcDrivers["mssql"], s.Host, s.Port, s.Database, encrypt, yesNo(set["trust_server_certificate"]), intent)
 		case "postgres":
 			sslmode := cmpOr(set["sslmode"], "verify-full")
-			fmt.Fprintf(&odbc, "[%s]\nDescription = %s\nDriver = %s\nServername = %s\nPort = %d\nDatabase = %s\nSSLmode = %s\n\n",
-				"IGLU_"+name, s.Name, odbcDrivers["postgres"], s.Host, s.Port, s.Database, sslmode)
+			fmt.Fprintf(&odbc, "[%s]\nDescription = %s\nDriver = %s\nServername = %s\nPort = %d\nDatabase = %s\nSSLmode = %s\n%s\n",
+				"IGLU_"+name, s.Name, odbcDrivers["postgres"], s.Host, s.Port, s.Database, sslmode, pqRoot(sslmode))
 			fmt.Fprintf(&pg, "[%s]\nhost=%s\nport=%d\ndbname=%s\nsslmode=%s\n", s.Slug, s.Host, s.Port, s.Database, sslmode)
 			if strings.HasPrefix(sslmode, "verify-") {
-				pg.WriteString("sslrootcert=system\n") // the system trust store, with Iglu's CA bundles (§9.1)
+				pg.WriteString("sslrootcert=" + systemCAs + "\n")
 			}
 			if v := set["target_session_attrs"]; v != "" {
 				fmt.Fprintf(&pg, "target_session_attrs=%s\n", v)
 			}
 			pg.WriteString("\n")
 		case "mysql":
-			fmt.Fprintf(&odbc, "[%s]\nDescription = %s\nDriver = %s\nSERVER = %s\nPORT = %d\nDATABASE = %s\n\n", "IGLU_"+name, s.Name, odbcDrivers["mysql"], s.Host, s.Port, s.Database)
-			cnf := fmt.Sprintf("%s# Use it with: mysql --defaults-group-suffix=-iglu-%s\n[client-iglu-%s]\nhost=%s\nport=%d\ndatabase=%s\n", head, s.Slug, s.Slug, s.Host, s.Port, s.Database)
-			if v := set["tls_mode"]; v != "" {
-				cnf += "ssl-mode=" + strings.ToUpper(v) + "\n"
+			// The templates' MariaDB driver and client refuse a server without TLS
+			// only when they also check its certificate and name, so VERIFY_CA
+			// checks both here; iglu_data tells the two apart.
+			odbcTLS, cnfTLS := "SSLCA = "+systemCAs+"\nSSLVERIFY = 1\n", "ssl-ca="+systemCAs+"\nssl-verify-server-cert=1\n"
+			if set["tls_mode"] == "REQUIRED" {
+				odbcTLS, cnfTLS = "", "ssl\nssl-verify-server-cert=0\n"
 			}
-			files[filepath.Join(mysqlConfDir, "iglu-"+s.Slug+".cnf")] = cnf
+			fmt.Fprintf(&odbc, "[%s]\nDescription = %s\nDriver = %s\nSERVER = %s\nPORT = %d\nDATABASE = %s\nFORCETLS = 1\n%s\n",
+				"IGLU_"+name, s.Name, odbcDrivers["mysql"], s.Host, s.Port, s.Database, odbcTLS)
+			cnf := fmt.Sprintf("%s# Use it with: mysql --defaults-group-suffix=-iglu-%s\n[client-iglu-%s]\nhost=%s\nport=%d\ndatabase=%s\n", head, s.Slug, s.Slug, s.Host, s.Port, s.Database)
+			files[filepath.Join(mysqlConfDir, "iglu-"+s.Slug+".cnf")] = cnf + cnfTLS
 		case "oracle":
 			fmt.Fprintf(&tns, "IGLU_%s =\n  (DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = %s)(PORT = %d))\n    (CONNECT_DATA = (SERVICE_NAME = %s)))\n\n", name, s.Host, s.Port, s.Database)
 		case "odbc_generic":
@@ -311,6 +329,9 @@ func dataFiles(sources []agentapi.DataSource) map[string]string {
 			for _, k := range sortedKeys(set) {
 				if k != "driver" {
 					fmt.Fprintf(&odbc, "%s = %s\n", k, set[k])
+				}
+				if strings.HasPrefix(set["driver"], "PostgreSQL") && strings.EqualFold(k, "sslmode") {
+					odbc.WriteString(pqRoot(strings.ToLower(set[k])))
 				}
 			}
 			odbc.WriteString("\n")

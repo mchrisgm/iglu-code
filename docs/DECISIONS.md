@@ -10358,3 +10358,18 @@ real. D-180 to D-186 record what the fixes decided.
   latency histogram, since the target is for a server and not for a busy laptop.
 - Jobs and alerts in search (#315), the Report a problem link (#312) and the Windows
   shortcut (#321) wait for P2.
+
+## D-618: Encryption to MySQL and PostgreSQL sources (§8.6, #371)
+
+Checked with Debian 12's own clients against real servers with a right certificate, a
+certificate for another name, and no TLS at all.
+
+- **One file of CAs.** Every client is pointed at `/etc/ssl/certs/ca-certificates.crt`.
+  `sslrootcert=system` needs libpq 16, and Debian 12 has 15.
+- **MySQL `VERIFY_CA` also checks the name** in ODBC and the `mysql` command, because
+  MariaDB's connector 3.1 has one switch for both. It is stricter than asked, never looser.
+- **MySQL `REQUIRED` cannot be enforced there.** The same connector refuses a server without
+  TLS only when it also checks the certificate. `iglu_data` looks at the socket and refuses.
+  The default stays `VERIFY_IDENTITY`, and the guide says why.
+- **`iglu_data.engine` opens every connection through `connect`**, so the TLS rules and the
+  credential come from one place, and a pool never keeps a password that has expired.

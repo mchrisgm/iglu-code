@@ -262,6 +262,24 @@ connection files, which never hold a password or token:
 | Snowflake, Databricks, Azure storage | `~/.iglu/data/<slug>.json` |
 | Every type | `IGLU_DATA_<SLUG>_*` variables in `/etc/profile.d/iglu-data.sh`, and a section in `~/data/README.md` |
 
+### Encryption to databases
+
+These files, and `iglu_data`, apply the source's own encryption setting and check
+certificates against the igloo's trust store, which holds the firm's CA bundles. A
+connection that does not meet the setting fails instead of falling back:
+
+| Setting | ODBC and the `mysql` and `psql` commands | `iglu_data` (`connect`, `engine`, `read`) |
+|---|---|---|
+| PostgreSQL `verify-full`, `verify-ca`, `require` | As named. | As named. |
+| MySQL `VERIFY_IDENTITY` | Checks the certificate and the host name. | The same. |
+| MySQL `VERIFY_CA` | Checks the host name too: the MariaDB clients in the templates cannot check one without the other. | Checks the certificate only. |
+| MySQL `REQUIRED` | Encrypts without checking the certificate, and goes on **without encryption** when the server offers none. | Encrypts without checking the certificate; refuses a server that offers none. |
+
+So prefer `VERIFY_IDENTITY`, the default. `iglu_data.url()` gives a URL for tools that
+need one, but PyMySQL 1.0 follows it to a MySQL server without encryption; use
+`iglu_data.engine()` where you can. SQL Server follows `encrypt`. The Oracle entry is
+plain TCP, so turn on Oracle's native network encryption at the server.
+
 The README marks PROD, confidential and restricted sources and shows how to
 connect. Shared drives are listed there and mounted at the next restart.
 

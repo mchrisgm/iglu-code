@@ -1,5 +1,6 @@
 import json
 import os
+import ssl
 import stat
 import struct
 import sys
@@ -32,6 +33,15 @@ export IGLU_DATA_PRICES_TYPE='http_api'
 export IGLU_DATA_PRICES_URL='https://prices.firm.example'
 export IGLU_DATA_PRICES_HEADER='X-Api-Key'
 export IGLU_DATA_SHARE_TYPE='smb'
+export IGLU_DATA_CRM_TYPE='mysql'
+export IGLU_DATA_CRM_HOST='crm.firm.example'
+export IGLU_DATA_CRM_PORT='3306'
+export IGLU_DATA_CRM_DATABASE='crm'
+export IGLU_DATA_CRM_TLS_MODE='VERIFY_IDENTITY'
+export IGLU_DATA_OLDCRM_TYPE='mysql'
+export IGLU_DATA_OLDCRM_TLS_MODE='REQUIRED'
+export IGLU_DATA_FEED_TYPE='odbc_generic'
+export IGLU_DATA_FEED_DSN='IGLU_FEED'
 """
 
 CREDENTIALS = {
@@ -40,6 +50,9 @@ CREDENTIALS = {
     "refdata": {"IGLU_DATA_REFDATA_USER": "svc_refdata", "IGLU_DATA_REFDATA_PASSWORD": "pw"},
     "lake": {"AWS_ACCESS_KEY_ID": "ASIA1"},
     "prices": {"IGLU_DATA_PRICES_TOKEN": "k3y"},
+    "crm": {"IGLU_DATA_CRM_USER": "svc_crm", "IGLU_DATA_CRM_PASSWORD": "pw"},
+    "oldcrm": {"IGLU_DATA_OLDCRM_USER": "svc_crm", "IGLU_DATA_OLDCRM_PASSWORD": "pw"},
+    "feed": {"IGLU_DATA_FEED_USER": "u", "IGLU_DATA_FEED_PASSWORD": "pw"},
 }
 
 
@@ -58,7 +71,7 @@ class IgluDataTest(unittest.TestCase):
                     "    print('iglu-data: That data source is not attached to this igloo.', file=sys.stderr); sys.exit(1)\n"
                     "print(json.dumps(c[sys.argv[2]]))\n" % (sys.executable, CREDENTIALS))
         os.chmod(iglu_data.HELPER, stat.S_IRWXU)
-        self.addCleanup(lambda: [sys.modules.pop(m, None) for m in ("pyodbc", "psycopg", "boto3")])
+        self.addCleanup(lambda: [sys.modules.pop(m, None) for m in ("pyodbc", "psycopg", "boto3", "pymysql", "sqlalchemy")])
 
     def fake(self, name, **attrs):
         m = types.ModuleType(name)
@@ -81,12 +94,48 @@ class IgluDataTest(unittest.TestCase):
         with self.assertRaisesRegex(iglu_data.Error, "not a data source"):
             iglu_data.credential("../etc")
 
-    def test_url_escapes_the_credential(self):
-        self.assertEqual(iglu_data.url("trades-uat"),
-                         "mssql+pyodbc://svc%40x:p%7Dw%3A%2F@trades-uat.firm.example:1433/Trades?driver=ODBC%20Driver%2018%20for%20SQL%20Server")
-        self.assertEqual(iglu_data.url("refdata"), "postgresql+psycopg://svc_refdata:pw@refdata.firm.example:5432/reference")
+    def test_url_escapes_the_credential_and_keeps_the_tls_settings(self):
+        self.assertEqual(iglu_data.url("trades-uat"), "mssql+pyodbc://svc%40x:p%7Dw%3A%2F@IGLU_TRADES_UAT")
+        self.assertEqual(iglu_data.url("refdata"), "postgresql+psycopg://svc_refdata:pw@/?service=refdata")
+        self.assertEqual(iglu_data.url("crm"), "mysql+pymysql://svc_crm:pw@crm.firm.example:3306/crm"
+                         "?ssl_ca=/etc/ssl/certs/ca-certificates.crt&ssl_check_hostname=true")
+        self.assertTrue(iglu_data.url("oldcrm").endswith("?ssl_verify_cert=0"))
         with self.assertRaisesRegex(iglu_data.Error, "token"):
             iglu_data.url("risk")
+        with self.assertRaisesRegex(iglu_data.Error, "not a database SQLAlchemy reaches"):
+            iglu_data.url("feed")
+
+    def mysql(self, encrypted):
+        got = {}
+        sock = ssl.SSLSocket.__new__(ssl.SSLSocket) if encrypted else object()
+        self.fake("pymysql", connect=lambda **kw: got.update(kw) or types.SimpleNamespace(_sock=sock, close=lambda: got.update(closed=True)))
+        return got
+
+    def test_mysql_connects_with_the_sources_tls_mode_only(self):
+        got = self.mysql(encrypted=True)
+        iglu_data.connect("crm")
+        self.assertEqual((got["ssl"].check_hostname, got["ssl"].verify_mode), (True, ssl.CERT_REQUIRED))
+        iglu_data.connect("oldcrm")
+        self.assertEqual((got["ssl"].check_hostname, got["ssl"].verify_mode), (False, ssl.CERT_NONE))
+        got = self.mysql(encrypted=False)
+        with self.assertRaisesRegex(iglu_data.Error, "no encrypted connection"):
+            iglu_data.connect("oldcrm")
+        self.assertTrue(got["closed"])
+
+    def test_an_engine_opens_its_connections_through_connect(self):
+        made = {}
+        self.fake("sqlalchemy", create_engine=lambda url, creator, **kw: made.update(url=url, creator=creator, kw=kw))
+        got = self.mysql(encrypted=True)
+        iglu_data.engine("crm", echo=True)
+        self.assertEqual((made["url"], made["kw"]), ("mysql+pymysql://", {"echo": True}))
+        made["creator"]()
+        self.assertEqual((got["client_flag"], got["ssl"].check_hostname), (2, True))
+        self.fake("psycopg", connect=lambda **kw: kw)
+        iglu_data.engine("refdata")
+        self.assertEqual(made["url"], "postgresql+psycopg://")
+        self.assertEqual(made["creator"]()["service"], "refdata")
+        with self.assertRaisesRegex(iglu_data.Error, "not a database SQLAlchemy reaches"):
+            iglu_data.engine("feed")
 
     def test_connect_uses_the_dsn_and_passes_entra_tokens_before_connecting(self):
         calls = []

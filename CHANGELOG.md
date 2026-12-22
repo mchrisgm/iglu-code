@@ -992,6 +992,12 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Security
 
+- MySQL and PostgreSQL sources are now reached with the encryption their settings ask for.
+  Before, a MySQL connection from ODBC or Python was never encrypted, whatever `tls_mode`
+  said, the `mysql` command refused to start, and PostgreSQL with `verify-full` could not
+  connect at all. A source whose server has a wrong or missing certificate stops working
+  until the server or the source's setting is put right. Igloos get this with the next
+  template version you build.
 - Information barriers (§5.9) now also stop adding a project collaborator, opening a hosted
   site and approving a download across a barrier. These three were not checked before.
 - Inviting someone into a group that holds a role, and merging two people, now meet the same
