@@ -3,7 +3,7 @@ import { callArguments, callResult, toolTitle } from './assistantView'
 
 test('a call is told in plain words', () => {
   expect(toolTitle('job_log_tail')).toBe('Job log tail')
-  expect(callArguments({ igloo: 'risk', save_anyway: 'true' })).toBe('igloo: risk, save anyway: true')
+  expect(callArguments({ confirm: 'true', igloo: 'risk', data_source: 'share' })).toBe('igloo: risk, data source: share')
   expect(callArguments({})).toBe('')
 })
 

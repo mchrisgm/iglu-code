@@ -77,7 +77,7 @@ var mockPolicies = []struct {
 		"projects.repo_locations": []string{"firm-github", "quant-ado"}, "projects.naming_rules": []string{"team-repos", "personal-repos"},
 		"projects.repo_templates":     []string{"blank", "python-package", "data-analysis", "streamlit-app", "fastapi-service", "react-vite"},
 		"projects.allowed_visibility": "internal"}},
-	{"AI-Pilot", "The AI assistant pilot.", policies.Grant, map[string]any{"ai.ai_providers": []string{"firm-gateway"}}},
+	{"AI-Pilot", "The AI assistant pilot.", policies.Grant, map[string]any{"ai.ai_providers": []string{"firm-gateway"}, "ai.mcp": "actions", "ai.mcp_logs": true}},
 	{"Jobs-Scheduled", "Scheduled jobs.", policies.Grant, map[string]any{"jobs.jobs": "scheduled", "jobs.max_schedules": 5,
 		"jobs.max_concurrent_jobs": 2, "jobs.max_job_runtime_hours": 8}},
 	{"Hosting-Firm", "Sites visible across the firm.", policies.Grant, map[string]any{"hosting.enabled": true, "hosting.max_exposure": "firm",

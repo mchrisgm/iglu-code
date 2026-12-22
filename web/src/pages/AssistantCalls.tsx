@@ -16,8 +16,8 @@ export function AssistantCalls() {
   if (activity.status === 'error' && activity.error.status === 401) return null
   const { mcp, calls } = activity.status === 'ready' ? activity.data : { mcp: undefined, calls: [] }
   return (
-    <section aria-labelledby="assistant-calls-heading" data-tour="profile-assistants">
-      <h3 id="assistant-calls-heading">AI assistants</h3>
+    <>
+      <h3 data-tour="profile-assistants">AI assistants</h3>
       {activity.status === 'loading' && <Skeleton label="Loading what AI assistants did" />}
       {activity.status === 'error' && (
         <ErrorState title="Can’t load what AI assistants did" onRetry={activity.retry}>
@@ -62,6 +62,6 @@ export function AssistantCalls() {
           </Button>
         </div>
       )}
-    </section>
+    </>
   )
 }

@@ -20,8 +20,9 @@ export function callResult(c: Pick<McpCall, 'result' | 'action'>): { tone: 'succ
   return c.action ? { tone: 'success', text: 'Done' } : { tone: 'neutral', text: 'Read' }
 }
 
-/** What the tool was given, as one line. */
+/** What the tool was given, as one line. How the call went says whether it was confirmed. */
 export const callArguments = (given: McpCall['arguments']): string =>
   Object.entries(given)
+    .filter(([name]) => name !== 'confirm')
     .map(([name, value]) => `${words(name)}: ${value}`)
     .join(', ')
