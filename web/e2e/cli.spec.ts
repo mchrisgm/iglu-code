@@ -103,6 +103,13 @@ test('the iglu command reaches a site and a port, until an admin closes the tunn
     const after = start('ls')
     expect(await after.ended).toBe(1)
     expect(after.said()).toContain('Run iglu login')
+    // Wes may run two igloos, and hosting.spec.ts needs both.
+    await page.goto('/')
+    await page.evaluate(async () => {
+      const mine = async () => ((await (await fetch('/api/igloos')).json()) as { igloos: { id: string; name: string }[] }).igloos.filter((i) => i.name === 'cli-test')
+      for (const i of await mine()) await fetch(`/api/igloos/${i.id}?confirm=${i.name}`, { method: 'DELETE' })
+      for (let tries = 0; tries < 150 && (await mine()).length > 0; tries++) await new Promise((r) => setTimeout(r, 200))
+    })
   } finally {
     running.forEach((r) => r.stop())
     await Promise.all(running.map((r) => r.ended))
