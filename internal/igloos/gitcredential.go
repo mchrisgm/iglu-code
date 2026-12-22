@@ -97,7 +97,8 @@ func (s *Service) GitCredential(ctx context.Context, r GitRequest) (GitCredentia
 	if err != nil {
 		return GitCredential{}, err
 	}
-	write = write && found.CanPush
+	// Azure DevOps does not say who may push; it refuses them itself.
+	write = write && (found.CanPush || found.Provider == source.AzureDevOps)
 	taken := false
 	if err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)

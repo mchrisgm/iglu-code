@@ -34,6 +34,10 @@ func (r repos) Repo(_ context.Context, _, provider, fullName string) (source.Rep
 	if r.signedOut {
 		return source.Repo{}, source.ErrSignIn
 	}
+	// As AzureDevOpsProvider lists it: who may push is not said.
+	if provider == source.AzureDevOps && fullName == "firm/proj/models" {
+		return source.Repo{Provider: source.AzureDevOps, Org: "firm", Project: "proj", Name: "models", FullName: fullName}, nil
+	}
 	if provider != source.GitHub || fullName != "firm/app" {
 		return source.Repo{}, source.ErrNoRepo
 	}
