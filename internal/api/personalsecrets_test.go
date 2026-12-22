@@ -46,7 +46,7 @@ func TestPersonalSecretsAreThePersonsOwnAndNeverShown(t *testing.T) {
 			t.Errorf("%s = %d %s", c.what, rec.Code, rec.Body)
 		}
 	}
-	if rec := send(s, http.MethodPost, path, `{"name":"SECOND","value":"x","delivery":"file"}`, dave); rec.Code != http.StatusCreated {
+	if rec := send(s, http.MethodPost, path, `{"name":"SECOND","value":"second-dave-secret","delivery":"file"}`, dave); rec.Code != http.StatusCreated {
 		t.Fatalf("second = %d %s", rec.Code, rec.Body)
 	}
 	if rec := send(s, http.MethodPost, path, `{"name":"THIRD","value":"x","delivery":"env"}`, dave); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "too_many" {
@@ -70,7 +70,7 @@ func TestPersonalSecretsAreThePersonsOwnAndNeverShown(t *testing.T) {
 
 	// The value is sealed in the database, and no audit record holds it.
 	var sealed []byte
-	if err := pool.QueryRow(t.Context(), `SELECT value_enc FROM personal_secrets WHERE name = 'SECOND'`).Scan(&sealed); err != nil || bytes.Contains(sealed, []byte("x\"")) || len(sealed) < 20 {
+	if err := pool.QueryRow(t.Context(), `SELECT value_enc FROM personal_secrets WHERE name = 'SECOND'`).Scan(&sealed); err != nil || bytes.Contains(sealed, []byte("second-dave-secret")) || len(sealed) < 20 {
 		t.Errorf("stored %q %v", sealed, err)
 	}
 	var actions, details string
