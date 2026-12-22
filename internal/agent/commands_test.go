@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
@@ -198,5 +199,20 @@ func TestALongOrUnprintableCommandIsMadeStorable(t *testing.T) {
 	e := c.kept[0]
 	if e.Dir != "/a\tb\\n" || !strings.HasPrefix(e.Command, "echo \ufffd[31m\ufffd\nTOKEN=[masked] éé") || len([]rune(e.Command)) != agentapi.MaxCommandLine || !strings.HasSuffix(e.Command, "…") {
 		t.Errorf("event = %q in %q (%d characters)", e.Command[:60], e.Dir, len([]rune(e.Command)))
+	}
+}
+
+func TestAReportStaysUnderIglusSizeLimit(t *testing.T) {
+	c, sent, _ := commandsIn(t)
+	if err := c.set(true, nil); err != nil {
+		t.Fatal(err)
+	}
+	for range agentapi.MaxCommandEvents {
+		c.take([]byte("<13>x iglu-command: 1700000000\t0\t/dev/pts/0\t/home/dev\t" + strings.Repeat("<", agentapi.MaxCommandLine))) // six bytes each as JSON
+	}
+	c.Flush(t.Context())
+	raw, err := json.Marshal((*sent)[0])
+	if n := len((*sent)[0].Events); err != nil || len(raw) > 1<<20 || n == 0 || n+len(c.kept) != agentapi.MaxCommandEvents {
+		t.Errorf("a report of %d commands is %d bytes, %d wait (%v)", n, len(raw), len(c.kept), err)
 	}
 }

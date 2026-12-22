@@ -35,6 +35,8 @@ const (
 	hookLine = "[ ! -r " + hookFile + " ] || . " + hookFile + "\n"
 	// maxCommands bounds what waits while Iglu does not answer.
 	maxCommands = 5000
+	// maxReport bounds a report's JSON; Iglu's internal listener takes 1 MB.
+	maxReport = 512 << 10
 )
 
 // Commands records the commands typed in the igloo's terminals while command
@@ -304,7 +306,12 @@ func (c *Commands) Flush(ctx context.Context) {
 	c.reporting.Lock()
 	defer c.reporting.Unlock()
 	c.mu.Lock()
-	n := min(len(c.kept), agentapi.MaxCommandEvents)
+	n, size := 0, 0
+	for n < min(len(c.kept), agentapi.MaxCommandEvents) && size < maxReport {
+		raw, _ := json.Marshal(c.kept[n]) // text and numbers: it cannot fail
+		size += len(raw)
+		n++
+	}
 	b := agentapi.CommandEvents{Events: c.kept[:n:n], Lost: c.lost}
 	c.kept, c.lost = c.kept[n:], 0
 	c.mu.Unlock()
