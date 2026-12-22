@@ -11436,10 +11436,10 @@ paths:
       description: |
         The password is sealed with Iglu's keyring and never shown again; it
         leaves Iglu only through the data broker, into the igloo's tmpfs.
-        With `remember: false` nothing is stored: Iglu keeps it in memory
-        until this session ends. 403 `not_allowed` when the source does not
-        take personal credentials; 404 `not_found`; 422 `invalid` naming the
-        field.
+        With `remember: false` it is kept, sealed the same way, only until
+        this session ends, in a table no backup holds. 403 `not_allowed`
+        when the source does not take personal credentials; 404 `not_found`;
+        422 `invalid` naming the field.
       tags: [me]
       parameters:
         - name: source
@@ -17496,7 +17496,7 @@ components:
         remember:
           type: boolean
           default: true
-          description: False keeps it in memory for this session only.
+          description: False keeps it only until this session ends.
     DataCredentialSource:
       type: object
       required: [slug, name, type, environment, classification]

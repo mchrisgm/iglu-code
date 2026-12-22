@@ -7106,7 +7106,7 @@ type DataCredential struct {
 type DataCredentialDraft struct {
 	Password *string `json:"password,omitempty"`
 
-	// Remember False keeps it in memory for this session only.
+	// Remember False keeps it only until this session ends.
 	Remember *bool  `json:"remember,omitempty"`
 	Username string `json:"username"`
 }

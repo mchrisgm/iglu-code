@@ -6722,10 +6722,10 @@ export interface paths {
          * Store the person's own credential for a source.
          * @description The password is sealed with Iglu's keyring and never shown again; it
          *     leaves Iglu only through the data broker, into the igloo's tmpfs.
-         *     With `remember: false` nothing is stored: Iglu keeps it in memory
-         *     until this session ends. 403 `not_allowed` when the source does not
-         *     take personal credentials; 404 `not_found`; 422 `invalid` naming the
-         *     field.
+         *     With `remember: false` it is kept, sealed the same way, only until
+         *     this session ends, in a table no backup holds. 403 `not_allowed`
+         *     when the source does not take personal credentials; 404 `not_found`;
+         *     422 `invalid` naming the field.
          */
         put: operations["putMyDataCredential"];
         post?: never;
@@ -10320,7 +10320,7 @@ export interface components {
             username: string;
             password: string;
             /**
-             * @description False keeps it in memory for this session only.
+             * @description False keeps it only until this session ends.
              * @default true
              */
             remember: boolean;
