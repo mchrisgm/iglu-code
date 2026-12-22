@@ -170,6 +170,58 @@ func TestReconcilePointsTheIglooAtTheIglooResolver(t *testing.T) {
 	}
 }
 
+// §7.4: a name that resolves somewhere new moves its rule, and is audited.
+func TestReconcileAuditsADataNameThatResolvesElsewhere(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id, _, r := f.running(t, generous)
+	allowed := func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")} }
+	catalog, access := datasources.NewCatalog(f.pool, allowed), datasources.NewAccess(f.pool)
+	src, err := catalog.Create(ctx, "warehouse", datasources.Draft{Name: "Warehouse", Type: "postgres", Environment: "uat", Classification: "internal",
+		Owners: []string{f.owner}, Config: datasources.Config{Host: "db.firm.example", Database: "w"}, AuthModes: []string{"user_password"}, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := access.Attach(ctx, id.String(), src, datasources.Use{Mode: "read", AuthMode: "user_password"}); err != nil {
+		t.Fatal(err)
+	}
+	on := true
+	pass := func(addr string) {
+		t.Helper()
+		// A new Delivery each time: an answer is otherwise kept for five minutes.
+		r.Data = &datasources.Delivery{Allowed: allowed,
+			Checker: &datasources.Checker{Catalog: catalog, Access: access, Fields: dataRules{&on}, Decode: func(string, any) error { return nil }},
+			Resolve: func(context.Context, string) ([]netip.Addr, error) {
+				return []netip.Addr{netip.MustParseAddr(addr)}, nil
+			}}
+		if err := r.Pass(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	audited := func() []string {
+		t.Helper()
+		var got []string
+		if err := f.pool.QueryRow(ctx, `SELECT coalesce(array_agg((details_json->'changes'->>'source') || ' ' || (details_json->'changes'->>'old') || ' ' || (details_json->'changes'->>'new') ORDER BY id), '{}')
+			FROM audit_events WHERE action = 'igloo.reconcile' AND details_json->>'what' = 'data_firewall' AND target_id = $1`, id.String()).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	pass("10.20.1.5")
+	before := audited()
+	pass("10.20.1.5")
+	if got := audited(); len(got) != len(before) {
+		t.Errorf("an unchanged address was audited: %v", got)
+	}
+	pass("10.20.1.9")
+	if got := audited(); len(got) != len(before)+1 || got[len(got)-1] != `warehouse ["10.20.1.5:5432"] ["10.20.1.9:5432"]` {
+		t.Errorf("audited %q", got)
+	}
+	if slices.Contains(f.fixes(t, id), "firewall") {
+		t.Error("a re-resolved name is not drift")
+	}
+}
+
 // shaped is generous entitlements, with the policy version that granted the cores.
 type shaped struct{ version int }
 

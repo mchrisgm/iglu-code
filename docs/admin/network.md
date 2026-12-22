@@ -54,6 +54,10 @@ host names of enabled sources that igloos reach directly, such as databases. HTT
 go through the egress proxy and drives are mounted by the node, so they need none.
 A forwarded name also answers for names under it.
 
+Iglu resolves the names of sources reached directly every five minutes. When one moves,
+it replaces the igloo's firewall rules and writes an `igloo.reconcile` audit event
+(`what: data_firewall`) with the source and the old and new addresses.
+
 ## The firewall every igloo has
 
 Iglu turns on the container's Proxmox firewall with the IP and MAC filters, drops

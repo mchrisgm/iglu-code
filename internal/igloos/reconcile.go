@@ -9,10 +9,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/netip"
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -417,6 +419,8 @@ func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, 
 		}
 	}
 	var files []agentapi.DataSource
+	// Sources whose status changed have their own audit record.
+	restated := map[string]bool{}
 	if r.Data != nil {
 		var stored map[string]json.RawMessage
 		if err := json.Unmarshal(settings, &stored); err != nil {
@@ -443,6 +447,7 @@ func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, 
 			// A source that changed state may have a cached credential in the
 			// igloo, which the agent drops as it takes the files (§8.6).
 			if c.From != c.To {
+				restated[c.Source] = true
 				if err := store.New(r.svc.pool).SetIglooDataFilesHash(ctx, store.SetIglooDataFilesHashParams{ID: t.ID}); err != nil {
 					return nil, err
 				}
@@ -454,6 +459,11 @@ func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, 
 	}
 	done, err := network.Apply(ctx, r.svc.pve, t.Node, int(t.Vmid.Int32), want)
 	r.flush(ctx, t, done.Dropped)
+	if !t.NetworkCut {
+		if err := r.dataMoved(ctx, t, done, restated); err != nil {
+			return nil, err
+		}
+	}
 	if err != nil {
 		return nil, fmt.Errorf("firewall: %w", err)
 	}
@@ -461,6 +471,40 @@ func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, 
 		return files, r.fixed(ctx, t, "firewall", map[string]any{"rules": restored})
 	}
 	return files, nil
+}
+
+// dataMoved audits the data rules added or dropped for a source that stayed
+// as it was: its name resolved somewhere else (spec §7.4).
+func (r *Reconciler) dataMoved(ctx context.Context, t store.ReconcileTargetsRow, done network.Applied, restated map[string]bool) error {
+	type moved struct{ old, new []string }
+	sources := map[string]*moved{}
+	of := func(x proxmox.Rule) *moved {
+		_, slug, _ := strings.Cut(x.Comment, ":"+network.DataPurpose)
+		if !network.IsData(x) || restated[slug] {
+			return &moved{}
+		}
+		if sources[slug] == nil {
+			sources[slug] = &moved{old: []string{}, new: []string{}}
+		}
+		return sources[slug]
+	}
+	for _, x := range done.Dropped {
+		m := of(x)
+		m.old = append(m.old, net.JoinHostPort(x.Dest, x.Dport))
+	}
+	for _, x := range done.Added {
+		m := of(x)
+		m.new = append(m.new, net.JoinHostPort(x.Dest, x.Dport))
+	}
+	for slug, m := range sources {
+		slog.InfoContext(ctx, "a data source's firewall rules moved", "event", "igloo.data_firewall", "igloo_id", t.ID.String(),
+			"source", slug, "old", m.old, "new", m.new)
+		if err := r.svc.audit.Write(ctx, audit.Event{Action: "igloo.reconcile", TargetType: "igloo", TargetID: t.ID.String(), Outcome: audit.Success,
+			Details: map[string]any{"what": "data_firewall", "changes": map[string]any{"source": slug, "old": m.old, "new": m.new}}}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // dataFiles sends the agent the attached sources when they changed since it
