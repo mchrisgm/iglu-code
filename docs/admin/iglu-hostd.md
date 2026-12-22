@@ -6,10 +6,6 @@ for Iglu under `/srv/iglu/drives/`; Proxmox then bind-mounts them into igloos (s
 §8.5). It serves a fixed list of actions to Iglu alone, over mutual TLS, on the
 node's management address, and logs every action to journald.
 
-> Status: the daemon, its certificates, credentials, mounting, drive mount
-> points, health checks and conntrack are built, and Iglu uses them.
-> Suspending mounts for data hours windows arrives in a later slice of P1.
-
 ## Certificates
 
 `iglu-hostd` has its own certificate authority. Only certificates it signed for

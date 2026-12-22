@@ -252,6 +252,7 @@ templates, and `bin/iglu-admin`, the tool for the Iglu host. `iglu-admin` reads
 | `template register`, `template import-scan` | Registers a [template build](docs/admin/proxmox.md#templates-and-enrolment), and stores its [scan](docs/admin/templates.md#vulnerability-scans) |
 | `internal-ca` | Prints the certificate authority that templates must trust |
 | `resolver-config` | Writes the internal names igloos may resolve ([Igloo network](docs/admin/network.md#the-resolver)) |
+| `gateway-config` | Prints the [igloo gateway's rules](docs/admin/network.md) with the address translation the settings ask for |
 | `runtimes export` | Writes the [language versions](docs/admin/runtimes.md) for the template build |
 | `status post` | Writes the [status page](docs/admin/status-page.md#a-copy-that-outlives-iglu) somewhere that outlives Iglu |
 
