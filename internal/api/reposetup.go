@@ -97,7 +97,7 @@ func (s *Server) GetRepoConfig(ctx context.Context, request GetRepoConfigRequest
 	}
 	c := read.Config
 	out := GetRepoConfig200JSONResponse{Found: v.File != "", Trusted: trusted, File: optional(v.File), Errors: problemsOut(read.Errors), Warnings: problemsOut(read.Warnings),
-		Ignored: slices.Concat([]string{}, read.Ignored), Settings: map[string]any{}, Runtimes: map[string]string{}, Data: []IglooDataChoice{}, Refused: []RepoConfigRefused{},
+		Ignored: append([]string{}, read.Ignored...), Settings: map[string]any{}, Runtimes: map[string]string{}, Data: []IglooDataChoice{}, Refused: []RepoConfigRefused{},
 		Env: map[string]string{}, Steps: []RepoSetupStep{}, Sites: repoSites(c.Sites), Jobs: repoJobs(c.Jobs), Extensions: []string{}}
 	if v.SHA256 == "" || len(read.Errors) > 0 {
 		return out, nil

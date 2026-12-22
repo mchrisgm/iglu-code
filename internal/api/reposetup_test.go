@@ -56,6 +56,9 @@ func TestARepositorysFileIsCheckedAgainstWhatThePersonMayHave(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s = %d %s", repo, rec.Code, rec.Body)
 		}
+		if strings.Contains(rec.Body.String(), "null") {
+			t.Errorf("%s has a list that is null: %s", repo, rec.Body)
+		}
 		return decode[RepoConfig](t, rec)
 	}
 
@@ -84,6 +87,9 @@ func TestARepositorysFileIsCheckedAgainstWhatThePersonMayHave(t *testing.T) {
 		t.Errorf("a devcontainer = %+v", got)
 	}
 
+	if got := look("azure_devops", "firm/QuantResearch/risk-models"); len(got.Steps) != 2 || len(got.Ignored) != 0 {
+		t.Errorf("a file with nothing ignored = %+v", got)
+	}
 	// Found but not trusted: nothing of the file is given.
 	rec := call(s, http.MethodGet, "/api/source/github/repo-config?repo=firm-ds/notebooks", dave)
 	if got := decode[RepoConfig](t, rec); !got.Found || got.Trusted || got.Sha256 != nil || strings.Contains(rec.Body.String(), "uv") {

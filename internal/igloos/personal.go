@@ -310,7 +310,7 @@ func (s *Service) keepSettings(ctx context.Context, q *store.Queries, ig Igloo, 
 	if err != nil {
 		return err
 	}
-	extensions, err := json.Marshal(slices.Concat([]string{}, got.Extensions))
+	extensions, err := json.Marshal(append([]string{}, got.Extensions...))
 	if err != nil {
 		return err
 	}
@@ -567,7 +567,7 @@ func (s *Service) applyDotfiles(ctx context.Context, ig Igloo, agent Agent) erro
 	case err != nil:
 		return err
 	}
-	details := map[string]any{"provider": d.Provider, "repo": d.Repo, "script": got.Script, "linked": slices.Concat([]string{}, got.Linked), "output": lastRunes(got.Output, 4000)}
+	details := map[string]any{"provider": d.Provider, "repo": d.Repo, "script": got.Script, "linked": append([]string{}, got.Linked...), "output": lastRunes(got.Output, 4000)}
 	if got.Problem == "" {
 		return event(ctx, q, ig.ID, "dotfiles.applied", details)
 	}
