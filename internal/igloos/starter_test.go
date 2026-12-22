@@ -43,6 +43,7 @@ func TestTheFirstRunningIglooMakesTheProjectsInitialCommit(t *testing.T) {
 	f.Repos = repos{}
 	owed := &owedStarters{}
 	f.Starters = owed
+	f.Entitlements = ents{"source.git_push": "true"}
 	d := &dialled{initErr: errors.New("git push: remote rejected")}
 	id := f.built(t, d)
 
@@ -68,6 +69,19 @@ func TestTheFirstRunningIglooMakesTheProjectsInitialCommit(t *testing.T) {
 	}
 	if owed.step != projects.StepDone || owed.problem != "" || len(d.inits) != 2 {
 		t.Errorf("after retry: step %q, problem %q, inits %d", owed.step, owed.problem, len(d.inits))
+	}
+}
+
+func TestNoStarterIsPushedWithoutGitPush(t *testing.T) {
+	f := newFixture(t, 20100, 20199)
+	f.Repos = repos{}
+	f.Entitlements = ents{}
+	owed := &owedStarters{}
+	f.Starters = owed
+	d := &dialled{}
+	f.built(t, d)
+	if len(d.inits) != 0 || owed.step != projects.StepFailed || !strings.Contains(owed.problem, "push") {
+		t.Errorf("inits %d, step %q, problem %q", len(d.inits), owed.step, owed.problem)
 	}
 }
 

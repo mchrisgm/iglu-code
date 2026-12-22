@@ -83,7 +83,14 @@ func (s *Service) initStarter(ctx context.Context, id, owner pgtype.UUID, agent 
 	if err != nil || !ok {
 		return err
 	}
+	push, err := s.mayPush(ctx, owner.String())
+	if err != nil {
+		return err
+	}
 	clone, err := s.cloneRequest(ctx, owner, RepoRef{Provider: owed.Provider, Repo: owed.Repo})
+	if !push {
+		err = errors.New("your policies do not let you push to repositories")
+	}
 	if err == nil {
 		_, err = agent.Clone(ctx, clone)
 		var refused *agentapi.Refused

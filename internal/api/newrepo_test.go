@@ -53,6 +53,11 @@ func TestProjectWithANewRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// A starter is pushed as the person, so it needs source.git_push.
+	expect("a starter without git_push", newRepo(""), alice, http.StatusUnprocessableEntity, "invalid")
+	if _, err := pool.Exec(t.Context(), `UPDATE policies SET fields = fields || '{"source.git_push": true}' WHERE name = 'Proj'`); err != nil {
+		t.Fatal(err)
+	}
 	expect("a location not given", `{"name":"X","new_repo":{"location":"nowhere"}}`, alice, http.StatusUnprocessableEntity, "invalid")
 	expect("a template not given", `{"name":"X","new_repo":{"location":"ds","template":"react-vite"}}`, alice, http.StatusUnprocessableEntity, "invalid")
 	expect("a rule for igloos", `{"name":"X","new_repo":{"location":"ds","naming_rule":"igloos"}}`, alice, http.StatusUnprocessableEntity, "invalid")

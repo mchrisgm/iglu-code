@@ -82,6 +82,11 @@ func (s *Server) planRepo(ctx context.Context, userID string, ents map[string]en
 			return p, nil, err
 		}
 		p.template = &t
+		// Unless the provider copies it itself, an igloo pushes the first
+		// commit as the person (spec §10.1).
+		if !p.generates() && !entitled[bool](ents, "source.git_push") {
+			return p, invalidField("new_repo.template", "A starter is pushed to the new repository, and your policies do not let you push."), nil
+		}
 	}
 
 	p.visibility = loc.DefaultVisibility
