@@ -278,7 +278,7 @@ test('the detail drawer shows an igloo and acts on it', async ({ page }, testInf
   await expect(drawer.getByRole('status')).toContainText('Stopping pricing-model')
   expect(sent).toEqual(['{"text":"This node restarts at 6 pm. Please save your work."}', 'stop keyed'])
 
-  await drawer.getByRole('button', { name: 'Close' }).click()
+  await drawer.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(drawer).toBeHidden()
 })
 

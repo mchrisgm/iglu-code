@@ -6,6 +6,9 @@ import { machineName } from './deviceView'
 import { useLoad } from './useLoad'
 import { dateFormat } from '../time'
 
+// cliapi.DownloadURL on the server.
+const download = 'https://github.com/mchrisgm/iglu-code/releases/latest'
+
 const dateTime = dateFormat({ dateStyle: 'medium', timeStyle: 'short' })
 
 /** Profile → Command line (spec §24.7): the computers signed in with the iglu command, each of which can be signed out. */
@@ -43,8 +46,8 @@ export function CommandLine() {
     <section aria-labelledby="command-line-heading" data-tour="profile-command-line">
       <h2 id="command-line-heading">Command line</h2>
       <p className="page__hint">
-        Computers signed in with the iglu command, which opens your igloos’ ports on your own machine. To add one, run iglu login there, or{' '}
-        <Link to="/device">enter its code</Link>.
+        Computers signed in with the iglu command, which opens your igloos’ ports and sites on your own machine. To add one,{' '}
+        <a href={download}>download the command</a>, run <code>iglu login {location.origin}</code> there and <Link to="/device">enter its code</Link>.
       </p>
       {outcome && (
         <p className={outcome.tone === 'ok' ? 'notice' : 'notice notice--error'} role={outcome.tone === 'ok' ? 'status' : 'alert'} tabIndex={-1} ref={result}>

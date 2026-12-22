@@ -191,7 +191,7 @@ func (a *app) start(ctx context.Context, args []string) error {
 		switch now.Status {
 		case "running":
 			return a.say("%s is running.", ig.Name)
-		case "error", "stopped", "saved", "quarantined":
+		case "error", "stopped", "saved", "archived", "quarantined", "deleting":
 			return fmt.Errorf("%s did not start: it is %s. %s", ig.Name, now.Status, now.StatusDetail)
 		}
 		if text := strings.TrimSpace(now.Status + " " + now.StatusDetail); text != said {

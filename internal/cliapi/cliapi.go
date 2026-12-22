@@ -38,7 +38,8 @@ const (
 
 // Behind says how far version a is behind b: whether it is older, and by how
 // many minor versions when the major one is the same. A version that is not
-// a release, such as a development build's, is never behind.
+// a release, such as a development build's (Go calls one v0.0.0-…), is never
+// behind.
 func Behind(a, b string) (older bool, minors int) {
 	x, okX := parse(a)
 	y, okY := parse(b)
@@ -72,5 +73,5 @@ func parse(version string) (out [3]int, ok bool) {
 		}
 		out[i] = n
 	}
-	return out, true
+	return out, out != [3]int{}
 }
