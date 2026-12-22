@@ -48,12 +48,15 @@ function Reader() {
   const errors = checked ? commandErrors(query) : {}
 
   const load = (q: CommandQuery, before?: string) => getJSON<CommandPage>(commandPath(q, before), reasonHeader(q.reason))
+  // An answer to an earlier question must not replace a later one's.
+  const answer = (asked: Read, then: Read) => setRead((now) => (now === asked ? then : now))
   const start = (q: CommandQuery) => {
     const shown = { query: q, people: !q.user, igloos: !q.igloo }
-    setRead({ ...shown, status: 'loading' })
+    const asked: Read = { ...shown, status: 'loading' }
+    setRead(asked)
     load(q).then(
-      (page) => setRead({ ...shown, status: 'ready', page, older: 'idle' }),
-      (e: unknown) => setRead({ ...shown, status: 'error', error: e instanceof ApiError ? e : new ApiError(0) }),
+      (page) => answer(asked, { ...shown, status: 'ready', page, older: 'idle' }),
+      (e: unknown) => answer(asked, { ...shown, status: 'error', error: e instanceof ApiError ? e : new ApiError(0) }),
     )
   }
   const submit = (e: FormEvent) => {
@@ -63,10 +66,11 @@ function Reader() {
   }
   const more = () => {
     if (read?.status !== 'ready' || !read.page.next_before) return
-    setRead({ ...read, older: 'busy' })
+    const asked: Read = { ...read, older: 'busy' }
+    setRead(asked)
     load(read.query, read.page.next_before).then(
-      (next) => setRead({ ...read, page: { events: [...read.page.events, ...next.events], next_before: next.next_before }, older: 'idle' }),
-      () => setRead({ ...read, older: 'failed' }),
+      (next) => answer(asked, { ...read, page: { events: [...read.page.events, ...next.events], next_before: next.next_before }, older: 'idle' }),
+      () => answer(asked, { ...read, older: 'failed' }),
     )
   }
   const igloosOf = (q: string) =>
