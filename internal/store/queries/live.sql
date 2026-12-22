@@ -25,6 +25,8 @@ SELECT i.id, i.name, i.status, i.workspace_kind, i.template_id, i.template_versi
                  FROM data_attachments a JOIN data_sources d ON d.id = a.source_id WHERE a.igloo_id = i.id), '[]')::jsonb AS data_sources,
        coalesce((SELECT json_agg(json_build_object('id', s.id, 'name', s.name, 'exposure', s.exposure, 'state', s.state) ORDER BY s.name)
                  FROM sites s WHERE s.igloo_id = i.id AND s.ended_at IS NULL), '[]')::jsonb AS sites,
+       coalesce((SELECT json_agg(json_build_object('run', r.id, 'name', j.name, 'since', r.started_at) ORDER BY r.started_at, r.id)
+                 FROM job_runs r JOIN jobs j ON j.id = r.job_id WHERE r.igloo_id = i.id AND r.status = 'running'), '[]')::jsonb AS jobs,
        EXISTS (SELECT 1 FROM templates mine JOIN templates n ON n.id = mine.id AND n.status = 'current' AND n.built_at > mine.built_at
                WHERE mine.id = i.template_id AND mine.version = i.template_version)::bool AS update_available,
        EXISTS (SELECT 1 FROM templates t WHERE t.id = i.template_id AND t.version = i.template_version AND t.status = 'blocked')::bool AS template_blocked,

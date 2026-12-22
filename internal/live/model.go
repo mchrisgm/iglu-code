@@ -43,6 +43,8 @@ type Igloo struct {
 	DataSources []DataSource `json:"dataSources"`
 	// Sites are the sites it hosts that have not ended.
 	Sites []Site `json:"sites"`
+	// Jobs are the runs of jobs going on in it now.
+	Jobs []JobRun `json:"jobs"`
 	// Sessions are the people using it now.
 	Sessions []Session `json:"sessions"`
 	// Flags.
@@ -70,6 +72,14 @@ type Site struct {
 	Exposure string `json:"exposure"`
 	State    string `json:"state"`
 	Address  string `json:"address"`
+}
+
+// JobRun is a job running in an igloo now: Run names its unit, iglu-job-Run
+// (spec §19.5, §23).
+type JobRun struct {
+	Run   string    `json:"run"`
+	Name  string    `json:"name"`
+	Since time.Time `json:"since"`
 }
 
 // Session is someone using an igloo now: Kind is browser (the only kind Iglu

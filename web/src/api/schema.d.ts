@@ -10051,6 +10051,8 @@ export interface components {
             }[];
             /** @description The sites it hosts that have not ended (spec §24). */
             sites: components["schemas"]["LiveSite"][];
+            /** @description The jobs running in it now (spec §23). */
+            jobs: components["schemas"]["LiveJobRun"][];
             /**
              * @description The people using it now. Only browser sessions exist until the SSH
              *     gateway, CLI tunnels, desktops and collaboration are built.
@@ -10119,6 +10121,14 @@ export interface components {
             exposure: "private" | "iglu_users" | "firm";
             state: string;
             address: string;
+        };
+        /** @description A job running in an igloo now; its log is the unit iglu-job-RUN. */
+        LiveJobRun: {
+            /** Format: uuid */
+            run: string;
+            name: string;
+            /** Format: date-time */
+            since: string;
         };
         /** @description Someone using an igloo now. */
         LiveSession: {

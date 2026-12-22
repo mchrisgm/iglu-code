@@ -17027,7 +17027,7 @@ components:
       type: object
       additionalProperties: false
       description: One row of the console's igloos table. Usage is null while the container is not running.
-      required: [id, name, status, kind, owner, ownerId, groups, template, version, node, ip, uptime, idle, cpu, memory, memoryMax, netIn, netOut, disk, apps, gpus, dataSources, sites, sessions, quarantined, legalHold, updateAvailable, templateBlocked, setupFailed, practice]
+      required: [id, name, status, kind, owner, ownerId, groups, template, version, node, ip, uptime, idle, cpu, memory, memoryMax, netIn, netOut, disk, apps, gpus, dataSources, sites, jobs, sessions, quarantined, legalHold, updateAvailable, templateBlocked, setupFailed, practice]
       properties:
         id:
           type: string
@@ -17126,6 +17126,11 @@ components:
           description: The sites it hosts that have not ended (spec §24).
           items:
             $ref: "#/components/schemas/LiveSite"
+        jobs:
+          type: array
+          description: The jobs running in it now (spec §23).
+          items:
+            $ref: "#/components/schemas/LiveJobRun"
         sessions:
           type: array
           description: |
@@ -17230,6 +17235,19 @@ components:
           type: string
         address:
           type: string
+    LiveJobRun:
+      type: object
+      description: A job running in an igloo now; its log is the unit iglu-job-RUN.
+      required: [run, name, since]
+      properties:
+        run:
+          type: string
+          format: uuid
+        name:
+          type: string
+        since:
+          type: string
+          format: date-time
     LiveSession:
       type: object
       description: Someone using an igloo now.

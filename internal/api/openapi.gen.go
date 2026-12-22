@@ -9400,13 +9400,16 @@ type LiveIgloo struct {
 	Id openapi_types.UUID `json:"id"`
 
 	// Idle Seconds since the owner last used a workspace app.
-	Idle      int64  `json:"idle"`
-	Ip        string `json:"ip"`
-	Kind      string `json:"kind"`
-	LegalHold bool   `json:"legalHold"`
-	Memory    *int64 `json:"memory"`
-	MemoryMax *int64 `json:"memoryMax"`
-	Name      string `json:"name"`
+	Idle int64  `json:"idle"`
+	Ip   string `json:"ip"`
+
+	// Jobs The jobs running in it now (spec §23).
+	Jobs      []LiveJobRun `json:"jobs"`
+	Kind      string       `json:"kind"`
+	LegalHold bool         `json:"legalHold"`
+	Memory    *int64       `json:"memory"`
+	MemoryMax *int64       `json:"memoryMax"`
+	Name      string       `json:"name"`
 
 	// NetIn Bytes a second received, since the last sample.
 	NetIn *float64 `json:"netIn"`
@@ -9487,6 +9490,13 @@ type LiveIglooSite struct {
 
 // LiveIglooSiteExposure defines model for LiveIglooSite.Exposure.
 type LiveIglooSiteExposure string
+
+// LiveJobRun A job running in an igloo now; its log is the unit iglu-job-RUN.
+type LiveJobRun struct {
+	Name  string             `json:"name"`
+	Run   openapi_types.UUID `json:"run"`
+	Since time.Time          `json:"since"`
+}
 
 // LiveNode defines model for LiveNode.
 type LiveNode struct {

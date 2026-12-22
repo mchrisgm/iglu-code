@@ -21,7 +21,7 @@ test('the live console connects and shows the hosts and the platform', async ({ 
 const running = (id: string, name: string, cpu: number, over: Record<string, unknown> = {}) => ({
   id, name, status: 'running', kind: 'lxc', owner: 'Maya Moore', ownerId: '6a1f0c52-0000-4000-8000-000000000001', groups: [], template: 'base', version: '2026.12.1',
   node: 'pve-mock', ip: '10.77.0.12', uptime: 5400, idle: 120, cpu, memory: 1.5 * 2 ** 30, memoryMax: 4 * 2 ** 30, netIn: 42_000, netOut: 8_100, disk: 0.31,
-  apps: ['vscode'], gpus: 0, dataSources: [], sites: [], sessions: [], updateAvailable: false, templateBlocked: false, setupFailed: false, practice: false,
+  apps: ['vscode'], gpus: 0, dataSources: [], sites: [], jobs: [], sessions: [], updateAvailable: false, templateBlocked: false, setupFailed: false, practice: false,
   quarantined: false, legalHold: false, ...over,
 })
 
@@ -41,6 +41,7 @@ const playBack = async (page: Page) => {
         updateAvailable: true,
         dataSources: [{ slug: 'trades', name: 'Trades', prod: true }],
         sites: [{ id: '5c1d0e20-0000-4000-8000-000000000001', name: 'riskapp', exposure: 'firm', state: 'live', address: 'https://riskapp.apps.firm.internal/' }],
+        jobs: [{ run: '7d2e1f30-0000-4000-8000-000000000001', name: 'Nightly VaR', since: '2026-12-20T09:30:00Z' }],
         sessions: [{ kind: 'browser', userId: '6a1f0c52-0000-4000-8000-000000000001', user: 'Maya Moore', app: 'jupyter', since: '2026-12-20T09:12:00Z' }],
       }),
       running('3e0c1a52-0000-4000-8000-000000000002', 'churn-notebook', 0.18, { owner: 'Sam Singh', ownerId: '6a1f0c52-0000-4000-8000-000000000002', idle: 3 * 3600, groups: [quants], setupFailed: true }),
@@ -423,7 +424,14 @@ test('logs inside an igloo need a reason, and a security investigation can skip 
   expect((await scan(page)).violations).toEqual([])
   if (process.env.IGLU_SCREENSHOTS === '1') await logs.screenshot({ path: `../docs/screenshots/live-workspace-logs-${testInfo.project.name}.png` })
 
-  // A site or job is named by its unit.
+  // A running job is in the list; its log has no times to read from.
+  await logs.getByRole('combobox', { name: 'Service' }).selectOption({ label: 'Job: Nightly VaR' })
+  await expect(logs.getByLabel('Read from')).toHaveCount(0)
+  await logs.getByRole('button', { name: 'Read logs' }).click()
+  await expect.poll(() => asked.at(-1)).toMatchObject({ unit: 'iglu-job-7d2e1f30-0000-4000-8000-000000000001' })
+  expect(asked.at(-1)).not.toHaveProperty('since')
+  await expect(logs.getByRole('button', { name: 'Read logs' })).toBeVisible()
+  // Any other site or job is named by its unit.
   await logs.getByRole('combobox', { name: 'Service' }).selectOption('other')
   await logs.getByRole('textbox', { name: 'Unit' }).fill('Not A Unit')
   await expect(logs.getByRole('button', { name: 'Read logs' })).toBeDisabled()
