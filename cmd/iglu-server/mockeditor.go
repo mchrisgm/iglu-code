@@ -60,7 +60,7 @@ func (m *mockEditors) set(info agentapi.EditorInfo) error {
 	if _, listening := m.docs[info.IglooID]; !listening {
 		if err := m.listen(info.IglooID); err != nil {
 			// The demo works without it: a long TMPDIR can pass a socket path's limit.
-			slog.Warn("no mock editor socket", "igloo_id", info.IglooID, "error", err.Error())
+			slog.Warn("no mock editor socket", "event", "mock.editor_socket_failed", "igloo_id", info.IglooID, "error", err.Error())
 		}
 	}
 	if m.docs == nil {
