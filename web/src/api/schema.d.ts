@@ -12055,6 +12055,21 @@ export interface components {
             note: string;
             /** Format: date-time */
             created_at: string;
+            context?: components["schemas"]["DataRequestContext"];
+        };
+        /** @description What approvers weigh a request by (spec §8.4). Only on requests waiting for the reader. */
+        DataRequestContext: {
+            /** @description The requester's groups. */
+            groups: string[];
+            /** @description The igloos the source is to be attached to. */
+            igloos: {
+                name: string;
+                network_mode: string;
+                file_download: string;
+                command_audit: boolean;
+            }[];
+            /** @description The conditions that will apply; all must hold. Empty when the rule is gone. */
+            conditions: components["schemas"]["DataConditions"][];
         };
         /** @description The firm's ruff and prettier configs and the checks igloos run on commit (spec §12.21). */
         CodeQualityProfile: {

@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -57,6 +58,18 @@ func TestADataRequestIsAskedForDecidedByTheOwnerAndShownAsAGrant(t *testing.T) {
 	}
 	expect("asking twice", http.MethodPost, "/api/data-access-requests", ask, dave, http.StatusConflict, "pending")
 	decision := "/api/data-access-requests/" + r.Id.String() + "/decision"
+	if _, err := pool.Exec(t.Context(), `WITH g AS (INSERT INTO groups (name) VALUES ('Traders') RETURNING id)
+		INSERT INTO group_members (group_id, user_id) SELECT g.id, $1 FROM g`, userID(t, pool, "Dave Diaz")); err != nil {
+		t.Fatal(err)
+	}
+	// Whoever decides sees the requester's groups and what will apply (§8.4).
+	queue := decode[ListDataAccessRequests200JSONResponse](t, send(s, http.MethodGet, "/api/data-access-requests", "", owner)).ToDecide
+	if len(queue) != 1 || queue[0].Context == nil || !slices.Equal(queue[0].Context.Groups, []string{"Traders"}) || queue[0].Context.Conditions == nil || len(queue[0].Context.Igloos) != 0 {
+		t.Errorf("what the owner sees: %+v", queue)
+	}
+	if mine := decode[ListDataAccessRequests200JSONResponse](t, send(s, http.MethodGet, "/api/data-access-requests", "", dave)).Mine; len(mine) != 1 || mine[0].Context != nil {
+		t.Errorf("the requester's own list: %+v", mine)
+	}
 	expect("the requester decides", http.MethodPost, decision, `{"approve":true}`, dave, http.StatusForbidden, "forbidden")
 	expect("someone else decides", http.MethodPost, decision, `{"approve":true}`, erin, http.StatusForbidden, "forbidden")
 

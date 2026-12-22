@@ -1063,6 +1063,31 @@ func (q *Queries) LockDataRequest(ctx context.Context, id pgtype.UUID) (DataAcce
 	return i, err
 }
 
+const memberGroupNames = `-- name: MemberGroupNames :many
+SELECT name FROM groups WHERE id IN (SELECT member_groups_of($1::uuid)) ORDER BY lower(name)
+`
+
+// The groups a person is in, for who decides their data request.
+func (q *Queries) MemberGroupNames(ctx context.Context, person pgtype.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, memberGroupNames, person)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const openDataRequestsFor = `-- name: OpenDataRequestsFor :many
 SELECT id, user_id, source_id, mode, auth_mode, subpaths, justification, days, igloo_ids, approval, manager_id, rule_ref, status, owner_decided_by, manager_decided_by, decided_at, note, created_at FROM data_access_requests WHERE user_id = $1 AND status = 'pending' AND $2::uuid = ANY(igloo_ids) ORDER BY created_at
 `

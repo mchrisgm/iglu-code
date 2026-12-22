@@ -6499,7 +6499,10 @@ type DataAccessRequest struct {
 	Approval DataAccessRequestApproval `json:"approval"`
 
 	// AuthMode How a source's connections authenticate (spec §8.2). Kerberos is not offered.
-	AuthMode         DataAuthMode          `json:"auth_mode"`
+	AuthMode DataAuthMode `json:"auth_mode"`
+
+	// Context What approvers weigh a request by (spec §8.4). Only on requests waiting for the reader.
+	Context          *DataRequestContext   `json:"context,omitempty"`
 	CreatedAt        time.Time             `json:"created_at"`
 	Days             int                   `json:"days"`
 	DecidedAt        *time.Time            `json:"decided_at,omitempty"`
@@ -6696,6 +6699,23 @@ type DataOwnerGrantDraft struct {
 
 // DataOwnerGrantDraftMode defines model for DataOwnerGrantDraft.Mode.
 type DataOwnerGrantDraftMode string
+
+// DataRequestContext What approvers weigh a request by (spec §8.4). Only on requests waiting for the reader.
+type DataRequestContext struct {
+	// Conditions The conditions that will apply; all must hold. Empty when the rule is gone.
+	Conditions []DataConditions `json:"conditions"`
+
+	// Groups The requester's groups.
+	Groups []string `json:"groups"`
+
+	// Igloos The igloos the source is to be attached to.
+	Igloos []struct {
+		CommandAudit bool   `json:"command_audit"`
+		FileDownload string `json:"file_download"`
+		Name         string `json:"name"`
+		NetworkMode  string `json:"network_mode"`
+	} `json:"igloos"`
+}
 
 // DataRuleOrigin The policy a rule came from.
 type DataRuleOrigin struct {

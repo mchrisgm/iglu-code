@@ -19976,6 +19976,28 @@ components:
         decided_at: {type: string, format: date-time}
         note: {type: string}
         created_at: {type: string, format: date-time}
+        context: {$ref: "#/components/schemas/DataRequestContext"}
+    DataRequestContext:
+      type: object
+      description: What approvers weigh a request by (spec §8.4). Only on requests waiting for the reader.
+      required: [groups, igloos, conditions]
+      properties:
+        groups: {type: array, items: {type: string}, description: The requester's groups.}
+        igloos:
+          type: array
+          description: The igloos the source is to be attached to.
+          items:
+            type: object
+            required: [name, network_mode, file_download, command_audit]
+            properties:
+              name: {type: string}
+              network_mode: {type: string}
+              file_download: {type: string}
+              command_audit: {type: boolean}
+        conditions:
+          type: array
+          description: The conditions that will apply; all must hold. Empty when the rule is gone.
+          items: {$ref: "#/components/schemas/DataConditions"}
     CodeQualityProfile:
       type: object
       description: The firm's ruff and prettier configs and the checks igloos run on commit (spec §12.21).

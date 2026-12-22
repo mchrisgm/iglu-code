@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askable, attachable, askBody, cardFacts, ruleLines, kindOf, lockedBy, modeText, notesOf, optionFor, statusTone, unmetBy, viaText, type Attachment, type MySource } from './iglooDataView'
+import { askable, attachable, askBody, cardFacts, contextLines, ruleLines, kindOf, lockedBy, modeText, notesOf, optionFor, statusTone, unmetBy, viaText, type Attachment, type MySource } from './iglooDataView'
 
 const source = (slug: string, more: Partial<MySource> = {}): MySource => ({
   slug, name: slug, description: '', type: 'postgres', environment: 'uat', classification: 'internal', owners: [], tags: [], docs_url: '', options: [], ...more,
@@ -88,5 +88,18 @@ describe('the dialog’s data', () => {
     const ask = { mode: 'read' as const, justification: ' Month end ', days: 7, folders: '\\q4\n\n \\q3 ', igloos: ['i1'] }
     expect(askBody(source('d', { type: 'smb' }), ask)).toEqual({ source: 'd', mode: 'read', justification: 'Month end', days: 7, igloos: ['i1'], subpaths: ['\\q4', '\\q3'] })
     expect(askBody(source('p'), ask)).not.toHaveProperty('subpaths')
+  })
+  it('tells an approver the requester’s groups, the igloos’ settings and the conditions', () => {
+    const got = contextLines({
+      groups: ['Traders'],
+      igloos: [{ name: 'work', network_mode: 'open', file_download: 'on', command_audit: false }],
+      conditions: [{}, { network_modes: ['none'], max_file_download: 'off', require_command_audit: true, hours: 'Mon-Fri 07:00-20:00' }],
+    })
+    expect(got).toEqual([
+      'Their groups: Traders.',
+      'Igloo work: network access open, file download on, command audit off.',
+      'Will apply: network access none; file download off or stricter; command audit on; only Mon-Fri 07:00-20:00.',
+    ])
+    expect(contextLines({ groups: [], igloos: [], conditions: [{}] })).toEqual(['Their groups: none.', 'Will apply: no conditions.'])
   })
 })

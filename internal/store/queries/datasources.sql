@@ -234,3 +234,7 @@ SELECT unnest(@nodes::text[]), unnest(@igloo_ips::inet[]), unnest(@target_ips::i
 -- Who has an igloo with the source attached, running or not.
 SELECT DISTINCT i.owner_id FROM data_attachments a JOIN igloos i ON i.id = a.igloo_id
 JOIN data_sources s ON s.id = a.source_id WHERE s.slug = @slug;
+
+-- name: MemberGroupNames :many
+-- The groups a person is in, for who decides their data request.
+SELECT name FROM groups WHERE id IN (SELECT member_groups_of(sqlc.arg(person)::uuid)) ORDER BY lower(name);

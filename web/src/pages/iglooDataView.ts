@@ -143,3 +143,26 @@ export function lockedBy(conditions: Conditions[], tutorials: GateTutorial[]): G
   const ids = [...new Set(conditions.flatMap((c) => c.require_tutorials ?? []))]
   return ids.map((id) => tutorials.find((t) => t.id === id) ?? { id, title: id, passed: false }).filter((t) => !t.passed)
 }
+
+export type RequestContext = components['schemas']['DataRequestContext']
+
+const conditionWords = (c: Conditions): string[] => [
+  ...(c.templates?.length ? [`the ${c.templates.join(' or ')} template`] : []),
+  ...(c.network_modes?.length ? [`network access ${c.network_modes.join(' or ')}`] : []),
+  ...(c.max_file_download ? [`file download ${c.max_file_download} or stricter`] : []),
+  ...(c.require_command_audit ? ['command audit on'] : []),
+  ...(c.hours ? [`only ${c.hours}`] : []),
+  ...(c.max_attached_igloos ? [`at most ${c.max_attached_igloos} of their igloos`] : []),
+  ...(c.max_site_exposure ? [`sites shared no wider than ${c.max_site_exposure}`] : []),
+  ...(c.require_tutorials?.length ? [`tutorials passed: ${c.require_tutorials.join(', ')}`] : []),
+]
+
+/** What an approver weighs a data request by (spec §8.4). */
+export function contextLines({ groups, igloos, conditions }: RequestContext): string[] {
+  const applies = [...new Set(conditions.flatMap(conditionWords))]
+  return [
+    `Their groups: ${groups.join(', ') || 'none'}.`,
+    ...igloos.map((i) => `Igloo ${i.name}: network access ${i.network_mode}, file download ${i.file_download}, command audit ${i.command_audit ? 'on' : 'off'}.`),
+    `Will apply: ${applies.join('; ') || 'no conditions'}.`,
+  ]
+}

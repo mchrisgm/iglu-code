@@ -4,7 +4,7 @@ import { ApiError, getJSON, sendJSON, type Me, type PendingAccessRequest, type S
 import type { components } from '../api/schema'
 import { Button, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
 import { daysWords, decidesRequests, isDecision, type Decision } from './accessView'
-import { modeText } from './iglooDataView'
+import { contextLines, modeText } from './iglooDataView'
 import { stepUp } from './roleDraft'
 import { showValue } from './settingsView'
 import { StepUp } from './StepUp'
@@ -124,6 +124,12 @@ function DataQueue({ requests, deciding, restored, onDecide, onDone }: Omit<Queu
                 {r.subpaths.length > 0 && ` · ${r.subpaths.join(', ')}`}
               </p>
               <p className="rows__source">{r.justification}</p>
+              {r.context &&
+                contextLines(r.context).map((line) => (
+                  <p key={line} className="settings__line">
+                    {line}
+                  </p>
+                ))}
               <div className="rows__meta">
                 <span>
                   Asked <time dateTime={r.created_at}>{dateTime.format(new Date(r.created_at))}</time>
