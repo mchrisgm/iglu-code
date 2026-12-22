@@ -62,6 +62,7 @@ var versionedKinds = map[string]versionedKind{
 	"tutorial":             {path: under("/api/admin/tutorials/"), method: http.MethodPut, body: tutorialRollback},
 	"group_quota": {path: func(id string) string { return "/api/admin/groups/" + url.PathEscape(id) + "/quotas" }, method: http.MethodPut,
 		body: rollbackAs[PutGroupQuotasJSONRequestBody](), pick: withoutUsage},
+	"budget": {path: under("/api/admin/budgets/"), method: http.MethodPut, body: rollbackAs[PutBudgetJSONRequestBody](), pick: budgetRules},
 	// What a group gets is its list of policies; a roll back sets the list.
 	"group_policies": {path: func(id string) string { return "/api/admin/groups/" + url.PathEscape(id) + "/policies" }, method: http.MethodPut,
 		body: policiesRollback, pick: attachedPolicies},

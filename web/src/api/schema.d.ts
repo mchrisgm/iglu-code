@@ -5632,6 +5632,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/budgets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Groups with a monthly budget and how they stand.
+         * @description Needs `budgets.manage` for any part of the organisation; a role limited
+         *     to some cost centres or groups sees those (spec §14.4). By name.
+         */
+        get: operations["listBudgets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/budgets/{group}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A group's monthly budget, what is spent and its top-ups.
+         * @description Needs `budgets.manage` or `usage.read_all` for the group, or owning it
+         *     or a group above it (spec §14.4). A budget covers what is billed to the
+         *     group and to every group below it. A group without one answers with no
+         *     `amount`, and what it spent.
+         */
+        get: operations["getBudget"];
+        /**
+         * Set a group's monthly budget.
+         * @description Needs `budgets.manage` for the group and a sign-in from the last few
+         *     minutes; goes through change approval (spec §13.1, §14.4). No `amount`
+         *     takes the budget away. `version` is the one read (0 for a group that
+         *     never had one). 409 `stale` when it changed since; 422 `invalid` names
+         *     the field.
+         */
+        put: operations["putBudget"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/budgets/{group}/top-ups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask for more money for this month.
+         * @description For the group's owners, and those with `budgets.manage` for it, with a
+         *     sign-in from the last few minutes (spec §14.4). Someone else with
+         *     `budgets.manage` decides, and is told. 409 `no_budget` for a group
+         *     without one, `conflict` while another waits; 422 `invalid` names the
+         *     field.
+         */
+        post: operations["askBudgetTopUp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/budgets/{group}/top-ups/{topup}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve or reject a top-up.
+         * @description Needs `budgets.manage` for the group and a sign-in from the last few
+         *     minutes. An approved amount counts for its month only. 403
+         *     `own_request` for one's own; 409 `decided` when it was already decided,
+         *     `over` once its month has passed.
+         */
+        post: operations["decideBudgetTopUp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What your igloos cost this month, and your team budgets.
+         * @description For the Dashboard (spec §14.5). The budgets are those your igloos
+         *     count against, by how much is used and never by amount.
+         */
+        get: operations["getMyUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/usage-rates": {
         parameters: {
             query?: never;
@@ -12828,6 +12948,93 @@ export interface components {
                 [key: string]: number;
             };
         };
+        GroupBudget: {
+            group: components["schemas"]["NamedRef"];
+            cost_centre: string;
+            /** @description 0 while the group never had a budget. */
+            version: number;
+            /**
+             * Format: double
+             * @description A month; left out without a budget.
+             */
+            amount?: number;
+            /** @description Percentages, in order. */
+            alert_thresholds: number[];
+            /** Format: date-time */
+            updated_at?: string;
+            updated_by?: components["schemas"]["NamedRef"];
+            /**
+             * Format: uuid
+             * @description The change request that last set it.
+             */
+            change_request?: string;
+            /** @description This month, as 2026-12. */
+            month: string;
+            /** @description The currency of the rates in force; empty without any. */
+            currency: string;
+            /**
+             * Format: double
+             * @description This month so far, a few minutes old, for the group and those below it.
+             */
+            spent: number;
+            /**
+             * Format: double
+             * @description Approved top-ups of this month.
+             */
+            topped_up: number;
+            /** @description How much of the budget and its top-ups is spent; 0 without a budget. */
+            percent: number;
+            used_up: boolean;
+            /** @description Whether a top-up of this month waits for a decision. */
+            waiting: boolean;
+            /** @description Whether you may set it and decide top-ups. */
+            can_manage: boolean;
+            /** @description Whether you may ask for a top-up. Only on a single group's budget. */
+            can_ask?: boolean;
+            /** @description This month's, the newest first. Only on a single group's budget. */
+            top_ups?: components["schemas"]["BudgetTopUp"][];
+        };
+        BudgetTopUp: {
+            /** Format: uuid */
+            id: string;
+            /** Format: double */
+            amount: number;
+            reason: string;
+            /** @enum {string} */
+            status: "pending" | "approved" | "rejected";
+            requested_by?: components["schemas"]["NamedRef"];
+            /** Format: date-time */
+            requested_at: string;
+            decided_by?: components["schemas"]["NamedRef"];
+            /** Format: date-time */
+            decided_at?: string;
+            note?: string;
+            /** @description Whether you asked for it, so someone else decides. */
+            mine: boolean;
+        };
+        /** @description How much of a team's budget is used, without the amounts. */
+        BudgetStatus: {
+            group: components["schemas"]["NamedRef"];
+            /** @description The budget's month, as December. */
+            month_name: string;
+            percent: number;
+            /**
+             * @description `near` is past the last alert threshold below 100%.
+             * @enum {string}
+             */
+            state: "ok" | "near" | "used_up";
+            /** @description Whether you cannot start igloos billed to the team for the rest of the month. */
+            blocks_starts: boolean;
+        };
+        MyUsage: {
+            /** @description This month, as 2026-12. */
+            month: string;
+            month_name: string;
+            /** @description Empty while there are no rates, so usage has no price. */
+            currency: string;
+            cost: components["schemas"]["UsageCost"];
+            budgets: components["schemas"]["BudgetStatus"][];
+        };
         UsageRates: components["schemas"]["UsageRatesDraft"] & {
             /** Format: uuid */
             id: string;
@@ -14971,7 +15178,7 @@ export interface components {
         UsageCostCentre: string;
         /** @description Only igloos built from this template. */
         UsageTemplate: string;
-        VersionedKind: "policy" | "egress_set" | "naming_rule" | "repo_location" | "repo_template" | "package_registry" | "ca_bundle" | "package_profile" | "code_quality_profile" | "ai_provider" | "role" | "group" | "override" | "secret" | "data_source" | "setting" | "barrier" | "dlp_pattern" | "tutorial" | "group_quota" | "group_policies" | "role_assignment" | "usage_rates" | "template_version" | "runtime_version" | "status_component";
+        VersionedKind: "policy" | "egress_set" | "naming_rule" | "repo_location" | "repo_template" | "package_registry" | "ca_bundle" | "package_profile" | "code_quality_profile" | "ai_provider" | "role" | "group" | "override" | "secret" | "data_source" | "setting" | "barrier" | "dlp_pattern" | "tutorial" | "group_quota" | "group_policies" | "role_assignment" | "usage_rates" | "budget" | "template_version" | "runtime_version" | "status_component";
         /**
          * @description The object's id. For an override it is the person's, for a setting its
          *     key, for a group's policies or quotas the group's, and for a template
@@ -23485,6 +23692,204 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    listBudgets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The budgets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        budgets: components["schemas"]["GroupBudget"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The budget. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupBudget"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    putBudget: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version: number;
+                    /**
+                     * Format: double
+                     * @description A month, over 0, in the currency of the rates.
+                     */
+                    amount?: number;
+                    /** @description The percentages at which the group's owners and finance are told. Left out, 50, 80 and 100. */
+                    alert_thresholds?: number[];
+                };
+            };
+        };
+        responses: {
+            /** @description The budget after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupBudget"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    askBudgetTopUp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: double */
+                    amount: number;
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The top-up, waiting. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetTopUp"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    decideBudgetTopUp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+                topup: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    approve: boolean;
+                    /** @description Shown to who asked. */
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The top-up as decided. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetTopUp"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getMyUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description This month so far. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyUsage"];
+                };
+            };
+            401: components["responses"]["Error"];
         };
     };
     listUsageRates: {

@@ -26,7 +26,8 @@ import (
 )
 
 var usageRefusals = map[string]int{"invalid": http.StatusUnprocessableEntity, "conflict": http.StatusConflict, "in_force": http.StatusConflict,
-	"stale": http.StatusConflict, "not_found": http.StatusNotFound}
+	"stale": http.StatusConflict, "not_found": http.StatusNotFound, "no_budget": http.StatusConflict, "decided": http.StatusConflict,
+	"over": http.StatusConflict, "own_request": http.StatusForbidden}
 
 func usageRefusal(err error) (refused, bool) {
 	var p *metering.Problem
@@ -360,19 +361,10 @@ type chargebackView struct {
 
 var inEnglish = message.NewPrinter(language.BritishEnglish)
 
-// money writes an amount for people: £1,234.50, or CHF 1,234.50.
-func money(currency string, v float64) string {
-	sign, ok := map[string]string{"GBP": "£", "EUR": "€", "USD": "$"}[currency]
-	if !ok {
-		sign = currency + " "
-	}
-	return sign + inEnglish.Sprintf("%.2f", v)
-}
-
 // chargebackPage is plain and self-contained so it prints, or saves as PDF,
 // from any browser. html/template escapes every name.
 var chargebackPage = template.Must(template.New("chargeback").Funcs(template.FuncMap{
-	"day": func(t time.Time) string { return t.UTC().Format("2 January 2006") }, "money": money,
+	"day": func(t time.Time) string { return t.UTC().Format("2 January 2006") }, "money": metering.Money,
 	"number": func(v float64) string { return inEnglish.Sprintf("%.1f", v) },
 	"plus": func(vs ...float64) (sum float64) {
 		for _, v := range vs {
@@ -438,9 +430,7 @@ func ratesOut(all []metering.Rates, now time.Time) []UsageRates {
 			PerVcpuHourRunning: &r.PerVCPUHour, PerGbRamHourRunning: &r.PerRAMGBHour, PerGbDayDisk: &r.PerGBDayDisk, PerGbDaySnapshot: &r.PerGBDaySnapshot,
 			PerGbDayArchive: &r.PerGBDayArchive, PerGbDayBackup: &r.PerGBDayBackup, PerGbEgress: &r.PerGBEgress, PerWindowsVmHour: &r.PerWindowsVMHour,
 			PerAiRequest: &r.PerAIRequest, PerGpuHour: &r.PerGPUHour}
-		if r.CreatedBy != "" {
-			out[i].CreatedBy = &NamedRef{Id: mustUUID(r.CreatedBy), Name: r.CreatedByName}
-		}
+		out[i].CreatedBy = someone(r.CreatedBy, r.CreatedByName)
 		if r.ChangeRequest != "" {
 			id := mustUUID(r.ChangeRequest)
 			out[i].ChangeRequest = &id

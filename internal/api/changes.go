@@ -162,6 +162,7 @@ var governedOperations = map[string]governedOp{
 	"RemoveUsageRates": {kind: "usage_rates", target: 4, view: first(3), pick: func(view []byte, path string) json.RawMessage {
 		return inList(view, "rates", segment(path, 4), "id")
 	}},
+	"PutBudget": {kind: "budget", target: 4, view: own, pick: budgetRules},
 	// Members are in scope only with admins.membership_changes_need_approval.
 	"AddGroupMembers":     {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
 	"InvitePendingMember": {kind: "pending_user", when: membershipNeedsApproval},
@@ -247,6 +248,8 @@ var ungoverned = map[string]string{
 	"MergeUser":                    "joins two accounts of one person; minimum-admin rules still apply",
 	"ExportPersonalData":           "a privacy officer answers a person's legal access request (§21.1); it is audited and changes no setting or access",
 	"ErasePerson":                  "a privacy officer answers a person's legal erasure request (§21.1); blockers are checked and a certificate is audited",
+	"AskBudgetTopUp":               "asks for money; it changes no budget until finance decides (§14.4)",
+	"DecideBudgetTopUp":            "is itself the second person's decision on what an owner asked for (§14.4)",
 	"CheckAccess":                  "a question asked with POST; it changes nothing",
 	"PreviewTutorial":              "a question asked with POST; it changes nothing",
 	"RevokePendingUser":            "closes an invitation; it gives nobody anything",
@@ -742,7 +745,7 @@ func changeEvent(action string, cr changes.Request) audit.Event {
 var kindNames = map[string]string{ //nolint:gosec // G101: names of kinds of objects, not credentials
 	"policy": "a policy", "group_policies": "a group's policies", "override": "a person's override",
 	"group_value": "a setting's value for a group", "settings": "settings", "role": "a role",
-	"role_assignment": "a role assignment", "group": "a group", "group_members": "a group's members", "group_quota": "a group's quotas", "usage_rates": "usage rates",
+	"role_assignment": "a role assignment", "group": "a group", "group_members": "a group's members", "group_quota": "a group's quotas", "usage_rates": "usage rates", "budget": "a group's budget",
 	"egress_set": "an egress set", "naming_rule": "a naming rule", "repo_location": "a repository location", "repo_template": "a repository template", "package_registry": "a package registry", "package_profile": "a package profile", "ca_bundle": "a CA bundle", "pending_user": "an invitation", "ai_provider": "an AI provider", "secret": "a secrets catalogue entry", "data_source": "a data source", "template_version": "a template version",
 	"runtime_version": "a runtime version", "status_component": "a component's state on the status page", "barrier": "an information barrier", "code_quality_profile": "a code-quality profile", "dlp_pattern": "a DLP pattern", "tutorial": "a tutorial", "legal_hold": "a legal hold",
 	"config_import": "a configuration import",

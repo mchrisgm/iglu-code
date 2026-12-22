@@ -555,6 +555,48 @@ func (e BarrierSuspensionKind) Valid() bool {
 	}
 }
 
+// Defines values for BudgetStatusState.
+const (
+	BudgetStatusStateNear   BudgetStatusState = "near"
+	BudgetStatusStateOk     BudgetStatusState = "ok"
+	BudgetStatusStateUsedUp BudgetStatusState = "used_up"
+)
+
+// Valid indicates whether the value is a known member of the BudgetStatusState enum.
+func (e BudgetStatusState) Valid() bool {
+	switch e {
+	case BudgetStatusStateNear:
+		return true
+	case BudgetStatusStateOk:
+		return true
+	case BudgetStatusStateUsedUp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BudgetTopUpStatus.
+const (
+	BudgetTopUpStatusApproved BudgetTopUpStatus = "approved"
+	BudgetTopUpStatusPending  BudgetTopUpStatus = "pending"
+	BudgetTopUpStatusRejected BudgetTopUpStatus = "rejected"
+)
+
+// Valid indicates whether the value is a known member of the BudgetTopUpStatus enum.
+func (e BudgetTopUpStatus) Valid() bool {
+	switch e {
+	case BudgetTopUpStatusApproved:
+		return true
+	case BudgetTopUpStatusPending:
+		return true
+	case BudgetTopUpStatusRejected:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CapacityQueueItemAction.
 const (
 	CapacityQueueItemActionCreate CapacityQueueItemAction = "create"
@@ -4291,6 +4333,7 @@ func (e UsageScope) Valid() bool {
 const (
 	VersionedKindAiProvider         VersionedKind = "ai_provider"
 	VersionedKindBarrier            VersionedKind = "barrier"
+	VersionedKindBudget             VersionedKind = "budget"
 	VersionedKindCaBundle           VersionedKind = "ca_bundle"
 	VersionedKindCodeQualityProfile VersionedKind = "code_quality_profile"
 	VersionedKindDataSource         VersionedKind = "data_source"
@@ -4323,6 +4366,8 @@ func (e VersionedKind) Valid() bool {
 	case VersionedKindAiProvider:
 		return true
 	case VersionedKindBarrier:
+		return true
+	case VersionedKindBudget:
 		return true
 	case VersionedKindCaBundle:
 		return true
@@ -4876,6 +4921,7 @@ func (e ExportGroupParamsFormat) Valid() bool {
 const (
 	ListObjectVersionsParamsKindAiProvider         ListObjectVersionsParamsKind = "ai_provider"
 	ListObjectVersionsParamsKindBarrier            ListObjectVersionsParamsKind = "barrier"
+	ListObjectVersionsParamsKindBudget             ListObjectVersionsParamsKind = "budget"
 	ListObjectVersionsParamsKindCaBundle           ListObjectVersionsParamsKind = "ca_bundle"
 	ListObjectVersionsParamsKindCodeQualityProfile ListObjectVersionsParamsKind = "code_quality_profile"
 	ListObjectVersionsParamsKindDataSource         ListObjectVersionsParamsKind = "data_source"
@@ -4908,6 +4954,8 @@ func (e ListObjectVersionsParamsKind) Valid() bool {
 	case ListObjectVersionsParamsKindAiProvider:
 		return true
 	case ListObjectVersionsParamsKindBarrier:
+		return true
+	case ListObjectVersionsParamsKindBudget:
 		return true
 	case ListObjectVersionsParamsKindCaBundle:
 		return true
@@ -4966,6 +5014,7 @@ func (e ListObjectVersionsParamsKind) Valid() bool {
 const (
 	GetObjectVersionParamsKindAiProvider         GetObjectVersionParamsKind = "ai_provider"
 	GetObjectVersionParamsKindBarrier            GetObjectVersionParamsKind = "barrier"
+	GetObjectVersionParamsKindBudget             GetObjectVersionParamsKind = "budget"
 	GetObjectVersionParamsKindCaBundle           GetObjectVersionParamsKind = "ca_bundle"
 	GetObjectVersionParamsKindCodeQualityProfile GetObjectVersionParamsKind = "code_quality_profile"
 	GetObjectVersionParamsKindDataSource         GetObjectVersionParamsKind = "data_source"
@@ -4998,6 +5047,8 @@ func (e GetObjectVersionParamsKind) Valid() bool {
 	case GetObjectVersionParamsKindAiProvider:
 		return true
 	case GetObjectVersionParamsKindBarrier:
+		return true
+	case GetObjectVersionParamsKindBudget:
 		return true
 	case GetObjectVersionParamsKindCaBundle:
 		return true
@@ -5056,6 +5107,7 @@ func (e GetObjectVersionParamsKind) Valid() bool {
 const (
 	RollBackObjectVersionParamsKindAiProvider         RollBackObjectVersionParamsKind = "ai_provider"
 	RollBackObjectVersionParamsKindBarrier            RollBackObjectVersionParamsKind = "barrier"
+	RollBackObjectVersionParamsKindBudget             RollBackObjectVersionParamsKind = "budget"
 	RollBackObjectVersionParamsKindCaBundle           RollBackObjectVersionParamsKind = "ca_bundle"
 	RollBackObjectVersionParamsKindCodeQualityProfile RollBackObjectVersionParamsKind = "code_quality_profile"
 	RollBackObjectVersionParamsKindDataSource         RollBackObjectVersionParamsKind = "data_source"
@@ -5088,6 +5140,8 @@ func (e RollBackObjectVersionParamsKind) Valid() bool {
 	case RollBackObjectVersionParamsKindAiProvider:
 		return true
 	case RollBackObjectVersionParamsKindBarrier:
+		return true
+	case RollBackObjectVersionParamsKindBudget:
 		return true
 	case RollBackObjectVersionParamsKindCaBundle:
 		return true
@@ -6828,6 +6882,48 @@ type BreakGlassSignIn struct {
 	Password string `json:"password"`
 }
 
+// BudgetStatus How much of a team's budget is used, without the amounts.
+type BudgetStatus struct {
+	// BlocksStarts Whether you cannot start igloos billed to the team for the rest of the month.
+	BlocksStarts bool `json:"blocks_starts"`
+
+	// Group A group or a person, by id and name.
+	Group NamedRef `json:"group"`
+
+	// MonthName The budget's month, as December.
+	MonthName string `json:"month_name"`
+	Percent   int    `json:"percent"`
+
+	// State `near` is past the last alert threshold below 100%.
+	State BudgetStatusState `json:"state"`
+}
+
+// BudgetStatusState `near` is past the last alert threshold below 100%.
+type BudgetStatusState string
+
+// BudgetTopUp defines model for BudgetTopUp.
+type BudgetTopUp struct {
+	Amount    float64    `json:"amount"`
+	DecidedAt *time.Time `json:"decided_at,omitempty"`
+
+	// DecidedBy A group or a person, by id and name.
+	DecidedBy *NamedRef          `json:"decided_by,omitempty"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// Mine Whether you asked for it, so someone else decides.
+	Mine        bool      `json:"mine"`
+	Note        *string   `json:"note,omitempty"`
+	Reason      string    `json:"reason"`
+	RequestedAt time.Time `json:"requested_at"`
+
+	// RequestedBy A group or a person, by id and name.
+	RequestedBy *NamedRef         `json:"requested_by,omitempty"`
+	Status      BudgetTopUpStatus `json:"status"`
+}
+
+// BudgetTopUpStatus defines model for BudgetTopUp.Status.
+type BudgetTopUpStatus string
+
 // BundleManifest A bundle's manifest, as it was signed.
 type BundleManifest struct {
 	Counts     *map[string]int `json:"counts,omitempty"`
@@ -8472,6 +8568,57 @@ type Group struct {
 	Version int `json:"version"`
 }
 
+// GroupBudget defines model for GroupBudget.
+type GroupBudget struct {
+	// AlertThresholds Percentages, in order.
+	AlertThresholds []int `json:"alert_thresholds"`
+
+	// Amount A month; left out without a budget.
+	Amount *float64 `json:"amount,omitempty"`
+
+	// CanAsk Whether you may ask for a top-up. Only on a single group's budget.
+	CanAsk *bool `json:"can_ask,omitempty"`
+
+	// CanManage Whether you may set it and decide top-ups.
+	CanManage bool `json:"can_manage"`
+
+	// ChangeRequest The change request that last set it.
+	ChangeRequest *openapi_types.UUID `json:"change_request,omitempty"`
+	CostCentre    string              `json:"cost_centre"`
+
+	// Currency The currency of the rates in force; empty without any.
+	Currency string `json:"currency"`
+
+	// Group A group or a person, by id and name.
+	Group NamedRef `json:"group"`
+
+	// Month This month, as 2026-12.
+	Month string `json:"month"`
+
+	// Percent How much of the budget and its top-ups is spent; 0 without a budget.
+	Percent int `json:"percent"`
+
+	// Spent This month so far, a few minutes old, for the group and those below it.
+	Spent float64 `json:"spent"`
+
+	// TopUps This month's, the newest first. Only on a single group's budget.
+	TopUps *[]BudgetTopUp `json:"top_ups,omitempty"`
+
+	// ToppedUp Approved top-ups of this month.
+	ToppedUp  float64    `json:"topped_up"`
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+
+	// UpdatedBy A group or a person, by id and name.
+	UpdatedBy *NamedRef `json:"updated_by,omitempty"`
+	UsedUp    bool      `json:"used_up"`
+
+	// Version 0 while the group never had a budget.
+	Version int `json:"version"`
+
+	// Waiting Whether a top-up of this month waits for a decision.
+	Waiting bool `json:"waiting"`
+}
+
 // GroupChange defines model for GroupChange.
 type GroupChange struct {
 	// BarrierOverrideReason For barriers.manage holders, when a new parent crosses a barrier.
@@ -9978,6 +10125,21 @@ type MyPermissions struct {
 
 	// Note Why roles given to this account are not in effect, when that is so.
 	Note *string `json:"note,omitempty"`
+}
+
+// MyUsage defines model for MyUsage.
+type MyUsage struct {
+	Budgets []BudgetStatus `json:"budgets"`
+
+	// Cost What it cost, by what is charged for.
+	Cost UsageCost `json:"cost"`
+
+	// Currency Empty while there are no rates, so usage has no price.
+	Currency string `json:"currency"`
+
+	// Month This month, as 2026-12.
+	Month     string `json:"month"`
+	MonthName string `json:"month_name"`
 }
 
 // NamePreview defines model for NamePreview.
@@ -13132,6 +13294,46 @@ type ChangeBarrierParams struct {
 // ChangeBarrierJSONBodyMode defines model for ChangeBarrierJSONBody.Mode.
 type ChangeBarrierJSONBodyMode string
 
+// PutBudgetJSONBody defines body for PutBudget for application/json ContentType.
+type PutBudgetJSONBody struct {
+	// AlertThresholds The percentages at which the group's owners and finance are told. Left out, 50, 80 and 100.
+	AlertThresholds *[]int `json:"alert_thresholds,omitempty"`
+
+	// Amount A month, over 0, in the currency of the rates.
+	Amount  *float64 `json:"amount,omitempty"`
+	Version int      `json:"version"`
+}
+
+// PutBudgetParams defines parameters for PutBudget.
+type PutBudgetParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// AskBudgetTopUpJSONBody defines body for AskBudgetTopUp for application/json ContentType.
+type AskBudgetTopUpJSONBody struct {
+	Amount float64 `json:"amount"`
+	Reason string  `json:"reason"`
+}
+
+// DecideBudgetTopUpJSONBody defines body for DecideBudgetTopUp for application/json ContentType.
+type DecideBudgetTopUpJSONBody struct {
+	Approve bool `json:"approve"`
+
+	// Note Shown to who asked.
+	Note *string `json:"note,omitempty"`
+}
+
 // CreateCABundleJSONBody defines body for CreateCABundle for application/json ContentType.
 type CreateCABundleJSONBody struct {
 	// Id 2 to 64 lower-case letters, digits and dashes; registries name the bundle by it.
@@ -16175,6 +16377,15 @@ type CreateBarrierJSONRequestBody = BarrierDraft
 // ChangeBarrierJSONRequestBody defines body for ChangeBarrier for application/json ContentType.
 type ChangeBarrierJSONRequestBody ChangeBarrierJSONBody
 
+// PutBudgetJSONRequestBody defines body for PutBudget for application/json ContentType.
+type PutBudgetJSONRequestBody PutBudgetJSONBody
+
+// AskBudgetTopUpJSONRequestBody defines body for AskBudgetTopUp for application/json ContentType.
+type AskBudgetTopUpJSONRequestBody AskBudgetTopUpJSONBody
+
+// DecideBudgetTopUpJSONRequestBody defines body for DecideBudgetTopUp for application/json ContentType.
+type DecideBudgetTopUpJSONRequestBody DecideBudgetTopUpJSONBody
+
 // CreateCABundleJSONRequestBody defines body for CreateCABundle for application/json ContentType.
 type CreateCABundleJSONRequestBody CreateCABundleJSONBody
 
@@ -16678,6 +16889,21 @@ type ServerInterface interface {
 	// ListBarrierSuspensions What a barrier suspends that was shared before it stood in the way.
 	// (GET /api/admin/barriers/{id}/suspended)
 	ListBarrierSuspensions(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// ListBudgets Groups with a monthly budget and how they stand.
+	// (GET /api/admin/budgets)
+	ListBudgets(w http.ResponseWriter, r *http.Request)
+	// GetBudget A group's monthly budget, what is spent and its top-ups.
+	// (GET /api/admin/budgets/{group})
+	GetBudget(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
+	// PutBudget Set a group's monthly budget.
+	// (PUT /api/admin/budgets/{group})
+	PutBudget(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params PutBudgetParams)
+	// AskBudgetTopUp Ask for more money for this month.
+	// (POST /api/admin/budgets/{group}/top-ups)
+	AskBudgetTopUp(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
+	// DecideBudgetTopUp Approve or reject a top-up.
+	// (POST /api/admin/budgets/{group}/top-ups/{topup}/decision)
+	DecideBudgetTopUp(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, topup openapi_types.UUID)
 	// ListCABundles List CA bundles.
 	// (GET /api/admin/ca-bundles)
 	ListCABundles(w http.ResponseWriter, r *http.Request)
@@ -17803,6 +18029,9 @@ type ServerInterface interface {
 	// ListMySessions The signed-in person's live sessions.
 	// (GET /api/me/sessions)
 	ListMySessions(w http.ResponseWriter, r *http.Request)
+	// GetMyUsage What your igloos cost this month, and your team budgets.
+	// (GET /api/me/usage)
+	GetMyUsage(w http.ResponseWriter, r *http.Request)
 	// ListMockPeople Mock mode only. The demo people who can sign in with a provider.
 	// (GET /api/mock/people)
 	ListMockPeople(w http.ResponseWriter, r *http.Request, params ListMockPeopleParams)
@@ -19116,6 +19345,176 @@ func (siw *ServerInterfaceWrapper) ListBarrierSuspensions(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListBarrierSuspensions(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBudgets operation middleware
+func (siw *ServerInterfaceWrapper) ListBudgets(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBudgets(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBudget operation middleware
+func (siw *ServerInterfaceWrapper) GetBudget(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "group" -------------
+	var group openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &group, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBudget(w, r, group)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutBudget operation middleware
+func (siw *ServerInterfaceWrapper) PutBudget(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "group" -------------
+	var group openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &group, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PutBudgetParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutBudget(w, r, group, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AskBudgetTopUp operation middleware
+func (siw *ServerInterfaceWrapper) AskBudgetTopUp(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "group" -------------
+	var group openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &group, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AskBudgetTopUp(w, r, group)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DecideBudgetTopUp operation middleware
+func (siw *ServerInterfaceWrapper) DecideBudgetTopUp(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "group" -------------
+	var group openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &group, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "topup" -------------
+	var topup openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "topup", r.PathValue("topup"), &topup, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "topup", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DecideBudgetTopUp(w, r, group, topup)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -32344,6 +32743,20 @@ func (siw *ServerInterfaceWrapper) ListMySessions(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// GetMyUsage operation middleware
+func (siw *ServerInterfaceWrapper) GetMyUsage(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyUsage(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListMockPeople operation middleware
 func (siw *ServerInterfaceWrapper) ListMockPeople(w http.ResponseWriter, r *http.Request) {
 
@@ -34512,6 +34925,12 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/barrier-crossings/{id}/{decision}", wrapper.DecideBarrierCrossing)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/barrier-events", wrapper.ListBarrierEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/chargeback", wrapper.GetChargeback)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/budgets", wrapper.ListBudgets)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/budgets/{group}", wrapper.GetBudget)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/budgets/{group}", wrapper.PutBudget)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/budgets/{group}/top-ups", wrapper.AskBudgetTopUp)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/budgets/{group}/top-ups/{topup}/decision", wrapper.DecideBudgetTopUp)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/usage", wrapper.GetMyUsage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/usage-rates", wrapper.ListUsageRates)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/usage-rates", wrapper.AddUsageRates)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/usage-rates/{id}", wrapper.RemoveUsageRates)
@@ -36953,6 +37372,416 @@ func (response ListBarrierSuspensions404JSONResponse) VisitListBarrierSuspension
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBudgetsRequestObject struct {
+}
+
+type ListBudgetsResponseObject interface {
+	VisitListBudgetsResponse(w http.ResponseWriter) error
+}
+
+type ListBudgets200JSONResponse struct {
+	Budgets []GroupBudget `json:"budgets"`
+}
+
+func (response ListBudgets200JSONResponse) VisitListBudgetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBudgets401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListBudgets401JSONResponse) VisitListBudgetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBudgets403JSONResponse Error
+
+func (response ListBudgets403JSONResponse) VisitListBudgetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBudgetRequestObject struct {
+	Group openapi_types.UUID `json:"group"`
+}
+
+type GetBudgetResponseObject interface {
+	VisitGetBudgetResponse(w http.ResponseWriter) error
+}
+
+type GetBudget200JSONResponse GroupBudget
+
+func (response GetBudget200JSONResponse) VisitGetBudgetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBudget401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetBudget401JSONResponse) VisitGetBudgetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBudget403JSONResponse Error
+
+func (response GetBudget403JSONResponse) VisitGetBudgetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBudget404JSONResponse Error
+
+func (response GetBudget404JSONResponse) VisitGetBudgetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutBudgetRequestObject struct {
+	Group  openapi_types.UUID `json:"group"`
+	Params PutBudgetParams
+	Body   *PutBudgetJSONRequestBody
+}
+
+type PutBudgetResponseObject interface {
+	VisitPutBudgetResponse(w http.ResponseWriter) error
+}
+
+type PutBudget200JSONResponse GroupBudget
+
+func (response PutBudget200JSONResponse) VisitPutBudgetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutBudget202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response PutBudget202JSONResponse) VisitPutBudgetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutBudget401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PutBudget401JSONResponse) VisitPutBudgetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutBudget403JSONResponse Error
+
+func (response PutBudget403JSONResponse) VisitPutBudgetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutBudget404JSONResponse Error
+
+func (response PutBudget404JSONResponse) VisitPutBudgetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutBudget409JSONResponse Error
+
+func (response PutBudget409JSONResponse) VisitPutBudgetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutBudget422JSONResponse Error
+
+func (response PutBudget422JSONResponse) VisitPutBudgetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AskBudgetTopUpRequestObject struct {
+	Group openapi_types.UUID `json:"group"`
+	Body  *AskBudgetTopUpJSONRequestBody
+}
+
+type AskBudgetTopUpResponseObject interface {
+	VisitAskBudgetTopUpResponse(w http.ResponseWriter) error
+}
+
+type AskBudgetTopUp201JSONResponse BudgetTopUp
+
+func (response AskBudgetTopUp201JSONResponse) VisitAskBudgetTopUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AskBudgetTopUp401JSONResponse struct{ ErrorJSONResponse }
+
+func (response AskBudgetTopUp401JSONResponse) VisitAskBudgetTopUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AskBudgetTopUp403JSONResponse Error
+
+func (response AskBudgetTopUp403JSONResponse) VisitAskBudgetTopUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AskBudgetTopUp404JSONResponse Error
+
+func (response AskBudgetTopUp404JSONResponse) VisitAskBudgetTopUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AskBudgetTopUp409JSONResponse Error
+
+func (response AskBudgetTopUp409JSONResponse) VisitAskBudgetTopUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AskBudgetTopUp422JSONResponse Error
+
+func (response AskBudgetTopUp422JSONResponse) VisitAskBudgetTopUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideBudgetTopUpRequestObject struct {
+	Group openapi_types.UUID `json:"group"`
+	Topup openapi_types.UUID `json:"topup"`
+	Body  *DecideBudgetTopUpJSONRequestBody
+}
+
+type DecideBudgetTopUpResponseObject interface {
+	VisitDecideBudgetTopUpResponse(w http.ResponseWriter) error
+}
+
+type DecideBudgetTopUp200JSONResponse BudgetTopUp
+
+func (response DecideBudgetTopUp200JSONResponse) VisitDecideBudgetTopUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideBudgetTopUp401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DecideBudgetTopUp401JSONResponse) VisitDecideBudgetTopUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideBudgetTopUp403JSONResponse Error
+
+func (response DecideBudgetTopUp403JSONResponse) VisitDecideBudgetTopUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideBudgetTopUp404JSONResponse Error
+
+func (response DecideBudgetTopUp404JSONResponse) VisitDecideBudgetTopUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideBudgetTopUp409JSONResponse Error
+
+func (response DecideBudgetTopUp409JSONResponse) VisitDecideBudgetTopUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideBudgetTopUp422JSONResponse Error
+
+func (response DecideBudgetTopUp422JSONResponse) VisitDecideBudgetTopUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -65322,6 +66151,41 @@ func (response ListMySessions401JSONResponse) VisitListMySessionsResponse(w http
 	return err
 }
 
+type GetMyUsageRequestObject struct {
+}
+
+type GetMyUsageResponseObject interface {
+	VisitGetMyUsageResponse(w http.ResponseWriter) error
+}
+
+type GetMyUsage200JSONResponse MyUsage
+
+func (response GetMyUsage200JSONResponse) VisitGetMyUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyUsage401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetMyUsage401JSONResponse) VisitGetMyUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMockPeopleRequestObject struct {
 	Params ListMockPeopleParams
 }
@@ -68929,6 +69793,21 @@ type StrictServerInterface interface {
 	// ListBarrierSuspensions What a barrier suspends that was shared before it stood in the way.
 	// (GET /api/admin/barriers/{id}/suspended)
 	ListBarrierSuspensions(ctx context.Context, request ListBarrierSuspensionsRequestObject) (ListBarrierSuspensionsResponseObject, error)
+	// ListBudgets Groups with a monthly budget and how they stand.
+	// (GET /api/admin/budgets)
+	ListBudgets(ctx context.Context, request ListBudgetsRequestObject) (ListBudgetsResponseObject, error)
+	// GetBudget A group's monthly budget, what is spent and its top-ups.
+	// (GET /api/admin/budgets/{group})
+	GetBudget(ctx context.Context, request GetBudgetRequestObject) (GetBudgetResponseObject, error)
+	// PutBudget Set a group's monthly budget.
+	// (PUT /api/admin/budgets/{group})
+	PutBudget(ctx context.Context, request PutBudgetRequestObject) (PutBudgetResponseObject, error)
+	// AskBudgetTopUp Ask for more money for this month.
+	// (POST /api/admin/budgets/{group}/top-ups)
+	AskBudgetTopUp(ctx context.Context, request AskBudgetTopUpRequestObject) (AskBudgetTopUpResponseObject, error)
+	// DecideBudgetTopUp Approve or reject a top-up.
+	// (POST /api/admin/budgets/{group}/top-ups/{topup}/decision)
+	DecideBudgetTopUp(ctx context.Context, request DecideBudgetTopUpRequestObject) (DecideBudgetTopUpResponseObject, error)
 	// ListCABundles List CA bundles.
 	// (GET /api/admin/ca-bundles)
 	ListCABundles(ctx context.Context, request ListCABundlesRequestObject) (ListCABundlesResponseObject, error)
@@ -70054,6 +70933,9 @@ type StrictServerInterface interface {
 	// ListMySessions The signed-in person's live sessions.
 	// (GET /api/me/sessions)
 	ListMySessions(ctx context.Context, request ListMySessionsRequestObject) (ListMySessionsResponseObject, error)
+	// GetMyUsage What your igloos cost this month, and your team budgets.
+	// (GET /api/me/usage)
+	GetMyUsage(ctx context.Context, request GetMyUsageRequestObject) (GetMyUsageResponseObject, error)
 	// ListMockPeople Mock mode only. The demo people who can sign in with a provider.
 	// (GET /api/mock/people)
 	ListMockPeople(ctx context.Context, request ListMockPeopleRequestObject) (ListMockPeopleResponseObject, error)
@@ -71091,6 +71973,157 @@ func (sh *strictHandler) ListBarrierSuspensions(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListBarrierSuspensionsResponseObject); ok {
 		if err := validResponse.VisitListBarrierSuspensionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListBudgets operation middleware
+func (sh *strictHandler) ListBudgets(w http.ResponseWriter, r *http.Request) {
+	var request ListBudgetsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListBudgets(ctx, request.(ListBudgetsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListBudgets")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListBudgetsResponseObject); ok {
+		if err := validResponse.VisitListBudgetsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetBudget operation middleware
+func (sh *strictHandler) GetBudget(w http.ResponseWriter, r *http.Request, group openapi_types.UUID) {
+	var request GetBudgetRequestObject
+
+	request.Group = group
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetBudget(ctx, request.(GetBudgetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBudget")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetBudgetResponseObject); ok {
+		if err := validResponse.VisitGetBudgetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutBudget operation middleware
+func (sh *strictHandler) PutBudget(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params PutBudgetParams) {
+	var request PutBudgetRequestObject
+
+	request.Group = group
+	request.Params = params
+
+	var body PutBudgetJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PutBudget(ctx, request.(PutBudgetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutBudget")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutBudgetResponseObject); ok {
+		if err := validResponse.VisitPutBudgetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AskBudgetTopUp operation middleware
+func (sh *strictHandler) AskBudgetTopUp(w http.ResponseWriter, r *http.Request, group openapi_types.UUID) {
+	var request AskBudgetTopUpRequestObject
+
+	request.Group = group
+
+	var body AskBudgetTopUpJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AskBudgetTopUp(ctx, request.(AskBudgetTopUpRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AskBudgetTopUp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AskBudgetTopUpResponseObject); ok {
+		if err := validResponse.VisitAskBudgetTopUpResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DecideBudgetTopUp operation middleware
+func (sh *strictHandler) DecideBudgetTopUp(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, topup openapi_types.UUID) {
+	var request DecideBudgetTopUpRequestObject
+
+	request.Group = group
+	request.Topup = topup
+
+	var body DecideBudgetTopUpJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DecideBudgetTopUp(ctx, request.(DecideBudgetTopUpRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DecideBudgetTopUp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DecideBudgetTopUpResponseObject); ok {
+		if err := validResponse.VisitDecideBudgetTopUpResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -81614,6 +82647,30 @@ func (sh *strictHandler) ListMySessions(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListMySessionsResponseObject); ok {
 		if err := validResponse.VisitListMySessionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMyUsage operation middleware
+func (sh *strictHandler) GetMyUsage(w http.ResponseWriter, r *http.Request) {
+	var request GetMyUsageRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMyUsage(ctx, request.(GetMyUsageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyUsage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyUsageResponseObject); ok {
+		if err := validResponse.VisitGetMyUsageResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
