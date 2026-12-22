@@ -10378,3 +10378,17 @@ certificate for another name, and no TLS at all.
   The default stays `VERIFY_IDENTITY`, and the guide says why.
 - **`iglu_data.engine` opens every connection through `connect`**, so the TLS rules and the
   credential come from one place, and a pool never keeps a password that has expired.
+
+## D-619: Docker igloos get `keyctl=1` from `iglu-hostd` (§12.2, §8.5, #128)
+
+Amends D-120. Checked against the source of `pve-container`: only `root@pam` may set a
+feature flag other than `nesting`, or remove flags that include one; a restore keeps the
+flags of an unprivileged container; and a container takes new flags only when it starts.
+
+- **One more fixed action, `set_docker`.** It names a container and says on or off, and
+  runs `pct set --features nesting=1,keyctl=1` or takes the flags away. §8.5 lists hostd's
+  actions and this is not one of them, but §12.2 asks for the flag and no API token can set
+  it. The action takes no flag names, so a caller cannot ask for any other flag.
+- **Provisioning and editing an igloo both use it.** On a node without a helper the igloo
+  gets `nesting=1` through the API as before, and the log says `igloo.keyctl_missing`:
+  docker may then not start containers, which is better than no igloo.
