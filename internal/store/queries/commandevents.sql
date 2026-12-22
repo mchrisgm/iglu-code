@@ -28,3 +28,41 @@ DELETE FROM command_events WHERE id IN (
     WHERE e.received_at < @before
       AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND (h.id = e.igloo_id OR h.owner_id = e.user_id))
     LIMIT @max_rows);
+
+-- name: AllCommandEvents :one
+-- Every command kept of a person or an igloo, oldest first, for a personal
+-- data export (spec §21.1) or a forensic bundle (§15.2).
+SELECT coalesce(jsonb_agg(jsonb_build_object('at', e.at, 'igloo_id', e.igloo_id, 'igloo', e.igloo_name, 'terminal', e.tty, 'folder', e.cwd,
+    'exit_code', e.exit_code, 'command', e.command) ORDER BY e.at, e.id), '[]')::jsonb AS commands, count(*) AS total
+FROM command_events e
+WHERE e.user_id = sqlc.narg(user_id)::uuid OR e.igloo_id = sqlc.narg(igloo_id)::uuid;
+
+-- name: AskCommandExport :one
+-- An officer asks to include a person's commands in one export; no row when
+-- the person is unknown or the officer already asked and waits.
+INSERT INTO command_export_requests (subject_id, requested_by, reason)
+SELECT u.id, @requested_by, @reason FROM users u WHERE u.id = @subject_id
+ON CONFLICT DO NOTHING RETURNING id;
+
+-- name: CommandExports :many
+-- Requests with their people's names: all that wait, then the newest decided.
+-- One person's and one officer's when given.
+SELECT r.*, s.display_name AS subject_name, o.display_name AS requested_by_name, coalesce(d.display_name, '')::text AS decided_by_name
+FROM command_export_requests r
+JOIN users s ON s.id = r.subject_id
+JOIN users o ON o.id = r.requested_by
+LEFT JOIN users d ON d.id = r.decided_by
+WHERE (sqlc.narg(id)::uuid IS NULL OR r.id = sqlc.narg(id))
+  AND (sqlc.narg(subject_id)::uuid IS NULL OR r.subject_id = sqlc.narg(subject_id))
+  AND (sqlc.narg(requested_by)::uuid IS NULL OR r.requested_by = sqlc.narg(requested_by))
+ORDER BY (r.decided_at IS NULL) DESC, r.created_at DESC
+LIMIT 50;
+
+-- name: DecideCommandExport :execrows
+-- Neither who asked nor whose commands they are decides.
+UPDATE command_export_requests SET decided_by = @by, decided_at = now(), approved = @approved, comment = @comment
+WHERE id = @id AND decided_at IS NULL AND @by NOT IN (requested_by, subject_id);
+
+-- name: UseCommandExport :execrows
+-- An approval covers one export.
+UPDATE command_export_requests SET used_at = now() WHERE id = @id AND approved AND used_at IS NULL;

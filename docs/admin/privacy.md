@@ -61,9 +61,16 @@ requests they made or decided (access, change, data access, downloads and barrie
 crossings), access reviews about or by them, data access grants, the names of their
 secrets and data source sign-ins (never the values), AI policy acknowledgements, daily
 usage, the connection log, notifications, hosted sites and sites visited, and every
-audit event where they acted or were the target. Command events and session recordings are not stored yet;
+audit event where they acted or were the target. Session recordings are not stored yet;
 the bundle lists what it leaves out and why. Each export is audited as `privacy.export`,
 and its download as `privacy.export.download`.
+
+What the person typed in their igloos ([command audit](command-audit.md)) is not in the
+bundle unless a command auditor agrees. **Ask for commands** in the same dialog sends
+them a request with your reason, and they answer in Admin → Command audit. A yes covers
+your next export of that person within 7 days, and only that one. You cannot ask for
+your own commands, and nobody answers a request they made or that is about themselves.
+The person's own download from My data never holds them.
 
 ## Erasure requests
 

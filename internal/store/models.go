@@ -284,6 +284,19 @@ type CommandEvent struct {
 	Command    string
 }
 
+type CommandExportRequest struct {
+	ID          pgtype.UUID
+	SubjectID   pgtype.UUID
+	RequestedBy pgtype.UUID
+	Reason      string
+	CreatedAt   pgtype.Timestamptz
+	DecidedBy   pgtype.UUID
+	DecidedAt   pgtype.Timestamptz
+	Approved    pgtype.Bool
+	Comment     string
+	UsedAt      pgtype.Timestamptz
+}
+
 type ConfigExport struct {
 	ID            pgtype.UUID
 	SelectionJson []byte

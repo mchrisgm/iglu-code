@@ -31,6 +31,9 @@ var mergedColumns = map[string]string{
 	"jobs.owner_id":                           "moved with their igloos",
 	"job_runs.owner_id":                       "moved with their igloos",
 	"command_events.user_id":                  "moved",
+	"command_export_requests.subject_id":      "deleted: a yes covers the commands of one of the two; the officer asks again",
+	"command_export_requests.requested_by":    "deleted: the user kept asks again",
+	"command_export_requests.decided_by":      "kept",
 	"site_viewers.user_id":                    "moved; dropped where the user kept viewed the same site",
 	"site_sessions.user_id":                   "deleted with the sessions",
 	"site_tickets.user_id":                    "deleted with the sessions",
@@ -125,6 +128,7 @@ var mergedColumns = map[string]string{
 var mergeMoves = []string{
 	"DELETE FROM sessions WHERE user_id = $1",
 	"DELETE FROM privacy_exports WHERE $1 IN (subject_id, requested_by)",
+	"DELETE FROM command_export_requests WHERE $1 IN (subject_id, requested_by)",
 	"DELETE FROM idempotency_keys WHERE user_id = $1",
 	"UPDATE identities SET user_id = $2 WHERE user_id = $1",
 	"INSERT INTO ado_push_links (user_id, subject, refresh_token, linked_at, manage) SELECT $2, subject, refresh_token, linked_at, manage FROM ado_push_links WHERE user_id = $1 ON CONFLICT DO NOTHING",

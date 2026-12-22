@@ -126,6 +126,15 @@ func storable(text string) bool {
 		!strings.ContainsFunc(text, func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\t' })
 }
 
+// cleanReason is a typed reason, trimmed.
+func cleanReason(reason string) (string, error) {
+	reason = strings.TrimSpace(reason)
+	if n := utf8.RuneCountInString(reason); n < 10 || n > 500 || !storable(reason) {
+		return "", Invalid("Say why the commands are needed, in 10 to 500 characters.")
+	}
+	return reason, nil
+}
+
 // Query is what a command auditor reads and why.
 type Query struct {
 	// User or Igloo, or both, by ID.
@@ -140,10 +149,10 @@ type Query struct {
 // Read returns up to q.Limit commands, newest first, after recording the read
 // as command_audit.read by by's actor. Without that record it returns none.
 func (s *Service) Read(ctx context.Context, q Query, by audit.Event) ([]store.CommandEventsRow, error) {
-	reason := strings.TrimSpace(q.Reason)
-	switch n := utf8.RuneCountInString(reason); {
-	case n < 10 || n > 500 || !storable(reason):
-		return nil, Invalid("Say why you are reading them, in 10 to 500 characters.")
+	reason, err := cleanReason(q.Reason)
+	switch {
+	case err != nil:
+		return nil, err
 	case q.User == "" && q.Igloo == "":
 		return nil, Invalid("Choose a person or an igloo.")
 	case !q.From.Before(q.To):

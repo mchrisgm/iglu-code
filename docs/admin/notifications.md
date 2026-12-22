@@ -27,6 +27,8 @@ delivery are not part of Iglu.
 | `barrier.suspended` | The owner of the site or project, or the owners of the data source | An information barrier newly keeps people from it (warning) |
 | `barrier.crossing_pending` | `barriers.cross_approve` holders other than the person crossing | Someone asks to cross an information barrier, with whom, for how long and why (info) |
 | `barrier.crossing_decided` | The person who asked | Their crossing is approved (info), rejected or revoked (warning), with the note |
+| `privacy.command_request` | `command_audit.read` holders other than the officer who asks and the person whose commands they are | A privacy officer asks to include typed commands in an export of someone's data, with the reason (info) |
+| `privacy.command_decision` | The officer who asked | A command auditor agreed (info) or declined (warning), with their comment |
 | `role.activated` | Everyone holding the `admin` role (`roles.manage`), apart from the person who activated | Someone activates an eligible role |
 | `alert.audit_chain` | Everyone whose role gives `audit.read` or `alerts.read` for the whole organisation | The nightly check finds the audit chain broken |
 | `change_request.pending` | Everyone whose role gives `changes.approve` for the whole organisation, apart from the author | A change waits for approval, or an admin made an emergency change (warning) |

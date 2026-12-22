@@ -46,7 +46,7 @@ var sectionOrder = []string{"profile", "identities", "groups", "groups_owned", "
 	"sessions", "igloos", "saved_configurations", "jobs", "job_runs", "downloads", "download_decisions", "tutorials", "training_due", "onboarding", "search",
 	"access_requests", "change_requests", "barrier_crossings", "access_reviews", "data_access_requests", "data_access_grants",
 	"personal_secrets", "data_sign_ins", "data_credentials_issued", "azure_devops_link", "ai_policy_acknowledgements",
-	"usage", "connection_log", "data_usage", "notifications", "muted_notifications", "hosted_sites", "sites_visited"}
+	CommandEvents, "usage", "connection_log", "data_usage", "notifications", "muted_notifications", "hosted_sites", "sites_visited"}
 
 // ErrNoPerson is returned for a user ID with no account.
 var ErrNoPerson = fmt.Errorf("privacy: no such person")
@@ -97,6 +97,13 @@ func (s *Service) Collect(ctx context.Context, userID string, self bool) (Export
 		x.NotIncluded[SessionRecordings] = "Session recordings are never part of your own download."
 	}
 	return x, nil
+}
+
+// IncludeCommands adds what the person typed in igloos, which a command
+// auditor agreed to.
+func (x *Export) IncludeCommands(commands json.RawMessage) {
+	x.Sections[CommandEvents] = commands
+	delete(x.NotIncluded, CommandEvents)
 }
 
 // WriteZip writes the bundle as export.json and a readable summary.html.

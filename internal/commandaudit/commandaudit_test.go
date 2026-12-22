@@ -192,3 +192,90 @@ func TestEveryReadIsAuditedFirst(t *testing.T) {
 		t.Errorf("an unaudited read gave %d commands, %v", len(got), err)
 	}
 }
+
+// Spec §21.1: a data export holds commands only when a command auditor agrees,
+// who is neither the officer nor the person; one yes covers one export.
+func TestAnExportHoldsCommandsOnlyWithAnAuditorsYes(t *testing.T) {
+	s, pool, ig := setup(t)
+	ctx := t.Context()
+	person := func(name string) (id string) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `INSERT INTO users (display_name) VALUES ($1) RETURNING id::text`, name).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	alice, quinn, rita, gina := ig.OwnerID.String(), person("Quinn"), person("Rita"), person("Gina")
+	if err := s.Take(ctx, ig.ID.String(), agentapi.CommandEvents{Events: []agentapi.CommandEvent{typed(time.Now().Add(-time.Minute), "make"), typed(time.Now(), "make test")}}); err != nil {
+		t.Fatal(err)
+	}
+	const why = "Access request 12 of 3 March"
+	none := func(when, officer string) {
+		t.Helper()
+		if raw, _, err := s.ForExport(ctx, alice, officer, audit.Event{}); err != nil || raw != nil {
+			t.Errorf("%s the export holds %s, %v", when, raw, err)
+		}
+	}
+	none("before asking", quinn)
+	asked, err := s.Ask(ctx, alice, quinn, "  "+why+" ")
+	if err != nil || asked.Reason != why || asked.SubjectName != "Alice Adams" || asked.RequestedByName != "Quinn" || asked.DecidedAt.Valid {
+		t.Fatalf("asked %+v, %v", asked, err)
+	}
+	none("while waiting", quinn)
+	id := asked.ID.String()
+	for what, err := range map[string]error{
+		"asking twice":            second(s.Ask(ctx, alice, quinn, why)),
+		"asking for oneself":      second(s.Ask(ctx, quinn, quinn, why)),
+		"approving one's own ask": second(s.Decide(ctx, id, quinn, true, "")),
+		"approving about oneself": second(s.Decide(ctx, id, alice, true, "")),
+	} {
+		if !errors.Is(err, ErrConflict) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	if _, err := s.Ask(ctx, uuid.NewString(), quinn, why); !errors.Is(err, ErrNotFound) {
+		t.Errorf("asking about nobody: %v", err)
+	}
+	var invalid Invalid
+	if _, err := s.Ask(ctx, alice, rita, "please"); !errors.As(err, &invalid) {
+		t.Errorf("asking without a reason: %v", err)
+	}
+	if got, err := s.Decide(ctx, id, gina, true, "Only for this case"); err != nil || !got.Approved.Bool || got.DecidedByName != "Gina" || got.Comment != "Only for this case" {
+		t.Fatalf("approved %+v, %v", got, err)
+	}
+	if _, err := s.Decide(ctx, id, gina, false, ""); !errors.Is(err, ErrConflict) {
+		t.Errorf("deciding twice: %v", err)
+	}
+	none("for another officer", rita)
+	raw, use, err := s.ForExport(ctx, alice, quinn, audit.Event{Actor: audit.Actor{Display: "Quinn"}})
+	var got []map[string]any
+	if err != nil || json.Unmarshal(raw, &got) != nil || len(got) != 2 || got[0]["command"] != "make" || got[0]["igloo"] != "risk" {
+		t.Fatalf("approved export = %s, %v", raw, err)
+	}
+	if err := use(ctx); err != nil {
+		t.Fatal(err)
+	}
+	none("after that export", quinn)
+	var read string
+	if err := pool.QueryRow(ctx, `SELECT details_json->>'reason' FROM audit_events WHERE action = 'command_audit.read' AND target_id = $1 AND details_json->>'request' = $2`, alice, id).Scan(&read); err != nil || read != why {
+		t.Errorf("the export's read is audited with %q, %v", read, err)
+	}
+
+	// A yes lasts a week.
+	again, err := s.Ask(ctx, alice, quinn, why)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Decide(ctx, again.ID.String(), gina, true, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE command_export_requests SET decided_at = now() - interval '8 days' WHERE id = $1`, again.ID); err != nil {
+		t.Fatal(err)
+	}
+	none("a week after the yes", quinn)
+	if list, err := s.Requests(ctx, "", ""); err != nil || len(list) != 2 {
+		t.Errorf("listed %d requests, %v", len(list), err)
+	}
+}
+
+func second[T any](_ T, err error) error { return err }

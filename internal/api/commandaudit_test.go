@@ -1,6 +1,8 @@
 package api
 
 import (
+	"archive/zip"
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -86,5 +88,118 @@ func TestOnlyCommandAuditorsReadCommandsAndSayWhy(t *testing.T) {
 	}
 	if reads != 2 {
 		t.Errorf("%d audited reads, want both: %q", reads, events(t, pool))
+	}
+}
+
+func TestCommandsJoinAnExportOnlyWithAnAuditorsYes(t *testing.T) {
+	s, pool := authServer(t)
+	gina := signIn(t, s, "microsoft", "gina")   // command auditor
+	rita := signIn(t, s, "microsoft", "rita")   // privacy officer
+	carol := signIn(t, s, "microsoft", "carol") // admin
+	signIn(t, s, "microsoft", "alice")          // whose commands they are
+	s.commands = commandaudit.New(pool, s.audit, func() ([]string, error) { return agentapi.DefaultRedaction, nil })
+	alice := userID(t, pool, "Alice Adams")
+	if _, err := pool.Exec(t.Context(), `INSERT INTO command_events (id, igloo_id, igloo_name, user_id, at, received_at, tty, cwd, exit_code, command)
+		VALUES (gen_random_uuid(), gen_random_uuid(), 'risk', $1, now(), now(), '/dev/pts/0', '/home/dev', 0, 'python var.py')`, alice); err != nil {
+		t.Fatal(err)
+	}
+	ask := func(who *http.Cookie, person, reason string) *httptest.ResponseRecorder {
+		return send(s, http.MethodPost, "/api/admin/users/"+person+"/command-request", `{"reason":"`+reason+`"}`, who)
+	}
+	decide := func(who *http.Cookie, id, body string) *httptest.ResponseRecorder {
+		return send(s, http.MethodPut, "/api/admin/command-audit/requests/"+id, body, who)
+	}
+	export := func() (sections map[string]json.RawMessage, left map[string]string) {
+		t.Helper()
+		rec := send(s, http.MethodPost, "/api/admin/users/"+alice+"/personal-data", "", rita)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("export = %d %s", rec.Code, rec.Body)
+		}
+		rec = call(s, http.MethodGet, decode[PersonalDataExport](t, rec).File, rita)
+		z, err := zip.NewReader(bytes.NewReader(rec.Body.Bytes()), int64(rec.Body.Len()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err := z.Open("export.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var x struct {
+			Sections    map[string]json.RawMessage `json:"sections"`
+			NotIncluded map[string]string          `json:"not_included"`
+		}
+		if err := json.NewDecoder(f).Decode(&x); err != nil {
+			t.Fatal(err)
+		}
+		return x.Sections, x.NotIncluded
+	}
+	told := func(who, kind string) (n int) {
+		t.Helper()
+		if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM notifications n JOIN users u ON u.id = n.user_id WHERE u.display_name = $1 AND n.kind = $2`, who, kind).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	const why = "Subject access request 17 from Alice"
+	for what, got := range map[string]struct{ code, want int }{
+		"an admin asks":              {ask(carol, alice, why).Code, http.StatusForbidden},
+		"a command auditor asks":     {ask(gina, alice, why).Code, http.StatusForbidden},
+		"for oneself":                {ask(rita, userID(t, pool, "Rita Rossi"), why).Code, http.StatusConflict},
+		"for nobody":                 {ask(rita, "00000000-0000-0000-0000-000000000009", why).Code, http.StatusNotFound},
+		"without a proper reason":    {ask(rita, alice, "why not").Code, http.StatusUnprocessableEntity},
+		"an officer lists requests":  {call(s, http.MethodGet, "/api/admin/command-audit/requests", rita).Code, http.StatusForbidden},
+		"an answer to no request":    {decide(gina, "00000000-0000-0000-0000-000000000009", `{"approve":true}`).Code, http.StatusNotFound},
+		"the request before the ask": {call(s, http.MethodGet, "/api/admin/users/"+alice+"/command-request", rita).Code, http.StatusOK},
+	} {
+		if got.code != got.want {
+			t.Errorf("%s = %d, want %d", what, got.code, got.want)
+		}
+	}
+	rec := ask(rita, alice, why)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("ask = %d %s", rec.Code, rec.Body)
+	}
+	r := decode[CommandExportRequest](t, rec)
+	if r.Status != "waiting" || r.Subject.Name != "Alice Adams" || r.RequestedBy.Name != "Rita Rossi" || r.Reason != why {
+		t.Errorf("request %+v", r)
+	}
+	if rec := ask(rita, alice, why); rec.Code != http.StatusConflict {
+		t.Errorf("a second ask = %d %s", rec.Code, rec.Body)
+	}
+	if told("Gina Gray", "privacy.command_request") != 1 {
+		t.Error("the command auditor was not told")
+	}
+	if sections, left := export(); sections["command_events"] != nil || !strings.Contains(left["command_events"], "co-approval") {
+		t.Errorf("an export before the yes holds commands, or does not say so: %v", left)
+	}
+	if rec := decide(rita, r.Id.String(), `{"approve":true}`); rec.Code != http.StatusForbidden {
+		t.Errorf("the officer decides = %d", rec.Code)
+	}
+	rec = decide(gina, r.Id.String(), `{"approve":true,"comment":"Checked with HR"}`)
+	if got := decode[CommandExportRequest](t, rec); rec.Code != http.StatusOK || got.Status != "approved" || got.ValidUntil == nil || got.DecidedByName == nil || *got.DecidedByName != "Gina Gray" {
+		t.Fatalf("approve = %d %s", rec.Code, rec.Body)
+	}
+	if rec := decide(gina, r.Id.String(), `{"approve":false}`); rec.Code != http.StatusConflict {
+		t.Errorf("a second answer = %d", rec.Code)
+	}
+	if told("Rita Rossi", "privacy.command_decision") != 1 {
+		t.Error("the officer was not told")
+	}
+	if sections, left := export(); !strings.Contains(string(sections["command_events"]), "python var.py") || left["command_events"] != "" {
+		t.Errorf("the export with a yes: %s, left out %v", sections["command_events"], left)
+	}
+	if sections, _ := export(); sections["command_events"] != nil {
+		t.Error("one yes served two exports")
+	}
+	latest := decode[struct{ Request CommandExportRequest }](t, call(s, http.MethodGet, "/api/admin/users/"+alice+"/command-request", rita)).Request
+	if latest.Status != "used" || latest.Comment != "Checked with HR" {
+		t.Errorf("latest %+v", latest)
+	}
+	log := strings.Join(events(t, pool), "\n")
+	for _, want := range []string{"command_audit.export_ask success", "command_audit.export_approve success", "command_audit.read success"} {
+		if strings.Count(log, want) != 1 {
+			t.Errorf("%q is in the audit log %d times", want, strings.Count(log, want))
+		}
 	}
 }

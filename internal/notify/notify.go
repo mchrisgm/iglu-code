@@ -62,6 +62,8 @@ const (
 	IglooFinishAsked      = "igloo.finish_asked"
 	CrossingPending       = "barrier.crossing_pending"
 	CrossingDecided       = "barrier.crossing_decided"
+	CommandsAsked         = "privacy.command_request"
+	CommandsDecided       = "privacy.command_decision"
 	BarrierAttempts       = "alert.barrier_attempts"
 	BarrierReport         = "barrier.report"
 	BarrierSuspended      = "barrier.suspended"
@@ -130,6 +132,8 @@ var Kinds = []Kind{
 	{DownloadTaken, "Files downloaded from your igloo", false},
 	{CrossingPending, "Barrier crossings waiting for your decision", false},
 	{CrossingDecided, "Decisions on your barrier crossings", false},
+	{CommandsAsked, "Requests to export typed commands, waiting for your answer", false},
+	{CommandsDecided, "Answers to your requests to export typed commands", false},
 	{BarrierAttempts, "Someone stopped by information barriers more than 3 times in a day", false},
 	{BarrierReport, "People on both sides of a barrier, and what a barrier cuts off that was shared before", false},
 	{BarrierSuspended, "Something of yours a new information barrier keeps people from", false},

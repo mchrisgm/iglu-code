@@ -1604,6 +1604,30 @@ Command audit, where a policy or the igloo's owner turned it on; read only by co
 - Index `command_events_received`: `(received_at, igloo_id)`
 - Index `command_events_user`: `(user_id, at DESC, id DESC)`
 
+### Table `command_export_requests`
+
+Requests to include typed commands in an export of a person's data.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `subject_id` | `uuid` | no |  |
+| `requested_by` | `uuid` | no |  |
+| `reason` | `text` | no |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `decided_by` | `uuid` | yes |  |
+| `decided_at` | `timestamp with time zone` | yes |  |
+| `approved` | `boolean` | yes |  |
+| `comment` | `text` | no | `''::text` |
+| `used_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (decided_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE CASCADE`
+- `FOREIGN KEY (subject_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `command_export_requests_newest`: `(created_at DESC)`
+- Unique index `command_export_requests_open`: `(subject_id, requested_by) WHERE (decided_at IS NULL)`
+
 ### Table `config_exports`
 
 Configuration exports.

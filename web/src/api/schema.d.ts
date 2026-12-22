@@ -3331,6 +3331,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/command-audit/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Requests to include commands in a personal data export.
+         * @description Needs `command_audit.read` (spec §21.1). Those that wait for an
+         *     answer first, then the newest answered, 50 in all.
+         */
+        get: operations["listCommandRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/command-audit/requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Agree to a request for someone's commands, or decline it.
+         * @description Needs `command_audit.read` (spec §21.1). Neither the officer who asked
+         *     nor the person whose commands they are may answer (409), and an answer
+         *     is final (409). The officer is told. Audited as
+         *     `command_audit.export_approve` or `command_audit.export_decline`.
+         */
+        put: operations["decideCommandRequest"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/audit/export": {
         parameters: {
             query?: never;
@@ -6243,13 +6287,46 @@ export interface paths {
          * @description Needs `privacy.manage` (spec §21.1, a subject access request). A zip
          *     of `export.json`, every section of the person's records and the
          *     audit events where they acted or were the target, and
-         *     `summary.html`, the same as readable tables. Command events and
-         *     session recordings are not stored yet; the bundle says so. The
-         *     zip waits in the download staging store: `file` downloads it once,
+         *     `summary.html`, the same as readable tables. The commands they typed
+         *     in igloos join it only when a command auditor agreed to the caller's
+         *     request (`askForCommands`), once and within 7 days; session
+         *     recordings are not stored yet. The bundle says what it leaves out.
+         *     The zip waits in the download staging store: `file` downloads it once,
          *     within 24 hours, with the caller's session. Each export is audited
          *     (`privacy.export`). 503 while no staging store is set up.
          */
         post: operations["exportPersonalData"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user}/command-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your latest request for a person's commands.
+         * @description Needs `privacy.manage` (spec §21.1). The caller's newest request to
+         *     include this person's typed commands in an export, and what became of
+         *     it.
+         */
+        get: operations["getCommandRequest"];
+        put?: never;
+        /**
+         * Ask a command auditor to let an export hold a person's commands.
+         * @description Needs `privacy.manage` (spec §21.1). The commands a person typed are
+         *     in an officer's export of their data only with a command auditor's
+         *     agreement. Every command auditor but the person is told. A yes covers
+         *     the caller's next export of this person, within 7 days. 409 while an
+         *     earlier request waits, and for the caller's own commands. Audited as
+         *     `command_audit.export_ask`.
+         */
+        post: operations["askForCommands"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8241,8 +8318,9 @@ export interface paths {
          * @description Needs `forensics.export` and a recent sign-in. Writes a tar to
          *     `IGLU_FORENSIC_EXPORT_PATH` on the Iglu host, never to the browser:
          *     a signed manifest (Ed25519, SHA-256 of every file), the igloo and its
-         *     settings, its save points, its events, its audit events and its
-         *     egress. 409 `not_quarantined`, or `exports_off` when the path is not
+         *     settings, its save points, its events, its audit events, its
+         *     egress and its jobs. The commands typed in it join only when the
+         *     caller also holds `command_audit.read`, which is audited. 409 `not_quarantined`, or `exports_off` when the path is not
          *     set. Audited as `igloo.forensic_export`.
          */
         post: operations["exportForensicBundle"];
@@ -14372,6 +14450,31 @@ export interface components {
             /** @description How many commands the agent could not keep while Iglu did not answer. Audited as `igloo.commands_lost`. */
             lost?: number;
         };
+        /** @description An officer's request to include a person's typed commands in one export of their data. */
+        CommandExportRequest: {
+            /** Format: uuid */
+            id: string;
+            subject: components["schemas"]["PersonRef"];
+            requested_by: components["schemas"]["PersonRef"];
+            reason: string;
+            /**
+             * @description `approved` until `valid_until`; `used` once an export held the commands.
+             * @enum {string}
+             */
+            status: "waiting" | "approved" | "declined" | "used" | "expired";
+            /** Format: date-time */
+            created_at: string;
+            /** @description Absent while it waits, and once the command auditor's account is gone. */
+            decided_by_name?: string;
+            /** Format: date-time */
+            decided_at?: string;
+            /**
+             * Format: date-time
+             * @description Of an `approved` request only.
+             */
+            valid_until?: string;
+            comment: string;
+        };
         CommandEvent: {
             /** Format: uuid */
             id: string;
@@ -19196,6 +19299,65 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listCommandRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        requests: components["schemas"]["CommandExportRequest"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    decideCommandRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    approve: boolean;
+                    /** @description Shown to the officer. */
+                    comment?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The request with its answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommandExportRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             422: components["responses"]["Error"];
         };
     };
@@ -24714,6 +24876,66 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             503: components["responses"]["Error"];
+        };
+    };
+    getCommandRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request, if there is one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        request?: components["schemas"]["CommandExportRequest"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    askForCommands: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Why the export needs them, 10 to 500 characters. The command auditors see it. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Asked. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommandExportRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     checkErasure: {

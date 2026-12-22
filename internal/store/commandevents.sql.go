@@ -50,6 +50,53 @@ func (q *Queries) AddCommandEvents(ctx context.Context, arg AddCommandEventsPara
 	return result.RowsAffected(), nil
 }
 
+const allCommandEvents = `-- name: AllCommandEvents :one
+SELECT coalesce(jsonb_agg(jsonb_build_object('at', e.at, 'igloo_id', e.igloo_id, 'igloo', e.igloo_name, 'terminal', e.tty, 'folder', e.cwd,
+    'exit_code', e.exit_code, 'command', e.command) ORDER BY e.at, e.id), '[]')::jsonb AS commands, count(*) AS total
+FROM command_events e
+WHERE e.user_id = $1::uuid OR e.igloo_id = $2::uuid
+`
+
+type AllCommandEventsParams struct {
+	UserID  pgtype.UUID
+	IglooID pgtype.UUID
+}
+
+type AllCommandEventsRow struct {
+	Commands []byte
+	Total    int64
+}
+
+// Every command kept of a person or an igloo, oldest first, for a personal
+// data export (spec §21.1) or a forensic bundle (§15.2).
+func (q *Queries) AllCommandEvents(ctx context.Context, arg AllCommandEventsParams) (AllCommandEventsRow, error) {
+	row := q.db.QueryRow(ctx, allCommandEvents, arg.UserID, arg.IglooID)
+	var i AllCommandEventsRow
+	err := row.Scan(&i.Commands, &i.Total)
+	return i, err
+}
+
+const askCommandExport = `-- name: AskCommandExport :one
+INSERT INTO command_export_requests (subject_id, requested_by, reason)
+SELECT u.id, $1, $2 FROM users u WHERE u.id = $3
+ON CONFLICT DO NOTHING RETURNING id
+`
+
+type AskCommandExportParams struct {
+	RequestedBy pgtype.UUID
+	Reason      string
+	SubjectID   pgtype.UUID
+}
+
+// An officer asks to include a person's commands in one export; no row when
+// the person is unknown or the officer already asked and waits.
+func (q *Queries) AskCommandExport(ctx context.Context, arg AskCommandExportParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, askCommandExport, arg.RequestedBy, arg.Reason, arg.SubjectID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const commandEvents = `-- name: CommandEvents :many
 SELECT e.id, e.igloo_id, e.igloo_name, e.user_id, e.at, e.received_at, e.tty, e.cwd, e.exit_code, e.command, u.display_name AS user_name
 FROM command_events e JOIN users u ON u.id = e.user_id
@@ -125,6 +172,77 @@ func (q *Queries) CommandEvents(ctx context.Context, arg CommandEventsParams) ([
 	return items, nil
 }
 
+const commandExports = `-- name: CommandExports :many
+SELECT r.id, r.subject_id, r.requested_by, r.reason, r.created_at, r.decided_by, r.decided_at, r.approved, r.comment, r.used_at, s.display_name AS subject_name, o.display_name AS requested_by_name, coalesce(d.display_name, '')::text AS decided_by_name
+FROM command_export_requests r
+JOIN users s ON s.id = r.subject_id
+JOIN users o ON o.id = r.requested_by
+LEFT JOIN users d ON d.id = r.decided_by
+WHERE ($1::uuid IS NULL OR r.id = $1)
+  AND ($2::uuid IS NULL OR r.subject_id = $2)
+  AND ($3::uuid IS NULL OR r.requested_by = $3)
+ORDER BY (r.decided_at IS NULL) DESC, r.created_at DESC
+LIMIT 50
+`
+
+type CommandExportsParams struct {
+	ID          pgtype.UUID
+	SubjectID   pgtype.UUID
+	RequestedBy pgtype.UUID
+}
+
+type CommandExportsRow struct {
+	ID              pgtype.UUID
+	SubjectID       pgtype.UUID
+	RequestedBy     pgtype.UUID
+	Reason          string
+	CreatedAt       pgtype.Timestamptz
+	DecidedBy       pgtype.UUID
+	DecidedAt       pgtype.Timestamptz
+	Approved        pgtype.Bool
+	Comment         string
+	UsedAt          pgtype.Timestamptz
+	SubjectName     string
+	RequestedByName string
+	DecidedByName   string
+}
+
+// Requests with their people's names: all that wait, then the newest decided.
+// One person's and one officer's when given.
+func (q *Queries) CommandExports(ctx context.Context, arg CommandExportsParams) ([]CommandExportsRow, error) {
+	rows, err := q.db.Query(ctx, commandExports, arg.ID, arg.SubjectID, arg.RequestedBy)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CommandExportsRow
+	for rows.Next() {
+		var i CommandExportsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SubjectID,
+			&i.RequestedBy,
+			&i.Reason,
+			&i.CreatedAt,
+			&i.DecidedBy,
+			&i.DecidedAt,
+			&i.Approved,
+			&i.Comment,
+			&i.UsedAt,
+			&i.SubjectName,
+			&i.RequestedByName,
+			&i.DecidedByName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const commandsReceived = `-- name: CommandsReceived :one
 SELECT count(*) FROM command_events WHERE igloo_id = $1 AND received_at > $2
 `
@@ -142,6 +260,32 @@ func (q *Queries) CommandsReceived(ctx context.Context, arg CommandsReceivedPara
 	return count, err
 }
 
+const decideCommandExport = `-- name: DecideCommandExport :execrows
+UPDATE command_export_requests SET decided_by = $1, decided_at = now(), approved = $2, comment = $3
+WHERE id = $4 AND decided_at IS NULL AND $1 NOT IN (requested_by, subject_id)
+`
+
+type DecideCommandExportParams struct {
+	By       pgtype.UUID
+	Approved pgtype.Bool
+	Comment  string
+	ID       pgtype.UUID
+}
+
+// Neither who asked nor whose commands they are decides.
+func (q *Queries) DecideCommandExport(ctx context.Context, arg DecideCommandExportParams) (int64, error) {
+	result, err := q.db.Exec(ctx, decideCommandExport,
+		arg.By,
+		arg.Approved,
+		arg.Comment,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const purgeCommandEvents = `-- name: PurgeCommandEvents :execrows
 DELETE FROM command_events WHERE id IN (
     SELECT e.id FROM command_events e
@@ -157,6 +301,19 @@ type PurgeCommandEventsParams struct {
 
 func (q *Queries) PurgeCommandEvents(ctx context.Context, arg PurgeCommandEventsParams) (int64, error) {
 	result, err := q.db.Exec(ctx, purgeCommandEvents, arg.Before, arg.MaxRows)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const useCommandExport = `-- name: UseCommandExport :execrows
+UPDATE command_export_requests SET used_at = now() WHERE id = $1 AND approved AND used_at IS NULL
+`
+
+// An approval covers one export.
+func (q *Queries) UseCommandExport(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, useCommandExport, id)
 	if err != nil {
 		return 0, err
 	}
