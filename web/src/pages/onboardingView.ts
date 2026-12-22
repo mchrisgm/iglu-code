@@ -41,12 +41,12 @@ export const paragraphs = (text: string) =>
 /** The section to open first: the page's own, else the first. */
 export const firstSection = (h: Help) => h.sections.find((s) => s.id === h.section) ?? h.sections[0]
 
-/** A block of a help section: a paragraph or a list. */
-export type Block = { list: boolean; items: string[] }
+/** A block of a help section: a paragraph, or a list of points or numbered steps. */
+export type Block = { list?: 'points' | 'steps'; items: string[] }
 
 /**
  * The markdown the user guide uses, as blocks to render as text: paragraphs
- * and "- " lists whose items may wrap onto indented lines. Inline marks are
+ * and "- " or "1. " lists whose items may wrap onto indented lines. Inline marks are
  * left for InlineText, so nothing reaches the page as HTML.
  */
 export function blocks(md: string): Block[] {
@@ -55,13 +55,14 @@ export function blocks(md: string): Block[] {
     .map((chunk) => chunk.split('\n').filter((l) => l.trim()))
     .filter((lines) => lines.length > 0)
     .map((lines) => {
-      if (!lines[0].startsWith('- ')) return { list: false, items: [lines.map((l) => l.trim()).join(' ')] }
+      const mark = [/^- /, /^\d+\. /].find((m) => m.test(lines[0]))
+      if (!mark) return { items: [lines.map((l) => l.trim()).join(' ')] }
       const items: string[] = []
       for (const l of lines) {
-        if (l.startsWith('- ')) items.push(l.slice(2).trim())
+        if (mark.test(l)) items.push(l.replace(mark, '').trim())
         else items[items.length - 1] += ' ' + l.trim()
       }
-      return { list: true, items }
+      return { list: lines[0].startsWith('- ') ? 'points' : 'steps', items }
     })
 }
 

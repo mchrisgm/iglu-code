@@ -60,9 +60,10 @@ describe('onboarding', () => {
 
   it('reads the guide’s paragraphs and lists as text', () => {
     expect(blocks('One\nline.\n\n- **Open** it\n  wraps.\n- Two\n\n<b>raw</b>')).toEqual([
-      { list: false, items: ['One line.'] },
-      { list: true, items: ['**Open** it wraps.', 'Two'] },
-      { list: false, items: ['<b>raw</b>'] },
+      { items: ['One line.'] },
+      { list: 'points', items: ['**Open** it wraps.', 'Two'] },
+      { items: ['<b>raw</b>'] },
     ])
+    expect(blocks('1. Ask.\n2. Wait\n   a bit.')).toEqual([{ list: 'steps', items: ['Ask.', 'Wait a bit.'] }])
   })
 })

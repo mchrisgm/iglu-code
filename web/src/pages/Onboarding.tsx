@@ -332,21 +332,22 @@ export function HelpButton({ pathname, onWelcome }: { pathname: string; onWelcom
 function GuideText({ md }: { md: string }) {
   return (
     <div className="help__body">
-      {blocks(md).map((b, i) =>
-        b.list ? (
-          <ul key={i}>
+      {blocks(md).map((b, i) => {
+        const List = b.list === 'steps' ? 'ol' : 'ul'
+        return b.list ? (
+          <List key={i}>
             {b.items.map((item, j) => (
               <li key={j}>
                 <InlineText text={item} />
               </li>
             ))}
-          </ul>
+          </List>
         ) : (
           <p key={i}>
             <InlineText text={b.items[0]} />
           </p>
-        ),
-      )}
+        )
+      })}
     </div>
   )
 }

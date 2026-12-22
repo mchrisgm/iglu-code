@@ -37,6 +37,63 @@ Deleting an igloo deletes its save points and backups too.
 - **Data** attaches the data sources you may use. Iglu connects for you, so no password goes
   in your code.
 - **Hosting** shares a dashboard or app from the igloo with exactly the people you choose.
+- **Downloads** takes files out of the igloo, if your access allows it.
+
+To share something you run in the igloo:
+
+1. Start your app, then open **Hosting**. Iglu lists what is running: choose **Name it** beside
+   your app, or **Host a folder** for files.
+2. Give it a short name. That becomes its web address.
+3. Under **Who can open it**, choose the people or groups. Nobody else can tell that it exists.
+4. **Host it**, then copy the address from the site's page. It works on the firm's network
+   only.
+
+## A site's page
+<!-- routes: /sites/* -->
+
+A site is an app or a folder from one of your igloos, under a web address of its own. Its page
+shows the address, who may open it, who did, and the latest requests.
+
+- **Pause** takes it offline without giving up its name, and **Resume** brings it back.
+- **Publish** copies a folder's current files. The copy stays online while your igloo sleeps,
+  and you can go back to an earlier version.
+- **Revoke** ends it for good.
+
+A site that runs from your igloo needs the igloo to be running.
+
+## Projects
+<!-- routes: /projects /projects/* -->
+
+A project keeps the repositories, igloos and sites of one piece of work together, and says who
+works on it.
+
+- **New project** can make a new repository for you, named by your firm's rules and with
+  starter files, or use repositories you already have.
+- **Collaborators** see the project and can make igloos for it. Each repository still decides
+  for itself who may open it, so ask its owner if a colleague cannot.
+- **Archive project** takes it off your list. Its repositories and igloos stay as they are.
+
+## Downloads
+<!-- routes: /downloads -->
+
+Files leave an igloo only where your access allows it. Where they need approval:
+
+1. Open the igloo's **Downloads** tab, choose up to 20 files and say why you need them.
+2. Iglu checks them for passwords, for data your firm looks for, and for file types that may
+   not leave. If something is found, it tells you what.
+3. Someone at your firm looks at the request. You get a notice when they have decided.
+4. Download the files from this page. The link works for a short time and a set number of
+   times, and only while you are signed in.
+
+Ask for the smallest set of files that does the job: it is quicker to approve.
+
+## Approving downloads
+<!-- routes: /approvals/downloads /approvals/downloads/* -->
+
+People ask here to take files out of their igloos. Open a request to see the files, the
+reason, what the checks found and a preview, then **Approve** or **Reject**. Say why when you
+reject. Think about where the files are going as well as what is in them. You cannot decide
+your own request, and some need two people.
 
 ## Learn
 <!-- routes: /learn -->
@@ -62,8 +119,24 @@ in the editor.
 <!-- routes: /profile -->
 
 Your profile shows who Iglu knows you as, the accounts you have linked, your groups and,
-for each setting, what you may choose and why. A lock means a setting is beyond your access:
-**Request access** asks the people who can grant it.
+for each setting, what you may choose and why. A lock means a setting is beyond your access.
+
+To ask for something that is locked:
+
+1. Choose **Request access** beside the lock, here or in the new-igloo dialog.
+2. Say why you need it and for how many days.
+3. The people who can grant it get your request. You are told when they decide, and can see it
+   under **Your access requests**, or withdraw it there.
+
+What you are given ends by itself on its last day. For a data source, ask in the igloo's
+**Data** tab or the new-igloo dialog; its owner decides.
+
+## My data
+<!-- routes: /my-data -->
+
+My data shows what Iglu holds about you, what is recorded on your igloos, and how long each
+thing is kept. You can download all of it. For anything else, such as having it corrected or
+removed, ask whoever handles privacy at your firm.
 
 ## Requests and reviews
 <!-- routes: /requests /reviews -->

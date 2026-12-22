@@ -22,7 +22,7 @@ steps:
   - title: Start the app
     body: "Run `streamlit run app.py` in the terminal and leave it running."
   - title: Give it a name
-    body: "On your igloo's **Hosting** tab, choose **Host** next to the app, then pick a short name."
+    body: "On your igloo's **Hosting** tab, choose **Name it** next to the app, then pick a short name."
     target: host-name
     where: the Name box in the Host dialog
     complete_when: { event: site.named, owner: me }

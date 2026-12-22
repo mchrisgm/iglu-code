@@ -10,7 +10,7 @@ steps:
   - title: Run your app
     body: "Start your app inside the igloo on any port. Iglu notices it."
   - title: Host it
-    body: "On the igloo's **Hosting** tab, choose **Host** next to the app Iglu found."
+    body: "On the igloo's **Hosting** tab, choose **Name it** next to the app Iglu found."
     target: igloo-hosting-tab
     where: the Hosting tab on the igloo's page
   - title: Name it
