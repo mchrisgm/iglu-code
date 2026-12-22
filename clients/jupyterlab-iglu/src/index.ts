@@ -92,7 +92,15 @@ class Sidebar extends Widget {
     this.node.setAttribute('aria-label', 'Iglu')
   }
 
+  /** Draws the panel again, leaving the keyboard on the control it was on. */
   render() {
+    const controls = () => Array.from(this.node.querySelectorAll<HTMLElement>('button, a'))
+    const at = controls().indexOf(document.activeElement as HTMLElement)
+    this.draw()
+    if (at >= 0) controls()[at]?.focus({ preventScroll: true })
+  }
+
+  private draw() {
     const i = this.info
     if (!i) {
       this.node.replaceChildren(el('h2', {}, 'Iglu'), empty('Iglu can’t be reached from JupyterLab yet. It appears here once the igloo has started.'))
