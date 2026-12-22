@@ -592,3 +592,33 @@ func TestNobodyReviewsARoleTheyHoldThroughAGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestEveryReviewerOfAGroupSeesItsLinkedMembers(t *testing.T) {
+	pool := newPool(t)
+	ctx := t.Context()
+	mia, lee, boss, ana := person(t, pool, "Mia"), person(t, pool, "Lee"), person(t, pool, "Boss"), person(t, pool, "Ana")
+	sqlDo(t, pool, `UPDATE users SET manager_user_id = $1 WHERE id = $2`, boss, mia)
+	group := row(t, pool, `INSERT INTO groups (name) VALUES ('Quants') RETURNING id::text`)
+	sqlDo(t, pool, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, group, mia)
+	sqlDo(t, pool, `INSERT INTO identities (provider, subject, user_id, login) VALUES ('microsoft', 'lee', $1, 'lee@firm')`, lee)
+	sqlDo(t, pool, `INSERT INTO external_groups (provider, subject, group_id, name) VALUES ('microsoft', 'lee', 'g1', '')`)
+	sqlDo(t, pool, `INSERT INTO group_external_links (group_id, provider, group_ref) VALUES ($1, 'microsoft', 'g1')`, group)
+
+	s := New(pool)
+	s.Now = func() time.Time { return day0 }
+	if _, err := s.Create(ctx, Draft{Name: "Quarter", GroupIDs: []string{group}, ReviewerRule: "managers", Cadence: "one_off",
+		StartAt: day0, DueAt: day0.AddDate(0, 0, 7), AutoAction: "keep"}, ana); err != nil {
+		t.Fatal(err)
+	}
+	mine, err := s.Mine(ctx, Reviewer{UserID: boss})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if itemOf(mine, "external_member", lee).ID == "" {
+		t.Fatalf("Mia's manager does not see the linked member of her group: %+v", mine)
+	}
+	// Someone with nothing to decide in the group sees nobody.
+	if other, err := s.Mine(ctx, Reviewer{UserID: ana}); err != nil || len(other) != 0 {
+		t.Fatalf("an outsider = %+v, %v", other, err)
+	}
+}

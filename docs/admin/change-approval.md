@@ -158,7 +158,8 @@ them with `POST /api/admin/access-reviews`:
 
 - **Scope:** some groups, or everything. A review of groups lists their direct
   members; members through a linked Entra group or GitHub team are listed for
-  information, since only Entra or GitHub can remove them. A review of
+  information, since only Entra or GitHub can remove them; everyone with a member of the
+  group to review sees them. A review of
   everything also lists user overrides, temporary grants, role assignments,
   data access grants (reviewed by the source's owners), wall crossings in force
   (§5.9) and hosted sites shared with the whole firm that are older than 30

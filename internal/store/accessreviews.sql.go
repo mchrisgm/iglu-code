@@ -699,7 +699,12 @@ WHERE ($1::uuid IS NULL OR i.campaign_id = $1::uuid)
        -- Neither person in a crossing reviews it.
        AND NOT EXISTS (SELECT 1 FROM barrier_crossings bc WHERE i.subject_type = 'barrier_crossing' AND bc.id::text = i.subject_id
                        AND coalesce(bc.counterpart_json->>'owner', bc.counterpart_json->>'id') = $3::uuid::text)
-       AND (i.reviewer_id = $3::uuid OR i.reviewer_id IS NULL AND i.reviewer_pool = ANY ($4::text[]))))
+       AND (i.reviewer_id = $3::uuid OR i.reviewer_id IS NULL AND i.reviewer_pool = ANY ($4::text[])
+            -- A linked group's members are shown to whoever reviews the group.
+            OR i.subject_type = 'external_member' AND EXISTS (SELECT 1 FROM access_review_items m
+                WHERE m.campaign_id = i.campaign_id AND m.group_id = i.group_id AND m.subject_type <> 'external_member'
+                  AND m.user_id IS DISTINCT FROM $3::uuid
+                  AND (m.reviewer_id = $3::uuid OR m.reviewer_id IS NULL AND m.reviewer_pool = ANY ($4::text[]))))))
 ORDER BY c.due_at, g.name NULLS LAST, u.display_name, i.subject_type, i.id
 `
 

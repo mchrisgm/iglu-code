@@ -126,7 +126,12 @@ WHERE (sqlc.narg(campaign)::uuid IS NULL OR i.campaign_id = sqlc.narg(campaign):
        -- Neither person in a crossing reviews it.
        AND NOT EXISTS (SELECT 1 FROM barrier_crossings bc WHERE i.subject_type = 'barrier_crossing' AND bc.id::text = i.subject_id
                        AND coalesce(bc.counterpart_json->>'owner', bc.counterpart_json->>'id') = sqlc.narg(reviewer)::uuid::text)
-       AND (i.reviewer_id = sqlc.narg(reviewer)::uuid OR i.reviewer_id IS NULL AND i.reviewer_pool = ANY (@pools::text[]))))
+       AND (i.reviewer_id = sqlc.narg(reviewer)::uuid OR i.reviewer_id IS NULL AND i.reviewer_pool = ANY (@pools::text[])
+            -- A linked group's members are shown to whoever reviews the group.
+            OR i.subject_type = 'external_member' AND EXISTS (SELECT 1 FROM access_review_items m
+                WHERE m.campaign_id = i.campaign_id AND m.group_id = i.group_id AND m.subject_type <> 'external_member'
+                  AND m.user_id IS DISTINCT FROM sqlc.narg(reviewer)::uuid
+                  AND (m.reviewer_id = sqlc.narg(reviewer)::uuid OR m.reviewer_id IS NULL AND m.reviewer_pool = ANY (@pools::text[]))))))
 ORDER BY c.due_at, g.name NULLS LAST, u.display_name, i.subject_type, i.id;
 
 -- name: LockReviewItem :one
