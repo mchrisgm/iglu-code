@@ -218,9 +218,10 @@ In every mode:
 - `https://` goes through `CONNECT`; plain `http://` is forwarded without the
   igloo's address.
 - A stopped, quarantined or unknown igloo gets nothing.
-- Each igloo may hold `EGRESS_MAX_CONNECTIONS_PER_IGLOO` connections at once (200 by
-  default); more are refused as `too_many_connections`. Its connections share
-  `EGRESS_MBPS_PER_IGLOO` megabits per second (50 by default), both directions
+- Each igloo may hold **Egress connections per igloo**
+  (`network.egress_max_connections_per_igloo`, 200 by default) connections at once;
+  more are refused as `too_many_connections`. Its connections share **Egress bandwidth
+  per igloo** (`network.egress_mbps_per_igloo`) megabits per second (50 by default), both directions
   together.
 - Open connections are checked again every 30 seconds (the `egress-recheck` worker).
   One the igloo may no longer make, because its settings or its owner's entitlements

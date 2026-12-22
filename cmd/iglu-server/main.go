@@ -218,10 +218,6 @@ type config struct {
 	// auditArchive is the folder purged audit events are archived to
 	// (spec §21); with none, nothing is purged.
 	auditArchive string
-	// egressMaxConns and egressBytesPerSecond limit each igloo through the
-	// egress proxy (spec §7.5).
-	egressMaxConns       int
-	egressBytesPerSecond float64
 	// metrics says who may read /metrics (spec §19.2).
 	metrics api.MetricsAccess
 	// hosts finds each Proxmox node's iglu-hostd (spec §8.5); nil when none
@@ -346,21 +342,6 @@ func loadConfig(getenv func(string) string) (config, []string) {
 			problems = append(problems, "AUDIT_ARCHIVE_DIR must be the absolute path of a folder that exists, such as /var/lib/iglu/audit-archive")
 		}
 		cfg.auditArchive = dir
-	}
-	cfg.egressMaxConns, cfg.egressBytesPerSecond = 200, 50e6/8
-	if raw := getenv("EGRESS_MBPS_PER_IGLOO"); raw != "" {
-		if mbps, err := strconv.Atoi(raw); err != nil || mbps < 1 {
-			problems = append(problems, "EGRESS_MBPS_PER_IGLOO must be a whole number of megabits per second, at least 1 (the default is 50)")
-		} else {
-			cfg.egressBytesPerSecond = float64(mbps) * 1e6 / 8
-		}
-	}
-	if raw := getenv("EGRESS_MAX_CONNECTIONS_PER_IGLOO"); raw != "" {
-		if n, err := strconv.Atoi(raw); err != nil || n < 1 {
-			problems = append(problems, "EGRESS_MAX_CONNECTIONS_PER_IGLOO must be a whole number, at least 1 (the default is 200)")
-		} else {
-			cfg.egressMaxConns = n
-		}
 	}
 	if raw := getenv("AZURE_KEYVAULT_URL"); raw != "" {
 		u, err := secrets.VaultURL(raw)
@@ -822,7 +803,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				logDecision(ig, host, port, reason)
 				connections.Decided(ig, host, port, reason)
 			},
-			MaxConns: cfg.egressMaxConns, BytesPerSecond: cfg.egressBytesPerSecond, Never: neverProxied(iglooNet)}
+			Limits: egressLimits(config), Never: neverProxied(iglooNet)}
 		dataActivity := datasources.NewActivity(pool, dataCheck)
 		writeUsage := egress.WriteUsage(store.New(pool))
 		flushUsage := usage.Flush(func(ctx context.Context, rows []egress.UsageRow) error {
@@ -1523,6 +1504,18 @@ func neverProxied(n network.Config) []netip.Prefix {
 		}
 	}
 	return out
+}
+
+// egressLimits reads each igloo's egress caps as they are now (spec §7.5).
+func egressLimits(config *settings.Service) func() (int, float64) {
+	return func() (int, float64) {
+		conns, mbps := 200, 50 // the registry's defaults, kept if a read fails
+		if err := errors.Join(config.Decode("network.egress_max_connections_per_igloo", &conns),
+			config.Decode("network.egress_mbps_per_igloo", &mbps)); err != nil {
+			slog.Error("cannot read the egress caps; using the defaults", "event", "settings.read_failed", "error", err.Error())
+		}
+		return conns, float64(mbps) * 1e6 / 8
+	}
 }
 
 // forensicDir is where forensic bundles go (spec §15.2): IGLU_FORENSIC_EXPORT_PATH,

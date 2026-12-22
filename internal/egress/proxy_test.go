@@ -424,7 +424,9 @@ func TestRegistriesAndGatewaysMayBeInsideTheListedNetworksOnly(t *testing.T) {
 func TestUnreachableNamesTheInternalAddress(t *testing.T) {
 	networks := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}
 	for addr, want := range map[string]bool{"93.184.216.34": false, "10.1.2.3": false, "192.168.1.1": true, "127.0.0.1": true} {
-		resolve := func(context.Context, string) ([]netip.Addr, error) { return []netip.Addr{netip.MustParseAddr(addr)}, nil }
+		resolve := func(context.Context, string) ([]netip.Addr, error) {
+			return []netip.Addr{netip.MustParseAddr(addr)}, nil
+		}
 		if got := Unreachable(t.Context(), resolve, "mirror.firm.example", networks, nil); (got != "") != want {
 			t.Errorf("%s: %q", addr, got)
 		}

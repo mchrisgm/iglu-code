@@ -55,6 +55,8 @@ type Proxy struct {
 	// bandwidth they share, both ways together (§7.5). 0 means no limit.
 	MaxConns       int
 	BytesPerSecond float64
+	// Limits, if set, gives both as the settings are now.
+	Limits func() (maxConns int, bytesPerSecond float64)
 	// Never are the igloo subnet and Iglu's own addresses: no name leads
 	// there, whatever the rules say.
 	Never []netip.Prefix
@@ -114,7 +116,11 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	bandwidth, release, ok := p.limits.take(ig.ID, p.MaxConns, p.BytesPerSecond)
+	maxConns, bytesPerSecond := p.MaxConns, p.BytesPerSecond
+	if p.Limits != nil {
+		maxConns, bytesPerSecond = p.Limits()
+	}
+	bandwidth, release, ok := p.limits.take(ig.ID, maxConns, bytesPerSecond)
 	if !ok {
 		p.refuse(ctx, w, ig, host, port, DenyTooManyConnections)
 		return
