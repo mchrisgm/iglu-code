@@ -63,6 +63,11 @@ export type ProjectDraft = {
 export const starterFits = (t: Pick<RepoTemplate, 'source' | 'ref'>, provider?: RepoLocation['provider']) =>
   t.source !== 'template_repo' || (provider === 'github' && (t.ref ?? '').split('/').length === 2)
 
+/** The name preview for a draft: the person's change as `edited`; {name} is the project's, as at create. */
+export function previewBody(d: ProjectDraft) {
+  return { rule: d.rule || undefined, project: d.name.trim(), name: d.name.trim(), location: d.location, edited: d.name_edit.trim() || undefined }
+}
+
 /** The POST /api/projects body for a draft: only what the person chose. */
 export function newProjectBody(d: ProjectDraft) {
   const body: Record<string, unknown> = { name: d.name.trim() }

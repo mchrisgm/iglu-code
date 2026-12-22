@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -143,7 +144,8 @@ func (s *Server) PreviewName(ctx context.Context, request PreviewNameRequestObje
 	}
 	vars.Now = time.Now()
 	vars.Seq = 1
-	vars.Project, vars.Name = deref(b.Project), deref(b.Name)
+	// {name} is the project's name unless one is sent, as at create.
+	vars.Project, vars.Name = deref(b.Project), cmp.Or(deref(b.Name), deref(b.Project))
 	if g, ok := pickGroup(groups, b.Group); ok {
 		vars.Group = g.Name
 		if vars.CostCentre == "" {

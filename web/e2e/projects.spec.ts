@@ -35,6 +35,12 @@ test('a developer makes a project with a new repository from a starter', async (
   await page.getByRole('combobox', { name: 'Where' }).selectOption({ label: 'Quant Research (ADO: firm / QuantResearch)' })
   // The mock policy's first rule is the group's: Developers, then the project's name.
   await expect(page.getByText(/Repository name: developers-risk-/)).toBeVisible()
+  // A rule people may edit checks the change as they type it.
+  await page.getByRole('combobox', { name: 'Naming rule' }).selectOption({ label: 'Personal repositories' })
+  await page.getByRole('textbox', { name: 'Repository name' }).fill('Not Allowed')
+  await expect(page.getByRole('alert')).toContainText('Use lower case only.')
+  await page.getByRole('combobox', { name: 'Naming rule' }).selectOption({ label: 'Team repositories' })
+  await expect(page.getByText(/Repository name: developers-risk-/)).toBeVisible()
   await page.getByRole('combobox', { name: 'Starter' }).selectOption({ label: 'Python package' })
   await tidy(page)
   await shot(page, 'project-new', project)

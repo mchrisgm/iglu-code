@@ -5,7 +5,7 @@ import type { components } from '../api/schema'
 import { Button, Dialog, EmptyState, ErrorState, Select, Skeleton, TextField, StatusBadge } from '../components'
 import { NewIgloo } from './NewIgloo'
 import { PersonPicker } from './PersonPicker'
-import { activityText, newProjectBody, setupSummary, stepText, type Project, type ProjectChoices, type ProjectDetail, type ProjectDraft, type RepoRef, starterFits } from './projectView'
+import { activityText, newProjectBody, previewBody, setupSummary, stepText, type Project, type ProjectChoices, type ProjectDetail, type ProjectDraft, type RepoRef, starterFits } from './projectView'
 import './shell.css'
 import { useLoad } from './useLoad'
 
@@ -488,12 +488,7 @@ function ProjectForm({ choices }: { choices: ProjectChoices }) {
   useEffect(() => {
     if (d.from !== 'new' || !d.name.trim() || !d.location) return setPreview(undefined)
     const timer = setTimeout(() => {
-      sendJSON<NamePreview>('POST', '/api/naming/preview', {
-        rule: d.rule || undefined,
-        project: d.name.trim(),
-        location: d.location,
-        edited: d.name_edit.trim() || undefined,
-      }).then(setPreview, () => setPreview(undefined))
+      sendJSON<NamePreview>('POST', '/api/naming/preview', previewBody(d)).then(setPreview, () => setPreview(undefined))
     }, 300)
     return () => clearTimeout(timer)
   }, [d.from, d.name, d.location, d.rule, d.name_edit])

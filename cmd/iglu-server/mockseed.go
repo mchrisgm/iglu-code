@@ -224,9 +224,9 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 	}
 	// Where developers' new repositories go and how they are named (spec §10.1).
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO naming_rules (id, name, description, applies_to, template) VALUES
-			('team-repos', 'Team repositories', 'The group, then the project.', 'repo', '{group|kebab}-{project|kebab}'),
-			('personal-repos', 'Personal repositories', 'Your user name, then the project.', 'repo', '{user}-{project|kebab|trunc:40}');
+		INSERT INTO naming_rules (id, name, description, applies_to, template, user_editable) VALUES
+			('team-repos', 'Team repositories', 'The group, then the project.', 'repo', '{group|kebab}-{project|kebab}', 'locked'),
+			('personal-repos', 'Personal repositories', 'Your user name, then the project.', 'repo', '{user}-{project|kebab|trunc:40}', 'editable_within_rules');
 		INSERT INTO repo_locations (id, name, description, provider, org, ado_project, allowed_visibilities, enabled) VALUES
 			('firm-github', 'Firm (GitHub: firm)', 'The firm''s GitHub organisation.', 'github', 'firm', '', '{private,internal}', true),
 			('quant-ado', 'Quant Research (ADO: firm / QuantResearch)', 'Quant research code.', 'azure_devops', 'firm', 'QuantResearch', '{private}', true)`); err != nil {

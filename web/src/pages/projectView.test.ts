@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activityText, byProject, newProjectBody, setupSummary, starterFits, stepText, type ProjectSetup } from './projectView'
+import { activityText, byProject, newProjectBody, previewBody, setupSummary, starterFits, stepText, type ProjectSetup } from './projectView'
 
 const setup = (patch: Partial<ProjectSetup>): ProjectSetup => ({
   location: 'firm-github',
@@ -117,6 +117,13 @@ describe('the new project body', () => {
       name: 'A',
       repos: [{ provider: 'github', full_name: 'firm/app' }],
     })
+  })
+})
+
+describe('the name preview', () => {
+  it('sends an edited name as edited, and the project as {name}', () => {
+    const d = { name: ' Risk Lab ', description: '', from: 'new' as const, location: 'x', rule: '', name_edit: 'risk-2', template: '', visibility: '' as const, repos: [] }
+    expect(previewBody(d)).toEqual({ rule: undefined, project: 'Risk Lab', name: 'Risk Lab', location: 'x', edited: 'risk-2' })
   })
 })
 

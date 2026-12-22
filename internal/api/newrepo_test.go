@@ -428,3 +428,20 @@ func TestIglooAndProjectNamesFollowTheNamingRules(t *testing.T) {
 		t.Errorf("a new repository with no rule named = %d %s", rec.Code, rec.Body)
 	}
 }
+
+// {name} is the project's name in the preview, as it is when the repository
+// is made (spec §10.1).
+func TestThePreviewFillsNameWithTheProjects(t *testing.T) {
+	s, pool := authServer(t)
+	alice := signIn(t, s, "microsoft", "alice")
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO naming_rules (id, name, applies_to, template) VALUES ('mine', 'Mine', 'repo', '{user}-{name|kebab}');
+		INSERT INTO policies (name, kind, fields) VALUES ('Proj', 'grant', '{"projects.naming_rules": ["mine"]}');
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, policies p WHERE g.name = 'Everyone' AND p.name = 'Proj'`); err != nil {
+		t.Fatal(err)
+	}
+	got := decode[PreviewName200JSONResponse](t, send(s, http.MethodPost, "/api/naming/preview", `{"rule":"mine","project":"Risk Lab"}`, alice))
+	if got.Name != "alice-risk-lab" {
+		t.Errorf("preview = %q", got.Name)
+	}
+}
