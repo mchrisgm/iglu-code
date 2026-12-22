@@ -33,5 +33,5 @@ export type Source = {
   snippets: Record<string, string>
 }
 
-/** The agent's socket (Go: agentapi.SocketPath). */
-export const socketPath = '/run/iglu/agent.sock'
+/** The agent's socket (Go: agentapi.SocketPath). IGLU_AGENT_SOCKET moves it, as for the other clients. */
+export const socketPath = process.env.IGLU_AGENT_SOCKET || '/run/iglu/agent.sock'

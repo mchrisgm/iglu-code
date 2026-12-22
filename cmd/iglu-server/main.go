@@ -735,6 +735,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		return access.Holders(ctx, roles.Permission(p))
 	}}.Once)
 	var iglooRecords *igloos.Service
+	editors := &mockEditors{}          // mock mode only
 	var dataBroker *datasources.Broker // the igloos' data broker, once they are set up
 	var openData func(igloo string) map[string]int
 	var liveConsole *live.Sampler
@@ -906,7 +907,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		ents.Changed = reconciler.Wake
 		if cfg.mock {
-			iglooRecords.Dial = mockDial
+			iglooRecords.Dial = editors.dial
 		}
 		iglooRecords.Notices = notices
 		provisioner.Beat = func(err error) { monitor.Beat("provisioner", err) }
@@ -1160,7 +1161,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	catalogue := runtimes.New(pool)
 	catalogue.Scanner = scanRuntime
 	if cfg.mock {
-		workspaces.Upstream = workspace.Mock
+		workspaces.Upstream = func(ig store.Igloo, app string) http.Handler { return editors.page(ig.ID.String(), ig, app) }
 		if err := mockRuntimeImports(ctx, config, catalogue); err != nil {
 			return err
 		}

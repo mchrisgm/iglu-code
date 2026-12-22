@@ -358,7 +358,7 @@ func (s *Service) page(w http.ResponseWriter, status int, t *template.Template, 
 	render(w, status, t, data)
 }
 
-func render(w http.ResponseWriter, status int, t *template.Template, data map[string]string) {
+func render(w http.ResponseWriter, status int, t *template.Template, data any) {
 	var body bytes.Buffer
 	if err := t.Execute(&body, data); err != nil {
 		http.Error(w, http.StatusText(status), status)
