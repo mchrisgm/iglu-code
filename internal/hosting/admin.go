@@ -169,6 +169,8 @@ func hold(ig store.Igloo, l Limits, site store.Site) string {
 	switch {
 	case ig.Status == "quarantined":
 		return "Its igloo is quarantined, so the site stays suspended until the igloo is released."
+	case l.stopped:
+		return "An emergency stop covers its igloo, so the site stays suspended until IT lifts the stop."
 	case !l.Enabled:
 		return "Its owner's policies no longer allow hosting."
 	case !slices.Contains(l.Types, site.Type):

@@ -169,6 +169,11 @@ SELECT sqlc.embed(s), u.display_name AS owner_name, i.name AS igloo_name
 FROM sites s JOIN users u ON u.id = s.owner_id JOIN igloos i ON i.id = s.igloo_id
 WHERE s.ended_at IS NULL ORDER BY s.name;
 
+-- name: IglooUnderStop :one
+-- Whether an emergency stop that is not yet lifted covered the igloo (spec §24.6).
+SELECT EXISTS (SELECT 1 FROM ops_stop_items i JOIN ops_freezes f ON f.stop_id = i.stop_id
+    WHERE i.igloo_id = @igloo_id AND f.lifted_at IS NULL)::boolean;
+
 -- name: IsProjectMember :one
 SELECT EXISTS (SELECT 1 FROM project_members WHERE project_id = @project_id AND user_id = @user_id)::boolean;
 

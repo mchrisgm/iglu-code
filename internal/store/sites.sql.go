@@ -349,6 +349,19 @@ func (q *Queries) IglooKeptAwake(ctx context.Context, iglooID pgtype.UUID) (bool
 	return column_1, err
 }
 
+const iglooUnderStop = `-- name: IglooUnderStop :one
+SELECT EXISTS (SELECT 1 FROM ops_stop_items i JOIN ops_freezes f ON f.stop_id = i.stop_id
+    WHERE i.igloo_id = $1 AND f.lifted_at IS NULL)::boolean
+`
+
+// Whether an emergency stop that is not yet lifted covered the igloo (spec §24.6).
+func (q *Queries) IglooUnderStop(ctx context.Context, iglooID pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, iglooUnderStop, iglooID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const insertSite = `-- name: InsertSite :one
 INSERT INTO sites (igloo_id, owner_id, name, type, port, folder, relay_port, static_port, process_json, exposure, audience_json,
     expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state, include_collaborators)

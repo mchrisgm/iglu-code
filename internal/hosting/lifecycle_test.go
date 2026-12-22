@@ -262,3 +262,36 @@ func TestADeletedIglooKeepsItsSitesNamesHeld(t *testing.T) {
 		}
 	}
 }
+
+// Spec §24.6: an emergency stop suspends the sites of every igloo it covers,
+// published snapshots included, until its freeze is lifted.
+func TestAnEmergencyStopSuspendsSitesUntilItIsLifted(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	site, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "ops-docs", Type: "static_snapshot", Folder: "docs"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE sites SET state = 'live', live_version = 1`); err != nil {
+		t.Fatal(err)
+	}
+	stop := f.row(t, `INSERT INTO ops_stops (scope, mode, reason) VALUES ('all', 'network_cut', 'incident') RETURNING id::text`)
+	f.row(t, `INSERT INTO ops_stop_items (stop_id, igloo_id) VALUES ($1, $2) RETURNING igloo_id::text`, stop, f.igloo)
+	f.row(t, `INSERT INTO ops_freezes (scope, message, starts_at, reason, stop_id) VALUES ('all', 'paused', now(), 'incident', $1) RETURNING id::text`, stop)
+	if err := f.svc.Tend(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if s := mustSite(t, f, site.ID.String()); s.State != "suspended" {
+		t.Errorf("under an emergency stop: %s", s.State)
+	}
+	if err := f.svc.Suspend(ctx, alice, site.ID.String(), "", false); code(err) != "held" {
+		t.Errorf("an admin lifted it during the stop: %v", err)
+	}
+	f.row(t, `UPDATE ops_freezes SET lifted_at = now() RETURNING id::text`)
+	if err := f.svc.Tend(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if s := mustSite(t, f, site.ID.String()); s.State != "live" {
+		t.Errorf("after the stop is lifted: %s", s.State)
+	}
+}

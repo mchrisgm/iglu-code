@@ -133,7 +133,8 @@ Once a minute Iglu checks every site against its igloo and its owner's settings
 
 - A site ends, and its name goes on cooldown, when its end date passes, when it is
   revoked, or when its igloo is deleted. The owner is warned a day before the end.
-- A site is suspended while its igloo is quarantined or its owner loses hosting, the
+- A site is suspended while its igloo is quarantined, an emergency stop covers it
+  (until its freeze is lifted), or its owner loses hosting, the
   site's type, managed processes or the port, and comes back by itself once that ends.
   A suspension an admin made is only lifted by an admin.
 - A site wider than the owner's settings now allow is narrowed (audience, end date, keep

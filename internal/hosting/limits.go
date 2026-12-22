@@ -48,6 +48,8 @@ type Limits struct {
 	Zone             string         `json:"zone"`
 	// InProject says the igloo is in a project, so it has collaborators.
 	InProject bool `json:"in_project"`
+	// stopped says an emergency stop that is not yet lifted covers the igloo.
+	stopped bool
 }
 
 // limits reads what owner may do with ig's sites now.
@@ -111,6 +113,9 @@ func (s *Service) limits(ctx context.Context, q *store.Queries, ig store.Igloo) 
 	}
 	l.DefaultExposure = narrower(l.DefaultExposure, l.MaxExposure)
 	if err := s.Settings.Decode("hosting.static_csp_sources", &l.CSPSources); err != nil {
+		return Limits{}, err
+	}
+	if l.stopped, err = q.IglooUnderStop(ctx, ig.ID); err != nil {
 		return Limits{}, err
 	}
 	n, err := q.CountSitesOf(ctx, ig.OwnerID)
