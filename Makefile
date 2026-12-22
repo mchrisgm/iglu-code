@@ -81,7 +81,7 @@ endif
 test: test-go test-web ## Every test
 
 test-go: web-build ## Go tests with the race detector (which needs cgo) against real Postgres
-	CGO_ENABLED=1 go test -race ./...
+	CGO_ENABLED=1 go test -race -timeout 20m ./... # internal/api takes about 7 of them on a CI machine
 
 test-web: build clients-deps ## Vitest, Playwright against the built server in mock mode, and the editor integrations' tests
 	npm --prefix web test
