@@ -47,8 +47,7 @@ var topics = []string{"igloos", "host", "events", "activity", "logs:platform", "
 var DefaultTopics = []string{"igloos", "host", "events"}
 
 // OwnerTopics are an owner's live view's topics, and its default: their
-// igloos' stats and events. Site status and job logs arrive with sites and
-// jobs.
+// igloos' stats, and the events of igloos and sites. Job logs arrive with jobs.
 var OwnerTopics = []string{"igloos", "events", "activity"}
 
 // ParseTopics checks a console's topics.

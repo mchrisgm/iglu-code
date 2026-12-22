@@ -33,8 +33,8 @@ func (s *Server) ListSettings(ctx context.Context, request ListSettingsRequestOb
 	return out, nil
 }
 
-// ChangeSettings stores new global values, all or none (spec §5.7). Change
-// approval (§13.1) is not built yet, so a change applies at once (D-067).
+// ChangeSettings stores new global values, all or none (spec §5.7), or sends
+// them for a second person's approval (§13.1).
 func (s *Server) ChangeSettings(ctx context.Context, request ChangeSettingsRequestObject) (ChangeSettingsResponseObject, error) {
 	me, _ := currentSession(ctx)
 	if request.Body == nil || len(request.Body.Changes) > 100 { // the limit in api/openapi.yaml

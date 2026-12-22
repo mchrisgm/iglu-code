@@ -3966,7 +3966,7 @@ paths:
         `/api/admin/live`, for any signed-in person, scoped to the igloos
         they own. The snapshot and deltas carry only their igloos, with no
         host header, node or address. Topics are `igloos` and `events`
-        (site status and job logs arrive with sites and jobs). Needs the
+        (job logs arrive with jobs). Needs the
         session cookie and an `Origin` naming this server. Counts against
         the same 10 per person and 100 in all; closes with 1008 when the
         session ends.

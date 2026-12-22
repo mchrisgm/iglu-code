@@ -84,9 +84,9 @@ func DialAgent(addr netip.AddrPort, pin, control string) Agent {
 // checks the agent answers through its pinned certificate, records the
 // agent's version, takes the base snapshot and marks the igloo running.
 // The chosen repositories are cloned after the snapshot, in status cloning.
-// shortcut: only the agent configuration, language versions and repos are pushed; registries,
-// secrets, data, sites, settings sync and repo setup steps come with their
-// own features (§9, §12.10, §8.6, §24, §26, §11.1), each adding a step here.
+// Registries, secrets, data and sites reach the igloo from the reconcile loop.
+// shortcut: settings sync and repo setup steps come with their own features
+// (§26, §11.1, P2), each adding a step here.
 func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) error {
 	svc, pve := b.p.svc, b.p.svc.pve
 	if !row.Vmid.Valid || row.Node == "" {
