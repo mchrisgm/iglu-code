@@ -28,6 +28,21 @@
   requires: "hosting.local_forward"
   tutorial: cli-localhost
 - version: 0.1.0
+  id: local-editor
+  title: Your own VS Code, in your igloo
+  body: Add an SSH key under **Profile → SSH keys** and turn on **Local editor** in an igloo's settings to connect to it.
+  requires: "sync.local_ide == 'ssh_gateway'"
+- version: 0.1.0
+  id: settings-sync
+  title: New igloos start with your editor settings
+  body: Iglu saves your VS Code settings, shortcuts, snippets and extensions. See them under **Profile → Editor settings**.
+  requires: "sync.settings_sync"
+- version: 0.1.0
+  id: dotfiles
+  title: Your dotfiles in every new igloo
+  body: Pick the repository under **Profile → Dotfiles**. Its script sets up your shell in each igloo you make.
+  requires: "sync.dotfiles"
+- version: 0.1.0
   id: data-sources
   title: Data sources, connected for you
   body: Attach the databases and drives you may use to an igloo, with no passwords in your code.

@@ -10569,3 +10569,45 @@ flags of an unprivileged container; and a container takes new flags only when it
   connection. That is the pin the spec asks for, and a reset igloo needs no attention.
 - **A template without OpenSSH** makes igloos that work and refuse local editors with a line
   that says to move to the newest template.
+
+## D-806: How settings sync decides which igloo's settings count (§26.1)
+
+- **An igloo saves only what changed in it.** The spec says the most recent export wins. Taken as
+  written, an old igloo that runs for half an hour would replace what the person set up elsewhere
+  this morning. So Iglu keeps, for each igloo, a hash of the settings the two last agreed on, and
+  a save makes a version only when the igloo's hash is another one.
+- **An old state that comes back is no change.** After a restore, a rollback or a failed import,
+  what the igloo holds is taken as its starting point and is not saved.
+- **The first save** of an igloo that existed before the feature counts only if its owner has no
+  version yet.
+- **Versions are rows of `user_settings_sync`**, five for each person. Going back to one makes it
+  the newest.
+- **The files are encrypted** with `IGLU_ENC_KEYS`, because people keep tokens in `settings.json`.
+  The spec's `files_json` is therefore `files_enc`. The personal data export lists the versions
+  and says where to see the text, so that My data is no way around `features.file_download`.
+- **Extensions are checked by Iglu's server** against the igloo's own policy and installed one at
+  a time once the igloo runs, so a slow gallery does not hold up a new igloo. A skipped or failed
+  one stays on the person's list. One that the template already brings is not listed as theirs.
+- **Machine settings.** The agent writes `telemetry.telemetryLevel`, `http.proxy` and
+  `extensions.allowed` to code-server's machine settings. The gallery is `EXTENSIONS_GALLERY` in
+  code-server's environment, as its
+  [FAQ](https://coder.com/docs/code-server/FAQ) says, so no setting can change it.
+- **Stopping an igloo waits 20 seconds** at most for the save. An emergency stop and a quarantine do
+  not wait. A failure never keeps an igloo from starting or stopping: it is tried five times and
+  then shown in the igloo's events.
+
+## D-807: Dotfiles run once, as the person (§26.2)
+
+- **They are applied after the igloo runs**, by the same worker as the extensions. The person can
+  work meanwhile, and Iglu can restart in between. A new igloo, a reset one and one that moves
+  to a newer template get them. A restored or resumed one has them already.
+- **The script runs in a login shell as `dev`** with the environment of the person's own terminal, in
+  a process group that is stopped whole after 5 minutes. A script without its execute bit runs
+  with `bash`.
+- **A script that fails is not run again**, because it may have done half its work. The person gets a
+  notification, the event shows the last 4,000 characters it printed, and injected secrets are
+  masked in them.
+- **Linked files replace the template's.** What was there is kept as `NAME.before-dotfiles`.
+- **Only `on` lets files be downloaded** from Profile, as the spec says. With `approval`, a person
+  can still read the files on the page.
+- **`DELETE /api/me/dotfiles`** is added to the spec's `GET` and `PUT`, to remove the choice.

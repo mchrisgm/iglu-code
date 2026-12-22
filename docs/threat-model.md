@@ -145,6 +145,11 @@ tenant. Each of those can do everything Iglu can.
   off unless policy turns it on and lets files go both ways without approval, and each igloo
   has a switch of its own. The checks are those of tunnels. Igloos take SSH from Iglu alone.
 
+- **Synced settings and dotfiles** ([settings sync](admin/settings-sync.md)) come from an igloo or a
+  repository, so another igloo treats them as its owner's input. File names and sizes are checked on
+  both sides, extensions pass the new igloo's own policy, and a dotfiles script runs as `dev`. The
+  Profile page offers downloads only where the person may download files.
+
 ### Stealing credentials
 
 - Secret values stay in Key Vault. Iglu passes them on and never writes them to its database or
@@ -218,6 +223,7 @@ A test checks that the tests named here exist.
 | Log streams are checked per source, and injected secrets are masked | `internal/api/live.go`, `internal/agent/logs.go` | `TestLogPagesNeedTheirPermission`, `TestTheConsoleFollowsLogsItsViewerMayRead`, `TestLogStreamReadsAnAllowedUnitAndMasksSecrets` |
 | The `iglu` command's tokens open tunnels to their owner's igloos and nothing else, and renewing with a used token ends the sign-in | `internal/clitoken`, `internal/tunnel` | `TestACLITokenOpensOnlyItsOwnOperations`, `TestATunnelNeedsWhatTheOwnerAndTheIglooAllow`, `TestARefreshTokenUsedTwiceEndsTheSignIn` |
 | An SSH connection needs a live key, its owner's own igloo, its switch and the policy, and forwards only ports policy allows | `internal/sshgate`, `internal/tunnel/ssh.go`, `internal/agent/ssh.go` | `TestWhoIsNotLetIn`, `TestAnOpenConnectionIsCut`, `TestOnlyTheIgloosOwnPortsAreForwarded`, `TestTheSSHPortOpensWithTheLocalEditor` |
+| Synced settings are encrypted, go only to their owner's igloos, and carry no other file; a dotfiles script runs as `dev` and is stopped after 5 minutes | `internal/igloos/personal.go`, `internal/agent/personal.go` | `TestExportRefusesRatherThanLeavesOut`, `TestImportWritesOnlyEditorSettings`, `TestExtensionsArePutInAsTheIgloosPolicyAllows`, `TestDotfilesStopsAScriptThatHangs`, `TestEditorSettingsOnProfile` |
 | Dependencies are pinned and checked | `go.sum`, `web/package-lock.json` | `make audit`, on every pull request |
 
 Not met yet, because the feature comes later: refusing to start without encrypted storage, signed

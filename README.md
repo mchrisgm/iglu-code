@@ -74,6 +74,9 @@ In this order. Each guide names what it needs from the one before.
     computer: [The iglu command](docs/admin/command-line.md).
 11. **The SSH gateway**, for people who want their own VS Code or terminal in their igloos:
     [Local editors over SSH](docs/admin/local-editor.md).
+12. **Settings sync and dotfiles**, for people who want their own editor and shell setup in each
+    igloo: [Settings sync and dotfiles](docs/admin/settings-sync.md). A dotfiles script runs with
+    the person's own rights in the igloo and no more.
 
 ## Operations
 

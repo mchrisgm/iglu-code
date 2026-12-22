@@ -177,6 +177,7 @@ who hold an admin permission, signed in with Microsoft, can open it.
 | [Language versions](admin/runtimes.md) | Which Python, Node or R versions igloos may use |
 | [Workspace apps](admin/workspace-apps.md) | VS Code, JupyterLab, RStudio, the terminal |
 | [Editor integrations](admin/editor-integrations.md) | What Iglu adds inside the editors |
+| [Settings sync and dotfiles](admin/settings-sync.md) | A person's own editor and shell setup in each new igloo |
 | [Package registries](admin/packages.md) | Mirrors, CA bundles, registry profiles |
 | [Secrets](admin/secrets.md) | Key Vault secrets and people's own secrets |
 | [Data sources](admin/data-sources.md) | The catalogue, access, credentials, network drives |

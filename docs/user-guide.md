@@ -190,6 +190,9 @@ each one out.
 
 **SSH keys** lets [your own editor or terminal](#your-own-editor-or-terminal) into your igloos.
 
+**Editor settings** and **Dotfiles** bring [your own setup](#your-editor-settings-and-dotfiles) into
+each new igloo.
+
 ## The iglu command
 <!-- routes: /device -->
 
@@ -244,6 +247,31 @@ allow. Add this to your VS Code settings, with your igloo's name and ports from
 When Iglu refuses a connection, the line above `Permission denied` that starts with `Iglu:` says
 why. A key opens your igloos until it expires, one year at most. If you lose a computer,
 remove its key: its connections close within seconds.
+
+## Your editor settings and dotfiles
+
+Where your profile has **Settings sync** on, Iglu saves your VS Code settings, keyboard shortcuts,
+snippets and list of extensions from your igloos: every 30 minutes while one runs, and when you
+finish work. Your next new igloo starts with them. The igloos you already have keep the settings
+they have.
+
+**Profile → Editor settings** shows what is saved. Iglu keeps the last five versions:
+
+- To go back, pick an earlier version and choose **Start new igloos with this version**.
+- To remove everything, choose **Clear synced settings**.
+
+An igloo may not allow every extension. Its page says under **Events** which ones were skipped by
+policy. Keep passwords and tokens out of your settings: they go into every igloo you make.
+
+Where your profile has **Dotfiles** on, you can also have your shell set up:
+
+1. Under **Profile → Dotfiles**, choose **Choose a repository** and pick one you can clone.
+2. Name its script, or leave `install.sh`.
+
+Each igloo you make from then on clones it to `~/.dotfiles` and runs the script as you, for five
+minutes at most. Without that script, it links `.bashrc`, `.gitconfig`, `.vimrc` and `.tmux.conf`
+from the repository. The igloo's **Events** show what the script printed. If it failed, fix it and
+run `~/.dotfiles/install.sh` again in the terminal.
 
 ## My data
 <!-- routes: /my-data -->
