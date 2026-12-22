@@ -175,10 +175,15 @@ def read(source, query, **kwargs):
     return pandas.read_sql(query, engine(source), **kwargs)
 
 
+class _Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None  # following would send the credential to another host
+
+
 def _request(url, method, headers):
     """The status an HTTP server answers; its refusals are answers too."""
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, method=method, headers=headers), timeout=30) as r:
+        with urllib.request.build_opener(_Stay).open(urllib.request.Request(url, method=method, headers=headers), timeout=30) as r:
             return r.status
     except urllib.error.HTTPError as e:
         return e.code

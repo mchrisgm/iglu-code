@@ -151,6 +151,29 @@ class IgluDataTest(unittest.TestCase):
         self.assertFalse(got["ok"])
         self.assertEqual(got["detail"], "Login failed; PWD=*** is wrong")
 
+    def test_a_redirect_is_not_followed_with_the_credential(self):
+        import http.server
+        import threading
+
+        seen = []
+
+        class Moved(http.server.BaseHTTPRequestHandler):
+            def do_HEAD(self):
+                seen.append(self.path)
+                self.send_response(302)
+                self.send_header("Location", "/elsewhere")
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Moved)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        status = iglu_data._request("http://127.0.0.1:%d/api" % server.server_port, "HEAD", {"Authorization": "Bearer s"})
+        self.assertEqual((status, seen), (302, ["/api"]))
+
     def test_from_the_igloo_sends_a_head_request(self):
         asked = []
         iglu_data._request = lambda url, method, headers: asked.append((url, method, headers)) or 405
