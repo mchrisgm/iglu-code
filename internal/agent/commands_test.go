@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -150,6 +152,50 @@ func TestCommandsTypedInBashAreReportedRedacted(t *testing.T) {
 	history, _ := os.ReadFile(home + "/history") //nolint:gosec // the test's own folder
 	if strings.Contains(string(history), "from a space") || strings.Count(string(history), "echo same") != 1 {
 		t.Errorf("history kept what HISTCONTROL left out:\n%s", history)
+	}
+}
+
+// CI may have no zsh; igloos have it when their template installs it.
+func TestCommandsTypedInZshAreReported(t *testing.T) {
+	if _, err := exec.LookPath("zsh"); err != nil {
+		t.Skip("zsh is not installed")
+	}
+	c, sent, _ := commandsIn(t)
+	if err := c.set(true, nil); err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	if err := c.Listen(ctx); err != nil {
+		t.Fatal(err)
+	}
+	hook, _ := os.ReadFile(filepath.Join(c.Root, hookFile))
+	home := t.TempDir()
+	if err := os.WriteFile(filepath.Join(home, ".zshrc"), []byte("setopt HIST_IGNORE_SPACE\n"+strings.ReplaceAll(string(hook), agentapi.CommandSocket, c.Socket)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sh := exec.CommandContext(ctx, "zsh", "-i")
+	sh.Dir, sh.Env = home, []string{"HOME=" + home, "PATH=/usr/bin:/bin"}
+	sh.Stdin = strings.NewReader("cd /tmp\n(exit 7)\necho status=$?\n echo from a space\n\ntrue --token abc\nprintf 'a\\tb\nc'\ntrue; exit 0\n")
+	out, err := sh.CombinedOutput()
+	if err != nil {
+		t.Fatalf("zsh: %v\n%s", err, out)
+	}
+	if !strings.Contains(string(out), "Commands typed in this terminal are recorded.") || !strings.Contains(string(out), "status=7") {
+		t.Errorf("the terminal said:\n%s", out)
+	}
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end) && events(*sent) < 7; time.Sleep(10 * time.Millisecond) {
+		c.Flush(ctx)
+	}
+	var got []string
+	for _, b := range *sent {
+		for _, e := range b.Events {
+			got = append(got, fmt.Sprintf("%s: %s (%d)", strings.Replace(e.Dir, home, "~", 1), e.Command, e.ExitCode))
+		}
+	}
+	want := []string{"~: cd /tmp (0)", "/tmp: (exit 7) (7)", "/tmp: echo status=$? (0)", "/tmp:  echo from a space (0)", "/tmp: true --token [masked] (0)", "/tmp: printf 'a\\tb\nc' (0)", "/tmp: true; exit 0 (0)"}
+	if !slices.Equal(got, want) {
+		t.Errorf("reported %q\nwant     %q", got, want)
 	}
 }
 
