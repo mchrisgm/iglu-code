@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -124,10 +125,17 @@ func TestConsoleFilterAndTopics(t *testing.T) {
 	if got, err := ParseTopics([]string{"igloos", "igloos", "events"}); err != nil || len(got) != 2 {
 		t.Errorf("ParseTopics = %v %v", got, err)
 	}
-	for _, bad := range []string{"logs:data", "alerts", ""} {
+	const id = "0c7a1f0e-3c5e-4a53-9c55-6f0f6f5f0a11"
+	if got, err := ParseTopics([]string{"logs:data", "logs:edge", "logs:egress:" + id}); err != nil || len(got) != 3 {
+		t.Errorf("log topics = %v %v", got, err)
+	}
+	for _, bad := range []string{"logs:jobs", "alerts", "", "logs:egress:", "logs:egress:quant", "logs:egress:" + strings.ToUpper(id), "logs:jobs:" + id, "igloos:" + id, "logs:egress:" + id + ":x"} {
 		if _, err := ParseTopics([]string{bad}); err == nil {
 			t.Errorf("topic %q accepted", bad)
 		}
+	}
+	if _, err := ParseTopicsIn(OwnerTopics, []string{"logs:egress:" + id}); err == nil {
+		t.Error("an owner's view follows logs")
 	}
 }
 
@@ -170,8 +178,11 @@ func TestConsoleTailsLogsFromWhereTheyWereSubscribed(t *testing.T) {
 	c := Console{Sampler: NewSampler((&fakeSources{now: time.Unix(1000, 0)}).sources()), Send: rec.send, Every: 5 * time.Millisecond,
 		Topics: []string{"logs:platform", "logs:audit"},
 		Reach:  func(context.Context) (Reach, error) { return Reach{Everywhere: true}, nil },
-		Logs: func(context.Context) (map[string]LogSource, error) {
-			return map[string]LogSource{"logs:platform": platformlog.Source{Ring: ring}}, nil
+		Logs: func(_ context.Context, topic string) (LogSource, error) {
+			if topic != "logs:platform" {
+				return nil, nil
+			}
+			return platformlog.Source{Ring: ring}, nil
 		}}
 	go func() { _ = c.Run(ctx, control) }()
 

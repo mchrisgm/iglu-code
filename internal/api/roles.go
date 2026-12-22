@@ -66,6 +66,8 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"GetIglooLiveDetail":  "ops.live.view",
 	"ListPlatformLogs":    "ops.logs.read",
 	"ListEgressLogs":      "ops.logs.read",
+	"ListDataLogs":        "ops.logs.read",
+	"ListEdgeLogs":        "ops.logs.read",
 	"ListAuditLogLines":   "audit.read",
 	// Orphan containers are the cluster's business, not a person's.
 	"ListIglooOrphans":      "cluster.manage",
@@ -347,6 +349,8 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ListChangeRequests": true, "GetChangeRequest": true, "WithdrawChangeRequest": true,
 	"ListObjectVersions": true, "GetObjectVersion": true, "RollBackObjectVersion": true,
 	"GetLiveSnapshot": true, "GetLiveSocket": true, "GetLiveStream": true, "StreamIglooStats": true,
+	// One igloo's lines need its owner in reach; everyone's the whole organisation.
+	"ListPlatformLogs": true, "ListEgressLogs": true, "ListDataLogs": true, "ListEdgeLogs": true,
 	// The drawer's row actions check the igloo's owner themselves.
 	"GetIglooLiveDetail": true, "GetIglooProcesses": true, "StreamWorkspaceLogs": true, "SendIglooMessage": true,
 	// Capacity lists only the people the role reaches; queue actions check the igloo's owner.

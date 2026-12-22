@@ -182,7 +182,7 @@ func TestTheLiveSocketStreamsToWhoeverMayWatch(t *testing.T) {
 	}
 
 	// A topic that does not exist yet is refused on the connection, which stays open.
-	if err := wsjson.Write(t.Context(), conn, map[string]any{"type": "subscribe", "topics": []string{"logs:data"}}); err != nil {
+	if err := wsjson.Write(t.Context(), conn, map[string]any{"type": "subscribe", "topics": []string{"alerts"}}); err != nil {
 		t.Fatal(err)
 	}
 	var refusal struct {

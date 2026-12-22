@@ -80,6 +80,7 @@ func (a *Archive) Before(ctx context.Context, before time.Time, f Filter, max in
 		Before: pgtype.Timestamptz{Time: before, Valid: true}, Levels: levels,
 		Text:        pgtype.Text{String: likeEscape(f.Text), Valid: f.Text != ""},
 		EventPrefix: likeEscape(f.Event),
+		Igloo:       pgtype.Text{String: f.Igloo, Valid: f.Igloo != ""},
 		MaxRows:     int32(min(max, 1000)), // #nosec G115 -- capped just here
 	})
 	if err != nil {

@@ -41,7 +41,10 @@ type Edge struct {
 	Upstream func(site store.Site, ig store.Igloo) http.Handler
 	// Wake starts a sleeping site's igloo, within capacity and budget.
 	Wake func(ctx context.Context, site store.Site) error
-	Now  func() time.Time
+	// Log, if set, writes each request a site answered to the live console's
+	// Edge source (RequestLog).
+	Log func(site store.Site, r Request)
+	Now func() time.Time
 
 	mu     sync.Mutex
 	routes *routes
@@ -286,8 +289,12 @@ func (e *Edge) proxy(w http.ResponseWriter, r *http.Request, site store.Site, v 
 	// Deferred: a cut or abandoned answer ends in a panic (http.ErrAbortHandler).
 	defer func() {
 		metrics.SiteRequests.WithLabelValues(site.Exposure, strconv.Itoa(rec.status/100)+"xx").Inc()
-		e.Sites.Count(site.ID, v.user, Request{At: start, Method: r.Method, Path: truncate(r.URL.Path, 300), Status: rec.status,
-			Ms: int(e.now().Sub(start).Milliseconds()), Viewer: v.user.String()})
+		answered := Request{At: start, Method: r.Method, Path: truncate(r.URL.Path, 300), Status: rec.status,
+			Ms: int(e.now().Sub(start).Milliseconds()), Viewer: v.user.String()}
+		e.Sites.Count(site.ID, v.user, answered)
+		if e.Log != nil {
+			e.Log(site, answered)
+		}
 	}()
 	next.ServeHTTP(out, r)
 }

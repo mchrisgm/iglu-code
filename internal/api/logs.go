@@ -9,20 +9,25 @@ import (
 	"unicode/utf8"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/live"
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 )
 
 // ListPlatformLogs is a page of Iglu's own log lines (spec §19.5): the newest
-// from memory, older ones from platform_logs. The guard has checked
-// ops.logs.read for the whole organisation.
+// from memory, older ones from platform_logs.
 func (s *Server) ListPlatformLogs(ctx context.Context, request ListPlatformLogsRequestObject) (ListPlatformLogsResponseObject, error) {
 	p := request.Params
 	if msg := badLogQuery(p.Q, p.Event); msg != "" {
 		return ListPlatformLogs400JSONResponse{ErrorJSONResponse{Error: "bad_request", Message: msg}}, nil
 	}
-	limit, f := pageSize(p.Limit), logFilter((*string)(p.Level), p.Q)
+	if may, err := s.mayReadLogs(ctx, "ops.logs.read", iglooParam(p.Igloo)); err != nil {
+		return nil, err
+	} else if !may {
+		return ListPlatformLogs403JSONResponse(noLogs), nil
+	}
+	limit, f := pageSize(p.Limit), logFilter((*string)(p.Level), p.Q, p.Igloo)
 	if p.Event != nil {
 		f.Event = *p.Event
 	}
@@ -51,7 +56,13 @@ func (s *Server) ListAuditLogLines(ctx context.Context, request ListAuditLogLine
 	if msg := badLogQuery(p.Q, nil); msg != "" {
 		return ListAuditLogLines400JSONResponse{ErrorJSONResponse{Error: "bad_request", Message: msg}}, nil
 	}
-	limit, f, before := pageSize(p.Limit), audit.Filter{To: p.Until}, int64(0)
+	if may, err := s.mayReadLogs(ctx, "audit.read", iglooParam(p.Igloo)); err != nil {
+		return nil, err
+	} else if !may {
+		return ListAuditLogLines403JSONResponse(noLogs), nil
+	}
+	limit, f, before := pageSize(p.Limit), aboutIgloo(iglooParam(p.Igloo)), int64(0)
+	f.To = p.Until
 	if p.Q != nil {
 		f.Text = *p.Q
 	}
@@ -73,28 +84,122 @@ func (s *Server) ListAuditLogLines(ctx context.Context, request ListAuditLogLine
 	return out, nil
 }
 
-// ListEgressLogs is a page of the egress proxy's decisions (spec §19.5),
-// from memory only. The guard has checked ops.logs.read for the whole
-// organisation.
-func (s *Server) ListEgressLogs(_ context.Context, request ListEgressLogsRequestObject) (ListEgressLogsResponseObject, error) {
-	p := request.Params
-	if msg := badLogQuery(p.Q, nil); msg != "" {
-		return ListEgressLogs400JSONResponse{ErrorJSONResponse{Error: "bad_request", Message: msg}}, nil
+// ListEgressLogs is a page of the egress proxy's decisions (spec §19.5).
+func (s *Server) ListEgressLogs(ctx context.Context, request ListEgressLogsRequestObject) (ListEgressLogsResponseObject, error) {
+	page, bad, no, err := s.ringPage(ctx, s.egressLogs, request.Params)
+	switch {
+	case err != nil:
+		return nil, err
+	case bad != nil:
+		return ListEgressLogs400JSONResponse{*bad}, nil
+	case no != nil:
+		return ListEgressLogs403JSONResponse(*no), nil
 	}
-	limit, keep := pageSize(p.Limit), logFilter((*string)(p.Level), p.Q).Keep()
+	return ListEgressLogs200JSONResponse(page), nil
+}
+
+// ListDataLogs is a page of the data broker's answers and connections to
+// data sources (spec §19.5).
+func (s *Server) ListDataLogs(ctx context.Context, request ListDataLogsRequestObject) (ListDataLogsResponseObject, error) {
+	page, bad, no, err := s.ringPage(ctx, s.dataLogs, ListEgressLogsParams(request.Params))
+	switch {
+	case err != nil:
+		return nil, err
+	case bad != nil:
+		return ListDataLogs400JSONResponse{*bad}, nil
+	case no != nil:
+		return ListDataLogs403JSONResponse(*no), nil
+	}
+	return ListDataLogs200JSONResponse(page), nil
+}
+
+// ListEdgeLogs is a page of the requests to hosted sites (spec §19.5).
+func (s *Server) ListEdgeLogs(ctx context.Context, request ListEdgeLogsRequestObject) (ListEdgeLogsResponseObject, error) {
+	page, bad, no, err := s.ringPage(ctx, s.edgeLogs, ListEgressLogsParams(request.Params))
+	switch {
+	case err != nil:
+		return nil, err
+	case bad != nil:
+		return ListEdgeLogs400JSONResponse{*bad}, nil
+	case no != nil:
+		return ListEdgeLogs403JSONResponse(*no), nil
+	}
+	return ListEdgeLogs200JSONResponse(page), nil
+}
+
+// ringPage is a page of a source kept only in memory, or why there is none:
+// a malformed question, or logs the session may not read.
+func (s *Server) ringPage(ctx context.Context, ring *platformlog.Ring, p ListEgressLogsParams) (page LogPage, bad *ErrorJSONResponse, no *Error, err error) {
+	if msg := badLogQuery(p.Q, nil); msg != "" {
+		return page, &ErrorJSONResponse{Error: "bad_request", Message: msg}, nil, nil
+	}
+	if may, err := s.mayReadLogs(ctx, "ops.logs.read", iglooParam(p.Igloo)); err != nil {
+		return page, nil, nil, err
+	} else if !may {
+		return page, nil, &noLogs, nil
+	}
+	limit, keep := pageSize(p.Limit), logFilter((*string)(p.Level), p.Q, p.Igloo).Keep()
 	if p.Until != nil {
 		until, matches := *p.Until, keep
 		keep = func(l platformlog.Line) bool { return l.TS.Before(until) && matches(l) }
 	}
 	var lines []platformlog.Line
-	if s.egressLogs != nil {
-		lines = s.egressLogs.Before(deref(p.Before), limit, keep)
+	if ring != nil {
+		lines = ring.Before(deref(p.Before), limit, keep)
 	}
-	out := ListEgressLogs200JSONResponse{Lines: logLines(lines)}
+	page.Lines = logLines(lines)
 	if len(lines) == limit {
-		out.NextBefore = &lines[len(lines)-1].Seq
+		page.NextBefore = &lines[len(lines)-1].Seq
 	}
-	return out, nil
+	return page, nil, nil, nil
+}
+
+var noLogs = Error{Error: "forbidden", Message: "Denied: these logs need ops.logs.read or audit.read for the whole organisation, or for the igloo's owner when you ask for one igloo's."}
+
+// mayReadLogs says whether the session's roles let it read a source that
+// needs permission: of the whole organisation, as lines name anyone, or of
+// one igloo when its id is given. Owning the igloo gives nothing: its lines
+// can say who is looking into it.
+func (s *Server) mayReadLogs(ctx context.Context, permission, igloo string) (bool, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return false, nil
+	}
+	return s.sessionReadsLogs(ctx, session, permission, igloo)
+}
+
+func (s *Server) sessionReadsLogs(ctx context.Context, session identity.Session, permission, igloo string) (bool, error) {
+	held, err := s.roles.Effective(ctx, session.UserID, session.Admin())
+	if err != nil {
+		return false, err
+	}
+	var on roles.Resource
+	if igloo != "" {
+		// Its owner's place in the organisation, and no barrier between.
+		ig, see, _, err := s.iglooFor(ctx, session, igloo, permission)
+		if err != nil || !see {
+			return false, err
+		}
+		if on, err = s.roles.ResourceOf(ctx, ig.OwnerID.String()); err != nil {
+			return false, err
+		}
+	}
+	return held.Authorize(roles.Permission(permission), on).Allowed, nil
+}
+
+func iglooParam(id *LogIgloo) string {
+	if id == nil {
+		return ""
+	}
+	return id.String()
+}
+
+// aboutIgloo are the audit events done to one igloo, or every event for "".
+func aboutIgloo(id string) audit.Filter {
+	if id == "" {
+		return audit.Filter{}
+	}
+	return audit.Filter{TargetType: "igloo", TargetID: id}
 }
 
 var logEvent = regexp.MustCompile(`^[a-z0-9_.]{0,64}$`)
@@ -111,8 +216,8 @@ func badLogQuery(q, event *string) string {
 	return ""
 }
 
-func logFilter(level, q *string) platformlog.Filter {
-	var f platformlog.Filter
+func logFilter(level, q *string, igloo *LogIgloo) platformlog.Filter {
+	f := platformlog.Filter{Igloo: iglooParam(igloo)}
 	if level != nil {
 		f.Levels = platformlog.AtLeast(*level)
 	}
@@ -158,7 +263,10 @@ func auditLine(e audit.Entry) platformlog.Line {
 }
 
 // auditTail is the audit log as a live log source.
-type auditTail struct{ log *audit.Log }
+type auditTail struct {
+	log *audit.Log
+	of  audit.Filter
+}
 
 func (a auditTail) Last(ctx context.Context) (int64, error) {
 	newest, err := a.log.Find(ctx, audit.Filter{}, 0, 1)
@@ -169,7 +277,7 @@ func (a auditTail) Last(ctx context.Context) (int64, error) {
 }
 
 func (a auditTail) Since(ctx context.Context, after int64, max int) ([]platformlog.Line, int64, int, error) {
-	entries, err := a.log.After(ctx, after, max)
+	entries, err := a.log.After(ctx, a.of, after, max)
 	if err != nil || len(entries) == 0 {
 		return nil, after, 0, err
 	}
@@ -180,19 +288,40 @@ func (a auditTail) Since(ctx context.Context, after int64, max int) ([]platforml
 	return lines, entries[len(entries)-1].ID, 0, nil
 }
 
-// liveLogs are the log sources a session may follow on the console: each
-// needs its permission for the whole organisation, as lines name anyone.
-func (s *Server) liveLogs(ctx context.Context, held roles.Permissions) map[string]live.LogSource {
-	out := map[string]live.LogSource{}
-	if s.platformLogs != nil && held.Authorize("ops.logs.read", roles.Resource{}).Allowed {
-		out["logs:platform"] = platformlog.Source{Ring: s.platformLogs.Ring}
-		out["logs:provisioning"] = platformlog.Source{Ring: s.platformLogs.Ring, Keep: platformlog.Filter{Event: platformlog.ProvisionEvents}.Keep()}
+// liveLog is the log source behind a console's topic, nil when the session
+// may not read it or this server keeps none.
+func (s *Server) liveLog(ctx context.Context, session identity.Session, topic string) (live.LogSource, error) {
+	topic, igloo := live.LogTopic(topic)
+	permission, f := "ops.logs.read", platformlog.Filter{Igloo: igloo}
+	var ring *platformlog.Ring
+	switch topic {
+	case "logs:platform", "logs:provisioning":
+		if s.platformLogs != nil {
+			ring = s.platformLogs.Ring
+		}
+		if topic == "logs:provisioning" {
+			f.Event = platformlog.ProvisionEvents
+		}
+	case "logs:egress":
+		ring = s.egressLogs
+	case "logs:data":
+		ring = s.dataLogs
+	case "logs:edge":
+		ring = s.edgeLogs
+	case "logs:audit":
+		permission = "audit.read"
 	}
-	if s.egressLogs != nil && held.Authorize("ops.logs.read", roles.Resource{}).Allowed {
-		out["logs:egress"] = platformlog.Source{Ring: s.egressLogs}
+	may, err := s.sessionReadsLogs(ctx, session, permission, igloo)
+	if err != nil || !may {
+		return nil, err
 	}
-	if s.audit != nil && held.Authorize("audit.read", roles.Resource{}).Allowed {
-		out["logs:audit"] = auditTail{s.audit}
+	switch {
+	case topic == "logs:audit" && s.audit != nil:
+		return auditTail{s.audit, aboutIgloo(igloo)}, nil
+	case ring == nil:
+		return nil, nil
+	case f.Event == "" && igloo == "":
+		return platformlog.Source{Ring: ring}, nil
 	}
-	return out
+	return platformlog.Source{Ring: ring, Keep: f.Keep()}, nil
 }

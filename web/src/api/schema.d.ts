@@ -2668,9 +2668,12 @@ export interface paths {
          *     sends `{"type":"activity","data":{"event","target_type","target_id"}}`
          *     for the person's own actions that complete tutorial steps (spec
          *     §29.3), such as `igloo.saved`. The client sends
-         *     `{"type":"subscribe","topics":[...]}` (topics `igloos`, `host`,
-         *     `events`, `activity`; alerts and logs arrive with their features) and
-         *     `{"type":"visibility","hidden":true|false}`. At most 10 consoles per
+         *     `{"type":"subscribe","topics":[...]}` and
+         *     `{"type":"visibility","hidden":true|false}`. Topics are `igloos`,
+         *     `host`, `events`, `activity`, and `logs:platform`, `logs:provisioning`,
+         *     `logs:egress`, `logs:data`, `logs:edge` and `logs:audit`, each also
+         *     for one igloo as `logs:<source>:<igloo id>`; a log topic the person
+         *     may not read is answered with `error` naming it. At most 10 consoles per
          *     person and 100 in all. The server rechecks the session and the
          *     permission every minute and closes with 1008 when either is gone.
          */
@@ -2693,13 +2696,13 @@ export interface paths {
         /**
          * Iglu's own log lines, newest first.
          * @description The live console's Platform log source (spec §19.5). Needs
-         *     `ops.logs.read` for the whole organisation, as lines name anyone.
-         *     Without `until` the newest lines come from memory (the last 50,000);
-         *     with it, lines older than that time from `platform_logs` (7 days).
-         *     `next_until` asks for the page before. New lines arrive on the
-         *     console's `logs:platform` topic. `event` keeps lines whose event
-         *     starts with it: `provision.` is the Provisioning source, whose new
-         *     lines arrive on `logs:provisioning`.
+         *     `ops.logs.read` for the whole organisation, as lines name anyone, or
+         *     with `igloo` for that igloo's owner. Without `until` the newest lines
+         *     come from memory (the last 50,000); with it, lines older than that
+         *     time from `platform_logs` (7 days). `next_until` asks for the page
+         *     before. New lines arrive on the console's `logs:platform` topic.
+         *     `event` keeps lines whose event starts with it: `provision.` is the
+         *     Provisioning source, whose new lines arrive on `logs:provisioning`.
          */
         get: operations["listPlatformLogs"];
         put?: never;
@@ -2720,13 +2723,62 @@ export interface paths {
         /**
          * Egress proxy decisions, newest first.
          * @description The live console's Egress log source (spec §19.5): allow and deny
-         *     decisions, sampled at no more than 200 lines a second and kept in
-         *     memory (the last 10,000 lines). Needs `ops.logs.read` for the whole
-         *     organisation. `before` is a line number from `next_before`; `until`
-         *     a time to jump to. New lines arrive on the console's `logs:egress`
-         *     topic.
+         *     decisions; refusals are WARN. New lines arrive on `logs:egress`.
+         *     Kept in memory only (the last 10,000 lines, at most 200 a second).
+         *     Needs `ops.logs.read` for the whole organisation, or with `igloo` for
+         *     that igloo's owner.
          */
         get: operations["listEgressLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/logs/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Data credentials and connections, newest first.
+         * @description The live console's Data log source (spec §19.5): each credential the
+         *     broker issued or refused (WARN), and connections to attached data
+         *     sources, never a credential's value. New lines arrive on `logs:data`.
+         *     Kept in memory only (the last 10,000 lines, at most 200 a second).
+         *     Needs `ops.logs.read` for the whole organisation, or with `igloo` for
+         *     that igloo's owner.
+         */
+        get: operations["listDataLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/logs/edge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Requests to hosted sites, newest first.
+         * @description The live console's Edge log source (spec §19.5): each request a site
+         *     answered, its path without the query; answers of 500 and above are
+         *     WARN. New lines arrive on `logs:edge`.
+         *     Kept in memory only (the last 10,000 lines, at most 200 a second).
+         *     Needs `ops.logs.read` for the whole organisation, or with `igloo` for
+         *     that igloo's owner.
+         */
+        get: operations["listEdgeLogs"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2745,8 +2797,8 @@ export interface paths {
         /**
          * Audit events as log lines, newest first.
          * @description The live console's Audit log source (spec §19.5). Needs `audit.read`.
-         *     `before` is an event number from `next_before`; `until` a time to
-         *     jump to. New events arrive on the console's `logs:audit` topic.
+         *     With `igloo`, the events done to that igloo. New events arrive on the
+         *     console's `logs:audit` topic.
          */
         get: operations["listAuditLogLines"];
         put?: never;
@@ -9041,6 +9093,16 @@ export interface components {
             process: string;
             bound_to_localhost: boolean;
         };
+        /** @enum {string} */
+        LogSeverity: "DEBUG" | "INFO" | "WARN" | "ERROR";
+        LogPage: {
+            lines: components["schemas"]["LogLine"][];
+            /**
+             * Format: int64
+             * @description Ask for the page before with `before`; absent on the last one.
+             */
+            next_before?: number;
+        };
         /** @description One log line of the live console (spec §19.5). */
         LogLine: {
             /**
@@ -13252,6 +13314,17 @@ export interface components {
         };
     };
     parameters: {
+        /** @description A line number from `next_before`, for the page before it. */
+        LogBefore: number;
+        /** @description A time to jump to; only older lines. */
+        LogUntil: string;
+        /** @description The lowest level shown. */
+        LogLevel: components["schemas"]["LogSeverity"];
+        /** @description Text found anywhere in the line (in an audit event, in its details), any case. */
+        LogText: string;
+        /** @description Only the lines about this igloo. New ones arrive on the console's `logs:<source>:<igloo id>` topic. */
+        LogIgloo: string;
+        LogLimit: number;
         TutorialID: string;
         PendingID: string;
         RolloutLang: string;
@@ -16917,14 +16990,17 @@ export interface operations {
     listPlatformLogs: {
         parameters: {
             query?: {
-                until?: string;
+                /** @description A time to jump to; only older lines. */
+                until?: components["parameters"]["LogUntil"];
                 /** @description The start of the lines' event, such as `provision.`. */
                 event?: string;
                 /** @description The lowest level shown. */
-                level?: "DEBUG" | "INFO" | "WARN" | "ERROR";
-                /** @description Text found anywhere in the line, any case. */
-                q?: string;
-                limit?: number;
+                level?: components["parameters"]["LogLevel"];
+                /** @description Text found anywhere in the line (in an audit event, in its details), any case. */
+                q?: components["parameters"]["LogText"];
+                /** @description Only the lines about this igloo. New ones arrive on the console's `logs:<source>:<igloo id>` topic. */
+                igloo?: components["parameters"]["LogIgloo"];
+                limit?: components["parameters"]["LogLimit"];
             };
             header?: never;
             path?: never;
@@ -16953,13 +17029,17 @@ export interface operations {
     listEgressLogs: {
         parameters: {
             query?: {
-                before?: number;
-                until?: string;
-                /** @description The lowest level shown (refusals are WARN). */
-                level?: "DEBUG" | "INFO" | "WARN" | "ERROR";
-                /** @description Text found anywhere in the line, any case. */
-                q?: string;
-                limit?: number;
+                /** @description A line number from `next_before`, for the page before it. */
+                before?: components["parameters"]["LogBefore"];
+                /** @description A time to jump to; only older lines. */
+                until?: components["parameters"]["LogUntil"];
+                /** @description The lowest level shown. */
+                level?: components["parameters"]["LogLevel"];
+                /** @description Text found anywhere in the line (in an audit event, in its details), any case. */
+                q?: components["parameters"]["LogText"];
+                /** @description Only the lines about this igloo. New ones arrive on the console's `logs:<source>:<igloo id>` topic. */
+                igloo?: components["parameters"]["LogIgloo"];
+                limit?: components["parameters"]["LogLimit"];
             };
             header?: never;
             path?: never;
@@ -16973,11 +17053,77 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        lines: components["schemas"]["LogLine"][];
-                        /** Format: int64 */
-                        next_before?: number;
-                    };
+                    "application/json": components["schemas"]["LogPage"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listDataLogs: {
+        parameters: {
+            query?: {
+                /** @description A line number from `next_before`, for the page before it. */
+                before?: components["parameters"]["LogBefore"];
+                /** @description A time to jump to; only older lines. */
+                until?: components["parameters"]["LogUntil"];
+                /** @description The lowest level shown. */
+                level?: components["parameters"]["LogLevel"];
+                /** @description Text found anywhere in the line (in an audit event, in its details), any case. */
+                q?: components["parameters"]["LogText"];
+                /** @description Only the lines about this igloo. New ones arrive on the console's `logs:<source>:<igloo id>` topic. */
+                igloo?: components["parameters"]["LogIgloo"];
+                limit?: components["parameters"]["LogLimit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of lines. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogPage"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listEdgeLogs: {
+        parameters: {
+            query?: {
+                /** @description A line number from `next_before`, for the page before it. */
+                before?: components["parameters"]["LogBefore"];
+                /** @description A time to jump to; only older lines. */
+                until?: components["parameters"]["LogUntil"];
+                /** @description The lowest level shown. */
+                level?: components["parameters"]["LogLevel"];
+                /** @description Text found anywhere in the line (in an audit event, in its details), any case. */
+                q?: components["parameters"]["LogText"];
+                /** @description Only the lines about this igloo. New ones arrive on the console's `logs:<source>:<igloo id>` topic. */
+                igloo?: components["parameters"]["LogIgloo"];
+                limit?: components["parameters"]["LogLimit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of lines. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogPage"];
                 };
             };
             400: components["responses"]["Error"];
@@ -16988,11 +17134,15 @@ export interface operations {
     listAuditLogLines: {
         parameters: {
             query?: {
-                before?: number;
-                until?: string;
-                /** @description Text found in the details, any case. */
-                q?: string;
-                limit?: number;
+                /** @description A line number from `next_before`, for the page before it. */
+                before?: components["parameters"]["LogBefore"];
+                /** @description A time to jump to; only older lines. */
+                until?: components["parameters"]["LogUntil"];
+                /** @description Text found anywhere in the line (in an audit event, in its details), any case. */
+                q?: components["parameters"]["LogText"];
+                /** @description Only the lines about this igloo. New ones arrive on the console's `logs:<source>:<igloo id>` topic. */
+                igloo?: components["parameters"]["LogIgloo"];
+                limit?: components["parameters"]["LogLimit"];
             };
             header?: never;
             path?: never;
@@ -17006,11 +17156,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        lines: components["schemas"]["LogLine"][];
-                        /** Format: int64 */
-                        next_before?: number;
-                    };
+                    "application/json": components["schemas"]["LogPage"];
                 };
             };
             400: components["responses"]["Error"];

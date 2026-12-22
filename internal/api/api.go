@@ -179,6 +179,9 @@ type Config struct {
 	PlatformLogs *platformlog.Archive
 	// EgressLogs is the egress proxy's recent decisions, sampled (spec §19.5).
 	EgressLogs *platformlog.Ring
+	// DataLogs are the data broker's answers and connections to data sources,
+	// EdgeLogs the requests to hosted sites (spec §19.5).
+	DataLogs, EdgeLogs *platformlog.Ring
 	// Igloos keeps igloo records in step with Proxmox (spec §12). Nil while
 	// Proxmox is not connected.
 	Igloos *igloos.Service
@@ -271,6 +274,8 @@ type Server struct {
 	notify         *notify.Service
 	platformLogs   *platformlog.Archive
 	egressLogs     *platformlog.Ring
+	dataLogs       *platformlog.Ring
+	edgeLogs       *platformlog.Ring
 	igloos         *igloos.Service
 	source         *source.Service
 	pushApp        PushApp
@@ -355,6 +360,8 @@ func New(cfg Config) *Server {
 		notify:         cfg.Notify,
 		platformLogs:   cfg.PlatformLogs,
 		egressLogs:     cfg.EgressLogs,
+		dataLogs:       cfg.DataLogs,
+		edgeLogs:       cfg.EdgeLogs,
 		igloos:         cfg.Igloos,
 		source:         cfg.Source,
 		pushApp:        cfg.PushApp,

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
@@ -37,10 +38,10 @@ const (
 	MaxLogLines = 400
 )
 
-// Topics a console may subscribe to now. Alerts and the other log sources
-// arrive with their features; until then subscribing to them is refused,
-// not silently empty.
-var topics = []string{"igloos", "host", "events", "activity", "logs:platform", "logs:audit", "logs:egress", "logs:provisioning"}
+// Topics a console may subscribe to now, each log topic also for one igloo
+// as logs:<source>:<igloo id>. Alerts arrive with their feature; until then
+// subscribing to them is refused, not silently empty.
+var topics = []string{"igloos", "host", "events", "activity", "logs:platform", "logs:audit", "logs:egress", "logs:provisioning", "logs:data", "logs:edge"}
 
 // DefaultTopics are what a console gets before it asks for any.
 var DefaultTopics = []string{"igloos", "host", "events"}
@@ -57,7 +58,7 @@ func ParseTopics(asked []string) ([]string, error) { return ParseTopicsIn(topics
 func ParseTopicsIn(allowed, asked []string) ([]string, error) {
 	out := make([]string, 0, len(asked))
 	for _, t := range asked {
-		if !slices.Contains(allowed, t) {
+		if source, igloo := LogTopic(t); !slices.Contains(allowed, source) || source != t && !canonical(igloo) {
 			return nil, fmt.Errorf("unknown or unavailable topic %q; topics are %s", t, strings.Join(allowed, ", "))
 		}
 		if !slices.Contains(out, t) {
@@ -65,6 +66,21 @@ func ParseTopicsIn(allowed, asked []string) ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// LogTopic splits a log topic for one igloo, logs:<source>:<igloo id>, into
+// the source's topic and the id; any other topic has no id.
+func LogTopic(topic string) (source, igloo string) {
+	if parts := strings.SplitN(topic, ":", 3); len(parts) == 3 && parts[0] == "logs" {
+		return parts[0] + ":" + parts[1], parts[2]
+	}
+	return topic, ""
+}
+
+// canonical reports an igloo id written as log lines write it.
+func canonical(id string) bool {
+	u, err := uuid.Parse(id)
+	return err == nil && u.String() == id
 }
 
 // Event is something that happened between two samples, for the events
@@ -126,9 +142,10 @@ type Console struct {
 	// Reach is whose igloos the viewer sees, asked at the start and every
 	// minute; ErrLost ends the console.
 	Reach func(ctx context.Context) (Reach, error)
-	// Logs are the log sources the viewer may read, by topic, asked with
-	// Reach. Nil means none.
-	Logs func(ctx context.Context) (map[string]LogSource, error)
+	// Logs is the log source behind a topic, nil when the viewer may not
+	// read it; asked once a topic is subscribed to, and again after each
+	// Reach. A nil Logs has none.
+	Logs func(ctx context.Context, topic string) (LogSource, error)
 	// Send writes one message: its type and its data.
 	Send   func(ctx context.Context, kind string, data any) error
 	Topics []string
@@ -155,10 +172,7 @@ func (c Console) Run(ctx context.Context, control <-chan Control) error {
 	if err != nil {
 		return err
 	}
-	logs := &logTail{cursors: map[string]int64{}, refused: map[string]bool{}}
-	if logs.sources, err = c.logSources(ctx); err != nil {
-		return err
-	}
+	logs := &logTail{sources: map[string]LogSource{}, cursors: map[string]int64{}, refused: map[string]bool{}}
 	prev, err := c.Sampler.For(ctx, reach)
 	if err != nil {
 		if err := c.unavailable(ctx); err != nil {
@@ -205,9 +219,7 @@ func (c Console) Run(ctx context.Context, control <-chan Control) error {
 			if reach, err = c.Reach(ctx); err != nil {
 				return err
 			}
-			if logs.sources, err = c.logSources(ctx); err != nil {
-				return err
-			}
+			clear(logs.sources)
 		case <-tick.C:
 			if sentLogs, err := logs.send(ctx, c); err != nil {
 				return err
@@ -265,35 +277,46 @@ func (c Console) Run(ctx context.Context, control <-chan Control) error {
 	}
 }
 
-func (c Console) logSources(ctx context.Context) (map[string]LogSource, error) {
-	if c.Logs == nil {
-		return nil, nil
-	}
-	return c.Logs(ctx)
-}
-
 // logTail follows a console's log topics from where each was subscribed.
 type logTail struct {
-	sources map[string]LogSource
+	sources map[string]LogSource // as Logs answered, nil when refused
 	cursors map[string]int64
 	refused map[string]bool
+}
+
+func (t *logTail) source(ctx context.Context, c Console, topic string) (LogSource, error) {
+	src, asked := t.sources[topic]
+	if asked || c.Logs == nil {
+		return src, nil
+	}
+	src, err := c.Logs(ctx, topic)
+	if err != nil {
+		return nil, err
+	}
+	t.sources[topic] = src
+	return src, nil
 }
 
 // send sends each subscribed source's new lines, and says whether it sent
 // anything. A topic the viewer may not read is refused once, by message.
 func (t *logTail) send(ctx context.Context, c Console) (bool, error) {
 	sent := false
-	for topic := range t.cursors {
+	for topic := range t.sources { // unsubscribed: start afresh if asked again
 		if !slices.Contains(c.Topics, topic) {
-			delete(t.cursors, topic) // unsubscribed: start afresh if asked again
+			delete(t.sources, topic)
+			delete(t.cursors, topic)
+			delete(t.refused, topic)
 		}
 	}
 	for _, topic := range c.Topics {
 		if !strings.HasPrefix(topic, "logs:") {
 			continue
 		}
-		src, ok := t.sources[topic]
-		if !ok {
+		src, err := t.source(ctx, c, topic)
+		if err != nil {
+			return sent, err
+		}
+		if src == nil {
 			if !t.refused[topic] {
 				t.refused[topic] = true
 				sent = true
