@@ -30,7 +30,8 @@ var folders = map[string]string{"settings": "settings", "policies": "policies", 
 	"role-assignments": "role_assignments", "egress-sets": "egress_sets", "package-registries": "package_registries",
 	"package-profiles": "package_profiles", "ca-bundles": "ca_bundles", "secrets": "secrets", "data-sources": "data_sources", "code-quality-profiles": "code_quality_profiles", "dlp-patterns": "dlp_patterns", "naming-rules": "naming_rules", "repo-locations": "repo_locations", "repo-templates": "repo_templates", "ai-providers": "ai_providers", "templates": "templates", "runtimes": "runtimes",
 	"access-reviews": "access_reviews", "pending-users": "pending_users", "igloos": "igloos", "presets": "presets",
-	"tutorials": "tutorials", "tutorial-images": "tutorial_images", "projects": "projects"}
+	"tutorials": "tutorials", "tutorial-images": "tutorial_images", "projects": "projects",
+	"status-components": "status_components"}
 
 // kept are the kinds mirror mode never deletes (a tutorial image is named
 // by its hash and harmless to keep): settings always have a
@@ -358,6 +359,8 @@ func newObject(kind string) any {
 		return &tutorialFile{}
 	case "projects":
 		return &projectFile{}
+	case "status_components":
+		return &statusFile{}
 	case "tutorial_images":
 		return &tutorialImageFile{}
 	}

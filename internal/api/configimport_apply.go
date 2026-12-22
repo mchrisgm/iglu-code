@@ -160,7 +160,7 @@ func (im *importer) run(objects []configio.Object) error {
 		{"repo_templates", im.catalogues("repo_templates")},
 		{"settings", im.settings}, {"tutorial_images", im.tutorialImages}, {"tutorials", im.tutorials}, {"policies", im.policies}, {"roles", im.roles}, {"groups", im.groups},
 		{"data_sources", im.catalogues("data_sources")}, {"role_assignments", im.assignments},
-		{"templates", im.templates}, {"runtimes", im.runtimes}, {"access_reviews", im.accessReviews}, {"pending_users", im.pendingUsers}, {"igloos", im.igloos}, {"presets", im.presets}, {"projects", im.projects}} {
+		{"templates", im.templates}, {"runtimes", im.runtimes}, {"access_reviews", im.accessReviews}, {"pending_users", im.pendingUsers}, {"igloos", im.igloos}, {"presets", im.presets}, {"projects", im.projects}, {"status_components", im.statusOverrides}} {
 		if err := step.apply(byKind[step.kind]); err != nil {
 			return err
 		}
@@ -703,7 +703,7 @@ func (im *importer) deletes() error {
 		}
 	}
 	order := map[string]int{"role-assignments": 0, "data-sources": 0, "groups": 1, "roles": 2, "policies": 3, "package-profiles": 4,
-		"package-registries": 5, "ca-bundles": 6, "egress-sets": 7, "secrets": 8, "naming-rules": 9, "repo-locations": 9, "tutorials": 10}
+		"package-registries": 5, "ca-bundles": 6, "egress-sets": 7, "secrets": 8, "naming-rules": 9, "repo-locations": 9, "tutorials": 10, "status-components": 11}
 	slices.SortFunc(paths, func(a, b string) int {
 		fa, fb := strings.SplitN(a, "/", 2)[0], strings.SplitN(b, "/", 2)[0]
 		if order[fa] != order[fb] {
@@ -737,6 +737,10 @@ func (im *importer) deletes() error {
 			}
 		case "tutorials":
 			if _, err := im.call(path, "DeleteTutorial", http.MethodDelete, "/api/admin/tutorials/"+slug, nil); err != nil {
+				return err
+			}
+		case "status-components":
+			if _, err := im.call(path, "ClearStatusOverride", http.MethodDelete, "/api/admin/status/components/"+slug+"/override", nil); err != nil {
 				return err
 			}
 		case "package-profiles", "package-registries", "ca-bundles", "egress-sets", "secrets", "data-sources", "naming-rules", "repo-locations":

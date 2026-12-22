@@ -27,6 +27,7 @@ export const exportKinds: { id: Kind; label: string }[] = [
   { id: 'igloos', label: 'Igloo configurations and presets' },
   { id: 'tutorials', label: 'Custom tutorials and their images' },
   { id: 'projects', label: 'Projects' },
+  { id: 'status_components', label: 'Status page overrides' },
 ]
 
 /** What the export form holds. */

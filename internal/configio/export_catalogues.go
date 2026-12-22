@@ -13,8 +13,38 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/downloads"
+	"github.com/mchrisgm/iglu-code/internal/status"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
+
+// statusFile is a status page component set by hand (spec §13.4). The
+// components themselves are fixed, so only their overrides travel.
+type statusFile struct {
+	Component string     `json:"component" yaml:"component"`
+	State     string     `json:"state" yaml:"state"`
+	Message   string     `json:"message,omitempty" yaml:"message,omitempty"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty" yaml:"expires_at,omitempty"`
+}
+
+// StatusFile is a bundle's statusFile.
+type StatusFile = statusFile
+
+func (e *Exporter) statusFiles(ctx context.Context) ([]file, error) {
+	list, err := status.NewStore(e.Pool).Overrides(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]file, 0, len(list))
+	for _, o := range list {
+		f := &statusFile{Component: o.Component, State: string(o.State), Message: o.Message}
+		if !o.ExpiresAt.IsZero() {
+			t := o.ExpiresAt.UTC()
+			f.ExpiresAt = &t
+		}
+		out = append(out, file{kind: "status_components", path: "status-components/" + o.Component, object: f})
+	}
+	return out, nil
+}
 
 // The catalogues already have slug ids, so files are named by id.
 

@@ -18,6 +18,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/roles"
+	"github.com/mchrisgm/iglu-code/internal/status"
 )
 
 func upload(s *Server, target string, body []byte, cookies ...*http.Cookie) *httptest.ResponseRecorder {
@@ -673,5 +674,36 @@ func TestAnImportPutsBackProjects(t *testing.T) {
 	v = decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol))
 	if len(v.Objects) != 1 || v.Objects[0].Action != "unchanged" {
 		t.Fatalf("diff after = %+v", v.Objects)
+	}
+}
+
+func TestAnImportSetsAndClearsStatusOverrides(t *testing.T) {
+	s, pool := changeServer(t)
+	s.statusStore = status.NewStore(pool)
+	s.status = status.New(status.Sources{Overrides: s.statusStore.Overrides})
+	carol := signIn(t, s, "microsoft", "carol") // the only approver: bootstrap mode applies at once
+	ctx := t.Context()
+	set := func(component, state string) {
+		t.Helper()
+		if err := s.statusStore.Set(ctx, status.Override{Component: component, State: status.State(state), Message: "Planned"}, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set("egress", "degraded")
+	bundle := send(s, http.MethodPost, "/api/admin/export", `{"kinds":["status_components"]}`, carol).Body.Bytes()
+
+	// Since the export: that override went and another came.
+	if err := s.statusStore.Clear(ctx, "egress"); err != nil {
+		t.Fatal(err)
+	}
+	set("backups", "outage")
+	v := decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol))
+	rec := propose(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+v.Id.String()+`","strategy":"overwrite","mirror":true}`, "Put the status page back", carol)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("import = %d %s", rec.Code, rec.Body)
+	}
+	got, err := s.statusStore.Overrides(ctx)
+	if err != nil || len(got) != 1 || got[0].Component != "egress" || got[0].State != status.Degraded || got[0].Message != "Planned" {
+		t.Fatalf("overrides = %+v, %v (%s)", got, err, rec.Body)
 	}
 }

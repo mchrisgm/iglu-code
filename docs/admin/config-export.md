@@ -12,7 +12,7 @@ for the whole organisation). Its JSON body chooses what goes in:
 | Field | Values |
 |---|---|
 | `settings` | Settings category ids, or `all` |
-| `kinds` | `policies`, `groups`, `roles`, `role_assignments`, `egress_sets`, `package_registries`, `package_profiles`, `ca_bundles`, `secrets`, `data_sources`, `code_quality_profiles`, `naming_rules`, `repo_locations`, `repo_templates`, `ai_providers`, `templates`, `runtimes`, `access_reviews`, `pending_users`, `igloos`, `tutorials`, `projects` |
+| `kinds` | `policies`, `groups`, `roles`, `role_assignments`, `egress_sets`, `package_registries`, `package_profiles`, `ca_bundles`, `secrets`, `data_sources`, `code_quality_profiles`, `naming_rules`, `repo_locations`, `repo_templates`, `ai_providers`, `templates`, `runtimes`, `access_reviews`, `pending_users`, `igloos`, `tutorials`, `projects`, `status_components` |
 | `group_members` | `true` adds each group's members added by hand |
 | `policy_versions` | `current` (default) or `all`, which adds every policy's history |
 | `format` | `yaml` (default) or `json` |
@@ -149,6 +149,15 @@ Anyone can export their own: **Export settings** on an igloo's page
 **Export my configuration** on Profile (`GET /api/me/export`) a signed bundle
 of their igloos, their presets and the projects they own, its manifest naming
 them as `owner`.
+
+## Status page
+
+The `status_components` object type is one file per component set by hand,
+`status-components/<component>.yaml`: state, message and end time. The
+components themselves are fixed, and posted incidents and maintenance are
+history, so neither is in a bundle. An import sets the override through the
+status page's own route and skips one whose end has passed. Mirror mode clears
+an override the bundle does not have.
 
 ## Projects
 

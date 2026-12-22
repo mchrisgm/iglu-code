@@ -570,3 +570,28 @@ func (im *importer) projects(objects []configio.Object) error {
 	}
 	return nil
 }
+
+// statusOverrides sets the status page's overrides through their route. One
+// whose end has passed is left out.
+func (im *importer) statusOverrides(objects []configio.Object) error {
+	for _, o := range objects {
+		action := im.decide(o.Path)
+		if action == "" {
+			continue
+		}
+		f := o.Value.(*configio.StatusFile)
+		if f.ExpiresAt != nil && !f.ExpiresAt.After(time.Now()) {
+			im.note(o.Path, ImportResultAppliedActionSkip)
+			continue
+		}
+		if action == ImportResultAppliedActionKeepBoth {
+			action = ImportResultAppliedActionUpdate // a component has one state
+		}
+		body := SetStatusOverrideJSONRequestBody{State: StatusState(f.State), Message: &f.Message, ExpiresAt: f.ExpiresAt}
+		if _, err := im.call(o.Path, "SetStatusOverride", http.MethodPut, "/api/admin/status/components/"+url.PathEscape(f.Component)+"/override", body); err != nil {
+			return err
+		}
+		im.note(o.Path, action)
+	}
+	return nil
+}

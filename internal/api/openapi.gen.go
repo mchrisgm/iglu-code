@@ -1439,6 +1439,7 @@ const (
 	ExportSelectionKindsRoles               ExportSelectionKinds = "roles"
 	ExportSelectionKindsRuntimes            ExportSelectionKinds = "runtimes"
 	ExportSelectionKindsSecrets             ExportSelectionKinds = "secrets"
+	ExportSelectionKindsStatusComponents    ExportSelectionKinds = "status_components"
 	ExportSelectionKindsTemplates           ExportSelectionKinds = "templates"
 	ExportSelectionKindsTutorials           ExportSelectionKinds = "tutorials"
 )
@@ -1487,6 +1488,8 @@ func (e ExportSelectionKinds) Valid() bool {
 	case ExportSelectionKindsRuntimes:
 		return true
 	case ExportSelectionKindsSecrets:
+		return true
+	case ExportSelectionKindsStatusComponents:
 		return true
 	case ExportSelectionKindsTemplates:
 		return true
