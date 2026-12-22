@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type EnvironmentSetting, type Me, type SettingCategory, type SettingDefinition, type SettingValue } from '../api/client'
 import { Button, Checkbox, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
@@ -6,7 +6,7 @@ import { stepUp } from './roleDraft'
 import { GroupValues } from './GroupValues'
 import { ceilingOf, counted, EditSetting, newValue, ReviewChanges } from './SettingsEdit'
 import { draftKey, restored, withCeiling, withChange, type Change, type Draft } from './settingsEdit'
-import { found, otherScopes, settingsHome, showValue } from './settingsView'
+import { catalogueLinks, found, otherScopes, settingsHome, showValue } from './settingsView'
 import { historyPath } from './historyView'
 import { ExportLinks } from './History'
 import { TeamQuotas } from './GroupQuotas'
@@ -151,6 +151,17 @@ export function Settings() {
             <h2>{search ? `Settings matching “${search}”` : current.name}</h2>
             {!search && me.permissions.includes('config.export') && <ExportLinks kind="settings" id={current.id} />}
           </div>
+          {!search && catalogueLinks(current.id, me).length > 0 && (
+            <p className="settings__help" data-tour="settings-catalogues">
+              Catalogues:{' '}
+              {catalogueLinks(current.id, me).map((s, i) => (
+                <Fragment key={s.to}>
+                  {i > 0 && ', '}
+                  <Link to={s.to}>{s.name}</Link>
+                </Fragment>
+              ))}
+            </p>
+          )}
           {!search && current.id === 'config_export_import' && <ConfigTransfer me={me} />}
           {!search && !narrowed && current.id === 'igloos_resources' && me.permissions.includes('groups.read') && <TeamQuotas />}
           {shown.length === 0 ? (
