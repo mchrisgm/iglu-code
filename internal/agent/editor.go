@@ -75,6 +75,7 @@ func (s *Server) Socket() http.Handler {
 		}
 		out := *info
 		out.Fallbacks = s.fallbacks()
+		out.Ports = s.hostablePorts()
 		_ = json.NewEncoder(w).Encode(out)
 	})
 	mux.HandleFunc("POST /v1/data-credential", s.dataCredential)
@@ -86,6 +87,21 @@ func (s *Server) Socket() http.Handler {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	return mux
+}
+
+// hostablePorts are the ports a site could be hosted on that something
+// listens on now, with the process, as the web's Hosting tab lists them
+// (spec §12.20). They are read live, so they never wait for Iglu.
+func (s *Server) hostablePorts() []agentapi.EditorPort {
+	out := []agentapi.EditorPort{}
+	for _, l := range s.listeners() { // sorted by port; one row for each
+		if agentapi.Hostable(l.Port) && (len(out) == 0 || out[len(out)-1].Port != l.Port) {
+			out = append(out, agentapi.EditorPort{Port: l.Port, Process: l.Process})
+		} else if n := len(out); n > 0 && out[n-1].Port == l.Port && out[n-1].Process == "" {
+			out[n-1].Process = l.Process
+		}
+	}
+	return out
 }
 
 // ListenSocket makes the socket at path, mode 0660 and group gid, so only

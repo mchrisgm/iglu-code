@@ -119,3 +119,32 @@ func TestEditorsAreToldOfPinFallbacks(t *testing.T) {
 		t.Errorf("fallbacks = %+v", got.Fallbacks)
 	}
 }
+
+func TestTheSocketShowsWhatIsListeningNow(t *testing.T) {
+	proc := t.TempDir()
+	// 8501 (0x2135) on two addresses, and the agent's own 8788 (0x2254), which no site may use.
+	write(t, proc, map[string]string{
+		"net/tcp": "  sl\n" +
+			"  0: 00000000:2135 00000000:0000 0A 0:0 0:0 0 1000 0 11 1\n" +
+			"  1: 0100007F:2135 00000000:0000 0A 0:0 0:0 0 1000 0 12 1\n" +
+			"  2: 00000000:2254 00000000:0000 0A 0:0 0:0 0 0 0 13 1\n",
+		"100/comm": "streamlit\n",
+	})
+	if err := os.MkdirAll(filepath.Join(proc, "100", "fd"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("socket:[11]", filepath.Join(proc, "100", "fd", "3")); err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{ProcRoot: proc, Git: Git{WorkDir: filepath.Join(t.TempDir(), "work")}}
+	s.editor.info = &agentapi.EditorInfo{Name: "risk-model", Ports: []agentapi.EditorPort{}}
+	rec := httptest.NewRecorder()
+	s.Socket().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/igloo", nil))
+	var got agentapi.EditorInfo
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if want := []agentapi.EditorPort{{Port: 8501, Process: "streamlit"}}; !slices.Equal(got.Ports, want) {
+		t.Errorf("ports = %+v, want %+v", got.Ports, want)
+	}
+}
