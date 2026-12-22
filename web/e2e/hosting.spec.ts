@@ -105,6 +105,23 @@ test('an owner names a running server, shares it, and the edge lets the audience
   await page.getByRole('button', { name: 'Resume' }).click()
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible()
 
+  // Alice, whom it is shared with, finds it under Shared with me.
+  const ownPage = page.url()
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await signInAs(page, 'Microsoft', 'Alice Adams')
+  await page.getByRole('link', { name: 'Shared with me' }).click()
+  const shared = page.getByRole('list', { name: 'Sites shared with you' }).getByRole('listitem').filter({ hasText: chosen })
+  await expect(shared).toContainText('From Wes Wong')
+  await expect(shared.getByRole('link', { name: chosen })).toHaveAttribute('href', address)
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBeLessThanOrEqual(0)
+  await shot(page, 'shared', project)
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await signInAs(page, 'Microsoft', 'Wes Wong')
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+  await page.goto(ownPage)
+
   // Revoked, it leaves the igloo's list and its name is held.
   await page.getByRole('button', { name: 'Revoke' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Revoke the site' }).click()

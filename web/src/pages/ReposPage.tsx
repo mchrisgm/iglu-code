@@ -125,7 +125,7 @@ function RepoRow({ repo, onOpen, onClone }: { repo: Repo; onOpen: (r: PickedRepo
         ) : (
           <ul className="rows" aria-label={`Branches of ${repo.full_name}`}>
             {branches.map((b) => (
-              <li key={b}>
+              <li key={b} className="rows__split">
                 <span>{b === repo.default_branch ? `${b} (default)` : b}</span>
                 {actions(b === repo.default_branch ? undefined : b, `${repo.full_name} at ${b}`)}
               </li>

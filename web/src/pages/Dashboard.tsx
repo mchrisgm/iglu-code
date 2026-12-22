@@ -168,7 +168,7 @@ export function Dashboard() {
                   </Link>
                 </h2>
               ) : (
-                projects && projects.length > 0 && <h2>Other igloos</h2>
+                <h2 className={projects?.length ? undefined : 'visually-hidden'}>{projects?.length ? 'Other igloos' : 'Your igloos'}</h2>
               )}
               {sectionsOf(g.igloos).map((s) => (
                 <div key={s.name} className="dashboard__section">

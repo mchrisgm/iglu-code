@@ -28,11 +28,13 @@
 
 /* A page link on the navy bar; the current one is underlined in ice. */
 .topbar__link {
+  display: inline-block; /* a wrapped name moves to the next line whole */
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-control);
   color: var(--color-text-on-inverse);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
+  white-space: nowrap;
   text-decoration: none;
 }
 
@@ -845,6 +847,21 @@
 @media (max-width: 30rem) {
   .topbar__name {
     display: none;
+  }
+
+  /* Links past one line wrap beside the logo, not under it. */
+  .topbar > nav {
+    flex: 1 1 calc(100% - 4rem);
+    max-width: calc(100% - 3rem);
+  }
+
+  /* The name gives way, not the buttons. */
+  .topbar__user {
+    gap: var(--space-1);
+  }
+
+  .topbar .topbar__button {
+    flex-shrink: 0;
   }
 
   /* Still past the 24 px target size of WCAG 2.5.8. */

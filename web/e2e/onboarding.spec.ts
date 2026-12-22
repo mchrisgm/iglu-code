@@ -207,7 +207,7 @@ test('an admin duplicates a built-in tutorial, changes it and publishes it', asy
 
   // The copy opens under a free id, with the built-in's steps (spec §29.3 authoring).
   await expect(page.getByRole('heading', { name: 'New tutorial', level: 1 })).toBeVisible()
-  const id = page.getByLabel('ID')
+  const id = page.getByLabel('ID', { exact: true })
   await expect(id).toHaveValue(/^find-anything-copy/)
   await id.fill(tutorialId)
   await page.getByRole('region', { name: 'About' }).getByLabel('Title').fill(`Find anything, the firm way (${project})`)
