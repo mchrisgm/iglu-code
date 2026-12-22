@@ -11,6 +11,36 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addRuntimeMetadata = `-- name: AddRuntimeMetadata :execrows
+INSERT INTO runtimes (lang, version, artifact_ref, sha256, signature_ok, eol_date, notes)
+VALUES ($1, $2, '', $3, false, $4, $5)
+ON CONFLICT (lang, version) DO NOTHING
+`
+
+type AddRuntimeMetadataParams struct {
+	Lang    string
+	Version string
+	Sha256  string
+	EolDate pgtype.Date
+	Notes   string
+}
+
+// A version known from a configuration bundle: unpublished, with no artifact
+// until an admin imports it (spec §13.4).
+func (q *Queries) AddRuntimeMetadata(ctx context.Context, arg AddRuntimeMetadataParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addRuntimeMetadata,
+		arg.Lang,
+		arg.Version,
+		arg.Sha256,
+		arg.EolDate,
+		arg.Notes,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const forgetIglooRuntime = `-- name: ForgetIglooRuntime :exec
 DELETE FROM igloo_runtimes WHERE igloo_id = $1 AND lang = $2 AND version = $3
 `

@@ -28,7 +28,7 @@ import (
 // folders maps a bundle's folders to the kind of object each file holds.
 var folders = map[string]string{"settings": "settings", "policies": "policies", "groups": "groups", "roles": "roles",
 	"role-assignments": "role_assignments", "egress-sets": "egress_sets", "package-registries": "package_registries",
-	"package-profiles": "package_profiles", "ca-bundles": "ca_bundles", "secrets": "secrets", "data-sources": "data_sources", "code-quality-profiles": "code_quality_profiles", "dlp-patterns": "dlp_patterns", "naming-rules": "naming_rules", "repo-locations": "repo_locations", "repo-templates": "repo_templates", "ai-providers": "ai_providers", "templates": "templates",
+	"package-profiles": "package_profiles", "ca-bundles": "ca_bundles", "secrets": "secrets", "data-sources": "data_sources", "code-quality-profiles": "code_quality_profiles", "dlp-patterns": "dlp_patterns", "naming-rules": "naming_rules", "repo-locations": "repo_locations", "repo-templates": "repo_templates", "ai-providers": "ai_providers", "templates": "templates", "runtimes": "runtimes",
 	"access-reviews": "access_reviews", "pending-users": "pending_users", "igloos": "igloos", "presets": "presets",
 	"tutorials": "tutorials", "tutorial-images": "tutorial_images"}
 
@@ -38,7 +38,7 @@ var folders = map[string]string{"settings": "settings", "policies": "policies", 
 // created, an invitation is revoked only by hand, and igloos carry disks
 // (spec §13.4: imports never touch igloo disks). Repository templates hold
 // the built-in starters, which cannot be removed.
-var kept = []string{"settings", "code_quality_profiles", "repo_templates", "ai_providers", "dlp_patterns", "templates", "access_reviews", "pending_users", "igloos", "presets", "tutorial_images"}
+var kept = []string{"settings", "code_quality_profiles", "repo_templates", "ai_providers", "dlp_patterns", "templates", "runtimes", "access_reviews", "pending_users", "igloos", "presets", "tutorial_images"}
 
 // Signature says whether a bundle can be trusted: "trusted" is signed by one
 // of Iglu's own keys, "foreign" by a key Iglu does not hold, and "unsigned"
@@ -268,6 +268,9 @@ type IglooData = iglooData
 // TemplateFile is a bundle's templateFile.
 type TemplateFile = templateFile
 
+// RuntimesFile is a bundle's runtimesFile.
+type RuntimesFile = runtimesFile
+
 // AccessReviewFile is a bundle's accessReviewFile.
 type AccessReviewFile = accessReviewFile
 
@@ -341,6 +344,8 @@ func newObject(kind string) any {
 		return &dataSourceFile{}
 	case "templates":
 		return &templateFile{}
+	case "runtimes":
+		return &runtimesFile{}
 	case "access_reviews":
 		return &accessReviewFile{}
 	case "pending_users":
@@ -602,6 +607,8 @@ func (e *Exporter) check(ctx context.Context, v *Validation, objects []object) e
 					v.Warnings = append(v.Warnings, fmt.Sprintf("%s: version %s is not built in this Iglu, so an import leaves its status alone.", o.path, tv.Version))
 				}
 			}
+		case *runtimesFile:
+			v.Warnings = append(v.Warnings, fmt.Sprintf("%s: an import adds only missing versions, unpublished and without their artifacts, and changes no status.", o.path))
 		case *tutorialFile:
 			if _, err := f.Tutorial(); err != nil {
 				v.Problems = append(v.Problems, fmt.Sprintf("%s is not a tutorial this Iglu can publish: %v", o.path, err))

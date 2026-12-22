@@ -6887,7 +6887,13 @@ export interface paths {
          */
         get: operations["listRuntimes"];
         put?: never;
-        post?: never;
+        /**
+         * Record a runtime version without its artifact.
+         * @description Needs `settings.manage`. A configuration import uses it (spec §13.4):
+         *     the version is added unpublished, with no artifact and no scan, so it
+         *     cannot be published or installed until an admin imports its artifact.
+         */
+        post: operations["addRuntimeMetadata"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10355,7 +10361,7 @@ export interface components {
             /** @description Settings categories to include, by id, or `all`. */
             settings?: string[];
             /** @description Object types to include. */
-            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "dlp_patterns" | "naming_rules" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "access_reviews" | "pending_users" | "igloos" | "tutorials")[];
+            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "dlp_patterns" | "naming_rules" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "runtimes" | "access_reviews" | "pending_users" | "igloos" | "tutorials")[];
             /** @description With `groups`, add each group's members added by hand. */
             group_members?: boolean;
             /**
@@ -24331,6 +24337,38 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    addRuntimeMetadata: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    lang: string;
+                    version: string;
+                    sha256: string;
+                    /** Format: date */
+                    eol_date?: string;
+                    notes?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Recorded. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     importRuntime: {

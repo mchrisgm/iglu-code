@@ -35,6 +35,13 @@ ON CONFLICT (lang, version) DO UPDATE SET artifact_ref = EXCLUDED.artifact_ref, 
     scan_json = EXCLUDED.scan_json, scanned_at = EXCLUDED.scanned_at
 WHERE runtimes.published_at IS NULL;
 
+-- name: AddRuntimeMetadata :execrows
+-- A version known from a configuration bundle: unpublished, with no artifact
+-- until an admin imports it (spec §13.4).
+INSERT INTO runtimes (lang, version, artifact_ref, sha256, signature_ok, eol_date, notes)
+VALUES (@lang, @version, '', @sha256, false, sqlc.narg(eol_date), @notes)
+ON CONFLICT (lang, version) DO NOTHING;
+
 -- name: RuntimeUseByGroup :many
 -- Igloos with each version installed, per group of their owners, for the
 -- owners a role reaches: everyone (@everywhere), some cost centres or some

@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/runtimes"
 )
 
 // catalogueRoutes are where each catalogue kind is created and changed, and
@@ -264,6 +266,53 @@ func (im *importer) templates(objects []configio.Object) error {
 			continue
 		}
 		im.note(o.Path, ImportResultAppliedActionUpdate)
+	}
+	return nil
+}
+
+// runtimes adds the catalogue versions Iglu lacks, unpublished and without
+// their artifacts; a version already here keeps what it has (spec §13.4).
+func (im *importer) runtimes(objects []configio.Object) error {
+	for _, o := range objects {
+		action := im.decide(o.Path)
+		if action == "" {
+			continue
+		}
+		if im.s.runtimes == nil {
+			im.note(o.Path, ImportResultAppliedActionSkip)
+			continue
+		}
+		f := o.Value.(*configio.RuntimesFile)
+		have, err := im.s.runtimes.List(im.ctx)
+		if err != nil {
+			return err
+		}
+		added := false
+		for _, v := range f.Versions {
+			if slices.ContainsFunc(have, func(r runtimes.Runtime) bool { return r.Lang == f.Lang && r.Version == v.Version }) {
+				continue
+			}
+			body := AddRuntimeMetadataJSONRequestBody{Lang: f.Lang, Version: v.Version, Sha256: v.Sha256}
+			if v.Notes != "" {
+				body.Notes = &v.Notes
+			}
+			if v.EOLDate != "" {
+				at, err := time.Parse(time.DateOnly, v.EOLDate)
+				if err != nil {
+					return &stepRefused{o.Path, "Version " + v.Version + " has an end-of-life date that is not YYYY-MM-DD."}
+				}
+				body.EolDate = &openapi_types.Date{Time: at}
+			}
+			if _, err := im.call(o.Path, "AddRuntimeMetadata", http.MethodPost, "/api/admin/runtimes", body); err != nil {
+				return err
+			}
+			added = true
+		}
+		if !added {
+			im.note(o.Path, ImportResultAppliedActionSkip)
+			continue
+		}
+		im.note(o.Path, ImportResultAppliedActionCreate)
 	}
 	return nil
 }

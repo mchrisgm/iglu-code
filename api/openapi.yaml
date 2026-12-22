@@ -11676,6 +11676,36 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+    post:
+      operationId: addRuntimeMetadata
+      summary: Record a runtime version without its artifact.
+      description: |
+        Needs `settings.manage`. A configuration import uses it (spec §13.4):
+        the version is added unpublished, with no artifact and no scan, so it
+        cannot be published or installed until an admin imports its artifact.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lang, version, sha256]
+              properties:
+                lang: { type: string }
+                version: { type: string }
+                sha256: { type: string, maxLength: 64 }
+                eol_date: { type: string, format: date }
+                notes: { type: string, maxLength: 1000 }
+      responses:
+        "204":
+          description: Recorded.
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/runtimes/import:
     post:
       operationId: importRuntime
@@ -17517,7 +17547,7 @@ components:
           description: Object types to include.
           items:
             type: string
-            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, dlp_patterns, naming_rules, repo_locations, repo_templates, ai_providers, templates, access_reviews, pending_users, igloos, tutorials]
+            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, dlp_patterns, naming_rules, repo_locations, repo_templates, ai_providers, templates, runtimes, access_reviews, pending_users, igloos, tutorials]
         group_members:
           type: boolean
           description: With `groups`, add each group's members added by hand.

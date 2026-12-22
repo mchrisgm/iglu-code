@@ -12,7 +12,7 @@ for the whole organisation). Its JSON body chooses what goes in:
 | Field | Values |
 |---|---|
 | `settings` | Settings category ids, or `all` |
-| `kinds` | `policies`, `groups`, `roles`, `role_assignments`, `egress_sets`, `package_registries`, `package_profiles`, `ca_bundles`, `secrets`, `data_sources`, `code_quality_profiles`, `naming_rules`, `repo_locations`, `repo_templates`, `ai_providers`, `templates`, `access_reviews`, `pending_users`, `igloos`, `tutorials` |
+| `kinds` | `policies`, `groups`, `roles`, `role_assignments`, `egress_sets`, `package_registries`, `package_profiles`, `ca_bundles`, `secrets`, `data_sources`, `code_quality_profiles`, `naming_rules`, `repo_locations`, `repo_templates`, `ai_providers`, `templates`, `runtimes`, `access_reviews`, `pending_users`, `igloos`, `tutorials` |
 | `group_members` | `true` adds each group's members added by hand |
 | `policy_versions` | `current` (default) or `all`, which adds every policy's history |
 | `format` | `yaml` (default) or `json` |
@@ -237,8 +237,15 @@ It also passes over a review that removes unanswered access and would have
 less than 7 days left to answer.
 Invitations come back through the invitation routes, with every check, the
 directory lookup and change approval; one already open for the email is
-changed. Mirror mode never deletes settings, templates, access reviews,
-invitations, igloos or presets.
+changed. Mirror mode never deletes settings, templates, runtimes, access
+reviews, invitations, igloos or presets.
+
+The **runtime catalogue** is one file per language, `runtimes/<lang>.yaml`:
+version, status, checksum, signature result, end-of-life date and notes,
+never the artifacts. An import adds only the versions Iglu lacks,
+unpublished and without their artifacts, so no igloo can get one until an
+admin imports the artifact on **Admin → Runtimes** and publishes it. No
+status is applied, and a version Iglu already has is left as it is.
 
 An igloo configuration is never built by an import, and an igloo Iglu has
 is never touched. Each one becomes a **saved definition** for its owner (one

@@ -1430,6 +1430,7 @@ const (
 	ExportSelectionKindsRepoTemplates       ExportSelectionKinds = "repo_templates"
 	ExportSelectionKindsRoleAssignments     ExportSelectionKinds = "role_assignments"
 	ExportSelectionKindsRoles               ExportSelectionKinds = "roles"
+	ExportSelectionKindsRuntimes            ExportSelectionKinds = "runtimes"
 	ExportSelectionKindsSecrets             ExportSelectionKinds = "secrets"
 	ExportSelectionKindsTemplates           ExportSelectionKinds = "templates"
 	ExportSelectionKindsTutorials           ExportSelectionKinds = "tutorials"
@@ -1473,6 +1474,8 @@ func (e ExportSelectionKinds) Valid() bool {
 	case ExportSelectionKindsRoleAssignments:
 		return true
 	case ExportSelectionKindsRoles:
+		return true
+	case ExportSelectionKindsRuntimes:
 		return true
 	case ExportSelectionKindsSecrets:
 		return true
@@ -13224,6 +13227,15 @@ type ExportRoleParams struct {
 // ExportRoleParamsFormat defines parameters for ExportRole.
 type ExportRoleParamsFormat string
 
+// AddRuntimeMetadataJSONBody defines body for AddRuntimeMetadata for application/json ContentType.
+type AddRuntimeMetadataJSONBody struct {
+	EolDate *openapi_types.Date `json:"eol_date,omitempty"`
+	Lang    string              `json:"lang"`
+	Notes   *string             `json:"notes,omitempty"`
+	Sha256  string              `json:"sha256"`
+	Version string              `json:"version"`
+}
+
 // ImportRuntimeJSONBody defines body for ImportRuntime for application/json ContentType.
 type ImportRuntimeJSONBody struct {
 	EolDate *openapi_types.Date `json:"eol_date,omitempty"`
@@ -14298,6 +14310,9 @@ type CreateRoleJSONRequestBody = RoleDraft
 // ChangeRoleJSONRequestBody defines body for ChangeRole for application/json ContentType.
 type ChangeRoleJSONRequestBody = RoleChange
 
+// AddRuntimeMetadataJSONRequestBody defines body for AddRuntimeMetadata for application/json ContentType.
+type AddRuntimeMetadataJSONRequestBody AddRuntimeMetadataJSONBody
+
 // ImportRuntimeJSONRequestBody defines body for ImportRuntime for application/json ContentType.
 type ImportRuntimeJSONRequestBody ImportRuntimeJSONBody
 
@@ -15122,6 +15137,9 @@ type ServerInterface interface {
 	// ListRuntimes List the runtime catalogue.
 	// (GET /api/admin/runtimes)
 	ListRuntimes(w http.ResponseWriter, r *http.Request)
+	// AddRuntimeMetadata Record a runtime version without its artifact.
+	// (POST /api/admin/runtimes)
+	AddRuntimeMetadata(w http.ResponseWriter, r *http.Request)
 	// ImportRuntime Import a runtime version into the runtime store.
 	// (POST /api/admin/runtimes/import)
 	ImportRuntime(w http.ResponseWriter, r *http.Request)
@@ -24084,6 +24102,20 @@ func (siw *ServerInterfaceWrapper) ListRuntimes(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// AddRuntimeMetadata operation middleware
+func (siw *ServerInterfaceWrapper) AddRuntimeMetadata(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddRuntimeMetadata(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ImportRuntime operation middleware
 func (siw *ServerInterfaceWrapper) ImportRuntime(w http.ResponseWriter, r *http.Request) {
 
@@ -30754,6 +30786,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/access-reviews/{id}/report", wrapper.GetAccessReviewReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/templates", wrapper.ListTemplates)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/runtimes", wrapper.ListRuntimes)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/runtimes", wrapper.AddRuntimeMetadata)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/runtimes/import", wrapper.ImportRuntime)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/runtimes/report", wrapper.GetRuntimeReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/runtimes/rollouts", wrapper.ListRuntimeRollouts)
@@ -47298,6 +47331,64 @@ func (response ListRuntimes403JSONResponse) VisitListRuntimesResponse(w http.Res
 	return err
 }
 
+type AddRuntimeMetadataRequestObject struct {
+	Body *AddRuntimeMetadataJSONRequestBody
+}
+
+type AddRuntimeMetadataResponseObject interface {
+	VisitAddRuntimeMetadataResponse(w http.ResponseWriter) error
+}
+
+type AddRuntimeMetadata204Response struct {
+}
+
+func (response AddRuntimeMetadata204Response) VisitAddRuntimeMetadataResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type AddRuntimeMetadata403JSONResponse struct{ ErrorJSONResponse }
+
+func (response AddRuntimeMetadata403JSONResponse) VisitAddRuntimeMetadataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRuntimeMetadata409JSONResponse Error
+
+func (response AddRuntimeMetadata409JSONResponse) VisitAddRuntimeMetadataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRuntimeMetadata422JSONResponse Error
+
+func (response AddRuntimeMetadata422JSONResponse) VisitAddRuntimeMetadataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ImportRuntimeRequestObject struct {
 	Body *ImportRuntimeJSONRequestBody
 }
@@ -62357,6 +62448,9 @@ type StrictServerInterface interface {
 	// ListRuntimes List the runtime catalogue.
 	// (GET /api/admin/runtimes)
 	ListRuntimes(ctx context.Context, request ListRuntimesRequestObject) (ListRuntimesResponseObject, error)
+	// AddRuntimeMetadata Record a runtime version without its artifact.
+	// (POST /api/admin/runtimes)
+	AddRuntimeMetadata(ctx context.Context, request AddRuntimeMetadataRequestObject) (AddRuntimeMetadataResponseObject, error)
 	// ImportRuntime Import a runtime version into the runtime store.
 	// (POST /api/admin/runtimes/import)
 	ImportRuntime(ctx context.Context, request ImportRuntimeRequestObject) (ImportRuntimeResponseObject, error)
@@ -68943,6 +69037,37 @@ func (sh *strictHandler) ListRuntimes(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListRuntimesResponseObject); ok {
 		if err := validResponse.VisitListRuntimesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddRuntimeMetadata operation middleware
+func (sh *strictHandler) AddRuntimeMetadata(w http.ResponseWriter, r *http.Request) {
+	var request AddRuntimeMetadataRequestObject
+
+	var body AddRuntimeMetadataJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AddRuntimeMetadata(ctx, request.(AddRuntimeMetadataRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddRuntimeMetadata")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddRuntimeMetadataResponseObject); ok {
+		if err := validResponse.VisitAddRuntimeMetadataResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
