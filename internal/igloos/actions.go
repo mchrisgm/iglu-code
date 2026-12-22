@@ -64,8 +64,14 @@ func (s *Service) Restart(ctx context.Context, id string, by audit.Event) (Igloo
 	return s.act(ctx, id, by, &action{
 		name: "restart", from: []string{"running"}, to: "stopping", detail: "Restarting",
 		work: func(ctx context.Context, ig Igloo, _ string) error {
-			if err := s.stopWork(ctx, ig); err != nil {
+			// Its container may be down already, such as after a failed start
+			// on the node Proxmox HA moved it to.
+			if up, err := s.containerRuns(ctx, ig); err != nil {
 				return err
+			} else if up {
+				if err := s.stopWork(ctx, ig); err != nil {
+					return err
+				}
 			}
 			return s.startWork(ctx, ig)
 		},

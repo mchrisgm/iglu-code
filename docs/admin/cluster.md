@@ -117,6 +117,12 @@ few minutes; Iglu notices where they went and the timeline says "moved by Proxmo
 Manual Recover is refused for these igloos. Igloos on a node's own storage still need
 manual Recover.
 
+Proxmox picks the node without knowing Iglu's placement rules. Iglu checks its choice
+within 30 seconds: an igloo with network drives is started again once iglu-hostd has
+mounted them on the new node, and the admins get a notice when the node cannot mount them,
+or lacks a label, a GPU or the room Iglu would have asked for. Correct the node, or stop
+the igloo and start it again, and Iglu picks its node.
+
 Before turning it on:
 
 1. Set up Proxmox HA: a cluster of three or more nodes and working fencing (the hardware

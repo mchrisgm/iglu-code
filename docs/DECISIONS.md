@@ -8578,9 +8578,10 @@ Slice 9g.
   working as before.
 - **Following Proxmox:** the same worker compares each settled igloo's node with
   `/cluster/resources` and records a node Proxmox moved it to (event "moved"), only if
-  the igloo did not change meanwhile. Iglu's own start steps do not run for an igloo HA
-  restarted; its agent reconnects and its firewall file is cluster-wide (shortcut
-  comment in `followMoves`).
+  the igloo did not change meanwhile. An igloo HA restarted reconnects by itself (its
+  agent calls back and its firewall file is cluster-wide). One with network drives is
+  started again by Iglu, because the new node has not mounted them, and a node placement
+  would not have chosen is told to the admins (#359, OPS-9).
 - **`ha.recover_after_minutes` is not added.** Proxmox HA decides the timing: it fences a
   node it lost after its watchdog expires (about two minutes) and restarts the guests at
   once, with no delay setting in the HA resource or group API. Chris accepted Proxmox's

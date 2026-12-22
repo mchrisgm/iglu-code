@@ -70,6 +70,7 @@ const (
 	DownloadTaken         = "download.taken"
 	GroupQuotaHigh        = "alert.group_quota"
 	AddressPoolFull       = "alert.address_pool"
+	IglooMisplaced        = "alert.igloo_misplaced"
 	TrainingDue           = "training.due"
 	TrainingOverdue       = "training.overdue"
 )
@@ -137,6 +138,7 @@ var Kinds = []Kind{
 	{ChangeApprovalAlert, "Unreviewed emergency changes, or too few approvers", true},
 	{DriveUnavailable, "A network drive you own that stopped answering for 10 minutes", true},
 	{AddressPoolFull, "No free addresses left for new igloos", false},
+	{IglooMisplaced, "An igloo Proxmox restarted on a node Iglu would not have chosen", false},
 }
 
 func kind(id string) (Kind, bool) {
