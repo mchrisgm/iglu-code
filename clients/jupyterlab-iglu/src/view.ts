@@ -11,7 +11,7 @@ export type EditorInfo = {
   disk_gb: number
   idle_stop_at?: string
   links: { igloo: string; finish: string; settings: string; save_points: string; host_port: string; rename_site: string }
-  sources: { name: string; kind: string; environment: string; mode: string; status: string; env_vars: string[]; snippets: Record<string, string> }[]
+  sources: { slug: string; name: string; kind: string; environment: string; mode: string; status: string; env_vars: string[]; snippets: Record<string, string> }[]
   discoverable: { name: string; kind: string; environment: string; url: string }[]
   ports: { port: number; process: string }[]
   sites: { name: string; state: string; url: string }[]

@@ -144,7 +144,7 @@ func (d *Delivery) Editor(ctx context.Context, iglooID string) ([]agentapi.Edito
 		if err != nil {
 			return nil, err
 		}
-		s := agentapi.EditorSource{Name: src.Name, Kind: src.Type, Environment: src.Environment, Mode: at.Mode, Status: at.Status,
+		s := agentapi.EditorSource{Slug: src.Slug, Name: src.Name, Kind: src.Type, Environment: src.Environment, Mode: at.Mode, Status: at.Status,
 			EnvVars: []string{}, Snippets: map[string]string{}}
 		for _, v := range fileOf(src, Use{Mode: at.Mode, AuthMode: at.AuthMode}).Vars() {
 			s.EnvVars = append(s.EnvVars, "IGLU_DATA_"+strings.ToUpper(strings.ReplaceAll(src.Slug, "-", "_"))+"_"+v[0])

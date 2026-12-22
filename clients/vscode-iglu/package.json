@@ -101,6 +101,11 @@
         "category": "Iglu"
       },
       {
+        "command": "iglu.testSource",
+        "title": "Test connection",
+        "category": "Iglu"
+      },
+      {
         "command": "iglu.copyEnvVars",
         "title": "Copy environment variable names",
         "category": "Iglu"
@@ -155,6 +160,10 @@
           "command": "iglu.copySnippet",
           "when": "viewItem == iglu.source",
           "group": "inline"
+        },
+        {
+          "command": "iglu.testSource",
+          "when": "viewItem == iglu.source"
         },
         {
           "command": "iglu.copyEnvVars",

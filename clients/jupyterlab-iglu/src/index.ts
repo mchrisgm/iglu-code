@@ -31,6 +31,21 @@ async function keepWorking(): Promise<void> {
   if (!res.ok) throw new Error(`the server answered ${res.status}`)
 }
 
+async function testSource(s: { slug: string; name: string }): Promise<void> {
+  const note = Notification.info(`Testing ${s.name}…`, { autoClose: false })
+  try {
+    const res = await ServerConnection.makeRequest(url('data-test'), { method: 'POST', body: JSON.stringify({ source: s.slug }) }, settings)
+    if (!res.ok) throw new Error(`the server answered ${res.status}`)
+    const t = (await res.json()) as { ok: boolean; check: string; detail: string; latency_ms: number }
+    if (t.ok) Notification.success(`${s.name}: ${t.check} worked in ${t.latency_ms} ms.`, { autoClose: 8000 })
+    else Notification.error(`${s.name}: the test failed. ${t.detail}`)
+  } catch {
+    Notification.error(`Iglu could not test ${s.name}. Try it from a terminal in the igloo.`)
+  } finally {
+    Notification.dismiss(note)
+  }
+}
+
 /** Builds an element; text always goes in as text, never as markup. */
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { className?: string } = {}, ...children: (Node | string)[]) {
   const node = Object.assign(document.createElement(tag), props)
@@ -118,6 +133,7 @@ class Sidebar extends Widget {
                       { className: 'iglu-Actions' },
                       ...(s.snippets.python ? [button('Insert snippet', () => this.insert(s.snippets.python), `Add a cell that reads ${s.name} with iglu_data`)] : []),
                       ...(snippetsOf(s).length > 0 ? [button('Copy snippet', () => void copySnippet(s), `Copy ${s.name} code in Python, R or SQL`)] : []),
+                      ...(s.status === 'attached' ? [button('Test connection', () => void testSource(s), `Test ${s.name} from this igloo`)] : []),
                       button('Copy variable names', () => void navigator.clipboard.writeText(s.env_vars.join('\n'))),
                     ),
                   ),

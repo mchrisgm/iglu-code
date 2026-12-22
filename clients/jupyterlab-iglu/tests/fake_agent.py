@@ -16,7 +16,7 @@ INFO = {
               "host_port": "https://iglu.example/igloos/ig-1?action=host-port&source=editor",
               "rename_site": "https://iglu.example/igloos/ig-1?action=rename-site&source=editor"},
     "discoverable": [],
-    "sources": [{"name": "demo-market-data", "kind": "postgres", "environment": "dev", "mode": "read", "status": "ok",
+    "sources": [{"slug": "demo-market-data", "name": "demo-market-data", "kind": "postgres", "environment": "dev", "mode": "read", "status": "ok",
                  "env_vars": ["DEMO_MARKET_DATA_URL"], "snippets": {"r": "con <- DBI::dbConnect(odbc::odbc(), .connection_string = Sys.getenv('IGLU_DATA_DEMO_MARKET_DATA_DSN'))",
                                                        "python": "import iglu_data\ndf = iglu_data.read('demo-market-data', 'select * from prices limit 10')\ndf"}}],
     "ports": [{"port": 8501, "process": "streamlit"}], "sites": [], "jobs": [], "tutorials": [],
@@ -65,6 +65,14 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self.send_response(204)
             self.end_headers()
+            return
+        if self.path == "/v1/data-test":
+            self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            body = b'{"ok": true, "check": "SELECT 1", "detail": "", "latency_ms": 12}'
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
             return
         if self.path != "/v1/keep-working":
             return self.send_error(404)

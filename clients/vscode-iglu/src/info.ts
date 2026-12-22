@@ -22,6 +22,7 @@ export type EditorInfo = {
 }
 
 export type Source = {
+  slug: string
   name: string
   kind: string
   environment: string

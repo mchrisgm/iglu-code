@@ -70,6 +70,8 @@ type EditorLinks struct {
 
 // EditorSource is an attached data source: metadata and snippets only.
 type EditorSource struct {
+	// Slug names the source to POST /v1/data-test.
+	Slug        string            `json:"slug"`
 	Name        string            `json:"name"`
 	Kind        string            `json:"kind"`
 	Environment string            `json:"environment"`

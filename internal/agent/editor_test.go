@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -146,5 +147,28 @@ func TestTheSocketShowsWhatIsListeningNow(t *testing.T) {
 	}
 	if want := []agentapi.EditorPort{{Port: 8501, Process: "streamlit"}}; !slices.Equal(got.Ports, want) {
 		t.Errorf("ports = %+v, want %+v", got.Ports, want)
+	}
+}
+
+func TestEditorsTestAConnectionThroughTheSocket(t *testing.T) {
+	var ran [][]string
+	s := &Server{Git: Git{Run: func(_ context.Context, argv, _ []string, _ io.Writer) ([]byte, error) {
+		ran = append(ran, argv)
+		return []byte("motd\n{\"ok\": true, \"check\": \"SELECT 1\", \"detail\": \"\"}\n"), nil
+	}}}
+	post := func(body string) (int, agentapi.DataTest) {
+		rec := httptest.NewRecorder()
+		s.Socket().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/data-test", strings.NewReader(body)))
+		var got agentapi.DataTest
+		_ = json.Unmarshal(rec.Body.Bytes(), &got)
+		return rec.Code, got
+	}
+	if code, got := post(`{"source":"trades-uat"}`); code != http.StatusOK || !got.OK || got.Check != "SELECT 1" || len(ran) != 1 || ran[0][len(ran[0])-1] != "trades-uat" {
+		t.Errorf("test = %d %+v, ran %v", code, got, ran)
+	}
+	for _, body := range []string{`{"source":"../etc"}`, `{"source":""}`, `nonsense`} {
+		if code, _ := post(body); code != http.StatusBadRequest || len(ran) != 1 {
+			t.Errorf("%s = %d, ran %v", body, code, ran)
+		}
 	}
 }

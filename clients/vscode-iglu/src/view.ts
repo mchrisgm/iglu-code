@@ -103,3 +103,7 @@ const languages = [['python', 'Python'], ['r', 'R'], ['sql', 'SQL'], ['cli', 'Co
 
 /** The snippets a source has, in the order the picker offers them. */
 export const snippetsOf = (s: { snippets: Record<string, string> }) => languages.filter(([l]) => s.snippets[l]).map(([l, label]) => ({ label, code: s.snippets[l] }))
+
+/** What a connection test found, in words. */
+export const testText = (name: string, t: { ok: boolean; check: string; detail: string; latency_ms: number }) =>
+  t.ok ? `${name}: ${t.check} worked in ${t.latency_ms} ms.` : `${name}: the test failed. ${t.detail}`

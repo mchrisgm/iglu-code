@@ -124,7 +124,7 @@ func TestEditorsListTheAttachedSourcesWithSnippetsAndNoCredential(t *testing.T) 
 		t.Fatalf("sources %+v", got)
 	}
 	s := got[0]
-	if s.Name != "Trades" || s.Kind != "postgres" || s.Environment != "uat" || s.Mode != "read" || s.Status != "attached" ||
+	if s.Slug != "trades-uat" || s.Name != "Trades" || s.Kind != "postgres" || s.Environment != "uat" || s.Mode != "read" || s.Status != "attached" ||
 		!slices.Contains(s.EnvVars, "IGLU_DATA_TRADES_UAT_HOST") || !slices.Contains(s.EnvVars, "IGLU_DATA_TRADES_UAT_DSN") {
 		t.Errorf("source %+v", s)
 	}

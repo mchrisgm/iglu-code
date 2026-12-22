@@ -1,7 +1,7 @@
 import * as vscode from 'vscode'
 import { socketPath, type EditorInfo } from './info'
-import { keepWorking, readIgloo, reportStep } from './socket'
-import { dataRows, hostingRows, iglooRows, jobRows, learnRows, namePortLink, pinWarnings, renameSiteLink, shouldWarn, snippetsOf, statusText, tutorialsOf, type Row } from './view'
+import { keepWorking, readIgloo, reportStep, testSource } from './socket'
+import { dataRows, hostingRows, iglooRows, jobRows, learnRows, namePortLink, pinWarnings, renameSiteLink, shouldWarn, snippetsOf, statusText, testText, tutorialsOf, type Row } from './view'
 
 /** How often the extension asks the agent again. */
 const every = 30_000
@@ -157,6 +157,16 @@ export function activate(context: vscode.ExtensionContext) {
       if (!text) return
       await vscode.env.clipboard.writeText(text)
       done('data')
+    }),
+    vscode.commands.registerCommand('iglu.testSource', async (i?: unknown) => {
+      const s = source(i) ?? (await pickSource())
+      if (!s) return
+      try {
+        const t = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Testing ${s.name}…` }, () => testSource(socketPath, s.slug))
+        void (t.ok ? vscode.window.showInformationMessage(testText(s.name, t)) : vscode.window.showWarningMessage(testText(s.name, t)))
+      } catch {
+        void vscode.window.showErrorMessage(`Iglu could not test ${s.name}. Try it from a terminal in the igloo.`)
+      }
     }),
     vscode.commands.registerCommand('iglu.copyEnvVars', async (i?: unknown) => {
       const s = source(i)

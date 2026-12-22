@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { EditorInfo } from '../src/info'
-import { keepWorking, readIgloo, reportStep } from '../src/socket'
-import { dataRows, hostingRows, iglooRows, learnRows, pinWarnings, shouldWarn, snippetsOf, statusText, namePortLink, renameSiteLink } from '../src/view'
+import { keepWorking, readIgloo, reportStep, testSource } from '../src/socket'
+import { dataRows, hostingRows, iglooRows, learnRows, pinWarnings, shouldWarn, snippetsOf, statusText, testText, namePortLink, renameSiteLink } from '../src/view'
 
 const now = Date.parse('2026-12-20T12:00:00Z')
 const info: EditorInfo = {
@@ -53,7 +53,7 @@ test('the igloo panel shows apps, size and the update, and links into Iglu', () 
 test('empty panels say so, and sources carry their actions', () => {
   assert.equal(dataRows(info)[0].label, 'No data sources are attached to this igloo.')
   assert.equal(hostingRows(info)[0].label, 'Nothing is listening and the igloo has no sites.')
-  const withSource = { ...info, sources: [{ name: 'demo', kind: 'postgres', environment: 'dev', mode: 'read', status: 'ok', env_vars: ['DEMO_URL'], snippets: { sql: 'select 1' } }] }
+  const withSource = { ...info, sources: [{ slug: 'demo', name: 'demo', kind: 'postgres', environment: 'dev', mode: 'read', status: 'ok', env_vars: ['DEMO_URL'], snippets: { sql: 'select 1' } }] }
   assert.deepEqual(dataRows(withSource)[0], {
     label: 'demo', description: 'dev · read · ok', tooltip: 'postgres. Environment variables: DEMO_URL', context: 'iglu.source', command: { id: 'iglu.copySnippet', args: [0] }, icon: 'database',
   })
@@ -87,6 +87,9 @@ test('the socket client reads the igloo and keeps it working', async () => {
     } else if (req.method === 'POST' && req.url === '/v1/keep-working') {
       kept++
       res.writeHead(204).end()
+    } else if (req.method === 'POST' && req.url === '/v1/data-test') {
+      req.resume()
+      res.writeHead(200).end('{"ok":true,"check":"SELECT 1","detail":"","latency_ms":12}')
     } else if (req.method === 'POST' && req.url === '/v1/tutorial-event' && req.headers['content-type'] === 'application/json') {
       let body = ''
       req.on('data', (c) => (body += c))
@@ -102,6 +105,7 @@ test('the socket client reads the igloo and keeps it working', async () => {
     ready = true
     assert.equal((await readIgloo(path))?.name, 'risk-model')
     await keepWorking(path)
+    assert.equal(testText('demo', await testSource(path, 'demo')), 'demo: SELECT 1 worked in 12 ms.')
     assert.equal(kept, 1)
     await reportStep(path, 'git')
     assert.deepEqual(JSON.parse(step), { walkthrough: 'vscode-start', step: 'git' })
