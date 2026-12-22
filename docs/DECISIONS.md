@@ -9915,3 +9915,107 @@ real. D-180 to D-186 record what the fixes decided.
 - Not done: a waiting request too big for its team's pool still holds back the team's
   later starts until it times out, since §5.8 says an over-quota request waits (#356).
 
+
+## D-600: The pre-provisioning gaps (§4.2, §29)
+
+- **Add people invites.** An email address nobody has signed in with goes through the
+  invite path instead of "not found" (amends D-075 and D-461). Someone who may not
+  invite into that group still sees "not found", so the form does not tell who exists.
+- **Role scopes on an invitation** are set in the form (amends D-461). Giving roles still
+  needs `users.preprovision` for the whole organisation (D-458 stands), and so do editing
+  a whole invitation and previewing its first day: an invitation can hold groups and
+  roles that a group's owner may not see. An owner can invite into, and take someone out
+  of, a group they own.
+- A group's owner removing someone takes the group off first and revokes the invitation
+  only when nothing is left on it.
+- **Before the start date** Learn, the welcome, the learning path and the practice igloo
+  follow the invited groups (amends D-460 and D-258). The practice igloo takes those
+  groups' apps under the usual practice limits. The first-day preview counts role
+  permissions and data sources; data barriers are not applied in it, since there is no
+  account yet to be on a side.
+- **CSV import:** `note` is now the welcome note the person sees, and `admin_note` the
+  one only admins do (amends D-462). A file written for the old meaning would show its
+  note to the person, which the changelog and the guide say.
+- An access review over everything has one item for each invitation that holds roles,
+  with no group, decided by admins (amends D-463).
+- Not done: resending the instructions through a ticket waits for ticketing (§22, P2).
+
+## D-601: The quota and barrier gaps (§5.8, §5.9, §12.9)
+
+- A team's hosted sites count against its pooled limit by the billing group of the igloo
+  they are in. A new site past it is refused, not queued: a site has no queue to wait in.
+- The owner's running limit is checked again under a lock when a start is admitted, and
+  so now covers wake-on-request. Recovery from a failed node is exempt, because it
+  brings back what already ran, and practice igloos never count.
+- When no group's policy grants an igloo's cores, it is billed to one of its owner's own
+  groups, one with a pooled quota first. This is set when the igloo is made; igloos made
+  before are not changed.
+- **Containment crosses a barrier.** Admin routes that act on a person or on what is
+  theirs stop at an information barrier, except the ones that only take something away:
+  signing someone out, revoking a session, suspending, removing from a group,
+  quarantine, legal hold, and narrowing, revoking or suspending a site. §5.9 says "every
+  cross-user action", but its purpose is to keep information from crossing. None of these
+  shows the admin any, and refusing them would let a barrier protect a person from
+  security.
+- Admin lists (the queue, top people, idle and live igloos, sites) leave out owners the
+  caller stands across a barrier from. An attempt a barrier stops at a hosted site is
+  recorded and alerted like the others.
+- Nesting a group and linking a provider group are checked like adding people, with the
+  same override; only the API takes the override's reason. A directory sync is never
+  refused, since the directory decides who is in a linked group; people it puts on both
+  sides are reported once per person and barrier.
+
+## D-602: The operations and backup gaps (§15.1 to §15.3)
+
+- **A network cut ends open connections** through `iglu-hostd` (`conntrack -D -s`). A node
+  without it cannot, which is logged and in the operations guide.
+- **Quarantining a busy igloo** cuts its network at once, then waits up to ten minutes for
+  what it was doing to end. If it does not, the answer is "busy" and the cut stays;
+  quarantining it again, then releasing it, gives the network back.
+- **The file viewer reads a stopped igloo** through `iglu-hostd` (amends D-329): `pct mount`,
+  one folder or the start of one file, `pct unmount`, only when the agent does not
+  answer and Proxmox says the container is stopped. Proxmox's `pct` prints `mounted CT
+  <vmid> in '<path>'` (checked in `PVE/CLI/pct.pm`), which is where the path comes from.
+- **The connection log is in the database** (`egress_decisions`, amends D-193): one row per
+  igloo, destination, reason and minute, at most 500 destinations an igloo a minute,
+  since a host name is the client's to choose. It is kept for
+  `privacy.retention_usage_months` and under a legal hold.
+- New settings for the stop form's starting mode, the freeze message, and whether a
+  quarantine stops the igloo and counts toward the limit. Downloading a bundle through
+  the browser stays off, with no setting: §15.2 writes it on the host.
+- A recovery that would start an igloo obeys what refuses a start (a freeze, a
+  suspension, a blocked template).
+- **Drains** mount an igloo's drives on the new node first and try another if they do
+  not mount. A drain waits on a quarantined igloo that still runs until security stops
+  it; a stopped one moves and stays quarantined (amends D-248). Recovery of a quarantined
+  igloo is from shared storage only, never from a backup, and leaves it stopped.
+- **Backup jobs** carry their retention in their name (amends D-245): Proxmox prunes per
+  job, so igloos with different retention cannot share one.
+- Verify jobs are set up on the Proxmox Backup Server by its admin, since Iglu's token
+  reaches Proxmox VE only. Iglu shows `verification.state` from the storage listing
+  (documented as "only useful for PBS storages").
+- Admin → Backups flags every igloo with no backup in 48 hours, as §15.3 words it, so one
+  backed up weekly shows as uncovered most of the week. Drills and recovery targets are
+  P2.
+
+## D-603: The extension allowlist in code-server (§5.1, §12.11, #301)
+
+- VS Code reads `extensions.allowed` (since 1.96). In code-server 4.151 (VS Code 1.151)
+  the server process takes it from its machine settings,
+  `~/.local/share/code-server/Machine/settings.json` (`serverServices.ts`,
+  `serverEnvironmentService.ts`), and checks it before each install from the gallery or a
+  `.vsix` (`abstractExtensionManagementService.ts`, `extensionManagementService.ts`). It
+  watches the file, so nothing restarts.
+- The page itself reads the setting from the person's own settings, and `code-server
+  --install-extension` from `User/settings.json`. Iglu writes neither: both are the
+  person's, and §5.2 calls the allowlist advisory. So a terminal gets around it, and an
+  extension installed before stays installed.
+- `none` allows what the template came with, and nothing from an AI provider either.
+  `allowlist` adds the policy's ids and the chosen providers' extensions. `marketplace`
+  allows everything but the extensions of catalogue providers the igloo did not choose.
+  An id a policy lists by hand stays out while it belongs to a provider nobody chose.
+- A template lists its own extensions in `/opt/iglu/extensions`, written at the end of
+  its build. A template built before has no list: what it came with keeps working, but
+  does not update.
+- The file stays the person's, because extensions save machine settings there. One with
+  comments, which Go's JSON reader does not take, is put aside as `.before-iglu`.
