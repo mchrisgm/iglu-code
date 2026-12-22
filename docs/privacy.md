@@ -17,13 +17,16 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `access_requests` | user ids, justification text | Requests for more than policy gives | The person; the decider | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `access_review_campaigns` | a user id: who made or changed it; reviewer ids | Access review campaigns | Admins | Until deleted by an admin |
 | `access_review_items` | user ids, decisions, reasons | Access review decisions | Reviewers | Until the person is deleted (inactive viewers, suspended people, erasure) |
+| `active_hours` | user id, the hours an igloo was used in | Telling work at unusual hours, only while that anomaly rule is on | Iglu | 30 days |
 | `ado_push_links` | user id, Azure DevOps subject, refresh token (encrypted) | Pushing to Azure DevOps as the person | The person's consent | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `ai_policy_acks` | user id, the text acknowledged | Proof a person accepted the AI usage policy | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
+| `alerts` | user id, igloo id and name, what was measured and what was seen (hosts, folders, never a command line); who handled it and their note | Anomaly alerts | Iglu's anomaly rules; security | `privacy.retention_alerts_days` once closed |
 | `audit_events` | user ids, name, IP and user agent (encrypted with the person's data key), UPN HMAC, roles | The audit log | Every action | `privacy.retention_audit_days`; personal fields shredded with the data key |
 | `barrier_crossings` | user ids, reasons | Approved crossings of information barriers | The person; approvers | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `barrier_events` | user ids of both sides | Crossings and blocked attempts | Iglu | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `barrier_suspensions` | user ids of owners and those kept out | What a barrier cuts off that was shared before | Iglu | Until it no longer crosses the barrier |
 | `barriers` | a user id: who made or changed it (owner) | Information barriers | Compliance | Until the object is deleted; the id stays a bare id once the person is gone |
+| `baselines` | user ids and site ids, with what is usual for each (bytes or requests an hour) | Telling an unusual amount from a usual one | Iglu, from egress, data and site totals | Worked out again each day; gone when there is nothing to work it out from |
 | `break_glass` | user id, TOTP secret (encrypted), password hash | The emergency account | Admins | Until break-glass is removed |
 | `budget_topups` | asking and deciding ids, reasons | Asks for more budget | Group owners, budget managers | Until the object is deleted; the id stays a bare id once the person is gone |
 | `change_requests` | author and decider ids, reasons, before and after | Change approval | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
@@ -101,6 +104,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `sessions` | user id, IP, user agent | Signed-in sessions | The person's browser | `identity.session_lifetime` |
 | `setting_ceilings` | a user id: who made or changed it | Setting ceilings | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `settings` | a user id: who made or changed it; values listed below can name people | Settings | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
+| `sign_in_events` | user id of who signed in (none for a failure), provider, address range (/16 or /32), country | Telling failed sign-ins and new places | Sign-ins | 90 days |
 | `site_blobs` | linked to a site, so its owner | Published snapshot files | The site's owner | Until the site is deleted |
 | `site_names` | a user id: who made or changed it | Web names | Owners, admins | `hosting.name_cooldown_days` after release |
 | `site_request_hours` | linked to a site, so its owner | Hourly request counts | The hosting edge | `privacy.retention_edge_logs_days` |
@@ -128,7 +132,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `workspace_sessions` | user id, IP address, browser | Open workspace sessions | The person's browser | 8 hours |
 | `workspace_tickets` | user id | Workspace sign-in tickets | Iglu | Minutes; expired rows are dropped |
 
-Tables with no personal data: `ai_providers`, `barrier_sides`, `budget_events`, `ca_bundles`, `capacity_nodes`, `capacity_samples`, `change_approval_state`, `code_quality_profiles`, `config_signing_keys`, `custom_tutorials`, `dlp_patterns`, `external_groups`, `first_start_imports`, `group_external_links`, `group_parents`, `group_policies`, `group_quota_samples`, `group_spend`, `igloo_orphans`, `internal_ca`, `naming_rules`, `package_profiles`, `package_registries`, `privacy_purge_runs`, `repo_locations`, `repo_templates`, `role_parents`, `roles`, `runtime_rollouts`, `server_keys`, `setup_progress`, `site_health_checks`, `status_days`, `templates`, `tutorial_images`.
+Tables with no personal data: `ai_providers`, `anomaly_rules`, `barrier_sides`, `budget_events`, `ca_bundles`, `capacity_nodes`, `capacity_samples`, `change_approval_state`, `code_quality_profiles`, `config_signing_keys`, `custom_tutorials`, `dlp_patterns`, `external_groups`, `first_start_imports`, `group_external_links`, `group_parents`, `group_policies`, `group_quota_samples`, `group_spend`, `igloo_orphans`, `internal_ca`, `naming_rules`, `package_profiles`, `package_registries`, `privacy_purge_runs`, `repo_locations`, `repo_templates`, `role_parents`, `roles`, `runtime_rollouts`, `server_keys`, `setup_progress`, `site_health_checks`, `status_days`, `templates`, `tutorial_images`.
 
 ## Settings whose values can name people
 
@@ -155,6 +159,7 @@ The last two columns are for the firm's own regulatory references and its confir
 |---|---|---|---|---|
 | audit_log | `privacy.retention_audit_days` | 2555 days | | |
 | command_events | `privacy.retention_command_events_days` | 180 days | | |
+| alerts | `privacy.retention_alerts_days` | 365 days | | |
 | session_recordings | `privacy.retention_recordings_days` | 180 days | | |
 | egress_edge_logs | `privacy.retention_edge_logs_days` | 90 days | | |
 | platform_logs | `privacy.retention_platform_logs_days` | 7 days | | |

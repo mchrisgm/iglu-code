@@ -16,6 +16,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/aiproviders"
+	"github.com/mchrisgm/iglu-code/internal/alerts"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/capacity"
@@ -237,6 +238,8 @@ type Config struct {
 	Commands *commandaudit.Service
 	// Metering adds up what igloos used and what it cost.
 	Metering *metering.Service
+	// Alerts keeps the anomaly rules and what they raise (spec §17).
+	Alerts *alerts.Service
 	// Live samples what the live operations console shows (spec §19.5). Nil
 	// while Proxmox is not connected.
 	Live *live.Sampler
@@ -323,6 +326,7 @@ type Server struct {
 	jobs           *jobs.Service
 	commands       *commandaudit.Service
 	metering       *metering.Service
+	alerts         *alerts.Service
 	live           *live.Sampler
 	liveOpened     openedConsoles
 	liveSeats      live.Seats // operations consoles
@@ -420,6 +424,7 @@ func New(cfg Config) *Server {
 		jobs:           cfg.Jobs,
 		commands:       cfg.Commands,
 		metering:       cfg.Metering,
+		alerts:         cfg.Alerts,
 		live:           cfg.Live,
 		liveSeats:      live.Seats{Open: metrics.LiveConsoles},
 		ownSeats:       live.Seats{Total: live.MaxOwnTotal},

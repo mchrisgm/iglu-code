@@ -637,6 +637,44 @@ var globalSettings = []Definition{
 		Control: ControlAdvisory, Restart: RestartNone, Since: "0.1.0",
 	},
 	{
+		Key:   "alerts.webhook_url",
+		Label: "Alert webhook",
+		Help: "The HTTPS address Iglu also sends each new alert to, as signed JSON: the firm's SIEM or a chat channel. The address may hold a token, so it is never shown again. " +
+			"The server must have IGLU_ALERT_WEBHOOK_SECRET, which signs what is sent. Empty sends nothing.",
+		Type: TypeString, Pattern: `^(https://[^\s/?#@]+([/?][^\s#]*)?)?$`, Default: "", Sensitive: true,
+		Category: "security_monitoring", Subcategory: "Anomaly rules and alerts", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, EnvSeed: "ALERT_WEBHOOK_URL", Since: "0.1.0",
+	},
+	{
+		Key:   "alerts.webhook_from",
+		Label: "Send to the webhook from",
+		Help:  "The lowest severity the alert webhook gets.",
+		Type:  TypeEnum, Allowed: []string{"low", "medium", "high", "critical"}, Default: "low",
+		Category: "security_monitoring", Subcategory: "Anomaly rules and alerts", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "notifications.alert_roles",
+		Label: "Who hears of alerts",
+		Help: "The roles whose holders are notified of each new alert, but for those rules send elsewhere: barrier attempts go to whoever manages barriers, " +
+			"backup gaps to the roles for urgent alerts. Someone whose role covers a group or cost centre hears of its people only.",
+		Type: TypeList, Elem: TypeString, Item: &Definition{Key: "role", Label: "Role", Type: TypeString, Pattern: `^[a-z0-9][a-z0-9_-]{0,62}$`, Required: true},
+		Default: []string{"security"}, Merge: MergeRules, // global only, so nothing merges
+		Category: "notifications", Subcategory: "Alerts", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, FourEyes: &yes, // emptied, it would silence every alert
+		Since: "0.1.0",
+	},
+	{
+		Key:   "notifications.urgent_alert_roles",
+		Label: "Who also hears of urgent alerts",
+		Help:  "The roles whose holders are notified of high and critical alerts too, and of backup gaps.",
+		Type:  TypeList, Elem: TypeString, Item: &Definition{Key: "role", Label: "Role", Type: TypeString, Pattern: `^[a-z0-9][a-z0-9_-]{0,62}$`, Required: true},
+		Default: []string{"admin"}, Merge: MergeRules, // global only, so nothing merges
+		Category: "notifications", Subcategory: "Alerts", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, FourEyes: &yes,
+		Since: "0.1.0",
+	},
+	{
 		Key:   "ai.gateway_url",
 		Label: "Firm AI gateway address",
 		Help: "The address of the firm's AI gateway, such as https://ai.firm.example. With it set and gateway-only mode on, " +
@@ -1450,6 +1488,13 @@ var globalSettings = []Definition{
 		Type:  TypeInt, Default: 180, Min: seconds(1), Max: seconds(3650), Unit: "days",
 		Category: "privacy_records", Subcategory: "Retention", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
 		EnvSeed: "COMMAND_AUDIT_RETENTION_DAYS",
+	},
+	{
+		Key:   "privacy.retention_alerts_days",
+		Label: "Keep closed alerts for",
+		Help:  "How many days a resolved or false alert is kept after it last fired. An alert stays while it is open.",
+		Type:  TypeInt, Default: 365, Min: seconds(1), Max: seconds(3650), Unit: "days",
+		Category: "privacy_records", Subcategory: "Retention", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
 	},
 	{
 		Key:   "privacy.retention_recordings_days",

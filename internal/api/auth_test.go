@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mchrisgm/iglu-code/internal/alerts"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
@@ -101,7 +102,17 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 	sessions.Claim = invites.ClaimHook(log)
 	access, memberships := roles.New(pool), groups.New(pool)
 	memberships.KeepAdmins = access.KeepAdmins
+	watch := alerts.New(pool, config)
+	watch.Audit, watch.Notices, watch.Holders = log, notify.New(pool), access.HoldersOver
+	watch.Compliance = func(ctx context.Context, person string) ([]string, error) {
+		on, err := access.ResourceOf(ctx, person)
+		if err != nil {
+			return nil, err
+		}
+		return access.HoldersOn(ctx, "barriers.manage", on)
+	}
 	return New(Config{
+		Alerts:          watch,
 		Identity:        sessions,
 		CLITokens:       clitoken.New(pool),
 		SSHKeys:         sshgate.NewKeys(pool),

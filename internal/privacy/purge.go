@@ -22,6 +22,7 @@ import (
 const (
 	AuditLog          = "audit_log"
 	CommandEvents     = "command_events"
+	Alerts            = "alerts"
 	SessionRecordings = "session_recordings"
 	EdgeLogs          = "egress_edge_logs"
 	PlatformLogs      = "platform_logs"
@@ -172,6 +173,10 @@ func (s *Service) Run(ctx context.Context) (Report, error) {
 	if err != nil {
 		return r, err
 	}
+	alerts, err := days("privacy.retention_alerts_days")
+	if err != nil {
+		return r, err
+	}
 	for _, job := range []struct {
 		kind   string
 		before pgtype.Timestamptz
@@ -180,6 +185,11 @@ func (s *Service) Run(ctx context.Context) (Report, error) {
 		{CommandEvents, commands, []table{
 			func(ctx context.Context, q *store.Queries, b pgtype.Timestamptz, m int32) (int64, error) {
 				return q.PurgeCommandEvents(ctx, store.PurgeCommandEventsParams{Before: b, MaxRows: m})
+			},
+		}},
+		{Alerts, alerts, []table{
+			func(ctx context.Context, q *store.Queries, b pgtype.Timestamptz, m int32) (int64, error) {
+				return q.PurgeAlerts(ctx, store.PurgeAlertsParams{Before: b, MaxRows: m})
 			},
 		}},
 		{EdgeLogs, edge, []table{

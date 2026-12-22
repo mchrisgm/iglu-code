@@ -1474,6 +1474,7 @@ const (
 	ErasureBlockerCodeGroupOwner    ErasureBlockerCode = "group_owner"
 	ErasureBlockerCodeInvestigation ErasureBlockerCode = "investigation"
 	ErasureBlockerCodeLegalHold     ErasureBlockerCode = "legal_hold"
+	ErasureBlockerCodeOpenAlert     ErasureBlockerCode = "open_alert"
 	ErasureBlockerCodeProjectOwner  ErasureBlockerCode = "project_owner"
 )
 
@@ -1489,6 +1490,8 @@ func (e ErasureBlockerCode) Valid() bool {
 	case ErasureBlockerCodeInvestigation:
 		return true
 	case ErasureBlockerCodeLegalHold:
+		return true
+	case ErasureBlockerCodeOpenAlert:
 		return true
 	case ErasureBlockerCodeProjectOwner:
 		return true
