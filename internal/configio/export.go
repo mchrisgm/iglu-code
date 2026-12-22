@@ -33,7 +33,7 @@ import (
 
 // Kinds are the object types a bundle can hold, besides settings.
 var Kinds = []string{"policies", "groups", "roles", "role_assignments", "egress_sets", "package_registries", "package_profiles",
-	"ca_bundles", "secrets", "data_sources", "code_quality_profiles", "naming_rules", "branch_protection_profiles", "repo_locations", "repo_templates", "ai_providers", "dlp_patterns", "templates", "runtimes", "access_reviews", "pending_users", "igloos", "tutorials", "projects", "status_components", "barriers", "overrides"}
+	"ca_bundles", "secrets", "data_sources", "code_quality_profiles", "naming_rules", "branch_protection_profiles", "repo_locations", "repo_templates", "ai_providers", "dlp_patterns", "templates", "runtimes", "access_reviews", "pending_users", "igloos", "tutorials", "projects", "status_components", "barriers", "overrides", "usage_rates"}
 
 // Selection is what to export.
 type Selection struct {
@@ -214,6 +214,8 @@ func (e *Exporter) files(ctx context.Context, sel Selection, owner string, withi
 				f, err = e.overrideFiles(ctx, r)
 			case "status_components":
 				f, err = e.statusFiles(ctx)
+			case "usage_rates":
+				f, err = e.rateFiles(ctx)
 			case "policies":
 			default:
 				f, err = e.catalogueFiles(ctx, k, r, "")

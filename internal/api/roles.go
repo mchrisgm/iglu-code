@@ -29,6 +29,8 @@ var alsoAllowed = map[string]roles.Permission{
 	"QuarantineIgloo":      "igloos.control",
 	"QuarantineUserIgloos": "igloos.control",
 	"ListQuarantined":      "igloos.control",
+	"ListUsageRates":       "rates.propose", // who sets rates may read them
+	"GetBudget":            "usage.read_all",
 }
 
 var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: operation names such as ExportCatalogSecret, not credentials
@@ -321,6 +323,15 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ListAIProviders":          "policies.read",
 	"GetAIProvider":            "policies.read",
 	"GetAIUsage":               "igloos.read_all",
+	"GetChargeback":            "usage.read_all",
+	"ListUsageRates":           "usage.read_all",
+	"AddUsageRates":            "rates.propose",
+	"RemoveUsageRates":         "rates.propose",
+	"ListBudgets":              "budgets.manage",
+	"GetBudget":                "budgets.manage",
+	"PutBudget":                "budgets.manage",
+	"AskBudgetTopUp":           "budgets.manage",
+	"DecideBudgetTopUp":        "budgets.manage",
 	"ListPendingUsers":         "users.preprovision",
 	"GetPendingUser":           "users.preprovision",
 	"PreviewPendingFirstDay":   "users.preprovision",
@@ -365,7 +376,7 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ListDataSources": true, "GetDataSource": true,
 	"ListTemplates": true, "ListRuntimes": true, "GetRuntimeReport": true, "ListRuntimeRollouts": true,
 	"ListPackageProfiles": true, "GetPackageProfile": true, "GetPackageProfileFiles": true,
-	"ListCodeQualityProfiles": true, "GetCodeQualityProfile": true, "ListAIProviders": true, "GetLearningReport": true, "GetAIProvider": true, "GetAIUsage": true, "ListPendingUsers": true, "GetPendingUser": true, "PreviewPendingFirstDay": true, "CreatePendingUser": true, "ChangePendingUser": true, "RevokePendingUser": true, "LookUpPendingUser": true, "ImportPendingUsers": true, "GetCodeQualityReport": true, "GetDownloadReport": true, "ListDLPPatterns": true, "GetDLPPattern": true,
+	"ListCodeQualityProfiles": true, "GetCodeQualityProfile": true, "ListAIProviders": true, "GetLearningReport": true, "GetAIProvider": true, "GetAIUsage": true, "GetChargeback": true, "ListUsageRates": true, "ListBudgets": true, "ListPendingUsers": true, "GetPendingUser": true, "PreviewPendingFirstDay": true, "CreatePendingUser": true, "ChangePendingUser": true, "RevokePendingUser": true, "LookUpPendingUser": true, "ImportPendingUsers": true, "GetCodeQualityReport": true, "GetDownloadReport": true, "ListDLPPatterns": true, "GetDLPPattern": true,
 	"ListChangeRequests": true, "GetChangeRequest": true, "WithdrawChangeRequest": true,
 	"ListObjectVersions": true, "GetObjectVersion": true, "RollBackObjectVersion": true,
 	"GetLiveSnapshot": true, "GetLiveSocket": true, "GetLiveStream": true, "StreamIglooStats": true,
@@ -398,6 +409,8 @@ var ownerOperations = map[string]bool{
 	// Owners manage their team's quotas (spec §5.8), through change approval.
 	"GetGroupQuotas": false, "PutGroupQuotas": true,
 	"ListGroupIgloos": false, "GetGroupQuotaHistory": false, "AskToFinishGroupIgloo": true, "SaveStopGroupIgloo": true,
+	// Owners see their team's budget and ask for a top-up (spec §14.4).
+	"GetBudget": false, "AskBudgetTopUp": true,
 	// Owners see their own group's tutorial completion (spec §29.3).
 	"GetLearningReport": false,
 }

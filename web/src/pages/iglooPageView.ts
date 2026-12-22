@@ -88,6 +88,18 @@ export function eventText(e: TimelineEvent): string {
       return `Recovery after a restart of Iglu went wrong${why}`
     case 'placement':
       return `Placed on ${e.what ?? 'a node'}`
+    case 'settings.imported':
+      return 'Brought in editor settings'
+    case 'settings.extensions':
+      return extensionsText(e)
+    case 'settings.not_saved':
+      return `Couldn’t save editor settings${why}`
+    case 'settings.failed':
+      return `Couldn’t bring in editor settings${why}`
+    case 'dotfiles.applied':
+      return `Applied dotfiles from ${e.repo ?? 'a repository'}: ${e.script ? `ran ${e.script}` : e.linked?.length ? `linked ${e.linked.join(', ')}` : 'nothing to link'}`
+    case 'dotfiles.failed':
+      return `Couldn’t apply dotfiles${e.repo ? ` from ${e.repo}` : ''}${why}`
     case 'moved':
       return `Moved from ${e.what ?? 'one node to another'}`
     default:
@@ -95,8 +107,17 @@ export function eventText(e: TimelineEvent): string {
   }
 }
 
+/** What became of the person's own editor extensions in this igloo (spec §26.1). */
+function extensionsText(e: TimelineEvent): string {
+  const parts = []
+  if (e.installed?.length) parts.push(`Installed editor extensions: ${e.installed.join(', ')}.`)
+  if (e.skipped?.length) parts.push(`Skipped by policy: ${e.skipped.join(', ')}.`)
+  if (e.not_installed?.length) parts.push(`Couldn’t install ${e.not_installed.map((x) => `${x.id} (${x.error})`).join(', ')}.`)
+  return parts.join(' ') || 'Editor extensions are up to date'
+}
+
 /** Failures stand out in the list. */
-export const eventFailed = (e: TimelineEvent) => e.kind.endsWith('failed') || e.kind === 'recovery.error'
+export const eventFailed = (e: TimelineEvent) => e.kind.endsWith('failed') || e.kind === 'recovery.error' || e.kind === 'settings.not_saved' || !!e.not_installed?.length
 
 /** The "clean up" hint of spec §19.3: name the biggest folder, say what to do. */
 export function cleanupHint(usage: DiskUsage): string {

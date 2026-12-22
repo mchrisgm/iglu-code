@@ -1106,7 +1106,7 @@ Local editor. Whether a desktop editor may connect to the igloo through Iglu's S
 | Type | enum (off, ssh_gateway) |
 | Default | `"off"` |
 | Subcategory | Sync and local IDE |
-| Scopes | global, policy, user_override |
+| Scopes | global, policy, user_override, igloo |
 | Policy merge | most_permissive |
 | Control | hard |
 | Restart needed | none |
@@ -1341,7 +1341,7 @@ Pre-selected dialog values. Values the new-igloo dialog starts with, such as the
 
 | | |
 |---|---|
-| Type | object: igloos.cores (int, min 0, merge preference); igloos.memory_mb (int, min 0, in MB, merge preference); igloos.disk_gb (int, min 0, in GB, merge preference); igloos.max_lifetime_days (int, min 0, in days, 0 means no limit, merge preference); igloos.idle_stop_minutes (int, min 0, in minutes, 0 means no limit, merge preference); igloos.allowed_templates (list of string, merge preference); network.network_mode (enum (none, allowlist, open), merge preference); network.egress_sets (list of string, merge preference); network.extra_domains (list of domain, merge preference); features.terminal (bool, merge preference); features.extensions (enum (none, allowlist, marketplace), merge preference); features.extension_allowlist (list of string, merge preference); features.sudo (bool, merge preference); features.docker (bool, merge preference); features.snapshots (bool, merge preference); features.reset (bool, merge preference); features.file_upload (enum (off, on), merge preference); features.file_download (enum (off, approval, on), merge preference); audit.command_audit (enum (off, commands), merge preference); audit.session_recording (enum (off, on), merge preference); hygiene.secret_scanning (enum (off, warn, block), merge preference); packages.package_profiles (list of string, merge preference); workspace.apps (list of enum (vscode, jupyterlab, rstudio, terminal, desktop), merge preference); workspace.kinds (list of enum (lxc, vm_linux, vm_windows), merge preference); workspace.windows_templates (list of string, merge preference); gpu.mode (enum (none, shared, mig, dedicated), merge preference); gpu.models (list of string, merge preference); gpu.max_per_igloo (int, min 0, merge preference); collab.collaboration (enum (off, watch, pair), merge preference); saving.autosave_interval_hours (int, min 0, in hours, merge preference); saving.vm_ram_snapshots (bool, merge preference); jobs.jobs (enum (off, run_now, scheduled), merge preference); hosting.max_exposure (enum (private, iglu_users, firm), merge preference); hosting.audience (enum (same_group, groups, any_user), merge preference); hosting.keep_awake (enum (off, while_shared, always_on), merge preference); hosting.wake_on_request (bool, merge preference); ai.ai_providers (list of string, merge preference); secrets.secret_names (list of string, merge preference); workspace.default_app (enum (vscode, jupyterlab, rstudio, terminal, desktop), merge preference); workspace.vm_sizes (object: cores (int, min 0, merge max); memory_mb (int, min 0, in MB, merge max); disk_gb (int, min 0, in GB, merge max), merge preference); runtimes.allowed (object of language name → list of string (merge union), merge preference) |
+| Type | object: igloos.cores (int, min 0, merge preference); igloos.memory_mb (int, min 0, in MB, merge preference); igloos.disk_gb (int, min 0, in GB, merge preference); igloos.max_lifetime_days (int, min 0, in days, 0 means no limit, merge preference); igloos.idle_stop_minutes (int, min 0, in minutes, 0 means no limit, merge preference); igloos.allowed_templates (list of string, merge preference); network.network_mode (enum (none, allowlist, open), merge preference); network.egress_sets (list of string, merge preference); network.extra_domains (list of domain, merge preference); features.terminal (bool, merge preference); features.extensions (enum (none, allowlist, marketplace), merge preference); features.extension_allowlist (list of string, merge preference); features.sudo (bool, merge preference); features.docker (bool, merge preference); features.snapshots (bool, merge preference); features.reset (bool, merge preference); features.file_upload (enum (off, on), merge preference); features.file_download (enum (off, approval, on), merge preference); audit.command_audit (enum (off, commands), merge preference); audit.session_recording (enum (off, on), merge preference); hygiene.secret_scanning (enum (off, warn, block), merge preference); sync.local_ide (enum (off, ssh_gateway), merge preference); packages.package_profiles (list of string, merge preference); workspace.apps (list of enum (vscode, jupyterlab, rstudio, terminal, desktop), merge preference); workspace.kinds (list of enum (lxc, vm_linux, vm_windows), merge preference); workspace.windows_templates (list of string, merge preference); gpu.mode (enum (none, shared, mig, dedicated), merge preference); gpu.models (list of string, merge preference); gpu.max_per_igloo (int, min 0, merge preference); collab.collaboration (enum (off, watch, pair), merge preference); saving.autosave_interval_hours (int, min 0, in hours, merge preference); saving.vm_ram_snapshots (bool, merge preference); jobs.jobs (enum (off, run_now, scheduled), merge preference); hosting.max_exposure (enum (private, iglu_users, firm), merge preference); hosting.audience (enum (same_group, groups, any_user), merge preference); hosting.keep_awake (enum (off, while_shared, always_on), merge preference); hosting.wake_on_request (bool, merge preference); ai.ai_providers (list of string, merge preference); secrets.secret_names (list of string, merge preference); workspace.default_app (enum (vscode, jupyterlab, rstudio, terminal, desktop), merge preference); workspace.vm_sizes (object: cores (int, min 0, merge max); memory_mb (int, min 0, in MB, merge max); disk_gb (int, min 0, in GB, merge max), merge preference); runtimes.allowed (object of language name → list of string (merge union), merge preference) |
 | Default | `{}` |
 | Subcategory | Dialog defaults |
 | Scopes | global, policy, user_override |
@@ -2397,6 +2397,22 @@ Only through the AI gateway. When on and the gateway address is set, every AI pr
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `ai.mcp_calls_per_minute`
+
+AI tool calls a minute. How many calls the AI tools on a person's laptop may make to Iglu each minute, all their computers together. Further calls are refused until the minute is over.
+
+| | |
+|---|---|
+| Type | int, min 1, max 1000, in calls |
+| Default | `60` |
+| Subcategory | Laptop AI tools |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `ai.usage_ack_text`
 
 AI usage acknowledgement. What people tick, once for each AI provider, before they first choose it for an igloo.
@@ -2432,7 +2448,7 @@ AI providers. The AI assistants an igloo may reach, by provider ID from the cata
 
 ### `ai.mcp`
 
-Iglu for AI tools on laptops. Whether AI tools on a person's laptop may use Iglu: not at all, to read, or to act.
+Iglu for AI tools on laptops. Whether AI tools on a person's laptop may use Iglu through the iglu command: not at all, to read, or to act as well. What they read, such as igloo names and statuses, goes to the AI service the person uses.
 
 | | |
 |---|---|
@@ -2449,7 +2465,7 @@ Iglu for AI tools on laptops. Whether AI tools on a person's laptop may use Iglu
 
 ### `ai.mcp_logs`
 
-Log laptop AI tool calls. Whether every call a laptop AI tool makes to Iglu is logged. A requirement: the strictest value applies.
+Job logs for AI tools. Whether AI tools on a person's laptop may read the last 200 lines of their jobs' logs, with secrets masked. What they read goes to the AI service the person uses.
 
 | | |
 |---|---|
@@ -2457,7 +2473,7 @@ Log laptop AI tool calls. Whether every call a laptop AI tool makes to Iglu is l
 | Default | `false` |
 | Subcategory | Laptop AI tools |
 | Scopes | global, policy, user_override |
-| Policy merge | strictest |
+| Policy merge | or |
 | Control | hard |
 | Restart needed | none |
 | Needs a second approver | no |
@@ -3207,6 +3223,87 @@ Personal secrets per person. How many personal secrets a person may keep. 0 with
 
 ## Usage & billing
 
+### `usage.default_cost_centre`
+
+Cost centre when none is set. Who pays for an igloo whose billing group has no cost centre and whose owner has none in the directory. A change counts from the next hour.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"UNALLOCATED"` |
+| Subcategory | Cost centres |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `DEFAULT_COST_CENTRE` environment variable |
+
+### `usage.estimate_hours_per_day`
+
+Estimate: hours a day. How many hours a day the cost estimate in the new-igloo dialog assumes an igloo runs. It changes estimates, never what is charged.
+
+| | |
+|---|---|
+| Type | int, min 1, max 24, in hours |
+| Default | `8` |
+| Subcategory | Estimates |
+| Scopes | global |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `usage.estimate_days`
+
+Estimate: days a month. How many days a month the cost estimate in the new-igloo dialog assumes an igloo runs. Its disk is counted for 30 days.
+
+| | |
+|---|---|
+| Type | int, min 1, max 31, in days |
+| Default | `21` |
+| Subcategory | Estimates |
+| Scopes | global |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `usage.allow_billing_group_choice`
+
+Let people choose the billing group. On: when they set up an igloo, people can bill it to any team they are in. Off: it is billed to the team whose policy gives them the most cores.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Attribution |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `usage.budget_stop_running`
+
+Stop running igloos when a budget is used up. On: igloos billed to a group whose budget is used up are saved and stopped, where the owner's policy has a budget hard stop. Off: they keep running, and only new starts are blocked.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Budgets |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `budget.hard_budget_stop`
 
 Stop at the budget. Whether going over a group's budget blocks new igloo starts for its members.
@@ -3626,7 +3723,7 @@ Keep notifications for. How many days a notification is kept, read or not.
 
 ### `privacy.retention_usage_months`
 
-Keep usage for. How many months hourly usage is kept: each igloo's egress totals and data source usage, which metering and AI usage reports read.
+Keep usage for. How many months hourly usage is kept: what each igloo had and used, its egress totals and data source usage, which usage, chargeback and AI usage reports read.
 
 | | |
 |---|---|

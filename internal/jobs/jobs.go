@@ -61,6 +61,9 @@ type Service struct {
 	// Frozen is the message of a freeze that covers a person's igloos from
 	// template, or "" (spec §15.1); nil is never.
 	Frozen func(ctx context.Context, owner pgtype.UUID, template string) (string, error)
+	// Budget is why a used-up budget keeps a person's igloos billed to group
+	// from starting, or "" (spec §14.4); nil never does.
+	Budget func(ctx context.Context, owner, group pgtype.UUID) (string, error)
 	Audit  *audit.Log
 	// Notify tells a user something; nil tells nobody.
 	Notify func(ctx context.Context, user string, n Notice)

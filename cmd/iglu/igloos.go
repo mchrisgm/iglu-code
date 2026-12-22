@@ -183,7 +183,7 @@ func (a *app) start(ctx context.Context, args []string) error {
 		return a.say("%s is running.", ig.Name)
 	}
 	var now igloo
-	if err := c.call(ctx, http.MethodPost, "/api/igloos/"+ig.ID+"/start", http.Header{"Idempotency-Key": {rand.Text()}}, &now); err != nil {
+	if err := c.call(ctx, http.MethodPost, "/api/igloos/"+ig.ID+"/start", http.Header{"Idempotency-Key": {rand.Text()}}, nil, &now); err != nil {
 		return err
 	}
 	said := ""

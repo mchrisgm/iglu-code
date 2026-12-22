@@ -11,7 +11,7 @@ for the whole organisation). Its JSON body chooses what goes in:
 | Field | Values |
 |---|---|
 | `settings` | Settings category ids, or `all` |
-| `kinds` | `policies`, `groups`, `roles`, `role_assignments`, `egress_sets`, `package_registries`, `package_profiles`, `ca_bundles`, `secrets`, `data_sources`, `code_quality_profiles`, `naming_rules`, `branch_protection_profiles`, `repo_locations`, `repo_templates`, `ai_providers`, `templates`, `runtimes`, `access_reviews`, `pending_users`, `igloos`, `tutorials`, `projects`, `status_components`, `barriers`, `overrides` |
+| `kinds` | `policies`, `groups`, `roles`, `role_assignments`, `egress_sets`, `package_registries`, `package_profiles`, `ca_bundles`, `secrets`, `data_sources`, `code_quality_profiles`, `naming_rules`, `branch_protection_profiles`, `repo_locations`, `repo_templates`, `ai_providers`, `templates`, `runtimes`, `access_reviews`, `pending_users`, `igloos`, `tutorials`, `projects`, `status_components`, `barriers`, `overrides`, `usage_rates` |
 | `group_members` | `true` adds each group's members added by hand |
 | `policy_versions` | `current` (default) or `all`, which adds every policy's history |
 | `format` | `yaml` (default) or `json` |
@@ -157,6 +157,16 @@ each one, checked as an upload is, before the templates that name them.
 Without the option a template travels without its archive, and the same
 archive must be uploaded in the other Iglu first. The nightly backup does not
 add starter packs.
+
+## Usage rates and budgets
+
+A group's file holds its monthly amount and alert percentages as `budget`; what is spent and its
+top-ups stay out. The `usage_rates` object type exports the rates in force as
+`usage-rates/in-force.yaml`, without a date, and rates still to come as
+`usage-rates/<date and hour, UTC>.yaml`. Past rates stay out: they belong to this Iglu's own
+hours. An import starts the rates in force at the next full hour. Rates that were to begin at a time now past are refused, so give them a new
+date in the file. Mirror mode never removes rates or budgets. A bundle made before budgets
+travelled leaves them as they are.
 
 ## Quotas, barriers and overrides
 

@@ -316,17 +316,21 @@ func (s *Service) BackupCoverage(ctx context.Context) (Coverage, error) {
 	return out, nil
 }
 
-// MeasureBackups remembers since when the igloo longest without a new backup
-// has gone without one, for iglu_backup_age_seconds_max (spec §19.2). It
-// counts igloos whose policy asks for backups, from when they were made until
-// their first; those on a node that did not answer are left out.
+// MeasureBackups records what each igloo's backups take, which metering
+// counts for its owner (spec §15.3), and remembers since when the igloo
+// longest without a new backup has gone without one, for
+// iglu_backup_age_seconds_max (spec §19.2). The latter counts igloos whose
+// policy asks for backups, from when they were made until their first; those
+// on a node that did not answer are left out.
 func (s *Service) MeasureBackups(ctx context.Context) error {
 	cov, err := s.BackupCoverage(ctx)
 	if err != nil {
 		return err
 	}
 	var oldest time.Time
+	sizes := store.RecordBackupBytesParams{Unreachable: append([]string{}, cov.Unreachable...), IglooIds: []pgtype.UUID{}, Bytes: []int64{}}
 	for _, c := range cov.Igloos {
+		sizes.IglooIds, sizes.Bytes = append(sizes.IglooIds, c.ID), append(sizes.Bytes, c.Size)
 		if c.Schedule == "off" || slices.Contains(cov.Unreachable, c.Node) {
 			continue
 		}
@@ -339,7 +343,7 @@ func (s *Service) MeasureBackups(ctx context.Context) error {
 		}
 	}
 	s.oldestBackup.Store(oldest)
-	return nil
+	return store.New(s.pool).RecordBackupBytes(ctx, sizes)
 }
 
 // OldestBackup is what MeasureBackups last found; zero before it ran and

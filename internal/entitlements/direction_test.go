@@ -20,7 +20,7 @@ func TestDirectionFollowsEachFieldsCeilingRule(t *testing.T) {
 		{"fewer cores", cores, `4`, `2`, "lost"},
 		{"unlimited lifetime", lifetime, `30`, `0`, "gained"},
 		{"docker taken away", docker, `true`, `false`, "lost"},
-		{"a requirement switched on", mcpLogs, `false`, `true`, "lost"},
+		{"a requirement switched on", required, `false`, `true`, "lost"},
 		{"a language added", langs, `["python"]`, `["python","r"]`, "gained"},
 		{"languages swapped", langs, `["python"]`, `["r"]`, "changed"},
 		{"a preference", app, `"vscode"`, `"rstudio"`, "changed"},

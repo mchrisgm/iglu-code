@@ -1892,10 +1892,62 @@ export interface paths {
          *     be stricter than the entitlement, never wider. Answers with every
          *     igloo setting normalised (a setting left out starts from the policy's
          *     dialog default, held within the entitlement) and each violation,
-         *     clamped in the result. Changes nothing. The capacity, cost and budget
-         *     estimates join the answer with those features.
+         *     clamped in the result. With them come the cost estimate at today's
+         *     rates and how the budgets it would count against stand (spec §14.3).
+         *     Whether it would start now is `GET /api/capacity/estimate`. Changes
+         *     nothing.
          */
         post: operations["validateSettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What igloos used and what it cost.
+         * @description Usage and cost added up by one thing (spec §14.5). Everyone sees their
+         *     own (`mine`); owners of a group see what is billed to it and to the
+         *     groups below it (`groups`); `usage.read_all` opens the rest of the
+         *     organisation, or the part the role is for (`all`). `scopes` says which
+         *     the signed-in person may ask for. A scope they may not use answers 403.
+         *     Each hour is priced at the rates in force when it began, and costs
+         *     nothing before the first rates. Months and days are those of
+         *     `system.display_tz`. The current hour counts up to the last minute.
+         */
+        get: operations["getUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/usage/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Usage and cost as a CSV file.
+         * @description The same usage as `GET /api/usage`, to the same people (spec §14.5).
+         *     `month` has a row per person, cost centre and month, in whole pence;
+         *     `hour` has a row per igloo and hour, with everything measured. The
+         *     export is audited.
+         */
+        get: operations["exportUsage"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2242,6 +2294,136 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/mcp-calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What AI tools did for the person with the iglu command.
+         * @description Profile → Command line (spec §26.4): the newest 50 calls of the last
+         *     30 days, refused ones too. `mcp` is what the person's policies allow
+         *     now.
+         */
+        get: operations["listMyMcpCalls"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/ssh-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The person's SSH public keys, for their own editor.
+         * @description Profile → SSH keys (spec §26.3), the oldest first, expired ones too.
+         *     `allowed` is whether the person's `sync.local_ide` is `ssh_gateway`.
+         *     `gateway` is there when it is and the gateway runs.
+         */
+        get: operations["listMySshKeys"];
+        put?: never;
+        /**
+         * Register an SSH public key.
+         * @description A Microsoft session needs a recent sign-in (403 `step_up_required`),
+         *     because the key opens the person's igloos for as long as it lasts. 403 `not_entitled`
+         *     without `sync.local_ide`; 422 `invalid` naming the field; 409
+         *     `too_many` or `key_taken`.
+         */
+        post: operations["addMySshKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/ssh-keys/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove an SSH key. Its sessions close. */
+        delete: operations["removeMySshKey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/settings-sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The person's editor settings that new igloos start with.
+         * @description Profile → Editor settings (spec §26.1): the versions Iglu keeps, the
+         *     newest first. New igloos start with the first. `allowed` is the
+         *     person's `sync.settings_sync`; `can_download` is whether their
+         *     `features.file_download` is `on`.
+         */
+        get: operations["getMySettingsSync"];
+        /**
+         * Make an earlier version the one new igloos start with.
+         * @description Igloos that exist keep the settings they have. 403 `not_entitled`
+         *     without `sync.settings_sync`.
+         */
+        put: operations["useMySettingsSync"];
+        post?: never;
+        /**
+         * Delete every version of the person's editor settings.
+         * @description Igloos that exist keep the settings they have, and one whose
+         *     settings change later saves them again.
+         */
+        delete: operations["clearMySettingsSync"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/dotfiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The repository the person's new igloos get their dotfiles from.
+         * @description Profile → Dotfiles (spec §26.2). `allowed` is the person's
+         *     `sync.dotfiles`; `dotfiles` is absent until they choose a repository.
+         */
+        get: operations["getMyDotfiles"];
+        /**
+         * Choose the dotfiles repository.
+         * @description It is applied to igloos made from now on. 403 `not_entitled` without
+         *     `sync.dotfiles`; 422 naming the field for a repository the person may
+         *     not clone (`no_repo`, `sign_in`, `bad_clone`) or a script outside the
+         *     repository (`bad_script`).
+         */
+        put: operations["setMyDotfiles"];
+        post?: never;
+        /** Stop applying dotfiles to new igloos. */
+        delete: operations["clearMyDotfiles"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/device/code": {
         parameters: {
             query?: never;
@@ -2390,6 +2572,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/mcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The tools an AI assistant may use for the person.
+         * @description For `iglu mcp` (spec §26.4), which offers them to the assistant over
+         *     the Model Context Protocol. Needs a CLI token with the `mcp` scope,
+         *     which `iglu login --mcp` asks for, and `ai.mcp` in the person's
+         *     policies; a browser's session gets 403. The action tools are listed
+         *     only at `ai.mcp: actions`, and `job_log_tail` only with
+         *     `ai.mcp_logs`.
+         */
+        get: operations["getMcpTools"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp/tools/{tool}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run one tool for the person's AI assistant.
+         * @description Runs the same code as the web app for the same person, so their
+         *     entitlements and information barriers hold (spec §26.4). An action
+         *     tool answers a first call with a preview and a `preview_token`, and
+         *     acts on a second call with the same arguments, `confirm` true and
+         *     that token, if nothing in the preview has changed. Policies are
+         *     checked on every call. Every call is audited as `mcp.call`, a refused
+         *     one too. 429 `rate_limited` past `ai.mcp_calls_per_minute`.
+         */
+        post: operations["callMcpTool"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tunnel": {
         parameters: {
             query?: never;
@@ -2433,11 +2666,11 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Close a tunnel the iglu command has into an igloo.
+         * Close a tunnel or an SSH connection into an igloo.
          * @description The live console's Kill (spec §19.5). For the igloo's owner, or with
-         *     `igloos.control` for the owner's part of the organisation. The tunnel
-         *     closes within 5 seconds, and that run of the command cannot open it
-         *     again. Audited as `tunnel.kill`.
+         *     `igloos.control` for the owner's part of the organisation. It closes
+         *     within 5 seconds, and that run of the iglu command cannot open it
+         *     again. Audited as `tunnel.kill` or `ssh_session.kill`.
          */
         delete: operations["killTunnel"];
         options?: never;
@@ -5868,6 +6101,200 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/chargeback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A month's chargeback, a statement per cost centre.
+         * @description Needs `usage.read_all` for any part of the organisation, and covers that
+         *     part (spec §14.5). A statement has a line per person, in whole pence, and
+         *     its total is the sum of its lines. `html` is a page to print or save as
+         *     PDF, each statement on its own page; saving one is audited.
+         */
+        get: operations["getChargeback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/budgets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Groups with a monthly budget and how they stand.
+         * @description Needs `budgets.manage` for any part of the organisation; a role limited
+         *     to some cost centres or groups sees those (spec §14.4). By name.
+         */
+        get: operations["listBudgets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/budgets/{group}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A group's monthly budget, what is spent and its top-ups.
+         * @description Needs `budgets.manage` or `usage.read_all` for the group, or owning it
+         *     or a group above it (spec §14.4). A budget covers what is billed to the
+         *     group and to every group below it. A group without one answers with no
+         *     `amount`, and what it spent.
+         */
+        get: operations["getBudget"];
+        /**
+         * Set a group's monthly budget.
+         * @description Needs `budgets.manage` for the group and a sign-in from the last few
+         *     minutes; goes through change approval (spec §13.1, §14.4). No `amount`
+         *     takes the budget away. `version` is the one read (0 for a group that
+         *     never had one). 409 `stale` when it changed since; 422 `invalid` names
+         *     the field.
+         */
+        put: operations["putBudget"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/budgets/{group}/top-ups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask for more money for this month.
+         * @description For the group's owners, and those with `budgets.manage` for it, with a
+         *     sign-in from the last few minutes (spec §14.4). Someone else with
+         *     `budgets.manage` decides, and is told. 409 `no_budget` for a group
+         *     without one, `conflict` while another waits; 422 `invalid` names the
+         *     field.
+         */
+        post: operations["askBudgetTopUp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/budgets/{group}/top-ups/{topup}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve or reject a top-up.
+         * @description Needs `budgets.manage` for the group and a sign-in from the last few
+         *     minutes. An approved amount counts for its month only. 403
+         *     `own_request` for one's own; 409 `decided` when it was already decided,
+         *     `over` once its month has passed.
+         */
+        post: operations["decideBudgetTopUp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What your igloos cost this month, and your team budgets.
+         * @description For the Dashboard (spec §14.5). The budgets are those your igloos
+         *     count against, by how much is used and never by amount.
+         */
+        get: operations["getMyUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/usage-rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What usage costs, by date.
+         * @description Needs `usage.read_all` for any part of the organisation, or
+         *     `rates.propose`. The newest first; the set in force has `in_force`.
+         */
+        get: operations["listUsageRates"];
+        put?: never;
+        /**
+         * Add rates from a date on.
+         * @description Needs `rates.propose` and a sign-in from the last few minutes; goes
+         *     through change approval (spec §13.1, §14.3). Rates are never changed: new
+         *     ones take over from their first hour. A time that has passed, or none,
+         *     means the next full hour, so approving late never rewrites what an hour
+         *     cost. A new currency has to begin on the first of a month. 409 `conflict`
+         *     when other rates begin then; 422 `invalid` names the field.
+         */
+        post: operations["addUsageRates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/usage-rates/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove rates that have not begun.
+         * @description Needs `rates.propose` and a sign-in from the last few minutes; goes
+         *     through change approval. 409 `in_force` once they have begun.
+         */
+        delete: operations["removeUsageRates"];
         options?: never;
         head?: never;
         patch?: never;
@@ -9976,6 +10403,8 @@ export interface components {
              * @description The last time any of the person's igloos was in use.
              */
             last_igloo_activity_at?: string;
+            /** @description What the person's igloos cost since the calendar quarter began, one amount for each currency; empty when nothing. Left out while no usage rates are in force. */
+            cost_this_quarter?: components["schemas"]["Money"][];
             /** @description The policies the item's group carries, at their current versions; what this membership gives. */
             group_policies?: components["schemas"]["PolicyVersionRef"][];
             /** Format: uuid */
@@ -10155,7 +10584,7 @@ export interface components {
             /** Format: date-time */
             at: string;
             /** @enum {string} */
-            kind: "created" | "action.start" | "action.stop" | "action.restart" | "action.finish" | "action.park" | "action.autosave" | "action.snapshot" | "action.save_point.delete" | "action.restore" | "action.reset" | "action.clone" | "action.delete" | "action.done" | "action.failed" | "provision.failed" | "agent.enrolled" | "settings.edited" | "reconcile.fixed" | "clone.done" | "clone.failed" | "recovery.error" | "action.runtime.upgrade" | "placement" | "moved" | "action.move_off";
+            kind: "created" | "action.start" | "action.stop" | "action.restart" | "action.finish" | "action.park" | "action.autosave" | "action.snapshot" | "action.save_point.delete" | "action.restore" | "action.reset" | "action.clone" | "action.delete" | "action.done" | "action.failed" | "provision.failed" | "agent.enrolled" | "settings.edited" | "reconcile.fixed" | "clone.done" | "clone.failed" | "recovery.error" | "action.runtime.upgrade" | "placement" | "moved" | "action.move_off" | "settings.imported" | "settings.extensions" | "settings.not_saved" | "settings.failed" | "dotfiles.applied" | "dotfiles.failed";
             /** @description Who asked, for an action or a settings edit. */
             by?: string;
             /** @description The action that a done or failed event ends. */
@@ -10166,6 +10595,22 @@ export interface components {
             keys?: string[];
             /** @description What the reconcile loop put right. */
             what?: string;
+            /** @description The owner's editor extensions that were installed. */
+            installed?: string[];
+            /** @description The owner's editor extensions that the igloo's extension policy does not allow. */
+            skipped?: string[];
+            /** @description The owner's editor extensions that did not install. */
+            not_installed?: components["schemas"]["ExtensionProblem"][];
+            /** @description The dotfiles script that ran. Absent when the repository has none. */
+            script?: string;
+            /** @description The dotfiles linked into the home folder, when there is no script. */
+            linked?: string[];
+            /** @description The end of what the dotfiles script printed. */
+            output?: string;
+        };
+        ExtensionProblem: {
+            id: string;
+            error: string;
         };
         DiskUsage: {
             checked: boolean;
@@ -10302,6 +10747,8 @@ export interface components {
             browserSessions: number;
             /** @description Ports and sites the iglu command has open. */
             tunnels: number;
+            /** @description Connections through the SSH gateway (spec §26.3). */
+            sshSessions: number;
             /** @description Hosted sites that answer. */
             sitesUp: number;
             /** @description Hosted sites whose igloo or port does not answer. */
@@ -10429,8 +10876,8 @@ export interface components {
             /** @description The jobs running in it now (spec §23). */
             jobs: components["schemas"]["LiveJobRun"][];
             /**
-             * @description The people using it now. Only browser sessions exist until the SSH
-             *     gateway, CLI tunnels, desktops and collaboration are built.
+             * @description The people using it now, in a browser, through a tunnel or over
+             *     SSH. Desktops and collaboration come when they are built.
              */
             sessions: components["schemas"]["LiveSession"][];
             quarantined: boolean;
@@ -10505,19 +10952,32 @@ export interface components {
             /** Format: date-time */
             since: string;
         };
+        /** @description How the person's own SSH programs reach their igloos (spec §26.3). */
+        SshGateway: {
+            host: string;
+            port: number;
+            /** @description The gateway's host key, as ssh shows it on the first connection. */
+            fingerprint: string;
+            /** @description The gateway's line for `~/.ssh/known_hosts`. */
+            known_host: string;
+            /** @description The person's igloos that take these connections. Each name is the user to sign in as. */
+            igloos: string[];
+            /** @description An entry for each of those igloos for `~/.ssh/config`. */
+            config: string;
+        };
         /** @description Someone using an igloo now. */
         LiveSession: {
             /**
              * Format: uuid
-             * @description A tunnel's id, for ending it. Browser sessions have none.
+             * @description The id of a tunnel or an SSH connection, for ending it. Browser sessions have none.
              */
             id?: string;
             /** @enum {string} */
-            kind: "browser" | "tunnel";
+            kind: "browser" | "tunnel" | "ssh";
             /** Format: uuid */
             userId: string;
             user: string;
-            /** @description The workspace app, or for a tunnel its port or site. */
+            /** @description The workspace app, for a tunnel its port or site, and `SSH` for an SSH connection. */
             app: string;
             /** Format: date-time */
             since: string;
@@ -10603,6 +11063,13 @@ export interface components {
              *     `invalid` otherwise.
              */
             project?: string;
+            /**
+             * Format: uuid
+             * @description The team it is billed to (spec §14.2), from the choices'
+             *     `billing`; the default when left out. Another one answers 422
+             *     `billing_group`.
+             */
+            billing_group?: string;
             /** @description Cloned when the igloo first starts. Leave out for a blank workspace. */
             repos?: components["schemas"]["CloneRequest"][];
             /** @description Igloo setting key → chosen value, as for validate-settings. */
@@ -10930,6 +11397,14 @@ export interface components {
                 cores_used: number;
                 cores_limit: number;
             };
+            billing?: components["schemas"]["BillingChoices"];
+        };
+        /** @description Who a new igloo is billed to (spec §14.2). */
+        BillingChoices: {
+            /** @description The team whose policy gives the person the most cores. Absent when they are in none. */
+            default?: components["schemas"]["NamedRef"];
+            /** @description The teams they may bill it to instead, by name. Empty unless `usage.allow_billing_group_choice` is on. */
+            groups: components["schemas"]["NamedRef"][];
         };
         AIProviderChoice: {
             id: string;
@@ -11313,6 +11788,80 @@ export interface components {
             /** Format: date-time */
             expires_at: string;
         };
+        /**
+         * @description The `ai.mcp` policy field for a person.
+         * @enum {string}
+         */
+        McpLevel: "off" | "read" | "actions";
+        McpTool: {
+            name: string;
+            title: string;
+            description: string;
+            /** @description The JSON Schema of the arguments. */
+            input_schema: {
+                [key: string]: unknown;
+            };
+            /** @description It changes something, after a preview. */
+            action: boolean;
+            /** @description What it changes may end running work. */
+            destructive: boolean;
+        };
+        McpCall: {
+            /** Format: date-time */
+            at: string;
+            tool: string;
+            /** @description What the tool was given, secrets masked and cut to 200 characters each. */
+            arguments: {
+                [key: string]: string;
+            };
+            /** @description `ok`, `preview`, or the code of the refusal, such as `rate_limited`. */
+            result: string;
+            /** @description It changed something. */
+            action: boolean;
+            /** @description The computer it came from, while it is signed in. */
+            machine?: string;
+        };
+        EditorSettingsVersion: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: date-time
+             * @description When an igloo saved it, or the person went back to it.
+             */
+            updated_at: string;
+            /** @description The igloo it came from, while that exists. */
+            igloo?: string;
+            files: components["schemas"]["EditorSettingsFile"][];
+            extensions: string[];
+        };
+        EditorSettingsFile: {
+            /** @description `settings.json`, `keybindings.json` or a file under `snippets/`. */
+            name: string;
+            text: string;
+        };
+        Dotfiles: {
+            provider: components["schemas"]["SourceProvider"];
+            repo: string;
+            script: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        SshKey: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+            /** @description Such as `ssh-ed25519`. */
+            type: string;
+            /** @description As `ssh-keygen -l` shows it, `SHA256:…`. */
+            fingerprint: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            expired: boolean;
+            /** Format: date-time */
+            last_used_at?: string;
+        };
         DeviceRequest: {
             user_code: string;
             /** @description What the computer calls itself. It can say anything. */
@@ -11379,6 +11928,11 @@ export interface components {
              * @description The project the igloo was made for, if any (spec §10.1).
              */
             project_id?: string;
+            /**
+             * Format: uuid
+             * @description The team it is billed to (spec §14.2), if any.
+             */
+            billing_group?: string;
             /**
              * @description On the igloo lists and pages: its Proxmox node has not been seen
              *     online for 2 minutes (spec §15.3 "Host unavailable"). Its status is
@@ -11631,7 +12185,7 @@ export interface components {
             /** @description Settings categories to include, by id, or `all`. */
             settings?: string[];
             /** @description Object types to include. */
-            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "dlp_patterns" | "naming_rules" | "branch_protection_profiles" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "runtimes" | "access_reviews" | "pending_users" | "igloos" | "tutorials" | "projects" | "status_components" | "barriers" | "overrides")[];
+            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "dlp_patterns" | "naming_rules" | "branch_protection_profiles" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "runtimes" | "access_reviews" | "pending_users" | "igloos" | "tutorials" | "projects" | "status_components" | "barriers" | "overrides" | "usage_rates")[];
             /** @description With `groups`, add each group's members added by hand. */
             group_members?: boolean;
             /** @description With `repo_templates`, add each uploaded starter's archive. */
@@ -12514,6 +13068,11 @@ export interface components {
             settings: {
                 [key: string]: unknown;
             };
+            /**
+             * Format: uuid
+             * @description The group it would be billed to, as for creating one; the default when left out.
+             */
+            billing_group?: string;
         };
         SettingsChecked: {
             /** @description Every igloo setting key → the value it would have. */
@@ -12521,6 +13080,19 @@ export interface components {
                 [key: string]: unknown;
             };
             violations: components["schemas"]["SettingViolation"][];
+            /** @description What an igloo with these settings would cost in a month. Absent when no rates are set. */
+            estimate?: components["schemas"]["CostEstimate"];
+            /** @description The budgets it would count against, its own group's first. Absent without metering. */
+            budgets?: components["schemas"]["BudgetStatus"][];
+        };
+        CostEstimate: {
+            /** Format: double */
+            monthly: number;
+            currency: string;
+            /** @description How long a day it is assumed to run (`usage.estimate_hours_per_day`). */
+            hours_per_day: number;
+            /** @description How many days of the month (`usage.estimate_days`). */
+            days: number;
         };
         SettingViolation: {
             field: string;
@@ -12972,6 +13544,310 @@ export interface components {
                 resource: "cpu" | "memory" | "disk";
                 days: number;
             }[];
+        };
+        /** @description What was used. A GB is 2^30 bytes. */
+        UsageAmounts: {
+            /**
+             * Format: double
+             * @description Cores given × hours running.
+             */
+            core_hours: number;
+            /**
+             * Format: double
+             * @description Cores in use × hours, as Proxmox reports them.
+             */
+            core_hours_used: number;
+            /** Format: double */
+            memory_gb_hours: number;
+            /** Format: double */
+            memory_gb_hours_used: number;
+            /**
+             * Format: double
+             * @description Disk given × hours, running or not.
+             */
+            disk_gb_hours: number;
+            /**
+             * Format: double
+             * @description Save points × hours.
+             */
+            snapshot_gb_hours: number;
+            /** Format: double */
+            archive_gb_hours: number;
+            /** Format: double */
+            backup_gb_hours: number;
+            /**
+             * Format: double
+             * @description Published site snapshots × hours.
+             */
+            published_gb_hours: number;
+            /**
+             * Format: double
+             * @description Through the egress proxy, both ways.
+             */
+            egress_gb: number;
+            /**
+             * Format: double
+             * @description Through the data gateway, both ways.
+             */
+            data_gb: number;
+            /** Format: double */
+            ai_requests: number;
+            /** Format: double */
+            ai_gb: number;
+            /** Format: double */
+            site_requests: number;
+            /** Format: double */
+            site_gb: number;
+            /** Format: double */
+            job_hours: number;
+            /** Format: double */
+            gpu_hours: number;
+            /** Format: double */
+            windows_vm_hours: number;
+        };
+        Money: {
+            currency: string;
+            /** Format: double */
+            amount: number;
+        };
+        /** @description What it cost, by what is charged for. */
+        UsageCost: {
+            /** Format: double */
+            cpu: number;
+            /** Format: double */
+            memory: number;
+            /** Format: double */
+            disk: number;
+            /**
+             * Format: double
+             * @description Save points and published site snapshots.
+             */
+            snapshots: number;
+            /** Format: double */
+            archive: number;
+            /** Format: double */
+            backups: number;
+            /** Format: double */
+            egress: number;
+            /** Format: double */
+            ai: number;
+            /** Format: double */
+            gpu: number;
+            /** Format: double */
+            windows: number;
+            /** Format: double */
+            total: number;
+        };
+        UsageRow: {
+            /** @description The month, day, id or cost centre. Empty for igloos billed to no group. */
+            key: string;
+            /** @description A name to show. Empty when there is none, such as for a deleted group. */
+            label: string;
+            /** @description Such as GBP. Empty for usage from before the first rates, which has no price. */
+            currency: string;
+            /** @description How many igloos it adds up. */
+            igloos: number;
+            used: components["schemas"]["UsageAmounts"];
+            cost: components["schemas"]["UsageCost"];
+        };
+        UsageReport: {
+            /** @enum {string} */
+            scope: "mine" | "groups" | "all";
+            /** @description The scopes the signed-in person may ask for. */
+            scopes: ("mine" | "groups" | "all")[];
+            group_by: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** @description Months and days in order; the rest by cost, the largest first. A key has a row per currency. */
+            rows: components["schemas"]["UsageRow"][];
+        };
+        ChargebackLine: {
+            /** Format: uuid */
+            user: string;
+            /** @description Empty when the account is gone. */
+            name: string;
+            igloos: number;
+            used: components["schemas"]["UsageAmounts"];
+            cost: components["schemas"]["UsageCost"];
+        };
+        ChargebackStatement: {
+            cost_centre: string;
+            /** @description Empty for usage from before the first rates, which has no price. */
+            currency: string;
+            lines: components["schemas"]["ChargebackLine"][];
+            total: components["schemas"]["UsageCost"];
+        };
+        Chargeback: {
+            month: string;
+            /** @description Whether the month is over. */
+            complete: boolean;
+            statements: components["schemas"]["ChargebackStatement"][];
+            /** @description The rates the month was priced at, oldest first. */
+            rates: components["schemas"]["UsageRates"][];
+        };
+        /** @description What usage costs. A price left out is 0. */
+        UsageRatesDraft: {
+            /**
+             * Format: date-time
+             * @description The first hour they hold for; the next full hour when left out or passed.
+             */
+            effective_from?: string;
+            /** @description An ISO 4217 code such as GBP. */
+            currency: string;
+            /**
+             * @description Whether running time is charged for the cores and memory an igloo was given, or for what it used.
+             * @enum {string}
+             */
+            basis: "allocated" | "used";
+            /**
+             * Format: double
+             * @description For each core and hour an igloo runs.
+             */
+            per_vcpu_hour_running?: number;
+            /**
+             * Format: double
+             * @description For each GB of memory and hour an igloo runs.
+             */
+            per_gb_ram_hour_running?: number;
+            /**
+             * Format: double
+             * @description For each GB of disk and day, running or not.
+             */
+            per_gb_day_disk?: number;
+            /**
+             * Format: double
+             * @description For each GB of save points and published sites, and day.
+             */
+            per_gb_day_snapshot?: number;
+            /**
+             * Format: double
+             * @description For each GB archived, and day.
+             */
+            per_gb_day_archive?: number;
+            /**
+             * Format: double
+             * @description For each GB of backups, and day.
+             */
+            per_gb_day_backup?: number;
+            /**
+             * Format: double
+             * @description For each GB through the egress proxy, either way.
+             */
+            per_gb_egress?: number;
+            /**
+             * Format: double
+             * @description For each hour a Windows VM runs.
+             */
+            per_windows_vm_hour?: number;
+            /** @description For each request, by AI provider name; one not named is free. */
+            per_ai_request?: {
+                [key: string]: number;
+            };
+            /** @description For each GPU and hour, by model; one not named is free. */
+            per_gpu_hour?: {
+                [key: string]: number;
+            };
+        };
+        GroupBudget: {
+            group: components["schemas"]["NamedRef"];
+            cost_centre: string;
+            /** @description 0 while the group never had a budget. */
+            version: number;
+            /**
+             * Format: double
+             * @description A month; left out without a budget.
+             */
+            amount?: number;
+            /** @description Percentages, in order. */
+            alert_thresholds: number[];
+            /** Format: date-time */
+            updated_at?: string;
+            updated_by?: components["schemas"]["NamedRef"];
+            /**
+             * Format: uuid
+             * @description The change request that last set it.
+             */
+            change_request?: string;
+            /** @description This month, as 2026-12. */
+            month: string;
+            /** @description The currency of the rates in force; empty without any. */
+            currency: string;
+            /**
+             * Format: double
+             * @description This month so far, a few minutes old, for the group and those below it.
+             */
+            spent: number;
+            /**
+             * Format: double
+             * @description Approved top-ups of this month.
+             */
+            topped_up: number;
+            /** @description How much of the budget and its top-ups is spent; 0 without a budget. */
+            percent: number;
+            used_up: boolean;
+            /** @description Whether a top-up of this month waits for a decision. */
+            waiting: boolean;
+            /** @description Whether you may set it and decide top-ups. */
+            can_manage: boolean;
+            /** @description Whether you may ask for a top-up. Only on a single group's budget. */
+            can_ask?: boolean;
+            /** @description This month's, the newest first. Only on a single group's budget. */
+            top_ups?: components["schemas"]["BudgetTopUp"][];
+        };
+        BudgetTopUp: {
+            /** Format: uuid */
+            id: string;
+            /** Format: double */
+            amount: number;
+            reason: string;
+            /** @enum {string} */
+            status: "pending" | "approved" | "rejected";
+            requested_by?: components["schemas"]["NamedRef"];
+            /** Format: date-time */
+            requested_at: string;
+            decided_by?: components["schemas"]["NamedRef"];
+            /** Format: date-time */
+            decided_at?: string;
+            note?: string;
+            /** @description Whether you asked for it, so someone else decides. */
+            mine: boolean;
+        };
+        /** @description How much of a team's budget is used, without the amounts. */
+        BudgetStatus: {
+            group: components["schemas"]["NamedRef"];
+            /** @description The budget's month, as December. */
+            month_name: string;
+            percent: number;
+            /**
+             * @description `near` is past the last alert threshold below 100%.
+             * @enum {string}
+             */
+            state: "ok" | "near" | "used_up";
+            /** @description Whether you cannot start igloos billed to the team for the rest of the month. */
+            blocks_starts: boolean;
+        };
+        MyUsage: {
+            /** @description This month, as 2026-12. */
+            month: string;
+            month_name: string;
+            /** @description Empty while there are no rates, so usage has no price. */
+            currency: string;
+            cost: components["schemas"]["UsageCost"];
+            budgets: components["schemas"]["BudgetStatus"][];
+        };
+        UsageRates: components["schemas"]["UsageRatesDraft"] & {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            effective_from: string;
+            in_force: boolean;
+            /** Format: date-time */
+            created_at: string;
+            created_by?: components["schemas"]["NamedRef"];
+            /** Format: uuid */
+            change_request?: string;
         };
         /** @description A group or a person, by id and name. */
         NamedRef: {
@@ -15134,7 +16010,22 @@ export interface components {
          *     organisation may (403 `forbidden`), and only with a reason.
          */
         ChangeEmergency: boolean;
-        VersionedKind: "policy" | "egress_set" | "naming_rule" | "repo_location" | "repo_template" | "package_registry" | "ca_bundle" | "package_profile" | "code_quality_profile" | "ai_provider" | "role" | "group" | "override" | "secret" | "data_source" | "setting" | "barrier" | "dlp_pattern" | "tutorial" | "group_quota" | "group_policies" | "role_assignment" | "template_version" | "runtime_version" | "status_component";
+        /** @description Whose usage; `mine` by default. */
+        UsageScope: "mine" | "groups" | "all";
+        /** @description The first day; the first of this month by default. */
+        UsageFrom: string;
+        /** @description The last day; today by default. At most 1100 days after `from`. */
+        UsageTo: string;
+        /** @description Only this person's igloos. */
+        UsageUser: string;
+        /** @description Only what is billed to this group itself. */
+        UsageGroup: string;
+        /** @description Only this igloo, which may be deleted since. */
+        UsageIgloo: string;
+        UsageCostCentre: string;
+        /** @description Only igloos built from this template. */
+        UsageTemplate: string;
+        VersionedKind: "policy" | "egress_set" | "naming_rule" | "repo_location" | "repo_template" | "package_registry" | "ca_bundle" | "package_profile" | "code_quality_profile" | "ai_provider" | "role" | "group" | "override" | "secret" | "data_source" | "setting" | "barrier" | "dlp_pattern" | "tutorial" | "group_quota" | "group_policies" | "role_assignment" | "usage_rates" | "budget" | "template_version" | "runtime_version" | "status_component";
         /**
          * @description The object's id. For an override it is the person's, for a setting its
          *     key, for a group's policies or quotas the group's, and for a template
@@ -16382,6 +17273,8 @@ export interface operations {
                 cores: number;
                 memory_mb: number;
                 disk_gb: number;
+                /** @description The group it would be billed to, from the choices; the default one when left out. */
+                billing_group?: string;
             };
             header?: never;
             path?: never;
@@ -16399,6 +17292,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     getIglooChoices: {
@@ -16609,6 +17503,14 @@ export interface operations {
                     settings: {
                         [key: string]: unknown;
                     };
+                    /**
+                     * Format: uuid
+                     * @description The team to bill it to from the next hour, as for creating
+                     *     one (spec §14.2). Changing it needs the igloo stopped or
+                     *     saved (409 `running`) and room for its disk in the new
+                     *     team's quota (409 `team_full`).
+                     */
+                    billing_group?: string;
                 };
             };
         };
@@ -17657,6 +18559,90 @@ export interface operations {
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getUsage: {
+        parameters: {
+            query?: {
+                /** @description What to add up by; `month` by default. */
+                group_by?: "month" | "day" | "igloo" | "user" | "group" | "cost_centre" | "template";
+                /** @description Whose usage; `mine` by default. */
+                scope?: components["parameters"]["UsageScope"];
+                /** @description The first day; the first of this month by default. */
+                from?: components["parameters"]["UsageFrom"];
+                /** @description The last day; today by default. At most 1100 days after `from`. */
+                to?: components["parameters"]["UsageTo"];
+                /** @description Only this person's igloos. */
+                user?: components["parameters"]["UsageUser"];
+                /** @description Only what is billed to this group itself. */
+                group?: components["parameters"]["UsageGroup"];
+                /** @description Only this igloo, which may be deleted since. */
+                igloo?: components["parameters"]["UsageIgloo"];
+                cost_centre?: components["parameters"]["UsageCostCentre"];
+                /** @description Only igloos built from this template. */
+                template?: components["parameters"]["UsageTemplate"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageReport"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    exportUsage: {
+        parameters: {
+            query?: {
+                /** @description A row per month, or per hour; `month` by default. */
+                detail?: "month" | "hour";
+                /** @description Whose usage; `mine` by default. */
+                scope?: components["parameters"]["UsageScope"];
+                /** @description The first day; the first of this month by default. */
+                from?: components["parameters"]["UsageFrom"];
+                /** @description The last day; today by default. At most 1100 days after `from`. */
+                to?: components["parameters"]["UsageTo"];
+                /** @description Only this person's igloos. */
+                user?: components["parameters"]["UsageUser"];
+                /** @description Only what is billed to this group itself. */
+                group?: components["parameters"]["UsageGroup"];
+                /** @description Only this igloo, which may be deleted since. */
+                igloo?: components["parameters"]["UsageIgloo"];
+                cost_centre?: components["parameters"]["UsageCostCentre"];
+                /** @description Only igloos built from this template. */
+                template?: components["parameters"]["UsageTemplate"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rows, as a file to save. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     getMyFirstDay: {
@@ -18091,6 +19077,268 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    listMyMcpCalls: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The calls. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        mcp: components["schemas"]["McpLevel"];
+                        calls: components["schemas"]["McpCall"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    listMySshKeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The keys. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        keys: components["schemas"]["SshKey"][];
+                        allowed: boolean;
+                        /** @description How many keys a person may have. */
+                        max: number;
+                        /** @description The longest a key may last. */
+                        max_days: number;
+                        gateway?: components["schemas"]["SshGateway"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    addMySshKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Empty takes the key's own comment. */
+                    label?: string;
+                    /** @description The line of a .pub file: an ed25519 or ECDSA key. */
+                    public_key: string;
+                    expires_in_days: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The key. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SshKey"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    removeMySshKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The key no longer works. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getMySettingsSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The versions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        allowed: boolean;
+                        can_download: boolean;
+                        /** @description How many versions Iglu keeps. */
+                        keeps: number;
+                        versions: components["schemas"]["EditorSettingsVersion"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    useMySettingsSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    version_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description New igloos start with it. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    clearMySettingsSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Iglu holds none. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getMyDotfiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The choice. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        allowed: boolean;
+                        /** @description The script that runs when the person names none. */
+                        default_script: string;
+                        dotfiles?: components["schemas"]["Dotfiles"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    setMyDotfiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    provider: components["schemas"]["SourceProvider"];
+                    /** @description The full name, such as `acme/dotfiles`. */
+                    repo: string;
+                    /** @description A path inside the repository. Empty is `install.sh`. */
+                    script?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description New igloos get it. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    clearMyDotfiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description None is chosen. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
     startDeviceLogin: {
         parameters: {
             query?: never;
@@ -18306,6 +19554,75 @@ export interface operations {
             401: components["responses"]["Error"];
         };
     };
+    getMcpTools: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tools. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        mcp: components["schemas"]["McpLevel"];
+                        /** @description What the assistant should know about Iglu. */
+                        instructions: string;
+                        tools: components["schemas"]["McpTool"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    callMcpTool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description What the tool's `input_schema` describes. */
+                    arguments: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description What the tool answers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        result: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
     openTunnel: {
         parameters: {
             query?: never;
@@ -18340,7 +19657,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The tunnel is closing. */
+            /** @description It is closing. */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -23911,6 +25228,347 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    getChargeback: {
+        parameters: {
+            query: {
+                /** @description The month, such as 2026-12. */
+                month: string;
+                /** @description Only this cost centre's statement. */
+                cost_centre?: string;
+                /** @description `json` by default. */
+                format?: "json" | "html";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The statements. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Chargeback"];
+                    "text/html": string;
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listBudgets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The budgets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        budgets: components["schemas"]["GroupBudget"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The budget. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupBudget"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    putBudget: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version: number;
+                    /**
+                     * Format: double
+                     * @description A month, over 0, in the currency of the rates.
+                     */
+                    amount?: number;
+                    /** @description The percentages at which the group's owners and finance are told. Left out, 50, 80 and 100. */
+                    alert_thresholds?: number[];
+                };
+            };
+        };
+        responses: {
+            /** @description The budget after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupBudget"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    askBudgetTopUp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: double */
+                    amount: number;
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The top-up, waiting. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetTopUp"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    decideBudgetTopUp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+                topup: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    approve: boolean;
+                    /** @description Shown to who asked. */
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The top-up as decided. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetTopUp"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getMyUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description This month so far. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyUsage"];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    listUsageRates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every set of rates. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        rates: components["schemas"]["UsageRates"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    addUsageRates: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UsageRatesDraft"];
+            };
+        };
+        responses: {
+            /** @description The rates. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageRates"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    removeUsageRates: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ChangeProposed"];
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     listBarriers: {

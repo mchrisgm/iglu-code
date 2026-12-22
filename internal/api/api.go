@@ -33,8 +33,10 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/jobs"
+	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/live"
+	"github.com/mchrisgm/iglu-code/internal/metering"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/naming"
 	"github.com/mchrisgm/iglu-code/internal/notify"
@@ -53,6 +55,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/source"
+	"github.com/mchrisgm/iglu-code/internal/sshgate"
 	"github.com/mchrisgm/iglu-code/internal/status"
 	"github.com/mchrisgm/iglu-code/internal/tunnel"
 	"github.com/mchrisgm/iglu-code/internal/workers"
@@ -95,6 +98,13 @@ type Config struct {
 	Identity *identity.Service
 	// CLITokens signs the iglu command in (spec §24.7). Nil refuses it.
 	CLITokens *clitoken.Service
+	// Keys seals what the server hands to an AI assistant to hand back: the
+	// token of an action's preview (spec §26.4).
+	Keys *keyring.Keyring
+	// SSHKeys keeps people's SSH keys (spec §26.3). Nil leaves them out.
+	SSHKeys *sshgate.Keys
+	// SSHGateway is where those keys work, nil while the gateway does not run.
+	SSHGateway *sshgate.Address
 	// Tunnels are the iglu command's connections into igloos (spec §24.7).
 	// Nil refuses them.
 	Tunnels *tunnel.Service
@@ -232,6 +242,8 @@ type Config struct {
 	Hosting *hosting.Service
 	// Jobs runs commands and notebooks in igloos (spec §23); nil has none.
 	Jobs *jobs.Service
+	// Metering adds up what igloos used and what it cost.
+	Metering *metering.Service
 	// Live samples what the live operations console shows (spec §19.5). Nil
 	// while Proxmox is not connected.
 	Live *live.Sampler
@@ -257,6 +269,10 @@ type Server struct {
 	ui             fs.FS
 	identity       *identity.Service
 	cliTokens      *clitoken.Service
+	keys           *keyring.Keyring
+	mcpLimiter     *rateLimiter
+	sshKeys        *sshgate.Keys
+	sshGateway     *sshgate.Address
 	tunnels        *tunnel.Service
 	baseURL        string
 	stepUpWindow   func() time.Duration
@@ -317,6 +333,7 @@ type Server struct {
 	workspace      *workspace.Service
 	hosting        *hosting.Service
 	jobs           *jobs.Service
+	metering       *metering.Service
 	live           *live.Sampler
 	liveOpened     openedConsoles
 	liveSeats      live.Seats // operations consoles
@@ -357,6 +374,10 @@ func New(cfg Config) *Server {
 		metricsAccess:  cfg.MetricsAccess,
 		identity:       cfg.Identity,
 		cliTokens:      cfg.CLITokens,
+		keys:           cfg.Keys,
+		mcpLimiter:     newRateLimiter(0), // each call brings the setting's limit
+		sshKeys:        cfg.SSHKeys,
+		sshGateway:     cfg.SSHGateway,
 		tunnels:        cfg.Tunnels,
 		baseURL:        cfg.BaseURL,
 		roles:          cfg.Roles,
@@ -413,6 +434,7 @@ func New(cfg Config) *Server {
 		workspace:      cfg.Workspace,
 		hosting:        cfg.Hosting,
 		jobs:           cfg.Jobs,
+		metering:       cfg.Metering,
 		live:           cfg.Live,
 		liveSeats:      live.Seats{Open: metrics.LiveConsoles},
 		ownSeats:       live.Seats{Total: live.MaxOwnTotal},

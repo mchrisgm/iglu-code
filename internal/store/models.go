@@ -184,6 +184,29 @@ type BreakGlass struct {
 	LastStep      int64
 }
 
+type BudgetEvent struct {
+	GroupID   pgtype.UUID
+	Month     string
+	Threshold int32
+	Spent     float64
+	Budget    float64
+	At        pgtype.Timestamptz
+}
+
+type BudgetTopup struct {
+	ID          pgtype.UUID
+	GroupID     pgtype.UUID
+	Month       string
+	Amount      float64
+	Reason      string
+	Status      string
+	RequestedBy pgtype.UUID
+	RequestedAt pgtype.Timestamptz
+	DecidedBy   pgtype.UUID
+	DecidedAt   pgtype.Timestamptz
+	Note        string
+}
+
 type CaBundle struct {
 	ID        string
 	Name      string
@@ -647,6 +670,16 @@ type Group struct {
 	TourMandatory       bool
 }
 
+type GroupBudget struct {
+	GroupID         pgtype.UUID
+	Amount          pgtype.Float8
+	AlertThresholds []int32
+	Version         int32
+	UpdatedBy       pgtype.UUID
+	UpdatedAt       pgtype.Timestamptz
+	ChangeRequestID pgtype.UUID
+}
+
 type GroupExternalLink struct {
 	GroupID     pgtype.UUID
 	Provider    string
@@ -701,6 +734,13 @@ type GroupQuotaSample struct {
 	TotalDiskGb     int32
 	Gpus            int32
 	Sites           int32
+}
+
+type GroupSpend struct {
+	GroupID   pgtype.UUID
+	Month     string
+	Spent     float64
+	UpdatedAt pgtype.Timestamptz
 }
 
 type IdempotencyKey struct {
@@ -780,6 +820,7 @@ type Igloo struct {
 	ScmProviders         []string
 	SavePointsBytes      int64
 	FinishAfterJobs      []byte
+	BackupsBytes         int64
 }
 
 type IglooDefinition struct {
@@ -811,6 +852,19 @@ type IglooOrphan struct {
 	Tags      string
 	FirstSeen pgtype.Timestamptz
 	LastSeen  pgtype.Timestamptz
+}
+
+type IglooPersonal struct {
+	IglooID           pgtype.UUID
+	SavedHash         pgtype.Text
+	MissingExtensions []string
+	FilesDue          bool
+	ExtensionsDue     bool
+	DotfilesDue       bool
+	Tries             int32
+	Problem           string
+	ExportedAt        pgtype.Timestamptz
+	BusyUntil         pgtype.Timestamptz
 }
 
 type IglooPreset struct {
@@ -1430,6 +1484,7 @@ type SiteRequestHour struct {
 	Hour     pgtype.Timestamptz
 	Requests int64
 	Errors   int64
+	Bytes    int64
 }
 
 type SiteSession struct {
@@ -1469,6 +1524,17 @@ type SiteViewer struct {
 	LastSeen  pgtype.Timestamptz
 	Requests  int64
 	Unsummed  int64
+}
+
+type SshKey struct {
+	ID          pgtype.UUID
+	UserID      pgtype.UUID
+	Label       string
+	PublicKey   string
+	Fingerprint string
+	CreatedAt   pgtype.Timestamptz
+	ExpiresAt   pgtype.Timestamptz
+	LastUsedAt  pgtype.Timestamptz
 }
 
 type StatusDay struct {
@@ -1558,6 +1624,8 @@ type Tunnel struct {
 	BytesIn     int64
 	BytesOut    int64
 	KilledAt    pgtype.Timestamptz
+	Kind        string
+	SshKeyID    pgtype.UUID
 }
 
 type TutorialImage struct {
@@ -1580,6 +1648,117 @@ type TutorialProgress struct {
 	StartedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
 	CompletedAt   pgtype.Timestamptz
+}
+
+type UsageCost struct {
+	IglooID              pgtype.UUID
+	Hour                 pgtype.Timestamptz
+	UserID               pgtype.UUID
+	BillingGroupID       pgtype.UUID
+	CostCentre           string
+	IglooName            string
+	TemplateID           string
+	CpuCoreHoursAlloc    float64
+	CpuCoreHoursUsed     float64
+	MemGbHoursAlloc      float64
+	MemGbHoursUsed       float64
+	DiskGbHoursRootfs    float64
+	DiskGbHoursSnapshots float64
+	DiskGbHoursArchive   float64
+	DiskGbHoursBackup    float64
+	DiskGbHoursPublished float64
+	EgressGb             float64
+	DataGb               float64
+	AiRequestsJson       []byte
+	AiGb                 float64
+	SiteRequests         int64
+	SiteGb               float64
+	JobHours             float64
+	GpuHoursJson         []byte
+	WindowsVmHours       float64
+	Currency             string
+	CpuCost              float64
+	MemoryCost           float64
+	DiskCost             float64
+	SnapshotCost         float64
+	ArchiveCost          float64
+	BackupCost           float64
+	EgressCost           float64
+	AiCost               float64
+	GpuCost              float64
+	WindowsCost          float64
+}
+
+type UsageHourly struct {
+	IglooID              pgtype.UUID
+	Hour                 pgtype.Timestamptz
+	UserID               pgtype.UUID
+	BillingGroupID       pgtype.UUID
+	CostCentre           string
+	IglooName            string
+	TemplateID           string
+	CpuCoreHoursAlloc    float64
+	CpuCoreHoursUsed     float64
+	MemGbHoursAlloc      float64
+	MemGbHoursUsed       float64
+	DiskGbHoursRootfs    float64
+	DiskGbHoursSnapshots float64
+	DiskGbHoursArchive   float64
+	DiskGbHoursBackup    float64
+	DiskGbHoursPublished float64
+	EgressGb             float64
+	DataGb               float64
+	AiRequestsJson       []byte
+	AiGb                 float64
+	SiteRequests         int64
+	SiteGb               float64
+	JobHours             float64
+	GpuHoursJson         []byte
+	WindowsVmHours       float64
+}
+
+type UsageRate struct {
+	ID                  pgtype.UUID
+	EffectiveFrom       pgtype.Timestamptz
+	Currency            string
+	Basis               string
+	PerVcpuHourRunning  float64
+	PerGbRamHourRunning float64
+	PerGbDayDisk        float64
+	PerGbDaySnapshot    float64
+	PerGbDayArchive     float64
+	PerGbDayBackup      float64
+	PerGbEgress         float64
+	PerWindowsVmHour    float64
+	PerAiRequestJson    []byte
+	PerGpuHourJson      []byte
+	CreatedBy           pgtype.UUID
+	CreatedAt           pgtype.Timestamptz
+	ChangeRequestID     pgtype.UUID
+}
+
+type UsageSample struct {
+	IglooID         pgtype.UUID
+	Minute          pgtype.Timestamptz
+	UserID          pgtype.UUID
+	BillingGroupID  pgtype.UUID
+	CostCentre      string
+	IglooName       string
+	TemplateID      string
+	Status          string
+	Running         bool
+	Cores           int32
+	MemoryMb        int32
+	DiskGb          int32
+	CpuUsed         float32
+	MemoryUsedMb    int32
+	SavePointsBytes int64
+	ArchiveBytes    int64
+	BackupsBytes    int64
+	PublishedBytes  int64
+	GpuModel        string
+	Gpus            int32
+	Windows         bool
 }
 
 type User struct {
@@ -1605,6 +1784,14 @@ type UserDataKey struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type UserDotfile struct {
+	UserID    pgtype.UUID
+	Provider  string
+	Repo      string
+	Script    string
+	UpdatedAt pgtype.Timestamptz
+}
+
 type UserOverride struct {
 	UserID    pgtype.UUID
 	Fields    []byte
@@ -1614,6 +1801,16 @@ type UserOverride struct {
 	UpdatedBy pgtype.UUID
 	CreatedAt pgtype.Timestamptz
 	UpdatedAt pgtype.Timestamptz
+}
+
+type UserSettingsSync struct {
+	ID             pgtype.UUID
+	UserID         pgtype.UUID
+	FilesEnc       []byte
+	ExtensionsJson []byte
+	Hash           string
+	UpdatedAt      pgtype.Timestamptz
+	SourceIglooID  pgtype.UUID
 }
 
 type WorkspaceSession struct {

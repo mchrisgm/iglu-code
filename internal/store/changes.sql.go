@@ -672,6 +672,20 @@ func (q *Queries) StampSettings(ctx context.Context, arg StampSettingsParams) er
 	return err
 }
 
+const stampUsageRates = `-- name: StampUsageRates :exec
+UPDATE usage_rates SET change_request_id = $1 WHERE id::text = $2::text
+`
+
+type StampUsageRatesParams struct {
+	ChangeRequestID pgtype.UUID
+	ID              string
+}
+
+func (q *Queries) StampUsageRates(ctx context.Context, arg StampUsageRatesParams) error {
+	_, err := q.db.Exec(ctx, stampUsageRates, arg.ChangeRequestID, arg.ID)
+	return err
+}
+
 const unreviewedEmergencies = `-- name: UnreviewedEmergencies :many
 SELECT id, author_id, kind, applied_at FROM change_requests
 WHERE status = 'applied' AND mode = 'emergency' AND reviewed_at IS NULL AND applied_at <= $1

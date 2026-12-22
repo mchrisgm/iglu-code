@@ -110,6 +110,7 @@ var sealedColumns = []struct{ table, column, context string }{
 	{"data_session_credentials", "secret_enc", `convert_to('data_credentials.secret_enc:' || user_id || ':' || source_id, 'UTF8')`},
 	{"repo_template_archives", "sealed", `convert_to('repo_template_archive:' || sha256, 'UTF8')`},
 	{"config_signing_keys", "private_key_sealed", `convert_to('config_signing_keys.private_key', 'UTF8')`},
+	{"user_settings_sync", "files_enc", `convert_to('user_settings_sync.files_enc:' || id, 'UTF8')`},
 	{"site_blobs", "sealed", `convert_to('iglu-site-blob:', 'UTF8') || uuid_send(site_id) || sha256`},
 }
 

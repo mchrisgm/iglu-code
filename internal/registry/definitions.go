@@ -603,6 +603,48 @@ var globalSettings = []Definition{
 		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
 	},
 	{
+		Key:   "usage.default_cost_centre",
+		Label: "Cost centre when none is set",
+		Help:  "Who pays for an igloo whose billing group has no cost centre and whose owner has none in the directory. A change counts from the next hour.",
+		Type:  TypeString, Default: "UNALLOCATED", Pattern: `^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,63}$`,
+		Category: "usage_billing", Subcategory: "Cost centres", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, EnvSeed: "DEFAULT_COST_CENTRE", Since: "0.1.0",
+	},
+	{
+		Key:   "usage.estimate_hours_per_day",
+		Label: "Estimate: hours a day",
+		Help:  "How many hours a day the cost estimate in the new-igloo dialog assumes an igloo runs. It changes estimates, never what is charged.",
+		Type:  TypeInt, Default: 8, Min: new(1.0), Max: new(24.0), Unit: "hours",
+		Category: "usage_billing", Subcategory: "Estimates", Scopes: []Scope{ScopeGlobal},
+		Control: ControlAdvisory, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "usage.estimate_days",
+		Label: "Estimate: days a month",
+		Help:  "How many days a month the cost estimate in the new-igloo dialog assumes an igloo runs. Its disk is counted for 30 days.",
+		Type:  TypeInt, Default: 21, Min: new(1.0), Max: new(31.0), Unit: "days",
+		Category: "usage_billing", Subcategory: "Estimates", Scopes: []Scope{ScopeGlobal},
+		Control: ControlAdvisory, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "usage.allow_billing_group_choice",
+		Label: "Let people choose the billing group",
+		Help: "On: when they set up an igloo, people can bill it to any team they are in. " +
+			"Off: it is billed to the team whose policy gives them the most cores.",
+		Type: TypeBool, Default: false,
+		Category: "usage_billing", Subcategory: "Attribution", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "usage.budget_stop_running",
+		Label: "Stop running igloos when a budget is used up",
+		Help: "On: igloos billed to a group whose budget is used up are saved and stopped, where the owner's policy has a budget hard stop. " +
+			"Off: they keep running, and only new starts are blocked.",
+		Type: TypeBool, Default: false,
+		Category: "usage_billing", Subcategory: "Budgets", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
 		Key:   "hygiene.secret_rules",
 		Label: "Firm secret-scanning rules",
 		Help: "Rules igloos check commits and pushes with, beside gitleaks' built-in ones: each has an id, what it finds, " +
@@ -641,6 +683,15 @@ var globalSettings = []Definition{
 		Category: "ai_assistants", Subcategory: "Gateway", Scopes: []Scope{ScopeGlobal},
 		Control: ControlHard, Restart: RestartNone, FourEyes: &yes, // it opens or closes every AI provider at once
 		Since: "0.1.0",
+	},
+	{
+		Key:   "ai.mcp_calls_per_minute",
+		Label: "AI tool calls a minute",
+		Help: "How many calls the AI tools on a person's laptop may make to Iglu each minute, all their computers together. " +
+			"Further calls are refused until the minute is over.",
+		Type: TypeInt, Default: 60, Min: new(1.0), Max: new(1000.0), Unit: "calls",
+		Category: "ai_assistants", Subcategory: "Laptop AI tools", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
 	},
 	{
 		Key:   "ai.usage_ack_text",
@@ -1510,7 +1561,7 @@ var globalSettings = []Definition{
 	{
 		Key:   "privacy.retention_usage_months",
 		Label: "Keep usage for",
-		Help:  "How many months hourly usage is kept: each igloo's egress totals and data source usage, which metering and AI usage reports read.",
+		Help:  "How many months hourly usage is kept: what each igloo had and used, its egress totals and data source usage, which usage, chargeback and AI usage reports read.",
 		Type:  TypeInt, Default: 25, Min: seconds(1), Max: seconds(120), Unit: "months",
 		Category: "privacy_records", Subcategory: "Retention", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
 	},

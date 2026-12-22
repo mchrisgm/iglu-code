@@ -97,6 +97,12 @@ filter narrows it to one group's igloos.
 was added by hand (`direct`), comes through a link or a group below (`derived`) or is
 `invited` and yet to sign in, and when the membership ends.
 
+## Budget
+
+The **Budget** tab holds the group's monthly budget, how much of it is spent, and requests for
+more. A group's **cost centre** (Overview) is who its igloos are charged to. See
+[Usage, rates and budgets](usage.md).
+
 ## Adding and removing members
 
 The groups list and each group's page give its member number. People

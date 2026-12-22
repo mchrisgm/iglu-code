@@ -56,7 +56,7 @@ test('a newcomer is welcomed, finds help and gets started', async ({ page }, tes
   await page.getByRole('button', { name: 'Help' }).click()
   await expect(help.getByRole('heading', { name: /Your dashboard/ })).toBeVisible()
   await expect(help.getByText('This page', { exact: true })).toBeVisible()
-  await help.getByText('Keyboard shortcuts').click()
+  await help.getByText('Keyboard shortcuts', { exact: true }).click()
   await checked(page)
   await shoot(page, 'help-panel', project, false)
   // An editor's Help link opens the panel and leaves the address clean (spec §12.20).

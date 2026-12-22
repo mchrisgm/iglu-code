@@ -96,6 +96,9 @@ UPDATE setting_ceilings SET change_request_id = @change_request_id WHERE key = A
 -- name: StampRoleAssignment :exec
 UPDATE role_assignments SET change_request_id = @change_request_id WHERE id::text = @id::text;
 
+-- name: StampUsageRates :exec
+UPDATE usage_rates SET change_request_id = @change_request_id WHERE id::text = @id::text;
+
 -- name: ImpactPeople :many
 -- Everyone a change could reach, for its impact analysis (spec §13.1).
 SELECT id, display_name FROM users WHERE status = 'active' ORDER BY display_name, id;

@@ -218,6 +218,9 @@ func (s *Service) rollback(ctx context.Context, id, name, verb string, by audit.
 		if err := s.task(ctx, func() (string, error) { return s.pve.Rollback(ctx, ig.Node, vmid, name) }); err != nil {
 			return fmt.Errorf("the igloo could not go back to %s: %w", name, err)
 		}
+		if err := store.New(s.pool).IglooPersonalRolledBack(ctx, store.IglooPersonalRolledBackParams{IglooID: ig.ID, Reset: name == BaseSnapshot}); err != nil {
+			return err
+		}
 		if was == "stopped" {
 			return nil
 		}

@@ -86,6 +86,7 @@ write policies in [Policies](admin/policies.md).
 | `defaults.dialog.audit.command_audit` | Command audit. Whether the commands typed in an igloo's terminals are recorded. A requirement: the strictest value among a person's policies applies. | enum: off, commands | `"off"` | the nearest group's | no effect: it is a suggestion | advisory |
 | `defaults.dialog.audit.session_recording` | Desktop session recording. Whether Windows desktop sessions are recorded. A requirement: the strictest value among a person's policies applies. | enum: off, on | `"off"` | the nearest group's | no effect: it is a suggestion | advisory |
 | `defaults.dialog.hygiene.secret_scanning` | Secret scanning. Whether commits are checked for secrets before they leave the igloo: not at all, with a warning, or blocked. A requirement: the strictest value applies. | enum: off, warn, block | `"off"` | the nearest group's | no effect: it is a suggestion | advisory |
+| `defaults.dialog.sync.local_ide` | Local editor. Whether a desktop editor may connect to the igloo through Iglu's SSH gateway. It needs file upload and download on, since it would bypass them. | enum: off, ssh_gateway | `"off"` | the nearest group's | no effect: it is a suggestion | advisory |
 | `defaults.dialog.packages.package_profiles` | Package profiles. The registry profiles an igloo may use for its package managers, by profile ID. | list | `[]` | the nearest group's | no effect: it is a suggestion | advisory |
 | `defaults.dialog.workspace.apps` | Workspace apps. The apps an igloo may run. | list: vscode, jupyterlab, rstudio, terminal, desktop | `[]` | the nearest group's | no effect: it is a suggestion | advisory |
 | `defaults.dialog.workspace.kinds` | Igloo kinds. What an igloo may be: a Linux container, a Linux virtual machine or a Windows virtual machine. | list: lxc, vm_linux, vm_windows | `[]` | the nearest group's | no effect: it is a suggestion | advisory |
@@ -179,8 +180,8 @@ write policies in [Policies](admin/policies.md).
 | Field | What it does | Type | Default | Several grants | A restrict | Control |
 |---|---|---|---|---|---|---|
 | `ai.ai_providers` | AI providers. The AI assistants an igloo may reach, by provider ID from the catalogue. Empty means none. | list | `[]` | everything any grant lists | keeps only what the restrict lists | hard |
-| `ai.mcp` | Iglu for AI tools on laptops. Whether AI tools on a person's laptop may use Iglu: not at all, to read, or to act. | enum: off, read, actions | `"off"` | the most permissive | lowers it to the restrict's level | hard |
-| `ai.mcp_logs` | Log laptop AI tool calls. Whether every call a laptop AI tool makes to Iglu is logged. A requirement: the strictest value applies. | bool | `false` | the strictest; lists add up | makes it stricter, never looser | hard |
+| `ai.mcp` | Iglu for AI tools on laptops. Whether AI tools on a person's laptop may use Iglu through the iglu command: not at all, to read, or to act as well. What they read, such as igloo names and statuses, goes to the AI service the person uses. | enum: off, read, actions | `"off"` | the most permissive | lowers it to the restrict's level | hard |
+| `ai.mcp_logs` | Job logs for AI tools. Whether AI tools on a person's laptop may read the last 200 lines of their jobs' logs, with secrets masked. What they read goes to the AI service the person uses. | bool | `false` | on when any grant turns it on | off turns it off | hard |
 
 ## Files & downloads
 

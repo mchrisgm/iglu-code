@@ -12,7 +12,7 @@ steps:
     where: the Command line section of your Profile
     route: /profile
   - title: Connect
-    body: "`iglu ssh <igloo>` opens a shell; your editor can connect the same way."
+    body: "`ssh iglu-<igloo>` opens a shell, once you have added a key and copied the lines under **SSH keys** on your Profile. Your editor can connect the same way."
     when: "sync.local_ide == 'ssh_gateway'"
   - title: .localhost names
     body: "`iglu up` opens each site you host at `http://<name>.localhost:7700` on your computer. `iglu forward <igloo> <port>` opens any other port."

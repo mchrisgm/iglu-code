@@ -215,14 +215,23 @@ func (s *Service) ruledOut(ctx context.Context, o store.OpenJobRunsRow) (status,
 	case o.JobRun.Trigger == "schedule" && l.Jobs != Scheduled:
 		return "skipped", "Schedules are no longer allowed here."
 	}
-	if s.Frozen == nil {
-		return "", ""
+	if s.Frozen != nil {
+		msg, err := s.Frozen(ctx, o.Igloo.OwnerID, o.Igloo.TemplateID)
+		if err != nil {
+			slog.ErrorContext(ctx, "a freeze could not be read", "event", "job.freeze_failed", "job_id", o.Job.ID.String(), "error", err.Error())
+		} else if msg != "" {
+			return "skipped", "Iglu is frozen: " + msg
+		}
 	}
-	msg, err := s.Frozen(ctx, o.Igloo.OwnerID, o.Igloo.TemplateID)
-	if err != nil {
-		slog.ErrorContext(ctx, "a freeze could not be read", "event", "job.freeze_failed", "job_id", o.Job.ID.String(), "error", err.Error())
-	} else if msg != "" {
-		return "skipped", "Iglu is frozen: " + msg
+	// A budget's hard stop holds jobs too, in an igloo that already runs as
+	// well (spec §23.3).
+	if s.Budget != nil && !o.Igloo.Practice {
+		msg, err := s.Budget(ctx, o.Igloo.OwnerID, o.Igloo.BillingGroupID)
+		if err != nil {
+			slog.ErrorContext(ctx, "a budget could not be read", "event", "job.budget_failed", "job_id", o.Job.ID.String(), "error", err.Error())
+		} else if msg != "" {
+			return "skipped", msg
+		}
 	}
 	return "", ""
 }
