@@ -122,7 +122,15 @@ UPDATE job_runs SET settled_at = @at WHERE igloo_id = @igloo_id AND ended_at IS 
 UPDATE job_runs SET settled_at = @at WHERE igloo_id = @igloo_id AND settled_at IS NULL;
 
 -- name: PruneJobRuns :execrows
-DELETE FROM job_runs WHERE ended_at < @before AND settled_at IS NOT NULL;
+-- Never the runs of an igloo on legal hold, or of its owner's other igloos.
+DELETE FROM job_runs WHERE ended_at < @before AND settled_at IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND h.owner_id = job_runs.owner_id);
+
+-- name: JobEvidence :one
+-- An igloo's jobs and their runs, for its forensic bundle (spec §15.2).
+SELECT jsonb_build_object(
+    'jobs', (SELECT coalesce(jsonb_agg(to_jsonb(j) ORDER BY j.created_at, j.id), '[]') FROM jobs j WHERE j.igloo_id = @igloo_id),
+    'runs', (SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.queued_at DESC, r.id), '[]') FROM job_runs r WHERE r.igloo_id = @igloo_id))::jsonb AS evidence;
 
 -- name: SetFinishAfterJobs :execrows
 UPDATE igloos SET finish_after_jobs = @finish_after_jobs WHERE id = @id AND status = 'running';

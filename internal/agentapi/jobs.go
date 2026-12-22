@@ -28,7 +28,8 @@ type JobStart struct {
 	// Outputs are patterns, relative to Workdir, of the files to list when
 	// the run ends.
 	Outputs []string `json:"outputs,omitempty"`
-	// KeepLogDays is how long the logs of ended runs stay in the igloo.
+	// KeepLogDays is how long the logs of ended runs stay in the igloo; 0
+	// keeps them all, for an igloo on legal hold.
 	KeepLogDays int `json:"keep_log_days"`
 }
 

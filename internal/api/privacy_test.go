@@ -63,7 +63,7 @@ func TestAPrivacyOfficerExportsAPersonsData(t *testing.T) {
 	if runs := decode[struct {
 		Runs      []PurgeRun
 		Retention []RetentionPeriod
-	}](t, call(s, http.MethodGet, "/api/admin/privacy/purges", carol)); len(runs.Retention) != 10 || runs.Runs == nil {
+	}](t, call(s, http.MethodGet, "/api/admin/privacy/purges", carol)); len(runs.Retention) != 11 || runs.Runs == nil {
 		t.Errorf("purge runs = %+v", runs)
 	}
 	if rec := send(s, http.MethodPost, "/api/admin/users/00000000-0000-0000-0000-000000000009/personal-data", "", carol); rec.Code != http.StatusNotFound {

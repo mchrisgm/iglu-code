@@ -303,6 +303,9 @@ func (s *Service) send(ctx context.Context, o store.OpenJobRunsRow) error {
 	if err := s.Settings.Decode("jobs.log_retention_days", &days); err != nil {
 		return err
 	}
+	if o.Igloo.LegalHold {
+		days = 0 // its logs are evidence
+	}
 	var size struct {
 		MemoryMB int64 `json:"igloos.memory_mb"`
 	}

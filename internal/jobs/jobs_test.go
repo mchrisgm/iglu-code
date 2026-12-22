@@ -734,3 +734,26 @@ func TestAJobWithARunGoingIsNotDeleted(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestOldRunsAreForgottenUnlessTheirOwnerIsOnLegalHold(t *testing.T) {
+	f := newFixture(t)
+	r := f.start(t, f.create(t, program("train")))
+	f.exec(t, `UPDATE job_runs SET status = 'succeeded', ended_at = $2, settled_at = $2 WHERE id = $1`, r.ID, f.now.AddDate(0, 0, -31))
+	left := func() (n int) {
+		if err := f.svc.Prune(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM job_runs`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	f.exec(t, `UPDATE igloos SET legal_hold = true WHERE id = $1`, f.igloo.ID)
+	if left() != 1 {
+		t.Error("a run on legal hold is gone")
+	}
+	f.exec(t, `UPDATE igloos SET legal_hold = false WHERE id = $1`, f.igloo.ID)
+	if left() != 0 {
+		t.Error("a run older than its retention is kept")
+	}
+}

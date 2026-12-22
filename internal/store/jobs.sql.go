@@ -447,6 +447,20 @@ func (q *Queries) JobByIDForUpdate(ctx context.Context, id pgtype.UUID) (Job, er
 	return i, err
 }
 
+const jobEvidence = `-- name: JobEvidence :one
+SELECT jsonb_build_object(
+    'jobs', (SELECT coalesce(jsonb_agg(to_jsonb(j) ORDER BY j.created_at, j.id), '[]') FROM jobs j WHERE j.igloo_id = $1),
+    'runs', (SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.queued_at DESC, r.id), '[]') FROM job_runs r WHERE r.igloo_id = $1))::jsonb AS evidence
+`
+
+// An igloo's jobs and their runs, for its forensic bundle (spec §15.2).
+func (q *Queries) JobEvidence(ctx context.Context, iglooID pgtype.UUID) ([]byte, error) {
+	row := q.db.QueryRow(ctx, jobEvidence, iglooID)
+	var evidence []byte
+	err := row.Scan(&evidence)
+	return evidence, err
+}
+
 const jobRunByID = `-- name: JobRunByID :one
 SELECT id, job_id, igloo_id, owner_id, status, reason, trigger, due_at, queued_at, started_at, ended_at, exit_code, log_ref, output_files_json, heartbeat_at, igloo_was, start_asked_at, sent_at, settled_at FROM job_runs WHERE id = $1
 `
@@ -870,8 +884,10 @@ func (q *Queries) OpenRunsOfJob(ctx context.Context, jobID pgtype.UUID) ([]JobRu
 
 const pruneJobRuns = `-- name: PruneJobRuns :execrows
 DELETE FROM job_runs WHERE ended_at < $1 AND settled_at IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND h.owner_id = job_runs.owner_id)
 `
 
+// Never the runs of an igloo on legal hold, or of its owner's other igloos.
 func (q *Queries) PruneJobRuns(ctx context.Context, before pgtype.Timestamptz) (int64, error) {
 	result, err := q.db.Exec(ctx, pruneJobRuns, before)
 	if err != nil {

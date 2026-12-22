@@ -422,7 +422,9 @@ func (j *Jobs) newLog(req agentapi.JobStart) (*os.File, error) {
 		return nil, err
 	}
 	defer func() { _ = home.Close() }()
-	j.prune(home, time.Now().AddDate(0, 0, -req.KeepLogDays))
+	if req.KeepLogDays > 0 {
+		j.prune(home, time.Now().AddDate(0, 0, -req.KeepLogDays))
+	}
 	uid, gid, err := homeOwner(j.Root)
 	if err != nil {
 		return nil, err
