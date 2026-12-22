@@ -87,6 +87,37 @@ func (s *Service) ThisMonth() (string, error) {
 	return s.Now().In(zone).Format("2006-01"), nil
 }
 
+// Amount is money in one currency.
+type Amount struct {
+	Currency string
+	Total    float64
+}
+
+// QuarterCosts is what each person's igloos cost since the calendar quarter
+// began, for the people whose igloos cost anything; nil before the first
+// rates (spec §13.3).
+func (s *Service) QuarterCosts(ctx context.Context, users []string) (map[string][]Amount, error) {
+	rates, err := s.RatesNow(ctx)
+	if err != nil || rates == nil {
+		return nil, err
+	}
+	zone, err := s.zone()
+	if err != nil {
+		return nil, err
+	}
+	now := s.Now().In(zone)
+	quarter := time.Date(now.Year(), (now.Month()-1)/3*3+1, 1, 0, 0, 0, 0, zone)
+	rows, err := store.New(s.db).CostsByUserSince(ctx, store.CostsByUserSinceParams{Users: keys(users), FromHour: at(quarter)})
+	if err != nil {
+		return nil, fmt.Errorf("metering: quarter costs: %w", err)
+	}
+	out := map[string][]Amount{}
+	for _, r := range rows {
+		out[r.UserID.String()] = append(out[r.UserID.String()], Amount{r.Currency, r.Total})
+	}
+	return out, nil
+}
+
 func maybe(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }
 
 func keys(ids []string) []pgtype.UUID {

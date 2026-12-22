@@ -6368,6 +6368,9 @@ type AccessReviewItem struct {
 	// ApplyError Why a removal could not take effect.
 	ApplyError *string `json:"apply_error,omitempty"`
 
+	// CostThisQuarter What the person's igloos cost since the calendar quarter began, one amount for each currency; empty when nothing. Left out while no usage rates are in force.
+	CostThisQuarter *[]Money `json:"cost_this_quarter,omitempty"`
+
 	// CrossingDetail For a wall crossing (spec §5.9), with whom and across which barrier.
 	CrossingDetail *string `json:"crossing_detail,omitempty"`
 
@@ -10117,6 +10120,12 @@ type MockPerson struct {
 
 	// Note What this person demonstrates.
 	Note string `json:"note"`
+}
+
+// Money defines model for Money.
+type Money struct {
+	Amount   float64 `json:"amount"`
+	Currency string  `json:"currency"`
 }
 
 // MyData defines model for MyData.

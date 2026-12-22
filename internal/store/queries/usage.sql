@@ -205,3 +205,13 @@ WHERE c.hour >= @from_hour AND c.hour < @to_hour AND (c.hour, c.igloo_id) > (@af
   AND (sqlc.narg(cost_centre)::text IS NULL OR c.cost_centre = sqlc.narg(cost_centre))
   AND (sqlc.narg(template_id)::text IS NULL OR c.template_id = sqlc.narg(template_id))
 ORDER BY c.hour, c.igloo_id LIMIT @max_rows;
+
+-- name: CostsByUserSince :many
+-- What people's igloos cost since a time, each currency apart, the earliest
+-- first. Hours without a price are left out.
+SELECT c.user_id, c.currency::text AS currency, sum(c.cpu_cost + c.memory_cost + c.disk_cost + c.snapshot_cost + c.archive_cost
+    + c.backup_cost + c.egress_cost + c.ai_cost + c.gpu_cost + c.windows_cost)::float8 AS total
+FROM usage_costs c
+WHERE c.user_id = ANY(@users::uuid[]) AND c.hour >= @from_hour AND c.currency <> ''
+GROUP BY c.user_id, c.currency
+ORDER BY c.user_id, min(c.hour);

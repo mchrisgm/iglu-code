@@ -16944,6 +16944,11 @@ components:
           type: string
           format: date-time
           description: The last time any of the person's igloos was in use.
+        cost_this_quarter:
+          type: array
+          description: What the person's igloos cost since the calendar quarter began, one amount for each currency; empty when nothing. Left out while no usage rates are in force.
+          items:
+            $ref: "#/components/schemas/Money"
         group_policies:
           type: array
           description: The policies the item's group carries, at their current versions; what this membership gives.
@@ -21650,6 +21655,12 @@ components:
         windows_vm_hours:
           type: number
           format: double
+    Money:
+      type: object
+      required: [currency, amount]
+      properties:
+        currency: {type: string}
+        amount: {type: number, format: double}
     UsageCost:
       type: object
       description: What it cost, by what is charged for.

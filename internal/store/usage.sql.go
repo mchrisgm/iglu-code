@@ -11,6 +11,48 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const costsByUserSince = `-- name: CostsByUserSince :many
+SELECT c.user_id, c.currency::text AS currency, sum(c.cpu_cost + c.memory_cost + c.disk_cost + c.snapshot_cost + c.archive_cost
+    + c.backup_cost + c.egress_cost + c.ai_cost + c.gpu_cost + c.windows_cost)::float8 AS total
+FROM usage_costs c
+WHERE c.user_id = ANY($1::uuid[]) AND c.hour >= $2 AND c.currency <> ''
+GROUP BY c.user_id, c.currency
+ORDER BY c.user_id, min(c.hour)
+`
+
+type CostsByUserSinceParams struct {
+	Users    []pgtype.UUID
+	FromHour pgtype.Timestamptz
+}
+
+type CostsByUserSinceRow struct {
+	UserID   pgtype.UUID
+	Currency string
+	Total    float64
+}
+
+// What people's igloos cost since a time, each currency apart, the earliest
+// first. Hours without a price are left out.
+func (q *Queries) CostsByUserSince(ctx context.Context, arg CostsByUserSinceParams) ([]CostsByUserSinceRow, error) {
+	rows, err := q.db.Query(ctx, costsByUserSince, arg.Users, arg.FromHour)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CostsByUserSinceRow
+	for rows.Next() {
+		var i CostsByUserSinceRow
+		if err := rows.Scan(&i.UserID, &i.Currency, &i.Total); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteUsageRates = `-- name: DeleteUsageRates :execrows
 DELETE FROM usage_rates WHERE id = $1 AND effective_from > $2
 `

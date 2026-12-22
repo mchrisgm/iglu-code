@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/metering"
 )
 
@@ -230,5 +231,44 @@ func TestRatesGoThroughChangeApproval(t *testing.T) {
 	}
 	if from := f.row(t, `SELECT max(effective_from)::text FROM usage_rates`); !strings.HasPrefix(from, "2026-12-23 10:00:00") {
 		t.Errorf("rates approved late begin %s", from)
+	}
+}
+
+// A reviewer sees what each person's igloos cost this quarter (spec §13.3).
+func TestAReviewerSeesWhatAPersonCostThisQuarter(t *testing.T) {
+	f := usageServer(t)
+	f.exec(t, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, f.tech, f.aliceID)
+	f.exec(t, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, f.tech, userID(t, f.pool, "Erin Evans"))
+	f.hour(t, "2026-09-10 09:00Z", f.aliceID, f.quant, "CC-1", "risk") // last quarter
+	c, err := f.s.reviews.Create(t.Context(), accessreviews.Draft{Name: "Q4", GroupIDs: []string{f.tech}, ReviewerRule: "group_owners", Cadence: "one_off",
+		StartAt: time.Now().Add(-time.Minute), DueAt: time.Now().AddDate(0, 0, 14), AutoAction: "keep"}, f.daveID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	costs := func(items []AccessReviewItem) string {
+		out := ""
+		for _, i := range items {
+			if i.CostThisQuarter == nil {
+				out += *i.UserName + " unknown; "
+				continue
+			}
+			out += fmt.Sprintf("%s %v; ", *i.UserName, *i.CostThisQuarter)
+		}
+		return out
+	}
+	mine := decode[ListMyReviews200JSONResponse](t, call(f.s, http.MethodGet, "/api/reviews/mine", f.dave)).Items
+	if got := costs(mine); got != "Alice Adams [{0.56 GBP}]; Erin Evans []; " {
+		t.Errorf("Dave sees %q", got)
+	}
+	got, err := f.s.GetAccessReview(t.Context(), GetAccessReviewRequestObject{Id: mustUUID(c.ID)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := costs(got.(GetAccessReview200JSONResponse).Items); got != "Alice Adams [{0.56 GBP}]; Erin Evans []; " {
+		t.Errorf("the campaign shows %q", got)
+	}
+	f.exec(t, `DELETE FROM usage_rates`)
+	if got := costs(decode[ListMyReviews200JSONResponse](t, call(f.s, http.MethodGet, "/api/reviews/mine", f.dave)).Items); got != "Alice Adams unknown; Erin Evans unknown; " {
+		t.Errorf("without rates Dave sees %q", got)
 	}
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byGroup, decisionWords, draftFrom, draftProblems, dueWords, filtered, givesWords, howWords, removalWords, inactive, noFilter, progress, trainingWords, type ReviewItem } from './reviewView'
+import { byGroup, costWords, decisionWords, draftFrom, draftProblems, dueWords, filtered, givesWords, howWords, removalWords, inactive, noFilter, progress, trainingWords, type ReviewItem } from './reviewView'
 
 const now = Date.parse('2026-12-21T09:00:00Z')
 const day = 24 * 60 * 60 * 1000
@@ -22,6 +22,13 @@ describe('reviewView', () => {
     expect(trainingWords(item({}))).toBeUndefined()
     expect(trainingWords(item({ training: { required: 2, passed: 2, overdue: 0 } }))).toBe('Training 2 of 2 passed')
     expect(trainingWords(item({ training: { required: 2, passed: 0, overdue: 1 } }))).toBe('Training 0 of 2 passed, 1 overdue')
+  })
+
+  it('says what the person cost this quarter', () => {
+    expect(costWords(item({}))).toBeUndefined()
+    expect(costWords(item({ cost_this_quarter: [] }))).toBe('No cost this quarter')
+    expect(costWords(item({ cost_this_quarter: [{ currency: 'GBP', amount: 1234.5 }] }))).toBe('Cost £1,234.50 this quarter')
+    expect(costWords(item({ cost_this_quarter: [{ currency: 'GBP', amount: 1 }, { currency: 'EUR', amount: 2 }] }))).toBe('Cost £1.00 and €2.00 this quarter')
   })
 
   it('says how the access was given', () => {

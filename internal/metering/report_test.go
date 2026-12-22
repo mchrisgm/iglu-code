@@ -2,6 +2,7 @@ package metering
 
 import (
 	"errors"
+	"math"
 	"slices"
 	"testing"
 	"time"
@@ -315,5 +316,31 @@ func TestTheHourlyExportHasEveryHour(t *testing.T) {
 	stop := errors.New("stop")
 	if err := f.svc.EachHour(t.Context(), december(), func(HourRow) error { return stop }); !errors.Is(err, stop) {
 		t.Errorf("the caller's error is lost: %v", err)
+	}
+}
+
+// What an access reviewer sees beside a person (spec §13.3): this quarter in
+// the organisation's time zone, each currency apart, hours without a price
+// left out.
+func TestQuarterCostsStartWithTheQuarter(t *testing.T) {
+	f := newFixture(t)
+	if got, err := f.svc.QuarterCosts(t.Context(), []string{f.owner}); err != nil || got != nil {
+		t.Fatalf("before any rates = %v, %v; want nothing to show", got, err)
+	}
+	f.inForce(t, "2026-10-01 00:00Z", Rates{Currency: "GBP", Basis: "allocated", PerVCPUHour: 1})
+	f.inForce(t, "2026-11-01 00:00Z", Rates{Currency: "EUR", Basis: "allocated", PerVCPUHour: 1})
+	f.svc.settings.(values)["system.display_tz"] = `"Europe/London"`
+	// The quarter began at 23:00 UTC, London being an hour ahead: that hour
+	// has no price yet, the one before it is last quarter's.
+	for _, at := range []string{"2026-09-30 22:00Z", "2026-09-30 23:00Z", "2026-10-02 09:00Z", "2026-10-03 09:00Z", "2026-12-10 09:00Z"} {
+		f.hour(t, at)
+	}
+	got, err := f.svc.QuarterCosts(t.Context(), []string{f.owner, "00000000-0000-0000-0000-000000000001"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || len(got[f.owner]) != 2 || got[f.owner][0].Currency != "GBP" || got[f.owner][1].Currency != "EUR" ||
+		math.Abs(got[f.owner][0].Total-2*got[f.owner][1].Total) > 1e-9 || got[f.owner][1].Total <= 0 {
+		t.Fatalf("costs = %+v", got)
 	}
 }

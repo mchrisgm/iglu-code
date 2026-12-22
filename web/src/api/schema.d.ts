@@ -9850,6 +9850,8 @@ export interface components {
              * @description The last time any of the person's igloos was in use.
              */
             last_igloo_activity_at?: string;
+            /** @description What the person's igloos cost since the calendar quarter began, one amount for each currency; empty when nothing. Left out while no usage rates are in force. */
+            cost_this_quarter?: components["schemas"]["Money"][];
             /** @description The policies the item's group carries, at their current versions; what this membership gives. */
             group_policies?: components["schemas"]["PolicyVersionRef"][];
             /** Format: uuid */
@@ -12847,6 +12849,11 @@ export interface components {
             gpu_hours: number;
             /** Format: double */
             windows_vm_hours: number;
+        };
+        Money: {
+            currency: string;
+            /** Format: double */
+            amount: number;
         };
         /** @description What it cost, by what is charged for. */
         UsageCost: {
