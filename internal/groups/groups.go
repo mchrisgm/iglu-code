@@ -487,6 +487,12 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	} else if n > 0 {
 		return &Problem{"is_side", fmt.Sprintf("%s is the barrier side of a data source. Give that source another side first.", all[key.String()].Name)}
 	}
+	// Nor does an anomaly rule, and one without its groups is about everyone.
+	if rules, err := q.RulesNamingGroup(ctx, key); err != nil {
+		return fmt.Errorf("groups: %w", err)
+	} else if len(rules) > 0 {
+		return &Problem{"in_rule", fmt.Sprintf("The anomaly rule %s names %s. Take it out of the rule first.", rules[0], all[key.String()].Name)}
+	}
 	err = s.leaving(ctx, tx, func() error { return q.DeleteGroup(ctx, key) }) // members inherit its parents' roles
 	if err != nil {
 		// A barrier's side names the group with a restricting foreign key (§5.9).

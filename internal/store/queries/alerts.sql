@@ -15,7 +15,29 @@ UPDATE anomaly_rules SET name = @name, description = @description, condition_jso
 WHERE id = @id AND version = @version;
 
 -- name: DeleteAnomalyRule :execrows
-DELETE FROM anomaly_rules WHERE id = @id AND version = @version AND NOT builtin;
+DELETE FROM anomaly_rules WHERE id = @id AND NOT builtin;
+
+-- name: FalseAlarmsByGroup :many
+-- Groups with at least @least false alarms of a rule about their own members,
+-- or about the group itself, and all its alerts of the rule. Everyone is no
+-- group to exempt.
+WITH a AS (
+    SELECT t.rule_id, t.user_id, nullif(t.subject_json->>'group_id', '')::uuid AS group_id,
+        count(*) FILTER (WHERE t.status = 'false_positive') AS false_alarms, count(*) AS alerts
+    FROM alerts t WHERE t.first_at > @since AND t.rule_id IN (SELECT x.rule_id FROM alerts x WHERE x.status = 'false_positive' AND x.first_at > @since)
+    GROUP BY 1, 2, 3
+), g AS (
+    SELECT a.rule_id, m.id AS group_id, a.false_alarms, a.alerts FROM a CROSS JOIN LATERAL member_groups_of(a.user_id) AS m(id) WHERE a.user_id IS NOT NULL
+    UNION ALL
+    SELECT a.rule_id, a.group_id, a.false_alarms, a.alerts FROM a WHERE a.group_id IS NOT NULL
+)
+SELECT g.rule_id, g.group_id::uuid AS group_id, groups.name, sum(g.false_alarms)::int AS false_alarms, sum(g.alerts)::int AS alerts
+FROM g JOIN groups ON groups.id = g.group_id AND NOT (groups.is_builtin AND groups.name = 'Everyone')
+GROUP BY 1, 2, 3 HAVING sum(g.false_alarms) >= @least::int
+ORDER BY 1, 4 DESC, 5, lower(groups.name);
+
+-- name: ExistingPatterns :many
+SELECT id FROM dlp_patterns WHERE id = ANY(@ids::text[]);
 
 -- name: RulesNamingGroup :many
 SELECT name FROM anomaly_rules WHERE @group_id::uuid = ANY(scope_group_ids) OR @group_id::uuid = ANY(exempt_group_ids) ORDER BY lower(name);

@@ -28,7 +28,7 @@ import (
 // folders maps a bundle's folders to the kind of object each file holds.
 var folders = map[string]string{"settings": "settings", "policies": "policies", "groups": "groups", "roles": "roles",
 	"role-assignments": "role_assignments", "egress-sets": "egress_sets", "package-registries": "package_registries",
-	"package-profiles": "package_profiles", "ca-bundles": "ca_bundles", "secrets": "secrets", "data-sources": "data_sources", "code-quality-profiles": "code_quality_profiles", "dlp-patterns": "dlp_patterns", "naming-rules": "naming_rules", "repo-locations": "repo_locations", "repo-templates": "repo_templates", "ai-providers": "ai_providers", "templates": "templates", "runtimes": "runtimes",
+	"package-profiles": "package_profiles", "ca-bundles": "ca_bundles", "secrets": "secrets", "data-sources": "data_sources", "code-quality-profiles": "code_quality_profiles", "dlp-patterns": "dlp_patterns", "anomaly-rules": "anomaly_rules", "naming-rules": "naming_rules", "repo-locations": "repo_locations", "repo-templates": "repo_templates", "ai-providers": "ai_providers", "templates": "templates", "runtimes": "runtimes",
 	"access-reviews": "access_reviews", "pending-users": "pending_users", "igloos": "igloos", "presets": "presets",
 	"tutorials": "tutorials", "tutorial-images": "tutorial_images", "projects": "projects",
 	"status-components":      "status_components",
@@ -259,6 +259,9 @@ type AIProviderFile = aiProviderFile
 // DLPPatternFile is a bundle's dlpPatternFile.
 type DLPPatternFile = dlpPatternFile
 
+// AnomalyRuleFile is a bundle's anomalyRuleFile.
+type AnomalyRuleFile = anomalyRuleFile
+
 // CABundleFile is a bundle's caBundleFile.
 type CABundleFile = caBundleFile
 
@@ -344,6 +347,8 @@ func newObject(kind string) any {
 		return &aiProviderFile{}
 	case "dlp_patterns":
 		return &dlpPatternFile{}
+	case "anomaly_rules":
+		return &anomalyRuleFile{}
 	case "secrets":
 		return &secretFile{}
 	case "data_sources":
@@ -518,6 +523,10 @@ func references(o object) []reference {
 		add("groups", f.SideB...)
 	case *overrideFile:
 		add("user", f.User)
+	case *anomalyRuleFile:
+		add("groups", f.Scope...)
+		add("groups", f.Exempt...)
+		add("dlp_patterns", f.Condition.Patterns...)
 	case *projectFile:
 		add("user", f.Owner)
 		add("user", f.Collaborators...)

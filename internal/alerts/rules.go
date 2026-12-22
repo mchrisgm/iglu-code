@@ -30,25 +30,25 @@ const (
 type Condition struct {
 	// NoInteractive and NoJob: nobody used the igloo in the window, and no
 	// job ran in it.
-	NoInteractive bool `json:"no_interactive,omitempty"`
-	NoJob         bool `json:"no_job,omitempty"`
+	NoInteractive bool `json:"no_interactive,omitempty" yaml:"no_interactive,omitempty"`
+	NoJob         bool `json:"no_job,omitempty" yaml:"no_job,omitempty"`
 	// Hosts are names, or suffixes such as .example.com.
-	Hosts []string `json:"hosts,omitempty"`
+	Hosts []string `json:"hosts,omitempty" yaml:"hosts,omitempty"`
 	// BaselineFactor also fires at this many times what is normal; 0 is off.
-	BaselineFactor  float64  `json:"baseline_factor,omitempty"`
-	Classifications []string `json:"classifications,omitempty"`
+	BaselineFactor  float64  `json:"baseline_factor,omitempty" yaml:"baseline_factor,omitempty"`
+	Classifications []string `json:"classifications,omitempty" yaml:"classifications,omitempty"`
 	// ErrorPercent also fires when more of a site's answers are 5xx; 0 is off.
-	ErrorPercent float64 `json:"error_percent,omitempty"`
+	ErrorPercent float64 `json:"error_percent,omitempty" yaml:"error_percent,omitempty"`
 	// StopAfterMinutes delays the stop action while the rule keeps firing.
-	StopAfterMinutes int `json:"stop_after_minutes,omitempty"`
+	StopAfterMinutes int `json:"stop_after_minutes,omitempty" yaml:"stop_after_minutes,omitempty"`
 	// NewPlace also fires at a sign-in from somewhere new for that person.
-	NewPlace bool `json:"new_place,omitempty"`
+	NewPlace bool `json:"new_place,omitempty" yaml:"new_place,omitempty"`
 	// Patterns are DLP patterns of which one hit is enough.
-	Patterns []string `json:"patterns,omitempty"`
-	Keywords []string `json:"keywords,omitempty"`
+	Patterns []string `json:"patterns,omitempty" yaml:"patterns,omitempty"`
+	Keywords []string `json:"keywords,omitempty" yaml:"keywords,omitempty"`
 	// FromHour up to ToHour, in the zone Iglu shows times in, may pass midnight.
-	FromHour *int `json:"from_hour,omitempty"`
-	ToHour   *int `json:"to_hour,omitempty"`
+	FromHour *int `json:"from_hour,omitempty" yaml:"from_hour,omitempty"`
+	ToHour   *int `json:"to_hour,omitempty" yaml:"to_hour,omitempty"`
 }
 
 // Draft is a rule as someone wants it to be.

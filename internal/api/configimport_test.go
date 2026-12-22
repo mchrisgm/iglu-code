@@ -296,6 +296,10 @@ func TestAnImportPutsBackCataloguesTemplatesAndReviews(t *testing.T) {
 	}
 	carolID := userID(t, pool, "Carol Clark")
 	pemText, _ := json.Marshal(testCAPEM(t))
+	var desk string
+	if err := pool.QueryRow(ctx, `INSERT INTO groups (name) VALUES ('Desk') RETURNING id::text`).Scan(&desk); err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range []struct{ path, body string }{
 		{"/api/admin/ca-bundles", `{"id":"firm-root","name":"Firm root","pem":` + string(pemText) + `}`},
 		{"/api/admin/package-registries", `{"id":"nexus-pypi","name":"Nexus PyPI","ecosystem":"pip","url":"https://nexus.firm.example/simple/","ca_bundle":"firm-root"}`},
@@ -303,6 +307,8 @@ func TestAnImportPutsBackCataloguesTemplatesAndReviews(t *testing.T) {
 		{"/api/admin/egress-sets", `{"id":"github","name":"GitHub","domains":["github.com"],"owner":"` + carolID + `","review_due":"2027-06-01"}`},
 		{"/api/admin/code-quality-profiles", `{"id":"analysts","name":"Analysts","hooks":["nbstripout"],"max_file_kb":2048}`},
 		{"/api/admin/dlp-patterns", `{"id":"client-id","name":"Client id","regex":"CL-[0-9]{6}"}`},
+		{"/api/admin/anomaly-rules", `{"id":"desk-jobs","name":"Desk jobs","signal":"job_runtime","window_minutes":60,"threshold":12.5,"severity":"low","scope_groups":["` + desk + `"],
+			"actions":["alert","notify_owner"],"cooldown_minutes":1440,"enabled":true}`},
 		{"/api/admin/secrets", `{"id":"db-pass","name":"Database password","keyvault_secret_name":"db-pass","env_var":"DB_PASS"}`},
 		{"/api/admin/access-reviews", `{"name":"Desk Q1","reviewer_rule":"named_users","reviewer_ids":["` + carolID + `"],"cadence":"one_off",
 			"start_at":"2027-01-01T00:00:00Z","due_at":"2027-01-15T00:00:00Z","auto_action_on_no_response":"keep"}`},
@@ -317,7 +323,7 @@ func TestAnImportPutsBackCataloguesTemplatesAndReviews(t *testing.T) {
 		t.Fatal(err)
 	}
 	bundle := send(s, http.MethodPost, "/api/admin/export",
-		`{"kinds":["ca_bundles","package_registries","package_profiles","egress_sets","secrets","code_quality_profiles","dlp_patterns","templates","access_reviews"]}`, carol).Body.Bytes()
+		`{"kinds":["ca_bundles","package_registries","package_profiles","egress_sets","secrets","code_quality_profiles","dlp_patterns","anomaly_rules","templates","access_reviews"]}`, carol).Body.Bytes()
 
 	// Since the export: the profile, registry and bundle went, the egress set
 	// changed and another came, version 2 was blocked and the review dropped.
@@ -347,6 +353,12 @@ func TestAnImportPutsBackCataloguesTemplatesAndReviews(t *testing.T) {
 	if rec := send(s, http.MethodPatch, "/api/admin/dlp-patterns/client-id", `{"name":"Client id","regex":"CL-[0-9]{7}","version":1}`, carol); rec.Code != http.StatusOK {
 		t.Fatalf("change the DLP pattern = %d %s", rec.Code, rec.Body)
 	}
+	if rec := send(s, http.MethodPut, "/api/admin/anomaly-rules/desk-jobs", `{"name":"Desk jobs","window_minutes":60,"threshold":1,"severity":"low","actions":["alert"],"cooldown_minutes":60,"enabled":false,"version":1}`, carol); rec.Code != http.StatusOK {
+		t.Fatalf("change the anomaly rule = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/anomaly-rules", `{"id":"stray","name":"Stray","signal":"job_runtime","window_minutes":60,"threshold":1,"severity":"low","actions":["alert"],"cooldown_minutes":60,"enabled":true}`, carol); rec.Code != http.StatusCreated {
+		t.Fatalf("stray rule = %d %s", rec.Code, rec.Body)
+	}
 	if rec := send(s, http.MethodPost, "/api/admin/egress-sets", `{"id":"stray","name":"Stray","domains":["stray.example"],"owner":"`+carolID+`","review_due":"2027-06-01"}`, carol); rec.Code != http.StatusCreated {
 		t.Fatalf("stray = %d %s", rec.Code, rec.Body)
 	}
@@ -361,7 +373,7 @@ func TestAnImportPutsBackCataloguesTemplatesAndReviews(t *testing.T) {
 	}
 	want := map[string]ImportValidationObjectsAction{"ca-bundles/firm-root": "create", "package-registries/nexus-pypi": "create",
 		"package-profiles/data-science": "create", "egress-sets/github": "update", "egress-sets/stray": "delete", "secrets/db-pass": "unchanged",
-		"code-quality-profiles/analysts": "update", "code-quality-profiles/firm": "unchanged", "dlp-patterns/client-id": "update", "dlp-patterns/isin": "unchanged", "templates/base": "update", "access-reviews/desk-q1": "create", "access-reviews/sweep": "create"}
+		"code-quality-profiles/analysts": "update", "code-quality-profiles/firm": "unchanged", "dlp-patterns/client-id": "update", "dlp-patterns/isin": "unchanged", "anomaly-rules/desk-jobs": "update", "anomaly-rules/stray": "delete", "anomaly-rules/crypto-mining": "unchanged", "templates/base": "update", "access-reviews/desk-q1": "create", "access-reviews/sweep": "create"}
 	for path, action := range want {
 		if got[path] != action {
 			t.Fatalf("diff = %v, want %v", got, want)
@@ -385,6 +397,12 @@ func TestAnImportPutsBackCataloguesTemplatesAndReviews(t *testing.T) {
 	}
 	if p, err := s.dlpPatterns.Get(ctx, "client-id"); err != nil || p.Regex != "CL-[0-9]{6}" {
 		t.Fatalf("the DLP pattern = %+v %v", p, err)
+	}
+	if r, err := s.alerts.Rule(ctx, "desk-jobs"); err != nil || r.Threshold != 12.5 || !slices.Equal(r.Scope, []string{desk}) || !r.Enabled {
+		t.Fatalf("the anomaly rule = %+v %v", r, err)
+	}
+	if _, err := s.alerts.Rule(ctx, "stray"); err == nil {
+		t.Fatal("mirror mode keeps a rule the bundle lacks")
 	}
 	if set, err := s.egressSets.Get(ctx, "github"); err != nil || !slices.Equal(set.Domains, []string{"github.com"}) {
 		t.Fatalf("the set = %+v %v", set, err)

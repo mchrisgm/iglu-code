@@ -312,6 +312,135 @@ func (e AdminWarningCode) Valid() bool {
 	}
 }
 
+// Defines values for AlertSeverity.
+const (
+	AlertSeverityCritical AlertSeverity = "critical"
+	AlertSeverityHigh     AlertSeverity = "high"
+	AlertSeverityLow      AlertSeverity = "low"
+	AlertSeverityMedium   AlertSeverity = "medium"
+)
+
+// Valid indicates whether the value is a known member of the AlertSeverity enum.
+func (e AlertSeverity) Valid() bool {
+	switch e {
+	case AlertSeverityCritical:
+		return true
+	case AlertSeverityHigh:
+		return true
+	case AlertSeverityLow:
+		return true
+	case AlertSeverityMedium:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AnomalyConditionClassifications.
+const (
+	AnomalyConditionClassificationsConfidential AnomalyConditionClassifications = "confidential"
+	AnomalyConditionClassificationsInternal     AnomalyConditionClassifications = "internal"
+	AnomalyConditionClassificationsPublic       AnomalyConditionClassifications = "public"
+	AnomalyConditionClassificationsRestricted   AnomalyConditionClassifications = "restricted"
+)
+
+// Valid indicates whether the value is a known member of the AnomalyConditionClassifications enum.
+func (e AnomalyConditionClassifications) Valid() bool {
+	switch e {
+	case AnomalyConditionClassificationsConfidential:
+		return true
+	case AnomalyConditionClassificationsInternal:
+		return true
+	case AnomalyConditionClassificationsPublic:
+		return true
+	case AnomalyConditionClassificationsRestricted:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AnomalyRuleActions.
+const (
+	AnomalyRuleActionsAlert       AnomalyRuleActions = "alert"
+	AnomalyRuleActionsFreezeUser  AnomalyRuleActions = "freeze_user"
+	AnomalyRuleActionsNotifyOwner AnomalyRuleActions = "notify_owner"
+	AnomalyRuleActionsQuarantine  AnomalyRuleActions = "quarantine"
+	AnomalyRuleActionsStop        AnomalyRuleActions = "stop"
+)
+
+// Valid indicates whether the value is a known member of the AnomalyRuleActions enum.
+func (e AnomalyRuleActions) Valid() bool {
+	switch e {
+	case AnomalyRuleActionsAlert:
+		return true
+	case AnomalyRuleActionsFreezeUser:
+		return true
+	case AnomalyRuleActionsNotifyOwner:
+		return true
+	case AnomalyRuleActionsQuarantine:
+		return true
+	case AnomalyRuleActionsStop:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AnomalyRuleDraftActions.
+const (
+	AnomalyRuleDraftActionsAlert       AnomalyRuleDraftActions = "alert"
+	AnomalyRuleDraftActionsFreezeUser  AnomalyRuleDraftActions = "freeze_user"
+	AnomalyRuleDraftActionsNotifyOwner AnomalyRuleDraftActions = "notify_owner"
+	AnomalyRuleDraftActionsQuarantine  AnomalyRuleDraftActions = "quarantine"
+	AnomalyRuleDraftActionsStop        AnomalyRuleDraftActions = "stop"
+)
+
+// Valid indicates whether the value is a known member of the AnomalyRuleDraftActions enum.
+func (e AnomalyRuleDraftActions) Valid() bool {
+	switch e {
+	case AnomalyRuleDraftActionsAlert:
+		return true
+	case AnomalyRuleDraftActionsFreezeUser:
+		return true
+	case AnomalyRuleDraftActionsNotifyOwner:
+		return true
+	case AnomalyRuleDraftActionsQuarantine:
+		return true
+	case AnomalyRuleDraftActionsStop:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AnomalySignalUnit.
+const (
+	Count   AnomalySignalUnit = "count"
+	Gb      AnomalySignalUnit = "gb"
+	Hours   AnomalySignalUnit = "hours"
+	Percent AnomalySignalUnit = "percent"
+	Times   AnomalySignalUnit = "times"
+)
+
+// Valid indicates whether the value is a known member of the AnomalySignalUnit enum.
+func (e AnomalySignalUnit) Valid() bool {
+	switch e {
+	case Count:
+		return true
+	case Gb:
+		return true
+	case Hours:
+		return true
+	case Percent:
+		return true
+	case Times:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ApprovalKind.
 const (
 	ApprovalKindAccess   ApprovalKind = "access"
@@ -1522,6 +1651,7 @@ func (e ExportSelectionFormat) Valid() bool {
 const (
 	ExportSelectionKindsAccessReviews       ExportSelectionKinds = "access_reviews"
 	ExportSelectionKindsAiProviders         ExportSelectionKinds = "ai_providers"
+	ExportSelectionKindsAnomalyRules        ExportSelectionKinds = "anomaly_rules"
 	ExportSelectionKindsBarriers            ExportSelectionKinds = "barriers"
 	ExportSelectionKindsCaBundles           ExportSelectionKinds = "ca_bundles"
 	ExportSelectionKindsCodeQualityProfiles ExportSelectionKinds = "code_quality_profiles"
@@ -1555,6 +1685,8 @@ func (e ExportSelectionKinds) Valid() bool {
 	case ExportSelectionKindsAccessReviews:
 		return true
 	case ExportSelectionKindsAiProviders:
+		return true
+	case ExportSelectionKindsAnomalyRules:
 		return true
 	case ExportSelectionKindsBarriers:
 		return true
@@ -2744,19 +2876,19 @@ func (e NewProjectRepoVisibility) Valid() bool {
 
 // Defines values for NotificationSeverity.
 const (
-	Critical NotificationSeverity = "critical"
-	Info     NotificationSeverity = "info"
-	Warning  NotificationSeverity = "warning"
+	NotificationSeverityCritical NotificationSeverity = "critical"
+	NotificationSeverityInfo     NotificationSeverity = "info"
+	NotificationSeverityWarning  NotificationSeverity = "warning"
 )
 
 // Valid indicates whether the value is a known member of the NotificationSeverity enum.
 func (e NotificationSeverity) Valid() bool {
 	switch e {
-	case Critical:
+	case NotificationSeverityCritical:
 		return true
-	case Info:
+	case NotificationSeverityInfo:
 		return true
-	case Warning:
+	case NotificationSeverityWarning:
 		return true
 	default:
 		return false
@@ -4389,6 +4521,7 @@ func (e UsageScope) Valid() bool {
 // Defines values for VersionedKind.
 const (
 	VersionedKindAiProvider         VersionedKind = "ai_provider"
+	VersionedKindAnomalyRule        VersionedKind = "anomaly_rule"
 	VersionedKindBarrier            VersionedKind = "barrier"
 	VersionedKindBudget             VersionedKind = "budget"
 	VersionedKindCaBundle           VersionedKind = "ca_bundle"
@@ -4421,6 +4554,8 @@ const (
 func (e VersionedKind) Valid() bool {
 	switch e {
 	case VersionedKindAiProvider:
+		return true
+	case VersionedKindAnomalyRule:
 		return true
 	case VersionedKindBarrier:
 		return true
@@ -4527,6 +4662,78 @@ func (e ExportAIProviderParamsFormat) Valid() bool {
 	case ExportAIProviderParamsFormatJson:
 		return true
 	case ExportAIProviderParamsFormatYaml:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateAnomalyRuleJSONBodyActions.
+const (
+	CreateAnomalyRuleJSONBodyActionsAlert       CreateAnomalyRuleJSONBodyActions = "alert"
+	CreateAnomalyRuleJSONBodyActionsFreezeUser  CreateAnomalyRuleJSONBodyActions = "freeze_user"
+	CreateAnomalyRuleJSONBodyActionsNotifyOwner CreateAnomalyRuleJSONBodyActions = "notify_owner"
+	CreateAnomalyRuleJSONBodyActionsQuarantine  CreateAnomalyRuleJSONBodyActions = "quarantine"
+	CreateAnomalyRuleJSONBodyActionsStop        CreateAnomalyRuleJSONBodyActions = "stop"
+)
+
+// Valid indicates whether the value is a known member of the CreateAnomalyRuleJSONBodyActions enum.
+func (e CreateAnomalyRuleJSONBodyActions) Valid() bool {
+	switch e {
+	case CreateAnomalyRuleJSONBodyActionsAlert:
+		return true
+	case CreateAnomalyRuleJSONBodyActionsFreezeUser:
+		return true
+	case CreateAnomalyRuleJSONBodyActionsNotifyOwner:
+		return true
+	case CreateAnomalyRuleJSONBodyActionsQuarantine:
+		return true
+	case CreateAnomalyRuleJSONBodyActionsStop:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeAnomalyRuleJSONBodyActions.
+const (
+	ChangeAnomalyRuleJSONBodyActionsAlert       ChangeAnomalyRuleJSONBodyActions = "alert"
+	ChangeAnomalyRuleJSONBodyActionsFreezeUser  ChangeAnomalyRuleJSONBodyActions = "freeze_user"
+	ChangeAnomalyRuleJSONBodyActionsNotifyOwner ChangeAnomalyRuleJSONBodyActions = "notify_owner"
+	ChangeAnomalyRuleJSONBodyActionsQuarantine  ChangeAnomalyRuleJSONBodyActions = "quarantine"
+	ChangeAnomalyRuleJSONBodyActionsStop        ChangeAnomalyRuleJSONBodyActions = "stop"
+)
+
+// Valid indicates whether the value is a known member of the ChangeAnomalyRuleJSONBodyActions enum.
+func (e ChangeAnomalyRuleJSONBodyActions) Valid() bool {
+	switch e {
+	case ChangeAnomalyRuleJSONBodyActionsAlert:
+		return true
+	case ChangeAnomalyRuleJSONBodyActionsFreezeUser:
+		return true
+	case ChangeAnomalyRuleJSONBodyActionsNotifyOwner:
+		return true
+	case ChangeAnomalyRuleJSONBodyActionsQuarantine:
+		return true
+	case ChangeAnomalyRuleJSONBodyActionsStop:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportAnomalyRuleParamsFormat.
+const (
+	ExportAnomalyRuleParamsFormatJson ExportAnomalyRuleParamsFormat = "json"
+	ExportAnomalyRuleParamsFormatYaml ExportAnomalyRuleParamsFormat = "yaml"
+)
+
+// Valid indicates whether the value is a known member of the ExportAnomalyRuleParamsFormat enum.
+func (e ExportAnomalyRuleParamsFormat) Valid() bool {
+	switch e {
+	case ExportAnomalyRuleParamsFormatJson:
+		return true
+	case ExportAnomalyRuleParamsFormatYaml:
 		return true
 	default:
 		return false
@@ -4977,6 +5184,7 @@ func (e ExportGroupParamsFormat) Valid() bool {
 // Defines values for ListObjectVersionsParamsKind.
 const (
 	ListObjectVersionsParamsKindAiProvider         ListObjectVersionsParamsKind = "ai_provider"
+	ListObjectVersionsParamsKindAnomalyRule        ListObjectVersionsParamsKind = "anomaly_rule"
 	ListObjectVersionsParamsKindBarrier            ListObjectVersionsParamsKind = "barrier"
 	ListObjectVersionsParamsKindBudget             ListObjectVersionsParamsKind = "budget"
 	ListObjectVersionsParamsKindCaBundle           ListObjectVersionsParamsKind = "ca_bundle"
@@ -5009,6 +5217,8 @@ const (
 func (e ListObjectVersionsParamsKind) Valid() bool {
 	switch e {
 	case ListObjectVersionsParamsKindAiProvider:
+		return true
+	case ListObjectVersionsParamsKindAnomalyRule:
 		return true
 	case ListObjectVersionsParamsKindBarrier:
 		return true
@@ -5070,6 +5280,7 @@ func (e ListObjectVersionsParamsKind) Valid() bool {
 // Defines values for GetObjectVersionParamsKind.
 const (
 	GetObjectVersionParamsKindAiProvider         GetObjectVersionParamsKind = "ai_provider"
+	GetObjectVersionParamsKindAnomalyRule        GetObjectVersionParamsKind = "anomaly_rule"
 	GetObjectVersionParamsKindBarrier            GetObjectVersionParamsKind = "barrier"
 	GetObjectVersionParamsKindBudget             GetObjectVersionParamsKind = "budget"
 	GetObjectVersionParamsKindCaBundle           GetObjectVersionParamsKind = "ca_bundle"
@@ -5102,6 +5313,8 @@ const (
 func (e GetObjectVersionParamsKind) Valid() bool {
 	switch e {
 	case GetObjectVersionParamsKindAiProvider:
+		return true
+	case GetObjectVersionParamsKindAnomalyRule:
 		return true
 	case GetObjectVersionParamsKindBarrier:
 		return true
@@ -5163,6 +5376,7 @@ func (e GetObjectVersionParamsKind) Valid() bool {
 // Defines values for RollBackObjectVersionParamsKind.
 const (
 	RollBackObjectVersionParamsKindAiProvider         RollBackObjectVersionParamsKind = "ai_provider"
+	RollBackObjectVersionParamsKindAnomalyRule        RollBackObjectVersionParamsKind = "anomaly_rule"
 	RollBackObjectVersionParamsKindBarrier            RollBackObjectVersionParamsKind = "barrier"
 	RollBackObjectVersionParamsKindBudget             RollBackObjectVersionParamsKind = "budget"
 	RollBackObjectVersionParamsKindCaBundle           RollBackObjectVersionParamsKind = "ca_bundle"
@@ -5195,6 +5409,8 @@ const (
 func (e RollBackObjectVersionParamsKind) Valid() bool {
 	switch e {
 	case RollBackObjectVersionParamsKindAiProvider:
+		return true
+	case RollBackObjectVersionParamsKindAnomalyRule:
 		return true
 	case RollBackObjectVersionParamsKindBarrier:
 		return true
@@ -6681,6 +6897,135 @@ type AgentVersion struct {
 	Igloos  int    `json:"igloos"`
 	Version string `json:"version"`
 }
+
+// AlertSeverity defines model for AlertSeverity.
+type AlertSeverity string
+
+// AnomalyCondition What a rule asks beyond its threshold. Each signal takes only the fields it lists.
+type AnomalyCondition struct {
+	// BaselineFactor Also fires at this many times what is normal; 0 leaves it out.
+	BaselineFactor  *float64                           `json:"baseline_factor,omitempty"`
+	Classifications *[]AnomalyConditionClassifications `json:"classifications,omitempty"`
+
+	// ErrorPercent Also fires when more of a site's answers are server errors; 0 leaves it out.
+	ErrorPercent *float64 `json:"error_percent,omitempty"`
+
+	// FromHour The first hour of the night, in the time zone Iglu shows times in.
+	FromHour *int `json:"from_hour,omitempty"`
+
+	// Hosts Host names; one that begins with a dot covers every host below it too.
+	Hosts *[]string `json:"hosts,omitempty"`
+
+	// Keywords Words to find in recorded commands, whatever the case and the spacing.
+	Keywords *[]string `json:"keywords,omitempty"`
+
+	// NewPlace Also fires at a sign-in from a country, or an address range, that is new for the person.
+	NewPlace *bool `json:"new_place,omitempty"`
+
+	// NoInteractive Only while nobody used the igloo in the window.
+	NoInteractive *bool `json:"no_interactive,omitempty"`
+
+	// NoJob Only while no job ran in it.
+	NoJob *bool `json:"no_job,omitempty"`
+
+	// Patterns Ids of DLP patterns of which one hit is enough.
+	Patterns *[]string `json:"patterns,omitempty"`
+
+	// StopAfterMinutes How long the stop waits while the rule keeps firing.
+	StopAfterMinutes *int `json:"stop_after_minutes,omitempty"`
+
+	// ToHour The hour the night ends.
+	ToHour *int `json:"to_hour,omitempty"`
+}
+
+// AnomalyConditionClassifications defines model for AnomalyCondition.Classifications.
+type AnomalyConditionClassifications string
+
+// AnomalyRule A rule that raises alerts (spec §17.2), checked every minute.
+type AnomalyRule struct {
+	// Actions What it does. It always raises an alert, whether or not `alert` is listed.
+	Actions []AnomalyRuleActions `json:"actions"`
+
+	// Builtin It came with Iglu, so it can be turned off but not deleted.
+	Builtin bool `json:"builtin"`
+
+	// Condition What a rule asks beyond its threshold. Each signal takes only the fields it lists.
+	Condition AnomalyCondition `json:"condition"`
+
+	// CooldownMinutes For this long, more of the same is counted on the alert already raised.
+	CooldownMinutes int    `json:"cooldown_minutes"`
+	Description     string `json:"description"`
+	Enabled         bool   `json:"enabled"`
+
+	// ExemptGroups Never people in these groups or those below them.
+	ExemptGroups []NamedRef `json:"exempt_groups"`
+	Id           string     `json:"id"`
+	Name         string     `json:"name"`
+
+	// ScopeGroups Only people in these groups and those below them; empty is everyone.
+	ScopeGroups []NamedRef    `json:"scope_groups"`
+	Severity    AlertSeverity `json:"severity"`
+	Signal      string        `json:"signal"`
+
+	// Threshold The rule fires over this, in its signal's unit; `gpu_idle` fires under it.
+	Threshold float64   `json:"threshold"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Version   int       `json:"version"`
+
+	// WindowMinutes How far back the rule looks each minute.
+	WindowMinutes int `json:"window_minutes"`
+}
+
+// AnomalyRuleActions defines model for AnomalyRule.Actions.
+type AnomalyRuleActions string
+
+// AnomalyRuleDraft defines model for AnomalyRuleDraft.
+type AnomalyRuleDraft struct {
+	// Actions What it does. It always raises an alert, whether or not `alert` is listed.
+	Actions []AnomalyRuleDraftActions `json:"actions"`
+
+	// Condition What a rule asks beyond its threshold. Each signal takes only the fields it lists.
+	Condition *AnomalyCondition `json:"condition,omitempty"`
+
+	// CooldownMinutes For this long, more of the same is counted on the alert already raised.
+	CooldownMinutes int     `json:"cooldown_minutes"`
+	Description     *string `json:"description,omitempty"`
+	Enabled         bool    `json:"enabled"`
+
+	// ExemptGroups Never people in these groups or those below them.
+	ExemptGroups *[]openapi_types.UUID `json:"exempt_groups,omitempty"`
+	Name         string                `json:"name"`
+
+	// ScopeGroups Only people in these groups and those below them; empty is everyone.
+	ScopeGroups *[]openapi_types.UUID `json:"scope_groups,omitempty"`
+	Severity    AlertSeverity         `json:"severity"`
+
+	// Threshold The rule fires over this, in its signal's unit; `gpu_idle` fires under it.
+	Threshold float64 `json:"threshold"`
+
+	// WindowMinutes How far back the rule looks each minute.
+	WindowMinutes int `json:"window_minutes"`
+}
+
+// AnomalyRuleDraftActions defines model for AnomalyRuleDraft.Actions.
+type AnomalyRuleDraftActions string
+
+// AnomalySignal Something a rule can measure (spec §17.1).
+type AnomalySignal struct {
+	Actions []string `json:"actions"`
+
+	// Fields The condition's fields it takes; `hours` is `from_hour` and `to_hour`.
+	Fields []string `json:"fields"`
+	Id     string   `json:"id"`
+	Label  string   `json:"label"`
+
+	// MaxWindowMinutes 0 for one that looks at now, so its rules' window is not used.
+	MaxWindowMinutes int               `json:"max_window_minutes"`
+	Unit             AnomalySignalUnit `json:"unit"`
+}
+
+// AnomalySignalUnit defines model for AnomalySignal.Unit.
+type AnomalySignalUnit string
 
 // Approval defines model for Approval.
 type Approval struct {
@@ -8554,6 +8899,19 @@ type Error struct {
 
 	// Message Text a person can read.
 	Message string `json:"message"`
+}
+
+// ExemptionSuggestion A group a rule keeps raising false alarms about (spec §17.4).
+type ExemptionSuggestion struct {
+	// Alerts All its alerts about them in that time.
+	Alerts int `json:"alerts"`
+
+	// FalseAlarms How many of its alerts about the group's members were marked as false positives in the last 90 days.
+	FalseAlarms int `json:"false_alarms"`
+
+	// Group A group or a person, by id and name.
+	Group NamedRef `json:"group"`
+	Rule  string   `json:"rule"`
 }
 
 // ExportSelection What a configuration bundle holds (spec §13.4).
@@ -13513,6 +13871,133 @@ type ExportAIProviderParams struct {
 // ExportAIProviderParamsFormat defines parameters for ExportAIProvider.
 type ExportAIProviderParamsFormat string
 
+// CreateAnomalyRuleJSONBody defines body for CreateAnomalyRule for application/json ContentType.
+type CreateAnomalyRuleJSONBody struct {
+	// Actions What it does. It always raises an alert, whether or not `alert` is listed.
+	Actions []CreateAnomalyRuleJSONBodyActions `json:"actions"`
+
+	// Condition What a rule asks beyond its threshold. Each signal takes only the fields it lists.
+	Condition *AnomalyCondition `json:"condition,omitempty"`
+
+	// CooldownMinutes For this long, more of the same is counted on the alert already raised.
+	CooldownMinutes int     `json:"cooldown_minutes"`
+	Description     *string `json:"description,omitempty"`
+	Enabled         bool    `json:"enabled"`
+
+	// ExemptGroups Never people in these groups or those below them.
+	ExemptGroups *[]openapi_types.UUID `json:"exempt_groups,omitempty"`
+
+	// Id 2 to 64 lower-case letters, digits and dashes.
+	Id   string `json:"id"`
+	Name string `json:"name"`
+
+	// ScopeGroups Only people in these groups and those below them; empty is everyone.
+	ScopeGroups *[]openapi_types.UUID `json:"scope_groups,omitempty"`
+	Severity    AlertSeverity         `json:"severity"`
+
+	// Signal What the rule measures, by the id of a signal. It never changes.
+	Signal string `json:"signal"`
+
+	// Threshold The rule fires over this, in its signal's unit; `gpu_idle` fires under it.
+	Threshold float64 `json:"threshold"`
+
+	// WindowMinutes How far back the rule looks each minute.
+	WindowMinutes int `json:"window_minutes"`
+}
+
+// CreateAnomalyRuleParams defines parameters for CreateAnomalyRule.
+type CreateAnomalyRuleParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// CreateAnomalyRuleJSONBodyActions defines model for CreateAnomalyRuleJSONBody.Actions.
+type CreateAnomalyRuleJSONBodyActions string
+
+// DeleteAnomalyRuleParams defines parameters for DeleteAnomalyRule.
+type DeleteAnomalyRuleParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangeAnomalyRuleJSONBody defines body for ChangeAnomalyRule for application/json ContentType.
+type ChangeAnomalyRuleJSONBody struct {
+	// Actions What it does. It always raises an alert, whether or not `alert` is listed.
+	Actions []ChangeAnomalyRuleJSONBodyActions `json:"actions"`
+
+	// Condition What a rule asks beyond its threshold. Each signal takes only the fields it lists.
+	Condition *AnomalyCondition `json:"condition,omitempty"`
+
+	// CooldownMinutes For this long, more of the same is counted on the alert already raised.
+	CooldownMinutes int     `json:"cooldown_minutes"`
+	Description     *string `json:"description,omitempty"`
+	Enabled         bool    `json:"enabled"`
+
+	// ExemptGroups Never people in these groups or those below them.
+	ExemptGroups *[]openapi_types.UUID `json:"exempt_groups,omitempty"`
+	Name         string                `json:"name"`
+
+	// ScopeGroups Only people in these groups and those below them; empty is everyone.
+	ScopeGroups *[]openapi_types.UUID `json:"scope_groups,omitempty"`
+	Severity    AlertSeverity         `json:"severity"`
+
+	// Threshold The rule fires over this, in its signal's unit; `gpu_idle` fires under it.
+	Threshold float64 `json:"threshold"`
+
+	// Version The version when it was read.
+	Version int `json:"version"`
+
+	// WindowMinutes How far back the rule looks each minute.
+	WindowMinutes int `json:"window_minutes"`
+}
+
+// ChangeAnomalyRuleParams defines parameters for ChangeAnomalyRule.
+type ChangeAnomalyRuleParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangeAnomalyRuleJSONBodyActions defines model for ChangeAnomalyRuleJSONBody.Actions.
+type ChangeAnomalyRuleJSONBodyActions string
+
+// ExportAnomalyRuleParams defines parameters for ExportAnomalyRule.
+type ExportAnomalyRuleParams struct {
+	Format *ExportAnomalyRuleParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ExportAnomalyRuleParamsFormat defines parameters for ExportAnomalyRule.
+type ExportAnomalyRuleParamsFormat string
+
 // ListAuditEventsParams defines parameters for ListAuditEvents.
 type ListAuditEventsParams struct {
 	// Actor The user ID of the person who acted.
@@ -16833,6 +17318,12 @@ type CreateAIProviderJSONRequestBody CreateAIProviderJSONBody
 // ChangeAIProviderJSONRequestBody defines body for ChangeAIProvider for application/json ContentType.
 type ChangeAIProviderJSONRequestBody ChangeAIProviderJSONBody
 
+// CreateAnomalyRuleJSONRequestBody defines body for CreateAnomalyRule for application/json ContentType.
+type CreateAnomalyRuleJSONRequestBody CreateAnomalyRuleJSONBody
+
+// ChangeAnomalyRuleJSONRequestBody defines body for ChangeAnomalyRule for application/json ContentType.
+type ChangeAnomalyRuleJSONRequestBody ChangeAnomalyRuleJSONBody
+
 // CreateBarrierCrossingJSONRequestBody defines body for CreateBarrierCrossing for application/json ContentType.
 type CreateBarrierCrossingJSONRequestBody CreateBarrierCrossingJSONBody
 
@@ -17336,6 +17827,24 @@ type ServerInterface interface {
 	// ExportAIProvider Export an AI provider as YAML.
 	// (GET /api/admin/ai-providers/{slug}/export)
 	ExportAIProvider(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportAIProviderParams)
+	// ListAnomalyRules List the anomaly rules.
+	// (GET /api/admin/anomaly-rules)
+	ListAnomalyRules(w http.ResponseWriter, r *http.Request)
+	// CreateAnomalyRule Add an anomaly rule.
+	// (POST /api/admin/anomaly-rules)
+	CreateAnomalyRule(w http.ResponseWriter, r *http.Request, params CreateAnomalyRuleParams)
+	// DeleteAnomalyRule Delete an anomaly rule.
+	// (DELETE /api/admin/anomaly-rules/{rule})
+	DeleteAnomalyRule(w http.ResponseWriter, r *http.Request, rule string, params DeleteAnomalyRuleParams)
+	// GetAnomalyRule One anomaly rule.
+	// (GET /api/admin/anomaly-rules/{rule})
+	GetAnomalyRule(w http.ResponseWriter, r *http.Request, rule string)
+	// ChangeAnomalyRule Replace an anomaly rule.
+	// (PUT /api/admin/anomaly-rules/{rule})
+	ChangeAnomalyRule(w http.ResponseWriter, r *http.Request, rule string, params ChangeAnomalyRuleParams)
+	// ExportAnomalyRule Export an anomaly rule as YAML.
+	// (GET /api/admin/anomaly-rules/{slug}/export)
+	ExportAnomalyRule(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportAnomalyRuleParams)
 	// ListAuditEvents Search the audit log.
 	// (GET /api/admin/audit)
 	ListAuditEvents(w http.ResponseWriter, r *http.Request, params ListAuditEventsParams)
@@ -19243,6 +19752,286 @@ func (siw *ServerInterfaceWrapper) ExportAIProvider(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ExportAIProvider(w, r, slug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAnomalyRules operation middleware
+func (siw *ServerInterfaceWrapper) ListAnomalyRules(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAnomalyRules(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateAnomalyRule operation middleware
+func (siw *ServerInterfaceWrapper) CreateAnomalyRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateAnomalyRuleParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateAnomalyRule(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAnomalyRule operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAnomalyRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "rule" -------------
+	var rule string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rule", r.PathValue("rule"), &rule, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rule", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteAnomalyRuleParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAnomalyRule(w, r, rule, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAnomalyRule operation middleware
+func (siw *ServerInterfaceWrapper) GetAnomalyRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "rule" -------------
+	var rule string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rule", r.PathValue("rule"), &rule, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rule", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAnomalyRule(w, r, rule)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeAnomalyRule operation middleware
+func (siw *ServerInterfaceWrapper) ChangeAnomalyRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "rule" -------------
+	var rule string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rule", r.PathValue("rule"), &rule, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rule", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChangeAnomalyRuleParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeAnomalyRule(w, r, rule, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportAnomalyRule operation middleware
+func (siw *ServerInterfaceWrapper) ExportAnomalyRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug ExportSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportAnomalyRuleParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportAnomalyRule(w, r, slug, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -36051,6 +36840,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-registries/{slug}/export", wrapper.ExportPackageRegistry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-profiles/{slug}/export", wrapper.ExportPackageProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/code-quality-profiles/{slug}/export", wrapper.ExportCodeQualityProfile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/anomaly-rules/{slug}/export", wrapper.ExportAnomalyRule)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/dlp-patterns/{slug}/export", wrapper.ExportDLPPattern)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/naming-rules/{slug}/export", wrapper.ExportNamingRule)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/repo-locations/{slug}/export", wrapper.ExportRepoLocation)
@@ -36123,6 +36913,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/code-quality-profiles/{profile}", wrapper.GetCodeQualityProfile)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/code-quality-profiles/{profile}", wrapper.ChangeCodeQualityProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/downloads/report", wrapper.GetDownloadReport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/anomaly-rules", wrapper.ListAnomalyRules)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/anomaly-rules", wrapper.CreateAnomalyRule)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/anomaly-rules/{rule}", wrapper.DeleteAnomalyRule)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/anomaly-rules/{rule}", wrapper.GetAnomalyRule)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/anomaly-rules/{rule}", wrapper.ChangeAnomalyRule)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/dlp-patterns", wrapper.ListDLPPatterns)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/dlp-patterns", wrapper.CreateDLPPattern)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/dlp-patterns/{pattern}", wrapper.GetDLPPattern)
@@ -37547,6 +38342,527 @@ func (response ExportAIProvider404JSONResponse) VisitExportAIProviderResponse(w 
 type ExportAIProvider422JSONResponse Error
 
 func (response ExportAIProvider422JSONResponse) VisitExportAIProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAnomalyRulesRequestObject struct {
+}
+
+type ListAnomalyRulesResponseObject interface {
+	VisitListAnomalyRulesResponse(w http.ResponseWriter) error
+}
+
+type ListAnomalyRules200JSONResponse struct {
+	Rules       []AnomalyRule         `json:"rules"`
+	Signals     []AnomalySignal       `json:"signals"`
+	Suggestions []ExemptionSuggestion `json:"suggestions"`
+}
+
+func (response ListAnomalyRules200JSONResponse) VisitListAnomalyRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAnomalyRules401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListAnomalyRules401JSONResponse) VisitListAnomalyRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAnomalyRules403JSONResponse Error
+
+func (response ListAnomalyRules403JSONResponse) VisitListAnomalyRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAnomalyRuleRequestObject struct {
+	Params CreateAnomalyRuleParams
+	Body   *CreateAnomalyRuleJSONRequestBody
+}
+
+type CreateAnomalyRuleResponseObject interface {
+	VisitCreateAnomalyRuleResponse(w http.ResponseWriter) error
+}
+
+type CreateAnomalyRule201JSONResponse AnomalyRule
+
+func (response CreateAnomalyRule201JSONResponse) VisitCreateAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAnomalyRule202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response CreateAnomalyRule202JSONResponse) VisitCreateAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAnomalyRule401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateAnomalyRule401JSONResponse) VisitCreateAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAnomalyRule403JSONResponse Error
+
+func (response CreateAnomalyRule403JSONResponse) VisitCreateAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAnomalyRule409JSONResponse Error
+
+func (response CreateAnomalyRule409JSONResponse) VisitCreateAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAnomalyRule422JSONResponse Error
+
+func (response CreateAnomalyRule422JSONResponse) VisitCreateAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAnomalyRuleRequestObject struct {
+	Rule   string `json:"rule"`
+	Params DeleteAnomalyRuleParams
+}
+
+type DeleteAnomalyRuleResponseObject interface {
+	VisitDeleteAnomalyRuleResponse(w http.ResponseWriter) error
+}
+
+type DeleteAnomalyRule202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response DeleteAnomalyRule202JSONResponse) VisitDeleteAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAnomalyRule204Response struct {
+}
+
+func (response DeleteAnomalyRule204Response) VisitDeleteAnomalyRuleResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteAnomalyRule401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteAnomalyRule401JSONResponse) VisitDeleteAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAnomalyRule403JSONResponse Error
+
+func (response DeleteAnomalyRule403JSONResponse) VisitDeleteAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAnomalyRule404JSONResponse Error
+
+func (response DeleteAnomalyRule404JSONResponse) VisitDeleteAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAnomalyRule409JSONResponse Error
+
+func (response DeleteAnomalyRule409JSONResponse) VisitDeleteAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAnomalyRuleRequestObject struct {
+	Rule string `json:"rule"`
+}
+
+type GetAnomalyRuleResponseObject interface {
+	VisitGetAnomalyRuleResponse(w http.ResponseWriter) error
+}
+
+type GetAnomalyRule200JSONResponse AnomalyRule
+
+func (response GetAnomalyRule200JSONResponse) VisitGetAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAnomalyRule401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAnomalyRule401JSONResponse) VisitGetAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAnomalyRule403JSONResponse Error
+
+func (response GetAnomalyRule403JSONResponse) VisitGetAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAnomalyRule404JSONResponse Error
+
+func (response GetAnomalyRule404JSONResponse) VisitGetAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeAnomalyRuleRequestObject struct {
+	Rule   string `json:"rule"`
+	Params ChangeAnomalyRuleParams
+	Body   *ChangeAnomalyRuleJSONRequestBody
+}
+
+type ChangeAnomalyRuleResponseObject interface {
+	VisitChangeAnomalyRuleResponse(w http.ResponseWriter) error
+}
+
+type ChangeAnomalyRule200JSONResponse AnomalyRule
+
+func (response ChangeAnomalyRule200JSONResponse) VisitChangeAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeAnomalyRule202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ChangeAnomalyRule202JSONResponse) VisitChangeAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeAnomalyRule401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeAnomalyRule401JSONResponse) VisitChangeAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeAnomalyRule403JSONResponse Error
+
+func (response ChangeAnomalyRule403JSONResponse) VisitChangeAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeAnomalyRule404JSONResponse Error
+
+func (response ChangeAnomalyRule404JSONResponse) VisitChangeAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeAnomalyRule409JSONResponse Error
+
+func (response ChangeAnomalyRule409JSONResponse) VisitChangeAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeAnomalyRule422JSONResponse Error
+
+func (response ChangeAnomalyRule422JSONResponse) VisitChangeAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportAnomalyRuleRequestObject struct {
+	Slug   ExportSlug `json:"slug"`
+	Params ExportAnomalyRuleParams
+}
+
+type ExportAnomalyRuleResponseObject interface {
+	VisitExportAnomalyRuleResponse(w http.ResponseWriter) error
+}
+
+type ExportAnomalyRule200JSONResponse struct{ ExportedObjectJSONResponse }
+
+func (response ExportAnomalyRule200JSONResponse) VisitExportAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportAnomalyRule200ApplicationyamlResponse struct {
+	ExportedObjectApplicationyamlResponse
+}
+
+func (response ExportAnomalyRule200ApplicationyamlResponse) VisitExportAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/yaml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportAnomalyRule401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportAnomalyRule401JSONResponse) VisitExportAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportAnomalyRule403JSONResponse Error
+
+func (response ExportAnomalyRule403JSONResponse) VisitExportAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportAnomalyRule404JSONResponse Error
+
+func (response ExportAnomalyRule404JSONResponse) VisitExportAnomalyRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportAnomalyRule422JSONResponse Error
+
+func (response ExportAnomalyRule422JSONResponse) VisitExportAnomalyRuleResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -72527,6 +73843,24 @@ type StrictServerInterface interface {
 	// ExportAIProvider Export an AI provider as YAML.
 	// (GET /api/admin/ai-providers/{slug}/export)
 	ExportAIProvider(ctx context.Context, request ExportAIProviderRequestObject) (ExportAIProviderResponseObject, error)
+	// ListAnomalyRules List the anomaly rules.
+	// (GET /api/admin/anomaly-rules)
+	ListAnomalyRules(ctx context.Context, request ListAnomalyRulesRequestObject) (ListAnomalyRulesResponseObject, error)
+	// CreateAnomalyRule Add an anomaly rule.
+	// (POST /api/admin/anomaly-rules)
+	CreateAnomalyRule(ctx context.Context, request CreateAnomalyRuleRequestObject) (CreateAnomalyRuleResponseObject, error)
+	// DeleteAnomalyRule Delete an anomaly rule.
+	// (DELETE /api/admin/anomaly-rules/{rule})
+	DeleteAnomalyRule(ctx context.Context, request DeleteAnomalyRuleRequestObject) (DeleteAnomalyRuleResponseObject, error)
+	// GetAnomalyRule One anomaly rule.
+	// (GET /api/admin/anomaly-rules/{rule})
+	GetAnomalyRule(ctx context.Context, request GetAnomalyRuleRequestObject) (GetAnomalyRuleResponseObject, error)
+	// ChangeAnomalyRule Replace an anomaly rule.
+	// (PUT /api/admin/anomaly-rules/{rule})
+	ChangeAnomalyRule(ctx context.Context, request ChangeAnomalyRuleRequestObject) (ChangeAnomalyRuleResponseObject, error)
+	// ExportAnomalyRule Export an anomaly rule as YAML.
+	// (GET /api/admin/anomaly-rules/{slug}/export)
+	ExportAnomalyRule(ctx context.Context, request ExportAnomalyRuleRequestObject) (ExportAnomalyRuleResponseObject, error)
 	// ListAuditEvents Search the audit log.
 	// (GET /api/admin/audit)
 	ListAuditEvents(ctx context.Context, request ListAuditEventsRequestObject) (ListAuditEventsResponseObject, error)
@@ -74419,6 +75753,177 @@ func (sh *strictHandler) ExportAIProvider(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ExportAIProviderResponseObject); ok {
 		if err := validResponse.VisitExportAIProviderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAnomalyRules operation middleware
+func (sh *strictHandler) ListAnomalyRules(w http.ResponseWriter, r *http.Request) {
+	var request ListAnomalyRulesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAnomalyRules(ctx, request.(ListAnomalyRulesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAnomalyRules")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAnomalyRulesResponseObject); ok {
+		if err := validResponse.VisitListAnomalyRulesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateAnomalyRule operation middleware
+func (sh *strictHandler) CreateAnomalyRule(w http.ResponseWriter, r *http.Request, params CreateAnomalyRuleParams) {
+	var request CreateAnomalyRuleRequestObject
+
+	request.Params = params
+
+	var body CreateAnomalyRuleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateAnomalyRule(ctx, request.(CreateAnomalyRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateAnomalyRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateAnomalyRuleResponseObject); ok {
+		if err := validResponse.VisitCreateAnomalyRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteAnomalyRule operation middleware
+func (sh *strictHandler) DeleteAnomalyRule(w http.ResponseWriter, r *http.Request, rule string, params DeleteAnomalyRuleParams) {
+	var request DeleteAnomalyRuleRequestObject
+
+	request.Rule = rule
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteAnomalyRule(ctx, request.(DeleteAnomalyRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAnomalyRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAnomalyRuleResponseObject); ok {
+		if err := validResponse.VisitDeleteAnomalyRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAnomalyRule operation middleware
+func (sh *strictHandler) GetAnomalyRule(w http.ResponseWriter, r *http.Request, rule string) {
+	var request GetAnomalyRuleRequestObject
+
+	request.Rule = rule
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAnomalyRule(ctx, request.(GetAnomalyRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAnomalyRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAnomalyRuleResponseObject); ok {
+		if err := validResponse.VisitGetAnomalyRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeAnomalyRule operation middleware
+func (sh *strictHandler) ChangeAnomalyRule(w http.ResponseWriter, r *http.Request, rule string, params ChangeAnomalyRuleParams) {
+	var request ChangeAnomalyRuleRequestObject
+
+	request.Rule = rule
+	request.Params = params
+
+	var body ChangeAnomalyRuleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeAnomalyRule(ctx, request.(ChangeAnomalyRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeAnomalyRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeAnomalyRuleResponseObject); ok {
+		if err := validResponse.VisitChangeAnomalyRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportAnomalyRule operation middleware
+func (sh *strictHandler) ExportAnomalyRule(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportAnomalyRuleParams) {
+	var request ExportAnomalyRuleRequestObject
+
+	request.Slug = slug
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportAnomalyRule(ctx, request.(ExportAnomalyRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportAnomalyRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportAnomalyRuleResponseObject); ok {
+		if err := validResponse.VisitExportAnomalyRuleResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

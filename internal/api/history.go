@@ -54,6 +54,7 @@ var versionedKinds = map[string]versionedKind{
 	"code_quality_profile": {path: under("/api/admin/code-quality-profiles/"), method: http.MethodPatch, body: rollbackAs[ChangeCodeQualityProfileJSONRequestBody]()},
 	"ai_provider":          {path: under("/api/admin/ai-providers/"), method: http.MethodPatch, body: rollbackAs[ChangeAIProviderJSONRequestBody]()},
 	"dlp_pattern":          {path: under("/api/admin/dlp-patterns/"), method: http.MethodPatch, body: rollbackAs[ChangeDLPPatternJSONRequestBody]()},
+	"anomaly_rule":         {path: under("/api/admin/anomaly-rules/"), method: http.MethodPut, body: rollbackAs[ChangeAnomalyRuleJSONRequestBody]("scope_groups", "exempt_groups")},
 	"role":                 {path: under("/api/admin/roles/"), method: http.MethodPatch, body: rollbackAs[ChangeRoleJSONRequestBody]("parents")},
 	"group":                {path: under("/api/admin/groups/"), method: http.MethodPatch, body: rollbackAs[ChangeGroupJSONRequestBody]("parents", "owners")},
 	"override":             {path: under("/api/admin/overrides/"), method: http.MethodPut, body: rollbackAs[PutOverrideJSONRequestBody]()},

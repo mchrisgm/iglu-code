@@ -4257,6 +4257,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/anomaly-rules/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export an anomaly rule as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned.
+         */
+        get: operations["exportAnomalyRule"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/dlp-patterns/{slug}/export": {
         parameters: {
             query?: never;
@@ -5644,6 +5665,70 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/anomaly-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the anomaly rules.
+         * @description Needs `alerts.read` for any part of the organisation (spec §17.2). By
+         *     name, with what a rule can measure. Someone who holds it for the whole
+         *     organisation also gets the groups to think of exempting: a rule's
+         *     alerts about their members were marked as false positives.
+         */
+        get: operations["listAnomalyRules"];
+        put?: never;
+        /**
+         * Add an anomaly rule.
+         * @description Needs `alerts.manage` for the whole organisation and a sign-in from the
+         *     last few minutes, and goes through change approval (spec §17.2). 422
+         *     `invalid` names the field in `details.field`; 409 `id_taken` or
+         *     `name_taken`.
+         */
+        post: operations["createAnomalyRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/anomaly-rules/{rule}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One anomaly rule.
+         * @description Needs `alerts.read` for any part of the organisation.
+         */
+        get: operations["getAnomalyRule"];
+        /**
+         * Replace an anomaly rule.
+         * @description Needs `alerts.manage` for the whole organisation and a sign-in from the
+         *     last few minutes, and goes through change approval. The body is the
+         *     whole rule as it should be; `enabled: false` turns it off. 409 `stale`
+         *     when it changed since `version` was read; 422 `invalid` as for create.
+         */
+        put: operations["changeAnomalyRule"];
+        post?: never;
+        /**
+         * Delete an anomaly rule.
+         * @description Needs `alerts.manage` for the whole organisation and a sign-in from the
+         *     last few minutes, and goes through change approval. Its alerts stay.
+         *     409 `builtin` for a rule that came with Iglu, which can only be turned
+         *     off.
+         */
+        delete: operations["deleteAnomalyRule"];
         options?: never;
         head?: never;
         patch?: never;
@@ -12078,7 +12163,7 @@ export interface components {
             /** @description Settings categories to include, by id, or `all`. */
             settings?: string[];
             /** @description Object types to include. */
-            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "dlp_patterns" | "naming_rules" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "runtimes" | "access_reviews" | "pending_users" | "igloos" | "tutorials" | "projects" | "status_components" | "barriers" | "overrides" | "usage_rates")[];
+            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "dlp_patterns" | "anomaly_rules" | "naming_rules" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "runtimes" | "access_reviews" | "pending_users" | "igloos" | "tutorials" | "projects" | "status_components" | "barriers" | "overrides" | "usage_rates")[];
             /** @description With `groups`, add each group's members added by hand. */
             group_members?: boolean;
             /** @description With `repo_templates`, add each uploaded starter's archive. */
@@ -14416,6 +14501,113 @@ export interface components {
             /** @description Each approver's decision, oldest first. */
             decisions?: components["schemas"]["DownloadDecision"][];
         };
+        /** @enum {string} */
+        AlertSeverity: "low" | "medium" | "high" | "critical";
+        /** @description A rule that raises alerts (spec §17.2), checked every minute. */
+        AnomalyRule: {
+            id: string;
+            signal: string;
+            name: string;
+            description: string;
+            condition: components["schemas"]["AnomalyCondition"];
+            /** @description How far back the rule looks each minute. */
+            window_minutes: number;
+            /**
+             * Format: double
+             * @description The rule fires over this, in its signal's unit; `gpu_idle` fires under it.
+             */
+            threshold: number;
+            severity: components["schemas"]["AlertSeverity"];
+            /** @description What it does. It always raises an alert, whether or not `alert` is listed. */
+            actions: ("alert" | "notify_owner" | "stop" | "quarantine" | "freeze_user")[];
+            /** @description For this long, more of the same is counted on the alert already raised. */
+            cooldown_minutes: number;
+            enabled: boolean;
+            /** @description Only people in these groups and those below them; empty is everyone. */
+            scope_groups: components["schemas"]["NamedRef"][];
+            /** @description Never people in these groups or those below them. */
+            exempt_groups: components["schemas"]["NamedRef"][];
+            /** @description It came with Iglu, so it can be turned off but not deleted. */
+            builtin: boolean;
+            version: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        AnomalyRuleDraft: {
+            name: string;
+            description?: string;
+            condition?: components["schemas"]["AnomalyCondition"];
+            /** @description How far back the rule looks each minute. */
+            window_minutes: number;
+            /**
+             * Format: double
+             * @description The rule fires over this, in its signal's unit; `gpu_idle` fires under it.
+             */
+            threshold: number;
+            severity: components["schemas"]["AlertSeverity"];
+            /** @description What it does. It always raises an alert, whether or not `alert` is listed. */
+            actions: ("alert" | "notify_owner" | "stop" | "quarantine" | "freeze_user")[];
+            /** @description For this long, more of the same is counted on the alert already raised. */
+            cooldown_minutes: number;
+            enabled: boolean;
+            /** @description Only people in these groups and those below them; empty is everyone. */
+            scope_groups?: string[];
+            /** @description Never people in these groups or those below them. */
+            exempt_groups?: string[];
+        };
+        /** @description What a rule asks beyond its threshold. Each signal takes only the fields it lists. */
+        AnomalyCondition: {
+            /** @description Only while nobody used the igloo in the window. */
+            no_interactive?: boolean;
+            /** @description Only while no job ran in it. */
+            no_job?: boolean;
+            /** @description Host names; one that begins with a dot covers every host below it too. */
+            hosts?: string[];
+            /**
+             * Format: double
+             * @description Also fires at this many times what is normal; 0 leaves it out.
+             */
+            baseline_factor?: number;
+            classifications?: ("public" | "internal" | "confidential" | "restricted")[];
+            /**
+             * Format: double
+             * @description Also fires when more of a site's answers are server errors; 0 leaves it out.
+             */
+            error_percent?: number;
+            /** @description How long the stop waits while the rule keeps firing. */
+            stop_after_minutes?: number;
+            /** @description Also fires at a sign-in from a country, or an address range, that is new for the person. */
+            new_place?: boolean;
+            /** @description Ids of DLP patterns of which one hit is enough. */
+            patterns?: string[];
+            /** @description Words to find in recorded commands, whatever the case and the spacing. */
+            keywords?: string[];
+            /** @description The first hour of the night, in the time zone Iglu shows times in. */
+            from_hour?: number;
+            /** @description The hour the night ends. */
+            to_hour?: number;
+        };
+        /** @description Something a rule can measure (spec §17.1). */
+        AnomalySignal: {
+            id: string;
+            label: string;
+            /** @enum {string} */
+            unit: "percent" | "gb" | "count" | "times" | "hours";
+            /** @description The condition's fields it takes; `hours` is `from_hour` and `to_hour`. */
+            fields: string[];
+            actions: string[];
+            /** @description 0 for one that looks at now, so its rules' window is not used. */
+            max_window_minutes: number;
+        };
+        /** @description A group a rule keeps raising false alarms about (spec §17.4). */
+        ExemptionSuggestion: {
+            rule: string;
+            group: components["schemas"]["NamedRef"];
+            /** @description How many of its alerts about the group's members were marked as false positives in the last 90 days. */
+            false_alarms: number;
+            /** @description All its alerts about them in that time. */
+            alerts: number;
+        };
         /** @description A named regular expression of the DLP library that download approval scans text with (spec §16.1). */
         DLPPattern: {
             id: string;
@@ -15076,7 +15268,7 @@ export interface components {
         /** @description Something that stops an erasure until someone deals with it. */
         ErasureBlocker: {
             /** @enum {string} */
-            code: "legal_hold" | "investigation" | "active_igloo" | "break_glass" | "group_owner" | "project_owner";
+            code: "legal_hold" | "investigation" | "open_alert" | "active_igloo" | "break_glass" | "group_owner" | "project_owner";
             /** @description The igloo, group or project it concerns. */
             name?: string;
             message: string;
@@ -15951,7 +16143,7 @@ export interface components {
         UsageCostCentre: string;
         /** @description Only igloos built from this template. */
         UsageTemplate: string;
-        VersionedKind: "policy" | "egress_set" | "naming_rule" | "repo_location" | "repo_template" | "package_registry" | "ca_bundle" | "package_profile" | "code_quality_profile" | "ai_provider" | "role" | "group" | "override" | "secret" | "data_source" | "setting" | "barrier" | "dlp_pattern" | "tutorial" | "group_quota" | "group_policies" | "role_assignment" | "usage_rates" | "budget" | "template_version" | "runtime_version" | "status_component";
+        VersionedKind: "policy" | "egress_set" | "naming_rule" | "repo_location" | "repo_template" | "package_registry" | "ca_bundle" | "package_profile" | "code_quality_profile" | "ai_provider" | "role" | "group" | "override" | "secret" | "data_source" | "setting" | "barrier" | "dlp_pattern" | "anomaly_rule" | "tutorial" | "group_quota" | "group_policies" | "role_assignment" | "usage_rates" | "budget" | "template_version" | "runtime_version" | "status_component";
         /**
          * @description The object's id. For an override it is the person's, for a setting its
          *     key, for a group's policies or quotas the group's, and for a template
@@ -21685,6 +21877,32 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    exportAnomalyRule: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     exportDLPPattern: {
         parameters: {
             query?: {
@@ -24096,6 +24314,199 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    listAnomalyRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rules. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        rules: components["schemas"]["AnomalyRule"][];
+                        signals: components["schemas"]["AnomalySignal"][];
+                        suggestions: components["schemas"]["ExemptionSuggestion"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createAnomalyRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnomalyRuleDraft"] & {
+                    /** @description 2 to 64 lower-case letters, digits and dashes. */
+                    id: string;
+                    /** @description What the rule measures, by the id of a signal. It never changes. */
+                    signal: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The rule. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnomalyRule"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getAnomalyRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rule. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnomalyRule"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeAnomalyRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                rule: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnomalyRuleDraft"] & {
+                    /** @description The version when it was read. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The rule after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnomalyRule"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteAnomalyRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                rule: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ChangeProposed"];
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     listDLPPatterns: {

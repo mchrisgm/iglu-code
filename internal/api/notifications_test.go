@@ -40,7 +40,7 @@ func TestAccessRequestsTellDecidersAndTheRequester(t *testing.T) {
 		t.Fatalf("decide = %d %s", rec.Code, rec.Body)
 	}
 	got = notices(t, s, nina, "")
-	if got.Unread != 1 || got.Notifications[0].Kind != "access_request.decided" || got.Notifications[0].Severity != Warning ||
+	if got.Unread != 1 || got.Notifications[0].Kind != "access_request.decided" || got.Notifications[0].Severity != NotificationSeverityWarning ||
 		!strings.HasSuffix(got.Notifications[0].Body, ": 8, for 3 days. Jane Jones wrote: Not now") {
 		t.Fatalf("Nina's notices = %+v", got)
 	}

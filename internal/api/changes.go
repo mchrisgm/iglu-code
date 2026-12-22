@@ -233,6 +233,9 @@ var governedOperations = map[string]governedOp{
 	"DeleteTutorial":       {kind: "tutorial", target: 4, view: own, when: tutorialNeedsApproval, always: true},
 	"CreateDLPPattern":     {kind: "dlp_pattern"},
 	"ChangeDLPPattern":     {kind: "dlp_pattern", target: 4, view: own},
+	"CreateAnomalyRule":    {kind: "anomaly_rule"},
+	"ChangeAnomalyRule":    {kind: "anomaly_rule", target: 4, view: own},
+	"DeleteAnomalyRule":    {kind: "anomaly_rule", target: 4, view: own},
 	"CreatePackageProfile": {kind: "package_profile"},
 	"ChangePackageProfile": {kind: "package_profile", target: 4, view: own},
 	"DeletePackageProfile": {kind: "package_profile", target: 4, view: own},
@@ -749,7 +752,7 @@ var kindNames = map[string]string{ //nolint:gosec // G101: names of kinds of obj
 	"group_value": "a setting's value for a group", "settings": "settings", "role": "a role",
 	"role_assignment": "a role assignment", "group": "a group", "group_members": "a group's members", "group_quota": "a group's quotas", "usage_rates": "usage rates", "budget": "a group's budget",
 	"egress_set": "an egress set", "naming_rule": "a naming rule", "repo_location": "a repository location", "repo_template": "a repository template", "package_registry": "a package registry", "package_profile": "a package profile", "ca_bundle": "a CA bundle", "pending_user": "an invitation", "ai_provider": "an AI provider", "secret": "a secrets catalogue entry", "data_source": "a data source", "template_version": "a template version",
-	"runtime_version": "a runtime version", "status_component": "a component's state on the status page", "barrier": "an information barrier", "code_quality_profile": "a code-quality profile", "dlp_pattern": "a DLP pattern", "tutorial": "a tutorial", "legal_hold": "a legal hold",
+	"runtime_version": "a runtime version", "status_component": "a component's state on the status page", "barrier": "an information barrier", "code_quality_profile": "a code-quality profile", "dlp_pattern": "a DLP pattern", "anomaly_rule": "an anomaly rule", "tutorial": "a tutorial", "legal_hold": "a legal hold",
 	"config_import": "a configuration import",
 }
 

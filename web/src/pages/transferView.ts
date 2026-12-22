@@ -21,6 +21,7 @@ export const exportKinds: { id: Kind; label: string }[] = [
   { id: 'runtimes', label: 'Runtime catalogue' },
   { id: 'ai_providers', label: 'AI providers' },
   { id: 'dlp_patterns', label: 'DLP patterns' },
+  { id: 'anomaly_rules', label: 'Anomaly rules' },
   { id: 'secrets', label: 'Secrets catalogue' },
   { id: 'data_sources', label: 'Data sources' },
   { id: 'templates', label: 'Template metadata' },

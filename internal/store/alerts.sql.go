@@ -723,16 +723,11 @@ func (q *Queries) DataCredentialBursts(ctx context.Context, arg DataCredentialBu
 }
 
 const deleteAnomalyRule = `-- name: DeleteAnomalyRule :execrows
-DELETE FROM anomaly_rules WHERE id = $1 AND version = $2 AND NOT builtin
+DELETE FROM anomaly_rules WHERE id = $1 AND NOT builtin
 `
 
-type DeleteAnomalyRuleParams struct {
-	ID      string
-	Version int32
-}
-
-func (q *Queries) DeleteAnomalyRule(ctx context.Context, arg DeleteAnomalyRuleParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteAnomalyRule, arg.ID, arg.Version)
+func (q *Queries) DeleteAnomalyRule(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAnomalyRule, id)
 	if err != nil {
 		return 0, err
 	}
@@ -962,6 +957,30 @@ func (q *Queries) EndActing(ctx context.Context, id pgtype.UUID) error {
 	return err
 }
 
+const existingPatterns = `-- name: ExistingPatterns :many
+SELECT id FROM dlp_patterns WHERE id = ANY($1::text[])
+`
+
+func (q *Queries) ExistingPatterns(ctx context.Context, ids []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, existingPatterns, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const failedSignIns = `-- name: FailedSignIns :many
 SELECT e.user_id, (CASE WHEN e.user_id IS NULL THEN e.network ELSE '' END)::text AS network, max(e.country)::text AS country, count(*)::float8 AS value, max(e.at)::timestamptz AS last
 FROM sign_in_events e WHERE e.at > $1 AND e.outcome <> 'success' GROUP BY 1, 2 HAVING count(*) > $2::float8
@@ -996,6 +1015,65 @@ func (q *Queries) FailedSignIns(ctx context.Context, arg FailedSignInsParams) ([
 			&i.Country,
 			&i.Value,
 			&i.Last,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const falseAlarmsByGroup = `-- name: FalseAlarmsByGroup :many
+WITH a AS (
+    SELECT t.rule_id, t.user_id, nullif(t.subject_json->>'group_id', '')::uuid AS group_id,
+        count(*) FILTER (WHERE t.status = 'false_positive') AS false_alarms, count(*) AS alerts
+    FROM alerts t WHERE t.first_at > $2 AND t.rule_id IN (SELECT x.rule_id FROM alerts x WHERE x.status = 'false_positive' AND x.first_at > $2)
+    GROUP BY 1, 2, 3
+), g AS (
+    SELECT a.rule_id, m.id AS group_id, a.false_alarms, a.alerts FROM a CROSS JOIN LATERAL member_groups_of(a.user_id) AS m(id) WHERE a.user_id IS NOT NULL
+    UNION ALL
+    SELECT a.rule_id, a.group_id, a.false_alarms, a.alerts FROM a WHERE a.group_id IS NOT NULL
+)
+SELECT g.rule_id, g.group_id::uuid AS group_id, groups.name, sum(g.false_alarms)::int AS false_alarms, sum(g.alerts)::int AS alerts
+FROM g JOIN groups ON groups.id = g.group_id AND NOT (groups.is_builtin AND groups.name = 'Everyone')
+GROUP BY 1, 2, 3 HAVING sum(g.false_alarms) >= $1::int
+ORDER BY 1, 4 DESC, 5, lower(groups.name)
+`
+
+type FalseAlarmsByGroupParams struct {
+	Least int32
+	Since pgtype.Timestamptz
+}
+
+type FalseAlarmsByGroupRow struct {
+	RuleID      string
+	GroupID     pgtype.UUID
+	Name        string
+	FalseAlarms int32
+	Alerts      int32
+}
+
+// Groups with at least @least false alarms of a rule about their own members,
+// or about the group itself, and all its alerts of the rule. Everyone is no
+// group to exempt.
+func (q *Queries) FalseAlarmsByGroup(ctx context.Context, arg FalseAlarmsByGroupParams) ([]FalseAlarmsByGroupRow, error) {
+	rows, err := q.db.Query(ctx, falseAlarmsByGroup, arg.Least, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FalseAlarmsByGroupRow
+	for rows.Next() {
+		var i FalseAlarmsByGroupRow
+		if err := rows.Scan(
+			&i.RuleID,
+			&i.GroupID,
+			&i.Name,
+			&i.FalseAlarms,
+			&i.Alerts,
 		); err != nil {
 			return nil, err
 		}

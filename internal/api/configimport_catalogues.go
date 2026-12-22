@@ -72,6 +72,10 @@ var catalogueRoutes = map[string]catalogueRoute{
 		p, err := im.s.dlpPatterns.Get(im.ctx, id)
 		return p.Version, err
 	}, "", http.MethodPatch},
+	"anomaly_rules": {"anomaly-rules", "CreateAnomalyRule", "ChangeAnomalyRule", func(im *importer, id string) (int, error) {
+		r, err := im.s.alerts.Rule(im.ctx, id)
+		return r.Version, err
+	}, "", ""},
 	"egress_sets": {"egress-sets", "CreateEgressSet", "ChangeEgressSet", func(im *importer, id string) (int, error) {
 		e, err := im.s.egressSets.Get(im.ctx, id)
 		return e.Version, err
@@ -131,6 +135,19 @@ func (im *importer) catalogueBody(o configio.Object) any {
 			ExtensionIds: &f.ExtensionIDs, ViaGateway: f.ViaGateway, DataTermsUrl: &f.DataTermsURL, Enabled: f.Enabled}
 	case *configio.DLPPatternFile:
 		return CreateDLPPatternJSONRequestBody{Id: f.ID, Name: f.Name, Description: &f.Description, Regex: f.Regex}
+	case *configio.AnomalyRuleFile:
+		// A group with no match here stays as written, so the rule is refused:
+		// without it the rule would be about other people than it was.
+		groups := func(slugs []string) []string {
+			ids := make([]string, len(slugs))
+			for i, slug := range slugs {
+				ids[i] = cmpOr(im.id("groups", slug), slug)
+			}
+			return ids
+		}
+		return map[string]any{"id": f.ID, "name": f.Name, "description": f.Description, "signal": f.Signal, "condition": f.Condition, "window_minutes": f.WindowMinutes,
+			"threshold": f.Threshold, "severity": f.Severity, "scope_groups": groups(f.Scope), "exempt_groups": groups(f.Exempt), "actions": f.Actions,
+			"cooldown_minutes": f.CooldownMinutes, "enabled": f.Enabled}
 	case *configio.EgressSetFile:
 		b := CreateEgressSetJSONRequestBody{Id: f.ID, Name: f.Name, Description: &f.Description, Domains: f.Domains,
 			Owner: mustUUID(im.owners([]string{f.Owner})[0])}
