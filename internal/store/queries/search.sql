@@ -129,3 +129,7 @@ DELETE FROM search_index WHERE object_type = ANY(@types::text[]) AND NOT (object
 -- name: SearchIglooStatuses :many
 -- The status of a person's igloos among search results, for their actions.
 SELECT id, status FROM igloos WHERE owner_id = @owner_id AND id = ANY(@ids::uuid[]);
+
+-- name: SearchJobIgloos :many
+-- The igloo of each job among search results, whose page the job opens.
+SELECT id, igloo_id FROM jobs WHERE id = ANY(@ids::uuid[]);

@@ -311,6 +311,36 @@ func (q *Queries) SearchIndexFuzzy(ctx context.Context, arg SearchIndexFuzzyPara
 	return items, nil
 }
 
+const searchJobIgloos = `-- name: SearchJobIgloos :many
+SELECT id, igloo_id FROM jobs WHERE id = ANY($1::uuid[])
+`
+
+type SearchJobIgloosRow struct {
+	ID      pgtype.UUID
+	IglooID pgtype.UUID
+}
+
+// The igloo of each job among search results, whose page the job opens.
+func (q *Queries) SearchJobIgloos(ctx context.Context, ids []pgtype.UUID) ([]SearchJobIgloosRow, error) {
+	rows, err := q.db.Query(ctx, searchJobIgloos, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SearchJobIgloosRow
+	for rows.Next() {
+		var i SearchJobIgloosRow
+		if err := rows.Scan(&i.ID, &i.IglooID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const searchObjectExists = `-- name: SearchObjectExists :one
 SELECT EXISTS (SELECT 1 FROM search_index WHERE object_type = $1 AND object_id = $2)
 `
