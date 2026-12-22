@@ -6,6 +6,7 @@ package forensics
 
 import (
 	"archive/tar"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -16,10 +17,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
@@ -85,7 +88,6 @@ type Result struct {
 var notBuilt = []Missing{
 	{What: "command events", Why: "command logging is not built yet (§16)"},
 	{What: "alerts", Why: "alerts are not built yet (§17)"},
-	{What: "job logs", Why: "jobs are not built yet (§23)"},
 }
 
 // Export writes ig's bundle and records igloo.forensic_export.
@@ -132,8 +134,8 @@ type file struct {
 
 // evidence gathers the files: the igloo and its settings, its save points
 // (the forensic snapshot references), its events (the settings history),
-// its audit events (egress denials among them), its allowed egress and its
-// connection log.
+// its audit events (egress denials among them), its allowed egress, its
+// connection log, and its jobs with their logs.
 func (e *Exporter) evidence(ctx context.Context, ig igloos.Igloo) ([]file, []Missing, error) {
 	var files []file
 	var missing []Missing
@@ -177,12 +179,16 @@ func (e *Exporter) evidence(ctx context.Context, ig igloos.Igloo) ([]file, []Mis
 		return nil, nil, err
 	}
 	entries := []audit.Entry{}
-	if err := e.Audit.Each(ctx, audit.Filter{TargetType: "igloo", TargetID: ig.ID.String()}, func(en audit.Entry) error {
-		entries = append(entries, en)
-		return nil
-	}); err != nil {
-		return nil, nil, err
+	// A job's events name its igloo in their details, deleted jobs' too.
+	for _, about := range []audit.Filter{{TargetType: "igloo", TargetID: ig.ID.String()}, {TargetType: "job", Text: ig.ID.String()}} {
+		if err := e.Audit.Each(ctx, about, func(en audit.Entry) error {
+			entries = append(entries, en)
+			return nil
+		}); err != nil {
+			return nil, nil, err
+		}
 	}
+	slices.SortFunc(entries, func(a, b audit.Entry) int { return cmp.Compare(a.ID, b.ID) })
 	if err := add("audit.json", entries); err != nil {
 		return nil, nil, err
 	}
@@ -224,7 +230,63 @@ func (e *Exporter) evidence(ctx context.Context, ig igloos.Igloo) ([]file, []Mis
 	if len(conns) == 0 {
 		missing = append(missing, Missing{What: "connection log", Why: "the egress proxy recorded no decision for this igloo, or retention removed them"})
 	}
-	return files, missing, add("connections.json", conns)
+	if err := add("connections.json", conns); err != nil {
+		return nil, nil, err
+	}
+	jobs, err := q.JobEvidence(ctx, ig.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := add("jobs.json", json.RawMessage(jobs)); err != nil {
+		return nil, nil, err
+	}
+	logs, lost, err := e.jobLogs(ctx, ig, jobs)
+	return append(files, logs...), append(missing, lost...), err
+}
+
+// maxJobLogs bounds the job logs one bundle holds.
+const maxJobLogs = 200 << 20
+
+// jobLogs reads the logs of the runs in jobs, the newest first. They are kept
+// only in the igloo (spec §23.3), so an igloo that has stopped has them in
+// its save points instead.
+func (e *Exporter) jobLogs(ctx context.Context, ig igloos.Igloo, jobs []byte) ([]file, []Missing, error) {
+	var had struct {
+		Runs []struct {
+			ID     string     `json:"id"`
+			SentAt *time.Time `json:"sent_at"`
+		} `json:"runs"`
+	}
+	if err := json.Unmarshal(jobs, &had); err != nil {
+		return nil, nil, err
+	}
+	var files []file
+	var missing []Missing
+	agent, err := e.Igloos.AgentOf(ig)
+	for size := 0; len(had.Runs) > 0; had.Runs = had.Runs[1:] {
+		run := had.Runs[0]
+		if run.SentAt == nil {
+			continue // it never started, so it wrote nothing
+		}
+		if size > maxJobLogs {
+			return files, append(missing, Missing{What: "older job logs", Why: "the bundle holds the newest 200 MB; the rest are in the save points, in /home/dev/.iglu/jobs"}), nil
+		}
+		var log []byte
+		if err == nil {
+			log, err = agent.JobLog(ctx, run.ID)
+		}
+		var gone *agentapi.Refused
+		if errors.As(err, &gone) {
+			missing, err = append(missing, Missing{What: "log of job run " + run.ID, Why: gone.Message}), nil
+			continue
+		}
+		if err != nil {
+			return files, append(missing, Missing{What: "job logs", Why: "the igloo's agent did not answer (" + err.Error() + "); the save points have them, in /home/dev/.iglu/jobs"}), nil
+		}
+		size += len(log)
+		files = append(files, file{"job-logs/" + run.ID + ".log", log})
+	}
+	return files, missing, nil
 }
 
 func orNull(raw []byte) []byte {

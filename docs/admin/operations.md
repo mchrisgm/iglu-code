@@ -148,8 +148,13 @@ it: host, port, why it was refused if it was, and a count for each minute). The 
 writes them to the database once a minute, so the last minute may be missing, and
 `privacy.retention_edge_logs_days` removes old ones; `egress.json` then holds hourly sums,
 marked `hourly`. Past 500 destinations in a minute,
-an igloo's further ones are counted together with an empty host. The manifest's `not_included` names what the spec lists that this Iglu cannot add
-yet: command events, alerts and job logs. To check a bundle, verify `manifest.sig`
+an igloo's further ones are counted together with an empty host. `jobs.json` holds the
+igloo's jobs and every run of them, and `job-logs/<run>.log` each run's log, the newest
+200 MB of them, with secrets masked. The logs are kept only in the igloo, so they are
+read through its agent: from a stopped igloo they are missing here, and are in the
+forensic save points under `/home/dev/.iglu/jobs`. The manifest's `not_included` names
+each log that could not be read, and what the spec lists that this Iglu cannot add
+yet: command events and alerts. To check a bundle, verify `manifest.sig`
 against `public_key` and compare each file's SHA-256 with the manifest.
 
 The API is `GET /api/admin/igloos/{id}/files?path=`, `GET /api/admin/igloos/{id}/file?path=`, `POST /api/admin/igloos/{id}/forensic-export`, `GET /api/admin/quarantine`, `POST /api/admin/igloos/{id}/quarantine`,
