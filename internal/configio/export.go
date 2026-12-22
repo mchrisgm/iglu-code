@@ -22,6 +22,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/packages"
 	"github.com/mchrisgm/iglu-code/internal/pending"
 	"github.com/mchrisgm/iglu-code/internal/policies"
+	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
@@ -42,6 +43,9 @@ type Selection struct {
 	PolicyVersions string `json:"policy_versions,omitempty" yaml:"policy_versions,omitempty"`
 	// GroupMembers adds each group's members added by hand.
 	GroupMembers bool `json:"group_members,omitempty" yaml:"group_members,omitempty"`
+	// StarterPacks adds the archives of the uploaded starters, with
+	// repo_templates.
+	StarterPacks bool `json:"starter_packs,omitempty" yaml:"starter_packs,omitempty"`
 	// Scoped marks a bundle that holds only the exporter's part of the
 	// organisation (spec §13.4, scoped admins).
 	Scoped bool `json:"scoped,omitempty" yaml:"scoped,omitempty"`
@@ -87,6 +91,8 @@ type Exporter struct {
 	// DataSources is the data source catalogue (spec §8.1).
 	DataSources *datasources.Catalog
 	Reviews     *accessreviews.Service
+	// Archives are the uploaded starters; nil exports none.
+	Archives *projects.Archives
 	// Pending is the invitations (spec §4.2); nil exports none.
 	Pending *pending.Service
 	// Entitlements fills in a single group's entitlements.
@@ -179,6 +185,12 @@ func (e *Exporter) files(ctx context.Context, sel Selection, owner string, withi
 				f, err = e.tutorialFiles(ctx, "")
 			case "projects":
 				f, err = e.projectFiles(ctx, r)
+			case "repo_templates":
+				if f, err = e.catalogueFiles(ctx, k, r, ""); err == nil && sel.StarterPacks {
+					var packs []file
+					packs, err = e.starterPackFiles(ctx)
+					f = append(f, packs...)
+				}
 			case "status_components":
 				f, err = e.statusFiles(ctx)
 			case "policies":

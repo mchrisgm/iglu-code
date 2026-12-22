@@ -7548,6 +7548,9 @@ type ExportSelection struct {
 
 	// Settings Settings categories to include, by id, or `all`.
 	Settings *[]string `json:"settings,omitempty"`
+
+	// StarterPacks With `repo_templates`, add each uploaded starter's archive.
+	StarterPacks *bool `json:"starter_packs,omitempty"`
 }
 
 // ExportSelectionFormat defines model for ExportSelection.Format.

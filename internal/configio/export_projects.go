@@ -3,6 +3,11 @@ package configio
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/mchrisgm/iglu-code/internal/naming"
@@ -109,6 +114,56 @@ func (e *Exporter) projectFiles(ctx context.Context, r refs) ([]file, error) {
 		}
 		slices.SortFunc(f.Repos, func(a, b projectRepo) int { return cmp.Compare(a.Provider+a.FullName, b.Provider+b.FullName) })
 		out = append(out, file{kind: "projects", path: "projects/" + p.Slug, object: f})
+	}
+	return out, nil
+}
+
+// starterPackFile is an uploaded starter's archive (spec §13.4), named by
+// its SHA-256 and carried as base64.
+type starterPackFile struct {
+	Data string `json:"data" yaml:"data"`
+}
+
+// StarterPackFile is a bundle's starterPackFile.
+type StarterPackFile = starterPackFile
+
+// Archive is the archive, checked against the name it has in the bundle.
+func (f starterPackFile) Archive(ref string) ([]byte, error) {
+	data, err := base64.StdEncoding.DecodeString(f.Data)
+	if err != nil {
+		return nil, errors.New("data is not base64")
+	}
+	if sum := sha256.Sum256(data); hex.EncodeToString(sum[:]) != ref {
+		return nil, errors.New("the archive's bytes do not match its name")
+	}
+	return data, nil
+}
+
+const starterPacks = "repo-template-archives/"
+
+// starterPackFiles are the archives the upload templates name.
+func (e *Exporter) starterPackFiles(ctx context.Context) ([]file, error) {
+	if e.Archives == nil {
+		return nil, nil
+	}
+	list, err := projects.NewTemplates(e.Pool).List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var refs []string
+	for _, t := range list {
+		if t.Source == "upload" {
+			refs = append(refs, t.Ref)
+		}
+	}
+	slices.Sort(refs)
+	var out []file
+	for _, ref := range slices.Compact(refs) {
+		data, err := e.Archives.Open(ctx, ref)
+		if err != nil {
+			return nil, fmt.Errorf("configio: starter pack %s: %w", ref, err)
+		}
+		out = append(out, file{kind: "repo_template_archives", path: starterPacks + ref, object: &starterPackFile{Data: base64.StdEncoding.EncodeToString(data)}})
 	}
 	return out, nil
 }

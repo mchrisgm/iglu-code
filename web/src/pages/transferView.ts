@@ -31,9 +31,9 @@ export const exportKinds: { id: Kind; label: string }[] = [
 ]
 
 /** What the export form holds. */
-export type ExportChoice = { everything: boolean; settings: boolean; kinds: Kind[]; members: boolean; format: 'yaml' | 'json'; categories: string[]; allVersions: boolean }
+export type ExportChoice = { everything: boolean; settings: boolean; kinds: Kind[]; members: boolean; packs: boolean; format: 'yaml' | 'json'; categories: string[]; allVersions: boolean }
 
-export const firstExport: ExportChoice = { everything: true, settings: true, kinds: [], members: false, format: 'yaml', categories: [], allVersions: false }
+export const firstExport: ExportChoice = { everything: true, settings: true, kinds: [], members: false, packs: false, format: 'yaml', categories: [], allVersions: false }
 
 /** The selection the export route takes, or undefined when nothing is chosen. */
 export function exportSelection(c: ExportChoice): ExportSelection | undefined {
@@ -45,6 +45,7 @@ export function exportSelection(c: ExportChoice): ExportSelection | undefined {
     ...(settings && { settings: c.everything || c.categories.length === 0 ? ['all'] : c.categories }),
     ...(kinds.length > 0 && { kinds }),
     ...(c.members && kinds.includes('groups') && { group_members: true }),
+    ...(c.packs && kinds.includes('repo_templates') && { starter_packs: true }),
     ...(c.allVersions && kinds.includes('policies') && { policy_versions: 'all' as const }),
     format: c.format,
   }

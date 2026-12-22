@@ -31,7 +31,8 @@ var folders = map[string]string{"settings": "settings", "policies": "policies", 
 	"package-profiles": "package_profiles", "ca-bundles": "ca_bundles", "secrets": "secrets", "data-sources": "data_sources", "code-quality-profiles": "code_quality_profiles", "dlp-patterns": "dlp_patterns", "naming-rules": "naming_rules", "repo-locations": "repo_locations", "repo-templates": "repo_templates", "ai-providers": "ai_providers", "templates": "templates", "runtimes": "runtimes",
 	"access-reviews": "access_reviews", "pending-users": "pending_users", "igloos": "igloos", "presets": "presets",
 	"tutorials": "tutorials", "tutorial-images": "tutorial_images", "projects": "projects",
-	"status-components": "status_components"}
+	"status-components":      "status_components",
+	"repo-template-archives": "repo_template_archives"}
 
 // kept are the kinds mirror mode never deletes (a tutorial image is named
 // by its hash and harmless to keep): settings always have a
@@ -39,7 +40,7 @@ var folders = map[string]string{"settings": "settings", "policies": "policies", 
 // created, an invitation is revoked only by hand, and igloos carry disks
 // (spec §13.4: imports never touch igloo disks). Repository templates hold
 // the built-in starters, which cannot be removed.
-var kept = []string{"settings", "code_quality_profiles", "repo_templates", "ai_providers", "dlp_patterns", "templates", "runtimes", "access_reviews", "pending_users", "igloos", "presets", "tutorial_images", "projects"}
+var kept = []string{"settings", "code_quality_profiles", "repo_templates", "ai_providers", "dlp_patterns", "templates", "runtimes", "access_reviews", "pending_users", "igloos", "presets", "tutorial_images", "projects", "repo_template_archives"}
 
 // Signature says whether a bundle can be trusted: "trusted" is signed by one
 // of Iglu's own keys, "foreign" by a key Iglu does not hold, and "unsigned"
@@ -361,6 +362,8 @@ func newObject(kind string) any {
 		return &projectFile{}
 	case "status_components":
 		return &statusFile{}
+	case "repo_template_archives":
+		return &starterPackFile{}
 	case "tutorial_images":
 		return &tutorialImageFile{}
 	}
@@ -418,6 +421,8 @@ func selected(sel Selection, kind string) bool {
 		kind = "igloos"
 	case "tutorial_images":
 		kind = "tutorials"
+	case "repo_template_archives":
+		kind = "repo_templates"
 	}
 	return slices.Contains(sel.Kinds, kind)
 }

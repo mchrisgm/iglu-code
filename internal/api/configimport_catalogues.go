@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"path"
 	"slices"
 	"strings"
 	"time"
@@ -591,6 +592,37 @@ func (im *importer) statusOverrides(objects []configio.Object) error {
 		if _, err := im.call(o.Path, "SetStatusOverride", http.MethodPut, "/api/admin/status/components/"+url.PathEscape(f.Component)+"/override", body); err != nil {
 			return err
 		}
+		im.note(o.Path, action)
+	}
+	return nil
+}
+
+// starterPacks stores the uploaded starters' archives, before the templates
+// that name them, each checked as an upload is.
+func (im *importer) starterPacks(objects []configio.Object) error {
+	for _, o := range objects {
+		action := im.decide(o.Path)
+		if action == "" {
+			continue
+		}
+		ref := path.Base(o.Path)
+		archive, err := o.Value.(*configio.StarterPackFile).Archive(ref)
+		if err != nil {
+			return &stepRefused{o.Path, err.Error()}
+		}
+		if im.s.repoTemplates.Archives == nil {
+			return &stepRefused{o.Path, "Uploaded starters are not available."}
+		}
+		got, err := im.s.repoTemplates.Archives.Save(im.ctx, archive, im.rp.session.UserID)
+		var p *projects.Problem
+		if errors.As(err, &p) {
+			return &stepRefused{o.Path, p.Message}
+		}
+		if err != nil {
+			return err
+		}
+		im.s.record(im.ctx, audit.Event{Action: "repo_template.archive_upload", Outcome: audit.Success,
+			Details: map[string]any{"ref": got.Ref, "bytes": got.Bytes, "files": got.Files}})
 		im.note(o.Path, action)
 	}
 	return nil

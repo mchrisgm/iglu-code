@@ -90,6 +90,9 @@ function ExportForm({ categories }: { categories: SettingCategory[] }) {
       {(choice.everything || choice.kinds.includes('groups')) && (
         <Checkbox label="Include the people added to groups by hand" checked={choice.members} onChange={(e) => set({ members: e.target.checked })} />
       )}
+      {(choice.everything || choice.kinds.includes('repo_templates')) && (
+        <Checkbox label="Include the uploaded starter packs" checked={choice.packs} onChange={(e) => set({ packs: e.target.checked })} />
+      )}
       {(choice.everything || choice.kinds.includes('policies')) && (
         <Select label="Policy versions" value={choice.allVersions ? 'all' : 'current'} onChange={(e) => set({ allVersions: e.target.value === 'all' })}>
           <option value="current">Current version only</option>

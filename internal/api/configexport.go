@@ -34,6 +34,9 @@ func (s *Server) ExportConfig(ctx context.Context, request ExportConfigRequestOb
 	if p.GroupMembers != nil {
 		sel.GroupMembers = *p.GroupMembers
 	}
+	if p.StarterPacks != nil {
+		sel.StarterPacks = *p.StarterPacks
+	}
 	if p.PolicyVersions != nil {
 		sel.PolicyVersions = string(*p.PolicyVersions)
 	}

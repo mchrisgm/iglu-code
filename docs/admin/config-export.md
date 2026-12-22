@@ -150,6 +150,15 @@ Anyone can export their own: **Export settings** on an igloo's page
 of their igloos, their presets and the projects they own, its manifest naming
 them as `owner`.
 
+## Starter packs
+
+With `repo_templates`, `starter_packs: true` adds the archive of each uploaded
+starter, `repo-template-archives/<sha256>.yaml`, as base64. An import stores
+each one, checked as an upload is, before the templates that name them.
+Without the option a template travels without its archive, and the same
+archive must be uploaded in the other Iglu first. The nightly backup does not
+add starter packs.
+
 ## Status page
 
 The `status_components` object type is one file per component set by hand,

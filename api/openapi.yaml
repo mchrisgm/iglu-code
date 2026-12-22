@@ -17867,6 +17867,9 @@ components:
         group_members:
           type: boolean
           description: With `groups`, add each group's members added by hand.
+        starter_packs:
+          type: boolean
+          description: With `repo_templates`, add each uploaded starter's archive.
         policy_versions:
           type: string
           enum: [current, all]
