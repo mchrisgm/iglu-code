@@ -4,7 +4,7 @@ import (
 	"errors"
 	"maps"
 	"net/http"
-	"net/http/cgi"
+	"net/http/cgi" //nolint:gosec // G504: Httpoxy was fixed in Go 1.6.3, and this serves one test
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -24,7 +24,7 @@ func gitServer(t *testing.T) (GitRepo, string, func(args ...string) string) {
 	bare, clone := filepath.Join(root, "config.git"), filepath.Join(root, "clone")
 	run := func(args ...string) string {
 		t.Helper()
-		c := exec.CommandContext(t.Context(), "git", args...)
+		c := exec.CommandContext(t.Context(), "git", args...) //nolint:gosec // G204: the test's own arguments
 		c.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_AUTHOR_NAME=Dana", "GIT_AUTHOR_EMAIL=dana@example.com",
 			"GIT_COMMITTER_NAME=Dana", "GIT_COMMITTER_EMAIL=dana@example.com")
 		out, err := c.CombinedOutput()
@@ -44,7 +44,7 @@ func gitServer(t *testing.T) (GitRepo, string, func(args ...string) string) {
 		}
 		switch {
 		case strings.HasPrefix(r.URL.Path, "/moved.git"):
-			http.Redirect(w, r, "/config.git"+strings.TrimPrefix(r.URL.Path, "/moved.git")+"?"+r.URL.RawQuery, http.StatusFound)
+			http.Redirect(w, r, "/config.git"+strings.TrimPrefix(r.URL.Path, "/moved.git")+"?"+r.URL.RawQuery, http.StatusFound) //nolint:gosec // G710: the redirect Iglu must not follow
 		case strings.HasPrefix(r.URL.Path, "/broken.git"):
 			http.Error(w, "an internal page", http.StatusBadGateway)
 		default:

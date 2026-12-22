@@ -274,6 +274,7 @@ var ungoverned = map[string]string{
 	"CreateStatusIncident":         "a post on the status page; it changes no setting or access",
 	"ChangeStatusIncident":         "a post on the status page; it changes no setting or access",
 	"ValidateConfigImport":         "a dry run of an import; it keeps the upload and changes no configuration",
+	"ProposeConfigFromGit":         "the same dry run, of the configuration repository's files",
 	"ValidateStarterSet":           "a dry run of the starter set's import; applying it is the governed import",
 	"SetSetupStep":                 "it records a setup checklist entry and changes no configuration",
 	"TestWebZone":                  "it tests DNS and TLS and records the result on the setup checklist",

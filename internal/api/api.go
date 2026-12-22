@@ -183,6 +183,8 @@ type Config struct {
 	AccessReviews *accessreviews.Service
 	// Export makes configuration bundles (spec §13.4).
 	Export *configio.Exporter
+	// ConfigGit keeps the configuration repository (spec §13.4).
+	ConfigGit *configio.GitSync
 	// ForensicDir is IGLU_FORENSIC_EXPORT_PATH, where forensic bundles are
 	// written (spec §15.2); empty refuses them.
 	ForensicDir string
@@ -299,6 +301,7 @@ type Server struct {
 	accessRequests *accessrequests.Service
 	reviews        *accessreviews.Service
 	export         *configio.Exporter
+	configGit      *configio.GitSync
 	forensics      *forensics.Exporter
 	entitlements   *entitlements.Service
 	audit          *audit.Log
@@ -395,6 +398,7 @@ func New(cfg Config) *Server {
 		accessRequests: cfg.AccessRequests,
 		reviews:        cfg.AccessReviews,
 		export:         cfg.Export,
+		configGit:      cfg.ConfigGit,
 		entitlements:   cfg.Entitlements,
 		audit:          cfg.Audit,
 		notify:         cfg.Notify,

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"iter"
 	"log/slog"
 	"maps"
 	"slices"
@@ -259,7 +260,7 @@ func (g *GitSync) reconcile(ctx context.Context, tx pgx.Tx, row *store.ConfigGit
 		delete(plan.files, "manifest.yaml")
 		delete(plan.files, "manifest.sig")
 		if err := g.audit(ctx, "config.git_commit", map[string]any{"repo": repo.URL, "branch": repo.Branch, "commit": commit,
-			"files": slices.Sorted(maps.Keys(plan.files)), "change_requests": named, "selection": gitSelection()}); err != nil {
+			"counts": perKind(maps.Keys(plan.files)), "change_requests": named, "selection": gitSelection()}); err != nil {
 			return nil, err
 		}
 	}
@@ -284,7 +285,12 @@ func (g *GitSync) reconcile(ctx context.Context, tx pgx.Tx, row *store.ConfigGit
 		return nil, fmt.Errorf("configio: git: %w", err)
 	}
 	if len(plan.drift) > 0 && !slices.Equal(before, plan.drift) {
-		if err := g.audit(ctx, "config.git_drift", map[string]any{"repo": repo.URL, "branch": repo.Branch, "commit": branch.Head(), "files": plan.drift}); err != nil {
+		edited := make([]string, len(plan.drift))
+		for i, d := range plan.drift {
+			edited[i] = d.Path
+		}
+		if err := g.audit(ctx, "config.git_drift", map[string]any{"repo": repo.URL, "branch": repo.Branch, "commit": branch.Head(),
+			"counts": perKind(slices.Values(edited))}); err != nil {
 			return nil, err
 		}
 	}
@@ -332,6 +338,16 @@ func (g *GitSync) audit(ctx context.Context, action string, details map[string]a
 		return nil
 	}
 	return g.Exporter.Audit.Write(ctx, audit.Event{Action: action, Outcome: audit.Success, Details: details})
+}
+
+// perKind counts files by kind. The audit log gets these and the commit, not
+// the paths, which can hold a person's sign-in name.
+func perKind(paths iter.Seq[string]) map[string]int {
+	out := map[string]int{}
+	for path := range paths {
+		out[kindOf(path)]++
+	}
+	return out
 }
 
 // gitMessage names the change requests a commit carries, and nobody: a

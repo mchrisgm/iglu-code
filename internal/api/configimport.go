@@ -35,15 +35,25 @@ func (s *Server) ValidateConfigImport(ctx context.Context, request ValidateConfi
 	if err != nil {
 		return nil, err
 	}
-	s.record(ctx, audit.Event{Action: "config.import_validate", Outcome: audit.Success, Details: map[string]any{
-		"import_id": v.ID, "signature": v.Signature, "schema_version": v.Manifest.SchemaVersion, "counts": v.Manifest.Counts,
-		"problems": len(v.Problems), "mappings": len(v.Mappings)}})
+	out, err := s.validated(ctx, v, "")
+	return ValidateConfigImport200JSONResponse(out), err
+}
+
+// validated records a dry run and gives it as the API's type. commit is the
+// configuration repository's, when the bundle came from there.
+func (s *Server) validated(ctx context.Context, v configio.Validation, commit string) (ImportValidation, error) {
+	details := map[string]any{"import_id": v.ID, "signature": v.Signature, "schema_version": v.Manifest.SchemaVersion, "counts": v.Manifest.Counts,
+		"problems": len(v.Problems), "mappings": len(v.Mappings)}
+	if commit != "" {
+		details["git_commit"] = commit
+	}
+	s.record(ctx, audit.Event{Action: "config.import_validate", Outcome: audit.Success, Details: details})
 	var out ImportValidation
 	b, err := json.Marshal(v)
 	if err == nil {
 		err = json.Unmarshal(b, &out)
 	}
-	return ValidateConfigImport200JSONResponse(out), err
+	return out, err
 }
 
 func (r refused) VisitValidateConfigImportResponse(w http.ResponseWriter) error { return r.write(w) }

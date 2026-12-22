@@ -717,6 +717,27 @@ func (e ClusterNodeState) Valid() bool {
 	}
 }
 
+// Defines values for ConfigGitDriftChange.
+const (
+	Added   ConfigGitDriftChange = "added"
+	Edited  ConfigGitDriftChange = "edited"
+	Removed ConfigGitDriftChange = "removed"
+)
+
+// Valid indicates whether the value is a known member of the ConfigGitDriftChange enum.
+func (e ConfigGitDriftChange) Valid() bool {
+	switch e {
+	case Added:
+		return true
+	case Edited:
+		return true
+	case Removed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DataAccessHolderMode.
 const (
 	DataAccessHolderModeRead      DataAccessHolderMode = "read"
@@ -7199,6 +7220,33 @@ type ConfigBackups struct {
 	Path          string `json:"path"`
 	RetentionDays int    `json:"retention_days"`
 }
+
+// ConfigGit defines model for ConfigGit.
+type ConfigGit struct {
+	Branch string `json:"branch"`
+
+	// CheckedAt When Iglu last looked; absent when it has not since the settings changed.
+	CheckedAt *time.Time `json:"checked_at,omitempty"`
+
+	// Commit The last commit Iglu made there; empty before the first.
+	Commit      string     `json:"commit"`
+	CommittedAt *time.Time `json:"committed_at,omitempty"`
+
+	// Drift The files edited in the repository, which Iglu leaves as they are.
+	Drift []struct {
+		Change ConfigGitDriftChange `json:"change"`
+		Path   string               `json:"path"`
+	} `json:"drift"`
+
+	// Problem Why Iglu could not read or write it, for an admin; empty when it could.
+	Problem string `json:"problem"`
+
+	// Repo The repository's address; empty when there is none.
+	Repo string `json:"repo"`
+}
+
+// ConfigGitDriftChange defines model for ConfigGit.Drift.Change.
+type ConfigGitDriftChange string
 
 // DLPPattern A named regular expression of the DLP library that download approval scans text with (spec §16.1).
 type DLPPattern struct {
@@ -16516,6 +16564,12 @@ type ServerInterface interface {
 	// GetConfigBackups The nightly configuration backups.
 	// (GET /api/admin/config-backups)
 	GetConfigBackups(w http.ResponseWriter, r *http.Request)
+	// GetConfigGit Where configuration as code stands.
+	// (GET /api/admin/config-git)
+	GetConfigGit(w http.ResponseWriter, r *http.Request)
+	// ProposeConfigFromGit Check the repository's configuration for import.
+	// (POST /api/admin/config-git/propose)
+	ProposeConfigFromGit(w http.ResponseWriter, r *http.Request)
 	// GetDataAccessReport The data access report.
 	// (GET /api/admin/data-access-report)
 	GetDataAccessReport(w http.ResponseWriter, r *http.Request, params GetDataAccessReportParams)
@@ -20100,6 +20154,34 @@ func (siw *ServerInterfaceWrapper) GetConfigBackups(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetConfigBackups(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetConfigGit operation middleware
+func (siw *ServerInterfaceWrapper) GetConfigGit(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetConfigGit(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ProposeConfigFromGit operation middleware
+func (siw *ServerInterfaceWrapper) ProposeConfigFromGit(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ProposeConfigFromGit(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -34196,6 +34278,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/export", wrapper.ExportConfig)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/import", wrapper.ImportConfig)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/config-backups", wrapper.GetConfigBackups)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/config-git", wrapper.GetConfigGit)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/config-git/propose", wrapper.ProposeConfigFromGit)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/setup", wrapper.GetSetup)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/setup/steps/{step}", wrapper.SetSetupStep)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/setup/web-zone-test", wrapper.TestWebZone)
@@ -39547,6 +39631,118 @@ func (response GetConfigBackups403JSONResponse) VisitGetConfigBackupsResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetConfigGitRequestObject struct {
+}
+
+type GetConfigGitResponseObject interface {
+	VisitGetConfigGitResponse(w http.ResponseWriter) error
+}
+
+type GetConfigGit200JSONResponse ConfigGit
+
+func (response GetConfigGit200JSONResponse) VisitGetConfigGitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetConfigGit401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetConfigGit401JSONResponse) VisitGetConfigGitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetConfigGit403JSONResponse Error
+
+func (response GetConfigGit403JSONResponse) VisitGetConfigGitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProposeConfigFromGitRequestObject struct {
+}
+
+type ProposeConfigFromGitResponseObject interface {
+	VisitProposeConfigFromGitResponse(w http.ResponseWriter) error
+}
+
+type ProposeConfigFromGit200JSONResponse ImportValidation
+
+func (response ProposeConfigFromGit200JSONResponse) VisitProposeConfigFromGitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProposeConfigFromGit401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ProposeConfigFromGit401JSONResponse) VisitProposeConfigFromGitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProposeConfigFromGit403JSONResponse Error
+
+func (response ProposeConfigFromGit403JSONResponse) VisitProposeConfigFromGitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProposeConfigFromGit409JSONResponse Error
+
+func (response ProposeConfigFromGit409JSONResponse) VisitProposeConfigFromGitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -69499,6 +69695,12 @@ type StrictServerInterface interface {
 	// GetConfigBackups The nightly configuration backups.
 	// (GET /api/admin/config-backups)
 	GetConfigBackups(ctx context.Context, request GetConfigBackupsRequestObject) (GetConfigBackupsResponseObject, error)
+	// GetConfigGit Where configuration as code stands.
+	// (GET /api/admin/config-git)
+	GetConfigGit(ctx context.Context, request GetConfigGitRequestObject) (GetConfigGitResponseObject, error)
+	// ProposeConfigFromGit Check the repository's configuration for import.
+	// (POST /api/admin/config-git/propose)
+	ProposeConfigFromGit(ctx context.Context, request ProposeConfigFromGitRequestObject) (ProposeConfigFromGitResponseObject, error)
 	// GetDataAccessReport The data access report.
 	// (GET /api/admin/data-access-report)
 	GetDataAccessReport(ctx context.Context, request GetDataAccessReportRequestObject) (GetDataAccessReportResponseObject, error)
@@ -72590,6 +72792,54 @@ func (sh *strictHandler) GetConfigBackups(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetConfigBackupsResponseObject); ok {
 		if err := validResponse.VisitGetConfigBackupsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetConfigGit operation middleware
+func (sh *strictHandler) GetConfigGit(w http.ResponseWriter, r *http.Request) {
+	var request GetConfigGitRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetConfigGit(ctx, request.(GetConfigGitRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetConfigGit")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetConfigGitResponseObject); ok {
+		if err := validResponse.VisitGetConfigGitResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ProposeConfigFromGit operation middleware
+func (sh *strictHandler) ProposeConfigFromGit(w http.ResponseWriter, r *http.Request) {
+	var request ProposeConfigFromGitRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ProposeConfigFromGit(ctx, request.(ProposeConfigFromGitRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ProposeConfigFromGit")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ProposeConfigFromGitResponseObject); ok {
+		if err := validResponse.VisitProposeConfigFromGitResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

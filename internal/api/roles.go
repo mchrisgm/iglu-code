@@ -200,6 +200,8 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"TestWebZone":                   "settings.manage",
 	"ImportConfig":                  "config.import",
 	"GetConfigBackups":              "config.export",
+	"GetConfigGit":                  "config.export",
+	"ProposeConfigFromGit":          "config.import",
 	"ExportSettingsCategory":        "config.export",
 	"ExportPolicy":                  "config.export",
 	"ExportGroup":                   "config.export",
@@ -548,7 +550,7 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	// web zone test and starter set a test and a dry run; none changes anything.
 	// A message to an igloo's owner changes nothing of theirs (D-312).
 	changes := r.Method != http.MethodGet && r.Method != http.MethodHead && operation != "CheckAccess" && operation != "PreviewTutorial" && operation != "TestPackageRegistry" && operation != "TestDataSource" &&
-		operation != "ExportConfig" && operation != "ValidateConfigImport" && operation != "TestWebZone" && operation != "ValidateStarterSet" && operation != "SendIglooMessage"
+		operation != "ExportConfig" && operation != "ValidateConfigImport" && operation != "ProposeConfigFromGit" && operation != "TestWebZone" && operation != "ValidateStarterSet" && operation != "SendIglooMessage"
 	if changes && time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
 		_ = stepUpRequired.write(w)
 		return false

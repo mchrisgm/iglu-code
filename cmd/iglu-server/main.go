@@ -1321,6 +1321,18 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		return err
 	})
+	// Configuration as code (spec §13.4), when a repository is set.
+	var gitHost configio.GitHost
+	if cfg.mock {
+		var err error
+		if gitHost, err = mockConfigRepo(ctx, config); err != nil {
+			return err
+		}
+	} else {
+		gitHost = configio.NewGit(&http.Client{})
+	}
+	configGit := &configio.GitSync{Exporter: exporter, Host: gitHost, Repo: configRepo(config, vault)}
+	go monitor.Every(ctx, "config-git", 30*time.Second, nil, configGit.Tick)
 	statusStore := status.NewStore(pool)
 	statusNow := statusPage(pve, monitor, checks, statusStore, controls, cfg.baseURL)
 	// Each minute counts towards the page's 90 days of history (spec §19.6).
@@ -1406,6 +1418,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		AccessReviews:   reviews,
 		ForensicDir:     forensicDir(cfg.mock, os.Getenv),
 		Export:          exporter,
+		ConfigGit:       configGit,
 		Audit:           auditLog,
 		Igloos:          iglooRecords,
 		Source:          repos,
