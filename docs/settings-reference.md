@@ -3055,6 +3055,23 @@ Firm secret-scanning rules. Rules igloos check commits and pushes with, beside g
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `audit.command_redaction`
+
+Hide in recorded commands. Regular expressions (Go syntax) for what is hidden in a command line before it leaves the igloo, with command audit on and in the console's process list. An expression hides what its group named value matches, as in acct-(?P<value>\d+), or everything it matches. The igloo's own secrets and well-known token formats are always hidden.
+
+| | |
+|---|---|
+| Type | list of regex |
+| Default | `["(?i)--?(?:password|passwd|pwd|token|secret|api[-_]?key|access[-_]?key)(?:=|\\s+)(?P\u003cvalue\u003e\"[^\"]*\"|'[^']*'|[^\\s;\u0026|]+)","(?i)\\b(?:\\w*_)?(?:password|passwd|pwd|token|secret|api[-_]?key|access[-_]?key)=(?P\u003cvalue\u003e\"[^\"]*\"|'[^']*'|[^\\s;\u0026|]+)"]` |
+| Subcategory | Command audit |
+| Scopes | global |
+| Policy merge | rules |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `audit.command_audit`
 
 Command audit. Whether the commands typed in an igloo's terminals are recorded. A requirement: the strictest value among a person's policies applies.
