@@ -10323,7 +10323,7 @@ real. D-180 to D-186 record what the fixes decided.
   database is a bind mount, because `make db-down` runs `down --volumes`; required
   variables use `:-` and are checked by the server, because `:?` also fails for profiles
   that are not used.
-- **An igloo that Proxmox HA restarted elsewhere** (#309) is started once more by Iglu when
+- **An igloo that Proxmox HA restarted elsewhere** (#359) is started once more by Iglu when
   the node has mounted its drives, because no start step of Iglu's ran there. Admins are
   told when the node cannot take it or lacks a label, a GPU or the room.
 
