@@ -434,29 +434,33 @@ func TestJobsAreFrozenWhereTheyStand(t *testing.T) {
 
 func TestOldJobLogsGoWhenAJobStarts(t *testing.T) {
 	t.Parallel()
-	root := t.TempDir()
-	j, m := testJobs(t, root)
-	logs := filepath.Join(root, "home/dev/.iglu/jobs")
-	if err := os.MkdirAll(logs, 0o750); err != nil {
-		t.Fatal(err)
-	}
 	const old, recent = "11111111-3f0e-4c1b-9a55-6f1f2c3d4e5f.log", "22222222-3f0e-4c1b-9a55-6f1f2c3d4e5f.log"
-	for name, days := range map[string]int{old: 31, recent: 29, "notes.log": 400} {
-		at := time.Now().AddDate(0, 0, -days)
-		if err := errors.Join(os.WriteFile(filepath.Join(logs, name), nil, 0o600), os.Chtimes(filepath.Join(logs, name), at, at)); err != nil {
+	for days, oldKept := range map[int]bool{30: false, 0: true} { // 0 is an igloo on legal hold
+		root := t.TempDir()
+		j, m := testJobs(t, root)
+		logs := filepath.Join(root, "home/dev/.iglu/jobs")
+		if err := os.MkdirAll(logs, 0o750); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if err := j.start(request()); err != nil {
-		t.Fatal(err)
-	}
-	for name, kept := range map[string]bool{old: false, recent: true, "notes.log": true, jobID + ".log": true} {
-		if _, err := os.Stat(filepath.Join(logs, name)); (err == nil) != kept {
-			t.Errorf("%s: %v", name, err)
+		for name, age := range map[string]int{old: 31, recent: 29, "notes.log": 400} {
+			at := time.Now().AddDate(0, 0, -age)
+			if err := errors.Join(os.WriteFile(filepath.Join(logs, name), nil, 0o600), os.Chtimes(filepath.Join(logs, name), at, at)); err != nil {
+				t.Fatal(err)
+			}
 		}
+		req := request()
+		req.KeepLogDays = days
+		if err := j.start(req); err != nil {
+			t.Fatal(err)
+		}
+		for name, kept := range map[string]bool{old: oldKept, recent: true, "notes.log": true, jobID + ".log": true} {
+			if _, err := os.Stat(filepath.Join(logs, name)); (err == nil) != kept {
+				t.Errorf("kept %d days: %s: %v", days, name, err)
+			}
+		}
+		m.end(gone, nil)
+		ended(t, j, m)
 	}
-	m.end(gone, nil)
-	ended(t, j, m)
 }
 
 func TestALongLogIsCutAtItsStart(t *testing.T) {
