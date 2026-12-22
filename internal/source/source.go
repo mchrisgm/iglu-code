@@ -4,6 +4,7 @@
 package source
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -143,10 +144,12 @@ func (s *Service) MayPush(ctx context.Context, userID, provider string) (bool, e
 // allowed says whether the patterns let the repository through; no
 // patterns let every repository through (spec §5.2: empty means all).
 func (r rules) allowed(repo Repo) bool {
-	if len(r.patterns) == 0 {
-		return true
-	}
-	for _, p := range r.patterns {
+	return len(r.patterns) == 0 || Matches(r.patterns, repo)
+}
+
+// Matches says whether one of patterns, globs over the full name, names repo.
+func Matches(patterns []string, repo Repo) bool {
+	for _, p := range patterns {
 		if ok, _ := path.Match(strings.ToLower(p), strings.ToLower(repo.FullName)); ok {
 			return true
 		}
@@ -262,6 +265,25 @@ func (s *Service) Branches(ctx context.Context, userID, provider, fullName strin
 	}
 	slices.Sort(branches)
 	return branches, nil
+}
+
+// FirstFile reads the first of paths that is there in a repository the person
+// may clone, at ref or on its default branch; ErrNoFile when none is.
+func (s *Service) FirstFile(ctx context.Context, userID, provider, fullName, ref string, paths []string) (repo Repo, path string, data []byte, err error) {
+	if repo, err = s.Repo(ctx, userID, provider, fullName); err != nil {
+		return repo, "", nil, err
+	}
+	token, err := s.tokens(ctx, userID, provider)
+	if err != nil {
+		return repo, "", nil, err
+	}
+	for _, path = range paths {
+		data, err = s.providers[provider].ReadFile(ctx, token, repo, cmp.Or(ref, repo.DefaultBranch), path)
+		if !errors.Is(err, ErrNoFile) {
+			return repo, path, data, err
+		}
+	}
+	return repo, "", nil, ErrNoFile
 }
 
 // GitToken is a credential git sends to a provider as the user name and
