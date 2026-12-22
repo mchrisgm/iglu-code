@@ -235,7 +235,8 @@ func (s *Server) TestDataSource(ctx context.Context, request TestDataSourceReque
 	if src.Config.CABundle != "" {
 		b, err := s.caBundles.Get(ctx, src.Config.CABundle)
 		// A bundle deleted since leaves the system's roots: the probe says why it fails.
-		if gone := (*packages.Problem)(nil); err != nil && !(errors.As(err, &gone) && gone.Code == "not_found") {
+		var gone *packages.Problem
+		if err != nil && (!errors.As(err, &gone) || gone.Code != "not_found") {
 			return nil, err
 		}
 		roots.AppendCertsFromPEM([]byte(b.PEM))
