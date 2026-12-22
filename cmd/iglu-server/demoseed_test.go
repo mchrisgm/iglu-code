@@ -156,7 +156,7 @@ func TestTheDemoStoryIsSeededOnceAndItsIgloosRun(t *testing.T) {
 		Profiles: packages.NewProfiles(pool)}
 	dir := t.TempDir()
 	must(writeDemoBundle(ctx, exporter, dir))
-	bundle, err := os.ReadFile(filepath.Join(dir, "iglu-demo-config.zip"))
+	bundle, err := os.ReadFile(filepath.Join(dir, "iglu-demo-config.zip")) // #nosec G304 -- the test's own temp dir
 	must(err)
 	_, files, signed, err := configio.Read(bundle)
 	must(err)
