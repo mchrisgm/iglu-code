@@ -233,7 +233,7 @@ function TopUp({ topUp: t, budget: b, onDone }: { topUp: BudgetTopUp; budget: Gr
           </Button>
         </div>
       )}
-      {deciding && <Decide topUp={t} budget={b} decision={deciding} onClose={() => setDeciding(undefined)} onDone={onDone} />}
+      {deciding && <Decide topUp={t} budget={b} decision={deciding} onClose={() => setDeciding(undefined)} onDone={(said) => (setDeciding(undefined), onDone(said))} />}
     </li>
   )
 }

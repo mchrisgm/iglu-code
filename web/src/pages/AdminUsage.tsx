@@ -24,13 +24,13 @@ export function AdminUsage() {
       <div className="page__section-header">
         <h1>Usage and chargeback</h1>
         <div className="page__actions">
-          <ButtonLink href={statementPath(month, centre)} target="_blank" rel="noreferrer" data-tour="usage-statement">
+          <ButtonLink href={statementPath(month, centre)} download data-tour="usage-statement">
             Statement for {monthName(month)}
           </ButtonLink>
         </div>
       </div>
       <p className="page__hint">
-        What igloos cost the teams they are billed to, at the rates in force each hour. A statement has a page for each cost centre, to print or save as PDF. <Link to="/admin/usage/rates">See the rates</Link>
+        What igloos cost the teams they are billed to, at the rates in force each hour. A statement is a file with a page for each cost centre, to open and print. <Link to="/admin/usage/rates">See the rates</Link>
       </p>
       <Report scope="all" month={now} />
     </main>
@@ -172,7 +172,7 @@ function NewRates({ from, onClose, onDone }: { from?: UsageRates; onClose: () =>
           ))}
         </div>
         <NamedPrices legend="Each AI request, by provider" item="Provider" rows={form.ai} onRows={(ai) => set({ ai })} error={problem('per_ai_request')} />
-        <NamedPrices legend="Each GPU and hour, by model" item="Model" rows={form.gpu} onRows={(gpu) => set({ gpu })} error={problem('per_gpu_hour')} />
+        <NamedPrices legend="Each GPU, per hour, by model" item="Model" rows={form.gpu} onRows={(gpu) => set({ gpu })} error={problem('per_gpu_hour')} />
         {change.error && !field && (
           <p className="notice notice--error" role="alert">
             {refusal(change.error)}

@@ -119,8 +119,8 @@ describe('rates', () => {
   const wall = (typed: string) => (Number.isNaN(Date.parse(`${typed}Z`)) ? undefined : new Date(`${typed}Z`).toISOString())
   it('list their prices, and say when nothing is charged for', () => {
     expect(priceText(rates)).toEqual([
-      { label: 'Core and hour running', price: '£0.05' },
-      { label: 'GB of disk and day', price: '£0.0033' },
+      { label: 'Core, per hour running', price: '£0.05' },
+      { label: 'GB of disk, per day', price: '£0.0033' },
       { label: 'AI request, claude', price: '£0.002' },
     ])
     expect(priceText({ ...rates, per_vcpu_hour_running: 0, per_gb_day_disk: 0, per_ai_request: {} })).toEqual([{ label: 'Everything', price: 'Free' }])

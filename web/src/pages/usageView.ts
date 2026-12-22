@@ -187,14 +187,14 @@ type PriceKey = 'per_vcpu_hour_running' | 'per_gb_ram_hour_running' | 'per_gb_da
 
 /** The prices a set of rates has one of each of (spec §14.3). */
 export const prices: { key: PriceKey; label: string }[] = [
-  { key: 'per_vcpu_hour_running', label: 'Core and hour running' },
-  { key: 'per_gb_ram_hour_running', label: 'GB of memory and hour running' },
-  { key: 'per_gb_day_disk', label: 'GB of disk and day' },
-  { key: 'per_gb_day_snapshot', label: 'GB of save points and day' },
-  { key: 'per_gb_day_archive', label: 'GB archived and day' },
-  { key: 'per_gb_day_backup', label: 'GB of backups and day' },
+  { key: 'per_vcpu_hour_running', label: 'Core, per hour running' },
+  { key: 'per_gb_ram_hour_running', label: 'GB of memory, per hour running' },
+  { key: 'per_gb_day_disk', label: 'GB of disk, per day' },
+  { key: 'per_gb_day_snapshot', label: 'GB of save points, per day' },
+  { key: 'per_gb_day_archive', label: 'GB archived, per day' },
+  { key: 'per_gb_day_backup', label: 'GB of backups, per day' },
   { key: 'per_gb_egress', label: 'GB of traffic' },
-  { key: 'per_windows_vm_hour', label: 'Windows VM and hour' },
+  { key: 'per_windows_vm_hour', label: 'Windows VM, per hour' },
 ]
 
 const price = (n: number, currency: string) => new Intl.NumberFormat('en-GB', { style: 'currency', currency, maximumFractionDigits: 6 }).format(n)
@@ -202,7 +202,7 @@ const price = (n: number, currency: string) => new Intl.NumberFormat('en-GB', { 
 /** What a set of rates charges for, leaving out what is free. */
 export function priceText(r: UsageRatesDraft): { label: string; price: string }[] {
   const named = (word: string, by: Record<string, number> = {}) => Object.entries(by).map(([name, n]): [string, number] => [`${word}, ${name}`, n])
-  const all = [...prices.map((p): [string, number] => [p.label, r[p.key] ?? 0]), ...named('GPU and hour', r.per_gpu_hour), ...named('AI request', r.per_ai_request)]
+  const all = [...prices.map((p): [string, number] => [p.label, r[p.key] ?? 0]), ...named('GPU, per hour', r.per_gpu_hour), ...named('AI request', r.per_ai_request)]
   const charged = all.filter(([, n]) => n > 0).map(([label, n]) => ({ label, price: price(n, r.currency) }))
   return charged.length > 0 ? charged : [{ label: 'Everything', price: 'Free' }]
 }
