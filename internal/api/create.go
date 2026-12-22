@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
@@ -36,6 +37,14 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 	ents, err := s.entitlements.For(ctx, session.UserID)
 	if err != nil {
 		return nil, err
+	}
+	// The rule that names a new igloo: the person's first for igloos.
+	for _, id := range entitled[[]string](ents, "igloos.naming_rule") {
+		if r, err := s.namingRules.Get(ctx, id); err == nil && r.AppliesTo == "igloo" {
+			row := namingRuleRow(r)
+			out.NamingRule = &row
+			break
+		}
 	}
 	allowed := entitled[[]string](ents, "igloos.allowed_templates")
 	templates, err := s.igloos.Templates(ctx)
@@ -211,6 +220,9 @@ func (s *Server) CreateIgloo(ctx context.Context, request CreateIglooRequestObje
 		if r.Shallow != nil {
 			ref.Shallow = *r.Shallow
 		}
+		if r.Ref != nil {
+			ref.Ref = *r.Ref
+		}
 		n.Repos = append(n.Repos, ref)
 	}
 	if b.Project != nil {
@@ -305,6 +317,17 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 		return *refusal, err
 	}
 	n.Settings = normalised
+	// The person's igloo naming rules (spec §10.1); a practice igloo is
+	// named by Iglu.
+	if n.Practice == "" && s.namingRules != nil {
+		why, err := s.namingRules.Problem(ctx, entitled[[]string](ents, "igloos.naming_rule"), "igloo", n.Owner, n.Name, time.Now())
+		if err != nil {
+			return answer{}, err
+		}
+		if why != "" {
+			return refusedAnswer(refused{status: http.StatusBadRequest, body: Error{Error: "bad_name", Message: why}})
+		}
+	}
 	use, data, refusal, err := s.checkData(ctx, n, data)
 	if refusal != nil || err != nil {
 		return *refusal, err

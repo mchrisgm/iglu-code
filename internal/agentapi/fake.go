@@ -63,6 +63,9 @@ func (f Fake) Clone(_ context.Context, req CloneRequest) (Cloned, error) {
 	return Cloned{Dir: req.Dir}, nil
 }
 
+// CloneProgress implements the agent's GET /clone: a mock clone is instant.
+func (f Fake) CloneProgress(context.Context, string) (int, error) { return 0, nil }
+
 // InitRepo implements the agent's POST /init-repo: it writes nothing.
 func (f Fake) InitRepo(context.Context, InitRepoRequest) error { return nil }
 

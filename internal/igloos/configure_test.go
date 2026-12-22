@@ -39,6 +39,7 @@ type dialled struct {
 	applied       []agentapi.Config
 	synced        int
 	cloned        []agentapi.CloneRequest
+	percent       int
 	cloneErr      error
 	inits         []agentapi.InitRepoRequest
 	initErr       error

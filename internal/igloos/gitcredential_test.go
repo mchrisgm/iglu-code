@@ -75,6 +75,22 @@ func TestTheBrokerGivesARunningIglooAShortLivedCredentialForAnAllowedRepo(t *tes
 	}
 }
 
+// Azure DevOps never says who may push, so the policy decides and Azure
+// DevOps itself refuses the rest.
+func TestTheBrokerAsksForAnAzureDevOpsPushTokenByPolicy(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	f.Repos = repos{}
+	f.withGitToken(t)
+	for push, want := range map[string]string{"true": "write-token", "false": "read-token"} {
+		f.Entitlements = ents{"source.git_push": push}
+		got, err := f.GitCredential(ctx, gitAsk("dev.azure.com", "firm/proj/_git/models"))
+		if err != nil || got.Password != want || got.Write != (push == "true") {
+			t.Errorf("git_push=%s: %+v, %v", push, got, err)
+		}
+	}
+}
+
 func TestTheBrokerRefusesWhatItMustNot(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, 20000, 20099)

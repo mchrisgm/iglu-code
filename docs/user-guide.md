@@ -11,7 +11,11 @@ The Dashboard lists your igloos. An igloo is your own workspace: a small compute
 tools, your repositories and the data you may use.
 
 - **New igloo** makes one. Pick a template, give it a name, and choose its size within
-  what your access allows.
+  what your access allows. It can start from repositories you clone, a blank workspace, or
+  a new project (with a new repository named by your firm's rules, or repositories you
+  already have), which it makes first and then carries on with. For a repository you can
+  also give a ref (a commit, a tag, or for example `refs/pull/12/head`) to check out; a
+  large clone shows how far it has got.
 - **Open** takes you into a running igloo in your browser: VS Code, JupyterLab, RStudio or
   the terminal, as your access allows.
 - **Finish** saves your files and installed tools and stops the igloo, so it costs nothing
@@ -21,6 +25,9 @@ tools, your repositories and the data you may use.
 
 ## An igloo's page
 <!-- routes: /igloos/* -->
+
+While your igloo is running, **Clone a repository** on its page copies another repository
+into it, with your own access.
 
 Each igloo has its own page with tabs: its live use of CPU, memory and disk, its apps,
 settings, save points and backups, attached data, hosted sites and its events.

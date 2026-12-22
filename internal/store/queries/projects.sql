@@ -33,6 +33,10 @@ INSERT INTO project_repos (project_id, provider, full_name, web_url, clone_url, 
 VALUES (@project_id, @provider, @full_name, @web_url, @clone_url, @created, @added_by)
 ON CONFLICT DO NOTHING;
 
+-- name: RepoNameUsed :one
+-- Whether Iglu has linked or made a repository by this name anywhere.
+SELECT EXISTS (SELECT 1 FROM project_repos WHERE lower(regexp_replace(full_name, '^.*/', '')) = lower(@name::text));
+
 -- name: ProjectRepos :many
 SELECT * FROM project_repos WHERE project_id = @project_id ORDER BY added_at, full_name;
 

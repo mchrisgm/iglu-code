@@ -539,6 +539,18 @@ func (q *Queries) RemoveProjectRepo(ctx context.Context, arg RemoveProjectRepoPa
 	return result.RowsAffected(), nil
 }
 
+const repoNameUsed = `-- name: RepoNameUsed :one
+SELECT EXISTS (SELECT 1 FROM project_repos WHERE lower(regexp_replace(full_name, '^.*/', '')) = lower($1::text))
+`
+
+// Whether Iglu has linked or made a repository by this name anywhere.
+func (q *Queries) RepoNameUsed(ctx context.Context, name string) (bool, error) {
+	row := q.db.QueryRow(ctx, repoNameUsed, name)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const repoTemplateArchive = `-- name: RepoTemplateArchive :one
 SELECT sealed FROM repo_template_archives WHERE sha256 = $1
 `

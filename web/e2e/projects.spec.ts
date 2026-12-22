@@ -15,6 +15,16 @@ test('a developer makes a project with a new repository from a starter', async (
   const project = testInfo.project.name
   const name = `Risk ${project} ${Date.now()}`
   await signInAs(page, 'Microsoft', 'Alice Adams')
+  // Making an Azure DevOps repository needs her consent to the push app.
+  await page.goto('/profile')
+  const ado = page.locator('[data-tour="profile-ado-push"]')
+  const allow = ado.getByRole('button', { name: /^(Allow pushing|Link again)$/ })
+  await expect(allow.or(ado.getByRole('button', { name: 'Stop pushing' })).first()).toBeVisible()
+  if (await allow.isVisible()) {
+    await allow.click()
+    await page.getByRole('link', { name: 'Alice Adams' }).click()
+  }
+  await expect(ado).toContainText('Pushing allowed since')
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Projects' }).click()
   await expect(page.getByRole('heading', { name: 'Projects', level: 1 })).toBeVisible()
   await page.getByRole('link', { name: 'New project' }).click()
@@ -24,6 +34,12 @@ test('a developer makes a project with a new repository from a starter', async (
   // Alice signs in with Microsoft, which also reaches Azure DevOps.
   await page.getByRole('combobox', { name: 'Where' }).selectOption({ label: 'Quant Research (ADO: firm / QuantResearch)' })
   // The mock policy's first rule is the group's: Developers, then the project's name.
+  await expect(page.getByText(/Repository name: developers-risk-/)).toBeVisible()
+  // A rule people may edit checks the change as they type it.
+  await page.getByRole('combobox', { name: 'Naming rule' }).selectOption({ label: 'Personal repositories' })
+  await page.getByRole('textbox', { name: 'Repository name' }).fill('Not Allowed')
+  await expect(page.getByRole('alert')).toContainText('Use lower case only.')
+  await page.getByRole('combobox', { name: 'Naming rule' }).selectOption({ label: 'Team repositories' })
   await expect(page.getByText(/Repository name: developers-risk-/)).toBeVisible()
   await page.getByRole('combobox', { name: 'Starter' }).selectOption({ label: 'Python package' })
   await tidy(page)

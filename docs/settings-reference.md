@@ -279,7 +279,7 @@ Microsoft application (client) ID. The application (client) ID of Iglu's app reg
 
 ### `identity.entra_push_client_id`
 
-Azure DevOps push app (client) ID. A second Microsoft Entra app registration, used only to push to Azure DevOps from igloos. It asks for vso.code_write, and only people whose policies allow pushing link it, so everyone else's Azure DevOps tokens stay read-only. Its redirect URI is <IGLU_BASE_URL>/auth/ado-push/callback and its client secret is set in the environment as IGLU_ENTRA_PUSH_CLIENT_SECRET. Leave empty and igloos cannot push to Azure DevOps.
+Azure DevOps push app (client) ID. A second Microsoft Entra app registration, used only to push to Azure DevOps from igloos. It asks for vso.code_write, or vso.code_manage from people who may also create Azure DevOps repositories, and only those people link it, so everyone else's Azure DevOps tokens stay read-only. Its redirect URI is <IGLU_BASE_URL>/auth/ado-push/callback and its client secret is set in the environment as IGLU_ENTRA_PUSH_CLIENT_SECRET. Leave empty and igloos cannot push to Azure DevOps.
 
 | | |
 |---|---|
@@ -820,6 +820,23 @@ Stop when idle after. How long an igloo may sit unused before Iglu stops it. 0 m
 | Subcategory | Lifetime |
 | Scopes | global, policy, user_override, igloo |
 | Policy merge | max |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `igloos.naming_rule`
+
+Igloo naming rules. The naming rules new igloo names follow, by rule ID. A name must follow one of them; the first names new igloos. None means any valid name.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Templates |
+| Scopes | global, policy, user_override |
+| Policy merge | union |
 | Control | hard |
 | Restart needed | none |
 | Needs a second approver | no |

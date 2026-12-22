@@ -182,7 +182,14 @@ Microsoft documents for listing repositories and branches and for cloning. Pushi
 igloos uses `vso.code_write` through a second app registration, the push app
 (`identity.entra_push_client_id`), which only people allowed to push link. Microsoft
 puts every scope a person consented to into each token for a resource, so asking the
-sign-in app for write would make everyone's tokens writable (D-132, D-169).
+sign-in app for write would make everyone's tokens writable (D-132, D-169). Creating an
+Azure DevOps repository needs `vso.code_manage`, which the push app asks only from people
+whose policies allow `projects.create_repos` with an Azure DevOps location.
+
+**GitHub App permission for new repositories.** If people may make repositories from
+projects, the GitHub App needs the repository permission **Administration: Read and
+write**: creating a repository and adding a team to it both require it. The
+[GitHub sign-in guide](docs/admin/sign-in-github.md) lists the calls.
 
 **Matching GitHub sign-ins by email.** People can be set up before their first sign-in
 ([invitations](docs/admin/invitations.md)); GitHub-only people are matched on the login an
@@ -210,6 +217,7 @@ could work around it (spec §5.6). The table is generated from the settings regi
 | `igloos.disk_gb` | Disk per igloo | hard |
 | `igloos.max_lifetime_days` | Igloo lifetime | hard |
 | `igloos.idle_stop_minutes` | Stop when idle after | hard |
+| `igloos.naming_rule` | Igloo naming rules | hard |
 | `igloos.allowed_templates` | Templates | hard |
 | `network.network_mode` | Network access | hard |
 | `network.egress_sets` | Egress sets | hard |

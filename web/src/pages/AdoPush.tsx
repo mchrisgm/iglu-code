@@ -45,6 +45,13 @@ export function AdoPush({ notice }: { notice?: Notice }) {
       <p className="page__hint">
         Igloos clone and fetch from Azure DevOps as you. To push from them too, allow Iglu’s push app at Microsoft once. You can stop it here at any time.
       </p>
+      {link.status === 'ready' && link.data.available && link.data.manage_wanted && !link.data.manage && (
+        <p className="page__hint">
+          {link.data.linked
+            ? 'To make new Azure DevOps repositories from Iglu, link it again.'
+            : 'Allowing it also lets Iglu make new Azure DevOps repositories as you.'}
+        </p>
+      )}
       {notice && (
         <p className={notice.tone === 'error' ? 'notice notice--error' : 'notice'} role={notice.tone === 'error' ? 'alert' : 'status'}>
           {notice.text}
@@ -77,9 +84,16 @@ export function AdoPush({ notice }: { notice?: Notice }) {
               </div>
             </div>
             {link.data.linked ? (
-              <Button onClick={() => setUnlinking(true)} data-tour="ado-push-stop-button">
-                Stop pushing
-              </Button>
+              <div className="save-point__actions">
+                {link.data.manage_wanted && !link.data.manage && (
+                  <Button onClick={start} loading={starting} data-tour="ado-push-allow-button">
+                    Link again
+                  </Button>
+                )}
+                <Button onClick={() => setUnlinking(true)} data-tour="ado-push-stop-button">
+                  Stop pushing
+                </Button>
+              </div>
             ) : (
               link.data.allowed && (
                 <Button onClick={start} loading={starting} data-tour="ado-push-allow-button">

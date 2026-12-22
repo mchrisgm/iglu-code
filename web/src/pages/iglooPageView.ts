@@ -121,3 +121,6 @@ export function liveCharts(samples: StatsSample[]): ChartData[] {
     { title: 'Disk I/O', series: [{ name: 'Read', values: of((s) => s.disk_read) }, { name: 'Write', values: of((s) => s.disk_write) }], max: 0, format: rateText },
   ]
 }
+
+/** Iglu clones with the owner's own access, so only they clone, into a running igloo (spec §10). */
+export const canClone = (status: string, owner: boolean) => owner && status === 'running'

@@ -31,16 +31,16 @@ func TestThePushAppLinksOnlyThePersonsOwnMicrosoftAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.LinkPush(ctx, session.UserID, "oid-mallory", "rt-0"); !errors.Is(err, ErrOtherAccount) {
+	if err := f.LinkPush(ctx, session.UserID, "oid-mallory", "rt-0", false); !errors.Is(err, ErrOtherAccount) {
 		t.Fatalf("linking another account: %v", err)
 	}
-	if _, ok, _ := f.PushLinked(ctx, session.UserID); ok {
+	if _, _, ok, _ := f.PushLinked(ctx, session.UserID); ok {
 		t.Fatal("a refused link was kept")
 	}
-	if err := f.LinkPush(ctx, session.UserID, alice.Subject, "rt-0"); err != nil {
+	if err := f.LinkPush(ctx, session.UserID, alice.Subject, "rt-0", false); err != nil {
 		t.Fatal(err)
 	}
-	if at, ok, err := f.PushLinked(ctx, session.UserID); !ok || err != nil || at.IsZero() {
+	if at, _, ok, err := f.PushLinked(ctx, session.UserID); !ok || err != nil || at.IsZero() {
 		t.Errorf("PushLinked = %v, %v, %v", at, ok, err)
 	}
 	var sealed []byte
@@ -71,7 +71,7 @@ func TestPushTokensAreReusedRotatedAndForgottenWhenMicrosoftRefuses(t *testing.T
 	if _, err := f.PushToken(ctx, app, session.UserID); !errors.Is(err, ErrNoToken) {
 		t.Fatalf("PushToken before linking: %v", err)
 	}
-	if err := f.LinkPush(ctx, session.UserID, alice.Subject, "rt-0"); err != nil {
+	if err := f.LinkPush(ctx, session.UserID, alice.Subject, "rt-0", false); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := f.PushToken(ctx, app, session.UserID); err != nil || got != "push-1" || app.asked != "rt-0" {
@@ -97,5 +97,27 @@ func TestPushTokensAreReusedRotatedAndForgottenWhenMicrosoftRefuses(t *testing.T
 	}
 	if err := f.UnlinkPush(ctx, session.UserID); !errors.Is(err, ErrNotLinked) {
 		t.Errorf("UnlinkPush with nothing linked: %v", err)
+	}
+}
+
+func TestManageTokensNeedALinkThatCarriesManage(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	session, err := f.Session(ctx, f.signIn(t, alice))
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := &pushApp{}
+	if err := f.LinkPush(ctx, session.UserID, alice.Subject, "rt-0", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.ManageToken(ctx, app, session.UserID); !errors.Is(err, ErrNoToken) || app.n != 0 {
+		t.Errorf("ManageToken on a push-only link: %v after %d asks", err, app.n)
+	}
+	if err := f.LinkPush(ctx, session.UserID, alice.Subject, "rt-0", true); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.ManageToken(ctx, app, session.UserID); err != nil || got != "push-1" {
+		t.Errorf("ManageToken = %q, %v", got, err)
 	}
 }

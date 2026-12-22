@@ -31,6 +31,7 @@ type Agent interface {
 	// Sync flushes the igloo's disks, before a stop or a snapshot.
 	Sync(ctx context.Context) error
 	Clone(ctx context.Context, req agentapi.CloneRequest) (agentapi.Cloned, error)
+	CloneProgress(ctx context.Context, dir string) (int, error)
 	InitRepo(ctx context.Context, req agentapi.InitRepoRequest) error
 	ApplySecrets(ctx context.Context, s agentapi.Secrets) error
 	// ApplyData writes the attached data sources' connection files (spec §8.6).

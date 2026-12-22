@@ -166,6 +166,8 @@ func (s *Server) ExportMyConfiguration(ctx context.Context, request ExportMyConf
 		Headers: ExportMyConfiguration200ResponseHeaders{ContentDisposition: &name}}, nil
 }
 
+func (f objectFile) VisitExportProjectResponse(w http.ResponseWriter) error { return f.write(w) }
+
 func (f objectFile) VisitExportIglooSettingsResponse(w http.ResponseWriter) error { return f.write(w) }
 
 func (r refused) VisitExportIglooSettingsResponse(w http.ResponseWriter) error { return r.write(w) }

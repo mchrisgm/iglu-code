@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SettingCategory, SettingDefinition, SettingValue } from '../api/client'
-import { found, otherScopes, settingsHome, showValue } from './settingsView'
+import { found, otherScopes, settingsHome, showValue, catalogueLinks } from './settingsView'
 
 const def = (over: Partial<SettingDefinition>): SettingDefinition => ({
   key: 'admins.min_admins',
@@ -99,5 +99,19 @@ describe('otherScopes', () => {
   it('names the scopes beyond the global one', () => {
     expect(otherScopes(def({}))).toEqual([])
     expect(otherScopes(def({ scopes: ['global', 'policy', 'user_override', 'igloo'] }))).toEqual(['Set per group', 'Set per person', 'Set per igloo'])
+  })
+})
+
+describe('catalogueLinks', () => {
+  const me = (permissions: string[]) => ({ permissions }) as Parameters<typeof catalogueLinks>[1]
+  it('links the catalogues of a category for someone who may read them', () => {
+    expect(catalogueLinks('projects_repositories', me(['policies.read'])).map((s) => s.to)).toEqual([
+      '/admin/naming-rules',
+      '/admin/repo-locations',
+      '/admin/repo-templates',
+    ])
+    expect(catalogueLinks('languages_tools_quality', me(['policies.read'])).map((s) => s.name)).toEqual(['Code quality'])
+    expect(catalogueLinks('projects_repositories', me([]))).toEqual([])
+    expect(catalogueLinks('igloos_resources', me(['policies.read']))).toEqual([])
   })
 })

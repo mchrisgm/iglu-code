@@ -594,6 +594,38 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/projects/{project}/export:
+    get:
+      operationId: exportProject
+      summary: Download a project's settings as a YAML file.
+      description: |
+        The project's repositories, collaborators, igloos and sites, for
+        whoever may open the project page (spec §10.1). It is a record to
+        keep: projects are not part of configuration import.
+      tags: [projects]
+      parameters:
+        - name: project
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The project's file, to save.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/yaml:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/projects/{project}/archive:
     post:
       operationId: archiveProject
@@ -15938,6 +15970,12 @@ components:
           type: string
           maxLength: 250
           description: The branch to check out; the repository's default when left out.
+        ref:
+          type: string
+          maxLength: 250
+          description: |
+            A commit, tag or ref such as `refs/pull/12/head`, checked out
+            after the clone. It cannot start with `-`.
         shallow:
           type: boolean
           description: Clone only the latest commit (`--depth 1`), for large repositories.
@@ -16364,6 +16402,8 @@ components:
       type: object
       required: [categories, fields, templates, egress_sets, package_profiles, languages, secrets, ai_providers, ai_ack_text, counts]
       properties:
+        naming_rule:
+          $ref: "#/components/schemas/NamingRule"
         ai_providers:
           type: array
           description: |
@@ -16745,6 +16785,9 @@ components:
           type: string
         template:
           type: string
+        igloo_template:
+          type: string
+          description: The igloo template the starter suggests (spec §10.1).
         provider:
           $ref: "#/components/schemas/SourceProvider"
         full_name:
@@ -16779,6 +16822,14 @@ components:
             crossing:
               $ref: "#/components/schemas/BarrierCrossing"
               description: The wall crossing that lets the caller see someone else's project (spec §5.9).
+            access_warnings:
+              type: array
+              description: |
+                Each collaborator and repository where the provider would not
+                let the collaborator clone, for those who may change the
+                project (spec §10.1); empty for anyone else.
+              items:
+                $ref: "#/components/schemas/ProjectAccessWarning"
             setup:
               $ref: "#/components/schemas/ProjectSetup"
             repos:
@@ -21105,7 +21156,7 @@ components:
           description: The repository's path; git sends it when credential.useHttpPath is set.
     AdoPushLink:
       type: object
-      required: [available, allowed, linked]
+      required: [available, allowed, linked, manage_wanted, manage]
       properties:
         available:
           type: boolean
@@ -21113,6 +21164,12 @@ components:
           type: boolean
         linked:
           type: boolean
+        manage_wanted:
+          type: boolean
+          description: Their policies let them create Azure DevOps repositories, which the link must also allow.
+        manage:
+          type: boolean
+          description: The link allows creating Azure DevOps repositories.
         linked_at:
           type: string
           format: date-time

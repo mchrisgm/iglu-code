@@ -31,24 +31,16 @@ func (r *Reconciler) hooks(ctx context.Context, agent Agent, ents map[string]ent
 }
 
 func (r *Reconciler) hooksRequest(ctx context.Context, ents map[string]entitlements.Field) (agentapi.HooksRequest, error) {
-	var s struct{ Profile, Mode string }
-	for key, to := range map[string]*string{"code_quality.profile": &s.Profile, "code_quality.mode": &s.Mode} {
-		if f, ok := ents[key]; ok && len(f.Value) > 0 {
-			if err := json.Unmarshal(f.Value, to); err != nil {
-				return agentapi.HooksRequest{}, fmt.Errorf("%s: %w", key, err)
-			}
+	mode := ""
+	if f, ok := ents["code_quality.mode"]; ok && len(f.Value) > 0 {
+		if err := json.Unmarshal(f.Value, &mode); err != nil {
+			return agentapi.HooksRequest{}, fmt.Errorf("code_quality.mode: %w", err)
 		}
 	}
-	if s.Mode == "" {
-		s.Mode = "off"
+	if mode == "" {
+		mode = "off"
 	}
-	profiles := codequality.NewProfiles(r.svc.pool)
-	p, err := profiles.Get(ctx, s.Profile)
-	if err != nil && s.Profile != "" {
-		// A policy naming a profile that isn't there: the firm default, not no checks.
-		slog.WarnContext(ctx, "a policy names a code-quality profile that does not exist", "event", "igloos.code_quality_profile_missing", "profile", s.Profile)
-		p, err = profiles.Get(ctx, codequality.Default)
-	}
+	p, rules, err := r.svc.codeQuality(ctx, ents)
 	if err != nil {
 		return agentapi.HooksRequest{}, err
 	}
@@ -58,14 +50,36 @@ func (r *Reconciler) hooksRequest(ctx context.Context, ents map[string]entitleme
 			return agentapi.HooksRequest{}, fmt.Errorf("hygiene.secret_scanning: %w", err)
 		}
 	}
-	var rules []codequality.SecretRule
-	if r.svc.Settings != nil {
-		if err := r.svc.Settings.Decode("hygiene.secret_rules", &rules); err != nil {
-			return agentapi.HooksRequest{}, fmt.Errorf("hygiene.secret_rules: %w", err)
+	return agentapi.HooksRequest{Mode: mode, PreCommitConfig: codequality.PreCommitConfig(p), RuffTOML: p.RuffTOML,
+		Prettierrc: p.Prettierrc, Fixes: codequality.Fixes(p), SecretMode: secretMode, SecretRules: codequality.SecretRulesTOML(rules)}, nil
+}
+
+// codeQuality is the profile the person's policies give and the firm's
+// secret rules.
+func (s *Service) codeQuality(ctx context.Context, ents map[string]entitlements.Field) (codequality.Profile, []codequality.SecretRule, error) {
+	var id string
+	if f, ok := ents["code_quality.profile"]; ok && len(f.Value) > 0 {
+		if err := json.Unmarshal(f.Value, &id); err != nil {
+			return codequality.Profile{}, nil, fmt.Errorf("code_quality.profile: %w", err)
 		}
 	}
-	return agentapi.HooksRequest{Mode: s.Mode, PreCommitConfig: codequality.PreCommitConfig(p), RuffTOML: p.RuffTOML,
-		Prettierrc: p.Prettierrc, Fixes: codequality.Fixes(p), SecretMode: secretMode, SecretRules: codequality.SecretRulesTOML(rules)}, nil
+	profiles := codequality.NewProfiles(s.pool)
+	p, err := profiles.Get(ctx, id)
+	if err != nil && id != "" {
+		// A policy naming a profile that isn't there: the firm default, not no checks.
+		slog.WarnContext(ctx, "a policy names a code-quality profile that does not exist", "event", "igloos.code_quality_profile_missing", "profile", id)
+		p, err = profiles.Get(ctx, codequality.Default)
+	}
+	if err != nil {
+		return codequality.Profile{}, nil, err
+	}
+	var rules []codequality.SecretRule
+	if s.Settings != nil {
+		if err := s.Settings.Decode("hygiene.secret_rules", &rules); err != nil {
+			return codequality.Profile{}, nil, fmt.Errorf("hygiene.secret_rules: %w", err)
+		}
+	}
+	return p, rules, nil
 }
 
 // maxDayBlocks bounds one igloo's count for a day: the spool is written by

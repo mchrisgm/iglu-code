@@ -77,6 +77,9 @@ type Service struct {
 	Entitlements Entitlements
 	// Repos, if set, says which repositories an owner may clone and how.
 	Repos RepoSource
+	// ProgressEvery is how often a running clone's progress is read; unset,
+	// every two seconds.
+	ProgressEvery time.Duration
 	// Secrets, if set, reads the catalogue secrets igloos get (spec §12.10);
 	// unset, igloos get none.
 	Secrets *secrets.Delivery

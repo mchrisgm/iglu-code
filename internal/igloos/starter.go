@@ -11,6 +11,8 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/codequality"
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -50,6 +52,24 @@ func (s *Service) Starter(ctx context.Context, source netip.Addr, token string) 
 	if err != nil {
 		return nil, err
 	}
+	// The firm's code-quality files, from the owner's profile (spec §12.21).
+	ig, err := s.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	var ents map[string]entitlements.Field
+	if s.Entitlements != nil {
+		if ents, err = s.Entitlements.For(ctx, ig.OwnerID.String()); err != nil {
+			return nil, err
+		}
+	}
+	profile, rules, err := s.codeQuality(ctx, ents)
+	if err != nil {
+		return nil, err
+	}
+	if archive, err = projects.AddFiles(archive, codequality.StarterFiles(profile, rules)); err != nil {
+		return nil, err
+	}
 	return archive, s.audit.Write(ctx, audit.Event{
 		Actor: audit.Actor{IP: source.String()}, Action: "project.starter_download", TargetType: "project", TargetID: owed.ProjectID, Outcome: audit.Success,
 		Details: map[string]any{"igloo_id": id, "template_id": owed.TemplateID, "repo": owed.Repo},
@@ -84,7 +104,14 @@ func (s *Service) initStarter(ctx context.Context, id, owner pgtype.UUID, agent 
 	if err != nil || !ok {
 		return err
 	}
+	push, err := s.mayPush(ctx, owner.String())
+	if err != nil {
+		return err
+	}
 	clone, err := s.cloneRequest(ctx, owner, RepoRef{Provider: owed.Provider, Repo: owed.Repo})
+	if !push {
+		err = errors.New("your policies do not let you push to repositories")
+	}
 	if err == nil {
 		if err := store.New(s.pool).AddIglooProvider(ctx, store.AddIglooProviderParams{ID: id, Provider: owed.Provider}); err != nil {
 			return err

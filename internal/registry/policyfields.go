@@ -40,6 +40,8 @@ var policyFields = []Definition{
 		Type: TypeInt, Default: 30, Min: zero, Unit: "days", ZeroIsUnlimited: true, Category: "igloos_resources", Subcategory: "Lifetime", Merge: MergeMax, Control: ControlHard, Scopes: igloo}),
 	policy(Definition{Key: "igloos.idle_stop_minutes", Label: "Stop when idle after", Help: "How long an igloo may sit unused before Iglu stops it. 0 means it is never stopped for being idle.",
 		Type: TypeInt, Default: 60, Min: zero, Unit: "minutes", ZeroIsUnlimited: true, Category: "igloos_resources", Subcategory: "Lifetime", Merge: MergeMax, Control: ControlHard, Scopes: igloo}),
+	policy(Definition{Key: "igloos.naming_rule", Label: "Igloo naming rules", Help: "The naming rules new igloo names follow, by rule ID. A name must follow one of them; the first names new igloos. None means any valid name.",
+		Type: TypeList, Elem: TypeString, Default: []string{}, Category: "igloos_resources", Subcategory: "Templates", Merge: MergeUnion, Control: ControlHard}),
 	policy(Definition{Key: "igloos.allowed_templates", Label: "Templates", Help: "The templates igloos may be made from, by template ID.",
 		Type: TypeList, Elem: TypeString, Default: []string{}, Category: "igloos_resources", Subcategory: "Templates", Merge: MergeUnion, Control: ControlHard, Scopes: igloo}),
 

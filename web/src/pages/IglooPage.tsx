@@ -4,7 +4,8 @@ import { getJSON, type ApiError, type Me } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, ButtonLink, Card, EmptyState, ErrorState, LineChart, Skeleton, StatusBadge } from '../components'
 import { IglooData } from './IglooData'
-import { bytesText, charts, cleanupHint, eventFailed, eventText, type DiskUsage, type Timeframe, type TimelineEvent } from './iglooPageView'
+import { CloneRepo } from './CloneRepo'
+import { bytesText, canClone, charts, cleanupHint, eventFailed, eventText, type DiskUsage, type Timeframe, type TimelineEvent } from './iglooPageView'
 import { badgeOf, hostDown, practiceText, sizeText, statusLabel, statusTone, underReview, type Igloo } from './iglooView'
 import { cpuText, diskText, durationText, memoryText, netText, type LiveIgloo } from './liveView'
 import { useLoad } from './useLoad'
@@ -93,6 +94,7 @@ function IglooOverview({ igloo }: { igloo: Igloo }) {
         <ButtonLink href={`/api/igloos/${igloo.id}/export-settings`} download variant="ghost" className="igloo-page__export" data-tour="igloo-export-settings">
           Export settings
         </ButtonLink>
+        {canClone(status, me?.id === igloo.owner_id) && <CloneRepo igloo={igloo} />}
       </div>
       <p className="igloo-page__facts">
         {[igloo.description, `${igloo.template_id} ${igloo.template_version}`, size].filter(Boolean).join(' · ')}
