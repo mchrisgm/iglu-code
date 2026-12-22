@@ -1,0 +1,71 @@
+/* An igloo's setup from its repository's file (spec §11.1): on its page, and under the stepper after Create. */
+.setup-panel {
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+.setup-panel > summary {
+  min-height: 24px;
+  cursor: pointer;
+}
+
+.setup-panel > summary h2 {
+  display: inline;
+  margin: 0;
+  margin-inline-end: var(--space-3);
+  font-size: var(--text-lg);
+}
+
+.setup-panel > p {
+  margin: var(--space-2) 0;
+  overflow-wrap: anywhere;
+}
+
+.setup-panel__steps {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setup-panel__steps > li {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+/* What it runs, then how it went and its output, on one line where there is room. */
+.setup-panel__step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.setup-panel__what {
+  display: grid;
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.setup-panel__what code {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.setup-panel__took {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.setup-panel__reason {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

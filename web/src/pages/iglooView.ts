@@ -59,9 +59,16 @@ export const actions = (s: IglooStatus, waiting = false) => ({
 /** What the owner reads while security looks at their igloo (spec §15.2). */
 export const underReview = 'This igloo is under review by IT. You can’t open, start, delete or share it until IT releases it.'
 
+/** An igloo that runs although a setup step of its repository failed (spec §11.1). */
+export const setupFailed = (i: Pick<Igloo, 'status' | 'setup'>) => i.status === 'running' && i.setup?.state === 'failed'
+
 /** The badge: the status, or Host unavailable while its node is offline (spec §15.3). */
-export const badgeOf = (i: Igloo): { label: string; tone: ReturnType<typeof statusTone> } =>
-  i.host_unavailable ? { label: 'Host unavailable', tone: 'danger' } : { label: statusLabel(i.status), tone: statusTone(i.status) }
+export const badgeOf = (i: Pick<Igloo, 'status' | 'setup' | 'host_unavailable'>): { label: string; tone: ReturnType<typeof statusTone> } =>
+  i.host_unavailable
+    ? { label: 'Host unavailable', tone: 'danger' }
+    : setupFailed(i)
+      ? { label: `${statusLabel(i.status)} (setup failed)`, tone: 'danger' }
+      : { label: statusLabel(i.status), tone: statusTone(i.status) }
 
 /** What the owner reads while their igloo's server is down. */
 export const hostDown =

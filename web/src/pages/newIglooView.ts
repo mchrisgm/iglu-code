@@ -1,5 +1,6 @@
 import type { Entitlement, SettingCategory, SettingDefinition } from '../api/client'
-import type { IglooStatus } from './iglooView'
+import { setupFailed, type Igloo, type IglooStatus } from './iglooView'
+import { settingUp } from './repoSetupView'
 import { showValue } from './settingsView'
 
 /** How the dialog draws one igloo setting, held to the person's entitlement (spec §6: never a value outside it). */
@@ -132,11 +133,17 @@ export function summary(defs: SettingDefinition[], ents: Map<string, Entitlement
 
 const order: IglooStatus[] = ['queued', 'creating', 'starting', 'configuring', 'cloning', 'running']
 
-/** The stepper after Create (spec §6): Queued → Creating → Starting → Configuring → Cloning → Ready. */
-export function progress(status: IglooStatus, cloning: boolean): { steps: string[]; at: number; done: boolean; failed: boolean } {
+/**
+ * The stepper after Create (spec §6): Queued → Creating → Starting → Configuring → Cloning → Ready.
+ * A repository's own setup steps run in the running igloo, before Ready (spec §11.1).
+ */
+export function progress(status: IglooStatus, cloning: boolean, setup?: Igloo['setup']): { steps: string[]; at: number; done: boolean; failed: boolean } {
   const statuses = cloning ? order : order.filter((s) => s !== 'cloning')
   const steps = statuses.map((s) => (s === 'running' ? 'Ready' : choiceWord(s)))
-  return { steps, at: statuses.indexOf(status), done: status === 'running', failed: status === 'error' }
+  if (!setup?.steps) return { steps, at: statuses.indexOf(status), done: status === 'running', failed: status === 'error' }
+  steps.splice(-1, 0, 'Setting up')
+  const at = status === 'running' ? steps.length - (settingUp(setup) || setup.state === 'failed' ? 2 : 1) : statuses.indexOf(status)
+  return { steps, at, done: at === steps.length - 1, failed: status === 'error' || setupFailed({ status, setup }) }
 }
 
 /** The labels of the settings an edit changes, and of those among them that wait for the igloo's next start (spec §5.4). */

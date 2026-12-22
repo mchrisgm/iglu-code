@@ -180,6 +180,15 @@ describe('progress', () => {
   it('stops at an error', () => {
     expect(progress('error', true)).toMatchObject({ failed: true, done: false })
   })
+
+  it('waits for a repository’s setup steps before Ready, and stops where one failed', () => {
+    const setup = (state: 'pending' | 'running' | 'done' | 'failed' | 'undone') => ({ state, step: 1, steps: 2 })
+    expect(progress('cloning', true, setup('pending'))).toEqual({ steps: ['Queued', 'Creating', 'Starting', 'Configuring', 'Cloning', 'Setting up', 'Ready'], at: 4, done: false, failed: false })
+    expect(progress('running', true, setup('running'))).toMatchObject({ at: 5, done: false, failed: false })
+    expect(progress('running', true, setup('failed'))).toMatchObject({ at: 5, done: false, failed: true })
+    expect(progress('running', true, setup('done'))).toMatchObject({ at: 6, done: true, failed: false })
+    expect(progress('running', true, { state: 'done', step: 0, steps: 0 }).steps).not.toContain('Setting up')
+  })
 })
 
 describe('changedSettings', () => {

@@ -3,12 +3,13 @@ import { ApiError, getJSON } from '../api/client'
 
 export type Watched<T> = { data?: T; error?: ApiError; reload: () => void }
 
-/** Loads path, then asks again after every(data) milliseconds. What is shown stays while it asks, and when an ask fails. */
-export function useWatched<T>(path: string, every: (data: T) => number): Watched<T> {
+/** Loads path, if there is one, then asks again after every(data) milliseconds. What is shown stays while it asks, and when an ask fails. */
+export function useWatched<T>(path: string | undefined, every: (data: T) => number): Watched<T> {
   const [data, setData] = useState<T>()
   const [error, setError] = useState<ApiError>()
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
+    if (!path) return
     let live = true
     let timer: ReturnType<typeof setTimeout> | undefined
     const ask = () =>
