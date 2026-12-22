@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -189,8 +190,8 @@ func TestALockedNamingRuleTakesItsSuggestedName(t *testing.T) {
 		status     int
 	}{
 		{"", "firm/quant-001", http.StatusCreated},
-		{"", `"suggestion":"quant-002"`, http.StatusConflict},
-		{"quant-002", "firm/quant-002", http.StatusCreated},
+		// {seq} is the next free number, so no name needed is no collision.
+		{"", "firm/quant-002", http.StatusCreated},
 		{"quant-002", `"suggestion":"quant-003"`, http.StatusConflict},
 		{"quant-003", "firm/quant-003", http.StatusCreated},
 		{"mine", "cannot be changed", http.StatusUnprocessableEntity},
@@ -302,5 +303,54 @@ func TestANewAzureDevOpsRepositoryNeedsTheManageConsent(t *testing.T) {
 	rec = send(s, http.MethodPost, "/api/projects", body, alice)
 	if p := decode[ProjectDetail](t, rec); rec.Code != http.StatusCreated || p.Repos[0].FullName != "firm/QuantResearch/risk-lab" {
 		t.Errorf("with the consent = %d %s", rec.Code, rec.Body)
+	}
+}
+
+// {seq} is the next free number, under a locked rule too, and a taken name's
+// suggestion is one that is free.
+func TestTheSequenceNumberIsTheNextFreeOne(t *testing.T) {
+	s, pool := authServer(t)
+	alice := signIn(t, s, "microsoft", "alice")
+	tokens := func(context.Context, string, string) (string, error) { return "tok", nil }
+	s.source = source.New(map[string]source.Provider{source.GitHub: source.MockProvider{Name: source.GitHub, Prefix: "tok", Made: &source.MockMade{}}}, tokens, sourceEnts{})
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO naming_rules (id, name, applies_to, template, user_editable) VALUES ('seq', 'Numbered', 'repo', '{project|kebab}-{seq:3}', 'locked'),
+			('plain', 'Plain', 'repo', '{project|kebab}', 'locked');
+		INSERT INTO repo_locations (id, name, provider, org, allowed_visibilities) VALUES ('firm', 'Firm', 'github', 'firm', '{private}');
+		INSERT INTO policies (name, kind, fields) VALUES ('Proj', 'grant', '{"projects.enabled": true, "projects.max_projects": 9, "projects.create_repos": true,
+			"projects.repo_locations": ["firm"], "projects.naming_rules": ["seq", "plain"]}');
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, policies p WHERE g.name = 'Everyone' AND p.name = 'Proj'`); err != nil {
+		t.Fatal(err)
+	}
+	preview := func(rule string) PreviewName200JSONResponse {
+		t.Helper()
+		return decode[PreviewName200JSONResponse](t, send(s, http.MethodPost, "/api/naming/preview", `{"rule":"`+rule+`","project":"Risk Lab","location":"firm"}`, alice))
+	}
+	create := func(rule string) *httptest.ResponseRecorder {
+		t.Helper()
+		return send(s, http.MethodPost, "/api/projects", `{"name":"Risk Lab","new_repo":{"location":"firm","naming_rule":"`+rule+`"}}`, alice)
+	}
+	for _, want := range []string{"firm/risk-lab-001", "firm/risk-lab-002", "firm/risk-lab-003"} {
+		if got := preview("seq"); "firm/"+got.Name != want || !got.Available {
+			t.Errorf("preview = %s available=%v, want %s", got.Name, got.Available, want)
+		}
+		rec := create("seq")
+		if p := decode[ProjectDetail](t, rec); rec.Code != http.StatusCreated || p.Repos[0].FullName != want {
+			t.Fatalf("create = %d %s, want %s", rec.Code, rec.Body, want)
+		}
+	}
+	// A rule without {seq}: the suggestion is free, and a locked rule takes it.
+	if rec := create("plain"); rec.Code != http.StatusCreated {
+		t.Fatalf("plain = %d %s", rec.Code, rec.Body)
+	}
+	for range 2 {
+		rec := create("plain")
+		var body struct{ Details struct{ Suggestion string } }
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != http.StatusConflict {
+			t.Fatalf("taken = %d %s", rec.Code, rec.Body)
+		}
+		if rec := send(s, http.MethodPost, "/api/projects", `{"name":"Risk Lab","new_repo":{"location":"firm","naming_rule":"plain","name":"`+body.Details.Suggestion+`"}}`, alice); rec.Code != http.StatusCreated {
+			t.Fatalf("with the suggestion %q = %d %s", body.Details.Suggestion, rec.Code, rec.Body)
+		}
 	}
 }

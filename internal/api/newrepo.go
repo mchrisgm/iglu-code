@@ -29,6 +29,8 @@ type repoPlan struct {
 	vars       naming.Vars
 	template   *projects.Template
 	name       string
+	// numbered says the name is generated with {seq}, so a taken one moves on.
+	numbered   bool
 	visibility string
 	branch     string
 }
@@ -130,6 +132,7 @@ func (s *Server) planRepo(ctx context.Context, userID string, ents map[string]en
 		return p, invalidField("new_repo.naming_rule", "The rule's template cannot be used."), nil
 	}
 	p.name = generated
+	p.numbered = numbered(p.rule) && deref(b.Name) == ""
 	violations := p.rule.Check(generated, loc.Provider)
 	if edited := deref(b.Name); edited != "" && edited != generated {
 		p.name = edited
@@ -152,12 +155,13 @@ func invalidField(field, msg string) *refused {
 	return r
 }
 
-// nameTaken is the 409 that sends the person back to the name step.
-func (p repoPlan) nameTaken() *refused {
+// nameTaken is the 409 that sends the person back to the name step, with a
+// name to try when there is one.
+func (p repoPlan) nameTaken(suggestion string) *refused {
 	r := refusedP(http.StatusConflict, "name_taken", p.name+" is already taken there. Choose another name.")
 	r.details = map[string]any{"field": "new_repo.name"}
-	if next, err := naming.Suggest(p.rule, p.vars); err == nil {
-		r.details["suggestion"] = next
+	if suggestion != "" {
+		r.details["suggestion"] = suggestion
 	}
 	return r
 }
@@ -197,6 +201,16 @@ func (s *Server) createRepo(ctx context.Context, userID string, p projects.Proje
 		nr.Template = plan.template.Ref
 	}
 	taken, err := s.source.Exists(ctx, userID, loc.Provider, loc.Org, loc.ADOProject, plan.name)
+	suggestion := ""
+	if err == nil && taken {
+		next, vars, ok := freeAfter(plan.rule, plan.vars, loc.Provider, s.repoUsed(ctx, userID, loc, plan.rule))
+		switch {
+		case ok && plan.numbered:
+			plan.name, plan.vars, nr.Name, taken = next, vars, next, false
+		case ok:
+			suggestion = next
+		}
+	}
 	var repo source.Repo
 	if err == nil && taken {
 		err = source.ErrRepoTaken
@@ -215,7 +229,11 @@ func (s *Server) createRepo(ctx context.Context, userID string, p projects.Proje
 			return nil, derr
 		}
 		if errors.Is(err, source.ErrRepoTaken) {
-			return plan.nameTaken(), nil
+			// Taken between the check and the create: the next one, unchecked.
+			if suggestion == "" {
+				suggestion, _ = naming.Suggest(plan.rule, plan.vars)
+			}
+			return plan.nameTaken(suggestion), nil
 		}
 		return providerRefusal(err), nil
 	}
