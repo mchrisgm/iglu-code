@@ -17700,7 +17700,7 @@ components:
             maxLength: 50
         kinds:
           type: array
-          maxItems: 20
+          maxItems: 40
           description: Object types to include.
           items:
             type: string

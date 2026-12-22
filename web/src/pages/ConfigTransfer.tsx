@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ApiError, downloadJSON, getJSON, sendFile, sendJSON, type ConfigBackups, type ImportResult, type ImportValidation, type Me } from '../api/client'
+import { ApiError, downloadJSON, getJSON, sendFile, sendJSON, type ConfigBackups, type ImportResult, type ImportValidation, type Me, type SettingCategory } from '../api/client'
 import { Button, Checkbox, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { applies, blockers, exportKinds, exportSelection, firstExport, firstImport, importRequest, mappingKey, signatureLabel, tally, type ExportChoice, type ImportChoice } from './transferView'
 import { useLoad } from './useLoad'
@@ -21,20 +21,20 @@ function save(blob: Blob, name: string) {
 const failure = (e: unknown) => (e instanceof ApiError ? e.detail || 'Iglu could not do that. Try again.' : 'Iglu could not be reached. Check your connection and try again.')
 
 /** Admin → Settings → Configuration export & import (spec §13.4): download a signed bundle, or upload one, check it and propose it. */
-export function ConfigTransfer({ me }: { me: Me }) {
+export function ConfigTransfer({ me, categories }: { me: Me; categories: SettingCategory[] }) {
   const canExport = me.permissions.includes('config.export')
   const canImport = me.permissions.includes('config.import')
   if (!canExport && !canImport) return null
   return (
     <div className="transfer">
-      {canExport && <ExportForm />}
+      {canExport && <ExportForm categories={categories} />}
       {canImport && <ImportForm />}
       {canExport && <BackupList />}
     </div>
   )
 }
 
-function ExportForm() {
+function ExportForm({ categories }: { categories: SettingCategory[] }) {
   const [choice, setChoice] = useState<ExportChoice>(firstExport)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -64,6 +64,19 @@ function ExportForm() {
         <fieldset className="checks">
           <legend>What to export</legend>
           <Checkbox label="Settings" checked={choice.settings} onChange={(e) => set({ settings: e.target.checked })} />
+          {choice.settings && (
+            <fieldset className="checks" data-tour="config-export-categories">
+              <legend>Settings categories (none ticked means all)</legend>
+              {categories.map((c) => (
+                <Checkbox
+                  key={c.id}
+                  label={c.name}
+                  checked={choice.categories.includes(c.id)}
+                  onChange={(e) => set({ categories: e.target.checked ? [...choice.categories, c.id] : choice.categories.filter((id) => id !== c.id) })}
+                />
+              ))}
+            </fieldset>
+          )}
           {exportKinds.map((k) => (
             <Checkbox
               key={k.id}
@@ -76,6 +89,12 @@ function ExportForm() {
       )}
       {(choice.everything || choice.kinds.includes('groups')) && (
         <Checkbox label="Include the people added to groups by hand" checked={choice.members} onChange={(e) => set({ members: e.target.checked })} />
+      )}
+      {(choice.everything || choice.kinds.includes('policies')) && (
+        <Select label="Policy versions" value={choice.allVersions ? 'all' : 'current'} onChange={(e) => set({ allVersions: e.target.value === 'all' })}>
+          <option value="current">Current version only</option>
+          <option value="all">Every version</option>
+        </Select>
       )}
       <Select label="Format" value={choice.format} onChange={(e) => set({ format: e.target.value as ExportChoice['format'] })}>
         <option value="yaml">YAML</option>

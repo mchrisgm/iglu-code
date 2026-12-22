@@ -18,6 +18,7 @@ export const exportKinds: { id: Kind; label: string }[] = [
   { id: 'repo_templates', label: 'Repository templates' },
   { id: 'runtimes', label: 'Runtime catalogue' },
   { id: 'ai_providers', label: 'AI providers' },
+  { id: 'dlp_patterns', label: 'DLP patterns' },
   { id: 'secrets', label: 'Secrets catalogue' },
   { id: 'data_sources', label: 'Data sources' },
   { id: 'templates', label: 'Template metadata' },
@@ -28,9 +29,9 @@ export const exportKinds: { id: Kind; label: string }[] = [
 ]
 
 /** What the export form holds. */
-export type ExportChoice = { everything: boolean; settings: boolean; kinds: Kind[]; members: boolean; format: 'yaml' | 'json' }
+export type ExportChoice = { everything: boolean; settings: boolean; kinds: Kind[]; members: boolean; format: 'yaml' | 'json'; categories: string[]; allVersions: boolean }
 
-export const firstExport: ExportChoice = { everything: true, settings: true, kinds: [], members: false, format: 'yaml' }
+export const firstExport: ExportChoice = { everything: true, settings: true, kinds: [], members: false, format: 'yaml', categories: [], allVersions: false }
 
 /** The selection the export route takes, or undefined when nothing is chosen. */
 export function exportSelection(c: ExportChoice): ExportSelection | undefined {
@@ -38,9 +39,11 @@ export function exportSelection(c: ExportChoice): ExportSelection | undefined {
   const settings = c.everything || c.settings
   if (!settings && kinds.length === 0) return undefined
   return {
-    ...(settings && { settings: ['all'] }),
+    // No category ticked, or Everything: all of them.
+    ...(settings && { settings: c.everything || c.categories.length === 0 ? ['all'] : c.categories }),
     ...(kinds.length > 0 && { kinds }),
     ...(c.members && kinds.includes('groups') && { group_members: true }),
+    ...(c.allVersions && kinds.includes('policies') && { policy_versions: 'all' as const }),
     format: c.format,
   }
 }

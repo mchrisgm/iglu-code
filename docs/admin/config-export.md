@@ -147,7 +147,8 @@ of their igloos and presets, its manifest naming them as `owner`.
 ## The admin page
 
 Admin → Settings → **Configuration export & import** has both halves. Holders
-of `config.export` pick "Everything", or settings and object types, a format,
+of `config.export` pick "Everything", or settings categories and object types,
+current or every policy version, a format,
 and whether groups carry their hand-added members, then download the bundle.
 Holders of `config.import` upload a bundle and see its signature, problems,
 warnings and what it would create, update or delete (unchanged objects are

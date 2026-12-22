@@ -24,11 +24,18 @@ describe('the export selection', () => {
     expect(exportSelection(firstExport)).toEqual({ settings: ['all'], kinds: exportKinds.map((k) => k.id), format: 'yaml' })
   })
   it('sends only what is chosen, members only with groups', () => {
-    expect(exportSelection({ everything: false, settings: false, kinds: ['groups'], members: true, format: 'json' })).toEqual({ kinds: ['groups'], group_members: true, format: 'json' })
-    expect(exportSelection({ everything: false, settings: true, kinds: [], members: true, format: 'yaml' })).toEqual({ settings: ['all'], format: 'yaml' })
+    expect(exportSelection({ everything: false, settings: false, kinds: ['groups'], members: true, format: 'json', categories: [], allVersions: false })).toEqual({ kinds: ['groups'], group_members: true, format: 'json' })
+    expect(exportSelection({ everything: false, settings: true, kinds: [], members: true, format: 'yaml', categories: [], allVersions: false })).toEqual({ settings: ['all'], format: 'yaml' })
+  })
+  it('picks settings categories and every policy version', () => {
+    expect(exportKinds.map((k) => k.id)).toContain('dlp_patterns')
+    const chosen = { ...firstExport, everything: false, kinds: ['policies' as const], categories: ['identity_sessions'], allVersions: true }
+    expect(exportSelection(chosen)).toEqual({ settings: ['identity_sessions'], kinds: ['policies'], policy_versions: 'all', format: 'yaml' })
+    // Everything means every category, whatever was ticked before.
+    expect(exportSelection({ ...chosen, everything: true })?.settings).toEqual(['all'])
   })
   it('is nothing when nothing is chosen', () => {
-    expect(exportSelection({ everything: false, settings: false, kinds: [], members: false, format: 'yaml' })).toBeUndefined()
+    expect(exportSelection({ everything: false, settings: false, kinds: [], members: false, format: 'yaml', categories: [], allVersions: false })).toBeUndefined()
   })
 })
 
