@@ -1007,6 +1007,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				go monitor.Every(ctx, "backup-jobs", 10*time.Minute, nil, func(ctx context.Context) error {
 					return errors.Join(iglooRecords.SyncBackupJobs(ctx), iglooRecords.MeasureBackups(ctx))
 				})
+				// People's extensions and dotfiles go into their new igloos, and
+				// their editor settings come out of running ones (spec §26.1, §26.2).
+				go monitor.Every(ctx, "personal-settings", 15*time.Second, nil, iglooRecords.TendPersonal(make(chan struct{}, 8)))
 				// Save points count against disk quotas (spec §5.8).
 				go monitor.Every(ctx, "save-points", 15*time.Minute, nil, reconciler.MeasureSavePoints)
 				provisioner.Run(ctx)

@@ -98,11 +98,10 @@ func (s *Server) ownExtensions(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the extensions cannot be listed: %w", err)
 	}
-	shipped, err := os.ReadFile(filepath.Join(s.Files.Root, agentapi.TemplateExtensions)) //nolint:gosec // a fixed path
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	skip, err := s.shippedExtensions()
+	if err != nil {
 		return nil, err
 	}
-	skip := strings.Fields(strings.ToLower(string(shipped)))
 	ids := []string{}
 	for line := range strings.Lines(strings.ToLower(string(out))) {
 		if id := strings.TrimSpace(line); agentapi.ExtensionID.MatchString(id) && !slices.Contains(skip, id) {
@@ -111,6 +110,15 @@ func (s *Server) ownExtensions(ctx context.Context) ([]string, error) {
 	}
 	slices.Sort(ids)
 	return slices.Compact(ids), nil
+}
+
+// shippedExtensions are the extensions the template brings, in lower case.
+func (s *Server) shippedExtensions() ([]string, error) {
+	b, err := os.ReadFile(filepath.Join(s.Files.Root, agentapi.TemplateExtensions)) //nolint:gosec // a fixed path
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	return strings.Fields(strings.ToLower(string(b))), nil
 }
 
 func (s *Server) exportSettings(w http.ResponseWriter, r *http.Request) {
@@ -196,6 +204,11 @@ func (s *Server) installExtension(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the request does not name an extension", http.StatusBadRequest)
 		return
 	}
+	w.Header().Set("Content-Type", "application/json")
+	if shipped, err := s.shippedExtensions(); err == nil && slices.Contains(shipped, strings.ToLower(req.ID)) {
+		_ = json.NewEncoder(w).Encode(agentapi.ExtensionInstalled{Shipped: true})
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), agentapi.ExtensionTimeout)
 	defer cancel()
 	out, err := s.asCodeServer(ctx, "--install-extension", req.ID)
@@ -212,7 +225,7 @@ func (s *Server) installExtension(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	slog.Info("an extension was installed", "extension", req.ID)
-	w.WriteHeader(http.StatusNoContent)
+	_ = json.NewEncoder(w).Encode(agentapi.ExtensionInstalled{})
 }
 
 // linkedDotfiles are linked into the home folder when a dotfiles repository

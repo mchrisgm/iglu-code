@@ -70,6 +70,18 @@ func (p *personal) read(t *testing.T, rel string) string {
 	return string(b)
 }
 
+// ship sets what the template brings.
+func (p *personal) ship(t *testing.T, ids string) {
+	t.Helper()
+	path := filepath.Join(p.Files.Root, agentapi.TemplateExtensions)
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(ids), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // post calls h with body and decodes a 200's answer into out.
 func post(t *testing.T, h func(w *httptest.ResponseRecorder), out any) (int, string) {
 	t.Helper()
@@ -107,13 +119,7 @@ func TestExportReadsThePersonsOwnSettingsAndExtensions(t *testing.T) {
 	if err := os.Symlink("/home/dev/.dotfiles/vscode.json", filepath.Join(p.home, editorUser, "settings.json")); err != nil {
 		t.Fatal(err)
 	}
-	own := filepath.Join(p.Files.Root, agentapi.TemplateExtensions)
-	if err := os.MkdirAll(filepath.Dir(own), 0o750); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(own, []byte("iglu.iglu\nMS-python.python\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	p.ship(t, "iglu.iglu\nMS-python.python\n")
 	p.list = "Extensions installed on this igloo:\niglu.iglu\nms-python.python\nVscodeVim.vim\nredhat.vscode-yaml\n"
 	got, code, body := p.export(t)
 	if code != 200 || len(got.Files) != 3 || got.Files["settings.json"] != `{"editor.tabSize": 2}` || got.Files["snippets/python.json"] != `{"a": 1}` {
@@ -200,7 +206,11 @@ func TestInstallExtensionNamesOneExtension(t *testing.T) {
 			p.installExtension(w, httptest.NewRequest("POST", "/settings-sync/extension", strings.NewReader(`{"id":"`+id+`"}`)))
 		}, nil)
 	}
-	if code, body := install("vscodevim.vim"); code != 204 || !slices.Equal(p.ran, []string{"--install-extension vscodevim.vim"}) {
+	p.ship(t, "MS-python.python\n")
+	if code, body := install("ms-python.python"); code != 200 || !strings.Contains(body, `"shipped":true`) || len(p.ran) != 0 {
+		t.Errorf("one the template brings = %d %s, ran %v", code, body, p.ran)
+	}
+	if code, body := install("vscodevim.vim"); code != 200 || !strings.Contains(body, `"shipped":false`) || !slices.Equal(p.ran, []string{"--install-extension vscodevim.vim"}) {
 		t.Errorf("install = %d %s, ran %v", code, body, p.ran)
 	}
 	for _, id := range []string{"--uninstall-extension", "/tmp/a.vsix", "a.b c", ""} {

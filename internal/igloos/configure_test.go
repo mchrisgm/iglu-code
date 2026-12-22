@@ -70,6 +70,7 @@ type dialled struct {
 	apps                []agentapi.AppsRequest
 	appsDown            string // an app that will not start
 	sites               []agentapi.SitesRequest
+	own                 own
 }
 
 func (d *dialled) Tunnel(context.Context, int) (agentapi.Stream, error) {

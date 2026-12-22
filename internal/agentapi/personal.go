@@ -106,13 +106,21 @@ type ExtensionRequest struct {
 	ID string `json:"id"`
 }
 
+// ExtensionInstalled is the answer to POST /settings-sync/extension.
+type ExtensionInstalled struct {
+	// Shipped says the template brings the extension, so an export from this
+	// igloo does not list it.
+	Shipped bool `json:"shipped"`
+}
+
 // InstallExtension implements POST /settings-sync/extension: it installs one
 // extension from the gallery the igloo uses. An extension that cannot be
 // installed is a Refused with the reason.
-func (c *Client) InstallExtension(ctx context.Context, id string) error {
+func (c *Client) InstallExtension(ctx context.Context, id string) (ExtensionInstalled, error) {
+	var out ExtensionInstalled
 	long := *c.hc
 	long.Timeout = ExtensionTimeout + 10*time.Second
-	return c.call(ctx, &long, http.MethodPost, "/settings-sync/extension", ExtensionRequest{ID: id}, nil)
+	return out, c.call(ctx, &long, http.MethodPost, "/settings-sync/extension", ExtensionRequest{ID: id}, &out)
 }
 
 // DotfilesTimeout is how long a dotfiles script may run (spec §26.2).

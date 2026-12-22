@@ -265,7 +265,15 @@ func diskMB(entry string) (int64, bool) {
 	return 0, false
 }
 
+// stopWork saves the editor settings of an igloo that is up and stops it.
 func (s *Service) stopWork(ctx context.Context, ig Igloo) error {
+	s.saveSettings(ctx, ig)
+	return s.shutDown(ctx, ig)
+}
+
+// shutDown stops an igloo whose owner is not finishing their work in it: an
+// emergency, a quarantine or a copy.
+func (s *Service) shutDown(ctx context.Context, ig Igloo) error {
 	s.flush(ctx, ig) // the shutdown syncs the disks too
 	if err := s.task(ctx, func() (string, error) {
 		return s.pve.Shutdown(ctx, ig.Node, int(ig.Vmid.Int32), ShutdownGrace)

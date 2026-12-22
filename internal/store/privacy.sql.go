@@ -479,6 +479,9 @@ SELECT json_build_object(
       FROM ssh_keys k WHERE k.user_id = $1),
   'tunnels', (SELECT coalesce(json_agg(json_build_object('kind', t.kind, 'igloo_id', t.igloo_id, 'port', t.port, 'site_id', t.site_id, 'opened_at', t.opened_at, 'closed_at', t.closed_at, 'bytes_in', t.bytes_in, 'bytes_out', t.bytes_out) ORDER BY t.opened_at), '[]')
       FROM tunnels t WHERE t.user_id = $1),
+  'editor_settings', (SELECT coalesce(json_agg(json_build_object('saved_at', v.updated_at, 'igloo', i.name, 'extensions', v.extensions_json) ORDER BY v.updated_at), '[]')
+      FROM user_settings_sync v LEFT JOIN igloos i ON i.id = v.source_igloo_id WHERE v.user_id = $1),
+  'dotfiles', (SELECT to_json(d) FROM (SELECT provider, repo, script, updated_at FROM user_dotfiles WHERE user_id = $1) d),
   'igloos', (SELECT coalesce(json_agg(json_build_object('name', i.name, 'status', i.status, 'legal_hold', i.legal_hold, 'created_at', i.created_at, 'last_active_at', i.last_active_at) ORDER BY i.created_at), '[]')
       FROM igloos i WHERE i.owner_id = $1),
   'access_requests', (SELECT coalesce(json_agg(json_build_object('field', a.field, 'value', a.value, 'justification', a.justification, 'status', a.status, 'created_at', a.created_at, 'decided_at', a.decided_at, 'requested_by_them', a.user_id = $1, 'decided_by_them', a.decided_by = $1) ORDER BY a.created_at), '[]')

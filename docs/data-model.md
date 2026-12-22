@@ -2316,6 +2316,26 @@ Containers on Proxmox that no igloo owns.
 
 - `PRIMARY KEY (vmid)`
 
+### Table `igloo_personal`
+
+What an igloo has of its owner's editor settings and dotfiles.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `igloo_id` | `uuid` | no |  |
+| `saved_hash` | `text` | yes |  |
+| `missing_extensions` | `text[]` | no | `'{}'::text[]` |
+| `files_due` | `boolean` | no | `false` |
+| `extensions_due` | `boolean` | no | `false` |
+| `dotfiles_due` | `boolean` | no | `false` |
+| `tries` | `integer` | no | `0` |
+| `problem` | `text` | no | `''::text` |
+| `exported_at` | `timestamp with time zone` | no |  |
+| `busy_until` | `timestamp with time zone` | no |  |
+
+- `PRIMARY KEY (igloo_id)`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
+
 ### Table `igloo_presets`
 
 New-igloo presets.
@@ -3668,6 +3688,21 @@ Encrypts the person's audit fields.
 - `PRIMARY KEY (user_id)`
 - `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
 
+### Table `user_dotfiles`
+
+Dotfiles for new igloos.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `user_id` | `uuid` | no |  |
+| `provider` | `text` | no |  |
+| `repo` | `text` | no |  |
+| `script` | `text` | no |  |
+| `updated_at` | `timestamp with time zone` | no |  |
+
+- `PRIMARY KEY (user_id)`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+
 ### Table `user_overrides`
 
 Per-person setting overrides.
@@ -3686,6 +3721,26 @@ Per-person setting overrides.
 - `PRIMARY KEY (user_id)`
 - `FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL`
 - `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+
+### Table `user_settings_sync`
+
+The person's editor settings for new igloos.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no |  |
+| `user_id` | `uuid` | no |  |
+| `files_enc` | `bytea` | no |  |
+| `extensions_json` | `jsonb` | no |  |
+| `hash` | `text` | no |  |
+| `updated_at` | `timestamp with time zone` | no |  |
+| `source_igloo_id` | `uuid` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (source_igloo_id) REFERENCES igloos(id) ON DELETE SET NULL`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `user_settings_sync_source_igloo_id`: `(source_igloo_id)`
+- Index `user_settings_sync_user_id`: `(user_id, updated_at DESC)`
 
 ### Table `users`
 

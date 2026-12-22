@@ -57,6 +57,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `identities` | user id, provider login, refresh token (encrypted) | Sign-in accounts | Entra ID, GitHub | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `igloo_definitions` | owner id, settings | Saved igloo configurations | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `igloo_events` | linked to an igloo, so its owner | Igloo lifecycle history | Iglu | Until the igloo is deleted |
+| `igloo_personal` | linked to an igloo, so its owner | What an igloo has of its owner's editor settings and dotfiles | Iglu | Until the igloo is deleted |
 | `igloo_presets` | user id, settings | New-igloo presets | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `igloo_runtimes` | linked to an igloo, so its owner | Installed runtimes | Iglu | Until the igloo is deleted |
 | `igloos` | owner id, name, description, IP | Igloos | The person | Until deleted; suspended people's after `identity.suspended_delete_days` |
@@ -110,7 +111,9 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `tunnels` | user id, igloo id, port, bytes | Connections into igloos from the person's computer: the iglu command's tunnels and SSH | The iglu command and the person's SSH client | `privacy.retention_usage_months` |
 | `tutorial_progress` | user id, tutorial steps, quiz answers and scores | Tutorial progress and training records | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `user_data_keys` | user id, data key (encrypted) | Encrypts the person's audit fields | Iglu | Destroyed with the person (crypto-shredding) |
+| `user_dotfiles` | user id, repository, script path | Dotfiles for new igloos | The person | Until the person removes them |
 | `user_overrides` | user id, reason | Per-person setting overrides | Admins | Until the person is deleted (inactive viewers, suspended people, erasure) |
+| `user_settings_sync` | user id, editor settings, keyboard shortcuts and snippets (encrypted), extension names | The person's editor settings for new igloos | The person's igloos | The 5 newest versions, until the person clears them |
 | `users` | name, email, department, job title, cost centre, manager, persona, status | People | Entra ID, GitHub, invitations | `privacy.retention_inactive_viewers_days`; suspended people after `privacy.pseudonymise_delay_days` |
 | `workspace_sessions` | user id | Open workspace sessions | The person's browser | 8 hours |
 | `workspace_tickets` | user id | Workspace sign-in tickets | Iglu | Minutes; expired rows are dropped |

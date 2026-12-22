@@ -785,6 +785,19 @@ type IglooOrphan struct {
 	LastSeen  pgtype.Timestamptz
 }
 
+type IglooPersonal struct {
+	IglooID           pgtype.UUID
+	SavedHash         pgtype.Text
+	MissingExtensions []string
+	FilesDue          bool
+	ExtensionsDue     bool
+	DotfilesDue       bool
+	Tries             int32
+	Problem           string
+	ExportedAt        pgtype.Timestamptz
+	BusyUntil         pgtype.Timestamptz
+}
+
 type IglooPreset struct {
 	ID         pgtype.UUID
 	UserID     pgtype.UUID
@@ -1538,6 +1551,14 @@ type UserDataKey struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type UserDotfile struct {
+	UserID    pgtype.UUID
+	Provider  string
+	Repo      string
+	Script    string
+	UpdatedAt pgtype.Timestamptz
+}
+
 type UserOverride struct {
 	UserID    pgtype.UUID
 	Fields    []byte
@@ -1547,6 +1568,16 @@ type UserOverride struct {
 	UpdatedBy pgtype.UUID
 	CreatedAt pgtype.Timestamptz
 	UpdatedAt pgtype.Timestamptz
+}
+
+type UserSettingsSync struct {
+	ID             pgtype.UUID
+	UserID         pgtype.UUID
+	FilesEnc       []byte
+	ExtensionsJson []byte
+	Hash           string
+	UpdatedAt      pgtype.Timestamptz
+	SourceIglooID  pgtype.UUID
 }
 
 type WorkspaceSession struct {

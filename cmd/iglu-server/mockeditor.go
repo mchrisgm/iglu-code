@@ -27,12 +27,23 @@ type mockEditors struct {
 	mu   sync.Mutex
 	docs map[string]agentapi.EditorInfo
 	open []*http.Server
+	// own is each mock igloo's editor settings, by its address.
+	own map[netip.AddrPort]*agentapi.FakeSettings
 }
 
-// dial is mockDial with the editor information kept.
+// dial is mockDial with the editor information and settings kept.
 func (m *mockEditors) dial(addr netip.AddrPort, fingerprint, token string) igloos.Agent {
 	a, _ := mockDial(addr, fingerprint, token).(agentapi.Fake)
 	a.Editor = m.set
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.own == nil {
+		m.own = map[netip.AddrPort]*agentapi.FakeSettings{}
+	}
+	if m.own[addr] == nil {
+		m.own[addr] = agentapi.NewFakeSettings()
+	}
+	a.Own = m.own[addr]
 	return a
 }
 

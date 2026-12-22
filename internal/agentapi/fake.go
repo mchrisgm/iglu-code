@@ -67,13 +67,13 @@ func (f Fake) ImportSettings(_ context.Context, files map[string]string) error {
 }
 
 // InstallExtension implements the agent's POST /settings-sync/extension.
-func (f Fake) InstallExtension(_ context.Context, id string) error {
+func (f Fake) InstallExtension(_ context.Context, id string) (ExtensionInstalled, error) {
 	if f.Own != nil {
 		f.Own.mu.Lock()
 		defer f.Own.mu.Unlock()
 		f.Own.now.Extensions = append(f.Own.now.Extensions, id)
 	}
-	return nil
+	return ExtensionInstalled{}, nil
 }
 
 // ApplyDotfiles implements the agent's POST /dotfiles: the script always
