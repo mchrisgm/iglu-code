@@ -84,9 +84,11 @@ function AllSites({ me, filter, setFilter }: { me: Me; filter: string; setFilter
                     {s.keep_awake && <StatusBadge tone="info">Kept awake</StatusBadge>}
                   </div>
                   <span className="rows__meta">
-                    {s.owner_name} · {s.igloo_name} · {typeNames[s.type]} · {exposureNames[s.effective_exposure]} · {s.viewers_7d} {s.viewers_7d === 1 ? 'viewer' : 'viewers'} in 7 days
+                    {s.owner_name} · {s.igloo_name}{s.project_name && ` · project ${s.project_name}`} · {typeNames[s.type]} · {exposureNames[s.effective_exposure]} · {s.viewers_7d} {s.viewers_7d === 1 ? 'viewer' : 'viewers'} in 7 days
+                    {` · created ${day(new Date(s.created_at))}`}
                     {s.expires_at && ` · ends ${day(new Date(s.expires_at))}`}
                   </span>
+                  <span className="rows__meta">{s.address}</span>
                   {s.exposure_why && <span className="rows__meta">{s.exposure_why}</span>}
                 </div>
                 <div className="page__actions">

@@ -16,7 +16,7 @@ import (
 // AdminSite is a site as Admin → Hosting lists it (spec §24.8).
 type AdminSite struct {
 	Site
-	OwnerName, IglooName, ExposureWhy string
+	OwnerName, IglooName, ProjectName, ExposureWhy string
 	Viewers7d                         int
 }
 
@@ -55,7 +55,7 @@ func (s *Service) All(ctx context.Context, filter string) ([]AdminSite, error) {
 			}
 			limits[r.Site.IglooID] = l
 		}
-		v := AdminSite{Site: s.view(r.Site, l.MaxExposure), OwnerName: r.OwnerName, IglooName: r.IglooName, ExposureWhy: l.ExposureWhy, Viewers7d: viewers[r.Site.ID]}
+		v := AdminSite{Site: s.view(r.Site, l.MaxExposure), OwnerName: r.OwnerName, IglooName: r.IglooName, ProjectName: r.ProjectName, ExposureWhy: l.ExposureWhy, Viewers7d: viewers[r.Site.ID]}
 		end := r.Site.ExpiresAt
 		keep := filter == "" ||
 			filter == "firm" && v.Effective == "firm" ||

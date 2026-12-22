@@ -13490,6 +13490,8 @@ export interface components {
         AdminSite: components["schemas"]["Site"] & {
             owner_name: string;
             igloo_name: string;
+            /** @description The igloo's project, or empty. */
+            project_name: string;
             viewers_7d: number;
             exposure_why: string;
         };

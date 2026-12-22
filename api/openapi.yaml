@@ -22463,12 +22463,15 @@ components:
       allOf:
         - $ref: "#/components/schemas/Site"
         - type: object
-          required: [owner_name, igloo_name, viewers_7d, exposure_why]
+          required: [owner_name, igloo_name, project_name, viewers_7d, exposure_why]
           properties:
             owner_name:
               type: string
             igloo_name:
               type: string
+            project_name:
+              type: string
+              description: The igloo's project, or empty.
             viewers_7d:
               type: integer
             exposure_why:

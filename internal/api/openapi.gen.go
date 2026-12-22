@@ -5667,6 +5667,9 @@ type AdminSite struct {
 	// Process A start command Iglu keeps running as iglu-site-<id>.
 	Process *SiteProcess `json:"process,omitempty"`
 
+	// ProjectName The igloo's project, or empty.
+	ProjectName string `json:"project_name"`
+
 	// State live, starting, down, asleep, waking, paused, expired, revoked or suspended.
 	State       string `json:"state"`
 	StateReason string `json:"state_reason"`

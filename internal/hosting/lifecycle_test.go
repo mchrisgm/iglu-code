@@ -318,6 +318,11 @@ func TestAdminListsSitesBySensitiveDataWithTheirProject(t *testing.T) {
 	if n := len(list("sensitive_data")); n != 0 {
 		t.Errorf("internal data counted as sensitive: %d", n)
 	}
+	project := f.row(t, `INSERT INTO projects (name, slug, owner_id) VALUES ('Risk models', 'rm', $1) RETURNING id::text`, f.owner)
+	f.row(t, `UPDATE igloos SET project_id = $1 RETURNING id::text`, project)
+	if got := list(""); got[0].ProjectName != "Risk models" || got[0].CreatedAt.Time.IsZero() {
+		t.Errorf("project %q, created %v", got[0].ProjectName, got[0].CreatedAt.Time)
+	}
 	f.row(t, `UPDATE data_sources SET classification = 'restricted' RETURNING id::text`)
 	if n := len(list("sensitive_data")); n != 1 {
 		t.Errorf("sites with restricted data: %d", n)
