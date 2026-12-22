@@ -61,7 +61,7 @@ function Listing({ igloo, path, open }: { igloo: string; path: string; open: (pa
               <div className="rows__title">
                 {e.kind === 'dir' || e.kind === 'file' ? (
                   <Button variant="ghost" onClick={() => open(at(e.name), e.kind === 'dir')}>
-                    {e.kind === 'dir' ? `${e.name}/` : e.name}
+                    {e.name === '@drives' ? 'Network drives/' : e.kind === 'dir' ? `${e.name}/` : e.name}
                   </Button>
                 ) : (
                   <span>

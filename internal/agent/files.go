@@ -10,11 +10,18 @@ import (
 	"path/filepath"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/hostapi"
 )
 
 // home is the dev user's home, the root of the read-only viewer: the work
 // folder's parent, so dotfiles are in reach for an investigation.
 func (s *Server) home() string { return filepath.Dir(s.Git.WorkDir) }
+
+// openDrives opens the attached drives' folder, which confines a path to the
+// drives as openBelow confines it to the home.
+func (s *Server) openDrives() (*os.Root, error) {
+	return os.OpenRoot(filepath.Join(s.Files.Root, hostapi.DriveMount))
+}
 
 // openHome opens the home as an os.Root, which refuses any path that leaves
 // it, through ".." or a symbolic link (spec §15.2: read-only, nothing else).
@@ -22,6 +29,14 @@ func (s *Server) openHome(w http.ResponseWriter, r *http.Request) (*os.Root, str
 	rel := path.Clean("/" + r.URL.Query().Get("path"))[1:]
 	if rel == "" {
 		rel = "."
+	}
+	if drive, ok := agentapi.DrivePath(rel); ok {
+		root, err := s.openDrives()
+		if err != nil {
+			http.Error(w, "no drive is attached", http.StatusNotFound)
+			return nil, "", false
+		}
+		return root, drive, true
 	}
 	home := s.home()
 	base := home
@@ -44,6 +59,7 @@ func (s *Server) files(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = root.Close() }()
 	out, err := agentapi.ViewDir(root, rel)
+	out.Path = named(r, out.Path)
 	answerView(w, out, err)
 }
 
@@ -55,7 +71,18 @@ func (s *Server) file(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = root.Close() }()
 	out, err := agentapi.ViewFile(root, rel)
+	out.Path = named(r, out.Path)
 	answerView(w, out, err)
+}
+
+// named gives a drive's answer back the path it was asked by.
+func named(r *http.Request, rel string) string {
+	if asked := path.Clean("/" + r.URL.Query().Get("path"))[1:]; asked != "" {
+		if _, ok := agentapi.DrivePath(asked); ok {
+			return asked
+		}
+	}
+	return rel
 }
 
 func answerView(w http.ResponseWriter, out any, err error) {

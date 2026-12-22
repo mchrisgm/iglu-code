@@ -311,6 +311,8 @@ drive is starting on that node; the next start mounts it again.
 Files copied from a drive into the igloo leave it through the download
 workflow and its checks like any other file: the download level is the control
 for that path. The policy field **Download from drives**
-(`data.download_from_drives`) is for Iglu's own file viewer, download panel and
-site snapshots, which refuse `/mnt/drives` unless it is on; they arrive with
-download approval (row 15) and site hosting.
+(`data.download_from_drives`) is for Iglu's own file viewer and download panel.
+Without it they refuse drives. With it they show a **Network drives** folder, and
+a file taken from there goes through the same download approval and checks.
+Published sites are built from the work folder only, so they never include a
+drive.

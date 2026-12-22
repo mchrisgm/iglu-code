@@ -526,7 +526,7 @@ func (s *Server) snapshot(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/x-tar")
 	tw := tar.NewWriter(w)
 	for _, f := range files {
-		if err := copyIn(tw, root, f.name, f.size); err != nil {
+		if err := copyIn(tw, root, f.name, f.name, f.size); err != nil {
 			slog.Error("a snapshot could not be streamed", "event", "agent.snapshot_failed", "error", err.Error())
 			panic(http.ErrAbortHandler) // the status is sent: a cut stream is how Iglu learns
 		}
@@ -539,13 +539,13 @@ func (s *Server) snapshot(w http.ResponseWriter, r *http.Request) {
 var errTooLarge = errors.New("over the snapshot's limits")
 
 // copyIn adds one file, with at most the size the walk saw.
-func copyIn(tw *tar.Writer, root *os.Root, name string, size int64) error {
+func copyIn(tw *tar.Writer, root *os.Root, name, as string, size int64) error {
 	f, err := root.Open(name)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = f.Close() }()
-	if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: size, Typeflag: tar.TypeReg}); err != nil {
+	if err := tw.WriteHeader(&tar.Header{Name: as, Mode: 0o644, Size: size, Typeflag: tar.TypeReg}); err != nil {
 		return err
 	}
 	_, err = io.CopyN(tw, f, size)

@@ -32,8 +32,11 @@ func (f Fake) ApplyData(context.Context, Data) error { return nil }
 func (f Fake) Rotate(context.Context, Credentials) error { return nil }
 
 // Files implements the agent's GET /files with a made-up home (spec §30).
-func (f Fake) Files(_ context.Context, path string) (Listing, error) {
+func (f Fake) Files(ctx context.Context, path string) (Listing, error) {
 	at := time.Date(2026, 12, 20, 9, 30, 0, 0, time.UTC)
+	if _, ok := DrivePath(path); ok {
+		return f.WorkFiles(ctx, path)
+	}
 	switch path {
 	case "", ".":
 		return Listing{Path: ".", Entries: []FileEntry{{Name: ".bash_history", Kind: "file", Size: 2048, Modified: at}, {Name: "work", Kind: "dir", Modified: at}}}, nil
@@ -270,6 +273,8 @@ var fakeDownloads = map[string]string{
 	"results/summary.csv": "desk,trades,pnl\nRates,412,1200.50\nCredit,128,-310.25\nFX,77,95.00\n",
 	"results/curve.py":    "import os\n\n# the token the notebook used\nTOKEN = \"ghp_" + "8kQ2mZ7xV4nR1tY6uW3pL9sD5fH0jC2bA7eG\"\n\nprint(os.environ.get(\"DESK\"))\n",
 	"config/.env":         "DB_PASS=hunter2\n",
+	// On an attached drive, listed only under DriveFolder.
+	DriveFolder + "/research/q3.csv": "desk,pnl\nRates,1200.50\n",
 }
 
 // WorkFiles implements the agent's GET /files?root=work with fakeDownloads.
@@ -281,6 +286,9 @@ func (f Fake) WorkFiles(_ context.Context, path string) (Listing, error) {
 	out := Listing{Path: path, Entries: []FileEntry{}}
 	dirs := map[string]bool{}
 	for name, body := range fakeDownloads {
+		if _, drive := DrivePath(name); drive && path == "." {
+			continue
+		}
 		dir, base := pathpkg.Split(name)
 		dir = strings.TrimSuffix(dir, "/")
 		if dir == "" {
