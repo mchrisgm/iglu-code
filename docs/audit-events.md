@@ -90,6 +90,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `config.export_object` | | Someone downloads one object or settings category as YAML ("Export as YAML", spec §13.4). | `kind`, `id`, `format`, `group_members`, `entitlements`, `sha256` |
 | `config.import` | | A configuration import applied (spec §13.4). | `summary` (objects per action), `strategy`, `mirror`, `mappings` chosen, `signature`, `redacted_filled` |
 | `config.import_validate` | | An admin checks a configuration bundle before importing it (spec §13.4). | `import_id`, `signature` (status and key), `schema_version`, `counts`, the number of `problems` and `mappings` |
+| `config.backup` | | Iglu writes the nightly configuration backup (spec §13.4); it has no actor. | `selection`, `counts`, `sha256` of the bundle, `key_id` that signed it, `path` |
 | `config.export_personal` | | Someone downloads their own igloo configurations and presets (spec §13.4). | `format`, `counts`, `sha256` of the bundle, `key_id` that signed it |
 | `project.repo_create` | | Iglu creates a project's repository, or fails to. | `provider`, `location`, `name`, `template`, `visibility` |
 | `project.create` | project | Someone makes a project (spec §10.1). | `name`, `slug`, `group`, `repos` |

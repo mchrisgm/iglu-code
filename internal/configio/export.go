@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/egress"
@@ -91,6 +92,8 @@ type Exporter struct {
 	// DataSources is the data source catalogue (spec §8.1).
 	DataSources *datasources.Catalog
 	Reviews     *accessreviews.Service
+	// Audit records the nightly backup; nil records nothing.
+	Audit *audit.Log
 	// Archives are the uploaded starters; nil exports none.
 	Archives *projects.Archives
 	// Pending is the invitations (spec §4.2); nil exports none.

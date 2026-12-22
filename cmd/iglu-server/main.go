@@ -1202,7 +1202,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	exporter := &configio.Exporter{Keys: signingKeys(pool, cfg.keys, config, vault), Settings: config, Policies: policies.New(pool),
 		Versions: changeRequests, Groups: groups.New(pool), Roles: access, Pool: pool, Now: time.Now,
 		EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool), Profiles: packages.NewProfiles(pool),
-		CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), DataSources: dataCatalog, Reviews: reviews, Archives: projects.NewArchives(pool, cfg.keys), Entitlements: ents, Pending: invites}
+		CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), DataSources: dataCatalog, Reviews: reviews, Audit: auditLog, Archives: projects.NewArchives(pool, cfg.keys), Entitlements: ents, Pending: invites}
 	// The nightly configuration backup (spec §13.4), when a folder is set.
 	go monitor.Every(ctx, "config-backup", 15*time.Minute, nil, func(ctx context.Context) error {
 		var dir string

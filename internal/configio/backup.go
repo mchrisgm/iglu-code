@@ -4,12 +4,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -65,7 +67,12 @@ func (e *Exporter) BackUp(ctx context.Context, dir string, keepDays int) (string
 	if err := e.Record(ctx, m, map[string]string{"type": "global"}, hex.EncodeToString(sum[:]), "", path); err != nil {
 		return "", err
 	}
-	return path, e.prune(dir, keepDays)
+	var audited error
+	if e.Audit != nil { // every export is audited (spec §13.4); Iglu itself is the actor
+		audited = e.Audit.Write(ctx, audit.Event{Action: "config.backup", Outcome: audit.Success, Details: map[string]any{
+			"selection": m.Selection, "counts": m.Counts, "sha256": hex.EncodeToString(sum[:]), "key_id": m.Signature.KeyID, "path": path}})
+	}
+	return path, errors.Join(audited, e.prune(dir, keepDays))
 }
 
 // prune removes Iglu's backups in dir made more than keepDays ago, by the
