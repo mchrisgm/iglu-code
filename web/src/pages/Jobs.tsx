@@ -495,15 +495,20 @@ function RunLog({ run, running, downloads }: { run: JobRun; running: boolean; do
           if (!ctl.signal.aborted) setLines(text.replace(ansi, '').replace(/\r?\n$/, '').split(/\r?\n/))
           return
         }
-        const res = await readStream(`/api/job-runs/${run.id}/log/stream`, ctl.signal)
-        const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader()
-        let rest = ''
-        for (;;) {
-          const { value, done } = await reader.read()
-          if (done) break
-          const [got, left] = splitLines<LogLine>(rest + value)
-          rest = left
-          if (got.length) setLines((had) => [...(had ?? []), ...got.map((l) => l.msg.replace(ansi, ''))].slice(-5000))
+        // The server ends a stream after an hour. A new one starts with the
+        // log's last lines, which take the place of those shown.
+        for (; !ctl.signal.aborted; await new Promise((r) => setTimeout(r, 2000))) {
+          const res = await readStream(`/api/job-runs/${run.id}/log/stream`, ctl.signal)
+          const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader()
+          let rest = ''
+          let shown: string[] = []
+          for (;;) {
+            const { value, done } = await reader.read()
+            if (done) break
+            const [got, left] = splitLines<LogLine>(rest + value)
+            rest = left
+            if (got.length) setLines((shown = [...shown, ...got.map((l) => l.msg.replace(ansi, ''))].slice(-5000)))
+          }
         }
       } catch (e) {
         if (!ctl.signal.aborted) setFailed((e instanceof ApiError && e.detail) || 'Unable to read the log. Check your connection and try again.')
