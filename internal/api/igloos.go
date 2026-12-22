@@ -63,6 +63,9 @@ func (s *Server) ListIgloos(ctx context.Context, _ ListIgloosRequestObject) (Lis
 	}
 	for _, ig := range got {
 		o := noted(igloo(ig), note)
+		if err := s.onCard(ctx, ig, note(ig.TemplateID, ig.TemplateVersion), &o); err != nil {
+			return nil, err
+		}
 		if down[ig.Node] {
 			o.HostUnavailable = new(true)
 		}
@@ -780,4 +783,46 @@ func iglooApps(ig igloos.Igloo) []IglooApp {
 		out = append(out, a)
 	}
 	return out
+}
+
+// onCard fills in what only the Dashboard's cards show (spec §29).
+// shortcut: a few queries an igloo; a person has a handful.
+func (s *Server) onCard(ctx context.Context, ig igloos.Igloo, note igloos.TemplateNote, out *Igloo) error {
+	if end, ok := igloos.IdleStopAt(ig); ok {
+		out.IdleStopAt = &end
+	}
+	if note.Scan != nil {
+		if c := severityCounts(note.Scan.Counts); c.Critical+c.High > 0 {
+			out.TemplateVulnerabilities = &c
+		}
+	}
+	if s.dataAccess != nil {
+		attached, err := s.dataAccess.Attachments(ctx, ig.ID.String())
+		if err != nil {
+			return err
+		}
+		if len(attached) > 0 {
+			slugs := make([]string, len(attached))
+			for i, at := range attached {
+				slugs[i] = at.Source
+			}
+			out.Data = &slugs
+		}
+	}
+	if s.hosting == nil {
+		return nil
+	}
+	sites, _, err := s.hosting.Of(ctx, ig.ID)
+	if err != nil {
+		return err
+	}
+	if len(sites) == 0 {
+		return nil
+	}
+	chips := make([]IglooSiteChip, len(sites))
+	for i, v := range sites {
+		chips[i] = IglooSiteChip{Id: v.ID.Bytes, Name: v.Name, Address: v.Address, Exposure: v.Effective, IncludeCollaborators: v.IncludeCollaborators, State: v.State}
+	}
+	out.Sites = &chips
+	return nil
 }

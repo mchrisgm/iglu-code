@@ -23,6 +23,7 @@ import {
 } from './hostingView'
 import { useLoad } from './useLoad'
 import './hosting.css'
+import { Locked } from './Locked'
 import { Nudge } from './Nudge'
 
 type Sites = { sites: Site[]; limits: HostingLimits }
@@ -68,7 +69,7 @@ export function HostingTab({ iglooId, running, open, onOpened }: { iglooId: stri
         </p>
       )}
       {!limits.zone && <p className="notice">Hosting has no web zone yet, so sites can’t get an address. An admin sets one in Settings → Hosting & web names.</p>}
-      {limits.types.includes('live_port') && <Detected iglooId={iglooId} running={running} sites={sites} full={full} onName={(p) => setDialog({ start: { type: 'live_port', port: String(p.port), name: suggestName(p) } })} />}
+      {limits.types.includes('live_port') && <Detected key={String(running)} iglooId={iglooId} running={running} sites={sites} full={full} onName={(p) => setDialog({ start: { type: 'live_port', port: String(p.port), name: suggestName(p) } })} />}
       <section aria-labelledby="sites-title" className="hosting__section" data-tour="hosting-sites">
         <div className="igloo-page__section-head">
           <h2 id="sites-title">Sites</h2>
@@ -82,6 +83,7 @@ export function HostingTab({ iglooId, running, open, onOpened }: { iglooId: stri
           {limits.sites} of {limits.max_sites} sites you may have. Sites here follow this igloo’s rules: shown to {exposureNames[limits.max_exposure].replace(/^\w/, (c) => c.toLowerCase())} at most.
           {limits.exposure_why && ` ${limits.exposure_why}`}
         </p>
+        <Locked tutorials={limits.locked_tutorials ?? []} />
         {sites.length === 0 ? (
           <EmptyState title="No sites yet">Name a server running in the igloo, or host a folder, to share it on the firm network under a web name.</EmptyState>
         ) : (

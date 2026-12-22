@@ -1,14 +1,15 @@
 import { useState, type FormEvent } from 'react'
 import { ApiError, sendJSON } from '../api/client'
 import type { components } from '../api/schema'
-import { Button, Checkbox, StatusBadge, TextField } from '../components'
+import { Button, Checkbox, StatusBadge, TextField, Time } from '../components'
 import { FileViewer } from './FileViewer'
 import { PersonPicker } from './PersonPicker'
+import { dateFormat } from '../time'
 
 export type Quarantined = components['schemas']['QuarantinedIgloo']
 type Bundle = components['schemas']['ForensicBundle']
 
-const shortTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
+const shortTime = dateFormat({ dateStyle: 'medium', timeStyle: 'short' }).format
 const failure = (e: unknown) => (e instanceof ApiError && e.detail) || 'That did not work. Check your connection and try again.'
 
 /** Admin → Operations: quarantined igloos and their release, hold, quota and destroy controls (spec §15.2). */
@@ -90,7 +91,7 @@ function QuarantinedRow({ q, security, legal, forensics, reload }: { q: Quaranti
         </div>
         <div className="rows__meta">
           <span>
-            Since <time dateTime={q.at}>{shortTime(new Date(q.at))}</time>
+            Since <Time at={q.at}>{shortTime(new Date(q.at))}</Time>
           </span>
           <span>Reason: {q.reason}</span>
           <span>{q.snapshots.length ? `Forensic save points: ${q.snapshots.join(', ')}` : 'No forensic save point'}</span>

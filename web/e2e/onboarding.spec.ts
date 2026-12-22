@@ -29,8 +29,8 @@ test('a newcomer is welcomed, finds help and gets started', async ({ page }, tes
   await checked(page)
   await shoot(page, 'welcome', project, false)
   // The persona question shows until answered once (a rerun finds it answered).
-  const persona = welcome.getByRole('group', { name: /What kind of work do you do/ })
-  if (await persona.isVisible()) await persona.getByLabel(/I work with data/).check()
+  const persona = welcome.getByRole('group', { name: /What will you mostly do/ })
+  if (await persona.isVisible()) await persona.getByLabel('Analyse data').check()
   await welcome.getByRole('button', { name: 'Skip for now' }).click()
   await expect(welcome).toBeHidden()
   await expect(persona).toHaveCount(0)
@@ -207,7 +207,7 @@ test('an admin duplicates a built-in tutorial, changes it and publishes it', asy
 
   // The copy opens under a free id, with the built-in's steps (spec §29.3 authoring).
   await expect(page.getByRole('heading', { name: 'New tutorial', level: 1 })).toBeVisible()
-  const id = page.getByLabel('ID')
+  const id = page.getByLabel('ID', { exact: true })
   await expect(id).toHaveValue(/^find-anything-copy/)
   await id.fill(tutorialId)
   await page.getByRole('region', { name: 'About' }).getByLabel('Title').fill(`Find anything, the firm way (${project})`)

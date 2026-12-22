@@ -3361,7 +3361,8 @@ themselves, "including nested groups". It does not say what
 - **Live status:** while any igloo is in an in-between status, the page asks
   `GET /api/igloos` every 3 seconds and stops when all have settled; each change is
   read out once through a polite live region. shortcut: polling, not a push channel;
-  move to server-sent events with the live operations console (§19.5, P1).
+  move to server-sent events with the live operations console (§19.5, P1). Now every 2
+  seconds, and every 30 when nothing is in between (D-617).
 
 
 ## D-138: The new-igloo dialog (§6)
@@ -10322,6 +10323,38 @@ real. D-180 to D-186 record what the fixes decided.
   database is a bind mount, because `make db-down` runs `down --volumes`; required
   variables use `:-` and are checked by the server, because `:?` also fails for profiles
   that are not used.
-- **An igloo that Proxmox HA restarted elsewhere** (#309) is started once more by Iglu when
+- **An igloo that Proxmox HA restarted elsewhere** (#359) is started once more by Iglu when
   the node has mounted its drives, because no start step of Iglu's ran there. Admins are
   told when the node cannot take it or lacks a label, a GPU or the room.
+
+## D-617: The learning, search and Dashboard gaps (§29, #369)
+
+- **Samples** are two built-in starters, offered by the per-group policy field
+  `learning.samples`. Running one creates a project, so it needs the right to create
+  repositories. The step ticks when the person owns a project made from one.
+- **Quick starts** open the new-igloo dialog with a template and an app picked. An
+  analyst's default app is JupyterLab only while no policy sets `workspace.default_app`.
+  "Open a PR to review" waits for §11.2.
+- **Provider repositories in search** come from the lists Iglu read for that person in the
+  last five minutes. Search never asks a provider, and they cannot be pinned.
+- **Tutorial videos** play only from hosts in `learning.video_hosts`. The host is checked
+  when the tutorial is saved, and the page's content policy names the same hosts, so a
+  host taken off the list stops playing. A step with a video must say it in words.
+- **`hosting.require_tutorials`** caps a person's sites at Iglu users until they have passed
+  the tutorials. It is a cap and not a check at saving, so a site already shown to the whole
+  firm narrows when the field is set or a pass runs out, and opens again on the next pass.
+  Gates on team templates and collaboration wait for those features (#319).
+- **A tutorial previewed as a person** uses that person's real access, needs `roles.read`
+  over them, stops at an information barrier and is audited. There are no made-up personas.
+- **"Shared with me"** lists sites, each checked as the site's own page would be. A site for
+  the whole firm counts, and so does a private one open to a project the person is in.
+  Files come with §12.14.
+- **Dashboard sections**: Running also holds what is starting, stopping or failed; Saved also
+  holds stopped igloos. Patch, Refresh secrets, Reset and Delete moved under More.
+- **Times are shown, and typed dates are read, in `system.display_tz`** (default UTC). Times
+  within a week read as "in 3 hours", with the full time on hover. Logs, CSV files and
+  other exports stay exact. A date without a time is the same day everywhere.
+- **Search speed** has an opt-in test (`IGLU_SEARCH_PERF=1`) on 100,000 objects and a
+  latency histogram, since the target is for a server and not for a busy laptop.
+- Jobs and alerts in search (#315), the Report a problem link (#312) and the Windows
+  shortcut (#321) wait for P2.

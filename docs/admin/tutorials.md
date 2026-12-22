@@ -90,6 +90,12 @@ the page the person is on. "What's new" comes from the release notes built into 
 release (`releasenotes/notes.yaml`): after an upgrade, each person sees the notes for
 features they are entitled to, once.
 
+Two guided samples, **Analyst sample** and **Developer sample**, are built-in repository
+starters with a README walkthrough. Making a project from one ticks "Run a sample" on the
+checklist, which shows to people who may create repositories. The policy field
+`learning.samples` (on by default) offers them without listing them in
+`projects.repo_templates`; turn it off for a group to hide them.
+
 ## First-day path and required training
 
 Each person's first-day path lists, in order, the tutorials their policies require
@@ -140,7 +146,10 @@ of 2 passed, 1 overdue"), so a reviewer can weigh it.
 Admin → Learning → **Tutorials** lists your own tutorials and the built-in ones. A
 built-in cannot be changed, so open it and choose **Duplicate to change it**, or
 start with **New tutorial**. The editor has the tutorial's details, its steps and a
-preview of the current step as a chosen persona sees it. For each step, choose the
+preview of the current step. **As** says whether it is recommended to any audience.
+**Show what they would see** fills in the variables and leaves out the steps that do not
+apply, using your own access or that of a person you choose under **With the access of**
+(someone else's needs `roles.read`, and is audited). For each step, choose the
 page and **Pick on the page**: Iglu opens that page with a bar at the top, and the
 next element you click is taken as the step's target instead of being used. You can
 also choose it from the list on the bar, and Esc cancels. Steps can end on an event
@@ -157,6 +166,11 @@ as a PNG, and a GIF animation becomes its first frame. A photo that relies on it
 metadata to stand upright shows as the camera held it: rotate it before uploading.
 Custom tutorials and their pictures are part of configuration export and import
 (object type `tutorials`); an imported picture is kept as the bundle carries it.
+
+A step may show a video from one of your own hosts. List them in **Settings → General →
+Learning → Video hosts for tutorials** (`learning.video_hosts`): saving a step with a video
+from any other host is refused, and the browser loads video only from the listed hosts. Every
+video needs its words (captions or a transcript). Removing a host stops its videos playing.
 
 ## Tutorials inside the editors
 

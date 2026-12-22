@@ -1,10 +1,11 @@
 import { Link } from 'react-router'
 import { ApiError, getJSON } from '../api/client'
-import { EmptyState, ErrorState, Skeleton, StatusBadge } from '../components'
+import { EmptyState, ErrorState, Skeleton, StatusBadge, Time } from '../components'
 import { approvalKinds, approvalTitle, type Approval } from './approvalsView'
 import { useLoad } from './useLoad'
+import { dateFormat } from '../time'
 
-const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
+const when = dateFormat({ dateStyle: 'medium', timeStyle: 'short' }).format
 
 /** My approvals (spec §16.2, §28): everything that waits for this person's decision, oldest first. */
 export function Approvals() {
@@ -35,7 +36,7 @@ export function Approvals() {
                 <div className="rows__meta">
                   {a.reason && <span>“{a.reason}”</span>}
                   <span>
-                    Asked <time dateTime={a.created_at}>{when(new Date(a.created_at))}</time>
+                    Asked <Time at={a.created_at}>{when(new Date(a.created_at))}</Time>
                   </span>
                 </div>
               </li>

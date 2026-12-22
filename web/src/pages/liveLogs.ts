@@ -1,4 +1,5 @@
 import type { components } from '../api/schema'
+import { fromWall } from '../time'
 
 export type LogLine = components['schemas']['LogLine']
 export type LogSource = 'platform' | 'audit' | 'egress' | 'data' | 'edge' | 'provisioning'
@@ -82,11 +83,8 @@ export function highlight(text: string, q: string): { text: string; match: boole
 /** The buffer as JSON lines, each one as Iglu wrote it, for copy and download. */
 export const toJSONLines = (lines: Buffered[]) => lines.map((l) => JSON.stringify({ source: l.source, ...l.line })).join('\n') + '\n'
 
-/** A datetime-local value as an RFC 3339 time, or undefined when it is not a time. */
-export function jumpTime(value: string): string | undefined {
-  const t = new Date(value)
-  return value && !Number.isNaN(t.getTime()) ? t.toISOString() : undefined
-}
+/** A datetime-local value, on the firm’s clock, as an RFC 3339 time, or undefined when it is not a time. */
+export const jumpTime = fromWall
 
 /** Splits streamed JSON lines: the whole lines read so far, and the unfinished rest. */
 export function splitLines<T = LogLine>(text: string): [T[], string] {

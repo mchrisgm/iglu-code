@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type EnvironmentSetting, type Me, type SettingCategory, type SettingDefinition, type SettingValue } from '../api/client'
-import { Button, Checkbox, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { Button, Checkbox, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField, Time } from '../components'
 import { stepUp } from './roleDraft'
 import { GroupValues } from './GroupValues'
 import { ceilingOf, counted, EditSetting, newValue, ReviewChanges } from './SettingsEdit'
@@ -15,8 +15,9 @@ import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 import { Nudge } from './Nudge'
+import { dateFormat } from '../time'
 
-const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
+const date = dateFormat({ dateStyle: 'medium' })
 const restart = { igloo: 'Applies when an igloo restarts', server: 'Applies when the server restarts' }
 
 type Loaded = { categories: SettingCategory[]; registry: SettingDefinition[]; values: SettingValue[]; environment: EnvironmentSetting[] }
@@ -277,7 +278,7 @@ export function Settings() {
                       {v?.updated_at && (
                         <span>
                           {v.updated_by ? `Changed by ${v.updated_by} on ` : 'Set at first start on '}
-                          <time dateTime={v.updated_at}>{date.format(new Date(v.updated_at))}</time>
+                          <Time at={v.updated_at}>{date.format(new Date(v.updated_at))}</Time>
                         </span>
                       )}
                     </div>

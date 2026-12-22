@@ -10,7 +10,8 @@ SELECT object_type, object_id, title, subtitle, admin, total::bigint AS total,
     EXISTS (SELECT 1 FROM search_pins p WHERE p.user_id = @me AND p.object_type = hits.object_type AND p.object_id = hits.object_id) AS pinned
 FROM (
     SELECT s.object_type, s.object_id, s.title, s.subtitle,
-        (s.object_type = ANY(@admin_all::text[]) OR (s.object_type = ANY(@admin_scoped::text[]) AND search_admin(s, @reach::jsonb)))::boolean AS admin,
+        ((s.object_type = ANY(@admin_all::text[]) OR (s.object_type = ANY(@admin_scoped::text[]) AND search_admin(s, @reach::jsonb)))
+        AND NOT (s.object_type = 'site' AND coalesce(s.owner_id = @me, false)))::boolean AS admin,
         row_number() OVER (PARTITION BY s.object_type ORDER BY
             ts_rank(s.tsv, to_tsquery('simple', @tsq)) + CASE WHEN lower(s.title) LIKE @prefix THEN 1 ELSE 0 END DESC, s.title) AS n,
         count(*) OVER (PARTITION BY s.object_type) AS total
@@ -18,14 +19,18 @@ FROM (
     WHERE s.tsv @@ to_tsquery('simple', @tsq)
       AND (sqlc.narg(only_type)::text IS NULL OR s.object_type = sqlc.narg(only_type)::text)
       AND (s.object_type = 'help'
-           OR (s.object_type = 'person' AND NOT (s.object_id = ANY(@barred::text[])))
+           OR (s.object_type = 'person' AND NOT (s.object_id = ANY(@barred::text[]))
+               AND (NOT s.suspended OR search_admin(s, @reach::jsonb)))
            OR (s.object_type IN ('igloo', 'site', 'site_name', 'change_request') AND s.owner_id = @me)
            OR (s.object_type IN ('project', 'repo') AND (s.owner_id = @me OR EXISTS (SELECT 1 FROM project_members m
                    WHERE m.project_id = split_part(s.object_id, ' ', 1)::uuid AND m.user_id = @me)))
            OR (s.object_type = 'site_name' AND s.scope_group_ids && @my_groups::uuid[])
            OR (s.object_type = 'data_source' AND s.object_id = ANY(@data_ids::text[]))
+           OR (s.object_type = 'site' AND s.object_id = ANY(@shared_ids::text[]))
            OR s.object_type = ANY(@admin_all::text[])
            OR (s.object_type = ANY(@admin_scoped::text[]) AND search_admin(s, @reach::jsonb)))
+      -- Another person's site is not there across a barrier (spec §5.9).
+      AND NOT (s.object_type = 'site' AND coalesce(s.owner_id::text = ANY(@barred::text[]), false))
 ) hits
 WHERE n <= @per_type::int
 ORDER BY object_type, n;
@@ -37,21 +42,26 @@ SELECT object_type, object_id, title, subtitle, admin, total::bigint AS total,
     EXISTS (SELECT 1 FROM search_pins p WHERE p.user_id = @me AND p.object_type = hits.object_type AND p.object_id = hits.object_id) AS pinned
 FROM (
     SELECT s.object_type, s.object_id, s.title, s.subtitle,
-        (s.object_type = ANY(@admin_all::text[]) OR (s.object_type = ANY(@admin_scoped::text[]) AND search_admin(s, @reach::jsonb)))::boolean AS admin,
+        ((s.object_type = ANY(@admin_all::text[]) OR (s.object_type = ANY(@admin_scoped::text[]) AND search_admin(s, @reach::jsonb)))
+        AND NOT (s.object_type = 'site' AND coalesce(s.owner_id = @me, false)))::boolean AS admin,
         row_number() OVER (PARTITION BY s.object_type ORDER BY similarity(lower(s.title), @q) DESC, s.title) AS n,
         count(*) OVER (PARTITION BY s.object_type) AS total
     FROM search_index s
     WHERE lower(s.title) % @q
       AND (sqlc.narg(only_type)::text IS NULL OR s.object_type = sqlc.narg(only_type)::text)
       AND (s.object_type = 'help'
-           OR (s.object_type = 'person' AND NOT (s.object_id = ANY(@barred::text[])))
+           OR (s.object_type = 'person' AND NOT (s.object_id = ANY(@barred::text[]))
+               AND (NOT s.suspended OR search_admin(s, @reach::jsonb)))
            OR (s.object_type IN ('igloo', 'site', 'site_name', 'change_request') AND s.owner_id = @me)
            OR (s.object_type IN ('project', 'repo') AND (s.owner_id = @me OR EXISTS (SELECT 1 FROM project_members m
                    WHERE m.project_id = split_part(s.object_id, ' ', 1)::uuid AND m.user_id = @me)))
            OR (s.object_type = 'site_name' AND s.scope_group_ids && @my_groups::uuid[])
            OR (s.object_type = 'data_source' AND s.object_id = ANY(@data_ids::text[]))
+           OR (s.object_type = 'site' AND s.object_id = ANY(@shared_ids::text[]))
            OR s.object_type = ANY(@admin_all::text[])
            OR (s.object_type = ANY(@admin_scoped::text[]) AND search_admin(s, @reach::jsonb)))
+      -- Another person's site is not there across a barrier (spec §5.9).
+      AND NOT (s.object_type = 'site' AND coalesce(s.owner_id::text = ANY(@barred::text[]), false))
 ) hits
 WHERE n <= @per_type::int
 ORDER BY object_type, n;
@@ -60,7 +70,8 @@ ORDER BY object_type, n;
 -- What the palette shows before anything is typed: the caller's pinned
 -- objects, then what they chose lately, still only what they may see.
 SELECT s.object_type, s.object_id, s.title, s.subtitle,
-    (s.object_type = ANY(@admin_all::text[]) OR (s.object_type = ANY(@admin_scoped::text[]) AND search_admin(s, @reach::jsonb)))::boolean AS admin,
+    ((s.object_type = ANY(@admin_all::text[]) OR (s.object_type = ANY(@admin_scoped::text[]) AND search_admin(s, @reach::jsonb)))
+        AND NOT (s.object_type = 'site' AND coalesce(s.owner_id = @me, false)))::boolean AS admin,
     m.pinned::boolean AS pinned
 FROM (
     SELECT object_type, object_id, bool_or(pinned) AS pinned, max(at) AS at FROM (
@@ -71,14 +82,18 @@ FROM (
 ) m
 JOIN search_index s ON s.object_type = m.object_type AND s.object_id = m.object_id
 WHERE (s.object_type = 'help'
-           OR (s.object_type = 'person' AND NOT (s.object_id = ANY(@barred::text[])))
+           OR (s.object_type = 'person' AND NOT (s.object_id = ANY(@barred::text[]))
+               AND (NOT s.suspended OR search_admin(s, @reach::jsonb)))
            OR (s.object_type IN ('igloo', 'site', 'site_name', 'change_request') AND s.owner_id = @me)
            OR (s.object_type IN ('project', 'repo') AND (s.owner_id = @me OR EXISTS (SELECT 1 FROM project_members m
                    WHERE m.project_id = split_part(s.object_id, ' ', 1)::uuid AND m.user_id = @me)))
            OR (s.object_type = 'site_name' AND s.scope_group_ids && @my_groups::uuid[])
            OR (s.object_type = 'data_source' AND s.object_id = ANY(@data_ids::text[]))
+           OR (s.object_type = 'site' AND s.object_id = ANY(@shared_ids::text[]))
            OR s.object_type = ANY(@admin_all::text[])
            OR (s.object_type = ANY(@admin_scoped::text[]) AND search_admin(s, @reach::jsonb)))
+      -- Another person's site is not there across a barrier (spec §5.9).
+      AND NOT (s.object_type = 'site' AND coalesce(s.owner_id::text = ANY(@barred::text[]), false))
 ORDER BY m.pinned DESC, m.at DESC
 LIMIT 12;
 

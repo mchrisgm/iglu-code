@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { bufferMax, highlight, jumpTime, merge, sourceOf, splitLines, toJSONLines, topicOf, visibleLines, type Buffered } from './liveLogs'
+import { setZone } from '../time'
 
 const line = (over: Partial<Buffered>): Buffered => ({
   source: 'platform', seq: 1, ts: '2026-12-20T10:00:00Z', level: 'INFO', msg: 'started', line: { msg: 'started' }, ...over,
@@ -69,7 +70,9 @@ describe('helpers', () => {
   it('reads a jump time', () => {
     expect(jumpTime('')).toBeUndefined()
     expect(jumpTime('nonsense')).toBeUndefined()
-    expect(jumpTime('2026-12-20T10:00')).toMatch(/^2026-12-20T\d\d:00:00.000Z$/)
+    setZone('Europe/Paris') // read on the firm's clock, as the lines are shown
+    expect(jumpTime('2026-12-20T10:00')).toBe('2026-12-20T09:00:00.000Z')
+    setZone(undefined)
   })
 })
 

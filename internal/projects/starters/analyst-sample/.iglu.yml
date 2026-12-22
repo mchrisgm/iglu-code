@@ -1,0 +1,9 @@
+version: 1
+template: python-data
+setup:
+  - name: Install dependencies
+    run: ["uv", "sync"]
+sites:
+  - label: my-first-app
+    port: 8501
+    start: ["uv", "run", "streamlit", "run", "app.py", "--server.port", "8501"]

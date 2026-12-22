@@ -4,7 +4,7 @@ import { applyDelta, columns, csvField, durationText, eventLink, eventText, filt
 const igloo = (over: Partial<LiveIgloo>): LiveIgloo => ({
   id: 'a', name: 'alpha', status: 'running', kind: 'lxc', owner: 'Alice Adams', ownerId: 'u1', groups: [], template: 'python', version: '1',
   node: 'pve1', ip: '10.0.0.2', uptime: 60, idle: 0, cpu: 0.1, memory: 100, memoryMax: 400, netIn: null, netOut: null, disk: 0.2,
-  apps: [], gpus: 0, dataSources: [], sites: [], sessions: [], updateAvailable: false, templateBlocked: false, setupFailed: false,
+  apps: [], gpus: 0, dataSources: [], sites: [], sessions: [], updateAvailable: false, templateBlocked: false, setupFailed: false, practice: false,
   quarantined: false, legalHold: false, ...over,
 })
 
@@ -109,9 +109,9 @@ describe('CSV', () => {
     const shown = columns.filter((c) => ['name', 'owner', 'cpu'].includes(c.key))
     const csv = toCSV([igloo({ cpu: 0.256, groups: [{ id: 'g1', name: 'Rates' }, { id: 'g2', name: 'Quants' }] }), igloo({ id: 'b', name: 'beta', status: 'stopped', cpu: null })], shown)
     expect(csv.split('\r\n')).toEqual([
-      'Name,Quarantined,Legal hold,Update available,Blocked template,Setup failed,Owner,Primary group,Groups,CPU (%)',
-      'alpha,no,no,no,no,no,Alice Adams,Rates,Rates; Quants,25.6',
-      'beta,no,no,no,no,no,Alice Adams,,,',
+      'Name,Quarantined,Legal hold,Update available,Blocked template,Setup failed,Practice,Owner,Primary group,Groups,CPU (%)',
+      'alpha,no,no,no,no,no,no,Alice Adams,Rates,Rates; Quants,25.6',
+      'beta,no,no,no,no,no,no,Alice Adams,,,',
       '',
     ])
   })
@@ -191,4 +191,8 @@ describe('the events feed', () => {
       expect(eventLink(event)).toBe(link)
     }
   })
+})
+
+it('labels a practice igloo', () => {
+  expect(flags(igloo({ practice: true })).map((f) => f.label)).toEqual(['Practice'])
 })

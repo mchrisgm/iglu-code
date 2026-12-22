@@ -83,24 +83,11 @@ func (s *Server) GetTutorial(ctx context.Context, req GetTutorialRequestObject) 
 	sum := tutorialSummary(t, steps, progress[t.ID])
 	out := Tutorial{Id: sum.Id, Version: sum.Version, Title: sum.Title, Summary: sum.Summary, DurationMin: sum.DurationMin,
 		Prerequisites: sum.Prerequisites, Practice: sum.Practice, Steps: sum.Steps, Quizzes: sum.Quizzes, Progress: sum.Progress,
-		PassMark: t.Mark(), StepList: []TutorialStep{}}
+		PassMark: t.Mark()}
 	for _, a := range t.Audience {
 		out.Audience = append(out.Audience, TutorialAudience(a))
 	}
-	for _, st := range steps {
-		step := TutorialStep{Index: st.Index, Title: learning.Fill(st.Title, facts), Body: optional(learning.Fill(st.Body, facts)), Target: optional(st.Target), Where: optional(st.Where), Route: optional(st.Route),
-			Image: optional(st.Image), ImageAlt: optional(st.ImageAlt)}
-		if st.CompleteWhen != nil {
-			step.CompleteWhen = &st.CompleteWhen
-		}
-		if q := st.Quiz; q != nil {
-			step.Quiz = &struct {
-				Options  []string `json:"options"`
-				Question string   `json:"question"`
-			}{Options: q.Options, Question: q.Question}
-		}
-		out.StepList = append(out.StepList, step)
-	}
+	out.StepList = playerSteps(steps, facts)
 	return GetTutorial200JSONResponse(out), nil
 }
 
@@ -308,14 +295,43 @@ func (s *Server) auditPass(ctx context.Context, session identity.Session, t lear
 				sources = append(sources, slug)
 			}
 		}
-		if len(sources) > 0 {
+		hosting := slices.Contains(entitledTutorials(facts, "hosting.require_tutorials"), t.ID)
+		if len(sources) > 0 || hosting {
 			slices.Sort(sources)
 			events = append(events, audit.Event{Actor: actor, Action: "tutorial.gate_unlocked", Outcome: audit.Success, RequestID: RequestID(ctx),
-				TargetType: "tutorial", TargetID: t.ID, Details: map[string]any{"version": row.PassedVersion.Int32, "data_sources": sources}})
+				TargetType: "tutorial", TargetID: t.ID, Details: map[string]any{"version": row.PassedVersion.Int32, "data_sources": sources, "firm_sharing": hosting}})
 		}
 	}
 	if len(events) == 0 {
 		return nil
 	}
 	return s.audit.Write(ctx, events...)
+}
+
+// entitledTutorials reads a list of tutorial ids from a person's facts.
+func entitledTutorials(f learning.Facts, key string) []string {
+	var ids []string
+	_ = json.Unmarshal(f.Entitlements[key], &ids) // none when unset
+	return ids
+}
+
+// playerSteps are steps as the player shows them to someone with these facts.
+func playerSteps(steps []learning.IndexedStep, facts learning.Facts) []TutorialStep {
+	out := []TutorialStep{}
+	for _, st := range steps {
+		step := TutorialStep{Index: st.Index, Title: learning.Fill(st.Title, facts), Body: optional(learning.Fill(st.Body, facts)), Target: optional(st.Target), Where: optional(st.Where), Route: optional(st.Route),
+			Image: optional(st.Image), ImageAlt: optional(st.ImageAlt),
+			Video: optional(st.Video), VideoCaption: optional(st.VideoCaption)}
+		if st.CompleteWhen != nil {
+			step.CompleteWhen = &st.CompleteWhen
+		}
+		if q := st.Quiz; q != nil {
+			step.Quiz = &struct {
+				Options  []string `json:"options"`
+				Question string   `json:"question"`
+			}{Options: q.Options, Question: q.Question}
+		}
+		out = append(out, step)
+	}
+	return out
 }

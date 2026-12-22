@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/netip"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
@@ -32,7 +33,7 @@ const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 
 // and the rate limit sits inside the security headers so a 429 carries them.
 func (s *Server) chain(next http.Handler) http.Handler {
 	return withRequestID(s.withClientIP(withAccessLog(withRecovery(
-		withSecurityHeaders(s.withRateLimit(withBodyLimit(withSource(next))))))))
+		s.withSecurityHeaders(s.withRateLimit(withBodyLimit(withSource(next))))))))
 }
 
 // Internal wraps another listener's handler (the internal listener, spec
@@ -145,10 +146,15 @@ func withRecovery(next http.Handler) http.Handler {
 
 // withSecurityHeaders sets the main origin's security headers on every
 // response (spec §31).
-func withSecurityHeaders(next http.Handler) http.Handler {
+func (s *Server) withSecurityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", contentSecurityPolicy)
+		csp := contentSecurityPolicy
+		if hosts := s.videoHosts(); len(hosts) > 0 {
+			// Tutorial videos (spec §29.3); the setting holds domain names only.
+			csp += "; media-src 'self' https://" + strings.Join(hosts, " https://") + ";"
+		}
+		h.Set("Content-Security-Policy", csp)
 		h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")

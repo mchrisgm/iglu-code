@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { getJSON, sendJSON } from '../api/client'
 import { Button, Card, Dialog, ErrorState, Icon, Skeleton, StatusBadge } from '../components'
-import { blocks, checklistShown, doneText, firstSection, helpAsked, paragraphs, stepText, stepTutorial, welcomeDue, type Help, type Onboarding } from './onboardingView'
+import { checklistShown, doneText, firstSection, helpAsked, paragraphs, stepText, stepTutorial, welcomeDue, type Help, type Onboarding } from './onboardingView'
 import { helpEvent } from './Palette'
-import { InlineText, useTutorialPlayer } from './TutorialPlayer'
+import { InlineText, useTutorialPlayer, Markdown } from './TutorialPlayer'
 import { emitTutorialEvent } from './tutorialBus'
 import { useLoad } from './useLoad'
 import './onboarding.css'
+import { timeZone } from '../time'
 
 type Persona = 'developer' | 'analyst' | 'other'
 const save = (body: { welcome?: 'done' | 'skipped' | 'pending'; persona?: Persona; checklist_dismissed?: boolean; whats_new_seen?: boolean }) =>
@@ -15,9 +16,9 @@ const save = (body: { welcome?: 'done' | 'skipped' | 'pending'; persona?: Person
 
 /** The persona question's answers (spec §4.2): who Iglu suggests tutorials for. */
 const personas: { id: Persona; label: string }[] = [
-  { id: 'developer', label: 'I write code: apps, services, scripts' },
-  { id: 'analyst', label: 'I work with data: notebooks, reports, dashboards' },
-  { id: 'other', label: 'Something else' },
+  { id: 'developer', label: 'Write code' },
+  { id: 'analyst', label: 'Analyse data' },
+  { id: 'other', label: 'Just look around' },
 ]
 
 /**
@@ -89,7 +90,7 @@ export function Welcome({ again, onClosed }: { again: boolean; onClosed: () => v
         {state?.welcome_note && <p className="welcome__note">{state.welcome_note}</p>}
         {asking && (
           <fieldset className="welcome__persona" data-tour="welcome-persona">
-            <legend>What kind of work do you do? We’ll suggest tutorials to match.</legend>
+            <legend>What will you mostly do? We’ll set up your dashboard and suggest tutorials to match.</legend>
             {personas.map((p) => (
               <label key={p.id}>
                 <input type="radio" name="persona" checked={persona === p.id} onChange={() => setPersona(p.id)} /> {p.label}
@@ -113,7 +114,13 @@ export function Welcome({ again, onClosed }: { again: boolean; onClosed: () => v
  * The getting-started checklist on the Dashboard (spec §29.1), until every
  * step is done or the person hides it, with "What's new" after an upgrade.
  */
-export function GettingStarted({ onNewIgloo, firstIgloo }: { onNewIgloo: () => void; firstIgloo?: string }) {
+export function GettingStarted({ onNewIgloo, onFinish, firstIgloo, openIgloo }: {
+  onNewIgloo: () => void
+  /** Opens the Finish dialog of an igloo that has one. */
+  onFinish?: () => void
+  firstIgloo?: string
+  openIgloo?: string
+}) {
   const [state, setState] = useState<Onboarding>()
   const { start } = useTutorialPlayer()
   useEffect(() => {
@@ -183,6 +190,31 @@ export function GettingStarted({ onNewIgloo, firstIgloo }: { onNewIgloo: () => v
                         New igloo
                       </Button>
                     )}
+                    {s.id === 'open' && openIgloo && (
+                      <a className="btn btn--secondary" href={`/api/igloos/${openIgloo}/open`} target="_blank" rel="noopener noreferrer" data-tour="getting-started-open-igloo">
+                        Open your igloo
+                      </a>
+                    )}
+                    {s.id === 'open' && !openIgloo && firstIgloo && (
+                      <Link className="btn btn--secondary" to={`/igloos/${firstIgloo}`}>
+                        Go to your igloo
+                      </Link>
+                    )}
+                    {s.id === 'finish' && onFinish && (
+                      <Button onClick={onFinish} data-tour="getting-started-finish-work">
+                        Finish work
+                      </Button>
+                    )}
+                    {s.id === 'finish' && !onFinish && firstIgloo && (
+                      <Link className="btn btn--secondary" to={`/igloos/${firstIgloo}`}>
+                        Go to your igloo
+                      </Link>
+                    )}
+                    {s.id === 'sample' && (
+                      <Link className="btn btn--secondary" to="/projects">
+                        Go to Projects
+                      </Link>
+                    )}
                     {(s.id === 'site' || s.id === 'data') && firstIgloo && (
                       <Link className="btn btn--secondary" to={s.id === 'site' ? `/igloos/${firstIgloo}?tab=hosting` : `/igloos/${firstIgloo}`}>
                         Go to your igloo
@@ -206,7 +238,7 @@ export function GettingStarted({ onNewIgloo, firstIgloo }: { onNewIgloo: () => v
   )
 }
 
-const dateText = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
+const dateText = (iso: string) => new Date(iso).toLocaleDateString(undefined, { timeZone: timeZone(), day: 'numeric', month: 'long', year: 'numeric' })
 
 /**
  * The training the person's policies require (spec §29.3), with due dates:
@@ -336,30 +368,6 @@ export function HelpButton({ pathname, onWelcome }: { pathname: string; onWelcom
   )
 }
 
-/** A guide section's markdown as paragraphs and lists of text. */
-function GuideText({ md }: { md: string }) {
-  return (
-    <div className="help__body">
-      {blocks(md).map((b, i) => {
-        const List = b.list === 'steps' ? 'ol' : 'ul'
-        return b.list ? (
-          <List key={i}>
-            {b.items.map((item, j) => (
-              <li key={j}>
-                <InlineText text={item} />
-              </li>
-            ))}
-          </List>
-        ) : (
-          <p key={i}>
-            <InlineText text={b.items[0]} />
-          </p>
-        )
-      })}
-    </div>
-  )
-}
-
 function HelpPanel({ pathname, section, onClose, onWelcome }: { pathname: string; section?: string; onClose: () => void; onWelcome: () => void }) {
   const help = useLoad(() => getJSON<Help>(`/api/help?route=${encodeURIComponent(pathname)}`))
   const first = help.status === 'ready' ? (help.data.sections.find((s) => s.id === section) ?? firstSection(help.data)) : undefined
@@ -380,7 +388,7 @@ function HelpPanel({ pathname, section, onClose, onWelcome }: { pathname: string
                   {first.title}
                   {first.id === help.data.section && <StatusBadge tone="info">This page</StatusBadge>}
                 </h3>
-                <GuideText md={first.body} />
+                <Markdown className="help__body" md={first.body} />
               </section>
             )}
             <section aria-labelledby="help-more">
@@ -390,7 +398,7 @@ function HelpPanel({ pathname, section, onClose, onWelcome }: { pathname: string
                 .map((s) => (
                   <details key={s.id} className="help__topic" data-tour={`help-topic-${s.id}`}>
                     <summary>{s.title}</summary>
-                    <GuideText md={s.body} />
+                    <Markdown className="help__body" md={s.body} />
                   </details>
                 ))}
             </section>

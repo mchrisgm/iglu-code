@@ -152,7 +152,7 @@ func (s *Sampler) Sample(ctx context.Context) (Snapshot, error) {
 		ig := Igloo{
 			ID: r.ID.String(), Name: r.Name, Status: r.Status, Kind: r.WorkspaceKind, Owner: r.OwnerName, OwnerID: r.OwnerID.String(),
 			Template: r.TemplateID, Version: r.TemplateVersion, Node: r.Node, IP: r.Ip,
-			Quarantined: r.Quarantined, LegalHold: r.LegalHold, Groups: make([]Group, len(r.GroupIds)),
+			Quarantined: r.Quarantined, LegalHold: r.LegalHold, Practice: r.Practice, Groups: make([]Group, len(r.GroupIds)),
 			GPUs: int(r.Gpus), UpdateAvailable: r.UpdateAvailable, TemplateBlocked: r.TemplateBlocked, SetupFailed: r.SetupFailed,
 			Apps: []string{}, DataSources: []DataSource{}, Sites: []Site{}, Sessions: sessions[r.ID.String()],
 		}

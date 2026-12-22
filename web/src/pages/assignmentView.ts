@@ -1,14 +1,15 @@
 import type { AdminRole, AssignmentScope, PermissionCategory, Role, RoleAssignment } from '../api/client'
+import { dateFormat, dayOf } from '../time'
 
-const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
-const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
+const day = (d: Date) => Date.parse(dayOf(d))
+const date = dateFormat({ dateStyle: 'medium' })
 
 /** When an assignment ends, in words, and whether that is within a week (spec §4.1: expiry warnings). */
 export function expiry(expiresAt: string | undefined, now: Date): { text: string; warn: boolean } {
   if (!expiresAt) return { text: 'No end date', warn: false }
   const end = new Date(expiresAt)
   if (end <= now) return { text: `Ended ${date.format(end)}`, warn: false }
-  const days = Math.round((day(end) - day(now)) / 86_400_000) // rounding absorbs a daylight-saving hour
+  const days = (day(end) - day(now)) / 86_400_000
   if (days > 7) return { text: `Ends ${date.format(end)}`, warn: false }
   return { text: days === 0 ? 'Ends today' : days === 1 ? 'Ends tomorrow' : `Ends in ${days} days`, warn: true }
 }
@@ -32,9 +33,6 @@ export function scopeText(scope: AssignmentScope, names: GroupNames = new Map())
 }
 
 export const costCentres = (typed: string): string[] => [...new Set(typed.split(/[\s,]+/).filter(Boolean))]
-
-/** The last second of a day picked in a date field, in this browser's time zone. */
-export const endOfDay = (picked: string): string | undefined => (picked ? new Date(`${picked}T23:59:59`).toISOString() : undefined)
 
 /** Permissions of a role that only count in a whole-organisation assignment. */
 export function ignoredWhenScoped(role: Role | undefined, categories: PermissionCategory[]): string[] {

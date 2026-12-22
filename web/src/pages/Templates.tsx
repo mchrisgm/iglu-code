@@ -8,9 +8,10 @@ import './shell.css'
 import { StepUp } from './StepUp'
 import { byTemplate, changesFrom, findings, serious, statusLabel, statusTone } from './templateView'
 import { useLoad } from './useLoad'
+import { dateFormat } from '../time'
 
 const manage = 'catalog.templates.manage'
-const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
+const day = dateFormat({ dateStyle: 'medium' }).format
 const plural = new Intl.PluralRules('en')
 const counted = (n: number, one: string, other: string) => `${n} ${plural.select(n) === 'one' ? one : other}`
 const verb: Record<TemplateStatus, string> = { current: 'Make current', deprecated: 'Deprecate', blocked: 'Block' }

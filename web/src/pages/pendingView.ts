@@ -93,9 +93,9 @@ export function inviteBodyOf(d: InviteDraft) {
 
 /** What each persona means, in the words the welcome flow asks with (spec §29.1). */
 export const personaText: Record<'developer' | 'analyst' | 'other', string> = {
-  developer: 'Develop software',
+  developer: 'Write code',
   analyst: 'Analyse data',
-  other: 'Something else',
+  other: 'Just look around',
 }
 
 /** Tutorial ids typed as a comma-separated list, trimmed, without blanks or repeats. */

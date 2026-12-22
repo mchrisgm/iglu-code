@@ -6,13 +6,14 @@ import type { Igloo } from './iglooView'
 import { changedLanguages, langName, pickerLabel, statusTone, upgradeLabel, versionWarning } from './runtimeView'
 import { Unsaved, useUnsaved } from './SavePoints'
 import { useLoad } from './useLoad'
+import { dateFormat } from '../time'
 
 type IglooLanguage = components['schemas']['IglooLanguage']
 type Offer = components['schemas']['IglooChoices']['languages'][number]
 type UnsavedRepo = components['schemas']['UnsavedRepo']
 type Upgrade = { lang: string; from: string; to: string }
 
-const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
+const day = dateFormat({ dateStyle: 'medium' }).format
 
 /** The igloo's languages in Edit settings: change the set, or take a minor or major upgrade (spec §12.22). */
 export function Languages({ igloo, offers, onUpgraded }: { igloo: Igloo; offers: Offer[]; onUpgraded: (igloo: Igloo) => void }) {
@@ -32,7 +33,7 @@ export function Languages({ igloo, offers, onUpgraded }: { igloo: Igloo; offers:
       {langs.length === 0 && <p className="page__hint">This igloo has no language versions from Iglu.</p>}
       <ul className="languages__list">
         {langs.map((l) => {
-          const warning = versionWarning(l.status, l.eol_date, day)
+          const warning = versionWarning(l.status, l.eol_date)
           return (
             <li key={l.lang} className="languages__row">
               <span className="languages__name">

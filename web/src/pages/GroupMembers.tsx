@@ -1,10 +1,10 @@
 import { useId, useState } from 'react'
 import { ApiError, sendJSON, type GroupDetail, type GroupImport, type GroupImportRow, type GroupMember, type PendingMember } from '../api/client'
 import { Button, Dialog, Select, TextField } from '../components'
-import { endOfDay } from './assignmentView'
 import { importAdds, importOutcome, memberSources, reasonOK } from './groupView'
 import { personaText } from './pendingView'
 import { StepUp } from './StepUp'
+import { endOfDay } from '../time'
 
 // shortcut: after signing in again the person types the list again; keep the
 // draft across the step-up (as Give role does) if people find that a chore.

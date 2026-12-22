@@ -724,10 +724,10 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 29a | Tutorial catalogue: YAML format, the built-in library, CEL `requires`/`when` over entitlements, progress and quiz marking, `GET /api/tutorials` (D-253) | §29.3 | done |
 | 29b | Tutorial player (panel, spotlight, live events over the `activity` topic, quizzes, pause and resume, "Take me back"), the Learn page, step variables, `permissions` in expressions (D-254) | §29.3 | done |
 | 29c | Practice igloos (pool, no quota, network none, demo data only, 24-hour delete, Practice label, `practice-<user>-` site names) and the demo market-data database (D-255) | §29.3 | done |
-| 29d | Welcome dialog (organisation message, tour, skip unless mandatory, again from help), getting-started checklist, "?" help panel from `docs/user-guide.md`, What's new from embedded release notes, General → Onboarding settings (D-256). Gaps: persona question after row 19 ([#310](https://github.com/mchrisgm/iglu-code/issues/310)), samples and "Run a sample" after row 18 ([#311](https://github.com/mchrisgm/iglu-code/issues/311)), Report a problem with §13.5 ([#312](https://github.com/mchrisgm/iglu-code/issues/312)) | §29.1 | done |
-| 29e | Global search over igloos, projects, repos, sites, names, data, people, help and admin objects: `search_index` kept by triggers, prefix full-text with a typo-tolerant fallback, visibility (ownership, groups, admin reach, data entitlements, barriers) filtered in SQL before ranking, recent and pinned results, Ctrl+K palette (combobox, grouped counts, live region, actions) and `/search` page with filters (D-257). Gaps: jobs and alerts ([#315](https://github.com/mchrisgm/iglu-code/issues/315)); scoped hosting admins, held names, suspended people ([#316](https://github.com/mchrisgm/iglu-code/issues/316)) | §29.2 | done |
+| 29d | Welcome dialog (organisation message, tour, skip unless mandatory, again from help), getting-started checklist, "?" help panel from `docs/user-guide.md`, What's new from embedded release notes, General → Onboarding settings (D-256). The samples came with row 33b (D-617). Report a problem waits for P2 ([#312](https://github.com/mchrisgm/iglu-code/issues/312), §13.5) | §29.1 | done |
+| 29e | Global search over igloos, projects, repos, sites, names, data, people, help and admin objects: `search_index` kept by triggers, prefix full-text with a typo-tolerant fallback, visibility (ownership, groups, admin reach, data entitlements, barriers) filtered in SQL before ranking, recent and pinned results, Ctrl+K palette (combobox, grouped counts, live region, actions) and `/search` page with filters (D-257). Provider repositories, scoped hosting admins, held names and suspended people came with row 33b (D-617). Jobs and alerts wait for P2 ([#315](https://github.com/mchrisgm/iglu-code/issues/315)) | §29.2 | done |
 | 29f1 | First-day path (required, then group-pinned, then entitled tutorials, each with a reason) on the welcome, previews, Dashboard and Learn; persona question in the welcome; group welcomes and required tour; `learning.practice_before_start` (D-258). Closes #307, #310 | §4.2, §29.3 | done |
-| 29f2 | Required training: due dates, retakes after a new version or `learning.recert_days`, hourly overdue and retake notices (person and group owners), Dashboard and Learn cards, data `require_tutorials` gates read real passes with "Complete … to unlock" and Start, audit of required passes and gate unlocks (D-259, mig 00122). Gap: gates on firm hosting, team templates, collaboration ([#319](https://github.com/mchrisgm/iglu-code/issues/319)) | §29.3 | done |
+| 29f2 | Required training: due dates, retakes after a new version or `learning.recert_days`, hourly overdue and retake notices (person and group owners), Dashboard and Learn cards, data `require_tutorials` gates read real passes with "Complete … to unlock" and Start, audit of required passes and gate unlocks (D-259, mig 00122). The gate on firm-wide hosting came with row 33b (D-617); those on team templates and collaboration wait for P2 ([#319](https://github.com/mchrisgm/iglu-code/issues/319)) | §29.3 | done |
 | 29f3 | Contextual "New to this?" nudges on the setup dialog, Data and Hosting tabs, Access requests and admin catalogues, dismissible per feature, Profile switch, `learning.nudges` policy; What's new "Show me" for notes that name a tutorial (D-260, mig 00123) | §29.3 | done |
 | 29f4 | Admin → Learning completion report by group and tutorial (passed, in progress, overdue, average score; nested groups and Everyone counted), CSV, `learning.report` scoped and group owners; required training beside each person in access reviews (D-261) | §29.3, §13.3 | done |
 | 29g1 | Custom tutorials: Admin API to list, read (answers included), publish, change and delete, built-ins duplicated not edited, prerequisites and CEL checked, versions with roll back (§13.2), four-eyes when `learning.publish_needs_approval`, deletion refused while a policy requires it, audit (D-262, mig 00124) | §29.3 | done |
@@ -828,9 +828,10 @@ How the close went so far (rows 31 and 32, 2026-12-21):
   (D-609). Three old follow-ups closed with them: publishing a site through download
   approval ([#298](https://github.com/mchrisgm/iglu-code/issues/298)), settings edited as JSON ([#88](https://github.com/mchrisgm/iglu-code/issues/88)) and an admin building someone's saved
   igloo ([#275](https://github.com/mchrisgm/iglu-code/issues/275)). What needs a P2 feature waits for it: always-on budgets (§14.4),
-  `.iglu.yml` sites (§11.1), usage in reviews (§14), jobs in bundles (§23), and commands,
-  recordings and tickets in the privacy tools (§12.13, §12.18, §13.5). Recorded limits: sign-in probes for five
-  kinds of data source (D-611) and Sigstore checks (D-612).
+  `.iglu.yml` sites (§11.1), usage in reviews (§14), jobs in bundles (§23), commands,
+  recordings and tickets in the privacy tools (§12.13, §12.18, §13.5), jobs and alerts in
+  search, pull requests on the Repos page, shared files, and cost on the Dashboard. Recorded
+  limits: sign-in probes for five kinds of data source (D-611) and Sigstore checks (D-612).
 - **Left open.** What row 33a did not do is one issue ([#376](https://github.com/mchrisgm/iglu-code/issues/376)): six choices for the
   owner, each with a default that is recorded, and a list of small things for row 33c.
   The rest of the audit is [#371](https://github.com/mchrisgm/iglu-code/issues/371) (row 33c).
@@ -883,7 +884,7 @@ project's files (`audits/p1-audit.md`, `audits/p1-ship-checklist.md`).
 - New-igloo dialog (D-138): "Start from" offers clone and blank (projects and new
   repositories are P1, §10.1). VM sizes, runtimes and data access rules take their
   defaults until VMs, runtimes and data sources land (P1); `.iglu.yml` suggestions with
-  §11.1, "Open in new igloo" from a repo or PR with the repo browser, capacity, cost and
+  §11.1, "Open in new igloo" from a pull request with §11.2, capacity, cost and
   budget status in the summary with §14 and §5.8, template vulnerability summaries with
   §12.7.
 - `apply-config` covers code-server's download, upload and telemetry flags and sudo.
@@ -918,10 +919,6 @@ project's files (`audits/p1-audit.md`, `audits/p1-ship-checklist.md`).
 
 - Sign-in (D-024): step-up before linking an
   identity, an extra the spec does not ask for, is [#41](https://github.com/mchrisgm/iglu-code/issues/41).
-
-- Linking (D-032): the "Link Microsoft to
-  browse Azure DevOps" prompt is on Profile; the repo browser that would also show it
-  comes with projects (§10.1, P1).
 
 - Stored tokens (D-034): the Azure DevOps scope is asked for with repository access;
   tokens are not revoked at the provider on unlink (row 9f5).

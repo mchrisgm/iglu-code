@@ -405,10 +405,14 @@ func description(id pgtype.UUID, upn string) string {
 // containerConfig is everything step 2 of spec §12.2 sets on the container.
 func containerConfig(net network.Config, plan store.ProvisionPlanRow, size sizes, have map[string]string) url.Values {
 	owner := strings.ReplaceAll(plan.OwnerID.String(), "-", "")[:8]
+	tags := "iglu;iglu-" + plan.ShortID.String + ";owner-" + owner
+	if plan.Practice { // an emergency stop's tag scope can drill on these alone (spec §29.3)
+		tags += ";iglu-practice"
+	}
 	v := url.Values{
 		"net0":   {network.Net0(net, *plan.Ip, plan.Mac)},
 		"onboot": {"0"},
-		"tags":   {"iglu;iglu-" + plan.ShortID.String + ";owner-" + owner},
+		"tags":   {tags},
 	}
 	// §7.4: the firewall lets DNS out to the igloo resolver alone.
 	if net.DNS.IsValid() {

@@ -2,16 +2,17 @@ import { useId, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON } from '../api/client'
 import type { components } from '../api/schema'
-import { Button, ButtonLink, Checkbox, EmptyState, ErrorState, Skeleton, StatusBadge } from '../components'
+import { Button, ButtonLink, Checkbox, EmptyState, ErrorState, Skeleton, StatusBadge, Time } from '../components'
 import { bytesText } from './iglooPageView'
 import { filesText, linkReady, maxFiles, statusNames, statusTone, toggled, within, type DownloadPreview, type DownloadRequest } from './downloadsView'
 import { useLoad } from './useLoad'
 import './downloads.css'
+import { dateFormat } from '../time'
 
 type Folder = components['schemas']['IglooFolder']
 type Blocked = { file: string; reason: string }
 
-const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
+const when = dateFormat({ dateStyle: 'medium', timeStyle: 'short' }).format
 const failure = (e: unknown) => (e instanceof ApiError && e.detail) || 'Check your connection and try again.'
 
 /**
@@ -229,11 +230,11 @@ function Requests({ requests, withIgloo }: { requests: DownloadRequest[]; withIg
               {withIgloo && <span>From {r.igloo_name}</span>}
               <span>{bytesText(r.total_bytes)}</span>
               <span>
-                Asked <time dateTime={r.created_at}>{when(new Date(r.created_at))}</time>
+                Asked <Time at={r.created_at}>{when(new Date(r.created_at))}</Time>
               </span>
               {r.status === 'approved' && r.link_expires_at && linkReady(r, now) && (
                 <span>
-                  Link works until <time dateTime={r.link_expires_at}>{when(new Date(r.link_expires_at))}</time>, {r.uses_left === 1 ? 'once' : `${r.uses_left} times`}
+                  Link works until <Time at={r.link_expires_at}>{when(new Date(r.link_expires_at))}</Time>, {r.uses_left === 1 ? 'once' : `${r.uses_left} times`}
                 </span>
               )}
               {r.findings.length > 0 && <span>{r.findings.length} possible secret(s) noted</span>}
@@ -308,7 +309,7 @@ export function DownloadApprovals() {
                   <span>{bytesText(r.total_bytes)}</span>
                   {r.findings.length > 0 && <span className="downloads__warn">{r.findings.length} possible secret(s)</span>}
                   <span>
-                    Asked <time dateTime={r.created_at}>{when(new Date(r.created_at))}</time>
+                    Asked <Time at={r.created_at}>{when(new Date(r.created_at))}</Time>
                   </span>
                 </div>
               </li>
@@ -358,11 +359,11 @@ export function DownloadApprovalPage() {
         <span>From {r.igloo_name}</span>
         <span>{bytesText(r.total_bytes)}</span>
         <span>
-          Asked <time dateTime={r.created_at}>{when(new Date(r.created_at))}</time>
+          Asked <Time at={r.created_at}>{when(new Date(r.created_at))}</Time>
         </span>
         {r.status === 'pending' && (
           <span>
-            Expires <time dateTime={r.expires_at}>{when(new Date(r.expires_at))}</time>
+            Expires <Time at={r.expires_at}>{when(new Date(r.expires_at))}</Time>
           </span>
         )}
         {r.approvals_needed > 1 && <span>Two approvers needed</span>}
@@ -423,7 +424,7 @@ export function DownloadApprovalPage() {
                 <div className="rows__title">
                   {d.approver_name} {d.approve ? 'approved' : 'rejected'}
                   <span className="rows__source">
-                    <time dateTime={d.decided_at}>{when(new Date(d.decided_at))}</time>
+                    <Time at={d.decided_at}>{when(new Date(d.decided_at))}</Time>
                   </span>
                 </div>
                 {d.comment && <p className="settings__help">{d.comment}</p>}

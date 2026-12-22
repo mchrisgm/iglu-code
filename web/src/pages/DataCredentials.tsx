@@ -2,10 +2,11 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { ApiError, getJSON, sendJSON, type DataCredential, type DataCredentialSource } from '../api/client'
 import { Button, Checkbox, Dialog, EmptyState, ErrorState, Skeleton, TextField } from '../components'
+import { dateFormat } from '../time'
 
 type State = { status: 'loading' } | { status: 'ready'; sources: DataCredentialSource[] } | { status: 'error'; error: ApiError }
 
-const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
+const day = dateFormat({ dateStyle: 'medium' }).format
 
 /** The line under a source: whose sign-in Iglu has, and for how long. */
 export function credentialText(c?: DataCredential): string {

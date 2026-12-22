@@ -8,9 +8,10 @@ import { Choice, ProjectFields, providerName, useProjectForm } from './ProjectFi
 import { activityText, setupSummary, stepText, type Project, type ProjectChoices, type ProjectDetail, type RepoRef } from './projectView'
 import './shell.css'
 import { useLoad } from './useLoad'
+import { dateFormat, timeZone } from '../time'
 
 
-const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
+const when = dateFormat({ dateStyle: 'medium' }).format
 /** People to share a project with (spec §10.1): two letters of a name first. */
 const findPeople = (q: string) =>
   q.trim().length < 2 ? Promise.resolve([]) : getJSON<{ people: { id: string; name: string }[] }>(`/api/projects/people?q=${encodeURIComponent(q.trim())}`).then((r) => r.people)
@@ -123,7 +124,7 @@ function ProjectView({ project: p, onChanged, onReload }: { project: ProjectDeta
         <h1>{p.name}</h1>
         {p.crossing && (
           <span data-tour="project-crossing" title={`${p.crossing.barrier.name}: ${p.crossing.reason}`}>
-            <StatusBadge tone="info">{`Wall crossing until ${new Date(p.crossing.expires_at ?? '').toLocaleDateString()}`}</StatusBadge>
+            <StatusBadge tone="info">{`Wall crossing until ${new Date(p.crossing.expires_at ?? '').toLocaleDateString(undefined, { timeZone: timeZone() })}`}</StatusBadge>
           </span>
         )}
         {!p.archived_at && (

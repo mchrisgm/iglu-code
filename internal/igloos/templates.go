@@ -2,6 +2,7 @@ package igloos
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -49,6 +50,8 @@ type TemplateNote struct {
 	Update       string
 	Deprecated   bool
 	BlockedUntil time.Time
+	// Scan is the newest scan of the version; zero when never scanned.
+	Scan *ScanSummary
 }
 
 // TemplateNotes reads every template version once and answers for any
@@ -63,6 +66,11 @@ func (s *Service) TemplateNotes(ctx context.Context) (func(template, version str
 	// Newest build first, so a current version seen before v was built after it.
 	for _, v := range versions {
 		n := TemplateNote{Update: newest[v.ID], Deprecated: v.Status == "deprecated"}
+		var scan ScanSummary
+		// A summary that cannot be read is shown as no scan; the import wrote it.
+		if v.ScannedAt.Valid && json.Unmarshal(v.VulnSummaryJson, &scan) == nil {
+			n.Scan = &scan
+		}
 		if v.Status == "blocked" && v.BlockedAt.Valid {
 			n.BlockedUntil = s.graceEnd(v.BlockedAt.Time)
 		}

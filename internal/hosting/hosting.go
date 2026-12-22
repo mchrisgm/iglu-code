@@ -57,13 +57,16 @@ type Service struct {
 	// data sources attached to it, and the source that says so; "" is no cap
 	// (spec §8.3). Nil means there is no data.
 	DataCap func(ctx context.Context, ig store.Igloo) (exposure, source string, err error)
-	Audit   *audit.Log
 	// DLP is owner's warn-only scan of files being published (spec §24.2);
 	// nil, or a nil scan, checks nothing.
 	DLP func(ctx context.Context, owner string) (func(name string, body []byte) []downloads.Finding, error)
 	// Ask sends files to be published to the download approvers, for an igloo
 	// whose downloads need approval; nil refuses them.
 	Ask func(ctx context.Context, ask downloads.Ask, stage downloads.Stage) (downloads.Request, error)
+	// Passed lists the tutorials a person has passed, for
+	// hosting.require_tutorials; nil passes none.
+	Passed func(ctx context.Context, userID string) ([]string, error)
+	Audit  *audit.Log
 	// Notify tells users something; nil tells nobody.
 	Notify  func(ctx context.Context, users []string, n Notice)
 	Now     func() time.Time

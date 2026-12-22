@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useOutletContext } from 'react-router'
 import type { Me } from '../api/client'
-import { Button, Card, Checkbox, Dialog, EmptyState, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { Button, Card, Checkbox, Dialog, EmptyState, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField, Time } from '../components'
 import { exposureNames, stateOf } from './hostingView'
 import { bytesText, percentText } from './iglooPageView'
 import { statusTone, type IglooStatus } from './iglooView'
@@ -50,10 +50,11 @@ import { LiveDrawer } from './LiveDrawer'
 import { LiveLogs } from './LiveLogs'
 import { useLive, type Transport } from './useLive'
 import { Nudge } from './Nudge'
+import { dateFormat } from '../time'
 
 const rowHeight = 44
 const actionsWidth = '6rem'
-const timeOnly = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' })
+const timeOnly = dateFormat({ timeStyle: 'medium' })
 const transportText: Record<Transport, string> = { websocket: 'Live', stream: 'Live (event stream)', polling: 'Refreshing every 5 seconds' }
 
 /** Admin → Live: every igloo as it runs, the hosts and the platform's health (spec §19.5). */
@@ -542,7 +543,7 @@ function EventsFeed({ events }: { events: LiveEvent[] }) {
                 <Link to={eventLink(e)}>{eventText(e)}</Link>
               </div>
               <div className="rows__meta">
-                <time dateTime={e.at}>{timeOnly.format(new Date(e.at))}</time>
+                <Time at={e.at} exact>{timeOnly.format(new Date(e.at))}</Time>
               </div>
             </li>
           ))}

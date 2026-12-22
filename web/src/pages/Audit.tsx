@@ -1,13 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router'
 import { ApiError, getJSON, type AuditEvent, type Me } from '../api/client'
-import { Button, ButtonLink, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { Button, ButtonLink, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField, Time } from '../components'
 import { auditPath, detailLines, filterFrom, filterNames, outcomeTone } from './auditView'
 import { providerName } from './profileCopy'
 import './shell.css'
+import { dateFormat } from '../time'
 
 // Intl's format getter is bound, so it can be held on its own.
-const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' }).format
+const fmt = dateFormat({ dateStyle: 'medium', timeStyle: 'medium' }).format
 const when = (iso: string) => fmt(new Date(iso))
 const plural = new Intl.PluralRules('en')
 const count = (n: number) => `${n.toLocaleString()} ${plural.select(n) === 'one' ? 'event' : 'events'}`
@@ -164,7 +165,7 @@ function AuditRow({ event: e }: { event: AuditEvent }) {
         <StatusBadge tone={outcomeTone(e.outcome)}>{outcomeWord[e.outcome]}</StatusBadge>
       </div>
       <div className="rows__meta">
-        <time dateTime={e.ts}>{when(e.ts)}</time>
+        <Time at={e.ts} exact>{when(e.ts)}</Time>
         <span>{e.actor.name}</span>
         {e.target_type && (
           <span>

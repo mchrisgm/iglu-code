@@ -165,3 +165,18 @@ export function cloneProgress(detail: string | undefined): number | undefined {
 
 /** The template the dialog opens on: the project's starter's suggestion when the person may use it (spec §10.1). */
 export const startTemplate = (usable: { id: string }[], suggested?: string) => (usable.find((t) => t.id === suggested) ?? usable[0])?.id ?? ''
+
+/** What a quick start (spec §29.1) fills in: its template, and its app when allowed. */
+export function quickStart(
+  what: 'notebook' | 'code' | undefined,
+  templates: { id: string; for_analysts: boolean }[],
+  apps: unknown,
+): { template?: string; app?: string } {
+  if (!what) return {}
+  const notebook = what === 'notebook'
+  const app = notebook ? 'jupyterlab' : 'vscode'
+  return {
+    template: (templates.find((t) => t.for_analysts === notebook) ?? templates[0])?.id,
+    app: Array.isArray(apps) && apps.includes(app) ? app : undefined,
+  }
+}

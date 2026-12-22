@@ -1,0 +1,8 @@
+version: 1
+template: python-data
+setup:
+  - name: Install dependencies
+    run: ["uv", "sync"]
+sites:
+  - { label: API, port: 8000, start: ["uv", "run", "uvicorn", "app.main:app", "--port", "8000"] }
+  - { label: Docs, port: 8001, start: ["uv", "run", "python", "-m", "http.server", "8001", "--bind", "127.0.0.1", "--directory", "docs"] }

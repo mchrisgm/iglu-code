@@ -2,12 +2,13 @@ import { useId, useState, type FormEvent } from 'react'
 import { Link, useOutletContext } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Me } from '../api/client'
 import type { components } from '../api/schema'
-import { Button, Checkbox, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { Button, Checkbox, ErrorState, Select, Skeleton, StatusBadge, TextField, Time } from '../components'
 import { historyPath } from './historyView'
 import { jumpTime } from './liveLogs'
 import './shell.css'
 import { emptyPost, postRequest, states, type PostDraft, type StatusState } from './statusView'
 import { useLoad } from './useLoad'
+import { dateFormat } from '../time'
 
 type Page = components['schemas']['StatusPage']
 type Incident = components['schemas']['StatusIncident']
@@ -20,11 +21,11 @@ type Overrides = {
   }[]
 }
 
-const shortTime = new Intl.DateTimeFormat(undefined, {
+const shortTime = dateFormat({
   dateStyle: 'medium',
   timeStyle: 'short',
 }).format
-const when = (at: string) => <time dateTime={at}>{shortTime(new Date(at))}</time>
+const when = (at: string) => <Time at={at}>{shortTime(new Date(at))}</Time>
 const proposed = (e: unknown) => e instanceof ApiError && e.code === 'change_proposed'
 const failure = (e: unknown) => (e instanceof ApiError && e.detail) || 'That did not work. Check your connection and try again.'
 

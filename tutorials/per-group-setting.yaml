@@ -1,5 +1,5 @@
 id: per-group-setting
-version: 1
+version: 2
 title: Set a per-group value from Settings
 summary: Give one group a different value for a setting.
 audience: [admin]
@@ -13,6 +13,7 @@ steps:
   - title: Add a group value
     target: settings-add-group-value
     where: the Add group value button under the setting
+    complete_when: { event: setting.group_value_set }
   - title: Save
     target: settings-save
     where: the Save button at the bottom of the page

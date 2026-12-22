@@ -1,6 +1,7 @@
 import type { components } from '../api/schema'
 import type { SettingDefinition } from '../api/client'
 import { showValue } from './settingsView'
+import { fromWall } from '../time'
 
 export type AccessReview = components['schemas']['AccessReview']
 export type AccessReviewDraft = components['schemas']['AccessReviewDraft']
@@ -138,14 +139,14 @@ export function decisionWords(item: ReviewItem): string {
   return item.applied_at ? `Removed${auto}` : `To be removed${auto}`
 }
 
-/** A draft with the dates as the form's date inputs give them (YYYY-MM-DD, local midnight). */
+/** A draft with the dates as the form's date inputs give them (YYYY-MM-DD, midnight on the firm’s clock). */
 export function draftFrom(form: { name: string; scope: 'all' | 'groups'; groups: string[]; rule: AccessReview['reviewer_rule']; reviewers: string[]; cadence: AccessReview['cadence']; start: string; due: string; auto: AccessReview['auto_action_on_no_response'] }): AccessReviewDraft {
   const draft: AccessReviewDraft = {
     name: form.name.trim(),
     reviewer_rule: form.rule,
     cadence: form.cadence,
-    start_at: new Date(`${form.start}T00:00:00`).toISOString(),
-    due_at: new Date(`${form.due}T00:00:00`).toISOString(),
+    start_at: fromWall(`${form.start}T00:00:00`) ?? '',
+    due_at: fromWall(`${form.due}T00:00:00`) ?? '',
     auto_action_on_no_response: form.auto,
   }
   if (form.scope === 'groups') draft.group_ids = form.groups

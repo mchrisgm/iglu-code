@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, openStream } from '../api/client'
-import { Button, Checkbox, Select, TextField } from '../components'
+import { Button, Checkbox, Select, TextField, Time } from '../components'
 import { bufferMax, highlight, jumpTime, levels, shows, splitLines, type LogLine } from './liveLogs'
 import type { LiveIgloo } from './liveView'
 import './live.css'
+import { dateFormat } from '../time'
 
 const units = [
   { value: 'iglu-agent', label: 'Iglu agent' },
@@ -13,7 +14,7 @@ const units = [
 ]
 const unitName = /^iglu-(site|job)-[a-z0-9][a-z0-9-]{0,62}$/
 
-const clockText = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format
+const clockText = dateFormat({ hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format
 
 /**
  * Reads one service's logs from inside a running igloo (spec §19.5). Each
@@ -226,7 +227,7 @@ export function WorkspaceLogs({ igloo: ig, permissions }: { igloo: LiveIgloo; pe
             <ol className="live-logs__lines">
               {shown.map((l) => (
                 <li key={l.seq} className={`live-logs__line live-logs__line--${l.level.toLowerCase()}`}>
-                  <time dateTime={l.ts}>{clockText(new Date(l.ts))}</time>
+                  <Time at={l.ts} exact>{clockText(new Date(l.ts))}</Time>
                   <span className="live-logs__level">{l.level}</span>
                   <span className="live-logs__msg">{highlight(l.msg, filters.q).map((p, i) => (p.match ? <mark key={i}>{p.text}</mark> : p.text))}</span>
                 </li>

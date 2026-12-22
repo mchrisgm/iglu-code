@@ -39,6 +39,12 @@
   line-height: var(--leading-tight);
 }
 
+.tutorial__body p,
+.tutorial__body ul,
+.tutorial__body ol {
+  margin: 0 0 var(--space-2);
+}
+
 .tutorial__body {
   margin: 0;
   font-size: var(--text-md);
@@ -172,6 +178,15 @@
 
 .tutorial__practice p {
   margin: 0;
+}
+
+.tutorial__video {
+  margin: var(--space-2) 0;
+}
+
+.tutorial__video video {
+  max-width: 100%;
+  max-height: 14rem;
 }
 
 .tutorial__image {

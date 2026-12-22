@@ -10,12 +10,12 @@ import { RuntimeRollouts } from './RuntimeRollouts'
 import { StepUp } from './StepUp'
 import { findings, serious } from './templateView'
 import { useLoad } from './useLoad'
+import { dateFormat, dayText } from '../time'
 
 const manage = 'settings.manage'
-const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
+const day = dateFormat({ dateStyle: 'medium' }).format
 const plural = new Intl.PluralRules('en')
 const counted = (n: number, one: string, other: string) => `${n} ${plural.select(n) === 'one' ? one : other}`
-const date = (d: string) => day(new Date(`${d}T00:00:00`))
 
 const verb = (to: RuntimeStatus, published: boolean) =>
   ({ current: published ? 'Make current' : 'Publish as current', supported: published ? 'Make supported' : 'Publish as supported', deprecated: 'Deprecate', blocked: 'Block' })[to]
@@ -178,7 +178,7 @@ export function Runtimes() {
                       <strong>{`${langName(a.lang)} ${a.version}`}</strong>
                     </div>
                     <div className="rows__meta">
-                      <span>{a.eol_date ? `Supported until ${date(a.eol_date)}` : 'End of life not published'}</span>
+                      <span>{a.eol_date ? `Supported until ${dayText(a.eol_date)}` : 'End of life not published'}</span>
                       <span>{a.signature_url ? 'Signed upstream' : 'Not signed upstream'}</span>
                       <span>{a.sha256 || a.sha512 ? 'Checksum published' : 'No checksum published'}</span>
                       <a href={a.notes_url} target="_blank" rel="noreferrer">
@@ -232,7 +232,7 @@ export function Runtimes() {
                         <span>{counted(v.igloos, 'igloo', 'igloos')}</span>
                         {v.eol_date ? (
                           <span className={eolSoon(days) ? 'runtimes__eol--soon' : undefined}>
-                            {days !== undefined && days < 0 ? `Ended ${date(v.eol_date)}` : `Supported until ${date(v.eol_date)}`}
+                            {days !== undefined && days < 0 ? `Ended ${dayText(v.eol_date)}` : `Supported until ${dayText(v.eol_date)}`}
                             {eolSoon(days) && days !== undefined && days >= 0 && ` (${counted(days, 'day', 'days')} left)`}
                           </span>
                         ) : (

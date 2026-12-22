@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, Navigate, useOutletContext, useParams, useSearchParams } from 'react-router'
 import { getJSON, tagSource, type ApiError, type Me } from '../api/client'
 import type { components } from '../api/schema'
-import { Button, ButtonLink, Card, EmptyState, ErrorState, LineChart, Skeleton, StatusBadge } from '../components'
+import { Button, ButtonLink, Card, EmptyState, ErrorState, LineChart, Skeleton, StatusBadge, Time } from '../components'
 import { IglooData } from './IglooData'
 import { CloneRepo } from './CloneRepo'
 import { bytesText, canClone, charts, cleanupHint, eventFailed, eventText, type DiskUsage, type Timeframe, type TimelineEvent } from './iglooPageView'
@@ -13,6 +13,7 @@ import { useOwnLive } from './useOwnLive'
 import { HostingTab } from './Hosting'
 import { DownloadsTab } from './Downloads'
 import './igloo-page.css'
+import { dateFormat, timeZone } from '../time'
 
 type Graphs = components['schemas']['IglooGraphs']
 type Timeline = components['schemas']['IglooTimeline']
@@ -20,9 +21,9 @@ type Timeline = components['schemas']['IglooTimeline']
 /** Iglu reads Proxmox at most once a minute per igloo (spec §19.3), so the page asks no more often. */
 const refreshEvery = 60_000
 
-const clock = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' }).format
-const dayClock = new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }).format
-const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
+const clock = dateFormat({ timeStyle: 'short' }).format
+const dayClock = dateFormat({ weekday: 'short', hour: 'numeric', minute: '2-digit' }).format
+const when = dateFormat({ dateStyle: 'medium', timeStyle: 'short' }).format
 const timeframes: { id: Timeframe; label: string }[] = [
   { id: 'hour', label: 'Hour' },
   { id: 'day', label: 'Day' },
@@ -97,7 +98,7 @@ function IglooOverview({ igloo }: { igloo: Igloo }) {
         {igloo.practice && <StatusBadge tone="info">Practice</StatusBadge>}
         {igloo.crossing && (
           <span data-tour="igloo-crossing" title={`${igloo.crossing.barrier.name}: ${igloo.crossing.reason}`}>
-            <StatusBadge tone="info">{`Wall crossing until ${new Date(igloo.crossing.expires_at ?? '').toLocaleDateString()}`}</StatusBadge>
+            <StatusBadge tone="info">{`Wall crossing until ${new Date(igloo.crossing.expires_at ?? '').toLocaleDateString(undefined, { timeZone: timeZone() })}`}</StatusBadge>
           </span>
         )}
         <ButtonLink href={`/api/igloos/${igloo.id}/export-settings`} download variant="ghost" className="igloo-page__export" data-tour="igloo-export-settings">
@@ -144,7 +145,7 @@ function IglooOverview({ igloo }: { igloo: Igloo }) {
           <Usage id={igloo.id} />
           <IglooData id={igloo.id} owner={me?.id === igloo.owner_id} running={status === 'running'} ask={deep?.action === 'request-access' ? deep.data : undefined} onAsked={done} />
           <div className="igloo-page__columns">
-            <Disk id={igloo.id} running={status === 'running'} />
+            <Disk key={status} id={igloo.id} running={status === 'running'} />
             <Events id={igloo.id} changes={live.changes} />
           </div>
         </>
@@ -331,7 +332,7 @@ export function Events({ id, changes = 0 }: { id: string; changes?: number }) {
           <ol className="timeline" aria-label="Events, newest first">
             {events.map((e) => (
               <li key={e.id ?? 'created'} className={eventFailed(e) ? 'timeline__item timeline__item--failed' : 'timeline__item'}>
-                <time dateTime={e.at}>{when(new Date(e.at))}</time>
+                <Time at={e.at} exact>{when(new Date(e.at))}</Time>
                 <span>{eventText(e)}</span>
               </li>
             ))}

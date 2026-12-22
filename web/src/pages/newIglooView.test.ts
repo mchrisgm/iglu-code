@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Entitlement, SettingDefinition } from '../api/client'
-import { changedSettings, chipFor, control, progress, sections, ruledName, startOfProject, suggestName, summary, withShippedApps, cloneProgress, startTemplate, rstudioWithoutR } from './newIglooView'
+import { changedSettings, chipFor, control, progress, sections, ruledName, startOfProject, suggestName, summary, withShippedApps, cloneProgress, startTemplate, rstudioWithoutR, quickStart } from './newIglooView'
 
 const def = (over: Partial<SettingDefinition>): SettingDefinition => ({
   key: 'x.y',
@@ -248,4 +248,11 @@ describe('rstudioWithoutR', () => {
     expect(rstudioWithoutR(['rstudio'], ['vscode'], [])).toBe(false)
     expect(rstudioWithoutR(['vscode'], undefined, [])).toBe(false)
   })
+})
+
+it('a quick start picks its template and app', () => {
+  const templates = [{ id: 'base', for_analysts: false }, { id: 'python-data', for_analysts: true }]
+  expect(quickStart('notebook', templates, ['vscode', 'jupyterlab'])).toEqual({ template: 'python-data', app: 'jupyterlab' })
+  expect(quickStart('code', templates, ['jupyterlab'])).toEqual({ template: 'base', app: undefined })
+  expect(quickStart(undefined, templates, [])).toEqual({})
 })

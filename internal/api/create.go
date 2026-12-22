@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -309,6 +310,9 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 	if err != nil {
 		return answer{}, err
 	}
+	if ents, err = s.personaApp(ctx, n.Owner, ents); err != nil {
+		return answer{}, err
+	}
 	// A move copies what Iglu stored, which may be above today's rights: it is
 	// cut back to them, and nothing left over was typed by anyone.
 	moved := n.MovedFrom != ""
@@ -552,3 +556,21 @@ func violationsOut(vs []entitlements.Violation) []SettingViolation {
 }
 
 func (a answer) VisitCreateIglooResponse(w http.ResponseWriter) error { return a.write(w) }
+
+// personaApp is ents with an analyst's default app made JupyterLab, when no
+// layer set one and they may run it (spec §29.1).
+func (s *Server) personaApp(ctx context.Context, userID string, ents map[string]entitlements.Field) (map[string]entitlements.Field, error) {
+	f := ents["workspace.default_app"]
+	if s.pending == nil || len(f.Steps) != 1 || // only the registry default: no layer set one
+		!slices.Contains(entitled[[]string](ents, "workspace.apps"), "jupyterlab") {
+		return ents, nil
+	}
+	day, err := s.pending.FirstDayOfUser(ctx, userID)
+	if err != nil || day.Persona != "analyst" {
+		return ents, err
+	}
+	f.Value = json.RawMessage(`"jupyterlab"`)
+	out := maps.Clone(ents)
+	out["workspace.default_app"] = f
+	return out, nil
+}

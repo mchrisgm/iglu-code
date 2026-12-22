@@ -84,10 +84,14 @@ SELECT DISTINCT action FROM audit_events
 WHERE actor_user_id = $1 AND outcome = 'success'
   AND action IN ('igloo.create', 'igloo.open', 'igloo.finish', 'site.create', 'data.attach')
   AND NOT (action = 'igloo.create' AND details_json ? 'practice_for')
+UNION ALL
+SELECT 'project.sample' FROM project_setups s JOIN projects p ON p.id = s.project_id
+WHERE p.owner_id = $1 AND s.template_id IN ('analyst-sample', 'developer-sample')
 `
 
 // Which getting-started steps a person's own successful actions show done
 // (spec §29.1). A practice igloo is not their first igloo.
+// Not an audit action: a project of theirs started from a guided sample.
 func (q *Queries) OnboardingDoneSteps(ctx context.Context, userID pgtype.UUID) ([]string, error) {
 	rows, err := q.db.Query(ctx, onboardingDoneSteps, userID)
 	if err != nil {

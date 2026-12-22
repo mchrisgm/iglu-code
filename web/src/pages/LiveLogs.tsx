@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, getJSON } from '../api/client'
-import { Button, Checkbox, Select, TextField } from '../components'
+import { Button, Checkbox, Select, TextField, Time } from '../components'
 import {
   highlight,
   jumpTime,
@@ -17,6 +17,7 @@ import {
   type LogSource,
 } from './liveLogs'
 import type { LogChannel, Transport } from './useLive'
+import { dateFormat } from '../time'
 
 type Page = { lines: LogLine[]; next_until?: string; next_before?: number }
 /** Where each source's next older page starts; null once there is none. */
@@ -25,8 +26,8 @@ type Cursors = Partial<Record<LogSource, string | null>>
 const pageSize = 200
 const pollEvery = 5000
 // Intl's format is a bound getter, so it can be kept on its own.
-const clockText = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format
-const dayText = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' }).format
+const clockText = dateFormat({ hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format
+const dayText = dateFormat({ dateStyle: 'medium', timeStyle: 'medium' }).format
 const sourceLabel = Object.fromEntries(logSources.map((s) => [s.key, s.label])) as Record<LogSource, string>
 
 const tag = (source: LogSource, lines: LogLine[]): Buffered[] => lines.map((l) => ({ ...l, source }))
@@ -280,9 +281,9 @@ export function LiveLogs({ logs, transport, permissions, igloo }: { logs: LogCha
           <ol className="live-logs__lines">
             {shown.map((l) => (
               <li key={`${l.source}:${l.seq}:${l.ts}:${l.msg}`} className={`live-logs__line live-logs__line--${l.level.toLowerCase()}`}>
-                <time dateTime={l.ts} title={dayText(new Date(l.ts))}>
+                <Time at={l.ts} exact>
                   {clockText(new Date(l.ts))}
-                </time>
+                </Time>
                 <span className="live-logs__level">{l.level}</span>
                 {chosen.length > 1 && <span className="live-logs__source">{sourceLabel[l.source]}</span>}
                 <span className="live-logs__msg">

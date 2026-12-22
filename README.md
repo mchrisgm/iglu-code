@@ -433,6 +433,7 @@ could work around it (spec §5.6). The table is generated from the settings regi
 | `workspace.vm_sizes` | Virtual machine sizes | hard |
 | `hosting.ports` | Site ports | hard |
 | `hosting.max_days` | Longest share | hard |
+| `hosting.require_tutorials` | Tutorials before firm-wide sharing | hard |
 | `runtimes.allowed` | Language versions | hard |
 | `runtimes.defaults` | Default language versions | advisory |
 | `runtimes.auto_patch` | Patch versions automatically | hard |
@@ -444,6 +445,7 @@ could work around it (spec §5.6). The table is generated from the settings regi
 | `learning.recert_days` | Retake tutorials every | hard |
 | `learning.practice_igloos` | Practice igloos | hard |
 | `learning.nudges` | Learning nudges | hard |
+| `learning.samples` | Guided samples | hard |
 | `data.data_access` | Data access rules | hard |
 | `data.data_access_restrict` | Data access limits | hard |
 | `data.download_from_drives` | Download from drives | hard |

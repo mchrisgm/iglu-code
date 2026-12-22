@@ -1,4 +1,5 @@
 import type { components } from '../api/schema'
+import { dateFormat, dayOf, fromWall } from '../time'
 
 export type Site = components['schemas']['Site']
 export type SiteDraft = components['schemas']['SiteDraft']
@@ -162,7 +163,7 @@ export function draftOf(f: Form): SiteDraft {
     process: f.type === 'live_port' && argv.length > 0 ? { argv, workdir: f.workdir.trim() || undefined, env: envOf(f.env) } : undefined,
     exposure: f.exposure,
     audience: f.exposure === 'iglu_users' ? { users: f.users, groups: f.groups } : { users: [], groups: [] },
-    expires_at: f.expires ? new Date(`${f.expires}T23:59:00`).toISOString() : undefined,
+    expires_at: fromWall(`${f.expires}T23:59:00`),
     keep_awake: f.type !== 'static_snapshot' && f.keepAwake,
     wake_on_request: f.type !== 'static_snapshot' && f.wakeOnRequest,
     health_path: f.healthPath || '/',
@@ -175,7 +176,7 @@ export function draftOf(f: Form): SiteDraft {
   }
 }
 
-const day = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' }).format
+const day = dateFormat({ day: 'numeric', month: 'short' }).format
 
 /** Who can open a site, in plain words (spec §24.6): "Who can open this: … Until 16 Jan. Same rules as this igloo." */
 export function summary(f: Form, groupNames: string[]): string {
@@ -185,7 +186,8 @@ export function summary(f: Form, groupNames: string[]): string {
     const parts = [...(groupNames.length > 0 ? [`members of ${groupNames.join(', ')}`] : []), ...(f.users.length > 0 ? [f.users.length === 1 ? '1 person' : `${f.users.length} people`] : [])]
     who = parts.length > 0 ? `${parts.join(' and ')}, on the firm network` : 'nobody yet: choose people or groups'
   } else who = f.collaborators ? 'you and the project’s collaborators' : 'only you'
-  const until = f.expires ? ` Until ${day(new Date(`${f.expires}T23:59:00`))}.` : ''
+  const end = fromWall(`${f.expires}T23:59:00`)
+  const until = end ? ` Until ${day(end)}.` : ''
   return `Who can open this: ${who}.${until} Same rules as this igloo.`
 }
 
@@ -196,8 +198,7 @@ export function summary(f: Form, groupNames: string[]): string {
 export function latestEnd(l: HostingLimits, exposure: string, now = new Date()): string {
   const days = l.max_days[exposure] ?? 0
   if (days <= 0) return ''
-  const end = new Date(now.getTime() + (days - 1) * 86_400_000)
-  return `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-${String(end.getDate()).padStart(2, '0')}`
+  return dayOf(new Date(now.getTime() + (days - 1) * 86_400_000))
 }
 
 /** Bytes as people read them. */

@@ -3,13 +3,14 @@ import { ApiError, getJSON, sendJSON } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, Card, EmptyState, ErrorState, Select, Skeleton, StatusBadge } from '../components'
 import { AskForData } from './AskForData'
-import { askable, attachable, modeStrength, modeText, mountLine, statusLabel, statusTone, testLine, viaText, waitsForRestart, type Attachment, type DataTest, type MySource } from './iglooDataView'
+import { askable, attachable, modeStrength, modeText, mountLine, statusLabel, statusTone, testLine, viaText, waitsForRestart, type Attachment, type DataTest, type MySource, lockedBy, optionFor, type GateTutorial } from './iglooDataView'
+import { Locked } from './Locked'
 import { useLoad } from './useLoad'
 import { Nudge } from './Nudge'
 
 type Snippet = Attachment['snippets'][number]
 type Request = components['schemas']['DataAccessRequest']
-type Loaded = { attachments: Attachment[]; pending: Request[]; sources?: MySource[] }
+type Loaded = { attachments: Attachment[]; pending: Request[]; sources?: MySource[]; tutorials?: GateTutorial[] }
 
 /** Why an attach was refused, in words, with the conditions still unmet (spec §8.3). */
 function refusal(e: unknown): string {
@@ -26,9 +27,9 @@ export function IglooData({ id, owner, running, ask, onAsked }: { id: string; ow
   const loaded = useLoad<Loaded>(async () => {
     const [mine, sources] = await Promise.all([
       getJSON<Omit<Loaded, 'sources'>>(`/api/igloos/${id}/data`),
-      owner ? getJSON<{ sources: MySource[] }>('/api/data-sources').then((r) => r.sources) : undefined,
+      owner ? getJSON<{ sources: MySource[]; tutorials: GateTutorial[] }>('/api/data-sources') : undefined,
     ])
-    return { ...mine, sources }
+    return { ...mine, sources: sources?.sources, tutorials: sources?.tutorials }
   })
   // Held here: a reload remounts the body.
   const [justAttached, setJustAttached] = useState('')
@@ -137,6 +138,8 @@ function DataBody({ id, data, reload, running, justAttached, setJustAttached, as
         <AttachForm
           id={id}
           choices={choices}
+          sources={data.sources}
+          tutorials={data.tutorials ?? []}
           attached={(slug) => {
             setJustAttached(slug)
             reload()
@@ -264,7 +267,7 @@ function AskList({ sources, onAsk }: { sources: MySource[]; onAsk: (s: MySource)
   )
 }
 
-function AttachForm({ id, choices, attached }: { id: string; choices: ReturnType<typeof attachable>; attached: (slug: string) => void }) {
+function AttachForm({ id, choices, sources, tutorials, attached }: { id: string; choices: ReturnType<typeof attachable>; sources: MySource[]; tutorials: GateTutorial[]; attached: (slug: string) => void }) {
   const [slug, setSlug] = useState(choices[0]?.slug ?? '')
   const [mode, setMode] = useState('')
   const [sending, setSending] = useState(false)
@@ -272,6 +275,9 @@ function AttachForm({ id, choices, attached }: { id: string; choices: ReturnType
   if (choices.length === 0) return <p className="igloo-page__muted">Nothing else your policies let you attach without asking.</p>
   const chosen = choices.find((c) => c.slug === slug) ?? choices[0]
   const pickedMode = chosen.modes.find((m) => m === mode) ?? chosen.modes[chosen.modes.length - 1]
+  // An option already open wins; otherwise say what would open the one there is.
+  const source = sources.find((s) => s.slug === chosen.slug)
+  const option = source && optionFor(source, pickedMode, (o) => lockedBy(o.conditions, tutorials).length === 0)
   const attach = (e: React.FormEvent) => {
     e.preventDefault()
     setSending(true)
@@ -297,6 +303,7 @@ function AttachForm({ id, choices, attached }: { id: string; choices: ReturnType
           </option>
         ))}
       </Select>
+      {option && <Locked tutorials={lockedBy(option.conditions, tutorials)} />}
       <Button type="submit" loading={sending}>
         Attach
       </Button>

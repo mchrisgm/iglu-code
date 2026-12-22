@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { SettingDefinition } from '../api/client'
-import { dayOf, endOfDay, keptOverride, overrideBody } from './overrideView'
+import { keptOverride, overrideBody } from './overrideView'
+import { dayOf, endOfDay } from '../time'
 
 describe('override dates', () => {
   it('ends at the last second of the local day', () => {
-    const end = new Date(endOfDay('2027-01-31'))
+    const end = new Date(endOfDay('2027-01-31')!)
     expect([end.getFullYear(), end.getMonth(), end.getDate(), end.getHours(), end.getMinutes()]).toEqual([2027, 0, 31, 23, 59])
   })
   it('shows a moment as its local day, and nothing as no day', () => {

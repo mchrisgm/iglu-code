@@ -1,13 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { ApiError, getJSON, sendJSON, type AdminUser, type Group, type TemplateVersion } from '../api/client'
-import { Button, Checkbox, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { Button, Checkbox, ErrorState, Select, Skeleton, StatusBadge, TextField, Time } from '../components'
 import { emptyFreeze, emptyStop, freezeRequest, stopModes, stopProgress, stopRequest, type EmergencyStop, type Freeze, type FreezeForm, type StopForm } from './operationsView'
 import { QuarantineSection, type Quarantined } from './Quarantine'
 import './shell.css'
 import { useLoad } from './useLoad'
+import { dateFormat } from '../time'
 
-const shortTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
-const when = (at: string) => <time dateTime={at}>{shortTime(new Date(at))}</time>
+const shortTime = dateFormat({ dateStyle: 'medium', timeStyle: 'short' }).format
+const when = (at: string) => <Time at={at}>{shortTime(new Date(at))}</Time>
 const failure = (e: unknown) => (e instanceof ApiError && e.detail) || 'That did not work. Check your connection and try again.'
 
 /** What a scope can name; either list is empty when this admin may not read it. */

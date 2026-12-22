@@ -51,6 +51,8 @@ type Igloo struct {
 	UpdateAvailable bool `json:"updateAvailable"`
 	TemplateBlocked bool `json:"templateBlocked"`
 	SetupFailed     bool `json:"setupFailed"`
+	// Practice marks a tutorial's short-lived igloo (spec §29.3).
+	Practice bool `json:"practice"`
 }
 
 // DataSource is a data source attached to an igloo; Prod ones show red.
