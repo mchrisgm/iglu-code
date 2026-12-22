@@ -15,6 +15,7 @@ type UnsavedRepo = components['schemas']['UnsavedRepo']
 type SavePoint = components['schemas']['SavePoint']
 import './dashboard.css'
 import { dayText } from './pendingView'
+import { keptAwake, type Site } from './hostingView'
 
 /** How often the cards refresh while an igloo is on its way somewhere. */
 const watchEvery = 3000
@@ -582,6 +583,11 @@ function FinishWork({ igloo, onClose, onFinished }: { igloo: Igloo; onClose: () 
   const [replace, setReplace] = useState('')
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState('')
+  const [awake, setAwake] = useState<string[]>([])
+  useEffect(() => {
+    // Only a warning: an igloo whose sites cannot be read finishes without it.
+    getJSON<{ sites: Site[] }>(`/api/igloos/${igloo.id}/sites`).then(({ sites }) => setAwake(keptAwake(sites)), () => undefined)
+  }, [igloo.id])
   // One key for one finish: a retry after a dropped answer is not a second save.
   const key = useRef(crypto.randomUUID())
 
@@ -627,6 +633,11 @@ function FinishWork({ igloo, onClose, onFinished }: { igloo: Igloo; onClose: () 
       }
     >
       <p>Your files and installed tools are saved. Running programs stop, and the igloo uses no processors or memory until you resume it.</p>
+      {awake.length > 0 && (
+        <p className="notice" role="status">
+          {awake.length === 1 ? 'This site keeps' : 'These sites keep'} the igloo awake and will go to sleep: {awake.join(', ')}.
+        </p>
+      )}
       <Unsaved repos={unsaved} advice="A save point lives only on this server and is not a backup. Push your work first, or save anyway." />
       <TextField label="Note" help="Shown beside the save point. Optional." value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
       {full &&

@@ -47,6 +47,9 @@ export function suggestName(p: DetectedPort): string {
   return words.length >= 3 ? `${words}-${p.port}` : `app-${p.port}`
 }
 
+/** The sites that keep their igloo awake, which finishing work puts to sleep (spec §24.6). */
+export const keptAwake = (sites: Site[]) => sites.filter((s) => s.keep_awake).map((s) => s.name)
+
 /** A command line split into words: spaces separate them, and quotes keep a word with spaces whole. */
 export function words(line: string): string[] {
   const out: string[] = []
