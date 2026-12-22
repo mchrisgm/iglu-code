@@ -99,7 +99,7 @@ async function call(path: string, init?: RequestInit): Promise<Response> {
   return res
 }
 
-export const getJSON = async <T>(path: string): Promise<T> => (await call(path)).json()
+export const getJSON = async <T>(path: string, headers?: Record<string, string>): Promise<T> => (await call(path, headers && { headers })).json()
 
 /** Reads an answer that is plain text, such as a job's log. */
 export const getText = async (path: string): Promise<string> => (await call(path)).text()
