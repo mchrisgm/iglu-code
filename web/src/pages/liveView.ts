@@ -140,10 +140,10 @@ export const memoryText = (ig: LiveIgloo) => (ig.memory == null ? '–' : ig.mem
 export const netText = (n: number | null | undefined) => (n == null ? '–' : rateText(n))
 export const diskText = (ig: LiveIgloo) => (ig.disk == null ? '–' : percentText(ig.disk))
 
-/** Who is in the igloo and in which apps: "Bob Brown in vscode, jupyter". */
+/** Who is in the igloo and in which apps: "Bob Brown in vscode, a tunnel to port 8501". */
 export function sessionText(ig: LiveIgloo): string {
   const apps = new Map<string, string[]>()
-  for (const s of ig.sessions) apps.set(s.user, [...(apps.get(s.user) ?? []), s.app])
+  for (const s of ig.sessions) apps.set(s.user, [...(apps.get(s.user) ?? []), s.kind === 'tunnel' ? `a tunnel to ${s.app}` : s.app])
   return [...apps].map(([user, list]) => `${user} in ${list.join(', ')}`).join('; ')
 }
 

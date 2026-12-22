@@ -23,6 +23,9 @@ var mergedColumns = map[string]string{
 	"identities.user_id":                      "moved",
 	"ado_push_links.user_id":                  "moved with the Microsoft account; the kept user's own link wins",
 	"sessions.user_id":                        "deleted: the merged user is signed out",
+	"cli_tokens.user_id":                      "deleted: the merged user's computers sign in again",
+	"device_codes.user_id":                    "deleted with the CLI tokens",
+	"tunnels.user_id":                         "moved",
 	"workspace_sessions.user_id":              "deleted with the sessions",
 	"workspace_tickets.user_id":               "deleted with the sessions",
 	"idempotency_keys.user_id":                "deleted: they only replay that user's own requests",
@@ -127,6 +130,9 @@ var mergedColumns = map[string]string{
 // Role assignments name a user as text, so they have no foreign key.
 var mergeMoves = []string{
 	"DELETE FROM sessions WHERE user_id = $1",
+	"DELETE FROM cli_tokens WHERE user_id = $1",
+	"DELETE FROM device_codes WHERE user_id = $1",
+	"UPDATE tunnels SET user_id = $2 WHERE user_id = $1",
 	"DELETE FROM privacy_exports WHERE $1 IN (subject_id, requested_by)",
 	"DELETE FROM idempotency_keys WHERE user_id = $1",
 	"UPDATE identities SET user_id = $2 WHERE user_id = $1",

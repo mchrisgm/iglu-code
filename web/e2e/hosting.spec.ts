@@ -5,7 +5,7 @@ const shot = async (page: Page, name: string, project: string) => {
   if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/${name}-${project}.png`, fullPage: true })
 }
 
-// Wes (Developers, so Hosting-Firm) is in no other test; each screen size hosts from its own igloo.
+// Wes (Developers, so Hosting-Firm) is in no other test but cli.spec.ts, which deletes its igloo; each screen size hosts from its own.
 const tag = (project: string) => (project === 'desktop' ? 'desk' : 'phone')
 
 /** A running igloo of Wes's named name, made afresh, whose sites may be shown to chosen Iglu users. */

@@ -77,10 +77,14 @@ runs: CPU (share of its cores), memory,
 network in and out (bytes a second), and disk (share used), with the last ten minutes of
 CPU and memory.
 
+The strip at the top counts the open tunnels of the [iglu command](command-line.md), and an
+igloo's drawer lists who reaches which port or site. **Close tunnel** there needs
+`igloos.control`.
+
 **Running jobs** counts an igloo's jobs that run now; point at it for their names.
 
-Not shown yet, because the features behind them are not built: SSH, tunnel,
-desktop and collaboration sessions (and killing them), alerts, GPU utilisation and
+Not shown yet, because the features behind them are not built: SSH, desktop
+and collaboration sessions (and killing them), alerts, GPU utilisation and
 support access ([#322](https://github.com/mchrisgm/iglu-code/issues/322)).
 
 ## How it is sampled

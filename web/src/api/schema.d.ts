@@ -2255,6 +2255,248 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/cli-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The machines where the person is signed in with the iglu command.
+         * @description Profile → Command line (spec §24.7), the last used first. Signing in
+         *     lasts 30 days at most, and ends sooner when it is revoked here, by
+         *     `iglu logout`, by signing out everywhere or by suspension.
+         */
+        get: operations["listMyCliTokens"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/cli-tokens/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Sign one machine's iglu command out. Its tunnels close. */
+        delete: operations["revokeMyCliToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/device/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `iglu login`: start a device sign-in.
+         * @description The OAuth 2.0 device authorization request of RFC 8628 §3.1, so any
+         *     OAuth client library can send it. The code expires after 10 minutes
+         *     (spec §24.7). Needs no session: it gives nothing until a signed-in
+         *     person approves it on `/device`. `machine`, `os` and `client_version`
+         *     are what the machine says about itself, for that page to show. A
+         *     command older than the server supports is refused with
+         *     `invalid_client` and where to download a newer one (spec §15.4).
+         */
+        post: operations["startDeviceLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/device/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Trade a device code or a refresh token for a CLI token.
+         * @description The token endpoint of RFC 8628 §3.4 and RFC 6749 §6. A device code
+         *     answers `authorization_pending` until someone decides, `slow_down` to
+         *     a machine that asks too often, `access_denied` when it was turned
+         *     down and `expired_token` after 10 minutes. An access token lasts 12
+         *     hours. A refresh token works once and gives a new one, until 30 days
+         *     after the sign-in; one that is used twice ends the sign-in.
+         */
+        post: operations["getDeviceToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/device/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** `iglu logout`: end a sign-in with either of its tokens (RFC 7009). */
+        post: operations["revokeDeviceToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/device/requests/{user_code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The machine that waits for approval under a code.
+         * @description What `/device` shows before the person decides (spec §24.7): the
+         *     address, operating system and command version the request came from.
+         *     404 for a code that is wrong, expired or decided already.
+         */
+        get: operations["getDeviceRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/device/requests/{user_code}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign the waiting machine in as the signed-in person. Audited.
+         * @description The break-glass account cannot (403 `break_glass`); it exists for the web app alone.
+         */
+        post: operations["approveDeviceRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/device/requests/{user_code}/deny": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Turn the waiting machine away. Audited. */
+        post: operations["denyDeviceRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cli/igloos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The person's igloos and sites, as the iglu command needs them.
+         * @description For `iglu ls`, `status`, `sites`, `forward` and `up` (spec §24.7).
+         *     Needs a CLI token with `igloos:read`, or a session.
+         */
+        get: operations["listCliIgloos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tunnel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The iglu command's tunnel (WebSocket).
+         * @description One WebSocket for each `iglu forward` or `iglu up` (spec §24.7),
+         *     opened with a CLI token that has the `tunnel` scope; a browser's
+         *     session gets 403. Inside its binary messages runs HTTP/2, where
+         *     `PUT /igloos/{igloo}/ports/{port}` or `PUT /sites/{site}` asks
+         *     whether the person may reach the port or site (204), and `POST` to
+         *     the same address is one TCP connection: the request's body goes in
+         *     and the answer's comes out. A refusal is a 4xx or 5xx with the usual
+         *     error shape. Only the igloo's owner may, while it runs, is not
+         *     quarantined or under an emergency stop, its policies have
+         *     `hosting.local_forward` on and `hosting.ports` names the port. All
+         *     of it is checked again every few seconds. The server closes with
+         *     4401 when the sign-in has ended; after any other code the command
+         *     connects again.
+         */
+        get: operations["openTunnel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/tunnels/{tunnel}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Close a tunnel the iglu command has into an igloo.
+         * @description The live console's Kill (spec §19.5). For the igloo's owner, or with
+         *     `igloos.control` for the owner's part of the organisation. The tunnel
+         *     closes within 5 seconds, and that run of the command cannot open it
+         *     again. Audited as `tunnel.kill`.
+         */
+        delete: operations["killTunnel"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/roles": {
         parameters: {
             query?: never;
@@ -10176,6 +10418,8 @@ export interface components {
             runningCap: number;
             /** @description Open workspace tabs and editors. */
             browserSessions: number;
+            /** @description Ports and sites the iglu command has open. */
+            tunnels: number;
             /** @description Hosted sites that answer. */
             sitesUp: number;
             /** @description Hosted sites whose igloo or port does not answer. */
@@ -10381,11 +10625,17 @@ export interface components {
         };
         /** @description Someone using an igloo now. */
         LiveSession: {
+            /**
+             * Format: uuid
+             * @description A tunnel's id, for ending it. Browser sessions have none.
+             */
+            id?: string;
             /** @enum {string} */
-            kind: "browser";
+            kind: "browser" | "tunnel";
             /** Format: uuid */
             userId: string;
             user: string;
+            /** @description The workspace app, or for a tunnel its port or site. */
             app: string;
             /** Format: date-time */
             since: string;
@@ -11168,6 +11418,63 @@ export interface components {
              * @description When it gives up (capacity.queue_timeout_minutes).
              */
             until: string;
+        };
+        CliToken: {
+            /** Format: uuid */
+            id: string;
+            /** @description The computer's name as it gave it; empty when it gave none. */
+            machine: string;
+            os: string;
+            /** @description The iglu command's version at sign-in. */
+            version: string;
+            ip?: string;
+            scopes: string[];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            last_used_at: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        DeviceRequest: {
+            user_code: string;
+            /** @description What the computer calls itself. It can say anything. */
+            machine: string;
+            os: string;
+            version: string;
+            /** @description The address the request came from. */
+            ip?: string;
+            scopes: string[];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        CliIgloo: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            status: string;
+            status_detail: string;
+            /** @description Whether tunnels to it are allowed now, and to which ports. */
+            forward: {
+                allowed: boolean;
+                /** @description Why not; empty when they are. */
+                reason: string;
+                /** @description Ports and ranges, such as `3000-9000` (`hosting.ports`). */
+                ports: string[];
+            };
+            sites: components["schemas"]["CliSite"][];
+        };
+        CliSite: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            address: string;
+            type: string;
+            port?: number;
+            exposure: string;
+            state: string;
         };
         IglooSiteChip: {
             /** Format: uuid */
@@ -15130,6 +15437,18 @@ export interface components {
         };
     };
     responses: {
+        /** @description The refusal in OAuth's own shape (RFC 6749 §5.2), which its client libraries read. */
+        OAuthError: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    error: string;
+                    error_description: string;
+                };
+            };
+        };
         /** @description The object's file, to save. */
         ExportedObject: {
             headers: {
@@ -15170,6 +15489,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description The code the iglu command shows, with or without its dash. */
+        UserCode: string;
         /** @description A line number from `next_before`, for the page before it. */
         LogBefore: number;
         /** @description A time to jump to; only older lines. */
@@ -18229,6 +18550,313 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    listMyCliTokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The machines. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        tokens: components["schemas"]["CliToken"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    revokeMyCliToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The token no longer works. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    startDeviceLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": {
+                    /** @description `iglu-cli`. */
+                    client_id: string;
+                    /** @description `igloos:read` and `tunnel`, separated by a space. Both when left out. */
+                    scope?: string;
+                    machine?: string;
+                    os?: string;
+                    client_version?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The codes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        device_code: string;
+                        user_code: string;
+                        verification_uri: string;
+                        verification_uri_complete: string;
+                        /** @description Seconds. */
+                        expires_in: number;
+                        /** @description Seconds between two polls. */
+                        interval: number;
+                    };
+                };
+            };
+            400: components["responses"]["OAuthError"];
+            429: components["responses"]["OAuthError"];
+        };
+    };
+    getDeviceToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": {
+                    client_id?: string;
+                    /** @description `urn:ietf:params:oauth:grant-type:device_code` or `refresh_token`. */
+                    grant_type: string;
+                    device_code?: string;
+                    refresh_token?: string;
+                    /** @description Ignored. A token keeps the scopes that were approved. */
+                    scope?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The tokens, and what the server needs of the command. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        access_token: string;
+                        token_type: string;
+                        /** @description Seconds. */
+                        expires_in: number;
+                        refresh_token: string;
+                        scope: string;
+                        server_version: string;
+                        /** @description The oldest iglu command this server supports. */
+                        minimum_version: string;
+                        download_url: string;
+                    };
+                };
+            };
+            400: components["responses"]["OAuthError"];
+        };
+    };
+    revokeDeviceToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": {
+                    token: string;
+                    client_id?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The token does not work, whether it did before or not. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: components["responses"]["OAuthError"];
+        };
+    };
+    getDeviceRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The code the iglu command shows, with or without its dash. */
+                user_code: components["parameters"]["UserCode"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    approveDeviceRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The code the iglu command shows, with or without its dash. */
+                user_code: components["parameters"]["UserCode"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The machine is signed in when it next asks. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    denyDeviceRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The code the iglu command shows, with or without its dash. */
+                user_code: components["parameters"]["UserCode"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The machine is told no when it next asks. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    listCliIgloos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloos, and the port `iglu up` listens on. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        igloos: components["schemas"]["CliIgloo"][];
+                        /** @description The `hosting.cli_local_port` setting. */
+                        local_port: number;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    openTunnel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Switched to the WebSocket protocol. */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    killTunnel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+                tunnel: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tunnel is closing. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listRoles: {

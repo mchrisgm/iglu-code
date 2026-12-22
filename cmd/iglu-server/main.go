@@ -34,6 +34,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/capacity"
 	"github.com/mchrisgm/iglu-code/internal/changes"
+	"github.com/mchrisgm/iglu-code/internal/clitoken"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
@@ -674,9 +675,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		lifetime, idle := sessionTimeouts(config)
 		return access.SessionLimits(ctx, userID, provider.Admin(), lifetime, idle, adminSessionLifetime(config))
 	}
+	cliTokens := clitoken.New(pool)
 	go monitor.Every(ctx, "sessions", sessionSweep, nil, func(ctx context.Context) error {
 		_, err := sessions.Sweep(ctx)
-		return err
+		return errors.Join(err, cliTokens.Sweep(ctx))
 	})
 	// Entitlements are cached while this hears every change (spec §5.3, §26).
 	ents := entitlements.NewService(pool, config)
@@ -1257,6 +1259,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		return access.Holders(ctx, roles.Permission(p))
 	}}.Once)
 	siteEdge := newEdge(ctx, cfg, sites, sessions, iglooRecords, monitor, edgeLogs)
+	tunnels := newTunnels(ctx, pool, siteEdge, iglooRecords, auditLog, monitor)
 	catalogue := runtimes.New(pool)
 	catalogue.Scanner = scanRuntime
 	if cfg.mock {
@@ -1353,6 +1356,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		TrustedProxies: func() []netip.Prefix { return trustedProxies(config) },
 		UI:             webui.Files(),
 		Identity:       sessions,
+		CLITokens:      cliTokens,
+		Tunnels:        tunnels,
+		BaseURL:        cfg.baseURL,
 		Roles:          access,
 		Settings:       config,
 		Environment:    api.Environment(os.Getenv),

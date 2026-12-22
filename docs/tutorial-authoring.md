@@ -195,6 +195,7 @@ ids of their own that are not listed.
 | Cluster | `cluster-drain-progress`, `cluster-drain`, `cluster-labels-save`, `cluster-labels`, `cluster-nodes`, `cluster-orphans`, `cluster-recover-all`, `cluster-recover-progress`, `cluster-recover`, `cluster-return` |
 | Code Quality Profiles | `code-quality-checks`, `code-quality-edit`, `code-quality-form`, `code-quality-list`, `code-quality-new`, `code-quality-report-link`, `code-quality-save` |
 | Code Quality Report | `code-quality-report` |
+| Command Line | `cli-sign-out`, `profile-command-line` |
 | Config Transfer | `config-backups`, `config-export-categories`, `config-export`, `config-import-mappings`, `config-import-objects`, `config-import-propose`, `config-import-review`, `config-import` |
 | Dashboard | `access-starts`, `dashboard-pending`, `dashboard-project`, `igloo-cancel-wait`, `igloo-card-data`, `igloo-card-jobs`, `igloo-card-sites`, `igloo-card`, `igloo-cards`, `igloo-delete-confirm`, `igloo-delete-old`, `igloo-delete`, `igloo-details`, `igloo-downloads-link`, `igloo-edit`, `igloo-finish-after-jobs`, `igloo-finish-confirm`, `igloo-finish-jobs`, `igloo-finish-replace`, `igloo-finish`, `igloo-host-unavailable`, `igloo-idle-stop`, `igloo-more`, `igloo-move-confirm`, `igloo-move`, `igloo-moved`, `igloo-open-apps`, `igloo-open`, `igloo-patch`, `igloo-policies`, `igloo-practice`, `igloo-refresh-secrets`, `igloo-reset`, `igloo-restart-needed`, `igloo-restart`, `igloo-retry`, `igloo-save-points`, `igloo-start`, `igloo-stop`, `igloo-template-blocked`, `igloo-under-review`, `igloo-vulnerabilities`, `igloo-waiting`, `new-igloo`, `quick-start` |
 | Data Access Report | `data-report-csv`, `data-report-filters`, `data-report-rows` |
@@ -202,6 +203,7 @@ ids of their own that are not listed.
 | Data Sources | `data-source-access`, `data-source-add-owner`, `data-source-auth-modes`, `data-source-edit`, `data-source-facts`, `data-source-form`, `data-source-grant-save`, `data-source-grant`, `data-source-save`, `data-source-test`, `data-source-type`, `data-sources-filters`, `data-sources-list`, `data-sources-new`, `data-sources-report` |
 | Decide | `access-requests-queue`, `data-requests-queue`, `decide-access-confirm`, `my-data-requests` |
 | Design System | `new-igloo-button` |
+| Device | `device-approve`, `device-code`, `device-continue`, `device-deny`, `device-enter`, `device-other`, `device-request` |
 | Downloads | `download-all-files`, `download-approvals`, `download-approve`, `download-decide`, `download-files`, `download-findings`, `download-preview`, `download-reject`, `download-site`, `downloads-all-link`, `downloads-ask`, `downloads-choose`, `downloads-files`, `downloads-not-running`, `downloads-ready-link`, `downloads-reason`, `downloads-requests`, `igloo-downloads` |
 | Drawer Stats | `live-drawer-charts`, `live-drawer-ports`, `live-drawer-processes` |
 | Egress Sets | `egress-set-domain-list`, `egress-set-domains`, `egress-set-edit`, `egress-set-form`, `egress-set-owner`, `egress-set-save`, `egress-sets-list`, `egress-sets-new` |
@@ -227,7 +229,7 @@ ids of their own that are not listed.
 | Learning Report | `learning-report-csv`, `learning-report`, `learning-tutorials` |
 | Live | `live-columns`, `live-connection`, `live-events`, `live-export`, `live-filters`, `live-halts`, `live-header`, `live-igloos`, `live-views`, `live-workers` |
 | Live Drawer | `live-actions`, `live-drawer`, `live-legal-hold`, `live-quarantine` |
-| Live Drawer Parts | `live-drawer-data`, `live-drawer-sessions`, `live-drawer-sites`, `live-revoke-site` |
+| Live Drawer Parts | `live-close-tunnel`, `live-drawer-data`, `live-drawer-sessions`, `live-drawer-sites`, `live-revoke-site` |
 | Live Logs | `live-logs-controls`, `live-logs` |
 | Merge User | `merge-user-people`, `merge-user-search`, `merge-user-submit` |
 | Mock Sign In | `mock-people` |

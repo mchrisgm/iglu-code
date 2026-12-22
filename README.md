@@ -70,7 +70,8 @@ In this order. Each guide names what it needs from the one before.
    nodes and the file server: [Data sources](docs/admin/data-sources.md).
 9. **Groups, policies and roles.** The [admin guide](docs/admin-guide.md) has worked examples.
 
-The user CLI and its device sign-in are P2.
+10. **The `iglu` command**, for people who want an igloo's ports or their sites on their own
+    computer: [The iglu command](docs/admin/command-line.md).
 
 ## Operations
 
@@ -553,7 +554,7 @@ built; the gaps they leave are listed under "Known gaps" in [STATUS.md](STATUS.m
 with its decision or issue.
 
 **Scale and convenience (P2), not built yet:** `iglu mcp` (§26.4), Packer VM templates
-(§12.7), the user CLI and tunnels (§24.7), branch protection (§10.1), config-as-code
+(§12.7), branch protection (§10.1), config-as-code
 (§13.4), anomaly alerts (§17), encryption-at-rest checks
 (§18), repo-declared setup (§11.1), PR environments (§11.2), duplicate,
 transfer and export (§25), settings sync and local IDE access (§26), command auditing

@@ -274,6 +274,24 @@ type ChangeRequest struct {
 	ReviewComment   string
 }
 
+type CliToken struct {
+	ID               pgtype.UUID
+	UserID           pgtype.UUID
+	Scopes           []string
+	TokenHash        []byte
+	TokenExpiresAt   pgtype.Timestamptz
+	RefreshHash      []byte
+	SpentRefreshHash []byte
+	Machine          string
+	Os               string
+	ClientVersion    string
+	Ip               *netip.Addr
+	CreatedAt        pgtype.Timestamptz
+	LastUsedAt       pgtype.Timestamptz
+	ExpiresAt        pgtype.Timestamptz
+	RevokedAt        pgtype.Timestamptz
+}
+
 type CodeQualityBlock struct {
 	IglooID pgtype.UUID
 	OwnerID pgtype.UUID
@@ -451,6 +469,22 @@ type DataUsage struct {
 	Connections int64
 	BytesUp     int64
 	BytesDown   int64
+}
+
+type DeviceCode struct {
+	DeviceHash    []byte
+	UserCode      string
+	Scopes        []string
+	Machine       string
+	Os            string
+	ClientVersion string
+	Ip            *netip.Addr
+	CreatedAt     pgtype.Timestamptz
+	ExpiresAt     pgtype.Timestamptz
+	PollSeconds   int32
+	LastPolledAt  pgtype.Timestamptz
+	UserID        pgtype.UUID
+	Approved      pgtype.Bool
 }
 
 type DlpPattern struct {
@@ -1520,6 +1554,22 @@ type TrainingDue struct {
 	TutorialID string
 	DueAt      pgtype.Timestamptz
 	CreatedAt  pgtype.Timestamptz
+}
+
+type Tunnel struct {
+	ID          pgtype.UUID
+	UserID      pgtype.UUID
+	IglooID     pgtype.UUID
+	TokenID     pgtype.UUID
+	SiteID      pgtype.UUID
+	Port        pgtype.Int4
+	OpenedAt    pgtype.Timestamptz
+	SeenAt      pgtype.Timestamptz
+	ClosedAt    pgtype.Timestamptz
+	CloseReason string
+	BytesIn     int64
+	BytesOut    int64
+	KilledAt    pgtype.Timestamptz
 }
 
 type TutorialImage struct {

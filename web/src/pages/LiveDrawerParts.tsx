@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { getJSON } from '../api/client'
+import { ApiError, getJSON, sendJSON } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, Card, ErrorState, Skeleton, Time } from '../components'
 import { ActionDialog, type Action } from './AdminHosting'
@@ -12,25 +12,49 @@ type Detail = components['schemas']['LiveIglooDetail']
 
 const clock = dateFormat({ timeStyle: 'short' })
 
-/** Who is in the igloo now, from the snapshot (spec §19.5). */
-export function DrawerSessions({ igloo: ig }: { igloo: LiveIgloo }) {
+/** Who is in the igloo now, from the snapshot, and closing a tunnel (spec §19.5). */
+export function DrawerSessions({ igloo: ig, permissions }: { igloo: LiveIgloo; permissions: string[] }) {
+  // A closed tunnel stays in the snapshot for some seconds.
+  const [closing, setClosing] = useState<string[]>([])
+  const [failed, setFailed] = useState(false)
+  const close = (id: string) => {
+    setFailed(false)
+    setClosing((ids) => [...ids, id])
+    sendJSON('DELETE', `/api/igloos/${ig.id}/tunnels/${id}`).catch((e: unknown) => {
+      if (e instanceof ApiError && e.status === 404) return // closed already
+      setClosing((ids) => ids.filter((x) => x !== id))
+      setFailed(true)
+    })
+  }
   return (
     <Card title="Sessions" data-tour="live-drawer-sessions">
       <p className="live__muted">With more than one Iglu server, this lists only the browsers connected through one of them.</p>
+      {failed && (
+        <p className="notice notice--error" role="alert">
+          Unable to close the tunnel. Check your connection and try again.
+        </p>
+      )}
       {ig.sessions.length === 0 ? (
-        <p className="live__muted">Nobody has the igloo open in a browser now.</p>
+        <p className="live__muted">Nobody has the igloo open in a browser or through a tunnel now.</p>
       ) : (
         <ul className="rows" aria-label="Open sessions">
           {ig.sessions.map((s) => (
-            <li key={`${s.app}-${s.since}`}>
+            <li key={s.id ?? `${s.app}-${s.since}`}>
               <div className="rows__title">
-                {s.user} in {s.app}
+                {s.user} {s.kind === 'tunnel' ? 'reaches' : 'in'} {s.app}
               </div>
               <div className="rows__meta">
                 <span>
-                  Browser, since <Time at={s.since} exact>{clock.format(new Date(s.since))}</Time>
+                  {s.kind === 'tunnel' ? 'Tunnel' : 'Browser'}, since <Time at={s.since} exact>{clock.format(new Date(s.since))}</Time>
                 </span>
               </div>
+              {s.id && permissions.includes('igloos.control') && (
+                <div className="page__actions">
+                  <Button variant="ghost" loading={closing.includes(s.id)} onClick={() => close(s.id!)} aria-label={`Close tunnel to ${s.app}`} data-tour="live-close-tunnel">
+                    Close tunnel
+                  </Button>
+                </div>
+              )}
             </li>
           ))}
         </ul>

@@ -23,6 +23,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/store"
+	"github.com/mchrisgm/iglu-code/internal/tunnel"
 	"github.com/mchrisgm/iglu-code/internal/workers"
 )
 
@@ -62,6 +63,26 @@ func newEdge(ctx context.Context, cfg config, sites *hosting.Service, sessions *
 	go monitor.Every(ctx, "site-health", 10*time.Second, nil, sites.CheckHealth)
 	go monitor.Every(ctx, "site-access-summary", 24*time.Hour, nil, sites.Summarize)
 	return e
+}
+
+// newTunnels carries the iglu command's connections into igloos, answering
+// for a site as the edge does (spec §24.7).
+func newTunnels(ctx context.Context, pool *pgxpool.Pool, edge *hosting.Edge, records *igloos.Service, log *audit.Log, monitor *workers.Monitor) *tunnel.Service {
+	if records == nil {
+		return nil // no igloos to reach
+	}
+	t := tunnel.New(pool)
+	t.Hosting, t.Upstream, t.Dial = edge.Sites, edge.Upstream, records.Tunnel
+	t.Lost = func(ctx context.Context, lost tunnel.Tunnel) {
+		details := lost.Details()
+		details["owner"] = lost.UserID
+		if err := log.Write(ctx, audit.Event{Actor: audit.Actor{Display: "Iglu (tunnels)"}, Action: "tunnel.close", TargetType: "tunnel", TargetID: lost.ID,
+			Outcome: audit.Success, Details: details}); err != nil {
+			slog.ErrorContext(ctx, "a tunnel's end was not audited", "event", "audit.write_failed", "tunnel_id", lost.ID, "error", err.Error())
+		}
+	}
+	go monitor.Every(ctx, "tunnels", tunnel.Every, nil, t.Pass)
+	return t
 }
 
 // listenShortNames serves bare site names on plain HTTP until ctx ends.

@@ -74,6 +74,10 @@ type dialled struct {
 	sites               []agentapi.SitesRequest
 }
 
+func (d *dialled) Tunnel(context.Context, int) (agentapi.Stream, error) {
+	return nil, errors.New("no tunnels in this test")
+}
+
 func (d *dialled) ApplySites(ctx context.Context, req agentapi.SitesRequest) (agentapi.SitesApplied, error) {
 	d.sites = append(d.sites, req)
 	return agentapi.Fake{}.ApplySites(ctx, req)

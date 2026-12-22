@@ -160,6 +160,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /files", s.files)
 	mux.HandleFunc("GET /file", s.file)
 	mux.HandleFunc("GET /ports", s.listeningPorts)
+	mux.HandleFunc("POST /tunnel", s.tunnel)
 	mux.HandleFunc("POST /sites/apply", s.applySites)
 	mux.HandleFunc("POST /sites/snapshot", s.snapshot)
 	mux.HandleFunc("POST /downloads/stage", s.stage)

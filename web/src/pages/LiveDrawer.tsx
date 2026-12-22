@@ -242,7 +242,7 @@ export function LiveDrawer({ igloo: ig, permissions, logs, transport, onClose }:
         )}
         <DrawerCharts id={ig.id} running={running} />
         <div className="igloo-page__columns">
-          <DrawerSessions igloo={ig} />
+          <DrawerSessions igloo={ig} permissions={permissions} />
           {running && <DrawerPorts id={ig.id} />}
         </div>
         <DrawerDataAndSites igloo={ig} permissions={permissions} />

@@ -27,6 +27,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `break_glass` | user id, TOTP secret (encrypted), password hash | The emergency account | Admins | Until break-glass is removed |
 | `budget_topups` | asking and deciding ids, reasons | Asks for more budget | Group owners, budget managers | Until the object is deleted; the id stays a bare id once the person is gone |
 | `change_requests` | author and decider ids, reasons, before and after | Change approval | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
+| `cli_tokens` | user id, machine name, operating system, IP | Machines signed in with the iglu command | The person's iglu command | 30 days after the sign-in, or until it ends |
 | `code_quality_blocks` | igloo and owner ids, daily counts | Code-quality hook blocks | Igloos | Until the igloo is deleted |
 | `config_exports` | a user id: who made or changed it | Configuration exports | Admins | `configio.backup_retention_days` for backups; otherwise until deleted |
 | `config_imports` | a user id: who made or changed it; bundles may name people by UPN | Configuration imports | Admins | 30 days for a bundle validated and not imported; otherwise kept |
@@ -39,6 +40,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `data_session_credentials` | user id, user name, secret (encrypted) | A data source sign-in kept for one session only | The person | Until the session ends; never in the WAL, a backup or a replica |
 | `data_sources` | owner user ids | The data source catalogue | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `data_usage` | user id, igloo id, hourly counts | Data source usage | The egress proxy | `privacy.retention_usage_months` |
+| `device_codes` | IP, machine name, operating system; the user id once decided | Sign-ins of the iglu command waiting for a person | The iglu command | 10 minutes |
 | `download_approvers` | user ids | Who may decide a download request | Iglu, from the requester's policies | `privacy.retention_downloads_days` |
 | `download_decisions` | approver id, comment | Download decisions | Approvers | `privacy.retention_downloads_days`; deleted with the approver |
 | `download_requests` | requester id, justification, file names and hashes, masked findings | Download requests | The person | `privacy.retention_downloads_days` once the files are gone |
@@ -108,6 +110,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `status_incidents` | a user id: who made or changed it | Status page incidents | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `status_overrides` | a user id: who made or changed it | Status overrides | Admins | Until they expire |
 | `training_due` | user id, tutorials due and when | Required training | Policies | Until the person is deleted (inactive viewers, suspended people, erasure) |
+| `tunnels` | user id, igloo id, port, bytes | Connections the iglu command opened into igloos | The person's iglu command | `privacy.retention_usage_months` |
 | `tutorial_progress` | user id, tutorial steps, quiz answers and scores | Tutorial progress and training records | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `usage_hourly` | user id, igloo id and name, hourly totals | Metering, chargeback and budgets | usage_samples, the egress proxy, job runs | `privacy.retention_usage_months` |
 | `usage_rates` | a user id: who made or changed it | What usage costs, by date | Admins | Until the object is deleted; the id stays a bare id once the person is gone |

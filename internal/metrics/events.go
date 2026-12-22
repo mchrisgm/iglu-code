@@ -92,12 +92,18 @@ var (
 	LiveConsoles = prometheus.NewGauge(prometheus.GaugeOpts{
 		Name: "iglu_live_consoles", Help: "Live operations consoles open on this Iglu server.",
 	})
+
+	// TunnelsActive is how many of the iglu command's tunnels are open on
+	// this server (spec §24.7).
+	TunnelsActive = prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "iglu_tunnels_active", Help: "Ports and sites the iglu command has open through this Iglu server.",
+	})
 )
 
 func events() []prometheus.Collector {
 	return []prometheus.Collector{ProvisionDuration, QueueWait, EgressRequests, egressBytes, ReconcileCorrections,
 		ReconcileDuration, externalDuration, externalErrors, Logins, DataCredentialsIssued,
-		CredentialsIssued, SecretsFetched, Downloads, SiteRequests, SearchLatency, LiveConsoles}
+		CredentialsIssued, SecretsFetched, Downloads, SiteRequests, SearchLatency, LiveConsoles, TunnelsActive}
 }
 
 // The external systems of spec §19.2, whose error rates the status page reads,

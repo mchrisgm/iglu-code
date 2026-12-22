@@ -46,7 +46,8 @@ a person or a sign-in provider did it.
 - **Suspend** ends all the person's sessions and refuses their sign-ins. Iglu asks
   you to confirm.
 - **Reinstate** lets them sign in again.
-- **Sign out everywhere** ends all their sessions. They can sign in again.
+- **Sign out everywhere** ends all their sessions, and the sign-ins of their computers with
+  the [iglu command](command-line.md). They can sign in again.
 
 Iglu may ask you to sign in again first: changes like these need a sign-in from the
 last few minutes. The list shows 50 people at a time; search to find anyone else.

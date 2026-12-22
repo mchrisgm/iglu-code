@@ -160,14 +160,15 @@ func (s *Sampler) Sample(ctx context.Context) (Snapshot, error) {
 		_ = json.Unmarshal(r.AppsJson, &ig.Apps)
 		_ = json.Unmarshal(r.DataSources, &ig.DataSources)
 		_ = json.Unmarshal(r.Sites, &ig.Sites)
+		snap.Header.BrowserSessions += len(ig.Sessions)
 		_ = json.Unmarshal(r.Jobs, &ig.Jobs)
-		if ig.Sessions == nil {
-			ig.Sessions = []Session{}
-		}
-		for i := range ig.Sessions { // only the owner opens a workspace
+		var tunnels []Session
+		_ = json.Unmarshal(r.Tunnels, &tunnels)
+		snap.Header.Tunnels += len(tunnels)
+		ig.Sessions = append(append([]Session{}, ig.Sessions...), tunnels...)
+		for i := range ig.Sessions { // only the owner opens a workspace or a tunnel
 			ig.Sessions[i].UserID, ig.Sessions[i].User = ig.OwnerID, ig.Owner
 		}
-		snap.Header.BrowserSessions += len(ig.Sessions)
 		for i := range ig.Sites {
 			switch ig.Sites[i].State {
 			case "live":

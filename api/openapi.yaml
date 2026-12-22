@@ -3407,6 +3407,310 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /api/me/cli-tokens:
+    get:
+      operationId: listMyCliTokens
+      summary: The machines where the person is signed in with the iglu command.
+      description: |
+        Profile → Command line (spec §24.7), the last used first. Signing in
+        lasts 30 days at most, and ends sooner when it is revoked here, by
+        `iglu logout`, by signing out everywhere or by suspension.
+      tags: [me]
+      responses:
+        "200":
+          description: The machines.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tokens]
+                properties:
+                  tokens:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CliToken"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/me/cli-tokens/{id}:
+    delete:
+      operationId: revokeMyCliToken
+      summary: Sign one machine's iglu command out. Its tunnels close.
+      tags: [me]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "204":
+          description: The token no longer works.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/device/code:
+    post:
+      operationId: startDeviceLogin
+      summary: "`iglu login`: start a device sign-in."
+      description: |
+        The OAuth 2.0 device authorization request of RFC 8628 §3.1, so any
+        OAuth client library can send it. The code expires after 10 minutes
+        (spec §24.7). Needs no session: it gives nothing until a signed-in
+        person approves it on `/device`. `machine`, `os` and `client_version`
+        are what the machine says about itself, for that page to show. A
+        command older than the server supports is refused with
+        `invalid_client` and where to download a newer one (spec §15.4).
+      tags: [cli]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [client_id]
+              properties:
+                client_id: {type: string, description: "`iglu-cli`."}
+                scope: {type: string, description: "`igloos:read` and `tunnel`, separated by a space. Both when left out."}
+                machine: {type: string, maxLength: 1000}
+                os: {type: string, maxLength: 1000}
+                client_version: {type: string, maxLength: 1000}
+      responses:
+        "200":
+          description: The codes.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [device_code, user_code, verification_uri, verification_uri_complete, expires_in, interval]
+                properties:
+                  device_code: {type: string}
+                  user_code: {type: string}
+                  verification_uri: {type: string}
+                  verification_uri_complete: {type: string}
+                  expires_in: {type: integer, description: Seconds.}
+                  interval: {type: integer, description: Seconds between two polls.}
+        "400":
+          $ref: "#/components/responses/OAuthError"
+        "429":
+          $ref: "#/components/responses/OAuthError"
+  /api/device/token:
+    post:
+      operationId: getDeviceToken
+      summary: Trade a device code or a refresh token for a CLI token.
+      description: |
+        The token endpoint of RFC 8628 §3.4 and RFC 6749 §6. A device code
+        answers `authorization_pending` until someone decides, `slow_down` to
+        a machine that asks too often, `access_denied` when it was turned
+        down and `expired_token` after 10 minutes. An access token lasts 12
+        hours. A refresh token works once and gives a new one, until 30 days
+        after the sign-in; one that is used twice ends the sign-in.
+      tags: [cli]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type]
+              properties:
+                client_id: {type: string}
+                grant_type: {type: string, description: "`urn:ietf:params:oauth:grant-type:device_code` or `refresh_token`."}
+                device_code: {type: string}
+                refresh_token: {type: string}
+                scope: {type: string, description: Ignored. A token keeps the scopes that were approved.}
+      responses:
+        "200":
+          description: The tokens, and what the server needs of the command.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [access_token, token_type, expires_in, refresh_token, scope, server_version, minimum_version, download_url]
+                properties:
+                  access_token: {type: string}
+                  token_type: {type: string}
+                  expires_in: {type: integer, description: Seconds.}
+                  refresh_token: {type: string}
+                  scope: {type: string}
+                  server_version: {type: string}
+                  minimum_version: {type: string, description: The oldest iglu command this server supports.}
+                  download_url: {type: string}
+        "400":
+          $ref: "#/components/responses/OAuthError"
+  /api/device/revoke:
+    post:
+      operationId: revokeDeviceToken
+      summary: "`iglu logout`: end a sign-in with either of its tokens (RFC 7009)."
+      tags: [cli]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: {type: string}
+                client_id: {type: string}
+      responses:
+        "200":
+          description: The token does not work, whether it did before or not.
+        "429":
+          $ref: "#/components/responses/OAuthError"
+  /api/device/requests/{user_code}:
+    get:
+      operationId: getDeviceRequest
+      summary: The machine that waits for approval under a code.
+      description: |
+        What `/device` shows before the person decides (spec §24.7): the
+        address, operating system and command version the request came from.
+        404 for a code that is wrong, expired or decided already.
+      tags: [cli]
+      parameters:
+        - $ref: "#/components/parameters/UserCode"
+      responses:
+        "200":
+          description: The request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /api/device/requests/{user_code}/approve:
+    post:
+      operationId: approveDeviceRequest
+      summary: Sign the waiting machine in as the signed-in person. Audited.
+      description: The break-glass account cannot (403 `break_glass`); it exists for the web app alone.
+      tags: [cli]
+      parameters:
+        - $ref: "#/components/parameters/UserCode"
+      responses:
+        "204":
+          description: The machine is signed in when it next asks.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /api/device/requests/{user_code}/deny:
+    post:
+      operationId: denyDeviceRequest
+      summary: Turn the waiting machine away. Audited.
+      tags: [cli]
+      parameters:
+        - $ref: "#/components/parameters/UserCode"
+      responses:
+        "204":
+          description: The machine is told no when it next asks.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /api/cli/igloos:
+    get:
+      operationId: listCliIgloos
+      summary: The person's igloos and sites, as the iglu command needs them.
+      description: |
+        For `iglu ls`, `status`, `sites`, `forward` and `up` (spec §24.7).
+        Needs a CLI token with `igloos:read`, or a session.
+      tags: [cli]
+      security:
+        - session: []
+        - cliToken: []
+      responses:
+        "200":
+          description: The igloos, and the port `iglu up` listens on.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [igloos, local_port]
+                properties:
+                  igloos:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CliIgloo"
+                  local_port:
+                    type: integer
+                    description: The `hosting.cli_local_port` setting.
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/tunnel:
+    get:
+      operationId: openTunnel
+      summary: The iglu command's tunnel (WebSocket).
+      description: |
+        One WebSocket for each `iglu forward` or `iglu up` (spec §24.7),
+        opened with a CLI token that has the `tunnel` scope; a browser's
+        session gets 403. Inside its binary messages runs HTTP/2, where
+        `PUT /igloos/{igloo}/ports/{port}` or `PUT /sites/{site}` asks
+        whether the person may reach the port or site (204), and `POST` to
+        the same address is one TCP connection: the request's body goes in
+        and the answer's comes out. A refusal is a 4xx or 5xx with the usual
+        error shape. Only the igloo's owner may, while it runs, is not
+        quarantined or under an emergency stop, its policies have
+        `hosting.local_forward` on and `hosting.ports` names the port. All
+        of it is checked again every few seconds. The server closes with
+        4401 when the sign-in has ended; after any other code the command
+        connects again.
+      tags: [cli]
+      security:
+        - cliToken: []
+      responses:
+        "101":
+          description: Switched to the WebSocket protocol.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/tunnels/{tunnel}:
+    delete:
+      operationId: killTunnel
+      summary: Close a tunnel the iglu command has into an igloo.
+      description: |
+        The live console's Kill (spec §19.5). For the igloo's owner, or with
+        `igloos.control` for the owner's part of the organisation. The tunnel
+        closes within 5 seconds, and that run of the command cannot open it
+        again. Audited as `tunnel.kill`.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - name: tunnel
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "204":
+          description: The tunnel is closing.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/roles:
     get:
       operationId: listRoles
@@ -16081,7 +16385,21 @@ components:
       description: |
         The server-side session (spec §4). Requests that change something must
         also carry an `Origin` header naming this server, and JSON bodies.
+    cliToken:
+      type: http
+      scheme: bearer
+      description: |
+        The access token of an `iglu login` (spec §24.7), as `Authorization:
+        Bearer iglu_at_…`. It opens only the operations that list it here:
+        `igloos:read` lists igloos; `tunnel` starts an igloo and opens
+        tunnels. It never holds a role, so no admin operation takes it.
   parameters:
+    UserCode:
+      name: user_code
+      in: path
+      required: true
+      description: The code the iglu command shows, with or without its dash.
+      schema: {type: string, maxLength: 20}
     LogBefore:
       name: before
       in: query
@@ -16388,6 +16706,16 @@ components:
         type: string
         maxLength: 128
   responses:
+    OAuthError:
+      description: The refusal in OAuth's own shape (RFC 6749 §5.2), which its client libraries read.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error, error_description]
+            properties:
+              error: {type: string}
+              error_description: {type: string}
     ExportedObject:
       description: The object's file, to save.
       headers:
@@ -17440,7 +17768,7 @@ components:
     LiveHeader:
       type: object
       additionalProperties: false
-      required: [nodes, queue, workers, egressDeniesPerMinute, loginsLastHour, running, runningCap, browserSessions, sitesUp, sitesDown, halts]
+      required: [nodes, queue, workers, egressDeniesPerMinute, loginsLastHour, running, runningCap, browserSessions, tunnels, sitesUp, sitesDown, halts]
       properties:
         nodes:
           type: array
@@ -17469,6 +17797,9 @@ components:
         browserSessions:
           type: integer
           description: Open workspace tabs and editors.
+        tunnels:
+          type: integer
+          description: Ports and sites the iglu command has open.
         sitesUp:
           type: integer
           description: Hosted sites that answer.
@@ -17799,9 +18130,13 @@ components:
       description: Someone using an igloo now.
       required: [kind, userId, user, app, since]
       properties:
+        id:
+          type: string
+          format: uuid
+          description: A tunnel's id, for ending it. Browser sessions have none.
         kind:
           type: string
-          enum: [browser]
+          enum: [browser, tunnel]
         userId:
           type: string
           format: uuid
@@ -17809,6 +18144,7 @@ components:
           type: string
         app:
           type: string
+          description: The workspace app, or for a tunnel its port or site.
         since:
           type: string
           format: date-time
@@ -19038,6 +19374,61 @@ components:
           format: date-time
           description: When it gives up (capacity.queue_timeout_minutes).
 
+    CliToken:
+      type: object
+      required: [id, machine, os, version, scopes, created_at, last_used_at, expires_at]
+      properties:
+        id: {type: string, format: uuid}
+        machine: {type: string, description: The computer's name as it gave it; empty when it gave none.}
+        os: {type: string}
+        version: {type: string, description: The iglu command's version at sign-in.}
+        ip: {type: string}
+        scopes: {type: array, items: {type: string}}
+        created_at: {type: string, format: date-time}
+        last_used_at: {type: string, format: date-time}
+        expires_at: {type: string, format: date-time}
+    DeviceRequest:
+      type: object
+      required: [user_code, machine, os, version, scopes, created_at, expires_at]
+      properties:
+        user_code: {type: string}
+        machine: {type: string, description: What the computer calls itself. It can say anything.}
+        os: {type: string}
+        version: {type: string}
+        ip: {type: string, description: The address the request came from.}
+        scopes: {type: array, items: {type: string}}
+        created_at: {type: string, format: date-time}
+        expires_at: {type: string, format: date-time}
+    CliIgloo:
+      type: object
+      required: [id, name, status, status_detail, forward, sites]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        status: {type: string}
+        status_detail: {type: string}
+        forward:
+          type: object
+          description: Whether tunnels to it are allowed now, and to which ports.
+          required: [allowed, reason, ports]
+          properties:
+            allowed: {type: boolean}
+            reason: {type: string, description: Why not; empty when they are.}
+            ports: {type: array, items: {type: string}, description: "Ports and ranges, such as `3000-9000` (`hosting.ports`)."}
+        sites:
+          type: array
+          items: {$ref: "#/components/schemas/CliSite"}
+    CliSite:
+      type: object
+      required: [id, name, address, type, exposure, state]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        address: {type: string}
+        type: {type: string}
+        port: {type: integer}
+        exposure: {type: string}
+        state: {type: string}
     IglooSiteChip:
       type: object
       required: [id, name, address, exposure, include_collaborators, state]
