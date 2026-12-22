@@ -199,7 +199,9 @@ func (r *reader) iglu(data []byte) {
 		"data":     func(n *yaml.Node, path string) { r.data(n, path) },
 		"runtimes": func(n *yaml.Node, path string) { c.Runtimes = r.pairs(n, path, r.runtime) },
 		"extensions": func(n *yaml.Node, path string) {
-			c.Extensions = r.matching(n, path, agentapi.ExtensionID, "an extension's id, such as ms-python.python")
+			for _, id := range r.matching(n, path, agentapi.ExtensionID, "an extension's id, such as ms-python.python") {
+				c.Extensions = append(c.Extensions, strings.ToLower(id)) // as policies write them
+			}
 		},
 		"ai_providers": func(n *yaml.Node, path string) { c.Providers = r.ids(n, path) },
 		"secrets":      func(n *yaml.Node, path string) { c.Secrets = r.matching(n, path, secretID, "a secret's name") },

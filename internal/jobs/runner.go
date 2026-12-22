@@ -325,14 +325,10 @@ func (s *Service) send(ctx context.Context, o store.OpenJobRunsRow) error {
 	if o.OnHold {
 		days = 0 // the logs are evidence, in every igloo of the owner's
 	}
-	var size struct {
-		MemoryMB int64 `json:"igloos.memory_mb"`
-	}
-	_ = json.Unmarshal(o.Igloo.SettingsJson, &size) // every igloo that was built has one
 	id := r.ID.String()
 	req := agentapi.JobStart{ID: id, Argv: j.Argv, Workdir: j.Workdir, Env: j.Env, Outputs: j.OutputFiles, KeepLogDays: days,
 		// The policy may have come down since the job was saved.
-		TimeoutSeconds: min(int(j.TimeoutMinutes), l.MaxHours*60) * 60, MemoryBytes: (max(size.MemoryMB, 512) << 20) / 10 * 9}
+		TimeoutSeconds: min(int(j.TimeoutMinutes), l.MaxHours*60) * 60, MemoryBytes: igloos.JobMemory(o.Igloo.SettingsJson)}
 	if j.Type == Notebook {
 		out := notebookOutput(j.NotebookPath.String, r.QueuedAt.Time)
 		req.Argv = papermill(j.NotebookPath.String, out, j.Workdir, j.Params)

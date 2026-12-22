@@ -259,29 +259,11 @@ func (s *Service) Report(ctx context.Context, igloo string, e agentapi.JobEvent)
 
 // ending is a run's last status and, where it needs one, the reason in words.
 func ending(j store.Job, e agentapi.JobEvent) (status, why string) {
-	switch e.Result {
-	case "succeeded":
-		return "succeeded", ""
-	case "timed_out":
-		return "timed_out", fmt.Sprintf("It was still running after %d minutes, its limit.", j.TimeoutMinutes)
-	case "cancelled":
-		return "cancelled", e.Reason
+	status, why = e.Ending(int(j.TimeoutMinutes))
+	if j.Type == Notebook && status == "failed" && e.Reason == "" && e.ExitCode != nil && *e.ExitCode == 127 {
+		why = "Papermill is not installed in this igloo. Use the Python data template, or install it."
 	}
-	switch {
-	case e.Reason != "":
-		return "failed", e.Reason
-	case e.ExitCode == nil:
-		return "failed", "It did not end by itself."
-	case *e.ExitCode == 127 && j.Type == Notebook:
-		return "failed", "Papermill is not installed in this igloo. Use the Python data template, or install it."
-	case *e.ExitCode == 127:
-		return "failed", "The program was not found in the igloo."
-	case *e.ExitCode == 126:
-		return "failed", "The program could not be started: it may not be executable."
-	case *e.ExitCode == 137:
-		return "failed", "It was killed, most likely for using more memory than a job may (90% of the igloo's)."
-	}
-	return "failed", fmt.Sprintf("It ended with exit code %d.", *e.ExitCode)
+	return status, why
 }
 
 // jobActor is who starts igloos for jobs, and ends runs.

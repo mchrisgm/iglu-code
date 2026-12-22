@@ -81,6 +81,7 @@ func (r *reader) extensions(raw json.RawMessage) {
 		return
 	}
 	for _, id := range ids {
+		id = strings.ToLower(id) // as policies write them
 		switch {
 		case strings.HasPrefix(id, "-"): // asks to leave out one another file adds
 		case !agentapi.ExtensionID.MatchString(id):
