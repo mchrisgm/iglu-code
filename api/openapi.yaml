@@ -17184,6 +17184,9 @@ components:
         template_update:
           type: string
           description: A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none.
+        template_deprecated:
+          type: boolean
+          description: Its template version is deprecated, so the Dashboard says so (spec §12.7); absent unless deprecated.
         template_blocked_until:
           type: string
           format: date-time

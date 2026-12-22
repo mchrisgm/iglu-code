@@ -47,6 +47,7 @@ func (s *Service) SetTemplateStatus(ctx context.Context, id, version, status str
 // move to, and, when its version is blocked, when it will be stopped.
 type TemplateNote struct {
 	Update       string
+	Deprecated   bool
 	BlockedUntil time.Time
 }
 
@@ -61,7 +62,7 @@ func (s *Service) TemplateNotes(ctx context.Context) (func(template, version str
 	newest := map[string]string{} // the newest current version of each template seen so far
 	// Newest build first, so a current version seen before v was built after it.
 	for _, v := range versions {
-		n := TemplateNote{Update: newest[v.ID]}
+		n := TemplateNote{Update: newest[v.ID], Deprecated: v.Status == "deprecated"}
 		if v.Status == "blocked" && v.BlockedAt.Valid {
 			n.BlockedUntil = s.graceEnd(v.BlockedAt.Time)
 		}

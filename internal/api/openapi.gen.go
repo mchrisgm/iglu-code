@@ -7894,7 +7894,10 @@ type Igloo struct {
 
 	// TemplateBlockedUntil Its template version is blocked; when the grace period ends and it is saved and stopped (spec §12.7). Absent unless blocked.
 	TemplateBlockedUntil *time.Time `json:"template_blocked_until,omitempty"`
-	TemplateId           string     `json:"template_id"`
+
+	// TemplateDeprecated Its template version is deprecated, so the Dashboard says so (spec §12.7); absent unless deprecated.
+	TemplateDeprecated *bool  `json:"template_deprecated,omitempty"`
+	TemplateId         string `json:"template_id"`
 
 	// TemplateUpdate A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none.
 	TemplateUpdate  *string `json:"template_update,omitempty"`

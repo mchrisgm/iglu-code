@@ -113,7 +113,8 @@ has a current version built after the one the igloo came from. When its version 
 blocked, the card warns that it will be saved and stopped at the end of
 `igloos.blocked_template_grace_days`, and once that date has passed, that it stays
 stopped. `GET /api/igloos` carries both as `template_update` and
-`template_blocked_until`.
+`template_blocked_until`. A card whose version is deprecated shows **Template version
+deprecated** (`template_deprecated`).
 
 ## Patch now
 

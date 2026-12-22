@@ -152,6 +152,9 @@ func noted(out Igloo, note func(template, version string) igloos.TemplateNote) I
 	if n.Update != "" {
 		out.TemplateUpdate = &n.Update
 	}
+	if n.Deprecated {
+		out.TemplateDeprecated = &n.Deprecated
+	}
 	if !n.BlockedUntil.IsZero() {
 		out.TemplateBlockedUntil = &n.BlockedUntil
 	}

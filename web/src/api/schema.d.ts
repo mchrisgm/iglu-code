@@ -10170,6 +10170,8 @@ export interface components {
             template_version: string;
             /** @description A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none. */
             template_update?: string;
+            /** @description Its template version is deprecated, so the Dashboard says so (spec §12.7); absent unless deprecated. */
+            template_deprecated?: boolean;
             /**
              * Format: date-time
              * @description Its template version is blocked; when the grace period ends and it is saved and stopped (spec §12.7). Absent unless blocked.
