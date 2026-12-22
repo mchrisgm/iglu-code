@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/netip"
+	"net/url"
 	"reflect"
 	"slices"
 	"strings"
@@ -144,6 +145,28 @@ func TestReconcileRestoresTheBaselineFirewall(t *testing.T) {
 	got := f.fixes(t, id)
 	if len(got) != 2 || got[1] != "firewall" {
 		t.Errorf("fixes %v", got)
+	}
+}
+
+// §7.4: an igloo built before it had the igloo resolver gets it.
+func TestReconcilePointsTheIglooAtTheIglooResolver(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id, _, r := f.running(t, generous)
+	vmid := f.vmidOf(t, id)
+	if err := f.fake.Configure(ctx, "pve-mock", vmid, url.Values{"nameserver": {"192.168.1.1"}}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := r.Pass(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ct, _ := f.fake.Container(vmid); ct.Config.Get("nameserver") != "10.77.0.1" {
+		t.Errorf("nameserver %q", ct.Config.Get("nameserver"))
+	}
+	if n := len(slices.DeleteFunc(f.fixes(t, id), func(w string) bool { return w != "nameserver" })); n != 1 {
+		t.Errorf("corrected %d times", n)
 	}
 }
 

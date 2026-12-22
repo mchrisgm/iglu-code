@@ -28,6 +28,12 @@ connected, if they do not fit together.
 - Each igloo also gets a fixed, locally administered MAC address made from its id, so
   the firewall's MAC filter always matches it.
 
+## The resolver
+
+Iglu sets `network.igloo_dns` as each container's name server, since the firewall lets
+DNS out to that address alone. An igloo made before this gets it at the next reconcile
+pass; Proxmox applies it when the igloo next restarts.
+
 ## The firewall every igloo has
 
 Iglu turns on the container's Proxmox firewall with the IP and MAC filters, drops

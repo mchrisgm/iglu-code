@@ -129,6 +129,7 @@ func TestAQueuedIglooIsBuiltIsolatedAndStarted(t *testing.T) {
 		"description": "Iglu igloo " + id.String() + " owner olga@firm.example",
 		"tags":        "iglu;iglu-" + short + ";owner-" + strings.ReplaceAll(f.owner, "-", "")[:8],
 		"net0":        "name=eth0,bridge=vmbr1,hwaddr=" + strings.ToUpper(network.MAC(id).String()) + ",ip=10.77.0.3/24,gw=10.77.0.1,firewall=1",
+		"nameserver":  "10.77.0.1",
 	}
 	for k, v := range want {
 		if got := ct.Config.Get(k); got != v {

@@ -407,6 +407,10 @@ func containerConfig(net network.Config, plan store.ProvisionPlanRow, size sizes
 		"onboot": {"0"},
 		"tags":   {"iglu;iglu-" + plan.ShortID.String + ";owner-" + owner},
 	}
+	// §7.4: the firewall lets DNS out to the igloo resolver alone.
+	if net.DNS.IsValid() {
+		v.Set("nameserver", net.DNS.String())
+	}
 	maps.Copy(v, sizeConfig(size, have))
 	return v
 }

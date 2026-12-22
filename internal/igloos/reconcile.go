@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/netip"
+	"net/url"
 	"slices"
 	"strconv"
 	"sync"
@@ -318,6 +319,9 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) (err 
 	if err != nil {
 		return err
 	}
+	if err := r.resolver(ctx, t, have); err != nil {
+		return err
+	}
 	drives := r.driveStates(t, have)
 	files, err := r.firewall(ctx, t, settings, drives)
 	if err != nil {
@@ -337,6 +341,19 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) (err 
 	}
 	// Last: installing a language patch may take 20 minutes (spec §12.22).
 	return r.svc.patch(ctx, r.rollouts, t.ID, ents, settings)
+}
+
+// resolver points the container at the igloo resolver (spec §7.4). Proxmox
+// keeps the change pending until the next start. A cut igloo is left as it is.
+func (r *Reconciler) resolver(ctx context.Context, t store.ReconcileTargetsRow, have map[string]string) error {
+	dns := r.network.DNS
+	if t.NetworkCut || !dns.IsValid() || have["nameserver"] == dns.String() {
+		return nil
+	}
+	if err := r.svc.pve.Configure(ctx, t.Node, int(t.Vmid.Int32), url.Values{"nameserver": {dns.String()}}); err != nil {
+		return fmt.Errorf("resolver: %w", err)
+	}
+	return r.fixed(ctx, t, "nameserver", map[string]any{"before": have["nameserver"], "after": dns.String()})
 }
 
 // agentSteps configures the igloo's agent and records what it reports. It
