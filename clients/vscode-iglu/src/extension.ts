@@ -37,6 +37,11 @@ export function activate(context: vscode.ExtensionContext) {
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100)
   status.command = 'iglu.openIgloo'
   status.name = 'Iglu'
+  const downloads = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 99)
+  downloads.command = 'iglu.downloads'
+  downloads.name = 'Iglu downloads'
+  downloads.text = '$(cloud-download) Downloads'
+  downloads.tooltip = 'Take files out of the igloo, in Iglu'
 
   const none = (): Row[] => []
   const panels = {
@@ -85,11 +90,14 @@ export function activate(context: vscode.ExtensionContext) {
     if (info && info.sites.length > 0) done('site')
     if (!info) {
       status.hide()
+      downloads.hide()
       return
     }
     status.text = `$(home) ${statusText(info, Date.now())}`
     status.tooltip = 'Your igloo. Click to open it in Iglu.'
     status.show()
+    if (info.links.downloads) downloads.show()
+    else downloads.hide()
     for (const message of pinWarnings(info, saidPins)) {
       saidPins.add(message)
       // Access to Language versions is asked for in the igloo's Edit settings.
@@ -129,12 +137,16 @@ export function activate(context: vscode.ExtensionContext) {
 
   context.subscriptions.push(
     status,
+    downloads,
     vscode.commands.registerCommand('iglu.refresh', refresh),
     vscode.commands.registerCommand('iglu.finish', open((i) => i.links.finish)),
     vscode.commands.registerCommand('iglu.openIgloo', open((i) => i.links.igloo)),
     vscode.commands.registerCommand('iglu.help', open((i) => i.links.help)),
     vscode.commands.registerCommand('iglu.settings', open((i) => i.links.settings)),
     vscode.commands.registerCommand('iglu.savePoints', open((i) => i.links.save_points)),
+    vscode.commands.registerCommand('iglu.downloads', () =>
+      info && !info.links.downloads ? vscode.window.showInformationMessage('Files may not be downloaded from this igloo.') : open((i) => i.links.downloads!)(),
+    ),
     vscode.commands.registerCommand('iglu.keepWorking', async () => {
       try {
         await keepWorking(socketPath)

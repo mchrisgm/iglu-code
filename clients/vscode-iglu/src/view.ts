@@ -57,6 +57,7 @@ export function iglooRows(info: EditorInfo): Row[] {
     { label: 'Finish…', tooltip: 'Save the igloo and stop it, in Iglu', command: { id: 'iglu.finish' }, icon: 'check' },
     { label: 'Settings', tooltip: 'Change the igloo’s settings, in Iglu', command: { id: 'iglu.settings' }, icon: 'settings-gear' },
     { label: 'Save points', tooltip: 'See and use the igloo’s save points, in Iglu', command: { id: 'iglu.savePoints' }, icon: 'history' },
+    ...(info.links.downloads ? [{ label: 'Downloads', tooltip: 'Take files out of the igloo, in Iglu', command: { id: 'iglu.downloads' }, icon: 'cloud-download' }] : []),
   ]
 }
 

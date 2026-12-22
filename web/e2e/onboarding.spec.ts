@@ -55,7 +55,7 @@ test('a newcomer is welcomed, finds help and gets started', async ({ page }, tes
   await expect(help).toBeHidden()
   await page.getByRole('button', { name: 'Help' }).click()
   await expect(help.getByRole('heading', { name: /Your dashboard/ })).toBeVisible()
-  await expect(help.getByText('This page')).toBeVisible()
+  await expect(help.getByText('This page', { exact: true })).toBeVisible()
   await help.getByText('Keyboard shortcuts').click()
   await checked(page)
   await shoot(page, 'help-panel', project, false)

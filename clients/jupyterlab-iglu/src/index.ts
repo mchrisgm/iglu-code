@@ -115,6 +115,7 @@ class Sidebar extends Widget {
           button('Finish…', () => openLink(i.links.finish), 'Save the igloo and stop it, in Iglu'),
           button('Settings', () => openLink(i.links.settings)),
           button('Save points', () => openLink(i.links.save_points)),
+          ...(i.links.downloads ? [button('Downloads', () => openLink(i.links.downloads!), 'Take files out of the igloo, in Iglu')] : []),
         ),
       ),
       section(

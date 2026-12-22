@@ -91,6 +91,11 @@
         "category": "Iglu"
       },
       {
+        "command": "iglu.downloads",
+        "title": "Downloads",
+        "category": "Iglu"
+      },
+      {
         "command": "iglu.keepWorking",
         "title": "Keep working",
         "category": "Iglu"

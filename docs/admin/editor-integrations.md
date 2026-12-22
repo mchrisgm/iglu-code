@@ -39,6 +39,7 @@ Each action with side effects is a link into Iglu, tagged `source=editor`:
 | Finish | `…/igloos/<id>?action=finish&source=editor` |
 | Settings | `…/igloos/<id>?action=settings&source=editor` |
 | Save points | `…/igloos/<id>?action=save-points&source=editor` |
+| Downloads, unless file download is off | `…/igloos/<id>?tab=downloads&source=editor` |
 | Name this port | `…/igloos/<id>?action=host-port&port=<port>&source=editor` |
 | Rename a site | `…/igloos/<id>?action=rename-site&site=<name>&source=editor` |
 | Request access to a source | `…/igloos/<id>?action=request-access&data=<slug>&source=editor` |
@@ -72,10 +73,11 @@ machine the server runs on.
 builds `iglu.vsix`. It adds:
 
 - **Status bar**: the igloo's name, state and "idle stop in 25 min". Ten minutes before an
-  idle stop it warns once, with **Keep working**, which counts as use.
+  idle stop it warns once, with **Keep working**, which counts as use. Beside it,
+  **Downloads** opens the igloo's Downloads panel in Iglu, unless file download is off.
 - **Iglu view** in the activity bar:
   - **Igloo**: apps, size, template version and any newer version, and Finish…,
-    Settings and Save points (deep links).
+    Settings, Save points and Downloads (deep links).
   - **Data**: the attached sources with environment, mode and status; Copy snippet
     (Python, R, SQL), Test connection and Copy environment variable names; and
     Request access for sources that can be asked for.
@@ -87,7 +89,7 @@ builds `iglu.vsix`. It adds:
   - **Help**: Iglu's help panel, keyboard shortcuts and a link to the igloo in Iglu.
 - **Commands**: "Iglu: Finish…", "Iglu: Insert data snippet", "Iglu: Keep working",
   "Iglu: Name this port…", "Iglu: Test connection", "Iglu: Help", "Iglu: Settings",
-  "Iglu: Save points", "Iglu: Open the igloo in Iglu".
+  "Iglu: Save points", "Iglu: Downloads", "Iglu: Open the igloo in Iglu".
 - **Formatters**: ruff for Python, prettier for JavaScript, TypeScript, JSON, CSS,
   Markdown and YAML (spec §12.21), as defaults the user can change.
 
@@ -105,7 +107,7 @@ extension and a small server extension. `python -m build --wheel` there builds
 It adds:
 
 - **Iglu sidebar** (left side, "Iglu"): the igloo's name, apps, size, template
-  version, state, idle-stop time and the Finish…, Settings and Save points deep links;
+  version, state, idle-stop time and the Finish…, Settings, Save points and Downloads deep links;
   **Data** with Insert snippet (adds a cell below the current one), Copy snippet,
   Test connection and Copy variable names; **Request access**; **Hosting**, **Jobs**,
   **Learn** and **Help** as in VS Code.

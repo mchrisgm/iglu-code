@@ -18,7 +18,7 @@ func TestEditorsAreToldAboutTheIglooAndKeepWorkingCountsAsUse(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, 20000, 20099)
 	f.BaseURL = "https://iglu.example"
-	e := ents{"igloos.idle_stop_minutes": "60"}
+	e := ents{"igloos.idle_stop_minutes": "60", "features.file_download": `"approval"`}
 	maps.Copy(e, generous)
 	id, d, r := f.running(t, e)
 	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET settings_json = settings_json || '{"igloos.idle_stop_minutes":60}' WHERE id = $1`, id); err != nil {
@@ -44,6 +44,10 @@ func TestEditorsAreToldAboutTheIglooAndKeepWorkingCountsAsUse(t *testing.T) {
 		if !strings.HasPrefix(link, page+"?action=") || !strings.HasSuffix(link, "&source=editor") {
 			t.Errorf("link %s", link)
 		}
+	}
+
+	if got.Links.Downloads != "" {
+		t.Errorf("downloads link %q though files may not leave", got.Links.Downloads)
 	}
 
 	// Unchanged: not sent again.
@@ -80,6 +84,17 @@ func TestEditorsAreToldAboutTheIglooAndKeepWorkingCountsAsUse(t *testing.T) {
 	shown := d.editor[len(d.editor)-1]
 	if len(shown.Sites) != 1 || shown.Sites[0].URL != "https://iglu.example/sites/open?name=myriskapp" || shown.IdleStopAt != nil {
 		t.Errorf("with a site: %+v, idle stop %v", shown.Sites, shown.IdleStopAt)
+	}
+
+	// Where files leave through approval, the editors link the Downloads panel.
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET settings_json = settings_json || '{"features.file_download":"approval"}' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if link := d.editor[len(d.editor)-1].Links.Downloads; link != page+"?tab=downloads&source=editor" {
+		t.Errorf("downloads link %q", link)
 	}
 }
 

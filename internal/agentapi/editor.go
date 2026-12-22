@@ -70,6 +70,9 @@ type EditorLinks struct {
 	Help       string `json:"help"`
 	HostPort   string `json:"host_port"`
 	RenameSite string `json:"rename_site"`
+	// Downloads opens the Downloads panel (§16.2); empty when files may not
+	// leave the igloo.
+	Downloads string `json:"downloads,omitempty"`
 	// Report a problem (§13.5) joins when that feature lands.
 }
 

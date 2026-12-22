@@ -46,6 +46,15 @@ func (r *Reconciler) editorInfo(t store.ReconcileTargetsRow, settings []byte) (a
 	if r.notes != nil {
 		info.TemplateUpdate = r.notes(t.TemplateID, t.TemplateVersion).Update
 	}
+	var v struct {
+		Download string `json:"features.file_download"`
+	}
+	if err := json.Unmarshal(settings, &v); err != nil {
+		return agentapi.EditorInfo{}, err
+	}
+	if v.Download != "" && v.Download != "off" {
+		info.Links.Downloads = page + "?tab=downloads&source=editor"
+	}
 	idle, minutes, err := idleEnd(settings, t.LastActiveAt.Time)
 	if err != nil {
 		return agentapi.EditorInfo{}, err
@@ -65,7 +74,7 @@ func (s *Service) editorUnderReview(ctx context.Context, ig Igloo, agent Agent) 
 	info, err := (&Reconciler{svc: s}).editorInfo(store.ReconcileTargetsRow{ID: ig.ID, Name: ig.Name,
 		TemplateID: ig.TemplateID, TemplateVersion: ig.TemplateVersion, AppsJson: ig.AppsJson}, ig.SettingsJson)
 	if err == nil {
-		info.IdleStopAt, info.Status = nil, "quarantined"
+		info.IdleStopAt, info.Status, info.Links.Downloads = nil, "quarantined", ""
 		err = agent.SetEditor(ctx, info)
 	}
 	if err != nil {

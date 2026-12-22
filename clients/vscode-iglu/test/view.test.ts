@@ -49,6 +49,7 @@ test('the igloo panel shows apps, size and the update, and links into Iglu', () 
   assert.equal(rows[1].description, '2 cores · 4 GB memory · 20 GB disk')
   assert.equal(rows[2].description, 'python-data 2026.12.1 · 2026.12.2 available')
   assert.deepEqual(rows.filter((r) => r.command).map((r) => r.command!.id), ['iglu.finish', 'iglu.settings', 'iglu.savePoints'])
+  assert.equal(iglooRows({ ...info, links: { ...info.links, downloads: 'd' } }).at(-1)!.command!.id, 'iglu.downloads')
 })
 
 test('empty panels say so, and sources carry their actions', () => {
