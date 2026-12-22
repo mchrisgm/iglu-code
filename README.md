@@ -77,6 +77,11 @@ In this order. Each guide names what it needs from the one before.
 12. **Settings sync and dotfiles**, for people who want their own editor and shell setup in each
     igloo: [Settings sync and dotfiles](docs/admin/settings-sync.md). A dotfiles script runs with
     the person's own rights in the igloo and no more.
+13. **`iglu mcp`**, for people whose AI assistant, on their own computer, should work with their
+    igloos: [Iglu for AI assistants](docs/admin/command-line.md#iglu-for-ai-assistants). Whatever
+    its tools return, such as igloo names, statuses and the ends of job logs, goes to the AI
+    service that person's assistant uses. A log can hold far more than a name, so logs have a
+    switch of their own.
 
 ## Operations
 
@@ -558,15 +563,16 @@ Iglu is built in three tiers (spec §0). The core tier (P0) and governed use (P1
 built; the gaps they leave are listed under "Known gaps" in [STATUS.md](STATUS.md), each
 with its decision or issue.
 
-**Scale and convenience (P2), not built yet:** `iglu mcp` (§26.4), Packer VM templates
-(§12.7), branch protection (§10.1), config-as-code
-(§13.4), metering and chargeback (§14), anomaly alerts (§17), encryption-at-rest checks
+**Scale and convenience (P2), not built yet:** Packer VM templates (§12.7), branch
+protection (§10.1), config-as-code (§13.4), metering and chargeback (§14), anomaly alerts (§17), encryption-at-rest checks
 (§18), repo-declared setup (§11.1), PR environments (§11.2), duplicate,
-transfer and export (§25), settings sync and local IDE access (§26), command auditing
+transfer and export (§25), command auditing
 (§12.13), read-only sharing and support access (§12.14), cold archive, server HA and DR
 (§15.3), rolling upgrades (§15.4), team templates (§12.16), GPU workspaces (§12.17), VM
 and Windows workspaces (§12.18), live collaboration (§12.19) and ticketing (§13.5).
-Kerberos sign-in to data sources (§8.2) is a future option and is not offered.
+Kerberos sign-in to data sources (§8.2) is a future option and is not offered. Nor is a remote
+MCP endpoint (§26.4), which an AI assistant would reach over HTTPS and sign in to with OAuth:
+`iglu mcp` runs on the person's own computer.
 
 **Out of scope:** email and Teams delivery of notifications (§22); only the alert
 webhook (§17.4) sends anything outside Iglu.

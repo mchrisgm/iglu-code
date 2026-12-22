@@ -35,6 +35,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `settings_sync.clear` | settings_sync | Someone deleted every version of their editor settings. | `versions`: how many |
 | `dotfiles.set` | dotfiles | Someone chose the repository their new igloos get dotfiles from (spec §26.2). | `provider`, `repo`, `script` |
 | `dotfiles.clear` | dotfiles | Someone removed that choice. | |
+| `mcp.call` | mcp_tool | An AI assistant called a tool of `iglu mcp` (spec §26.4), named by the target. A call that policy refuses is `denied`. Calls over the limit per minute are recorded up to that same number per minute. | `arguments` (secrets masked, 200 characters each), `action`, `client` (`mcp`), `result`: `ok`, `preview`, or the refusal's code, such as `mcp_off`, `read_only`, `logs_off`, `rate_limited`, `bad_arguments`, `not_found`, `bad_preview` or `preview_expired` |
 | `tunnel.open` | tunnel | The `iglu` command opened a port of an igloo, or one of its sites, on its person's computer. One event for each port or site, not for each connection. | `igloo_id`, `port` and, for a site, `site_id` |
 | `tunnel.close` | tunnel | The tunnel ended. | As `tunnel.open`, with `reason` (`finished`, `signed_out`, `killed`, `not_allowed`, `quarantined`, `emergency_stop`, `site_closed`, `not_owner`, `stopping`, `server_stopped` or `unchecked`), `bytes_in` (to the igloo) and `bytes_out` |
 | `tunnel.kill` | tunnel | Someone closed a tunnel from the live console. | `igloo_id`, `port` or `site_id`, `owner` |
