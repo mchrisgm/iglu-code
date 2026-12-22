@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -164,6 +165,33 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 	return out, nil
 }
 
+// addRForRStudio gives an igloo that will run RStudio an R version, the
+// policy's default or else the newest allowed, since RStudio cannot start
+// without one (spec §12.15). With none offered the dialog says so.
+func (s *Server) addRForRStudio(ctx context.Context, n *igloos.NewIgloo, offers []runtimes.Offer) error {
+	i := slices.IndexFunc(offers, func(o runtimes.Offer) bool { return o.Lang == "r" })
+	if _, has := n.Runtimes["r"]; has || i < 0 {
+		return nil
+	}
+	templates, err := s.igloos.Templates(ctx)
+	if err != nil {
+		return err
+	}
+	settings, err := json.Marshal(n.Settings)
+	if err != nil {
+		return err
+	}
+	for _, t := range templates {
+		if t.ID == n.Template && slices.Contains(igloos.AppsOf(settings, t.Apps), "rstudio") {
+			if n.Runtimes == nil {
+				n.Runtimes = map[string]runtimes.Choice{}
+			}
+			n.Runtimes["r"] = runtimes.Choice{Version: cmp.Or(offers[i].Default, offers[i].Versions[0].Version), Source: "policy"}
+		}
+	}
+	return nil
+}
+
 // runtimeOffers are the versions an igloo may be given under allowed (an
 // igloo's or a person's runtimes.allowed), with the person's defaults
 // (spec §12.22); none without a catalogue.
@@ -317,6 +345,9 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 		return *refusal, err
 	}
 	n.Settings = normalised
+	if err := s.addRForRStudio(ctx, &n, offers); err != nil {
+		return answer{}, err
+	}
 	// The person's igloo naming rules (spec §10.1); a practice igloo is
 	// named by Iglu.
 	if n.Practice == "" && s.namingRules != nil {

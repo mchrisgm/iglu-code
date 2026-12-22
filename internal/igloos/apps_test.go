@@ -91,3 +91,25 @@ func TestAppsChangeLiveAndEachAddOrRemoveIsAudited(t *testing.T) {
 		t.Errorf("states %+v", rec.States)
 	}
 }
+
+// RStudio added in Edit settings brings R with it, or it could not start (§12.15).
+func TestAddingRStudioInstallsRWhenTheIglooHasNone(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	e := ents{"workspace.apps": `["vscode","rstudio"]`, "runtimes.allowed": `{"r": ["4.*"]}`}
+	maps.Copy(e, generous)
+	id, d, r := f.running(t, e)
+	sum := strings.Repeat("c", 64)
+	f.exec(t, `UPDATE templates SET apps = '{vscode,rstudio}'`)
+	f.exec(t, `INSERT INTO runtimes (lang, version, status, artifact_ref, sha256, published_at) VALUES
+		('r', '4.5.1', 'supported', '`+sum+`', '`+sum+`', now()), ('r', '4.6.2', 'current', '`+sum+`', '`+sum+`', now())`)
+	f.exec(t, `UPDATE igloos SET settings_json = settings_json || '{"workspace.apps":["vscode","rstudio"],"runtimes.allowed":{"r":["4.*"]}}' WHERE id = $1`, id)
+	for range 2 { // installed once
+		if err := r.Pass(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(d.runtimes) != 1 || d.runtimes[0].Defaults["r"] != "4.6.2" {
+		t.Fatalf("the agent was asked %+v", d.runtimes)
+	}
+}

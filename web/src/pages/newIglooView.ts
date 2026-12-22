@@ -152,6 +152,11 @@ export function withShippedApps(settings: Record<string, unknown>, shipped: stri
   return { ...settings, 'workspace.apps': apps.filter((a) => shipped.includes(String(a))) }
 }
 
+/** RStudio is picked and ships, but no R version is offered, so it cannot start (spec §12.15). */
+export function rstudioWithoutR(apps: unknown, shipped: string[] | undefined, languages: { lang: string }[]): boolean {
+  return Array.isArray(apps) && apps.includes('rstudio') && (!shipped || shipped.includes('rstudio')) && !languages.some((l) => l.lang === 'r')
+}
+
 /** How far a clone has got, from the status detail the server writes while git receives (spec §10). */
 export function cloneProgress(detail: string | undefined): number | undefined {
   const m = /^Cloning .+ \((\d{1,3})%\)$/.exec(detail ?? '')

@@ -10,7 +10,7 @@ import { NewIglooData, type Picks } from './NewIglooData'
 import { mayCreateRepos, ProjectStart } from './ProjectFields'
 import { reposPath, type ProjectChoices, type ProjectDetail } from './projectView'
 import { busy, statusLabel, type Igloo } from './iglooView'
-import { changedSettings, choiceWord, progress, ruledName, sections, startOfProject, suggestName, summary, withShippedApps, type Drawn, cloneProgress, startTemplate } from './newIglooView'
+import { changedSettings, choiceWord, progress, ruledName, sections, startOfProject, suggestName, summary, rstudioWithoutR, withShippedApps, type Drawn, cloneProgress, startTemplate } from './newIglooView'
 import './new-igloo.css'
 import { chosenRuntimes, langName, pickerLabel } from './runtimeView'
 import { severityText } from './templateView'
@@ -502,6 +502,11 @@ function SetUp({ loaded, taken, editing, project: given, onDirty, onCancel, onCr
           <Part id={anchor('languages')} title="Languages">
             <Languages igloo={editing} onUpgraded={(igloo) => onSaved({ igloo, restart: [] })} />
           </Part>
+        )}
+        {rstudioWithoutR(settings['workspace.apps'], shipped, choices.languages) && (
+          <p className="notice" role="status">
+            RStudio is picked, but no R version is offered to you, so RStudio will not start. Ask an admin to publish R, or for access to Language versions.
+          </p>
         )}
         {drawn.map((section) => (
           <Part key={section.id} id={anchor(section.id)} title={section.name}>
