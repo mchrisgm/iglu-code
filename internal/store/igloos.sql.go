@@ -1541,7 +1541,7 @@ SELECT i.id, i.short_id, i.owner_id, i.name, i.settings_json, i.vmid, i.node, i.
        -- The owner's sign-in name: the Microsoft UPN, else the GitHub login.
        coalesce((SELECT login FROM identities d WHERE d.user_id = i.owner_id
                  ORDER BY d.provider <> 'microsoft', d.linked_at LIMIT 1), '')::text AS upn,
-       i.template_id, i.template_version,
+       i.template_id, i.template_version, i.practice,
        t.vmid AS template_vmid, t.status AS template_status
 FROM igloos i
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
@@ -1562,6 +1562,7 @@ type ProvisionPlanRow struct {
 	Upn             string
 	TemplateID      string
 	TemplateVersion string
+	Practice        bool
 	TemplateVmid    pgtype.Int4
 	TemplateStatus  pgtype.Text
 }
@@ -1584,6 +1585,7 @@ func (q *Queries) ProvisionPlan(ctx context.Context, id pgtype.UUID) (ProvisionP
 		&i.Upn,
 		&i.TemplateID,
 		&i.TemplateVersion,
+		&i.Practice,
 		&i.TemplateVmid,
 		&i.TemplateStatus,
 	)

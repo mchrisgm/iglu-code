@@ -23,23 +23,25 @@ type Activity struct {
 // Starting an igloo is also resuming it when it was saved; the audit entry
 // does not say which, so a start counts as both.
 var activityEvents = map[string][]string{
-	"igloo.create":           {"igloo.created"},
-	"igloo.start":            {"igloo.started", "igloo.resumed"},
-	"igloo.finish":           {"igloo.saved"},
-	"igloo.open":             {"igloo.opened"},
-	"access_request.create":  {"access_request.submitted"},
-	"data_request.create":    {"access_request.submitted"},
-	"access_request.decide":  {"access_request.decided"},
-	"data_request.decide":    {"access_request.decided"},
-	"download.request":       {"download.requested"},
-	"download.approve":       {"download.decided"},
-	"download.reject":        {"download.decided"},
-	"site.create":            {"site.named"}, // naming a site is making one (§24.4)
-	"project.create":         {"project.created"},
-	"data.attach":            {"data_source.attached"},
-	"access_review.decide":   {"review.decided"},
-	"change_request.approve": {"change.decided"},
-	"change_request.reject":  {"change.decided"},
+	"igloo.create":               {"igloo.created"},
+	"igloo.start":                {"igloo.started", "igloo.resumed"},
+	"igloo.finish":               {"igloo.saved"},
+	"igloo.open":                 {"igloo.opened"},
+	"access_request.create":      {"access_request.submitted"},
+	"data_request.create":        {"access_request.submitted"},
+	"access_request.decide":      {"access_request.decided"},
+	"data_request.decide":        {"access_request.decided"},
+	"download.request":           {"download.requested"},
+	"download.approve":           {"download.decided"},
+	"download.reject":            {"download.decided"},
+	"site.create":                {"site.named"}, // naming a site is making one (§24.4)
+	"project.create":             {"project.created"},
+	"data.attach":                {"data_source.attached"},
+	"access_review.decide":       {"review.decided"},
+	"change_request.approve":     {"change.decided"},
+	"change_request.reject":      {"change.decided"},
+	"ops.emergency_stop":         {"emergency_stop.started"},
+	"ops.emergency_stop_restore": {"emergency_stop.released"},
 	// A step done inside the workspace, reported by the igloo's agent;
 	// target_id is walkthrough/step.
 	"tutorial.workspace_step": {"tutorial.workspace_step"},

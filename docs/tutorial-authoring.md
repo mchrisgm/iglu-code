@@ -138,6 +138,8 @@ them. `owner: me` may be added to say so, and changes nothing: nobody else's act
 | `site.named` | names a hosted site |
 | `project.created` | makes a project |
 | `data_source.attached` | attaches a data source to an igloo |
+| `emergency_stop.started` | starts an emergency stop |
+| `emergency_stop.released` | releases an emergency stop |
 | `review.decided` | keeps or removes someone's access in a review |
 | `change.decided` | approves or rejects a change request |
 | `tutorial.workspace_step` | does a step inside an editor; `target_id` is the tutorial and step, such as `walkthrough/terminal` |

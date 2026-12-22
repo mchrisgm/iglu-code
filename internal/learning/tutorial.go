@@ -28,7 +28,7 @@ var Events = []string{
 	"igloo.created", "igloo.started", "igloo.opened", "igloo.saved", "igloo.resumed",
 	"access_request.submitted", "access_request.decided", "download.requested", "download.decided",
 	"site.named", "job.scheduled", "project.created", "data_source.attached", "review.decided",
-	"change.decided", "tutorial.workspace_step",
+	"change.decided", "emergency_stop.started", "emergency_stop.released", "tutorial.workspace_step",
 }
 
 // DefaultPassMark is the share of quiz answers, in percent, that passes a

@@ -338,3 +338,17 @@ func TestACheckedInIglooIsFinishedBeforeTheNextOneIsBuilt(t *testing.T) {
 		t.Errorf("the queued igloo is %s, want it to wait", status)
 	}
 }
+
+// A practice igloo is tagged so an emergency stop's tag scope can drill on
+// practice igloos alone (spec §29.3).
+func TestAPracticeIglooIsTagged(t *testing.T) {
+	ip := netip.MustParseAddr("10.77.0.3")
+	plan := store.ProvisionPlanRow{OwnerID: pgtype.UUID{Valid: true}, ShortID: pgtype.Text{String: "abc", Valid: true}, Ip: &ip}
+	for practice, want := range map[bool]bool{true: true, false: false} {
+		plan.Practice = practice
+		tags := containerConfig(testNetwork, plan, sizes{}, nil).Get("tags")
+		if strings.Contains(tags, ";iglu-practice") != want {
+			t.Errorf("practice %v: tags %q", practice, tags)
+		}
+	}
+}

@@ -1,5 +1,5 @@
 id: kill-switch-drill
-version: 1
+version: 2
 title: Run a kill-switch drill
 summary: Practise an emergency stop safely, in mock or practice scope.
 audience: [admin]
@@ -7,13 +7,15 @@ duration_min: 6
 requires: "'ops.emergency_stop' in permissions"
 steps:
   - title: Emergency stops
-    body: "An emergency stop halts igloos at once. Practise in mock mode, or scope it to practice igloos only."
+    body: "An emergency stop halts igloos at once. Practise in mock mode, or scope it to the Proxmox tag iglu-practice, which only practice igloos carry."
     target: ops-new-stop
     where: the New stop button on the Operations page
     route: /admin/operations
   - title: Confirm
     target: ops-stop-confirm
     where: the confirm button in the stop dialog
+    complete_when: { event: emergency_stop.started }
   - title: Release
     target: ops-release
     where: the Release button on the running stop
+    complete_when: { event: emergency_stop.released }
