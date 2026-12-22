@@ -11,6 +11,43 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const billingChoices = `-- name: BillingChoices :many
+WITH RECURSIVE up (group_id, depth) AS (
+    SELECT m, 0 FROM member_groups_of($1::uuid) AS m
+    UNION
+    SELECT p.parent_group_id, u.depth + 1 FROM up u JOIN group_parents p ON p.group_id = u.group_id WHERE u.depth < 10
+)
+SELECT id, name, is_builtin FROM groups WHERE is_builtin OR id IN (SELECT group_id FROM up) ORDER BY lower(name), id
+`
+
+type BillingChoicesRow struct {
+	ID        pgtype.UUID
+	Name      string
+	IsBuiltin bool
+}
+
+// The groups someone is in, themselves or through a group below, and the
+// built-in one everyone is in, by name (spec §14.2).
+func (q *Queries) BillingChoices(ctx context.Context, person pgtype.UUID) ([]BillingChoicesRow, error) {
+	rows, err := q.db.Query(ctx, billingChoices, person)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BillingChoicesRow
+	for rows.Next() {
+		var i BillingChoicesRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.IsBuiltin); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteGroupQuotaSamplesBefore = `-- name: DeleteGroupQuotaSamplesBefore :exec
 DELETE FROM group_quota_samples WHERE at < $1
 `
@@ -455,6 +492,25 @@ func (q *Queries) QuotaChain(ctx context.Context, groupID pgtype.UUID) ([]QuotaC
 		return nil, err
 	}
 	return items, nil
+}
+
+const setIglooBillingGroup = `-- name: SetIglooBillingGroup :execrows
+UPDATE igloos SET billing_group_id = $1 WHERE id = $2 AND status IN ('stopped', 'saved')
+`
+
+type SetIglooBillingGroupParams struct {
+	BillingGroupID pgtype.UUID
+	ID             pgtype.UUID
+}
+
+// Moves a stopped or saved igloo to another billing group (spec §14.2); its
+// hours so far stay with the one before.
+func (q *Queries) SetIglooBillingGroup(ctx context.Context, arg SetIglooBillingGroupParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setIglooBillingGroup, arg.BillingGroupID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const stampGroupQuota = `-- name: StampGroupQuota :exec

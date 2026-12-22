@@ -52,7 +52,16 @@ func (s *Server) EditIglooSettings(ctx context.Context, request EditIglooSetting
 	if refusal != nil || err != nil {
 		return *refusal, err
 	}
-	ig, restart, err := s.igloos.EditSettings(ctx, request.Id.String(), audit.Event{Actor: s.auditActor(ctx, session), RequestID: RequestID(ctx)}, settings)
+	billTo := ""
+	if b.BillingGroup != nil && b.BillingGroup.String() != ig.BillingGroupID.String() {
+		var no *refused
+		if billTo, no, err = s.pickBilling(ctx, session.UserID, ents, b.BillingGroup.String()); err != nil {
+			return nil, err
+		} else if no != nil {
+			return refusedAnswer(*no)
+		}
+	}
+	ig, restart, err := s.igloos.EditSettings(ctx, request.Id.String(), audit.Event{Actor: s.auditActor(ctx, session), RequestID: RequestID(ctx)}, settings, billTo)
 	var busy *igloos.Busy
 	var no *igloos.Refusal
 	switch {

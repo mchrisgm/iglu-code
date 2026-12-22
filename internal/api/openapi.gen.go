@@ -6876,6 +6876,15 @@ type BarrierSuspension struct {
 // BarrierSuspensionKind defines model for BarrierSuspension.Kind.
 type BarrierSuspensionKind string
 
+// BillingChoices Who a new igloo is billed to (spec §14.2).
+type BillingChoices struct {
+	// Default The team whose policy gives the person the most cores. Absent when they are in none.
+	Default *NamedRef `json:"default,omitempty"`
+
+	// Groups The teams they may bill it to instead, by name. Empty unless `usage.allow_billing_group_choice` is on.
+	Groups []NamedRef `json:"groups"`
+}
+
 // BreakGlassSignIn defines model for BreakGlassSignIn.
 type BreakGlassSignIn struct {
 	Code     string `json:"code"`
@@ -7437,6 +7446,18 @@ type ConfigBackups struct {
 	// Path Where nightly backups go; empty when there are none.
 	Path          string `json:"path"`
 	RetentionDays int    `json:"retention_days"`
+}
+
+// CostEstimate defines model for CostEstimate.
+type CostEstimate struct {
+	Currency string `json:"currency"`
+
+	// Days How many days of the month (`usage.estimate_days`).
+	Days int `json:"days"`
+
+	// HoursPerDay How long a day it is assumed to run (`usage.estimate_hours_per_day`).
+	HoursPerDay int     `json:"hours_per_day"`
+	Monthly     float64 `json:"monthly"`
 }
 
 // DLPPattern A named regular expression of the DLP library that download approval scans text with (spec §16.1).
@@ -8956,8 +8977,11 @@ type Igloo struct {
 	// §12.15), as its agent was last asked: code-server before the
 	// first push. `state` is what systemd last reported in the igloo:
 	// `not_reported` until the agent answers.
-	Apps      []IglooApp `json:"apps"`
-	CreatedAt time.Time  `json:"created_at"`
+	Apps []IglooApp `json:"apps"`
+
+	// BillingGroup The team it is billed to (spec §14.2), if any.
+	BillingGroup *openapi_types.UUID `json:"billing_group,omitempty"`
+	CreatedAt    time.Time           `json:"created_at"`
 
 	// Crossing On one igloo read by someone other than its owner: the wall crossing
 	// (spec §5.9) that lets them reach it across an information barrier,
@@ -9082,8 +9106,11 @@ type IglooChoices struct {
 	// enabled, allowed by their policies and, in gateway-only mode,
 	// through the gateway. By name.
 	AiProviders []AIProviderChoice `json:"ai_providers"`
-	Categories  []SettingCategory  `json:"categories"`
-	Counts      struct {
+
+	// Billing Who a new igloo is billed to (spec §14.2).
+	Billing    *BillingChoices   `json:"billing,omitempty"`
+	Categories []SettingCategory `json:"categories"`
+	Counts     struct {
 		Igloos     int `json:"igloos"`
 		MaxIgloos  int `json:"max_igloos"`
 		MaxRunning int `json:"max_running"`
@@ -10298,6 +10325,11 @@ type NamingRuleDraftUserEditable string
 
 // NewIgloo defines model for NewIgloo.
 type NewIgloo struct {
+	// BillingGroup The team it is billed to (spec §14.2), from the choices'
+	// `billing`; the default when left out. Another one answers 422
+	// `billing_group`.
+	BillingGroup *openapi_types.UUID `json:"billing_group,omitempty"`
+
 	// Data Data sources to attach once it is made, each checked as for
 	// attaching to an igloo (spec §8.4); one that may not be attached
 	// answers 422 `data_not_allowed` with `details.sources`.
@@ -11066,8 +11098,11 @@ type ProvisionedIgloo struct {
 	// §12.15), as its agent was last asked: code-server before the
 	// first push. `state` is what systemd last reported in the igloo:
 	// `not_reported` until the agent answers.
-	Apps      []IglooApp `json:"apps"`
-	CreatedAt time.Time  `json:"created_at"`
+	Apps []IglooApp `json:"apps"`
+
+	// BillingGroup The team it is billed to (spec §14.2), if any.
+	BillingGroup *openapi_types.UUID `json:"billing_group,omitempty"`
+	CreatedAt    time.Time           `json:"created_at"`
 
 	// Crossing On one igloo read by someone other than its owner: the wall crossing
 	// (spec §5.9) that lets them reach it across an information barrier,
@@ -11955,12 +11990,21 @@ type SettingViolationCode string
 
 // SettingsCheck defines model for SettingsCheck.
 type SettingsCheck struct {
+	// BillingGroup The group it would be billed to, as for creating one; the default when left out.
+	BillingGroup *openapi_types.UUID `json:"billing_group,omitempty"`
+
 	// Settings Igloo setting key → chosen value. Leave a setting out to take its default.
 	Settings map[string]any `json:"settings"`
 }
 
 // SettingsChecked defines model for SettingsChecked.
 type SettingsChecked struct {
+	// Budgets The budgets it would count against, its own group's first. Absent without metering.
+	Budgets *[]BudgetStatus `json:"budgets,omitempty"`
+
+	// Estimate What an igloo with these settings would cost in a month. Absent when no rates are set.
+	Estimate *CostEstimate `json:"estimate,omitempty"`
+
 	// Settings Every igloo setting key → the value it would have.
 	Settings   map[string]any     `json:"settings"`
 	Violations []SettingViolation `json:"violations"`
@@ -15702,6 +15746,9 @@ type GetCapacityEstimateParams struct {
 	Cores    int `form:"cores" json:"cores"`
 	MemoryMb int `form:"memory_mb" json:"memory_mb"`
 	DiskGb   int `form:"disk_gb" json:"disk_gb"`
+
+	// BillingGroup The group it would be billed to, from the choices; the default one when left out.
+	BillingGroup *openapi_types.UUID `form:"billing_group,omitempty" json:"billing_group,omitempty"`
 }
 
 // DecideDataAccessRequestJSONBody defines body for DecideDataAccessRequest for application/json ContentType.
@@ -15792,6 +15839,12 @@ type DeleteIglooParams struct {
 
 // EditIglooSettingsJSONBody defines body for EditIglooSettings for application/json ContentType.
 type EditIglooSettingsJSONBody struct {
+	// BillingGroup The team to bill it to from the next hour, as for creating
+	// one (spec §14.2). Changing it needs the igloo stopped or
+	// saved (409 `running`) and room for its disk in the new
+	// team's quota (409 `team_full`).
+	BillingGroup *openapi_types.UUID `json:"billing_group,omitempty"`
+
 	// Settings Its igloo settings (key → value), as the dialog shows them.
 	Settings map[string]any `json:"settings"`
 }
@@ -29304,6 +29357,19 @@ func (siw *ServerInterfaceWrapper) GetCapacityEstimate(w http.ResponseWriter, r 
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "disk_gb"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "disk_gb", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "billing_group" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "billing_group", r.URL.Query(), &params.BillingGroup, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "billing_group"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "billing_group", Err: err})
 		}
 		return
 	}
@@ -58030,6 +58096,20 @@ func (response GetCapacityEstimate401JSONResponse) VisitGetCapacityEstimateRespo
 	return err
 }
 
+type GetCapacityEstimate422JSONResponse Error
+
+func (response GetCapacityEstimate422JSONResponse) VisitGetCapacityEstimateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListDataAccessRequestsRequestObject struct {
 }
 
@@ -59478,6 +59558,20 @@ func (response ValidateSettings401JSONResponse) VisitValidateSettingsResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateSettings422JSONResponse Error
+
+func (response ValidateSettings422JSONResponse) VisitValidateSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }

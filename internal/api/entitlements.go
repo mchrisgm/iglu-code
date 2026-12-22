@@ -109,7 +109,16 @@ func (s *Server) ValidateSettings(ctx context.Context, request ValidateSettingsR
 	if err != nil {
 		return nil, err
 	}
+	group, no, err := s.pickBilling(ctx, session.UserID, ents, text(request.Body.BillingGroup))
+	if err != nil {
+		return nil, err
+	} else if no != nil {
+		return ValidateSettings422JSONResponse(no.body), nil
+	}
 	out := SettingsChecked{Settings: make(map[string]any, len(normalised)), Violations: violationsOut(violations)}
+	if out.Estimate, out.Budgets, err = s.costAndBudgets(ctx, session.UserID, group, normalised); err != nil {
+		return nil, err
+	}
 	for key, raw := range normalised {
 		out.Settings[key] = raw
 	}

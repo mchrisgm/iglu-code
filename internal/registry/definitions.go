@@ -585,6 +585,15 @@ var globalSettings = []Definition{
 		Control: ControlAdvisory, Restart: RestartNone, Since: "0.1.0",
 	},
 	{
+		Key:   "usage.allow_billing_group_choice",
+		Label: "Let people choose the billing group",
+		Help: "On: when they set up an igloo, people can bill it to any team they are in. " +
+			"Off: it is billed to the team whose policy gives them the most cores.",
+		Type: TypeBool, Default: false,
+		Category: "usage_billing", Subcategory: "Attribution", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
 		Key:   "usage.budget_stop_running",
 		Label: "Stop running igloos when a budget is used up",
 		Help: "On: igloos billed to a group whose budget is used up are saved and stopped, where the owner's policy has a budget hard stop. " +

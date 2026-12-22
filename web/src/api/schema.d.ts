@@ -1892,8 +1892,10 @@ export interface paths {
          *     be stricter than the entitlement, never wider. Answers with every
          *     igloo setting normalised (a setting left out starts from the policy's
          *     dialog default, held within the entitlement) and each violation,
-         *     clamped in the result. Changes nothing. The capacity, cost and budget
-         *     estimates join the answer with those features.
+         *     clamped in the result. With them come the cost estimate at today's
+         *     rates and how the budgets it would count against stand (spec §14.3).
+         *     Whether it would start now is `GET /api/capacity/estimate`. Changes
+         *     nothing.
          */
         post: operations["validateSettings"];
         delete?: never;
@@ -10467,6 +10469,13 @@ export interface components {
              *     `invalid` otherwise.
              */
             project?: string;
+            /**
+             * Format: uuid
+             * @description The team it is billed to (spec §14.2), from the choices'
+             *     `billing`; the default when left out. Another one answers 422
+             *     `billing_group`.
+             */
+            billing_group?: string;
             /** @description Cloned when the igloo first starts. Leave out for a blank workspace. */
             repos?: components["schemas"]["CloneRequest"][];
             /** @description Igloo setting key → chosen value, as for validate-settings. */
@@ -10794,6 +10803,14 @@ export interface components {
                 cores_used: number;
                 cores_limit: number;
             };
+            billing?: components["schemas"]["BillingChoices"];
+        };
+        /** @description Who a new igloo is billed to (spec §14.2). */
+        BillingChoices: {
+            /** @description The team whose policy gives the person the most cores. Absent when they are in none. */
+            default?: components["schemas"]["NamedRef"];
+            /** @description The teams they may bill it to instead, by name. Empty unless `usage.allow_billing_group_choice` is on. */
+            groups: components["schemas"]["NamedRef"][];
         };
         AIProviderChoice: {
             id: string;
@@ -11176,6 +11193,11 @@ export interface components {
              * @description The project the igloo was made for, if any (spec §10.1).
              */
             project_id?: string;
+            /**
+             * Format: uuid
+             * @description The team it is billed to (spec §14.2), if any.
+             */
+            billing_group?: string;
             /**
              * @description On the igloo lists and pages: its Proxmox node has not been seen
              *     online for 2 minutes (spec §15.3 "Host unavailable"). Its status is
@@ -12289,6 +12311,11 @@ export interface components {
             settings: {
                 [key: string]: unknown;
             };
+            /**
+             * Format: uuid
+             * @description The group it would be billed to, as for creating one; the default when left out.
+             */
+            billing_group?: string;
         };
         SettingsChecked: {
             /** @description Every igloo setting key → the value it would have. */
@@ -12296,6 +12323,19 @@ export interface components {
                 [key: string]: unknown;
             };
             violations: components["schemas"]["SettingViolation"][];
+            /** @description What an igloo with these settings would cost in a month. Absent when no rates are set. */
+            estimate?: components["schemas"]["CostEstimate"];
+            /** @description The budgets it would count against, its own group's first. Absent without metering. */
+            budgets?: components["schemas"]["BudgetStatus"][];
+        };
+        CostEstimate: {
+            /** Format: double */
+            monthly: number;
+            currency: string;
+            /** @description How long a day it is assumed to run (`usage.estimate_hours_per_day`). */
+            hours_per_day: number;
+            /** @description How many days of the month (`usage.estimate_days`). */
+            days: number;
         };
         SettingViolation: {
             field: string;
@@ -16426,6 +16466,8 @@ export interface operations {
                 cores: number;
                 memory_mb: number;
                 disk_gb: number;
+                /** @description The group it would be billed to, from the choices; the default one when left out. */
+                billing_group?: string;
             };
             header?: never;
             path?: never;
@@ -16443,6 +16485,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     getIglooChoices: {
@@ -16653,6 +16696,14 @@ export interface operations {
                     settings: {
                         [key: string]: unknown;
                     };
+                    /**
+                     * Format: uuid
+                     * @description The team to bill it to from the next hour, as for creating
+                     *     one (spec §14.2). Changing it needs the igloo stopped or
+                     *     saved (409 `running`) and room for its disk in the new
+                     *     team's quota (409 `team_full`).
+                     */
+                    billing_group?: string;
                 };
             };
         };
@@ -17701,6 +17752,7 @@ export interface operations {
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     getUsage: {

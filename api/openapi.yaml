@@ -1430,6 +1430,10 @@ paths:
           in: query
           required: true
           schema: {type: integer, minimum: 0, maximum: 65536}
+        - name: billing_group
+          in: query
+          description: The group it would be billed to, from the choices; the default one when left out.
+          schema: {type: string, format: uuid}
       responses:
         "200":
           description: The estimate.
@@ -1438,6 +1442,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/CapacityEstimate"
         "401":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
   /api/igloos/choices:
     get:
@@ -1668,6 +1674,14 @@ paths:
                   type: object
                   description: Its igloo settings (key → value), as the dialog shows them.
                   additionalProperties: true
+                billing_group:
+                  type: string
+                  format: uuid
+                  description: |
+                    The team to bill it to from the next hour, as for creating
+                    one (spec §14.2). Changing it needs the igloo stopped or
+                    saved (409 `running`) and room for its disk in the new
+                    team's quota (409 `team_full`).
       responses:
         "200":
           description: The igloo with its new settings.
@@ -2871,8 +2885,10 @@ paths:
         be stricter than the entitlement, never wider. Answers with every
         igloo setting normalised (a setting left out starts from the policy's
         dialog default, held within the entitlement) and each violation,
-        clamped in the result. Changes nothing. The capacity, cost and budget
-        estimates join the answer with those features.
+        clamped in the result. With them come the cost estimate at today's
+        rates and how the budgets it would count against stand (spec §14.3).
+        Whether it would start now is `GET /api/capacity/estimate`. Changes
+        nothing.
       tags: [igloos]
       requestBody:
         required: true
@@ -2890,6 +2906,8 @@ paths:
         "400":
           $ref: "#/components/responses/Error"
         "401":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
   /api/usage:
     get:
@@ -17895,6 +17913,13 @@ components:
             The project the igloo is for ("New igloo for this project", spec
             §10.1): one the person owns or collaborates on, not archived; 422
             `invalid` otherwise.
+        billing_group:
+          type: string
+          format: uuid
+          description: |
+            The team it is billed to (spec §14.2), from the choices'
+            `billing`; the default when left out. Another one answers 422
+            `billing_group`.
         repos:
           type: array
           maxItems: 10
@@ -18399,6 +18424,22 @@ components:
               type: integer
             cores_limit:
               type: integer
+        billing:
+          $ref: "#/components/schemas/BillingChoices"
+    BillingChoices:
+      type: object
+      description: Who a new igloo is billed to (spec §14.2).
+      required: [groups]
+      properties:
+        default:
+          description: The team whose policy gives the person the most cores. Absent when they are in none.
+          allOf:
+            - $ref: "#/components/schemas/NamedRef"
+        groups:
+          type: array
+          description: The teams they may bill it to instead, by name. Empty unless `usage.allow_billing_group_choice` is on.
+          items:
+            $ref: "#/components/schemas/NamedRef"
     AIProviderChoice:
       type: object
       required: [id, name, description, egress_domains, via_gateway, data_terms_url, acknowledged]
@@ -19026,6 +19067,10 @@ components:
           type: string
           format: uuid
           description: The project the igloo was made for, if any (spec §10.1).
+        billing_group:
+          type: string
+          format: uuid
+          description: The team it is billed to (spec §14.2), if any.
         host_unavailable:
           type: boolean
           description: |
@@ -20801,6 +20846,10 @@ components:
           description: Igloo setting key → chosen value. Leave a setting out to take its default.
           maxProperties: 200
           additionalProperties: true
+        billing_group:
+          type: string
+          format: uuid
+          description: The group it would be billed to, as for creating one; the default when left out.
     SettingsChecked:
       type: object
       required: [settings, violations]
@@ -20813,6 +20862,30 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SettingViolation"
+        estimate:
+          description: What an igloo with these settings would cost in a month. Absent when no rates are set.
+          allOf:
+            - $ref: "#/components/schemas/CostEstimate"
+        budgets:
+          type: array
+          description: The budgets it would count against, its own group's first. Absent without metering.
+          items:
+            $ref: "#/components/schemas/BudgetStatus"
+    CostEstimate:
+      type: object
+      required: [monthly, currency, hours_per_day, days]
+      properties:
+        monthly:
+          type: number
+          format: double
+        currency:
+          type: string
+        hours_per_day:
+          type: integer
+          description: How long a day it is assumed to run (`usage.estimate_hours_per_day`).
+        days:
+          type: integer
+          description: How many days of the month (`usage.estimate_days`).
     SettingViolation:
       type: object
       required: [field, code, message]
