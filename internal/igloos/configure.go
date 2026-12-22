@@ -72,6 +72,8 @@ type Agent interface {
 	SnapshotFolder(ctx context.Context, req agentapi.SnapshotRequest) (io.ReadCloser, error)
 	// Tunnel connects to a port on the igloo's loopback (spec §24.7).
 	Tunnel(ctx context.Context, port int) (agentapi.Stream, error)
+	// SSHSession lets one key sign in to the igloo's SSH server (spec §26.3).
+	SSHSession(ctx context.Context, req agentapi.SSHSession) (agentapi.SSHReady, error)
 }
 
 // Dialer reaches the agent at addr, trusting the certificate with the
@@ -266,6 +268,10 @@ func (s *Service) agentConfig(ctx context.Context, id, owner pgtype.UUID, settin
 	if err := json.Unmarshal(settings, &v); err != nil {
 		return agentapi.Config{}, fmt.Errorf("the igloo's settings cannot be read: %w", err)
 	}
+	ssh, err := LocalEditor(settings)
+	if err != nil {
+		return agentapi.Config{}, err
+	}
 	var locked, public bool
 	var entitledAI []string
 	if s.Entitlements != nil {
@@ -285,8 +291,7 @@ func (s *Service) agentConfig(ctx context.Context, id, owner pgtype.UUID, settin
 	// a file to the size, type and scan rules that apply even when downloads are
 	// on (spec §16.1). So FileDownloads stays off and the Downloads panel serves
 	// every level.
-	cfg := agentapi.Config{FileUploads: v.Upload == "on", Sudo: v.Sudo, Packages: []agentapi.PackageFile{}, PackagesLocked: locked}
-	var err error
+	cfg := agentapi.Config{FileUploads: v.Upload == "on", Sudo: v.Sudo, Packages: []agentapi.PackageFile{}, PackagesLocked: locked, SSH: ssh}
 	if cfg.ExtensionsAllowed, err = s.extensionsAllowed(ctx, v.Extensions, v.Allowlist, v.AI, entitledAI); err != nil {
 		return cfg, err
 	}

@@ -356,3 +356,9 @@ func (Fake) Tunnel(_ context.Context, port int) (Stream, error) {
 		_, _ = fmt.Fprintf(w, "This is mock mode, so no app runs here. You reached port %d of the igloo and asked for %q.\n", port, r.URL.Path) //nolint:gosec // it is plain text
 	})), nil
 }
+
+// SSHSession implements POST /ssh/session as an igloo without an SSH server
+// does. In mock mode the gateway uses sshgate.Mock in its place.
+func (Fake) SSHSession(context.Context, SSHSession) (SSHReady, error) {
+	return SSHReady{}, &Refused{Status: http.StatusNotImplemented}
+}
