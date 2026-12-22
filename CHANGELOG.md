@@ -11,6 +11,12 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Command audit (§12.13): a policy can have the commands typed in igloos' terminals recorded, with
+  secrets hidden. The person sees that it is on wherever they work. Only command auditors can
+  read them, with a reason that goes in the audit log. The audit log also says how long each
+  workspace session lasted. Read [Command audit](docs/admin/command-audit.md) before turning it on.
+- Usage metering (§14): what every igloo uses, priced at your rates, for people, team owners and
+  finance, with monthly budgets that warn and can stop new starts.
 - `iglu mcp` (§26.4): a person's AI assistant, on their own computer, can look at their igloos,
   sites and jobs and, where policy allows it, start or finish an igloo, run a job and ask for
   access. It gets a preview before each change, and Profile lists what it did. Policies turn it

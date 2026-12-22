@@ -280,6 +280,7 @@ func (s *Service) agentConfig(ctx context.Context, id, owner pgtype.UUID, settin
 		Extensions string   `json:"features.extensions"`
 		Allowlist  []string `json:"features.extension_allowlist"`
 		AI         []string `json:"ai.ai_providers"`
+		Audit      string   `json:"audit.command_audit"`
 	}
 	if err := json.Unmarshal(settings, &v); err != nil {
 		return agentapi.Config{}, fmt.Errorf("the igloo's settings cannot be read: %w", err)
@@ -290,12 +291,13 @@ func (s *Service) agentConfig(ctx context.Context, id, owner pgtype.UUID, settin
 	}
 	var locked, public bool
 	var entitledAI []string
+	var audited string
 	if s.Entitlements != nil {
 		ents, err := s.Entitlements.For(ctx, owner.String())
 		if err != nil {
 			return agentapi.Config{}, err
 		}
-		for key, into := range map[string]any{"packages.package_config_locked": &locked, "packages.allow_public_registries": &public, "ai.ai_providers": &entitledAI} {
+		for key, into := range map[string]any{"packages.package_config_locked": &locked, "packages.allow_public_registries": &public, "ai.ai_providers": &entitledAI, "audit.command_audit": &audited} {
 			if f, ok := ents[key]; ok {
 				if err := json.Unmarshal(f.Value, into); err != nil {
 					return agentapi.Config{}, fmt.Errorf("%s: %w", key, err)
@@ -307,7 +309,15 @@ func (s *Service) agentConfig(ctx context.Context, id, owner pgtype.UUID, settin
 	// a file to the size, type and scan rules that apply even when downloads are
 	// on (spec §16.1). So FileDownloads stays off and the Downloads panel serves
 	// every level.
-	cfg := agentapi.Config{FileUploads: v.Upload == "on", Sudo: v.Sudo, Packages: []agentapi.PackageFile{}, PackagesLocked: locked, SSH: ssh}
+	cfg := agentapi.Config{FileUploads: v.Upload == "on", Sudo: v.Sudo, Packages: []agentapi.PackageFile{}, PackagesLocked: locked, SSH: ssh, CommandAudit: recorded(v.Audit, audited)}
+	if s.Settings != nil {
+		if err := s.Settings.Decode("audit.command_redaction", &cfg.CommandRedaction); err != nil {
+			return cfg, fmt.Errorf("audit.command_redaction: %w", err)
+		}
+		if slices.Equal(cfg.CommandRedaction, agentapi.DefaultRedaction) {
+			cfg.CommandRedaction = nil // the agent has these
+		}
+	}
 	if cfg.ExtensionsAllowed, err = s.extensionsAllowed(ctx, v.Extensions, v.Allowlist, v.AI, entitledAI); err != nil {
 		return cfg, err
 	}
@@ -339,6 +349,36 @@ func (s *Service) agentConfig(ctx context.Context, id, owner pgtype.UUID, settin
 		cfg.NoProxy = strings.Join(direct, ",")
 	}
 	return cfg, nil
+}
+
+// recorded says whether command audit is on (spec §12.13): the igloo's own
+// setting asks for it, or its owner's policies require it now.
+func recorded(setting, required string) bool {
+	return setting == "commands" || required == "commands"
+}
+
+// CommandAudit says whether the commands typed in ig's terminals are recorded.
+func (s *Service) CommandAudit(ctx context.Context, ig store.Igloo) (bool, error) {
+	var v struct {
+		Audit string `json:"audit.command_audit"`
+	}
+	if err := json.Unmarshal(ig.SettingsJson, &v); err != nil {
+		return false, fmt.Errorf("the igloo's settings cannot be read: %w", err)
+	}
+	if s.Entitlements == nil {
+		return recorded(v.Audit, ""), nil
+	}
+	ents, err := s.Entitlements.For(ctx, ig.OwnerID.String())
+	if err != nil {
+		return false, err
+	}
+	var required string
+	if f, ok := ents["audit.command_audit"]; ok && len(f.Value) > 0 {
+		if err := json.Unmarshal(f.Value, &required); err != nil {
+			return false, fmt.Errorf("audit.command_audit: %w", err)
+		}
+	}
+	return recorded(v.Audit, required), nil
 }
 
 // extensionsAllowed is the igloo's extensions.allowed (spec §12.11): mode is

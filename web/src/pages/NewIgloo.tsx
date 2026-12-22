@@ -9,8 +9,8 @@ import { Languages } from './Languages'
 import { NewIglooData, type Picks } from './NewIglooData'
 import { mayCreateRepos, ProjectStart } from './ProjectFields'
 import { reposPath, type ProjectChoices, type ProjectDetail } from './projectView'
-import { busy, statusLabel, type Igloo } from './iglooView'
-import { changedSettings, choiceWord, progress, ruledName, sections, startOfProject, suggestName, summary, rstudioWithoutR, withShippedApps, quickStart, type Drawn, cloneProgress, startTemplate } from './newIglooView'
+import { busy, recordingText, statusLabel, type Igloo } from './iglooView'
+import { changedSettings, choiceWord, progress, recording, ruledName, sections, startOfProject, suggestName, summary, rstudioWithoutR, withShippedApps, quickStart, type Drawn, cloneProgress, startTemplate } from './newIglooView'
 import './new-igloo.css'
 import { chosenRuntimes, langName, pickerLabel } from './runtimeView'
 import { severityText } from './templateView'
@@ -351,6 +351,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
     ents,
     settings,
   )
+  const recorded = recording(settings, ents.get('audit.command_audit'))
   const sectionList = [
     ...(editing
       ? [...(teams.length ? [{ id: 'billing', name: 'Billing' }] : []), { id: 'languages', name: 'Languages' }]
@@ -592,6 +593,12 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
         {!editing && estimate && (
           <p className="new-igloo__counts" role="status" data-tour="new-igloo-capacity">
             {estimate}
+          </p>
+        )}
+        {recorded.on && (
+          <p className="notice" data-tour="new-igloo-recorded">
+            {recordingText(choices.commands_kept_days)}{' '}
+            {recorded.from && <span className="new-igloo__chip">{recorded.from}</span>}
           </p>
         )}
         {costs.estimate && (

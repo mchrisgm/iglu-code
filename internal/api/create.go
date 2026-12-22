@@ -108,7 +108,7 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 		out.AiProviders[i] = AIProviderChoice{Id: p.ID, Name: p.Name, Description: p.Description, EgressDomains: p.EgressDomains,
 			ViaGateway: p.ViaGateway, DataTermsUrl: p.DataTermsURL, Acknowledged: slices.Contains(acked, p.ID)}
 	}
-	if err := s.settings.Decode("ai.usage_ack_text", &out.AiAckText); err != nil {
+	if err := errors.Join(s.settings.Decode("ai.usage_ack_text", &out.AiAckText), s.settings.Decode("privacy.retention_command_events_days", &out.CommandsKeptDays)); err != nil {
 		return nil, err
 	}
 	if s.secretsCatalog != nil {

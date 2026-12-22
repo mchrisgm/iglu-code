@@ -3119,6 +3119,23 @@ Firm secret-scanning rules. Rules igloos check commits and pushes with, beside g
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `audit.command_redaction`
+
+Hide in recorded commands. Regular expressions (Go syntax) for what is hidden in a command line before it leaves the igloo, with command audit on and in the console's process list. An expression hides what its group named value matches, as in acct-(?P<value>\d+), or everything it matches. The igloo's own secrets and well-known token formats are always hidden.
+
+| | |
+|---|---|
+| Type | list of regex |
+| Default | `["(?i)--?(?:password|passwd|pwd|token|secret|api[-_]?key|access[-_]?key)(?:=|\\s+)(?P\u003cvalue\u003e\"[^\"]*\"|'[^']*'|[^\\s;\u0026|]+)","(?i)(?:password|passwd|pwd|token|secret|api[-_]?key|access[-_]?key)=(?P\u003cvalue\u003e\"[^\"]*\"|'[^']*'|[^\\s;\u0026|]+)","(?i)[a-z][a-z0-9+.-]*://[^\\s/:@]*:(?P\u003cvalue\u003e[^\\s/@]+)@","(?i)\\bauthorization:\\s*(?:\\w+\\s+)?(?P\u003cvalue\u003e[^\\s\"']+)"]` |
+| Subcategory | Command audit |
+| Scopes | global |
+| Policy merge | rules |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `audit.command_audit`
 
 Command audit. Whether the commands typed in an igloo's terminals are recorded. A requirement: the strictest value among a person's policies applies.
@@ -3131,7 +3148,7 @@ Command audit. Whether the commands typed in an igloo's terminals are recorded. 
 | Scopes | global, policy, user_override, igloo |
 | Policy merge | strictest |
 | Control | advisory |
-| Restart needed | igloo |
+| Restart needed | none |
 | Needs a second approver | yes |
 | Sensitive | no |
 | Since | 0.1.0 |
@@ -3608,6 +3625,7 @@ Keep command events for. How many days the commands recorded in igloos' terminal
 | Needs a second approver | no |
 | Sensitive | no |
 | Since | 0.1.0 |
+| First-start value from | the `COMMAND_AUDIT_RETENTION_DAYS` environment variable |
 
 ### `privacy.retention_recordings_days`
 

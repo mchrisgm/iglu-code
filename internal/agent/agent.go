@@ -83,6 +83,8 @@ type Server struct {
 	SSH *SSH
 	// Jobs runs jobs (spec §23).
 	Jobs *Jobs
+	// Commands records the commands typed in terminals (spec §12.13).
+	Commands *Commands
 	// CodeQuality is where the firm's code-quality checks are written
 	// (agentapi.CodeQualityDir outside tests).
 	CodeQuality string
@@ -138,7 +140,8 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /status", s.status)
 	mux.HandleFunc("POST /heartbeat", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
-	mux.HandleFunc("POST /sync", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("POST /sync", func(w http.ResponseWriter, r *http.Request) {
+		s.Commands.Drain(r.Context()) // the igloo may stop next
 		s.Sync()
 		w.WriteHeader(http.StatusNoContent)
 	})

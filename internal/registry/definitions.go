@@ -1,5 +1,7 @@
 package registry
 
+import "github.com/mchrisgm/iglu-code/internal/agentapi"
+
 // definitions is the registry: the global settings, then the policy fields,
 // then the defaults block built from them.
 var definitions = append(append(globalSettings, policyFields...), dialogDefaults(policyFields))
@@ -664,6 +666,17 @@ var globalSettings = []Definition{
 		Control:     ControlAdvisory,
 		Restart:     RestartNone,
 		Since:       "0.1.0",
+	},
+	{
+		Key:   "audit.command_redaction",
+		Label: "Hide in recorded commands",
+		Help: "Regular expressions (Go syntax) for what is hidden in a command line before it leaves the igloo, with command audit on and in the console's process list. " +
+			"An expression hides what its group named value matches, as in acct-(?P<value>\\d+), or everything it matches. " +
+			"The igloo's own secrets and well-known token formats are always hidden.",
+		Type: TypeList, Elem: TypeRegex, Item: &Definition{Key: "rule", Label: "Expression", Type: TypeRegex, Required: true},
+		Default: agentapi.DefaultRedaction, Merge: MergeRules, // global only, so nothing merges
+		Category: "security_monitoring", Subcategory: "Command audit", Scopes: []Scope{ScopeGlobal},
+		Control: ControlAdvisory, Restart: RestartNone, Since: "0.1.0",
 	},
 	{
 		Key:   "ai.gateway_url",
@@ -1487,6 +1500,7 @@ var globalSettings = []Definition{
 		Help:  "How many days the commands recorded in igloos' terminals are kept, where command audit applies.",
 		Type:  TypeInt, Default: 180, Min: seconds(1), Max: seconds(3650), Unit: "days",
 		Category: "privacy_records", Subcategory: "Retention", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+		EnvSeed: "COMMAND_AUDIT_RETENTION_DAYS",
 	},
 	{
 		Key:   "privacy.retention_recordings_days",

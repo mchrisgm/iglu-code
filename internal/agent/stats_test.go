@@ -106,7 +106,7 @@ func TestStatsAndProcessesComeFromProcAndTheCgroup(t *testing.T) {
 }
 
 func TestCommandLinesAreRedactedAndCut(t *testing.T) {
-	mask := masker([]string{"s3cr3t-value"})
+	mask := (*Commands)(nil).mask([]string{"s3cr3t-value"})
 	for raw, want := range map[string]string{ //nolint:gosec // G101: made-up secrets the test masks
 		"curl\x00-H\x00Authorization: s3cr3t-value\x00": "curl -H Authorization: [masked]",
 		"psql\x00postgres://dev:pa55@db/x\x00":          "psql postgres://dev:[masked]@db/x",

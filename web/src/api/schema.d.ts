@@ -3127,6 +3127,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/command-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * An igloo's agent reports the commands typed in its terminals.
+         * @description Served only on the internal listener (spec §12.13). The agent sends
+         *     its token as a bearer token, from its igloo's address; anything else
+         *     is a bare 403. It reports every 10 s, or after 50 commands, and has
+         *     already hidden secrets in them; Iglu applies the redaction rules
+         *     again. A command sent twice is stored once. 409 when command audit
+         *     is not on for the igloo, on which the agent drops them, and 429 when
+         *     the igloo has sent more than 10,000 in an hour.
+         */
+        post: operations["reportCommandEvents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/internal/tutorial-events": {
         parameters: {
             query?: never;
@@ -3746,6 +3772,99 @@ export interface paths {
          */
         get: operations["listAuditEvents"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/command-audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the commands typed in igloos' terminals.
+         * @description Needs `command_audit.read`, which only the command auditor role has
+         *     (spec §12.13). Newest first, for one person, one igloo or both, up to
+         *     `limit` commands; pass the `next_before` of one page as `before` to
+         *     get the next. Every read is audited as `command_audit.read` with its
+         *     reason before anything is returned: a read that cannot be audited
+         *     fails. Commands are recorded only where a policy or the igloo's owner
+         *     turned command audit on, and a person can start a shell that is not
+         *     recorded, so what is missing here proves nothing.
+         */
+        get: operations["listCommandEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/command-audit/igloos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Igloos with recorded commands, to choose one to read.
+         * @description Needs `command_audit.read`. Names only, also of igloos that are
+         *     deleted, by name; at most 50. The commands themselves need a reason
+         *     (`listCommandEvents`).
+         */
+        get: operations["listCommandIgloos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/command-audit/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Requests to include commands in a personal data export.
+         * @description Needs `command_audit.read` (spec §21.1). Those that wait for an
+         *     answer first, then the newest answered, 50 in all.
+         */
+        get: operations["listCommandRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/command-audit/requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Agree to a request for someone's commands, or decline it.
+         * @description Needs `command_audit.read` (spec §21.1). Neither the officer who asked
+         *     nor the person whose commands they are may answer (409), and an answer
+         *     is final (409). The officer is told. Audited as
+         *     `command_audit.export_approve` or `command_audit.export_decline`.
+         */
+        put: operations["decideCommandRequest"];
         post?: never;
         delete?: never;
         options?: never;
@@ -6938,13 +7057,46 @@ export interface paths {
          * @description Needs `privacy.manage` (spec §21.1, a subject access request). A zip
          *     of `export.json`, every section of the person's records and the
          *     audit events where they acted or were the target, and
-         *     `summary.html`, the same as readable tables. Command events and
-         *     session recordings are not stored yet; the bundle says so. The
-         *     zip waits in the download staging store: `file` downloads it once,
+         *     `summary.html`, the same as readable tables. The commands they typed
+         *     in igloos join it only when a command auditor agreed to the caller's
+         *     request (`askForCommands`), once and within 7 days; session
+         *     recordings are not stored yet. The bundle says what it leaves out.
+         *     The zip waits in the download staging store: `file` downloads it once,
          *     within 24 hours, with the caller's session. Each export is audited
          *     (`privacy.export`). 503 while no staging store is set up.
          */
         post: operations["exportPersonalData"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user}/command-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your latest request for a person's commands.
+         * @description Needs `privacy.manage` (spec §21.1). The caller's newest request to
+         *     include this person's typed commands in an export, and what became of
+         *     it.
+         */
+        get: operations["getCommandRequest"];
+        put?: never;
+        /**
+         * Ask a command auditor to let an export hold a person's commands.
+         * @description Needs `privacy.manage` (spec §21.1). The commands a person typed are
+         *     in an officer's export of their data only with a command auditor's
+         *     agreement. Every command auditor but the person is told. A yes covers
+         *     the caller's next export of this person, within 7 days. 409 while an
+         *     earlier request waits, and for the caller's own commands. Audited as
+         *     `command_audit.export_ask`.
+         */
+        post: operations["askForCommands"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8936,8 +9088,9 @@ export interface paths {
          * @description Needs `forensics.export` and a recent sign-in. Writes a tar to
          *     `IGLU_FORENSIC_EXPORT_PATH` on the Iglu host, never to the browser:
          *     a signed manifest (Ed25519, SHA-256 of every file), the igloo and its
-         *     settings, its save points, its events, its audit events and its
-         *     egress. 409 `not_quarantined`, or `exports_off` when the path is not
+         *     settings, its save points, its events, its audit events, its
+         *     egress and its jobs. The commands typed in it join only when the
+         *     caller also holds `command_audit.read`, which is audited. 409 `not_quarantined`, or `exports_off` when the path is not
          *     set. Audited as `igloo.forensic_export`.
          */
         post: operations["exportForensicBundle"];
@@ -11314,6 +11467,8 @@ export interface components {
             ai_providers: components["schemas"]["AIProviderChoice"][];
             /** @description What the person ticks, once per provider, before choosing it. */
             ai_ack_text: string;
+            /** @description How long the commands typed in an igloo with command audit are kept, for the dialog's notice (spec §12.13). */
+            commands_kept_days: number;
             /** @description The languages and versions the person may give an igloo (spec §12.22), in catalogue order. */
             languages: components["schemas"]["LanguageChoice"][];
             /**
@@ -11943,6 +12098,12 @@ export interface components {
             jobs_running?: number;
             /** @description It finishes once its jobs have ended (`POST /api/igloos/{id}/finish` with `jobs` as `wait`); absent otherwise. */
             finish_after_jobs?: boolean;
+            /**
+             * @description On one igloo's page only: the commands typed in its terminals are
+             *     recorded (spec §12.13), by its own setting or its owner's
+             *     policies, and kept this many days. Absent when they are not.
+             */
+            commands_kept_days?: number;
             /** @description A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none. */
             template_update?: string;
             /** @description Its template version is deprecated, so the Dashboard says so (spec §12.7); absent unless deprecated. */
@@ -15603,6 +15764,70 @@ export interface components {
             schedules: number;
             /** @description The time zone a new schedule starts from. */
             tz: string;
+        };
+        CommandReport: {
+            events: {
+                /**
+                 * Format: uuid
+                 * @description The agent's own.
+                 */
+                id: string;
+                /** Format: date-time */
+                at: string;
+                tty: string;
+                /** @description The folder it was typed in. */
+                cwd: string;
+                exit_code: number;
+                command: string;
+            }[];
+            /** @description How many commands the agent could not keep while Iglu did not answer. Audited as `igloo.commands_lost`. */
+            lost?: number;
+        };
+        /** @description An officer's request to include a person's typed commands in one export of their data. */
+        CommandExportRequest: {
+            /** Format: uuid */
+            id: string;
+            subject: components["schemas"]["PersonRef"];
+            requested_by: components["schemas"]["PersonRef"];
+            reason: string;
+            /**
+             * @description `approved` until `valid_until`; `used` once an export held the commands.
+             * @enum {string}
+             */
+            status: "waiting" | "approved" | "declined" | "used" | "expired";
+            /** Format: date-time */
+            created_at: string;
+            /** @description Absent while it waits, and once the command auditor's account is gone. */
+            decided_by_name?: string;
+            /** Format: date-time */
+            decided_at?: string;
+            /**
+             * Format: date-time
+             * @description Of an `approved` request only.
+             */
+            valid_until?: string;
+            comment: string;
+        };
+        CommandEvent: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            at: string;
+            /** Format: uuid */
+            igloo_id: string;
+            /** @description The igloo's name at the time. */
+            igloo_name: string;
+            /** Format: uuid */
+            user_id: string;
+            /** @description The igloo's owner at the time. */
+            user_name: string;
+            /** @description The terminal. */
+            tty: string;
+            /** @description The folder it was typed in. */
+            cwd: string;
+            exit_code: number;
+            /** @description With what the redaction rules found hidden. */
+            command: string;
         };
         JobEvent: {
             /** Format: uuid */
@@ -20272,6 +20497,32 @@ export interface operations {
             410: components["responses"]["Error"];
         };
     };
+    reportCommandEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommandReport"];
+            };
+        };
+        responses: {
+            /** @description Stored. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
     reportTutorialEvent: {
         parameters: {
             query?: never;
@@ -21099,6 +21350,145 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    listCommandEvents: {
+        parameters: {
+            query: {
+                /** @description The user ID of the igloo's owner at the time. Needed without `igloo`. */
+                user?: string;
+                /** @description An igloo's ID, also one that is deleted. Needed without `user`. */
+                igloo?: string;
+                /** @description Commands typed at or after this time. */
+                from: string;
+                /** @description Commands typed before this time; without it, now. */
+                to?: string;
+                /** @description Only commands older than the one with this ID. */
+                before?: string;
+                limit?: number;
+            };
+            header: {
+                /** @description Why you are reading them, percent-encoded, 10 to 500 characters. In a header so that it stays out of addresses and access logs. */
+                "Iglu-Read-Reason": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The commands found. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        events: components["schemas"]["CommandEvent"][];
+                        /**
+                         * Format: uuid
+                         * @description Absent on the last page.
+                         */
+                        next_before?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listCommandIgloos: {
+        parameters: {
+            query?: {
+                /** @description Only igloos in which this person's commands were recorded. */
+                user?: string;
+                /** @description Part of the igloo's name. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloos. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        igloos: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            /** @description Whose commands were recorded last. */
+                            owner_name: string;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listCommandRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        requests: components["schemas"]["CommandExportRequest"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    decideCommandRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    approve: boolean;
+                    /** @description Shown to the officer. */
+                    comment?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The request with its answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommandExportRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     exportAuditEvents: {
@@ -27181,6 +27571,66 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             503: components["responses"]["Error"];
+        };
+    };
+    getCommandRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request, if there is one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        request?: components["schemas"]["CommandExportRequest"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    askForCommands: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Why the export needs them, 10 to 500 characters. The command auditors see it. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Asked. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommandExportRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     checkErasure: {

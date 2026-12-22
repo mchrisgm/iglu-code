@@ -29,6 +29,8 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `change_requests` | author and decider ids, reasons, before and after | Change approval | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `cli_tokens` | user id, machine name, operating system, IP | Machines signed in with the iglu command | The person's iglu command | 30 days after the sign-in, or until it ends |
 | `code_quality_blocks` | igloo and owner ids, daily counts | Code-quality hook blocks | Igloos | Until the igloo is deleted |
+| `command_events` | user id, igloo id, command lines (redacted), folder, terminal, exit code | Command audit, where a policy or the igloo's owner turned it on; read only by command auditors, each read audited | The igloo's agent | `privacy.retention_command_events_days` |
+| `command_export_requests` | ids of the person, the officer and the command auditor, reason, comment | Requests to include typed commands in an export of a person's data | The privacy officer; the command auditor | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `config_exports` | a user id: who made or changed it | Configuration exports | Admins | `configio.backup_retention_days` for backups; otherwise until deleted |
 | `config_imports` | a user id: who made or changed it; bundles may name people by UPN | Configuration imports | Admins | 30 days for a bundle validated and not imported; otherwise kept |
 | `data_access_grants` | user ids, approver ids | Data access grants | Approvers | Until the person is deleted (inactive viewers, suspended people, erasure) |
@@ -122,7 +124,8 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `user_overrides` | user id, reason | Per-person setting overrides | Admins | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `user_settings_sync` | user id, editor settings, keyboard shortcuts and snippets (encrypted), extension names | The person's editor settings for new igloos | The person's igloos | The 5 newest versions, until the person clears them |
 | `users` | name, email, department, job title, cost centre, manager, persona, status | People | Entra ID, GitHub, invitations | `privacy.retention_inactive_viewers_days`; suspended people after `privacy.pseudonymise_delay_days` |
-| `workspace_sessions` | user id | Open workspace sessions | The person's browser | 8 hours |
+| `workspace_session_ends` | user id, IP address, browser | Ended workspace sessions on their way to the audit log | The person's browser | A minute |
+| `workspace_sessions` | user id, IP address, browser | Open workspace sessions | The person's browser | 8 hours |
 | `workspace_tickets` | user id | Workspace sign-in tickets | Iglu | Minutes; expired rows are dropped |
 
 Tables with no personal data: `ai_providers`, `barrier_sides`, `budget_events`, `ca_bundles`, `capacity_nodes`, `capacity_samples`, `change_approval_state`, `code_quality_profiles`, `config_signing_keys`, `custom_tutorials`, `dlp_patterns`, `external_groups`, `first_start_imports`, `group_external_links`, `group_parents`, `group_policies`, `group_quota_samples`, `group_spend`, `igloo_orphans`, `internal_ca`, `naming_rules`, `package_profiles`, `package_registries`, `privacy_purge_runs`, `branch_protection_profiles`, `repo_locations`, `repo_templates`, `role_parents`, `roles`, `runtime_rollouts`, `server_keys`, `setup_progress`, `site_health_checks`, `status_days`, `templates`, `tutorial_images`.
@@ -162,9 +165,9 @@ The last two columns are for the firm's own regulatory references and its confir
 | inactive_viewers | `privacy.retention_inactive_viewers_days` | 365 days | | |
 | suspended_users | `privacy.pseudonymise_delay_days` | 30 days | | |
 
-Command events and session recordings have their settings now; their stores come with
-command audit and session recording (P2), and the links from downloads to tickets with
-ticketing (P2). Until then the purge report lists them as `not stored yet`.
+Session recordings have their setting now; their store comes with session recording
+(P2), and the links from downloads to tickets with ticketing (P2). Until then the purge
+report lists them as `not stored yet`.
 
 ## DPIA template
 
