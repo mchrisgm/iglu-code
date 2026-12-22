@@ -23,7 +23,7 @@ type BackupPending = { backup: IglooBackup; verb: 'restore'; discards: string[] 
  * igloo), reset to base, or delete (spec §12.6, §12.8). Restoring and
  * deleting are confirmed first, naming what is lost.
  */
-export function SavePoints({ igloo, onClose, onChanged, onCreated }: { igloo: Igloo; onClose: () => void; onChanged: (i: Igloo) => void; onCreated: () => void }) {
+export function SavePoints({ igloo, reset, onClose, onChanged, onCreated }: { igloo: Igloo; /** Go straight to resetting to base, with its confirmation. */ reset?: boolean; onClose: () => void; onChanged: (i: Igloo) => void; onCreated: () => void }) {
   const [points, setPoints] = useState<SavePoint[]>()
   const [backups, setBackups] = useState<Backups>()
   const [backing, setBacking] = useState<BackupPending>()
@@ -89,6 +89,11 @@ export function SavePoints({ igloo, onClose, onChanged, onCreated }: { igloo: Ig
       } else fail(e)
     })
   }
+
+  const base = reset ? points?.find((p) => p.kind === 'base') : undefined
+  useEffect(() => {
+    if (base) pickRestore(base)
+  }, [base?.name])
 
   const confirm = () => {
     if (!pending) return

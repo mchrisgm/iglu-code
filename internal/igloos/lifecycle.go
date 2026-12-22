@@ -211,3 +211,10 @@ func (s *Service) frozen(ctx context.Context, owner pgtype.UUID, template string
 	}
 	return &Refusal{"frozen", "Iglu is frozen: " + msg}
 }
+
+// IdleStopAt is when a running igloo is stopped for being idle; false when
+// it is not running or is never stopped for that.
+func IdleStopAt(ig Igloo) (time.Time, bool) {
+	end, minutes, err := idleEnd(ig.SettingsJson, ig.LastActiveAt.Time)
+	return end, err == nil && minutes > 0 && ig.Status == "running"
+}

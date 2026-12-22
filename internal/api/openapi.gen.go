@@ -8046,8 +8046,11 @@ type Igloo struct {
 	// Crossing On one igloo read by someone other than its owner: the wall crossing
 	// (spec §5.9) that lets them reach it across an information barrier,
 	// shown as a badge.
-	Crossing    *BarrierCrossing `json:"crossing,omitempty"`
-	Description string           `json:"description"`
+	Crossing *BarrierCrossing `json:"crossing,omitempty"`
+
+	// Data The data sources attached to the igloo, in `GET /api/igloos` only.
+	Data        *[]string `json:"data,omitempty"`
+	Description string    `json:"description"`
 
 	// Error Why the igloo is in error; empty otherwise.
 	Error string `json:"error"`
@@ -8057,6 +8060,9 @@ type Igloo struct {
 	// the last one Iglu knew.
 	HostUnavailable *bool              `json:"host_unavailable,omitempty"`
 	Id              openapi_types.UUID `json:"id"`
+
+	// IdleStopAt When a running igloo is stopped unless used; in `GET /api/igloos` only.
+	IdleStopAt *time.Time `json:"idle_stop_at,omitempty"`
 
 	// MovedFrom The igloo whose work folder was copied into this one by "Move to new template" (spec §12.7), while that igloo still exists and once the copy is done; the Dashboard offers to delete it.
 	MovedFrom *openapi_types.UUID `json:"moved_from,omitempty"`
@@ -8084,6 +8090,9 @@ type Igloo struct {
 	// Settings Its igloo settings, as stored (key → value).
 	Settings map[string]any `json:"settings"`
 
+	// Sites The igloo's hosted sites, in `GET /api/igloos` only.
+	Sites *[]IglooSiteChip `json:"sites,omitempty"`
+
 	// Status `waiting` is a new igloo waiting for capacity (see `waiting`).
 	Status IglooStatus `json:"status"`
 
@@ -8101,8 +8110,9 @@ type Igloo struct {
 	TemplateId         string `json:"template_id"`
 
 	// TemplateUpdate A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none.
-	TemplateUpdate  *string `json:"template_update,omitempty"`
-	TemplateVersion string  `json:"template_version"`
+	TemplateUpdate          *string         `json:"template_update,omitempty"`
+	TemplateVersion         string          `json:"template_version"`
+	TemplateVulnerabilities *SeverityCounts `json:"template_vulnerabilities,omitempty"`
 
 	// Waiting A create, start or resume waiting for capacity (spec §5.8, §12.9); absent when it does not wait.
 	Waiting *IglooWait `json:"waiting,omitempty"`
@@ -8391,6 +8401,17 @@ type IglooProcesses struct {
 		Pid    int     `json:"pid"`
 		User   string  `json:"user"`
 	} `json:"processes"`
+}
+
+// IglooSiteChip defines model for IglooSiteChip.
+type IglooSiteChip struct {
+	Address string `json:"address"`
+
+	// Exposure The narrower of the site's own and what its igloo allows.
+	Exposure string             `json:"exposure"`
+	Id       openapi_types.UUID `json:"id"`
+	Name     string             `json:"name"`
+	State    string             `json:"state"`
 }
 
 // IglooStatsSample An igloo's use over the last 5 seconds, from its agent (spec §19.5).

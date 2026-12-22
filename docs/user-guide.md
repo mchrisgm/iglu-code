@@ -17,6 +17,12 @@ and, if your firm has not set one, whether your igloos open in JupyterLab or VS 
 The Dashboard lists your igloos. An igloo is your own workspace: a small computer with your
 tools, your repositories and the data you may use.
 
+- Cards are sorted under **Running**, **Saved**, **Archived** and **Quarantined**. Above them,
+  Iglu says what waits for you: approvals to decide and your next access review.
+- A card shows its sites, the data attached to it, when it would stop for being idle, and a red
+  dot with the count when its template has critical or high vulnerabilities.
+- **More** holds **Patch now**, **Refresh secrets**, **Reset** (back to how the igloo was first
+  set up, after you confirm) and **Delete**.
 - **New igloo** makes one. Pick a template, give it a name, and choose its size within
   what your access allows. It can start from repositories you clone, a blank workspace, or
   a new project (with a new repository named by your firm's rules, or repositories you

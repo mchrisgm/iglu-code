@@ -10339,6 +10339,15 @@ export interface components {
              */
             until: string;
         };
+        IglooSiteChip: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            address: string;
+            /** @description The narrower of the site's own and what its igloo allows. */
+            exposure: string;
+            state: string;
+        };
         Igloo: {
             /**
              * @description Only on a practice igloo (spec §29.3): the tutorial it was made
@@ -10397,6 +10406,20 @@ export interface components {
             error: string;
             template_id: string;
             template_version: string;
+            /** @description The igloo's hosted sites, in `GET /api/igloos` only. */
+            sites?: components["schemas"]["IglooSiteChip"][];
+            /** @description The data sources attached to the igloo, in `GET /api/igloos` only. */
+            data?: string[];
+            /**
+             * @description The newest scan of the igloo's template version, when it found
+             *     critical or high ones; in `GET /api/igloos` only.
+             */
+            template_vulnerabilities?: components["schemas"]["SeverityCounts"];
+            /**
+             * Format: date-time
+             * @description When a running igloo is stopped unless used; in `GET /api/igloos` only.
+             */
+            idle_stop_at?: string;
             /** @description A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none. */
             template_update?: string;
             /** @description Its template version is deprecated, so the Dashboard says so (spec §12.7); absent unless deprecated. */

@@ -17465,6 +17465,17 @@ components:
           format: date-time
           description: When it gives up (capacity.queue_timeout_minutes).
 
+    IglooSiteChip:
+      type: object
+      required: [id, name, address, exposure, state]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        address: {type: string}
+        exposure:
+          type: string
+          description: The narrower of the site's own and what its igloo allows.
+        state: {type: string}
     Igloo:
       type: object
       required: [id, owner_id, name, description, status, status_detail, error, template_id, template_version, created_at, status_at, repos, settings, policy_versions, apps]
@@ -17541,6 +17552,23 @@ components:
           type: string
         template_version:
           type: string
+        sites:
+          type: array
+          description: The igloo's hosted sites, in `GET /api/igloos` only.
+          items: {$ref: "#/components/schemas/IglooSiteChip"}
+        data:
+          type: array
+          description: The data sources attached to the igloo, in `GET /api/igloos` only.
+          items: {type: string}
+        template_vulnerabilities:
+          description: |
+            The newest scan of the igloo's template version, when it found
+            critical or high ones; in `GET /api/igloos` only.
+          $ref: "#/components/schemas/SeverityCounts"
+        idle_stop_at:
+          type: string
+          format: date-time
+          description: When a running igloo is stopped unless used; in `GET /api/igloos` only.
         template_update:
           type: string
           description: A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none.

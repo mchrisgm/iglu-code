@@ -1,4 +1,5 @@
 import type { components } from '../api/schema'
+import { dueWords } from './reviewView'
 import { dateFormat, timeZone } from '../time'
 
 export type Igloo = components['schemas']['Igloo']
@@ -230,3 +231,26 @@ export function waitText(position: number, until: string): string {
 
 /** How often the dashboard asks again (spec §29): 2 s while anything is on its way, else 30 s. */
 export const pollEvery = (igloos: { status: IglooStatus; waiting?: unknown }[]) => (igloos.some((i) => busy(i.status) || i.waiting) ? 2000 : 30_000)
+
+const sectionNames = ['Running', 'Saved', 'Archived', 'Quarantined'] as const
+
+/** The Dashboard's sections (spec §29). Running holds all that is up, coming or going, or failed. */
+export function sectionsOf<T extends { status: IglooStatus }>(igloos: T[]) {
+  const of = (s: IglooStatus) => (s === 'saved' || s === 'stopped' ? 'Saved' : s === 'archived' ? 'Archived' : s === 'quarantined' ? 'Quarantined' : 'Running')
+  return sectionNames.map((name) => ({ name, igloos: igloos.filter((i) => of(i.status) === name) })).filter((s) => s.igloos.length > 0)
+}
+
+/** What the newest scan of a card's template found, in words beside its dot. */
+export function vulnText({ critical, high }: { critical: number; high: number }): string {
+  const parts = [critical > 0 && `${critical} critical`, high > 0 && `${high} high`].filter(Boolean)
+  return `Template has ${parts.join(' and ')} ${critical + high === 1 ? 'vulnerability' : 'vulnerabilities'}`
+}
+
+/** What waits for the person (spec §29): approvals to decide, and their soonest access review. */
+export function pendingItems(approvals: number, reviewsDue: string[], now: Date) {
+  const out: { to: string; text: string }[] = []
+  if (approvals > 0) out.push({ to: '/approvals', text: `${approvals} ${approvals === 1 ? 'approval' : 'approvals'} waiting` })
+  const soonest = [...reviewsDue].sort()[0]
+  if (soonest) out.push({ to: '/reviews', text: `Access review ${dueWords(soonest, now.getTime()).toLowerCase()}` })
+  return out
+}
