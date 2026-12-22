@@ -1556,6 +1556,22 @@ type WorkspaceSession struct {
 	IglooID     pgtype.UUID
 	ExpiresAt   pgtype.Timestamptz
 	App         string
+	StartedAt   pgtype.Timestamptz
+	ClientIp    string
+	UserAgent   string
+}
+
+type WorkspaceSessionEnd struct {
+	ID        int64
+	UserID    pgtype.UUID
+	IglooID   pgtype.UUID
+	App       string
+	StartedAt pgtype.Timestamptz
+	ExpiresAt pgtype.Timestamptz
+	EndedAt   pgtype.Timestamptz
+	ClientIp  string
+	UserAgent string
+	Reason    string
 }
 
 type WorkspaceTicket struct {

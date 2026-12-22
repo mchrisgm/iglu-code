@@ -3758,6 +3758,25 @@ People.
 - `FOREIGN KEY (manager_user_id) REFERENCES users(id) ON DELETE SET NULL`
 - `FOREIGN KEY (merged_into) REFERENCES users(id) ON DELETE SET NULL`
 
+### Table `workspace_session_ends`
+
+Ended workspace sessions on their way to the audit log.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `bigint` | no |  |
+| `user_id` | `uuid` | no |  |
+| `igloo_id` | `uuid` | no |  |
+| `app` | `text` | no |  |
+| `started_at` | `timestamp with time zone` | no |  |
+| `expires_at` | `timestamp with time zone` | no |  |
+| `ended_at` | `timestamp with time zone` | no | `now()` |
+| `client_ip` | `text` | no |  |
+| `user_agent` | `text` | no |  |
+| `reason` | `text` | no |  |
+
+- `PRIMARY KEY (id)`
+
 ### Table `workspace_sessions`
 
 Open workspace sessions.
@@ -3770,6 +3789,9 @@ Open workspace sessions.
 | `igloo_id` | `uuid` | no |  |
 | `expires_at` | `timestamp with time zone` | no |  |
 | `app` | `text` | no | `'vscode'::text` |
+| `started_at` | `timestamp with time zone` | no | `now()` |
+| `client_ip` | `text` | no | `''::text` |
+| `user_agent` | `text` | no | `''::text` |
 
 - `PRIMARY KEY (hash)`
 - `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`

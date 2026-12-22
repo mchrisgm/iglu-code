@@ -1217,10 +1217,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	}
 	checks["workers"] = monitor.Check
 	workspaces = workspace.New(pool, sessions, cfg.workspace)
+	workspaces.ClientIP = api.ClientIP
 	workspaces.Record = func(ctx context.Context, e audit.Event) {
-		if ip := api.ClientIP(ctx); ip.IsValid() {
-			e.Actor.IP = ip.String()
-		}
 		if err := auditLog.Write(ctx, e); err != nil {
 			slog.ErrorContext(ctx, "a workspace app session was not audited", "event", "workspace.audit_failed", "error", err.Error())
 		}

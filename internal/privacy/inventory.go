@@ -121,7 +121,8 @@ var Tables = map[string]Table{
 	"user_data_keys":           {"user id, data key (encrypted)", "Encrypts the person's audit fields", "Iglu", "Destroyed with the person (crypto-shredding)"},
 	"user_overrides":           {"user id, reason", "Per-person setting overrides", "Admins", withAccount},
 	"users":                    {"name, email, department, job title, cost centre, manager, persona, status", "People", "Entra ID, GitHub, invitations", "privacy.retention_inactive_viewers_days; suspended people after privacy.pseudonymise_delay_days"},
-	"workspace_sessions":       {"user id", "Open workspace sessions", "The person's browser", "8 hours"},
+	"workspace_sessions":       {"user id, IP address, browser", "Open workspace sessions", "The person's browser", "8 hours"},
+	"workspace_session_ends":   {"user id, IP address, browser", "Ended workspace sessions on their way to the audit log", "The person's browser", "A minute"},
 	"workspace_tickets":        {"user id", "Workspace sign-in tickets", "Iglu", ticketLife},
 }
 
