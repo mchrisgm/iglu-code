@@ -38,6 +38,11 @@ Deleting an igloo deletes its save points and backups too.
   in your code.
 - **Hosting** shares a dashboard or app from the igloo with exactly the people you choose.
 
+VS Code and JupyterLab in your igloo have an **Iglu** panel with the same things: your data
+sources with ready snippets and **Test connection**, the ports your apps listen on, your
+sites, your required tutorials and Help. Anything that changes something, such as naming a
+port or asking for data, opens this site so you confirm it here.
+
 ## Learn
 <!-- routes: /learn -->
 
