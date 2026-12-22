@@ -205,7 +205,7 @@ func (q *Queries) IglooDataConfigurations(ctx context.Context, ownerID pgtype.UU
 }
 
 const iglooDefinition = `-- name: IglooDefinition :one
-SELECT id, owner_id, name, description, template_id, settings_json, created_by, created_at, data_json, sites_json FROM igloo_definitions WHERE id = $1 AND owner_id = $2
+SELECT id, owner_id, name, description, template_id, settings_json, created_by, created_at, data_json, sites_json, jobs_json FROM igloo_definitions WHERE id = $1 AND owner_id = $2
 `
 
 type IglooDefinitionParams struct {
@@ -227,12 +227,13 @@ func (q *Queries) IglooDefinition(ctx context.Context, arg IglooDefinitionParams
 		&i.CreatedAt,
 		&i.DataJson,
 		&i.SitesJson,
+		&i.JobsJson,
 	)
 	return i, err
 }
 
 const iglooDefinitionsOf = `-- name: IglooDefinitionsOf :many
-SELECT id, owner_id, name, description, template_id, settings_json, created_by, created_at, data_json, sites_json FROM igloo_definitions WHERE owner_id = $1 ORDER BY name
+SELECT id, owner_id, name, description, template_id, settings_json, created_by, created_at, data_json, sites_json, jobs_json FROM igloo_definitions WHERE owner_id = $1 ORDER BY name
 `
 
 func (q *Queries) IglooDefinitionsOf(ctx context.Context, ownerID pgtype.UUID) ([]IglooDefinition, error) {
@@ -255,6 +256,57 @@ func (q *Queries) IglooDefinitionsOf(ctx context.Context, ownerID pgtype.UUID) (
 			&i.CreatedAt,
 			&i.DataJson,
 			&i.SitesJson,
+			&i.JobsJson,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const iglooJobConfigurations = `-- name: IglooJobConfigurations :many
+SELECT id, igloo_id, owner_id, name, type, argv_json, notebook_path, params_json, workdir, env_json, schedule_cron, tz, starts_on, ends_on, timeout_minutes, concurrency, after_run, notify_on, output_files, enabled, next_run_at, created_at, updated_at FROM jobs WHERE $1::uuid IS NULL OR owner_id = $1
+ORDER BY igloo_id, lower(name)
+`
+
+// The jobs of each igloo, everyone's or one person's.
+func (q *Queries) IglooJobConfigurations(ctx context.Context, ownerID pgtype.UUID) ([]Job, error) {
+	rows, err := q.db.Query(ctx, iglooJobConfigurations, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Job
+	for rows.Next() {
+		var i Job
+		if err := rows.Scan(
+			&i.ID,
+			&i.IglooID,
+			&i.OwnerID,
+			&i.Name,
+			&i.Type,
+			&i.ArgvJson,
+			&i.NotebookPath,
+			&i.ParamsJson,
+			&i.Workdir,
+			&i.EnvJson,
+			&i.ScheduleCron,
+			&i.Tz,
+			&i.StartsOn,
+			&i.EndsOn,
+			&i.TimeoutMinutes,
+			&i.Concurrency,
+			&i.AfterRun,
+			&i.NotifyOn,
+			&i.OutputFiles,
+			&i.Enabled,
+			&i.NextRunAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -490,11 +542,11 @@ func (q *Queries) RememberSigningKey(ctx context.Context, arg RememberSigningKey
 }
 
 const saveIglooDefinition = `-- name: SaveIglooDefinition :one
-INSERT INTO igloo_definitions (owner_id, name, description, template_id, settings_json, data_json, sites_json, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO igloo_definitions (owner_id, name, description, template_id, settings_json, data_json, sites_json, jobs_json, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 ON CONFLICT (owner_id, name) DO UPDATE SET description = excluded.description, template_id = excluded.template_id,
-    settings_json = excluded.settings_json, data_json = excluded.data_json, sites_json = excluded.sites_json, created_by = excluded.created_by, created_at = now()
-RETURNING id, owner_id, name, description, template_id, settings_json, created_by, created_at, data_json, sites_json
+    settings_json = excluded.settings_json, data_json = excluded.data_json, sites_json = excluded.sites_json, jobs_json = excluded.jobs_json, created_by = excluded.created_by, created_at = now()
+RETURNING id, owner_id, name, description, template_id, settings_json, created_by, created_at, data_json, sites_json, jobs_json
 `
 
 type SaveIglooDefinitionParams struct {
@@ -505,6 +557,7 @@ type SaveIglooDefinitionParams struct {
 	SettingsJson []byte
 	DataJson     []byte
 	SitesJson    []byte
+	JobsJson     []byte
 	CreatedBy    pgtype.UUID
 }
 
@@ -517,6 +570,7 @@ func (q *Queries) SaveIglooDefinition(ctx context.Context, arg SaveIglooDefiniti
 		arg.SettingsJson,
 		arg.DataJson,
 		arg.SitesJson,
+		arg.JobsJson,
 		arg.CreatedBy,
 	)
 	var i IglooDefinition
@@ -531,6 +585,7 @@ func (q *Queries) SaveIglooDefinition(ctx context.Context, arg SaveIglooDefiniti
 		&i.CreatedAt,
 		&i.DataJson,
 		&i.SitesJson,
+		&i.JobsJson,
 	)
 	return i, err
 }

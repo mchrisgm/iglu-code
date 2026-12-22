@@ -7045,8 +7045,9 @@ export interface paths {
          *     person, so it is checked against their entitlements now and answered
          *     as that route answers (422 `settings_not_allowed`, 409 `name_taken`,
          *     `igloo_limit`, `template_blocked` …). Once the igloo is queued the
-         *     definition is deleted, and its sites are hosted through the site
-         *     route; any it refuses are listed in `sites_not_hosted`. 404
+         *     definition is deleted, its sites are hosted through the site route
+         *     and its jobs are made, switched off, through the job route; any they
+         *     refuse are listed in `sites_not_hosted` and `jobs_not_added`. 404
          *     `not_found` when the person has no definition with that id.
          */
         post: operations["provisionIglooDefinition"];
@@ -10475,6 +10476,8 @@ export interface components {
             data: components["schemas"]["IglooDataChoice"][];
             /** @description Sites hosted again once it is provisioned, checked then (spec §24). */
             sites: components["schemas"]["IglooDefinitionSite"][];
+            /** @description Jobs made again, switched off, once it is provisioned, checked then (spec §23). */
+            jobs: components["schemas"]["JobDraft"][];
             /** Format: date-time */
             created_at: string;
         };
@@ -11700,6 +11703,10 @@ export interface components {
         };
         ProvisionedIgloo: components["schemas"]["Igloo"] & {
             sites_not_hosted?: {
+                name: string;
+                message: string;
+            }[];
+            jobs_not_added?: {
                 name: string;
                 message: string;
             }[];

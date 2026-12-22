@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -125,6 +126,59 @@ func TestADefinitionsSitesAreHostedWhenItIsProvisioned(t *testing.T) {
 	var hosted string
 	if err := pool.QueryRow(t.Context(), `SELECT s.name FROM sites s JOIN igloos i ON i.id = s.igloo_id WHERE i.name = 'risk-copy'`).Scan(&hosted); err != nil || hosted != "pricing-copy" {
 		t.Fatalf("hosted = %q, %v", hosted, err)
+	}
+}
+
+func TestADefinitionsJobsAreMadeAgainSwitchedOff(t *testing.T) {
+	s, pool := authServer(t)
+	bob := signIn(t, s, "microsoft", "bob")
+	igloo := jobIglooOf(t, s, pool, "on")
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO templates (id, version, name, flavour, status, vmid) VALUES ('base', '1', 'Base', 'base', 'current', 9000);
+		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Room', 'grant',
+			'{"igloos.max_igloos": 3, "igloos.max_running_igloos": 3, "igloos.cores": 4, "igloos.allowed_templates": ["base"], "jobs.jobs": "scheduled"}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone';
+		UPDATE igloos SET template_id = 'base', settings_json = '{}'`); err != nil {
+		t.Fatal(err)
+	}
+	for _, draft := range []string{
+		`{"name":"Nightly","type":"scheduled","argv":["python","nav.py","--day","today"],"cron":"30 6 * * 1-5","tz":"Europe/London","ends_on":"2031-03-01","timeout_minutes":45,"env":{"DESK":"rates"},"notify_on":[],"output_files":["out/*.csv"]}`,
+		`{"name":"Report","type":"notebook","notebook":"/home/dev/work/report.ipynb","params":{"rows":1000000,"live":true},"timeout_minutes":10,"after_run":"save_and_stop"}`,
+	} {
+		if rec := send(s, http.MethodPost, "/api/igloos/"+igloo+"/jobs", draft, bob); rec.Code != http.StatusCreated {
+			t.Fatalf("job = %d %s", rec.Code, rec.Body)
+		}
+	}
+	file := call(s, http.MethodGet, "/api/igloos/"+igloo+"/export-settings", bob).Body.String()
+	var name string
+	if err := pool.QueryRow(t.Context(), `SELECT name FROM igloos WHERE id::text = $1`, igloo).Scan(&name); err != nil {
+		t.Fatal(err)
+	}
+	copied := strings.Replace(file, "name: "+name+"\n", "name: lab-copy\n", 1)
+	if rec := sendYAML(s, "/api/igloos/import-settings", strings.Replace(copied, "\"2031-03-01\"", "March", 1), bob); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Nightly") {
+		t.Errorf("a day that is none = %d %s", rec.Code, rec.Body)
+	}
+	// Longer than the policies allow, so this one is left out and named.
+	d := decode[IglooDefinition](t, sendYAML(s, "/api/igloos/import-settings", strings.Replace(copied, "jobs:\n", "jobs:\n  - {name: Too long, run: [sleep], timeout_minutes: 9999}\n", 1), bob))
+	if len(d.Jobs) != 3 {
+		t.Fatalf("definition jobs = %+v from %s", d.Jobs, copied)
+	}
+	rec := send(s, http.MethodPost, "/api/me/igloo-definitions/"+d.Id.String()+"/provision", "", bob)
+	made := decode[ProvisionedIgloo](t, rec)
+	if rec.Code != http.StatusAccepted || made.JobsNotAdded == nil || len(*made.JobsNotAdded) != 1 || (*made.JobsNotAdded)[0].Name != "Too long" {
+		t.Fatalf("provision = %d %s", rec.Code, rec.Body)
+	}
+	got := decode[ListIglooJobs200JSONResponse](t, call(s, http.MethodGet, "/api/igloos/"+made.Id.String()+"/jobs", bob)).Jobs
+	if len(got) != 2 {
+		t.Fatalf("jobs = %+v", got)
+	}
+	night, report := got[0], got[1]
+	if night.Enabled || night.NextRunAt != nil || night.Type != "scheduled" || night.Cron != "30 6 * * 1-5" || night.Tz != "Europe/London" || night.EndsOn == nil ||
+		!slices.Equal(night.Argv, []string{"python", "nav.py", "--day", "today"}) || night.Env["DESK"] != "rates" || len(night.NotifyOn) != 0 || night.TimeoutMinutes != 45 {
+		t.Errorf("the scheduled job %+v", night)
+	}
+	if report.Enabled || report.Type != "notebook" || report.Params["rows"] != float64(1000000) || report.Params["live"] != true || report.AfterRun != "save_and_stop" {
+		t.Errorf("the notebook job %+v", report)
 	}
 }
 

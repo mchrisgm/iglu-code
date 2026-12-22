@@ -8792,7 +8792,10 @@ type IglooDefinition struct {
 	Data        []IglooDataChoice  `json:"data"`
 	Description string             `json:"description"`
 	Id          openapi_types.UUID `json:"id"`
-	Name        string             `json:"name"`
+
+	// Jobs Jobs made again, switched off, once it is provisioned, checked then (spec §23).
+	Jobs []JobDraft `json:"jobs"`
+	Name string     `json:"name"`
 
 	// Settings Igloo setting key → value, as imported.
 	Settings map[string]any `json:"settings"`
@@ -10667,7 +10670,11 @@ type ProvisionedIgloo struct {
 	Id              openapi_types.UUID `json:"id"`
 
 	// IdleStopAt When a running igloo is stopped unless used; in `GET /api/igloos` only.
-	IdleStopAt *time.Time `json:"idle_stop_at,omitempty"`
+	IdleStopAt   *time.Time `json:"idle_stop_at,omitempty"`
+	JobsNotAdded *[]struct {
+		Message string `json:"message"`
+		Name    string `json:"name"`
+	} `json:"jobs_not_added,omitempty"`
 
 	// JobsRunning How many of its jobs run or wait to; absent when none, and in `GET /api/igloos` and one igloo's page only.
 	JobsRunning *int `json:"jobs_running,omitempty"`

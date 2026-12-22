@@ -11925,8 +11925,9 @@ paths:
         person, so it is checked against their entitlements now and answered
         as that route answers (422 `settings_not_allowed`, 409 `name_taken`,
         `igloo_limit`, `template_blocked` …). Once the igloo is queued the
-        definition is deleted, and its sites are hosted through the site
-        route; any it refuses are listed in `sites_not_hosted`. 404
+        definition is deleted, its sites are hosted through the site route
+        and its jobs are made, switched off, through the job route; any they
+        refuse are listed in `sites_not_hosted` and `jobs_not_added`. 404
         `not_found` when the person has no definition with that id.
       tags: [me]
       parameters:
@@ -17712,7 +17713,7 @@ components:
     IglooDefinition:
       type: object
       description: An igloo configuration in the "saved definition" state (spec §13.4).
-      required: [id, name, description, template_id, settings, data, sites, created_at]
+      required: [id, name, description, template_id, settings, data, sites, jobs, created_at]
       properties:
         id:
           type: string
@@ -17740,6 +17741,11 @@ components:
           description: Sites hosted again once it is provisioned, checked then (spec §24).
           items:
             $ref: "#/components/schemas/IglooDefinitionSite"
+        jobs:
+          type: array
+          description: Jobs made again, switched off, once it is provisioned, checked then (spec §23).
+          items:
+            $ref: "#/components/schemas/JobDraft"
         created_at:
           type: string
           format: date-time
@@ -19737,6 +19743,16 @@ components:
         - type: object
           properties:
             sites_not_hosted:
+              type: array
+              items:
+                type: object
+                required: [name, message]
+                properties:
+                  name:
+                    type: string
+                  message:
+                    type: string
+            jobs_not_added:
               type: array
               items:
                 type: object
