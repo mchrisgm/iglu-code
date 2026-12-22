@@ -183,8 +183,12 @@ func New(src Sources) *Page {
 // BaseURL is Iglu's address as Sources gave it.
 func (p *Page) BaseURL() string { return p.src.BaseURL }
 
+// computeTimeout bounds working the page out.
+const computeTimeout = 15 * time.Second
+
 // Current returns the status, worked out again when the last one is older
-// than a few seconds.
+// than a few seconds. The page is kept for everyone, so a reader who leaves
+// does not stop it halfway.
 func (p *Page) Current(ctx context.Context) (Status, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -192,6 +196,8 @@ func (p *Page) Current(ctx context.Context) (Status, error) {
 	if !p.last.UpdatedAt.IsZero() && now.Sub(p.last.UpdatedAt) < fresh {
 		return p.last, nil
 	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), computeTimeout)
+	defer cancel()
 	s, err := p.compute(ctx, now)
 	if err != nil {
 		return Status{}, err

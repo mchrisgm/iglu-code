@@ -59,7 +59,7 @@ Iglu ships both, ready to load:
 | `IgluGroupQuotaNearlyFull` | A group has used 90% or more of a pooled limit for an hour. Iglu also tells the group's owners in the app. |
 | `IgluQueueStuck` | Igloos are queued and none has left the queue in 15 minutes. |
 | `IgluProxmoxErrors` | More than 5% of requests to Proxmox fail for 10 minutes. |
-| `IgluWorkerStale` | A background worker has not finished a pass in over an hour. |
+| `IgluWorkerStale` | A background worker has not finished a pass in over an hour (25 hours for the daily site access summary). |
 | `IgluDiskCeiling` | Cluster storage for igloos is over 85% full for 15 minutes. |
 
 The capacity panels and `IgluDiskCeiling` read `iglu_capacity_committed_ratio` (how

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/status"
 )
@@ -109,8 +110,12 @@ func TestTheStatusPageShowsChecksAndOverrides(t *testing.T) {
 func TestAdminsPostIncidentsAndMaintenance(t *testing.T) {
 	s, pool := authServer(t)
 	s.statusStore = status.NewStore(pool)
+	var pve error
 	s.status = status.New(status.Sources{
-		Checks:    func(context.Context) map[string]error { return map[string]error{"database": nil} },
+		Checks: func(context.Context) map[string]error {
+			return map[string]error{"database": nil, "proxmox": pve}
+		},
+		Nodes:     func(context.Context) ([]status.Node, error) { return []status.Node{{Name: "pve-a", Online: true}}, nil },
 		Overrides: s.statusStore.Overrides,
 		Incidents: s.statusStore.Incidents,
 		Days:      s.statusStore.Days,
@@ -175,6 +180,22 @@ func TestAdminsPostIncidentsAndMaintenance(t *testing.T) {
 	if list := decode[ListStatusIncidents200JSONResponse](t, call(s, http.MethodGet, posts, jane)); len(list.Incidents) != 2 {
 		t.Fatalf("admin list = %d", len(list.Incidents))
 	}
+
+	// While Proxmox is away the page shows no nodes, but a post about one can
+	// still be updated.
+	rec = send(s, http.MethodPost, posts, `{"kind":"incident","title":"A node is slow","components":["node-1"]}`, jane)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST about a node = %d %s", rec.Code, rec.Body)
+	}
+	node := posts + "/" + decode[StatusIncident](t, rec).Id.String()
+	pve = errors.New("down")
+	s.status.Forget()
+	if rec := send(s, http.MethodPatch, node, `{"version":1,"update":"Moving igloos off it."}`, jane); rec.Code != http.StatusOK {
+		t.Fatalf("PATCH while Proxmox is away = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPatch, node, `{"version":2,"components":["nothing"]}`, jane); rec.Code != http.StatusBadRequest {
+		t.Fatalf("PATCH to an unknown component = %d", rec.Code)
+	}
 	audited := events(t, pool)
 	if !slices.ContainsFunc(audited, func(e string) bool { return strings.HasPrefix(e, "status.incident_create success") }) ||
 		!slices.ContainsFunc(audited, func(e string) bool {
@@ -188,8 +209,20 @@ func TestAdminsPostIncidentsAndMaintenance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.statusStore.Record(context.Background(), st); err != nil {
+	clock := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
+	record := s.statusStore.EachMinute(func() time.Time { return clock }, func(context.Context) (status.Status, error) { return st, nil })
+	for range 6 { // it runs several times a minute and counts each minute once
+		if err := record(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clock = clock.Add(time.Minute)
+	if err := record(context.Background()); err != nil {
 		t.Fatal(err)
+	}
+	var minutes int
+	if err := pool.QueryRow(context.Background(), "SELECT max(minutes) FROM status_days").Scan(&minutes); err != nil || minutes != 2 {
+		t.Fatalf("minutes = %d, %v", minutes, err)
 	}
 	s.status.Forget()
 	page = decode[StatusPage](t, call(s, http.MethodGet, "/status.json"))

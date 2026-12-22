@@ -84,3 +84,29 @@ func TestWorkerState(t *testing.T) {
 		}
 	}
 }
+
+// A pass is slow when what it asks is: the worker is alive, until the pass
+// has taken so long that it must be stuck.
+func TestAWorkerBeatsDuringALongPassButNotForEver(t *testing.T) {
+	m := New()
+	m.tick, m.passLimit = time.Millisecond, 200*time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	started, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		m.Every(ctx, "reconciler", time.Hour, nil, func(ctx context.Context) error { close(started); <-ctx.Done(); return nil })
+	}()
+	<-started
+	time.Sleep(50 * time.Millisecond)
+	if w := m.List(); w[0].BeatAt.IsZero() {
+		t.Error("no beat during the pass")
+	}
+	time.Sleep(300 * time.Millisecond)
+	last := m.List()[0].BeatAt
+	time.Sleep(50 * time.Millisecond)
+	if !m.List()[0].BeatAt.Equal(last) {
+		t.Error("a stuck pass still beats")
+	}
+	cancel()
+	<-done
+}

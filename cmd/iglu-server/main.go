@@ -397,6 +397,9 @@ func metricsState(pool *pgxpool.Pool, records *igloos.Service, pools *quotas.Ser
 		state.Workers = map[string]time.Time{}
 		for _, w := range monitor.List() {
 			state.Workers[w.Name] = w.OkAt
+			if w.Listening && w.Connected { // it waits for something to happen, so it has no passes
+				state.Workers[w.Name] = time.Now()
+			}
 		}
 		state.Ready = map[string]bool{}
 		for name, err := range api.RunChecks(ctx, checks) {
@@ -1226,17 +1229,16 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	statusStore := status.NewStore(pool)
 	statusNow := statusPage(pve, monitor, checks, statusStore, controls, cfg.baseURL)
 	// Each minute counts towards the page's 90 days of history (spec §19.6).
-	go monitor.Every(ctx, "status-history", time.Minute, nil, func(ctx context.Context) error {
-		st, err := statusNow.Current(ctx)
-		if err != nil {
-			return err
-		}
-		return statusStore.Record(ctx, st)
-	})
+	go monitor.Every(ctx, "status-history", 10*time.Second, nil, statusStore.EachMinute(time.Now, statusNow.Current))
 	// The static copy outlives an outage of Iglu (spec §19.6).
 	go monitor.Every(ctx, "status-export", time.Minute, nil, func(ctx context.Context) error {
 		var dir string
 		if err := config.Decode("status.static_export_path", &dir); err != nil || dir == "" {
+			return err
+		}
+		// Without the database the page has no posts or history, and iglu-admin
+		// posts into the copy itself: the last good copy stays.
+		if err := pool.Ping(ctx); err != nil {
 			return err
 		}
 		st, err := statusNow.Current(ctx)

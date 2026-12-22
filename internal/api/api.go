@@ -517,9 +517,10 @@ func RunChecks(ctx context.Context, checks map[string]Check) map[string]error {
 }
 
 // runCheck runs one check with a timeout and turns a panic into a failure, so
-// one broken check cannot take /readyz down.
+// one broken check cannot take /readyz down. The check outlives the request
+// that asked for it: its answer is kept for others.
 func runCheck(ctx context.Context, check Check) (err error) {
-	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), checkTimeout)
 	defer cancel()
 	defer func() {
 		if p := recover(); p != nil {
