@@ -52,10 +52,13 @@ UPDATE igloo_personal SET saved_hash = '', files_due = @reset::boolean, extensio
 WHERE igloo_id = @igloo_id;
 
 -- name: ClaimIglooPersonal :many
+-- Not one under an emergency stop: it may be compromised, so it gets nothing
+-- of the person's and gives nothing to their other igloos.
 UPDATE igloo_personal p SET busy_until = @until FROM igloos i
 WHERE i.id = p.igloo_id AND p.igloo_id IN (
     SELECT q.igloo_id FROM igloo_personal q JOIN igloos j ON j.id = q.igloo_id
-    WHERE j.status = 'running' AND q.busy_until <= @now
+    WHERE j.status = 'running' AND q.busy_until <= @now AND j.network_cut_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM ops_stop_items o JOIN ops_freezes f ON f.stop_id = o.stop_id WHERE o.igloo_id = j.id AND f.lifted_at IS NULL)
       AND (q.files_due OR q.extensions_due OR q.dotfiles_due OR q.exported_at <= @export_before)
     ORDER BY q.busy_until LIMIT @most FOR UPDATE OF q SKIP LOCKED)
 RETURNING sqlc.embed(p), sqlc.embed(i);

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http/httptest"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -144,6 +146,15 @@ func TestExportRefusesRatherThanLeavesOut(t *testing.T) {
 		"too large": {func(_ *personal, path string) error {
 			return os.WriteFile(path, bytes.Repeat([]byte("a"), 2<<20), 0o600)
 		}, "larger than 1 MB"},
+		"too much together": {func(p *personal, _ string) error {
+			for i := range 4 {
+				p.write(t, fmt.Sprintf("%s/snippets/%d.json", editorUser, i), strings.Repeat("a", 400<<10), 0o600)
+			}
+			return nil
+		}, "larger than 1 MB"},
+		"no folder of snippets": {func(p *personal, _ string) error {
+			return syscall.Mkfifo(filepath.Join(p.home, editorUser, "snippets"), 0o600)
+		}, "snippets folder"},
 		"not text":           {func(_ *personal, path string) error { return os.WriteFile(path, []byte("\xff\x00"), 0o600) }, "not a text file"},
 		"code-server broken": {func(p *personal, _ string) error { p.fail = "boom"; return nil }, "cannot be listed"},
 	} {

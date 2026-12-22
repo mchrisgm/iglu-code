@@ -214,8 +214,12 @@ func (s *Service) saveSettings(ctx context.Context, ig Igloo) {
 
 // exportSettings keeps the igloo's editor settings as its owner's newest, if
 // the igloo changed them since the two last agreed. An igloo that only has
-// older ones never replaces what another saved since.
+// older ones never replaces what another saved since, and one that was cut off
+// may be compromised, so its settings stay where they are.
 func (s *Service) exportSettings(ctx context.Context, ig Igloo, agent Agent) error {
+	if ig.NetworkCutAt.Valid {
+		return nil
+	}
 	q := store.New(s.pool)
 	checked := func() error {
 		return q.IglooSettingsChecked(ctx, store.IglooSettingsCheckedParams{IglooID: ig.ID, Now: s.stamp()})
