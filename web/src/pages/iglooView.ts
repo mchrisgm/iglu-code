@@ -226,3 +226,6 @@ export function waitText(position: number, until: string): string {
   const at = new Date(until).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
   return `${position > 0 ? `Position ${position} in the queue. ` : ''}It gives up at ${at} if no room frees up.`
 }
+
+/** How often the dashboard asks again (spec §29): 2 s while anything is on its way, else 30 s. */
+export const pollEvery = (igloos: { status: IglooStatus; waiting?: unknown }[]) => (igloos.some((i) => busy(i.status) || i.waiting) ? 2000 : 30_000)

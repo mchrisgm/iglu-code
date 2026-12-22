@@ -8,7 +8,7 @@ import { GettingStarted } from './Onboarding'
 import { byProject, type Project } from './projectView'
 import { SavedDefinitions } from './SavedDefinitions'
 import { SavePoints, Unsaved, useUnsaved } from './SavePoints'
-import { actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, badgeOf, busy, hostDown, lifetimeText, moveName, policyText, practiceText, repoText, sizeText, startLabel, statusLabel, underReview, waitText, type Igloo } from './iglooView'
+import { actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, badgeOf, hostDown, lifetimeText, moveName, policyText, practiceText, repoText, sizeText, startLabel, statusLabel, underReview, waitText, type Igloo, pollEvery } from './iglooView'
 import { cloneProgress } from './newIglooView'
 
 type UnsavedRepo = components['schemas']['UnsavedRepo']
@@ -16,9 +16,6 @@ type SavePoint = components['schemas']['SavePoint']
 import './dashboard.css'
 import { dayText } from './pendingView'
 import { quickStarts, stepIgloos, type QuickStart } from './onboardingView'
-
-/** How often the cards refresh while an igloo is on its way somewhere. */
-const watchEvery = 3000
 
 const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
 
@@ -71,12 +68,11 @@ export function Dashboard() {
   useEffect(() => {
     load()
   }, [])
-  const watching = igloos?.some((i) => busy(i.status) || i.waiting) ?? false
+  const every = pollEvery(igloos ?? [])
   useEffect(() => {
-    if (!watching) return
-    const timer = setInterval(load, watchEvery)
+    const timer = setInterval(load, every)
     return () => clearInterval(timer)
-  }, [watching])
+  }, [every])
 
   // Cards group by project (spec §10.1) once any igloo is in one; without the names they stay one list.
   const inProjects = igloos?.some((i) => i.project_id) ?? false
