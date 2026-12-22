@@ -1,4 +1,3 @@
-import type { Route } from '@playwright/test'
 import { expect, overflow, scan, settled, signInAs, test } from './helpers'
 
 test('someone with no session is sent to sign in', async ({ page }) => {
@@ -95,12 +94,13 @@ test('sign-in says so when no provider is turned on', async ({ page }) => {
 })
 
 test('every page says so while the safety checks are off', async ({ page }, testInfo) => {
-  const insecure = async (route: Route) => {
-    const res = await route.fetch()
-    await route.fulfill({ response: res, json: { ...(await res.json()), insecure_dev: true } })
+  // The answer is fetched first: a route that fetches can outlive the page it answers.
+  const insecure = async (path: string) => {
+    const real = await (await page.request.get(path)).json()
+    await page.route(`**${path}`, (route) => route.fulfill({ json: { ...real, insecure_dev: true } }))
   }
   const bar = page.getByText('Insecure development mode')
-  await page.route('**/auth/providers', insecure)
+  await insecure('/auth/providers')
   await page.goto('/sign-in')
   await expect(bar).toBeVisible()
   await settled(page)
@@ -108,7 +108,7 @@ test('every page says so while the safety checks are off', async ({ page }, test
   expect((await scan(page)).violations).toEqual([])
   await signInAs(page, 'Microsoft', 'Bob')
   await expect(bar).toBeHidden()
-  await page.route('**/api/me', insecure)
+  await insecure('/api/me')
   await page.goto('/profile')
   await expect(bar).toBeVisible()
   expect(await overflow(page)).toBe(0)
