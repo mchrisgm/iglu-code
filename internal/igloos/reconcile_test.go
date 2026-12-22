@@ -72,7 +72,7 @@ func TestReconcileAppliesChangedSettingsToTheAgentOnce(t *testing.T) {
 	if err := r.Pass(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if len(d.applied) != 1 || !reflect.DeepEqual(d.applied[0], agentapi.Config{Sudo: true, Packages: []agentapi.PackageFile{}}) {
+	if len(d.applied) != 1 || !reflect.DeepEqual(d.applied[0], agentapi.Config{Sudo: true, Packages: []agentapi.PackageFile{}, ExtensionsAllowed: map[string]bool{}}) {
 		t.Fatalf("applied %v", d.applied)
 	}
 	if err := r.Pass(ctx); err != nil {

@@ -11,11 +11,14 @@ import (
 	"log/slog"
 	"net/netip"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/aiproviders"
+	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/packages"
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -250,17 +253,22 @@ func (s *Service) agentConfig(ctx context.Context, owner pgtype.UUID, settings [
 		Upload   string   `json:"features.file_upload"`
 		Sudo     bool     `json:"features.sudo"`
 		Profiles []string `json:"packages.package_profiles"`
+		// Which editor extensions may be installed (§12.11).
+		Extensions string   `json:"features.extensions"`
+		Allowlist  []string `json:"features.extension_allowlist"`
+		AI         []string `json:"ai.ai_providers"`
 	}
 	if err := json.Unmarshal(settings, &v); err != nil {
 		return agentapi.Config{}, fmt.Errorf("the igloo's settings cannot be read: %w", err)
 	}
 	var locked, public bool
+	var entitledAI []string
 	if s.Entitlements != nil {
 		ents, err := s.Entitlements.For(ctx, owner.String())
 		if err != nil {
 			return agentapi.Config{}, err
 		}
-		for key, into := range map[string]*bool{"packages.package_config_locked": &locked, "packages.allow_public_registries": &public} {
+		for key, into := range map[string]any{"packages.package_config_locked": &locked, "packages.allow_public_registries": &public, "ai.ai_providers": &entitledAI} {
 			if f, ok := ents[key]; ok {
 				if err := json.Unmarshal(f.Value, into); err != nil {
 					return agentapi.Config{}, fmt.Errorf("%s: %w", key, err)
@@ -269,6 +277,10 @@ func (s *Service) agentConfig(ctx context.Context, owner pgtype.UUID, settings [
 		}
 	}
 	cfg := agentapi.Config{FileDownloads: v.Download == "on", FileUploads: v.Upload == "on", Sudo: v.Sudo, Packages: []agentapi.PackageFile{}, PackagesLocked: locked}
+	var err error
+	if cfg.ExtensionsAllowed, err = s.extensionsAllowed(ctx, v.Extensions, v.Allowlist, v.AI, entitledAI); err != nil {
+		return cfg, err
+	}
 	if len(v.Profiles) > 0 {
 		files, err := s.packageFiles(ctx, v.Profiles)
 		if err != nil {
@@ -285,6 +297,45 @@ func (s *Service) agentConfig(ctx context.Context, owner pgtype.UUID, settings [
 		cfg.NoProxy = "localhost,127.0.0.1,::1," + s.Internal.String()
 	}
 	return cfg, nil
+}
+
+// extensionsAllowed is the igloo's extensions.allowed (spec §12.11): mode is
+// features.extensions, allowlist the policy's ids. The AI providers the igloo
+// reaches add their extensions to the allowlist; every other provider's stay
+// out, even where any extension may be installed. nil means no limit.
+func (s *Service) extensionsAllowed(ctx context.Context, mode string, allowlist, chosen, entitled []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	if mode != "allowlist" && mode != "marketplace" {
+		return out, nil // none: only what the template came with
+	}
+	all, err := aiproviders.New(s.pool).List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	only := false
+	if s.Settings != nil {
+		if only, err = egress.GatewayOnly(s.Settings); err != nil {
+			return nil, err
+		}
+	}
+	if mode == "allowlist" {
+		for _, id := range allowlist {
+			out[strings.ToLower(strings.TrimSpace(id))] = true
+		}
+	}
+	for _, id := range aiproviders.Extensions(all) {
+		out[id] = false
+	}
+	for _, id := range aiproviders.Extensions(aiproviders.Reachable(all, chosen, entitled, only)) {
+		out[id] = true
+	}
+	if mode == "marketplace" {
+		if len(out) == 0 {
+			return nil, nil
+		}
+		out["*"] = true
+	}
+	return out, nil
 }
 
 // packageFiles are the files the named profiles write (spec §9.3).

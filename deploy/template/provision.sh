@@ -269,6 +269,10 @@ apps='"vscode"'
 [ -x /usr/lib/rstudio-server/bin/rserver ] && apps="$apps,\"rstudio\""
 apps="$apps,\"terminal\""
 
+# What the template came with stays allowed whatever an igloo's extension
+# policy says (spec §12.11): the agent reads this list.
+su - dev -c 'code-server --list-extensions' | grep -E '^[A-Za-z0-9-]+\.[A-Za-z0-9._-]+$' >/opt/iglu/extensions
+
 # The manifest: Debian packages, Python packages, code-server, apps and the agent.
 dpkg-query -W -f '${Package}\t${Version}\t${Architecture}\n' |
 	jq -R -s 'split("\n") | map(select(length > 0) | split("\t") | {name: .[0], version: .[1], arch: .[2]})' >/tmp/dpkg.json

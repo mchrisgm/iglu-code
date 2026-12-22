@@ -356,14 +356,14 @@ func TestRotateKeysSealsControlTokensAgain(t *testing.T) {
 
 func TestAgentConfigFollowsTheIgloosSettings(t *testing.T) {
 	ctx := context.Background()
-	none := []agentapi.PackageFile{}
+	none, own := []agentapi.PackageFile{}, map[string]bool{} // no extension setting is "none": the template's own only
 	for _, tc := range []struct {
 		settings string
 		want     agentapi.Config
 	}{
-		{`{}`, agentapi.Config{Packages: none}},
-		{`{"features.file_download":"approval","features.file_upload":"off","features.sudo":false}`, agentapi.Config{Packages: none}},
-		{`{"features.file_download":"on","features.file_upload":"on","features.sudo":true}`, agentapi.Config{FileDownloads: true, FileUploads: true, Sudo: true, Packages: none}},
+		{`{}`, agentapi.Config{Packages: none, ExtensionsAllowed: own}},
+		{`{"features.file_download":"approval","features.file_upload":"off","features.sudo":false}`, agentapi.Config{Packages: none, ExtensionsAllowed: own}},
+		{`{"features.file_download":"on","features.file_upload":"on","features.sudo":true}`, agentapi.Config{FileDownloads: true, FileUploads: true, Sudo: true, Packages: none, ExtensionsAllowed: own}},
 	} {
 		got, err := (&Service{}).agentConfig(ctx, pgtype.UUID{}, []byte(tc.settings))
 		if err != nil || !reflect.DeepEqual(got, tc.want) {

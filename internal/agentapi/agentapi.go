@@ -135,7 +135,15 @@ type Config struct {
 	// and root-owned, rechecked every five minutes (spec §9.3,
 	// packages.package_config_locked).
 	PackagesLocked bool `json:"packages_locked"`
+	// ExtensionsAllowed is VS Code's extensions.allowed (spec §12.11): the
+	// editor extensions that may be installed, by lower-case id, with "*"
+	// for the rest. nil allows any. The agent adds the template's own.
+	ExtensionsAllowed map[string]bool `json:"extensions_allowed"`
 }
+
+// TemplateExtensions lists the extensions a template came with, one id a
+// line, written when it was built.
+const TemplateExtensions = "/opt/iglu/extensions"
 
 // PackageFile is one file the agent writes, root-owned, mode 0644.
 type PackageFile struct {

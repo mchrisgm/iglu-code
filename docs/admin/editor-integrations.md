@@ -126,3 +126,19 @@ template it builds (see [templates](templates.md)):
 
 New versions arrive with template rebuilds. Pushing them to running igloos waits for
 the staged agent rollout (§15.4, P2).
+
+## Which extensions may be installed
+
+A policy sets `features.extensions`: `none`, `allowlist` (the ids in
+`features.extension_allowlist`) or `marketplace` (any). The agent writes the result to
+VS Code's `extensions.allowed` in code-server's machine settings
+(`~/.local/share/code-server/Machine/settings.json`), leaving the rest of that file alone,
+and code-server refuses to install anything else from the Extensions view or a `.vsix`.
+What the template came with is always allowed (`/opt/iglu/extensions`, written when the
+template is built). AI providers add to it or are kept out
+([AI assistants](ai-assistants.md#provider-extensions)).
+
+A change reaches a running igloo within a reconcile pass. An extension installed before
+stays. The control is advisory, as the policy editor says: the file belongs to the person,
+and `code-server --install-extension` in a terminal does not read it. The egress proxy is
+what keeps an AI provider out.
