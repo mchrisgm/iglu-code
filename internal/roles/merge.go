@@ -28,6 +28,8 @@ var mergedColumns = map[string]string{
 	"idempotency_keys.user_id":                "deleted: they only replay that user's own requests",
 	"igloos.owner_id":                         "moved, renamed on a clash",
 	"sites.owner_id":                          "moved with their igloos",
+	"jobs.owner_id":                           "moved with their igloos",
+	"job_runs.owner_id":                       "moved with their igloos",
 	"site_viewers.user_id":                    "moved; dropped where the user kept viewed the same site",
 	"site_sessions.user_id":                   "deleted with the sessions",
 	"site_tickets.user_id":                    "deleted with the sessions",
@@ -127,6 +129,8 @@ var mergeMoves = []string{
 	"INSERT INTO ado_push_links (user_id, subject, refresh_token, linked_at, manage) SELECT $2, subject, refresh_token, linked_at, manage FROM ado_push_links WHERE user_id = $1 ON CONFLICT DO NOTHING",
 	"DELETE FROM ado_push_links WHERE user_id = $1",
 	"UPDATE igloos SET owner_id = $2 WHERE owner_id = $1",
+	"UPDATE jobs SET owner_id = $2 WHERE owner_id = $1",
+	"UPDATE job_runs SET owner_id = $2 WHERE owner_id = $1",
 	"UPDATE sites SET owner_id = $2 WHERE owner_id = $1",
 	// The connection counts name a user with no foreign key: they outlive one.
 	"UPDATE egress_usage SET user_id = $2 WHERE user_id = $1",

@@ -27,7 +27,8 @@ Iglu sends the information on each reconcile pass when the agent's copy
 differs (the agent reports a hash of what it holds in `GET /status`), so an
 agent that restarts is told again within a pass. The agent adds the listening
 ports, the pin fallbacks and "patching" when it answers. A quarantine sends
-"under review" at once. Jobs are an empty list until that feature (§16) lands.
+"under review" at once. Jobs are listed with their next run and last result, and not at
+all when the owner may not run any.
 
 ## Deep links
 
@@ -41,6 +42,7 @@ Each action with side effects is a link into Iglu, tagged `source=editor`:
 | Save points | `…/igloos/<id>?action=save-points&source=editor` |
 | Downloads, unless file download is off | `…/igloos/<id>?tab=downloads&source=editor` |
 | Name this port | `…/igloos/<id>?action=host-port&port=<port>&source=editor` |
+| Run now, for a job | `…/igloos/<id>?action=run-job&job=<job>&source=editor` |
 | Rename a site | `…/igloos/<id>?action=rename-site&site=<name>&source=editor` |
 | Request access to a source | `…/igloos/<id>?action=request-access&data=<slug>&source=editor` |
 | A required tutorial | `<IGLU_BASE_URL>/learn/<id>?source=editor` |
@@ -84,7 +86,7 @@ builds `iglu.vsix`. It adds:
     Request access for sources that can be asked for.
   - **Hosting**: detected ports with their process and Name this port…, and the
     igloo's sites with Open and Rename.
-  - **Jobs**: each job's next run and last result.
+  - **Jobs**: each job's next run and last result, and Run now, which asks first in Iglu.
   - **Learn**: the "Get started in your igloo" walkthrough and the owner's required
     tutorials, each opening in Iglu.
   - **Help**: Iglu's help panel, keyboard shortcuts and a link to the igloo in Iglu.
@@ -97,8 +99,7 @@ builds `iglu.vsix`. It adds:
 Panels follow the editor theme and are VS Code tree views, so they work from the
 keyboard and with screen readers.
 
-Not yet in it: Run now (jobs, §16) and Report a problem (§13.5). Each comes with
-its feature.
+Not yet in it: Report a problem (§13.5), which comes with that feature.
 
 ## The JupyterLab extension
 
@@ -126,7 +127,7 @@ the same sign-in as the rest of JupyterLab.
 
 ![The Iglu sidebar in JupyterLab with the idle warning](../screenshots/jupyterlab-sidebar-desktop.png)
 
-Not yet in it: Run now (jobs, §16) and Report a problem (§13.5), as in VS Code.
+Not yet in it: Report a problem (§13.5), as in VS Code.
 
 ## The RStudio addin
 

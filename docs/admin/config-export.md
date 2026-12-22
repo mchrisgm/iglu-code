@@ -315,6 +315,11 @@ shown to named people comes back `private`. Provisioning the definition hosts
 each site through the ordinary route; one it refuses (for example a name
 already taken) is reported on the Dashboard and not tried again.
 
+It lists the igloo's jobs too, with their schedules, arguments and variables (which
+are never secrets), but not their runs. Provisioning makes them again **switched
+off**, so nothing an import brings runs by itself: the owner switches a schedule on
+in the igloo's Jobs tab. A job the owner's policies refuse is reported the same way.
+
 A saved definition is an igloo that has not been built. Its owner sees it
 in `GET /api/me/igloo-definitions` and either provisions it
 (`POST /api/me/igloo-definitions/{id}/provision`) or deletes it. Provisioning

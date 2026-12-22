@@ -15,7 +15,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
@@ -51,6 +50,10 @@ func (s *Server) logStream(w http.ResponseWriter, r *http.Request) {
 	unit := q.Get("unit")
 	if !agentapi.LogUnit.MatchString(unit) {
 		http.Error(w, "that unit's logs are not available", http.StatusBadRequest)
+		return
+	}
+	if run, ok := strings.CutPrefix(unit, agentapi.JobUnit("")); ok && s.Jobs != nil && agentapi.JobRunID.MatchString(run) {
+		s.jobStream(w, r, run, q.Get("follow") == "1")
 		return
 	}
 	args := []string{"--no-pager", "--output=json", "--unit=" + unit + ".service"}
@@ -122,11 +125,16 @@ func journalLine(raw []byte, unit string) (agentapi.LogLine, bool) {
 	default:
 		return agentapi.LogLine{}, false // no message, or one of several values
 	}
+	l.Msg = shortLine(text)
+	return l, true
+}
+
+// shortLine cuts a message that is too long, and what is not text from it.
+func shortLine(text string) string {
 	if len(text) > agentapi.MaxLogLine {
 		text = strings.ToValidUTF8(text[:agentapi.MaxLogLine], "") + "…"
 	}
-	l.Msg = text
-	return l, utf8.ValidString(l.Msg)
+	return strings.ToValidUTF8(text, "\uFFFD")
 }
 
 // priorityLevel maps syslog priorities: 0-3 are errors, 4 a warning, 5-6

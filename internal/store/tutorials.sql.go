@@ -15,6 +15,7 @@ const activityOf = `-- name: ActivityOf :many
 SELECT id, action, target_type, target_id
 FROM audit_events
 WHERE actor_user_id = $1 AND id > $2 AND outcome = 'success' AND action = ANY($3::text[])
+  AND (target_type <> 'job' OR details_json ->> 'schedule' IS NOT NULL)
 ORDER BY id
 LIMIT 50
 `
@@ -33,7 +34,7 @@ type ActivityOfRow struct {
 }
 
 // A person's own successful actions after an audit id, for the events that
-// complete tutorial steps (spec §29.3).
+// complete tutorial steps (spec §29.3). A job counts once it has a schedule.
 func (q *Queries) ActivityOf(ctx context.Context, arg ActivityOfParams) ([]ActivityOfRow, error) {
 	rows, err := q.db.Query(ctx, activityOf, arg.Actor, arg.After, arg.Actions)
 	if err != nil {

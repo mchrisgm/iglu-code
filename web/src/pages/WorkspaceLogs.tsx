@@ -10,7 +10,6 @@ const units = [
   { value: 'iglu-agent', label: 'Iglu agent' },
   { value: 'code-server', label: 'Code editor' },
   { value: 'iglu-static', label: 'Static site server' },
-  { value: 'other', label: 'A site or job' },
 ]
 const unitName = /^iglu-(site|job)-[a-z0-9][a-z0-9-]{0,62}$/
 
@@ -55,8 +54,12 @@ export function WorkspaceLogs({ igloo: ig, permissions }: { igloo: LiveIgloo; pe
   }, [shown, paused])
 
   const chosen = unit === 'other' ? other.trim() : unit
-  const since = jumpTime(from)
-  const ready = (unit !== 'other' || unitName.test(chosen)) && reason.trim().length >= 10 && (!from || (since !== undefined && since < new Date().toISOString()))
+  const isJob = chosen.startsWith('iglu-job-')
+  const jobs = ig.jobs.map((j) => ({ value: `iglu-job-${j.run}`, label: `Job: ${j.name}` }))
+  if (unit !== 'other' && isJob && !jobs.some((j) => j.value === unit)) jobs.push({ value: unit, label: 'The job, now ended' })
+  // A job's output is a file without times, so it is read from its last lines on.
+  const since = isJob ? undefined : jumpTime(from)
+  const ready = (unit !== 'other' || unitName.test(chosen)) && reason.trim().length >= 10 && (isJob || !from || (since !== undefined && since < new Date().toISOString()))
 
   const open = async () => {
     const ctl = new AbortController()
@@ -137,16 +140,16 @@ export function WorkspaceLogs({ igloo: ig, permissions }: { igloo: LiveIgloo; pe
           }}
         >
           <Select label="Service" value={unit} onChange={(e) => setUnit(e.target.value)}>
-            {units.map((u) => (
+            {[...units, ...jobs, { value: 'other', label: 'A site or job' }].map((u) => (
               <option key={u.value} value={u.value}>
                 {u.label}
               </option>
             ))}
           </Select>
           {unit === 'other' && (
-            <TextField label="Unit" help="iglu-site-NAME or iglu-job-NAME, as on the igloo’s page." value={other} maxLength={80} onChange={(e) => setOther(e.target.value)} autoComplete="off" spellCheck={false} />
+            <TextField label="Unit" help="iglu-site-NAME or iglu-job-NAME, with the site’s or run’s id." value={other} maxLength={80} onChange={(e) => setOther(e.target.value)} autoComplete="off" spellCheck={false} />
           )}
-          <TextField label="Read from" type="datetime-local" step={1} help="Leave empty for the last 200 lines." value={from} onChange={(e) => setFrom(e.target.value)} />
+          {!isJob && <TextField label="Read from" type="datetime-local" step={1} help="Leave empty for the last 200 lines." value={from} onChange={(e) => setFrom(e.target.value)} />}
           <TextField
             label="Reason"
             help={secret ? 'Recorded in the audit log. 10 to 500 characters.' : `${ig.owner} is told who is reading, which service and this reason. 10 to 500 characters.`}

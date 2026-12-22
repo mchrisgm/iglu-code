@@ -516,6 +516,7 @@ those whose feature is not built yet keep an empty default.
 | `archive_ref` | `text` | no | Where its cold archive is. |
 | `created_at`, `last_active_at` | `timestamptz` | no | `last_active_at` is the last use of the workspace (requests other than health polls, WebSocket messages larger than a heartbeat), written at most once a minute per igloo; a start also sets it, and idle stop counts from it. |
 | `expires_at` | `timestamptz` | yes | End of its lifetime. |
+| `finish_after_jobs` | `jsonb` | yes | The Finish its owner asked for once its jobs have ended (migration `00600`, §12.8). Null for none. |
 | `policy_versions_json` | `jsonb` | no | The policies and versions that shaped the owner's entitlements at the last reconcile, `[{id, name, version}]` (migration `00103`, D-209). |
 
 ### `igloo_events`
@@ -529,6 +530,57 @@ What happened to an igloo, for its event log.
 | `ts` | `timestamptz` | no | |
 | `kind` | `text` | no | Dotted, such as `recovery.error`. |
 | `data_json` | `jsonb` | no | No secrets. |
+
+### `jobs`
+
+What a person asks an igloo of theirs to run (migration `00600`, spec §23). A trigger
+keeps its name in `search_index`.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `uuid` | no | Primary key. |
+| `igloo_id`, `owner_id` | `uuid` | no | Its igloo and that igloo's owner; the job is deleted with either. |
+| `name` | `text` | no | 1 to 80 characters, unique in the igloo whatever the case. |
+| `type` | `text` | no | `run_now`, `scheduled` or `notebook`. |
+| `argv_json` | `jsonb` | yes | The program and its arguments as a list, never a shell line. Null for a notebook. |
+| `notebook_path`, `params_json` | `text`, `jsonb` | yes, no | The notebook under the work folder, and its parameters. |
+| `workdir` | `text` | no | The folder it runs in, `/home/dev/work` or one inside it. |
+| `env_json` | `jsonb` | no | Variables that are not secrets. |
+| `schedule_cron`, `tz` | `text` | no | A five-field cron line, empty for none, and its IANA time zone. |
+| `starts_on`, `ends_on` | `date` | yes | The first and last day of the schedule, in `tz`. |
+| `timeout_minutes` | `integer` | no | When a run is stopped. |
+| `concurrency` | `text` | no | `skip` or `queue`: what a new run does while one goes on. |
+| `after_run` | `text` | no | `keep_running`, `return_to_previous` or `save_and_stop`. |
+| `notify_on` | `text[]` | no | Any of `success` and `failure`. |
+| `output_files` | `text[]` | no | Patterns of the files a run lists when it ends. |
+| `enabled` | `boolean` | no | Whether its schedule is on. |
+| `next_run_at` | `timestamptz` | yes | When it runs next; null when nothing is due. |
+| `created_at`, `updated_at` | `timestamptz` | no | |
+
+### `job_runs`
+
+Each run of a job (migration `00600`, spec §23.1), kept `jobs.log_retention_days` after it
+ended, and longer while its owner has an igloo on legal hold. `(job_id, due_at)` is
+unique, so a time of a schedule runs once however many servers look.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `uuid` | no | Primary key; the igloo's unit is `iglu-job-<id>`. |
+| `job_id`, `igloo_id`, `owner_id` | `uuid` | no | The run is deleted with any of them. |
+| `status` | `text` | no | `queued`, `starting`, `running`, then `succeeded`, `failed`, `timed_out`, `cancelled` or `skipped`. |
+| `reason` | `text` | no | Why it waits, was skipped, was cancelled or failed. |
+| `trigger` | `text` | no | `manual`, `schedule` or `api`. |
+| `due_at` | `timestamptz` | yes | The time of the schedule it is for. |
+| `queued_at` | `timestamptz` | no | |
+| `started_at`, `ended_at` | `timestamptz` | yes | `ended_at` is set exactly when the status is a final one. |
+| `exit_code` | `integer` | yes | |
+| `log_ref` | `text` | no | The log's path in the igloo; Iglu keeps no copy. |
+| `output_files_json` | `jsonb` | no | `[{path, bytes}]`, up to 200. |
+| `heartbeat_at` | `timestamptz` | yes | When its igloo last said it goes on. |
+| `igloo_was` | `text` | no | The igloo's status when the run was asked for: what "return to previous" goes back to. |
+| `start_asked_at` | `timestamptz` | yes | When Iglu asked for the igloo to start for it. |
+| `sent_at` | `timestamptz` | yes | When it was last sent to the igloo's agent. |
+| `settled_at` | `timestamptz` | yes | When what its job wants done afterwards was done. |
 
 ### `igloo_orphans`
 
@@ -792,7 +844,8 @@ A `validated` row is deleted after 30 days.
 ### `igloo_definitions`
 
 Igloo configurations in the "saved definition" state (migration `00108`,
-spec §13.4, D-224; `sites_json`, its hosted sites, since `00541`): imported from a bundle or a settings file, never built
+spec §13.4, D-224; `sites_json`, its hosted sites, since `00541`, and `jobs_json`, its
+jobs, since `00601`): imported from a bundle or a settings file, never built
 until their owner provisions them.
 
 | Column | Type | Null | Notes |
@@ -2225,6 +2278,7 @@ Saved igloo configurations.
 | `created_at` | `timestamp with time zone` | no | `now()` |
 | `data_json` | `jsonb` | no | `'[]'::jsonb` |
 | `sites_json` | `jsonb` | no | `'[]'::jsonb` |
+| `jobs_json` | `jsonb` | no | `'[]'::jsonb` |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL`
@@ -2355,6 +2409,7 @@ Igloos.
 | `runtimes_json` | `jsonb` | no | `'{}'::jsonb` |
 | `scm_providers` | `text[]` | no | `'{}'::text[]` |
 | `save_points_bytes` | `bigint` | no | `0` |
+| `finish_after_jobs` | `jsonb` | yes |  |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (moved_from) REFERENCES igloos(id) ON DELETE SET NULL`
@@ -2401,6 +2456,79 @@ Igloo addresses.
 - `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE SET NULL`
 - Index `ip_allocations_igloo`: `(igloo_id) WHERE (released_at IS NULL)`
 - Unique index `ip_allocations_active`: `(ip) WHERE (released_at IS NULL)`
+
+### Table `job_runs`
+
+Job history.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `job_id` | `uuid` | no |  |
+| `igloo_id` | `uuid` | no |  |
+| `owner_id` | `uuid` | no |  |
+| `status` | `text` | no | `'queued'::text` |
+| `reason` | `text` | no | `''::text` |
+| `trigger` | `text` | no |  |
+| `due_at` | `timestamp with time zone` | yes |  |
+| `queued_at` | `timestamp with time zone` | no | `now()` |
+| `started_at` | `timestamp with time zone` | yes |  |
+| `ended_at` | `timestamp with time zone` | yes |  |
+| `exit_code` | `integer` | yes |  |
+| `log_ref` | `text` | no | `''::text` |
+| `output_files_json` | `jsonb` | no | `'[]'::jsonb` |
+| `heartbeat_at` | `timestamp with time zone` | yes |  |
+| `igloo_was` | `text` | no |  |
+| `start_asked_at` | `timestamp with time zone` | yes |  |
+| `sent_at` | `timestamp with time zone` | yes |  |
+| `settled_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
+- `FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE`
+- `FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `job_runs_going`: `(job_id, queued_at) WHERE (ended_at IS NULL)`
+- Index `job_runs_history`: `(job_id, queued_at DESC)`
+- Index `job_runs_open`: `(igloo_id) WHERE ((ended_at IS NULL) OR (settled_at IS NULL))`
+- Index `job_runs_owner`: `(owner_id)`
+- Unique index `job_runs_due`: `(job_id, due_at) WHERE (due_at IS NOT NULL)`
+
+### Table `jobs`
+
+Jobs a person's igloo runs.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `igloo_id` | `uuid` | no |  |
+| `owner_id` | `uuid` | no |  |
+| `name` | `text` | no |  |
+| `type` | `text` | no |  |
+| `argv_json` | `jsonb` | yes |  |
+| `notebook_path` | `text` | yes |  |
+| `params_json` | `jsonb` | no | `'{}'::jsonb` |
+| `workdir` | `text` | no |  |
+| `env_json` | `jsonb` | no | `'{}'::jsonb` |
+| `schedule_cron` | `text` | no | `''::text` |
+| `tz` | `text` | no | `'UTC'::text` |
+| `starts_on` | `date` | yes |  |
+| `ends_on` | `date` | yes |  |
+| `timeout_minutes` | `integer` | no |  |
+| `concurrency` | `text` | no | `'skip'::text` |
+| `after_run` | `text` | no | `'return_to_previous'::text` |
+| `notify_on` | `text[]` | no | `'{failure}'::text[]` |
+| `output_files` | `text[]` | no | `'{}'::text[]` |
+| `enabled` | `boolean` | no | `true` |
+| `next_run_at` | `timestamp with time zone` | yes |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
+- `FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `jobs_due`: `(next_run_at) WHERE (enabled AND (next_run_at IS NOT NULL))`
+- Index `jobs_owner`: `(owner_id)`
+- Unique index `jobs_name`: `(igloo_id, lower(name))`
 
 ### Table `naming_rules`
 

@@ -86,6 +86,19 @@ func TestEditorsAreToldAboutTheIglooAndKeepWorkingCountsAsUse(t *testing.T) {
 		t.Errorf("with a site: %+v, idle stop %v", shown.Sites, shown.IdleStopAt)
 	}
 
+	// Jobs show with how they last went, and a link that asks to run one now.
+	job, run := f.jobRunning(t, id.String())
+	next := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
+	f.exec(t, `UPDATE job_runs SET status = 'timed_out', exit_code = 1, ended_at = now() WHERE id = $1`, run)
+	f.exec(t, `UPDATE jobs SET type = 'scheduled', schedule_cron = '0 2 * * *', next_run_at = $2 WHERE id = $1`, job, next)
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.editor[len(d.editor)-1].Jobs; len(got) != 1 || got[0].Name != "train" || got[0].LastResult != "timed out (exit code 1)" ||
+		got[0].NextRun == nil || !got[0].NextRun.Equal(next) || got[0].RunURL != page+"?action=run-job&job="+job+"&source=editor" {
+		t.Errorf("jobs %+v", got)
+	}
+
 	// Where files leave through approval, the editors link the Downloads panel.
 	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET settings_json = settings_json || '{"features.file_download":"approval"}' WHERE id = $1`, id); err != nil {
 		t.Fatal(err)

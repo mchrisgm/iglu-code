@@ -21,7 +21,7 @@ FROM (
       AND (s.object_type = 'help'
            OR (s.object_type = 'person' AND NOT (s.object_id = ANY(@barred::text[]))
                AND (NOT s.suspended OR search_admin(s, @reach::jsonb)))
-           OR (s.object_type IN ('igloo', 'site', 'site_name', 'change_request') AND s.owner_id = @me)
+           OR (s.object_type IN ('igloo', 'site', 'site_name', 'job', 'change_request') AND s.owner_id = @me)
            OR (s.object_type IN ('project', 'repo') AND (s.owner_id = @me OR EXISTS (SELECT 1 FROM project_members m
                    WHERE m.project_id = split_part(s.object_id, ' ', 1)::uuid AND m.user_id = @me)))
            OR (s.object_type = 'site_name' AND s.scope_group_ids && @my_groups::uuid[])
@@ -52,7 +52,7 @@ FROM (
       AND (s.object_type = 'help'
            OR (s.object_type = 'person' AND NOT (s.object_id = ANY(@barred::text[]))
                AND (NOT s.suspended OR search_admin(s, @reach::jsonb)))
-           OR (s.object_type IN ('igloo', 'site', 'site_name', 'change_request') AND s.owner_id = @me)
+           OR (s.object_type IN ('igloo', 'site', 'site_name', 'job', 'change_request') AND s.owner_id = @me)
            OR (s.object_type IN ('project', 'repo') AND (s.owner_id = @me OR EXISTS (SELECT 1 FROM project_members m
                    WHERE m.project_id = split_part(s.object_id, ' ', 1)::uuid AND m.user_id = @me)))
            OR (s.object_type = 'site_name' AND s.scope_group_ids && @my_groups::uuid[])
@@ -84,7 +84,7 @@ JOIN search_index s ON s.object_type = m.object_type AND s.object_id = m.object_
 WHERE (s.object_type = 'help'
            OR (s.object_type = 'person' AND NOT (s.object_id = ANY(@barred::text[]))
                AND (NOT s.suspended OR search_admin(s, @reach::jsonb)))
-           OR (s.object_type IN ('igloo', 'site', 'site_name', 'change_request') AND s.owner_id = @me)
+           OR (s.object_type IN ('igloo', 'site', 'site_name', 'job', 'change_request') AND s.owner_id = @me)
            OR (s.object_type IN ('project', 'repo') AND (s.owner_id = @me OR EXISTS (SELECT 1 FROM project_members m
                    WHERE m.project_id = split_part(s.object_id, ' ', 1)::uuid AND m.user_id = @me)))
            OR (s.object_type = 'site_name' AND s.scope_group_ids && @my_groups::uuid[])
@@ -129,3 +129,7 @@ DELETE FROM search_index WHERE object_type = ANY(@types::text[]) AND NOT (object
 -- name: SearchIglooStatuses :many
 -- The status of a person's igloos among search results, for their actions.
 SELECT id, status FROM igloos WHERE owner_id = @owner_id AND id = ANY(@ids::uuid[]);
+
+-- name: SearchJobIgloos :many
+-- The igloo of each job among search results, whose page the job opens.
+SELECT id, igloo_id FROM jobs WHERE id = ANY(@ids::uuid[]);

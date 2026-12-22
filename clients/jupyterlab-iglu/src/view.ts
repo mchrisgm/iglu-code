@@ -16,7 +16,8 @@ export type EditorInfo = {
   discoverable: { name: string; kind: string; environment: string; url: string }[]
   ports: { port: number; process: string }[]
   sites: { name: string; state: string; url: string }[]
-  jobs: { name: string; next_run?: string; last_result: string }[]
+  /** run_url asks in the browser whether to run it; absent from older agents. */
+  jobs: { name: string; next_run?: string; last_result: string; run_url?: string }[]
   tutorials: { id: string; title: string; required: boolean; done: boolean; url: string }[]
 }
 

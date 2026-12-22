@@ -96,6 +96,7 @@ write policies in [Policies](admin/policies.md).
 | `defaults.dialog.collab.collaboration` | Live collaboration. Whether others may join an igloo live: not at all, to watch, or to edit alongside the owner. | enum: off, watch, pair | `"off"` | the nearest group's | no effect: it is a suggestion | advisory |
 | `defaults.dialog.saving.autosave_interval_hours` | Autosave every. How often a running igloo is saved automatically. 0 turns it off. | int | `0` | the nearest group's | no effect: it is a suggestion | advisory |
 | `defaults.dialog.saving.vm_ram_snapshots` | Save running programs. Whether saving a virtual machine igloo keeps its memory, so programs are still running when it resumes. | bool | `false` | the nearest group's | no effect: it is a suggestion | advisory |
+| `defaults.dialog.jobs.jobs` | Jobs. Whether a person may run jobs from their igloos: never, on demand, or on demand and on a schedule. | enum: off, run_now, scheduled | `"off"` | the nearest group's | no effect: it is a suggestion | advisory |
 | `defaults.dialog.hosting.max_exposure` | Widest audience. Who a site may be shown to at most: only its owner, people who use Iglu, or the whole firm. | enum: private, iglu_users, firm | `"private"` | the nearest group's | no effect: it is a suggestion | advisory |
 | `defaults.dialog.hosting.audience` | Audience picker. Who the owner may pick as a site's audience: people in their groups, named groups, or anyone who uses Iglu. | enum: same_group, groups, any_user | `"same_group"` | the nearest group's | no effect: it is a suggestion | advisory |
 | `defaults.dialog.hosting.keep_awake` | Keep awake. Whether an igloo with a site may skip its idle stop: never, while the site is shared, or always (which needs a budget). | enum: off, while_shared, always_on | `"off"` | the nearest group's | no effect: it is a suggestion | advisory |
@@ -228,9 +229,9 @@ write policies in [Policies](admin/policies.md).
 | Field | What it does | Type | Default | Several grants | A restrict | Control |
 |---|---|---|---|---|---|---|
 | `jobs.jobs` | Jobs. Whether a person may run jobs from their igloos: never, on demand, or on demand and on a schedule. | enum: off, run_now, scheduled | `"off"` | the most permissive | lowers it to the restrict's level | hard |
-| `jobs.max_concurrent_jobs` | Jobs at once. How many jobs a person may have running at the same time. | int | `0` | the highest | lowers it to the restrict's value | hard |
-| `jobs.max_job_runtime_hours` | Longest job. How long one job may run. | int | `0` | the highest | lowers it to the restrict's value | hard |
-| `jobs.max_schedules` | Schedules. How many job schedules a person may keep. | int | `0` | the highest | lowers it to the restrict's value | hard |
+| `jobs.max_concurrent_jobs` | Jobs at once. How many jobs a person may have running at the same time. More wait their turn. 0 means none. | int | `0` | the highest | lowers it to the restrict's value | hard |
+| `jobs.max_job_runtime_hours` | Longest job. How long one job may run, at most. 0 means none may. | int | `0` | the highest | lowers it to the restrict's value | hard |
+| `jobs.max_schedules` | Schedules. How many job schedules a person may keep switched on. | int | `0` | the highest | lowers it to the restrict's value | hard |
 
 ## Security & monitoring
 

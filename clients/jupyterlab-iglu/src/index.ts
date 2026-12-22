@@ -188,7 +188,21 @@ class Sidebar extends Widget {
         'Jobs',
         ...(i.jobs.length === 0
           ? [empty('This igloo has no jobs.')]
-          : [el('ul', { className: 'iglu-List' }, ...i.jobs.map((j) => el('li', {}, el('span', { className: 'iglu-Name' }, j.name), el('span', { className: 'iglu-Meta' }, [j.next_run && `next ${new Date(j.next_run).toLocaleString()}`, j.last_result && `last: ${j.last_result}`].filter(Boolean).join(' · ')))))]),
+          : [
+              el(
+                'ul',
+                { className: 'iglu-List' },
+                ...i.jobs.map((j) =>
+                  el(
+                    'li',
+                    {},
+                    el('span', { className: 'iglu-Name' }, j.name),
+                    el('span', { className: 'iglu-Meta' }, [j.next_run && `next ${new Date(j.next_run).toLocaleString()}`, j.last_result && `last: ${j.last_result}`].filter(Boolean).join(' · ')),
+                    ...(j.run_url?.startsWith('https://') ? [el('div', { className: 'iglu-Actions' }, button('Run now…', () => openLink(j.run_url!), `Run ${j.name}, in Iglu`))] : []),
+                  ),
+                ),
+              ),
+            ]),
       ),
       section(
         'Learn',

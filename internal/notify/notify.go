@@ -73,6 +73,8 @@ const (
 	IglooMisplaced        = "alert.igloo_misplaced"
 	TrainingDue           = "training.due"
 	TrainingOverdue       = "training.overdue"
+	JobFinished           = "job.finished"
+	JobFailed             = "job.failed"
 )
 
 // Kind describes one kind of notice for the mute settings.
@@ -116,6 +118,8 @@ var Kinds = []Kind{
 	{IglooWorkspaceLogs, "An administrator reading your igloo's logs", true},
 	{IglooEmergencyStop, "An emergency stop of your igloos", true},
 	{IglooHostMaintenance, "A running igloo about to restart on another server", true},
+	{JobFinished, "A job of yours that finished", false},
+	{JobFailed, "A job of yours that failed, was cancelled or did not run", false},
 	{SiteChanged, "A hosted site narrowed, suspended or taken offline", false},
 	{SiteExpiring, "A hosted site about to end", false},
 	{SiteInspected, "An administrator opening your hosted site", true},

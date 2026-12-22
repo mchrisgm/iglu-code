@@ -459,6 +459,7 @@ function IglooRow(props: { igloo: LiveIgloo; history?: Snapshot['history'][strin
     disk: diskText(ig),
     gpus: ig.gpus || '–',
     sessions: sessionText(ig) || '–',
+    jobs: ig.jobs.map((j) => j.name).join(', ') || '–',
     data: ig.dataSources.length ? (
       <span className="live__chips">
         {ig.dataSources.map((d) => (

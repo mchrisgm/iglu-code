@@ -477,6 +477,7 @@ SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.settings_json,
        i.last_active_at AS active_at
 FROM igloos i JOIN users u ON u.id = i.owner_id
 WHERE i.status = 'running' AND i.last_active_at < $1
+    AND NOT EXISTS (SELECT 1 FROM job_runs r WHERE r.igloo_id = i.id AND r.ended_at IS NULL)
 ORDER BY active_at, i.id LIMIT $2
 `
 
@@ -494,8 +495,8 @@ type IdleRunningIgloosRow struct {
 	ActiveAt     pgtype.Timestamptz
 }
 
-// Running igloos nobody has used since @before, longest idle first:
-// candidates to stop.
+// Running igloos nobody has used since @before and no job runs in, longest
+// idle first: candidates to stop.
 func (q *Queries) IdleRunningIgloos(ctx context.Context, arg IdleRunningIgloosParams) ([]IdleRunningIgloosRow, error) {
 	rows, err := q.db.Query(ctx, idleRunningIgloos, arg.Before, arg.Top)
 	if err != nil {

@@ -168,6 +168,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `igloo.snapshot`, `igloo.save_point.delete` | igloo | Someone takes a named save point of an igloo, or deletes one. Who may, as for start. | `owner`, `from`, `save_point` |
 | `igloo.restore`, `igloo.reset` | igloo | Someone returns an igloo to a save point, or to `base`; on a saved igloo this resumes it from there. | `owner`, `from`, `save_point`, `discarded` (the later save points deleted with it) |
 | `igloo.finish` | igloo | Someone finishes work on a running igloo: it saves (a named save point, or an autosave when the policy allows none) and stops. Who may, as for start. | `owner`, `from`, `save_point`, `replaced` (the named save point it took the place of, if any) |
+| `igloo.finish_after_jobs` / `igloo.finish_after_jobs_cancel` | igloo | Someone asks for the igloo to be finished once its jobs have ended, or takes that back (§12.8). | `owner` |
 | `igloo.open` | igloo | The igloo's owner opens its workspace: Iglu mints a one-time ticket and sends them to the workspace host. | `app` |
 | `igloo.autosave` | igloo | Iglu takes the live autosave of a running igloo every `saving.autosave_interval_hours`. No actor. | `owner`, `from`, `save_point` |
 | `igloo.park` | igloo | Iglu saves and stops a running igloo because a rule says so: its owner is suspended, it reached its maximum lifetime, its blocked template's grace period ended, or nobody used it for `igloos.idle_stop_minutes`. No actor, except when a group's owner saves and stops an idle team igloo (§5.8). An emergency stop in `save_and_stop` mode records it too, with the admin as actor. | `owner`, `from`, `reason`, `save_point` (the autosave), `group` (for a group owner's stop), `stop_id` (from an emergency stop) |
@@ -225,6 +226,13 @@ changes nothing and records nothing, except a refused sign-in.
 | `ops.freeze_lift` | freeze | They lift a freeze, or cancel one that has not started. | |
 | `ops.emergency_stop` | emergency_stop | They start an emergency stop, or the host tool does (no actor). Each igloo's own record (`igloo.park`, `igloo.hard_stop`, `igloo.network_cut`) carries its `stop_id`. | `scope`, `targets`, `mode`, `reason`, `igloos` (how many it reaches) |
 | `ops.emergency_stop_restore` | emergency_stop | They give the igloos a `network_cut` stop reached their network back. | `reason`, `restored` (how many were still cut) |
+| `job.create` | job | An igloo's owner makes a job (§23.1). The program is named, never its arguments, parameters or variables. | `name`, `igloo`, `owner`, `type`, `program` and `arguments` (how many), or `notebook` and `parameters` (how many), `variables` and `outputs` (how many), `workdir`, `timeout_minutes`, `concurrency`, `after_run`, `notify_on`, `enabled`, and with a schedule `schedule`, `tz`, `starts_on`, `ends_on` |
+| `job.change` | job | The owner changes a job, or switches its schedule on or off. | `name`, `igloo`, `owner`, and each changed field's `before` and `after`; `edited` for one whose values are not recorded |
+| `job.delete` | job | The owner deletes a job with its run history. | `name`, `igloo`, `owner` |
+| `job.run` | job | A run is asked for, by the owner or by the schedule (then by "Iglu (jobs)"). | `name`, `igloo`, `owner`, `run`, `trigger`, `due_at` |
+| `job.finish` | job | A run ends, or is skipped. Recorded as done by "Iglu (jobs)". | `name`, `igloo`, `owner`, `run`, `trigger`, `status`, `exit_code`, `reason` |
+| `job.cancel` | job | The owner, an administrator, or a rule of Iglu's ends a run early. | `name`, `igloo`, `owner`, `run`, `trigger`, `status`, `reason` |
+| `job.log_download` | job | The owner downloads the log of a run. | `run`, `igloo`, `owner`, `bytes` |
 | `site.create` | site | An igloo's owner hosts a site (§24.6). | `name`, `type`, `igloo`, `owner`, `port`, `folder`, `exposure`, `expires_at` |
 | `site.rename` | site | The owner renames it; the old name redirects for 30 days. | each changed field's `before` and `after` |
 | `site.change` | site | The owner changes its target, audience, end or options, or an admin narrows it, or *Iglu (site lifecycle)* narrows it to fit its owner's shrunken policies (with `reason`). | each changed field's `before` and `after` |

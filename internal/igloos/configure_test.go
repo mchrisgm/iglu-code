@@ -29,6 +29,8 @@ type dialled struct {
 	pin, control  string
 	down          bool
 	statusAnswers int
+	froze         int
+	freezeErr     error
 	editor        []agentapi.EditorInfo
 	editorHash    string
 	hooks         []agentapi.HooksRequest
@@ -84,6 +86,19 @@ func (d *dialled) SnapshotFolder(ctx context.Context, req agentapi.SnapshotReque
 func (d *dialled) ListeningPorts(ctx context.Context) (agentapi.Ports, error) {
 	return agentapi.Fake{}.ListeningPorts(ctx)
 }
+
+func (d *dialled) StartJob(ctx context.Context, j agentapi.JobStart) error {
+	return agentapi.Fake{}.StartJob(ctx, j)
+}
+
+func (d *dialled) CancelJob(context.Context, string) error { return nil }
+
+func (d *dialled) FreezeJobs(context.Context) error {
+	d.froze++
+	return d.freezeErr
+}
+
+func (d *dialled) JobLog(context.Context, string) ([]byte, error) { return nil, nil }
 
 func (d *dialled) Files(context.Context, string) (agentapi.Listing, error) {
 	return agentapi.Listing{}, nil

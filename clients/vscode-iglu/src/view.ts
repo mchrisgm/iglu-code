@@ -92,10 +92,15 @@ export const renameSiteLink = (info: EditorInfo, site: string) => `${info.links.
 export const hostedSites = (info: EditorInfo) =>
   info.sites.length > 0 ? { text: `Hosted sites (${info.sites.length})`, url: `${info.links.igloo.split('?')[0]}?tab=hosting&source=editor` } : undefined
 
-/** The Jobs panel. */
+/** The Jobs panel; "Run now…" asks in Iglu, in the owner's own session (spec §12.20). */
 export function jobRows(info: EditorInfo, format: (iso: string) => string): Row[] {
   if (info.jobs.length === 0) return [{ label: 'This igloo has no jobs.' }]
-  return info.jobs.map((j) => ({ label: j.name, description: [j.next_run && `next ${format(j.next_run)}`, j.last_result && `last: ${j.last_result}`].filter(Boolean).join(' · '), icon: 'clock' }))
+  return info.jobs.map((j, i) => ({
+    label: j.name,
+    description: [j.next_run && `next ${format(j.next_run)}`, j.last_result && `last: ${j.last_result}`].filter(Boolean).join(' · '),
+    ...(j.run_url && { context: 'iglu.job', command: { id: 'iglu.runJob', args: [i] }, tooltip: 'Run now… (opens Iglu)' }),
+    icon: 'clock',
+  }))
 }
 
 /** The owner's tutorials, required ones first, in the order the Learn panel shows them. */

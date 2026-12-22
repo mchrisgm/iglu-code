@@ -95,6 +95,7 @@ const SystemStatus = page(() => import('./pages/SystemStatus'), 'SystemStatus')
 const Settings = page(() => import('./pages/Settings'), 'Settings')
 const IglooPage = page(() => import('./pages/IglooPage'), 'IglooPage')
 const AdminHosting = page(() => import('./pages/AdminHosting'), 'AdminHosting')
+const MyJobs = page(() => import('./pages/Jobs'), 'MyJobs')
 const SitePage = page(() => import('./pages/SitePage'), 'SitePage')
 const Users = page(() => import('./pages/Users'), 'Users')
 const NewProject = page(() => import('./pages/Projects'), 'NewProject')
@@ -121,6 +122,7 @@ function App() {
         <Route index element={<Dashboard />} />
         <Route path="igloos/:id" element={<IglooPage />} />
         <Route path="sites/:id" element={<SitePage />} />
+        <Route path="jobs" element={<MyJobs />} />
         <Route path="projects" element={<Projects />} />
         <Route path="repos" element={<ReposPage />} />
         <Route path="shared" element={<SharedPage />} />

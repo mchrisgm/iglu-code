@@ -47,8 +47,8 @@ type Entitlements interface {
 
 // Reconciler keeps running igloos as their settings and their owners'
 // entitlements say (spec §12.5).
-// shortcut: budgets (§14), jobs (§23), VM igloos (§12.18) and pull request
-// clean-up (§11.2) join the loop with their own features in P2.
+// shortcut: budgets (§14), VM igloos (§12.18) and pull request clean-up
+// (§11.2) join the loop with their own features in P2.
 type Reconciler struct {
 	svc     *Service
 	network network.Config
@@ -737,8 +737,7 @@ func (r *Reconciler) rules(ctx context.Context, t store.ReconcileTargetsRow) (bo
 		return false, err
 	}
 	if idleMinutes > 0 {
-		// A shared site set to keep its igloo awake skips the idle stop (spec §24.5).
-		kept, err := store.New(r.svc.pool).IglooKeptAwake(ctx, t.ID)
+		kept, err := r.svc.keptAwake(ctx, t.ID)
 		if err != nil {
 			return false, err
 		}

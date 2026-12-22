@@ -5,6 +5,12 @@
 # what they can use, and an optional `tutorial` about the feature, offered
 # when the person may take it. Newest release first.
 - version: 0.1.0
+  id: jobs
+  title: Let your igloo work while you are away
+  body: Run a script or a notebook from the igloo's new **Jobs** tab, now or on a schedule. A saved igloo starts for its job and is saved again after it.
+  requires: "jobs.jobs != 'off'"
+  tutorial: run-schedule-job
+- version: 0.1.0
   id: learn
   title: Learn Iglu with hands-on tutorials
   body: Open **Learn** in the top bar for short tutorials that walk you through Iglu itself, at your own pace.

@@ -1,16 +1,15 @@
 import { useState } from 'react'
 import { ApiError, getJSON, postJSON, sendJSON, type IglooDefinition } from '../api/client'
 import { Button } from '../components'
+import { leftOut, type Made } from './definitionsView'
 import { useLoad } from './useLoad'
-
-type Made = { sites_not_hosted?: { name: string; message: string }[] }
 
 /** The person's saved igloo definitions (spec §13.4): imported, not built, until they provision one. Shows nothing when there are none. */
 export function SavedDefinitions({ onProvisioned }: { onProvisioned: () => void }) {
   const loaded = useLoad(() => getJSON<{ definitions: IglooDefinition[] }>('/api/me/igloo-definitions'))
   const [doing, setDoing] = useState<string>()
   const [problem, setProblem] = useState<{ id: string; text: string }>()
-  const [unhosted, setUnhosted] = useState<string[]>([])
+  const [missing, setMissing] = useState<string[]>([])
   if (loaded.status === 'loading') return null
   if (loaded.status === 'error')
     return (
@@ -19,9 +18,9 @@ export function SavedDefinitions({ onProvisioned }: { onProvisioned: () => void 
       </p>
     )
   const definitions = loaded.data.definitions
-  const notice = unhosted.length > 0 && (
+  const notice = missing.length > 0 && (
     <div className="notice notice--error" role="alert">
-      {unhosted.map((line) => (
+      {missing.map((line) => (
         <p key={line}>{line}</p>
       ))}
     </div>
@@ -33,7 +32,7 @@ export function SavedDefinitions({ onProvisioned }: { onProvisioned: () => void 
     const path = `/api/me/igloo-definitions/${d.id}`
     ;(what === 'provision' ? postJSON<Made>(`${path}/provision`) : sendJSON<Made | undefined>('DELETE', path)).then(
       (made) => {
-        setUnhosted((made?.sites_not_hosted ?? []).map((s) => `The site ${s.name} was not hosted: ${s.message}`))
+        setMissing(leftOut(made))
         setDoing(undefined)
         loaded.retry()
         if (what === 'provision') onProvisioned()
@@ -61,6 +60,7 @@ export function SavedDefinitions({ onProvisioned }: { onProvisioned: () => void 
                   <span>{d.template_id ? `Template ${d.template_id}` : 'No template named'}</span>
                   {d.description && <span>{d.description}</span>}
                   {d.sites.length > 0 && <span>Sites: {d.sites.map((s) => s.name).join(', ')}</span>}
+                  {d.jobs.length > 0 && <span>Jobs, switched off: {d.jobs.map((j) => j.name).join(', ')}</span>}
                 </div>
               </div>
               <div className="page__actions">

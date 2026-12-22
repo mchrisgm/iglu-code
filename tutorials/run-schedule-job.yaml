@@ -1,14 +1,26 @@
 id: run-schedule-job
-version: 1
+version: 2
 title: Run and schedule a job
-summary: Run a script once or on a schedule, without keeping your igloo open.
+summary: Run a script now or on a schedule, without keeping your browser open.
 audience: [developer]
 duration_min: 5
 requires: "jobs.jobs != 'off'"
 steps:
-  - title: Run now
-    body: "A job runs a command from your igloo's files in a copy of the igloo, and keeps its output."
+  - title: Open the Jobs tab
+    body: "Open one of your igloos and choose its **Jobs** tab. A job runs one program from that igloo's files, with everything the igloo may reach."
+    target: igloo-jobs-tab
+    where: the Jobs tab on the igloo's page
+  - title: Describe the job
+    body: "Choose **New job**. Give it a name, a program such as `python`, and each argument in a field of its own."
+    target: job-new
+    where: the New job button on the Jobs tab
   - title: Schedule it
-    body: "Give the job a schedule, such as every weekday at 06:00."
+    body: "Tick **Run it on a schedule**, pick a time such as every weekday at 06:00, check the next runs, then choose **Create job**. An igloo that is saved is started for the job and saved again."
+    target: job-schedule
+    where: the When it runs part of the job editor
     when: "jobs.jobs == 'scheduled'"
     complete_when: { event: job.scheduled, owner: me }
+  - title: Run it now
+    body: "Choose **Create job** if you have not yet, then **Run now** on the job's page. The run appears in the history, with its log and the files it made."
+    target: job-run
+    where: the Run now button on the job's page

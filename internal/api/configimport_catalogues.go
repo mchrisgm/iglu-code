@@ -402,7 +402,7 @@ func (im *importer) igloos(objects []configio.Object) error {
 			return err
 		}
 		d := igloos.Definition{Owner: owner, Name: f.Name, Description: f.Description, Template: f.Template, Settings: settings,
-			Data: definitionData(f), Sites: definitionSites(f)}
+			Data: definitionData(f), Sites: definitionSites(f), Jobs: f.Jobs}
 		if action == ImportResultAppliedActionKeepBoth {
 			d.Name = strings.TrimRight(trimmed(f.Name, 64-len("-imported")), "-") + "-imported"
 		}

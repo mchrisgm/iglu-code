@@ -48,6 +48,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/internalapi"
+	"github.com/mchrisgm/iglu-code/internal/jobs"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/live"
@@ -794,6 +795,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	sites.DLP, sites.Ask, downloadRequests.Publish = downloadRequests.Scanner, downloadRequests.Submit, sites.PublishApproved
 	// One instance: credentials kept for a session live in its memory, for the broker.
 	dataCreds := datasources.NewCredentials(pool, cfg.keys)
+	var jobsSvc *jobs.Service // nil without a cluster
 	// startIgloos starts the igloo workers once the service is complete
 	// (its repository source is made below, with sign-in).
 	startIgloos := func() {}
@@ -877,6 +879,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			}
 			return runtimeStore.Artifact(ctx, dir, sha256)
 		}
+		jobsSvc = newJobs(pool, config, iglooRecords, ents, auditLog, notices)
+		internalSrv.Job = jobsSvc.Report
 		go func() {
 			if err := serve(ctx, internal, internalHandler); err != nil {
 				slog.Error("the internal listener stopped", "event", "server.internal_listener_stopped", "error", err.Error())
@@ -959,6 +963,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		ents.Changed = reconciler.Wake
 		followSites(sites, reconciler.Wake)
 		if cfg.mock {
+			editors.jobs = mockJobs(ctx, jobsSvc)
 			iglooRecords.Dial = editors.dial
 		}
 		iglooRecords.Notices = notices
@@ -978,6 +983,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				go controls.Resume(ctx)
 				// And one whose server never came back is taken over.
 				go controls.Watch(ctx)
+				// Jobs run whether or not anyone is signed in (spec §23.3).
+				runJobs(ctx, jobsSvc, monitor)
 				// Requests waiting for capacity get in as it frees (spec §5.8, §12.9).
 				go monitor.Every(ctx, "admission", 15*time.Second, nil, iglooRecords.AdmitWaiting)
 				// Draining nodes move their igloos off one at a time (spec §15.3).
@@ -1262,7 +1269,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		if err := room.Sample(ctx, pve.Resources, proxmox.FakeStorage, time.Now()); err != nil {
 			return err
 		}
-		publish, err := seedDemo(ctx, demo{pool: pool, igloos: iglooRecords, sites: sites, access: access})
+		publish, err := seedDemo(ctx, demo{pool: pool, igloos: iglooRecords, sites: sites, access: access, jobs: jobsSvc})
 		if err != nil {
 			return err
 		}
@@ -1402,6 +1409,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		},
 		Workspace:   workspaces,
 		Hosting:     sites,
+		Jobs:        jobsSvc,
 		Live:        liveConsole,
 		Done:        ctx.Done(),
 		Mock:        cfg.mock,
