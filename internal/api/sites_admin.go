@@ -10,6 +10,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/hosting"
+	"github.com/mchrisgm/iglu-code/internal/roles"
 )
 
 // ListAdminSites is Admin → Hosting (spec §24.8).
@@ -21,11 +22,20 @@ func (s *Server) ListAdminSites(ctx context.Context, request ListAdminSitesReque
 	if request.Params.Filter != nil {
 		filter = *request.Params.Filter
 	}
-	all, err := s.hosting.All(ctx, filter)
+	session, held, err := s.actor(ctx)
 	if err != nil {
 		return nil, err
 	}
-	session, _ := currentSession(ctx)
+	var reach hosting.Reach
+	var scopes []roles.Scope
+	reach.Everywhere, reach.CostCentres, scopes = held.Reach("hosting.read_all")
+	if reach.Groups, err = s.roles.GroupsIn(ctx, scopes); err != nil {
+		return nil, err
+	}
+	all, err := s.hosting.All(ctx, filter, reach)
+	if err != nil {
+		return nil, err
+	}
 	barred, err := s.barredThings(ctx, session)
 	if err != nil {
 		return nil, err

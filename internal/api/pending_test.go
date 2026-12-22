@@ -119,6 +119,20 @@ func TestPeopleAreSetUpBeforeTheirFirstSignIn(t *testing.T) {
 	if actions != "pending_user.invite,pending_user.invite,pending_user.invite,pending_user.change,pending_user.lookup,pending_user.revoke" {
 		t.Errorf("audited %q", actions)
 	}
+
+	// Dave may see an invitation that also reaches past his groups, not change it.
+	rec = send(s, http.MethodPost, path, fmt.Sprintf(`{"email":"both@firm.example","groups":[{"group_id":%q},{"group_id":%q}]}`, analysts, trading), carol)
+	both := decode[PendingUser](t, rec)
+	if rec.Code != http.StatusCreated || !both.CanChange {
+		t.Fatalf("invite into both = %d %s", rec.Code, rec.Body)
+	}
+	both = decode[PendingUser](t, call(s, http.MethodGet, path+"/"+both.Id.String(), dave))
+	if both.Email != "both@firm.example" || both.CanChange {
+		t.Errorf("Dave reads %+v", both)
+	}
+	if rec := send(s, http.MethodDelete, path+"/"+both.Id.String(), "", dave); rec.Code != http.StatusForbidden {
+		t.Errorf("Dave revokes it = %d %s", rec.Code, rec.Body)
+	}
 }
 
 // everyoneID is the built-in group's id.

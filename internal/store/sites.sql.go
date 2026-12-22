@@ -17,8 +17,17 @@ SELECT s.id, s.igloo_id, s.owner_id, s.name, s.type, s.port, s.folder, s.relay_p
         WHERE a.igloo_id = i.id AND d.classification IN ('confidential', 'restricted'))::boolean AS sensitive_data,
     coalesce(p.name, '')::text AS project_name
 FROM sites s JOIN users u ON u.id = s.owner_id JOIN igloos i ON i.id = s.igloo_id LEFT JOIN projects p ON p.id = i.project_id
-WHERE s.ended_at IS NULL ORDER BY s.name
+WHERE s.ended_at IS NULL
+  AND ($1::bool OR u.cost_centre = ANY($2::text[])
+       OR EXISTS (SELECT 1 FROM member_groups_of(u.id) AS g WHERE g = ANY($3::uuid[])))
+ORDER BY s.name
 `
+
+type AdminSitesParams struct {
+	Everywhere  bool
+	CostCentres []string
+	Groups      []pgtype.UUID
+}
 
 type AdminSitesRow struct {
 	Site          Site
@@ -28,8 +37,9 @@ type AdminSitesRow struct {
 	ProjectName   string
 }
 
-func (q *Queries) AdminSites(ctx context.Context) ([]AdminSitesRow, error) {
-	rows, err := q.db.Query(ctx, adminSites)
+// The sites a role reaches, by the same rule as ListUsers.
+func (q *Queries) AdminSites(ctx context.Context, arg AdminSitesParams) ([]AdminSitesRow, error) {
+	rows, err := q.db.Query(ctx, adminSites, arg.Everywhere, arg.CostCentres, arg.Groups)
 	if err != nil {
 		return nil, err
 	}

@@ -211,7 +211,7 @@ func (s *Server) GetMyFirstDay(ctx context.Context, _ GetMyFirstDayRequestObject
 // PreviewPendingFirstDay shows what an invited person will see on their
 // first sign-in, to whoever may read the invitation.
 func (s *Server) PreviewPendingFirstDay(ctx context.Context, request PreviewPendingFirstDayRequestObject) (PreviewPendingFirstDayResponseObject, error) {
-	p, _, err := s.seenPending(ctx, request.Pending.String())
+	p, _, _, err := s.seenPending(ctx, request.Pending.String())
 	if r, ok := pendingRefusal(err); ok {
 		return r, nil
 	}

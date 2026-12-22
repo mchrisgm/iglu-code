@@ -200,7 +200,8 @@ WHERE auth_provider = @provider AND user_id = ANY(@user_ids::uuid[])
 SELECT u.id, u.display_name, u.status, coalesce(u.suspended_reason, '')::text AS suspended_reason,
        coalesce(u.department, '')::text AS department, coalesce(u.job_title, '')::text AS job_title,
        coalesce(u.cost_centre, '')::text AS cost_centre, u.last_login_at,
-       coalesce(m.display_name, '')::text AS merged_into
+       coalesce(m.display_name, '')::text AS merged_into,
+       EXISTS (SELECT 1 FROM break_glass b WHERE b.user_id = u.id)::bool AS break_glass
 FROM users u
 LEFT JOIN users m ON m.id = u.merged_into
 WHERE (@everywhere::bool OR u.cost_centre = ANY(@cost_centres::text[])

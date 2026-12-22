@@ -567,7 +567,8 @@ const listUsers = `-- name: ListUsers :many
 SELECT u.id, u.display_name, u.status, coalesce(u.suspended_reason, '')::text AS suspended_reason,
        coalesce(u.department, '')::text AS department, coalesce(u.job_title, '')::text AS job_title,
        coalesce(u.cost_centre, '')::text AS cost_centre, u.last_login_at,
-       coalesce(m.display_name, '')::text AS merged_into
+       coalesce(m.display_name, '')::text AS merged_into,
+       EXISTS (SELECT 1 FROM break_glass b WHERE b.user_id = u.id)::bool AS break_glass
 FROM users u
 LEFT JOIN users m ON m.id = u.merged_into
 WHERE ($1::bool OR u.cost_centre = ANY($2::text[])
@@ -599,6 +600,7 @@ type ListUsersRow struct {
 	CostCentre      string
 	LastLoginAt     pgtype.Timestamptz
 	MergedInto      string
+	BreakGlass      bool
 }
 
 // People for the admin area, by name: the whole organisation (@everywhere)
@@ -632,6 +634,7 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 			&i.CostCentre,
 			&i.LastLoginAt,
 			&i.MergedInto,
+			&i.BreakGlass,
 		); err != nil {
 			return nil, err
 		}

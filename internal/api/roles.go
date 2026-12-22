@@ -368,7 +368,7 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"GetCapacity": true, "CancelQueuedIgloo": true, "PromoteQueuedIgloo": true,
 	"ExportConfig":           true,
 	"ExportSettingsCategory": true, "ExportPolicy": true, "ExportGroup": true, "ExportRole": true, "ExportRoleAssignments": true, "ExportEgressSet": true, "ExportDataSource": true, "ExportPackageRegistry": true, "ExportPackageProfile": true, "ExportCABundle": true, "ExportCodeQualityProfile": true, "ExportAIProvider": true, "ExportDLPPattern": true, "ExportCatalogSecret": true, "ExportTemplate": true, "ExportAccessReview": true,
-	"ExportNamingRule": true, "ExportRepoLocation": true, "ExportRepoTemplate": true, "ExportTutorial": true, "ExportPendingUser": true}
+	"ExportNamingRule": true, "ExportRepoLocation": true, "ExportRepoTemplate": true, "ExportTutorial": true, "ExportPendingUser": true, "ListAdminSites": true}
 
 // barrierLess are the operations on a person that only contain or take away:
 // an information barrier does not stop someone from ending access.

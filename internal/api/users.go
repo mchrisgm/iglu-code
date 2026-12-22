@@ -184,7 +184,8 @@ func (s *Server) ListUsers(ctx context.Context, request ListUsersRequestObject) 
 		if err != nil {
 			return nil, err
 		}
-		row.CanSuspend = u.ID != me.UserID && u.SuspendedBy != "merged" && held.Authorize("users.suspend", on).Allowed
+		// The emergency way in stays: suspending or merging it is refused.
+		row.CanSuspend = u.ID != me.UserID && u.SuspendedBy != "merged" && (!u.BreakGlass || u.Status == "suspended") && held.Authorize("users.suspend", on).Allowed
 		if s.igloos != nil && u.Status == "active" && held.Authorize("igloos.control", on).Allowed {
 			saved, err := s.igloos.Definitions(ctx, u.ID)
 			if err != nil {
@@ -192,7 +193,7 @@ func (s *Server) ListUsers(ctx context.Context, request ListUsersRequestObject) 
 			}
 			row.SavedDefinitions = len(saved)
 		}
-		row.CanMerge = u.ID != me.UserID && u.SuspendedBy != "merged" && held.Authorize("users.merge", on).Allowed
+		row.CanMerge = u.ID != me.UserID && !u.BreakGlass && u.SuspendedBy != "merged" && held.Authorize("users.merge", on).Allowed
 		if err := row.Id.UnmarshalText([]byte(u.ID)); err != nil {
 			return nil, err
 		}

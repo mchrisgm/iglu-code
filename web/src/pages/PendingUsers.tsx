@@ -211,9 +211,11 @@ function Invitation({ invite, choices, onSaved, notice, setNotice }: { invite?: 
             <Button onClick={copy} data-tour="pending-copy">
               Copy invite message
             </Button>
-            <Button onClick={() => setDraft(inviteDraftOf(invite))} data-tour="pending-edit">
-              Edit
-            </Button>
+            {invite.can_change && (
+              <Button onClick={() => setDraft(inviteDraftOf(invite))} data-tour="pending-edit">
+                Edit
+              </Button>
+            )}
           </div>
         )}
       </div>
@@ -399,10 +401,13 @@ function Invitation({ invite, choices, onSaved, notice, setNotice }: { invite?: 
                   <Button loading={busy} onClick={() => act('lookup')} data-tour="pending-lookup">
                     Look up again
                   </Button>
-                  <Button variant="danger" loading={busy} onClick={() => act('revoke')} data-tour="pending-revoke">
-                    Revoke
-                  </Button>
+                  {invite?.can_change && (
+                    <Button variant="danger" loading={busy} onClick={() => act('revoke')} data-tour="pending-revoke">
+                      Revoke
+                    </Button>
+                  )}
                 </div>
+                {!invite?.can_change && <p className="page__hint">This invitation also gives a role or a group outside yours, so only an admin for the whole organisation can edit or revoke it.</p>}
               </>
             )}
           </>

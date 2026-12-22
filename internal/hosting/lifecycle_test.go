@@ -306,7 +306,7 @@ func TestAdminListsSitesBySensitiveDataWithTheirProject(t *testing.T) {
 	}
 	list := func(filter string) []AdminSite {
 		t.Helper()
-		got, err := f.svc.All(ctx, filter)
+		got, err := f.svc.All(ctx, filter, Reach{Everywhere: true})
 		if err != nil {
 			t.Fatal(err)
 		}

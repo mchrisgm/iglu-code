@@ -14580,7 +14580,8 @@ paths:
       operationId: listAdminSites
       summary: Every hosted site, for Admin → Hosting.
       description: |
-        Needs `hosting.read_all` (spec §24.8). `filter` narrows the list:
+        Needs `hosting.read_all` (spec §24.8). A role limited to part of the
+        organisation lists the sites of the people in it. `filter` narrows the list:
         `firm` (shown to the whole firm), `expiring` (ends within 7 days),
         `down`, `keep_awake`, `sensitive_data` (the igloo has confidential or restricted
         data attached), or empty for all. Viewers count the people who
@@ -18467,7 +18468,7 @@ components:
                 description: Why it is left out; empty when included.
     PendingUser:
       type: object
-      required: [id, email, github_login, display_name, department, persona, welcome_note, note, invited_by_name, status, match_method, lookup, flagged, version, created_at, groups, roles]
+      required: [id, email, github_login, display_name, department, persona, welcome_note, note, invited_by_name, status, match_method, lookup, flagged, can_change, version, created_at, groups, roles]
       properties:
         id:
           type: string
@@ -18514,6 +18515,11 @@ components:
         flagged:
           type: boolean
           description: Open for 60 days or more without a sign-in (spec §4.2). It expires after `identity.pending_expiry_days`.
+        can_change:
+          type: boolean
+          description: |
+            Whether you may edit or revoke it. A helper limited to some groups
+            may not when it also gives a role or a group outside theirs.
         last_lookup_at:
           type: string
           format: date-time

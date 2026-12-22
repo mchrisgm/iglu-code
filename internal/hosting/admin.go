@@ -23,12 +23,27 @@ type AdminSite struct {
 // Builtin are the reserved names no admin can release.
 func Builtin() []string { return slices.Clone(builtinReserved) }
 
+// Reach is whose sites a role covers.
+type Reach struct {
+	Everywhere  bool
+	CostCentres []string
+	Groups      []string
+}
+
 // All lists every site that has not ended, narrowed by filter: firm,
 // expiring (within 7 days), down, keep_awake, sensitive_data (the igloo has
 // confidential or restricted data attached), or empty for all.
-func (s *Service) All(ctx context.Context, filter string) ([]AdminSite, error) {
+func (s *Service) All(ctx context.Context, filter string, reach Reach) ([]AdminSite, error) {
 	q := store.New(s.pool)
-	rows, err := q.AdminSites(ctx)
+	in := store.AdminSitesParams{Everywhere: reach.Everywhere, CostCentres: reach.CostCentres}
+	for _, g := range reach.Groups {
+		var id pgtype.UUID
+		if err := id.Scan(g); err != nil {
+			return nil, err
+		}
+		in.Groups = append(in.Groups, id)
+	}
+	rows, err := q.AdminSites(ctx, in)
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +87,7 @@ func (s *Service) All(ctx context.Context, filter string) ([]AdminSite, error) {
 
 // AdminView is one site as Admin → Hosting shows it.
 func (s *Service) AdminView(ctx context.Context, id string) (AdminSite, error) {
-	all, err := s.All(ctx, "")
+	all, err := s.All(ctx, "", Reach{Everywhere: true})
 	if err != nil {
 		return AdminSite{}, err
 	}

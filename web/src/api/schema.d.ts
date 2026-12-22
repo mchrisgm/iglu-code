@@ -8697,7 +8697,8 @@ export interface paths {
         };
         /**
          * Every hosted site, for Admin → Hosting.
-         * @description Needs `hosting.read_all` (spec §24.8). `filter` narrows the list:
+         * @description Needs `hosting.read_all` (spec §24.8). A role limited to part of the
+         *     organisation lists the sites of the people in it. `filter` narrows the list:
          *     `firm` (shown to the whole firm), `expiring` (ends within 7 days),
          *     `down`, `keep_awake`, `sensitive_data` (the igloo has confidential or restricted
          *     data attached), or empty for all. Viewers count the people who
@@ -10976,6 +10977,11 @@ export interface components {
             lookup: "" | "found" | "not_found" | "failed";
             /** @description Open for 60 days or more without a sign-in (spec §4.2). It expires after `identity.pending_expiry_days`. */
             flagged: boolean;
+            /**
+             * @description Whether you may edit or revoke it. A helper limited to some groups
+             *     may not when it also gives a role or a group outside theirs.
+             */
+            can_change: boolean;
             /** Format: date-time */
             last_lookup_at?: string;
             version: number;

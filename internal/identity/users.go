@@ -34,6 +34,7 @@ type ListedUser struct {
 	Department, JobTitle, CostCentre string
 	LastLoginAt                      *time.Time
 	Accounts                         []Identity
+	BreakGlass                       bool
 }
 
 // usersPage is how many people one request lists.
@@ -61,7 +62,7 @@ func (s *Service) Users(ctx context.Context, f UserFilter) ([]ListedUser, bool, 
 	for i, r := range rows {
 		out[i] = ListedUser{
 			ID: r.ID.String(), Name: r.DisplayName, Status: r.Status, SuspendedBy: r.SuspendedReason, MergedInto: r.MergedInto,
-			Department: r.Department, JobTitle: r.JobTitle, CostCentre: r.CostCentre,
+			Department: r.Department, JobTitle: r.JobTitle, CostCentre: r.CostCentre, BreakGlass: r.BreakGlass,
 		}
 		if r.LastLoginAt.Valid {
 			out[i].LastLoginAt = &r.LastLoginAt.Time

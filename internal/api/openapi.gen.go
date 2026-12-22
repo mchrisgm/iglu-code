@@ -9887,7 +9887,11 @@ type PendingRole struct {
 
 // PendingUser defines model for PendingUser.
 type PendingUser struct {
-	ActiveFrom    *openapi_types.Date `json:"active_from,omitempty"`
+	ActiveFrom *openapi_types.Date `json:"active_from,omitempty"`
+
+	// CanChange Whether you may edit or revoke it. A helper limited to some groups
+	// may not when it also gives a role or a group outside theirs.
+	CanChange     bool                `json:"can_change"`
 	ClaimedAt     *time.Time          `json:"claimed_at,omitempty"`
 	ClaimedUserId *openapi_types.UUID `json:"claimed_user_id,omitempty"`
 	CreatedAt     time.Time           `json:"created_at"`
