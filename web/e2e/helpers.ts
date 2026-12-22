@@ -8,6 +8,21 @@ export function clientAddress(name: string): string {
   return `10.${a}.${b}.${c}`
 }
 
+const skipOnboarding = (page: Page) =>
+  page.route('**/api/me/onboarding', (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({ json: { welcome: 'done', tour_mandatory: false, checklist_dismissed: true, steps: [], whats_new: [], persona: 'developer', group_welcomes: [], welcome_note: '', path: [], required: [], nudges: false, nudges_off: false, nudges_dismissed: [] } })
+      : route.continue(),
+  )
+
+const skipSetup = (page: Page) =>
+  page.route('**/api/admin/setup', (route) =>
+    route.request().method() === 'GET' ? route.fulfill({ json: { steps: [], done: 8, total: 8, finished: true, started: true } }) : route.continue(),
+  )
+
+/** Keeps the welcome and the first-run setup away, for a page a test opens itself. */
+export const skipFirstRun = (page: Page) => Promise.all([skipOnboarding(page), skipSetup(page)])
+
 /**
  * `test` with every browser arriving from its own client address, the way
  * separate people would through the firm's reverse proxy. The server limits
@@ -25,18 +40,8 @@ export const test = base.extend<{ onboarding: boolean; setup: boolean }>({
   onboarding: [false, { option: true }],
   setup: [false, { option: true }],
   page: async ({ page, onboarding, setup }, use) => {
-    if (!onboarding) {
-      await page.route('**/api/me/onboarding', (route) =>
-        route.request().method() === 'GET'
-          ? route.fulfill({ json: { welcome: 'done', tour_mandatory: false, checklist_dismissed: true, steps: [], whats_new: [], persona: 'developer', group_welcomes: [], welcome_note: '', path: [], required: [], nudges: false, nudges_off: false, nudges_dismissed: [] } })
-          : route.continue(),
-      )
-    }
-    if (!setup) {
-      await page.route('**/api/admin/setup', (route) =>
-        route.request().method() === 'GET' ? route.fulfill({ json: { steps: [], done: 8, total: 8, finished: true, started: true } }) : route.continue(),
-      )
-    }
+    if (!onboarding) await skipOnboarding(page)
+    if (!setup) await skipSetup(page)
     await use(page)
   },
 })
