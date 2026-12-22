@@ -8835,11 +8835,13 @@ export interface components {
              * @description How the person has the access. `external_member` is for information only. `pending_member` is someone invited into the group who never signed in; `user_name` is then their email.
              * @enum {string}
              */
-            subject_type: "membership" | "external_member" | "override" | "grant" | "role_assignment" | "barrier_crossing" | "pending_member";
-            /** @description The group of a membership, the person of an override, or the grant, role assignment or wall crossing. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`; with no group, the item is the roles the invitation pre-assigns. */
+            subject_type: "membership" | "external_member" | "override" | "grant" | "role_assignment" | "barrier_crossing" | "pending_member" | "data_grant";
+            /** @description The group of a membership, the person of an override, or the grant, role assignment, wall crossing or data access grant. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`; with no group, the item is the roles the invitation pre-assigns. */
             subject_id: string;
             /** @description For a wall crossing (spec §5.9), with whom and across which barrier. */
             crossing_detail?: string;
+            /** @description For a data access grant (spec §8.1), the source and the access. */
+            data_detail?: string;
             /** Format: uuid */
             group_id?: string;
             group_name?: string;

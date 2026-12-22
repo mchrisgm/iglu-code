@@ -118,6 +118,11 @@ with a reason that goes in the audit log. Owners cannot grant themselves access.
 Owners and data catalogue admins revoke grants with
 `DELETE /api/data-sources/{slug}/grants/{id}`.
 
+An [access review](../user-guide.md) over everything also lists every data access
+grant in force, for another of the source's owners to keep or remove (the admins
+when the only owner holds it). Removing one revokes the grant. A review limited to
+groups does not list them.
+
 ## Test connection
 
 `POST /api/admin/data-sources/{slug}/test` connects to each of the source's

@@ -210,6 +210,7 @@ func (e AccessReviewItemDecision) Valid() bool {
 // Defines values for AccessReviewItemSubjectType.
 const (
 	AccessReviewItemSubjectTypeBarrierCrossing AccessReviewItemSubjectType = "barrier_crossing"
+	AccessReviewItemSubjectTypeDataGrant       AccessReviewItemSubjectType = "data_grant"
 	AccessReviewItemSubjectTypeExternalMember  AccessReviewItemSubjectType = "external_member"
 	AccessReviewItemSubjectTypeGrant           AccessReviewItemSubjectType = "grant"
 	AccessReviewItemSubjectTypeMembership      AccessReviewItemSubjectType = "membership"
@@ -222,6 +223,8 @@ const (
 func (e AccessReviewItemSubjectType) Valid() bool {
 	switch e {
 	case AccessReviewItemSubjectTypeBarrierCrossing:
+		return true
+	case AccessReviewItemSubjectTypeDataGrant:
 		return true
 	case AccessReviewItemSubjectTypeExternalMember:
 		return true
@@ -5484,8 +5487,11 @@ type AccessReviewItem struct {
 	ApplyError *string `json:"apply_error,omitempty"`
 
 	// CrossingDetail For a wall crossing (spec §5.9), with whom and across which barrier.
-	CrossingDetail *string    `json:"crossing_detail,omitempty"`
-	DecidedAt      *time.Time `json:"decided_at,omitempty"`
+	CrossingDetail *string `json:"crossing_detail,omitempty"`
+
+	// DataDetail For a data access grant (spec §8.1), the source and the access.
+	DataDetail *string    `json:"data_detail,omitempty"`
+	DecidedAt  *time.Time `json:"decided_at,omitempty"`
 
 	// DecidedBy Left out for a decision the review's rule made when nobody answered.
 	DecidedBy   *openapi_types.UUID       `json:"decided_by,omitempty"`
@@ -5511,7 +5517,7 @@ type AccessReviewItem struct {
 	// ReviewerPool The permission an item with no reviewer of its own is left to.
 	ReviewerPool *string `json:"reviewer_pool,omitempty"`
 
-	// SubjectId The group of a membership, the person of an override, or the grant, role assignment or wall crossing. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`; with no group, the item is the roles the invitation pre-assigns.
+	// SubjectId The group of a membership, the person of an override, or the grant, role assignment, wall crossing or data access grant. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`; with no group, the item is the roles the invitation pre-assigns.
 	SubjectId string `json:"subject_id"`
 
 	// SubjectType How the person has the access. `external_member` is for information only. `pending_member` is someone invited into the group who never signed in; `user_name` is then their email.

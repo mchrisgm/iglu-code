@@ -222,6 +222,22 @@ func build(ctx context.Context, q *store.Queries, c store.AccessReviewCampaign) 
 	for _, id := range invitedRoles {
 		b.add("pending_member", id.String()+":", pgtype.UUID{}, pgtype.UUID{}, "", PoolAdmins)
 	}
+	dataGrants, err := q.ReviewDataGrants(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, g := range dataGrants {
+		// The source's owners review it, whatever the campaign's rule.
+		var candidates []string
+		for _, o := range g.OwnerUserIds {
+			candidates = append(candidates, o.String())
+		}
+		r, pool := ch.pick(candidates, "d:"+g.SourceID.String(), g.UserID.String()), ""
+		if r == "" {
+			pool = PoolAdmins
+		}
+		b.add("data_grant", g.ID.String(), pgtype.UUID{}, g.UserID, r, pool)
+	}
 	crossings, err := q.ReviewCrossings(ctx)
 	if err != nil {
 		return nil, err
@@ -319,6 +335,9 @@ func (s *Service) apply(ctx context.Context, item store.AccessReviewItem, fallba
 		_, err = q.RemoveReviewedOverride(ctx, item.UserID)
 	case "grant":
 		_, err = q.EndReviewedGrant(ctx, uuidOf(item.SubjectID))
+	case "data_grant":
+		// The reconcile loop takes the source off their igloos.
+		_, err = q.RevokeReviewedDataGrant(ctx, store.RevokeReviewedDataGrantParams{RevokedBy: item.DecidedBy, ID: item.SubjectID})
 	case "barrier_crossing":
 		_, err = q.RevokeReviewedCrossing(ctx, item.SubjectID)
 	case "role_assignment":
