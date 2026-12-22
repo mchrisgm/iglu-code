@@ -15,6 +15,17 @@ import (
 // Microsoft session: who gets organisation-wide notices such as alerts
 // (spec §22). An eligible role counts only while activated.
 func (s *Service) Holders(ctx context.Context, permission Permission) ([]string, error) {
+	return s.holders(ctx, func(held Permissions) bool {
+		return slices.ContainsFunc(held.Grants, func(g Grant) bool { return g.Permission == permission && g.Scope.Type == ScopeGlobal })
+	})
+}
+
+// HoldersOn lists the people who may do permission to one thing right now.
+func (s *Service) HoldersOn(ctx context.Context, permission Permission, on Resource) ([]string, error) {
+	return s.holders(ctx, func(held Permissions) bool { return held.Authorize(permission, on).Allowed })
+}
+
+func (s *Service) holders(ctx context.Context, may func(Permissions) bool) ([]string, error) {
 	admins, err := s.Admins(ctx)
 	if err != nil {
 		return nil, err
@@ -25,7 +36,7 @@ func (s *Service) Holders(ctx context.Context, permission Permission) ([]string,
 		if err != nil {
 			return nil, err
 		}
-		if slices.ContainsFunc(held.Grants, func(g Grant) bool { return g.Permission == permission && g.Scope.Type == ScopeGlobal }) {
+		if may(held) {
 			out = append(out, a.UserID)
 		}
 	}

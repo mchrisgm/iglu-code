@@ -194,7 +194,7 @@ func hold(ig store.Igloo, l Limits, site store.Site) string {
 		return "Its owner's policies no longer allow this type of site."
 	case site.ProcessJson != nil && !l.ManagedProcesses:
 		return "Its owner's policies no longer let Iglu run a site's server."
-	case site.Type == "live_port" && !l.portAllowed(int(site.Port.Int32)):
+	case site.Type == "live_port" && !l.PortAllowed(int(site.Port.Int32)):
 		return "Its owner's policies no longer allow its port."
 	}
 	return ""

@@ -114,6 +114,13 @@ func TestThePurgeDeletesExpiredDataSkipsLegalHoldAndReports(t *testing.T) {
 	row(t, pool, `INSERT INTO egress_decisions (igloo_id, user_id, host, port, reason, minute, count) VALUES
 		($1, $1, 'a.example', 443, '', now() - interval '100 days', 1), ($1, $1, 'a.example', 443, '', now(), 1) RETURNING host`, newViewer)
 
+	const metered = `INSERT INTO usage_hourly (igloo_id, hour, user_id, cost_centre, igloo_name, template_id, cpu_core_hours_alloc, cpu_core_hours_used, mem_gb_hours_alloc,
+		mem_gb_hours_used, disk_gb_hours_rootfs, disk_gb_hours_snapshots, disk_gb_hours_archive, disk_gb_hours_backup, disk_gb_hours_published, egress_gb, data_gb, ai_gb,
+		site_requests, site_gb, job_hours, windows_vm_hours)
+		SELECT $1, date_trunc('hour', now() - make_interval(months => m)), $2, '100', 'risk', '', 2, 1, 4, 1, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 FROM unnest(ARRAY[1, 26]) m RETURNING cost_centre`
+	row(t, pool, metered, newViewer, newViewer)
+	row(t, pool, metered, heldIgloo, held)
+
 	p := New(pool, log, defaults{})
 	p.AIHosts = func(context.Context) ([]string, []string, error) {
 		return []string{"ai.example"}, []string{".ai.example"}, nil
@@ -122,7 +129,7 @@ func TestThePurgeDeletesExpiredDataSkipsLegalHoldAndReports(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]int64{InactiveViewers: 1, SuspendedUsers: 1, Notifications: 1, PlatformLogs: 1, Usage: 1, EdgeLogs: 5, CommandEvents: 1}
+	want := map[string]int64{InactiveViewers: 1, SuspendedUsers: 1, Notifications: 1, PlatformLogs: 1, Usage: 2, EdgeLogs: 5, CommandEvents: 1}
 	for k, n := range want {
 		if r.Counts[k] != n {
 			t.Errorf("%s: %d, want %d (report %+v)", k, r.Counts[k], n, r)
@@ -147,6 +154,9 @@ func TestThePurgeDeletesExpiredDataSkipsLegalHoldAndReports(t *testing.T) {
 	}
 	if got := row(t, pool, `SELECT string_agg(concat_ws(' ', host, to_char(hour AT TIME ZONE 'UTC', 'HH24:MI'), connections, bytes_up, bytes_down), '; ' ORDER BY host) FROM egress_usage_hours`); got != " 12:00 3 30 300; api.ai.example 12:00 4 40 400" {
 		t.Errorf("hourly usage = %q", got)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM usage_hourly`); n != 3 {
+		t.Errorf("%d metered hours, want the old one gone except on legal hold", n)
 	}
 	if n := count(t, pool, `SELECT count(*) FROM egress_decisions`); n != 1 {
 		t.Errorf("%d connection log rows, want the one from today", n)

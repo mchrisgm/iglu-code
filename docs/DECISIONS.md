@@ -10542,3 +10542,151 @@ flags of an unprivileged container; and a container takes new flags only when it
   secret, and without runs. Imported jobs are made switched off, so nothing starts on a
   schedule nobody looked at. A job the importer's policy refuses is named in `jobs_not_added`,
   as sites are.
+
+## D-628: How usage is measured and attributed (§14.1, §14.2, #290)
+
+- **One sample is one minute.** The metering pass runs every 30 seconds and does nothing when the
+  minute is already recorded, so a late tick skips none. An advisory lock keeps it to one server.
+  Minutes when no server ran are not billed: nobody can say what an igloo did then.
+- **What an igloo was given counts even when Proxmox does not answer.** Only the used figures are
+  then 0. Memory used, data source, site, backup, GPU and Windows figures have columns too, since
+  §14.1 lists them although its table does not.
+- **Hours are worked out again** for the current hour and the one before on every pass, because
+  traffic is written a little late. Whose hour it is comes from its first minute and is never
+  changed: this is how a new billing group or cost centre counts from the next hour.
+- **A practice igloo is not metered** (§29.3). A request still in the queue has no container and
+  is not metered either.
+- **Internet traffic holds everything the egress proxy carried**, a data source reached through it
+  included. Data gateway traffic is separate. It has no price, because §14.3 names none.
+- **AI requests are connections** to a provider's hosts, as in the AI usage report (D-457). The
+  proxy does not read inside TLS, so one connection that carries several prompts counts once.
+- **Archive storage** has its column and price and stays 0 until cold archive (P2 row 8).
+- **`usage.allow_billing_group_choice` is off at first.** The billing group decides which quota and
+  budget an igloo counts against, so letting people pick is the firm's decision. The igloo has to be
+  stopped or saved for a change, as for its size: quotas count running igloos.
+
+## D-629: Rates (§14.3)
+
+- **Rates that have begun are never changed or removed**, and new ones begin at a full hour that is
+  still to come. The cost of a past hour is therefore the same in every report. A wrong price is
+  corrected from the next hour on.
+- **`allocated` or `used` is part of the rates**, so switching it does not rewrite history.
+- **One currency a month.** A new currency begins on the first of a month, in the organisation's
+  time zone. Budgets are monthly and hold an amount in the currency of the rates.
+- **An AI provider or GPU model without a price is free**, and hours before the first rates have no
+  cost and no currency. Neither is an error, so metering can run before anyone has set a price.
+- **Published site snapshots** are priced as save points: §14.3 has no rate of their own for them.
+- **Rounding.** Prices and costs are floating point until a report. A statement rounds each part to
+  the penny before it adds, so what is printed adds up.
+- **The estimate** in the new-igloo dialog is the hourly price of the size for the hours and days in
+  `usage.estimate_hours_per_day` and `usage.estimate_days` (8 and 21, from §14.3), and its disk for
+  30 days, because a disk is there on every day of the month.
+
+## D-630: Budgets (§14.4, §23.3, §24.5, #285, #383)
+
+- **A budget covers the group and every group below it**, as pooled quotas do (§5.8). An igloo is
+  held by any used-up budget up its billing group's chain.
+- **The figures are up to five minutes old.** Adding up a month on every start would make starts
+  wait for reports.
+- **Refused, not queued.** Capacity comes back when someone stops; a month's money does not. An igloo
+  accepted before the budget ran out is still built, so nobody gets half of one.
+- **The hard stop is the owner's policy field** `budget.hard_budget_stop`. It holds creates, starts,
+  resumes, a site waking its igloo and job runs, which are recorded as skipped with the reason.
+- **Top-ups** last for their month, one can wait at a time, and the person who asked cannot decide
+  it. Asking and deciding are already two people, so they do not go through change approval again.
+  Setting a budget does.
+- **An alert is sent once** for each budget and percentage in a month. If a top-up lifts a team back
+  under a percentage, crossing it again tells people again.
+- **Members see percentages.** Amounts show what colleagues cost, so they are for group owners and
+  people with `budgets.manage` or `usage.read_all`. "Near" means past the highest alert percentage
+  below 100.
+- **An always-on igloo** needs a budget up its chain. Once the hard stop holds, the igloo goes back to
+  its idle stop.
+
+## D-631: Usage in reports, reviews and configuration (§14.5, §13.3, §13.4)
+
+- **Who sees what** is one parameter, `scope`: `mine`, `groups` (what is billed to groups one owns
+  and those below) and `all` (what a role with `usage.read_all` reaches).
+- **The statement is one HTML file** with a part for each cost centre, sent as a download so that it
+  can be filed. It prints without the site around it.
+- **Charts use one colour and direct labels.** The parts of a cost are compared by length, and a
+  ten-colour stack cannot be told apart.
+- **An access review shows a person's cost** since the calendar quarter began, in the organisation's
+  time zone. It covers all their igloos, whichever group is reviewed, since the question is whether
+  they still use what they have.
+- **A bundle carries the rates in force without a date**, and an import starts them at the next full
+  hour. Past rates are not exported: they price another Iglu's hours. An import refuses rates whose
+  date has passed, because starting them late would be a guess.
+- **Exported igloo configurations name no billing group.** An igloo made from one is billed to its new
+  owner's own team.
+
+## D-800: The iglu command signs in with the OAuth device flow (§24.7, §15.4)
+
+- **RFC 8628, word for word.** `POST /api/device/code`, `/token` and `/revoke` take and give
+  what the RFCs say, so the command uses `golang.org/x/oauth2` and a test signs in with that
+  library. The command is a public client with no secret.
+- **User codes** have eight letters without vowels, about 34 bits. They live ten minutes, and
+  approving one needs a signed-in browser under the usual rate limit.
+- **The refresh token works once.** Using a spent one again means two machines hold the same
+  sign-in, so it ends (RFC 9700 §4.14.2). 30 days are counted from the approval; renewing
+  does not extend them.
+- **The `tunnel` scope also lets the command start an igloo.** The spec gives a token two
+  scopes and lists `iglu start` among the commands. A tunnel needs a running igloo, so the
+  right to start one belongs to that scope.
+- **A trigger ends the tokens** when an account stops being active, whichever of the several
+  ways that happens. They stay ended if the account comes back.
+- **The version check** is part of getting a token: the command sends its version, and the
+  answer carries the server's. A build that is not a release is not compared.
+- **The machine's name** is shown to its person on `/device` and Profile. It is not in the
+  audit log, because people name machines after themselves.
+- **The break-glass account** can approve no machine.
+
+## D-801: Tunnels are HTTP/2 streams on one WebSocket (§24.7, §19.5)
+
+- **One WebSocket per run of the command**, with HTTP/2 without TLS inside it. Go's standard
+  library then does the streams, their flow control, pings and limits. Each TCP connection is
+  a `POST` to `/igloos/{id}/ports/{port}` or `/sites/{id}` inside it, and a refusal is an HTTP
+  answer in Iglu's usual form.
+- **The agent dials.** The spec suggests the loopback relay for apps that listen on
+  127.0.0.1. The agent's new `/tunnel` route connects to the igloo's own loopback for any
+  port, so there is no relay to set up per port and nothing listens on the igloo's address.
+  If 127.0.0.1 refuses, it tries `::1`, where Node 17 and later listen. Site relays do the
+  same now.
+- **A tunnel is a port or a site in one run of the command**, not a TCP connection: a page load
+  can take dozens. The live console, the audit log and the byte counts use that unit.
+- **Checks repeat every 5 seconds**, and the full policy every 30. A command lives in the
+  memory of one server, and whatever closes a tunnel writes to the database, so quarantine,
+  an emergency stop, a revoked site or a suspended person all work the same way. After a
+  minute without a working check everything closes.
+- **A tunnel an admin closed stays closed** for that run of the command, or it would open again
+  with the browser's next request. Closing one is part of `igloos.control`.
+- **Limits:** 20 commands per person and 1,000 per server, as the live console has.
+
+## D-802: What the iglu command does on a person's computer (§24.7, §31)
+
+- **The sign-in is a file** with access for its owner alone, as `gh`, `aws` and `kubectl` keep
+  theirs. A keychain would need a library per system, and any program of the same person can
+  ask a keychain too. A lock file lets several terminals renew without spending the refresh
+  token twice.
+- **Plain HTTP only to this computer.** Any other server address must be `https`.
+- **It listens on 127.0.0.1 only**, and no option changes that.
+- **`iglu up` answers for `<site>.localhost` and nothing else**, so a DNS name that points at
+  127.0.0.1 gets nothing. It refuses requests other websites cause, by `Sec-Fetch-Site` or
+  `Origin`, except for following a link. The apps behind it often have no sign-in, because
+  Iglu's edge is theirs on the network.
+- **`iglu forward` passes bytes on unread**, as `ssh -L` does, so any protocol works. The threat
+  model says what that leaves open.
+- **"`iglu host`"** in the plan's row 9 is read as `iglu hosts`, the command the spec names.
+
+## D-803: Releases of the iglu command (§3, §24.7)
+
+- **GoReleaser 2** builds six archives when a tag `vX.Y.Z` is pushed, and `checksums.txt` is
+  signed with cosign. There is no signing key: the certificate names this repository's
+  release workflow and the tag, and Sigstore's public log records it.
+- **No Authenticode signature and no notarisation.** Both need a certificate in the firm's or
+  the maintainer's name, which costs money and an identity check. Windows and macOS warn about
+  a download until there is one; the guide says to hand the command out through the firm's own
+  software centre.
+- **Only the command is released.** Iglu itself is still built from a checkout, as
+  `docs/admin/installing.md` says.
+- `make lint` vets the command for Windows and macOS too, so a break shows before a release.

@@ -94,7 +94,14 @@ func DefaultSites(from netip.Addr) *Sites {
 		Listen: func(port int) (net.Listener, error) { return net.Listen("tcp", fmt.Sprintf(":%d", port)) },
 		Dial: func(ctx context.Context, port int) (net.Conn, error) {
 			var d net.Dialer
-			return d.DialContext(ctx, "tcp", fmt.Sprintf("127.0.0.1:%d", port))
+			c, err := d.DialContext(ctx, "tcp", fmt.Sprintf("127.0.0.1:%d", port))
+			if err != nil {
+				// Tools that bind to "localhost" may get only the IPv6 loopback.
+				if six, err := d.DialContext(ctx, "tcp", fmt.Sprintf("[::1]:%d", port)); err == nil {
+					return six, nil
+				}
+			}
+			return c, err
 		},
 	}
 }

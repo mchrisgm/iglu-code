@@ -516,6 +516,47 @@ func TestTheHeaderRulesCoverEarlyAndSwitchingAnswers(t *testing.T) {
 	})
 }
 
+// Spec §14.1: a site's bytes are metered from the edge, a WebSocket's too.
+func TestTheEdgeCountsWhatItSends(t *testing.T) {
+	for name, c := range map[string]struct{ answer, extra string }{
+		"an answer":   {"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello", ""},
+		"a WebSocket": {switching + "hello", upgrade},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newShared(t)
+			e := f.edge(f.svc, rawBackend(t, c.answer))
+			front := httptest.NewServer(e)
+			conn, rd := ask(t, front.URL, f.bob(t, e), c.extra)
+			res, err := http.ReadResponse(rd, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = res.Body.Close() }()
+			if got, err := io.ReadAll(io.LimitReader(rd, 5)); string(got) != "hello" {
+				t.Fatalf("read %q, %v", got, err)
+			}
+			_ = conn.Close()
+			front.Close() // waits for the answer to end
+			var bytes int64
+			for range 100 { // a hijacked connection is not waited for
+				if err := f.svc.Flush(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				if err := f.pool.QueryRow(t.Context(), `SELECT coalesce(sum(bytes), 0) FROM site_request_hours`).Scan(&bytes); err != nil {
+					t.Fatal(err)
+				}
+				if bytes > 0 {
+					break
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+			if bytes != 5 {
+				t.Errorf("counted %d bytes, want 5", bytes)
+			}
+		})
+	}
+}
+
 // Spec §24.6: a change made through one server reaches the others' edges with
 // their route table, not the next 5-minute cookie check.
 func TestAnAudienceChangeReachesAnotherServersEdge(t *testing.T) {

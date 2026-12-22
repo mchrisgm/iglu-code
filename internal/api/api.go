@@ -20,6 +20,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/capacity"
 	"github.com/mchrisgm/iglu-code/internal/changes"
+	"github.com/mchrisgm/iglu-code/internal/clitoken"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/commandaudit"
 	"github.com/mchrisgm/iglu-code/internal/configio"
@@ -35,6 +36,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/jobs"
 	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/live"
+	"github.com/mchrisgm/iglu-code/internal/metering"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/naming"
 	"github.com/mchrisgm/iglu-code/internal/notify"
@@ -54,6 +56,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/source"
 	"github.com/mchrisgm/iglu-code/internal/status"
+	"github.com/mchrisgm/iglu-code/internal/tunnel"
 	"github.com/mchrisgm/iglu-code/internal/workers"
 	"github.com/mchrisgm/iglu-code/internal/workspace"
 )
@@ -92,6 +95,14 @@ type Config struct {
 	// Identity signs people in and checks sessions. Nil means nobody can sign
 	// in and every request is anonymous.
 	Identity *identity.Service
+	// CLITokens signs the iglu command in (spec §24.7). Nil refuses it.
+	CLITokens *clitoken.Service
+	// Tunnels are the iglu command's connections into igloos (spec §24.7).
+	// Nil refuses them.
+	Tunnels *tunnel.Service
+	// BaseURL is the main origin as browsers see it, for the address the
+	// iglu command shows.
+	BaseURL string
 	// Roles answers what a session may do (spec §4.1). Nil means nobody
 	// holds any permission.
 	Roles *roles.Service
@@ -219,6 +230,8 @@ type Config struct {
 	Jobs *jobs.Service
 	// Commands reads the commands typed in igloos' terminals (spec §12.13).
 	Commands *commandaudit.Service
+	// Metering adds up what igloos used and what it cost.
+	Metering *metering.Service
 	// Live samples what the live operations console shows (spec §19.5). Nil
 	// while Proxmox is not connected.
 	Live *live.Sampler
@@ -243,6 +256,9 @@ type Server struct {
 	limiter        *rateLimiter
 	ui             fs.FS
 	identity       *identity.Service
+	cliTokens      *clitoken.Service
+	tunnels        *tunnel.Service
+	baseURL        string
 	stepUpWindow   func() time.Duration
 	roles          *roles.Service
 	settings       *settings.Service
@@ -299,6 +315,7 @@ type Server struct {
 	hosting        *hosting.Service
 	jobs           *jobs.Service
 	commands       *commandaudit.Service
+	metering       *metering.Service
 	live           *live.Sampler
 	liveOpened     openedConsoles
 	liveSeats      live.Seats // operations consoles
@@ -338,6 +355,9 @@ func New(cfg Config) *Server {
 		ops:            cfg.Ops,
 		metricsAccess:  cfg.MetricsAccess,
 		identity:       cfg.Identity,
+		cliTokens:      cfg.CLITokens,
+		tunnels:        cfg.Tunnels,
+		baseURL:        cfg.BaseURL,
 		roles:          cfg.Roles,
 		settings:       cfg.Settings,
 		groups:         cfg.Groups,
@@ -390,6 +410,7 @@ func New(cfg Config) *Server {
 		hosting:        cfg.Hosting,
 		jobs:           cfg.Jobs,
 		commands:       cfg.Commands,
+		metering:       cfg.Metering,
 		live:           cfg.Live,
 		liveSeats:      live.Seats{Open: metrics.LiveConsoles},
 		ownSeats:       live.Seats{Total: live.MaxOwnTotal},

@@ -49,6 +49,8 @@ lint: generate web-build ## golangci-lint (with gosec and gofmt); generated code
 	@golangci-lint version 2>/dev/null | grep -q "version $(GOLANGCI_LINT_VERSION) " || \
 		{ echo "golangci-lint $(GOLANGCI_LINT_VERSION) is required: https://golangci-lint.run/docs/welcome/install/"; exit 1; }
 	golangci-lint run ./...
+	@# The command people run at home is built for their systems only at a release.
+	for os in windows darwin; do GOOS=$$os go vet ./cmd/iglu || exit 1; done
 	npm --prefix web run typecheck
 
 # Mock mode's published values, not secrets (cmd/iglu-server/mockseed.go).
@@ -79,7 +81,7 @@ endif
 test: test-go test-web ## Every test
 
 test-go: web-build ## Go tests with the race detector (which needs cgo) against real Postgres
-	CGO_ENABLED=1 go test -race ./...
+	CGO_ENABLED=1 go test -race -timeout 20m ./... # internal/api takes about 7 of them on a CI machine
 
 test-web: build clients-deps ## Vitest, Playwright against the built server in mock mode, and the editor integrations' tests
 	npm --prefix web test

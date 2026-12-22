@@ -1427,6 +1427,47 @@ The emergency account.
 - `FOREIGN KEY (user_id) REFERENCES users(id)`
 - Unique index `break_glass_user_id_key`: `(user_id)`
 
+### Table `budget_events`
+
+The budget alerts each month has already sent.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `group_id` | `uuid` | no |  |
+| `month` | `text` | no |  |
+| `threshold` | `integer` | no |  |
+| `spent` | `double precision` | no |  |
+| `budget` | `double precision` | no |  |
+| `at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (group_id, month, threshold)`
+- `FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE`
+
+### Table `budget_topups`
+
+Asks for more budget.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` |
+| `group_id` | `uuid` | no |  |
+| `month` | `text` | no |  |
+| `amount` | `double precision` | no |  |
+| `reason` | `text` | no |  |
+| `status` | `text` | no | `'pending'::text` |
+| `requested_by` | `uuid` | yes |  |
+| `requested_at` | `timestamp with time zone` | no | `now()` |
+| `decided_by` | `uuid` | yes |  |
+| `decided_at` | `timestamp with time zone` | yes |  |
+| `note` | `text` | no | `''::text` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (decided_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE`
+- `FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE SET NULL`
+- Index `budget_topups_group`: `(group_id, month)`
+- Unique index `budget_topups_pending`: `(group_id, month) WHERE (status = 'pending'::text)`
+
 ### Table `ca_bundles`
 
 Certificate authorities igloos and package tools trust.
@@ -1545,6 +1586,35 @@ Change approval.
 - Index `change_requests_queue`: `(status, created_at DESC)`
 - Index `change_requests_target`: `(kind, target_id) WHERE (status = 'pending'::text)`
 - Index `change_requests_unreviewed`: `(applied_at) WHERE ((status = 'applied'::text) AND (mode = ANY (ARRAY['emergency'::text, 'bootstrap'::text])) AND (reviewed_at IS NULL))`
+
+### Table `cli_tokens`
+
+Machines signed in with the iglu command.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `user_id` | `uuid` | no |  |
+| `scopes` | `text[]` | no |  |
+| `token_hash` | `bytea` | no |  |
+| `token_expires_at` | `timestamp with time zone` | no |  |
+| `refresh_hash` | `bytea` | no |  |
+| `spent_refresh_hash` | `bytea` | yes |  |
+| `machine` | `text` | no |  |
+| `os` | `text` | no |  |
+| `client_version` | `text` | no |  |
+| `ip` | `inet` | yes |  |
+| `created_at` | `timestamp with time zone` | no |  |
+| `last_used_at` | `timestamp with time zone` | no |  |
+| `expires_at` | `timestamp with time zone` | no |  |
+| `revoked_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `cli_tokens_user_id`: `(user_id)`
+- Unique index `cli_tokens_refresh_hash_key`: `(refresh_hash)`
+- Unique index `cli_tokens_spent_refresh_hash_key`: `(spent_refresh_hash)`
+- Unique index `cli_tokens_token_hash_key`: `(token_hash)`
 
 ### Table `code_quality_blocks`
 
@@ -1907,6 +1977,31 @@ Data source usage.
 - Index `data_usage_hour`: `(hour)`
 - Index `data_usage_source_hour`: `(source_id, hour)`
 
+### Table `device_codes`
+
+Sign-ins of the iglu command waiting for a person.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `device_hash` | `bytea` | no |  |
+| `user_code` | `text` | no |  |
+| `scopes` | `text[]` | no |  |
+| `machine` | `text` | no |  |
+| `os` | `text` | no |  |
+| `client_version` | `text` | no |  |
+| `ip` | `inet` | yes |  |
+| `created_at` | `timestamp with time zone` | no |  |
+| `expires_at` | `timestamp with time zone` | no |  |
+| `poll_seconds` | `integer` | no | `5` |
+| `last_polled_at` | `timestamp with time zone` | yes |  |
+| `user_id` | `uuid` | yes |  |
+| `approved` | `boolean` | yes |  |
+
+- `PRIMARY KEY (device_hash)`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `device_codes_expires_at`: `(expires_at)`
+- Unique index `device_codes_user_code_key`: `(user_code)`
+
 ### Table `dlp_patterns`
 
 Patterns the download check looks for.
@@ -2133,6 +2228,25 @@ Granted access requests.
 - Index `grants_user`: `(user_id, expires_at)`
 - Unique index `grants_request_id_key`: `(request_id)`
 
+### Table `group_budgets`
+
+Monthly budgets.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `group_id` | `uuid` | no |  |
+| `amount` | `double precision` | yes |  |
+| `alert_thresholds` | `integer[]` | no | `'{50,80,100}'::integer[]` |
+| `version` | `integer` | no | `1` |
+| `updated_by` | `uuid` | yes |  |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+| `change_request_id` | `uuid` | yes |  |
+
+- `PRIMARY KEY (group_id)`
+- `FOREIGN KEY (change_request_id) REFERENCES change_requests(id) ON DELETE SET NULL`
+- `FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE`
+- `FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL`
+
 ### Table `group_external_links`
 
 Which directory groups fill which Iglu groups.
@@ -2250,6 +2364,20 @@ Pooled team quotas.
 - `FOREIGN KEY (change_request_id) REFERENCES change_requests(id) ON DELETE SET NULL`
 - `FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE`
 - `FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL`
+
+### Table `group_spend`
+
+What each group has spent this month, for its budget.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `group_id` | `uuid` | no |  |
+| `month` | `text` | no |  |
+| `spent` | `double precision` | no |  |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (group_id)`
+- `FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE`
 
 ### Table `groups`
 
@@ -2457,6 +2585,7 @@ Igloos.
 | `scm_providers` | `text[]` | no | `'{}'::text[]` |
 | `save_points_bytes` | `bigint` | no | `0` |
 | `finish_after_jobs` | `jsonb` | yes |  |
+| `backups_bytes` | `bigint` | no | `0` |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (moved_from) REFERENCES igloos(id) ON DELETE SET NULL`
@@ -3450,6 +3579,7 @@ Hourly request counts.
 | `hour` | `timestamp with time zone` | no |  |
 | `requests` | `bigint` | no | `0` |
 | `errors` | `bigint` | no | `0` |
+| `bytes` | `bigint` | no | `0` |
 
 - `PRIMARY KEY (site_id, hour)`
 - `FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE`
@@ -3690,6 +3820,34 @@ Required training.
 - `PRIMARY KEY (user_id, tutorial_id)`
 - `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
 
+### Table `tunnels`
+
+Connections the iglu command opened into igloos.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `user_id` | `uuid` | no |  |
+| `igloo_id` | `uuid` | no |  |
+| `token_id` | `uuid` | yes |  |
+| `site_id` | `uuid` | yes |  |
+| `port` | `integer` | yes |  |
+| `opened_at` | `timestamp with time zone` | no |  |
+| `seen_at` | `timestamp with time zone` | no |  |
+| `closed_at` | `timestamp with time zone` | yes |  |
+| `close_reason` | `text` | no | `''::text` |
+| `bytes_in` | `bigint` | no | `0` |
+| `bytes_out` | `bigint` | no | `0` |
+| `killed_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE SET NULL`
+- `FOREIGN KEY (token_id) REFERENCES cli_tokens(id) ON DELETE SET NULL`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `tunnels_opened_at`: `(opened_at)`
+- Index `tunnels_open`: `(igloo_id) WHERE (closed_at IS NULL)`
+- Index `tunnels_user_id`: `(user_id)`
+
 ### Table `tutorial_images`
 
 Pictures in custom tutorials.
@@ -3724,6 +3882,103 @@ Tutorial progress and training records.
 
 - `PRIMARY KEY (user_id, tutorial_id)`
 - `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+
+### Table `usage_hourly`
+
+Metering, chargeback and budgets.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `igloo_id` | `uuid` | no |  |
+| `hour` | `timestamp with time zone` | no |  |
+| `user_id` | `uuid` | no |  |
+| `billing_group_id` | `uuid` | yes |  |
+| `cost_centre` | `text` | no |  |
+| `igloo_name` | `text` | no |  |
+| `template_id` | `text` | no |  |
+| `cpu_core_hours_alloc` | `double precision` | no |  |
+| `cpu_core_hours_used` | `double precision` | no |  |
+| `mem_gb_hours_alloc` | `double precision` | no |  |
+| `mem_gb_hours_used` | `double precision` | no |  |
+| `disk_gb_hours_rootfs` | `double precision` | no |  |
+| `disk_gb_hours_snapshots` | `double precision` | no |  |
+| `disk_gb_hours_archive` | `double precision` | no |  |
+| `disk_gb_hours_backup` | `double precision` | no |  |
+| `disk_gb_hours_published` | `double precision` | no |  |
+| `egress_gb` | `double precision` | no |  |
+| `data_gb` | `double precision` | no |  |
+| `ai_requests_json` | `jsonb` | no | `'{}'::jsonb` |
+| `ai_gb` | `double precision` | no |  |
+| `site_requests` | `bigint` | no |  |
+| `site_gb` | `double precision` | no |  |
+| `job_hours` | `double precision` | no |  |
+| `gpu_hours_json` | `jsonb` | no | `'{}'::jsonb` |
+| `windows_vm_hours` | `double precision` | no |  |
+
+- `PRIMARY KEY (igloo_id, hour)`
+- Index `usage_hourly_group`: `(billing_group_id, hour)`
+- Index `usage_hourly_hour`: `(hour)`
+- Index `usage_hourly_user`: `(user_id, hour)`
+
+### Table `usage_rates`
+
+What usage costs, by date.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` |
+| `effective_from` | `timestamp with time zone` | no |  |
+| `currency` | `text` | no |  |
+| `basis` | `text` | no |  |
+| `per_vcpu_hour_running` | `double precision` | no |  |
+| `per_gb_ram_hour_running` | `double precision` | no |  |
+| `per_gb_day_disk` | `double precision` | no |  |
+| `per_gb_day_snapshot` | `double precision` | no |  |
+| `per_gb_day_archive` | `double precision` | no |  |
+| `per_gb_day_backup` | `double precision` | no |  |
+| `per_gb_egress` | `double precision` | no |  |
+| `per_windows_vm_hour` | `double precision` | no |  |
+| `per_ai_request_json` | `jsonb` | no |  |
+| `per_gpu_hour_json` | `jsonb` | no |  |
+| `created_by` | `uuid` | yes |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `change_request_id` | `uuid` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (change_request_id) REFERENCES change_requests(id) ON DELETE SET NULL`
+- `FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL`
+- Unique index `usage_rates_effective_from_key`: `(effective_from)`
+
+### Table `usage_samples`
+
+Metering.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `igloo_id` | `uuid` | no |  |
+| `minute` | `timestamp with time zone` | no |  |
+| `user_id` | `uuid` | no |  |
+| `billing_group_id` | `uuid` | yes |  |
+| `cost_centre` | `text` | no |  |
+| `igloo_name` | `text` | no |  |
+| `template_id` | `text` | no |  |
+| `status` | `text` | no |  |
+| `running` | `boolean` | no |  |
+| `cores` | `integer` | no |  |
+| `memory_mb` | `integer` | no |  |
+| `disk_gb` | `integer` | no |  |
+| `cpu_used` | `real` | no | `0` |
+| `memory_used_mb` | `integer` | no | `0` |
+| `save_points_bytes` | `bigint` | no | `0` |
+| `archive_bytes` | `bigint` | no | `0` |
+| `backups_bytes` | `bigint` | no | `0` |
+| `published_bytes` | `bigint` | no | `0` |
+| `gpu_model` | `text` | no | `''::text` |
+| `gpus` | `integer` | no | `0` |
+| `windows` | `boolean` | no | `false` |
+
+- `PRIMARY KEY (igloo_id, minute)`
+- Index `usage_samples_minute`: `(minute)`
 
 ### Table `user_data_keys`
 

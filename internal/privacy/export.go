@@ -43,10 +43,10 @@ type AuditEvent struct {
 
 // sectionOrder is the order the summary shows the sections in.
 var sectionOrder = []string{"profile", "identities", "groups", "groups_owned", "projects", "roles", "role_activations", "overrides", "access_grants", "invitation",
-	"sessions", "igloos", "saved_configurations", "jobs", "job_runs", "downloads", "download_decisions", "tutorials", "training_due", "onboarding", "search",
+	"sessions", "cli_sign_ins", "tunnels", "igloos", "saved_configurations", "jobs", "job_runs", "downloads", "download_decisions", "tutorials", "training_due", "onboarding", "search",
 	"access_requests", "change_requests", "barrier_crossings", "access_reviews", "data_access_requests", "data_access_grants",
 	"personal_secrets", "data_sign_ins", "data_credentials_issued", "azure_devops_link", "ai_policy_acknowledgements",
-	CommandEvents, "usage", "connection_log", "data_usage", "notifications", "muted_notifications", "hosted_sites", "sites_visited"}
+	CommandEvents, "usage", "metered", "connection_log", "data_usage", "notifications", "muted_notifications", "hosted_sites", "sites_visited"}
 
 // ErrNoPerson is returned for a user ID with no account.
 var ErrNoPerson = fmt.Errorf("privacy: no such person")

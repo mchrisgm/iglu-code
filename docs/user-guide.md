@@ -18,7 +18,8 @@ The Dashboard lists your igloos. An igloo is your own workspace: a small compute
 tools, your repositories and the data you may use.
 
 - Cards are sorted under **Running**, **Saved**, **Archived** and **Quarantined**. Above them,
-  Iglu says what waits for you: approvals to decide and your next access review.
+  Iglu says what waits for you: approvals to decide and your next access review. **This month
+  so far** is what your igloos have cost, and a notice says when your team's budget runs low.
 - A card shows its sites, the data attached to it, when it would stop for being idle, and a red
   dot with the count when its template has critical or high vulnerabilities.
 - **More** holds **Patch now**, **Refresh secrets**, **Reset** (back to how the igloo was first
@@ -92,6 +93,26 @@ the soonest first.
 - **Finish** asks what to do while jobs run: keep the igloo running until they end, or stop them.
 
 A job can reach only what its igloo can: the same network, data and secrets.
+
+## What your igloos cost
+<!-- routes: /usage -->
+
+**Usage** in the top bar shows what your igloos used and cost, this month and in the six months
+before, for each igloo and each part of the price.
+
+- A running igloo is charged for its cores and memory. A saved one is charged only for what it
+  stores, so **Finish** when you are done for the day.
+- The new-igloo dialog estimates the cost of a month at the size you choose. It is an estimate:
+  the real figure follows the hours the igloo runs.
+- If your firm allows it, you choose there which of your teams pays (**Billed to**). You can change
+  it later under **Edit settings**, while the igloo is saved or stopped.
+- If you own a group, **My teams** shows what is billed to it and to the groups below it. The
+  group's **Budget** tab shows how much of the month's money is left, and **Ask for a top-up**
+  there asks finance for more.
+
+When a team's budget is used up, your firm may stop new starts until the next month. Iglu then
+says so when you press Start or Resume. Your files are safe meanwhile, and a running igloo carries
+on unless your firm has chosen to save those too.
 
 ## A site's page
 <!-- routes: /sites/* -->
@@ -210,6 +231,36 @@ To ask for something that is locked:
 
 What you are given ends by itself on its last day. For a data source, ask in the igloo's
 **Data** tab or the new-igloo dialog; its owner decides.
+
+**Command line** lists the computers signed in with the `iglu` command, with a button to sign
+each one out.
+
+## The iglu command
+<!-- routes: /device -->
+
+`iglu` runs on your own computer and brings an igloo's ports and your sites to it. It works
+where your profile has **Local forwarding** on.
+
+1. Download it from the link under **Profile → Command line**, unpack it, and put it in a folder
+   on your `PATH`.
+2. Run `iglu login` with your Iglu address, such as `iglu login https://iglu.firm.example`.
+3. Your browser opens and shows a code. Check that it is the one in your terminal, then choose
+   **Approve sign-in**. Refuse a code you did not ask for: someone else may be trying to sign
+   in as you.
+
+| Command | What it does |
+|---|---|
+| `iglu ls` | Lists your igloos and their sites |
+| `iglu start my-igloo` | Starts an igloo and waits until it runs |
+| `iglu forward my-igloo 8501` | Opens port 8501 of the igloo at `http://localhost:8501`. Add `:9000` for another port here |
+| `iglu up` | Opens each of your sites at its name, such as `http://myriskapp.localhost:7700` |
+| `iglu open myriskapp` | Opens the site's own address in your browser |
+| `iglu hosts` | Prints lines for your hosts file, for programs that do not know `.localhost` names |
+| `iglu logout` | Signs this computer out |
+
+`forward` and `up` run until you press Ctrl+C, and connect again by themselves when the network
+comes back. Only programs on your computer can use what they open. While one is running, your
+igloo counts as in use only when something passes through.
 
 ## My data
 <!-- routes: /my-data -->

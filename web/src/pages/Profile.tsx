@@ -20,6 +20,7 @@ import {
 import { Button, ButtonLink, Dialog, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField, Time } from '../components'
 import { Access } from './Access'
 import { AdoPush } from './AdoPush'
+import { CommandLine } from './CommandLine'
 import { DataCredentials } from './DataCredentials'
 import { MyCrossings } from './MyCrossings'
 import { MySecrets } from './MySecrets'
@@ -98,6 +99,7 @@ export function Profile() {
       {me.auth_provider !== 'breakglass' && <Accounts me={me} notice={result.notice} />}
       {me.auth_provider !== 'breakglass' && <AdoPush notice={result.push} />}
       <Sessions />
+      {me.auth_provider !== 'breakglass' && <CommandLine />}
       <NudgeSetting />
       <section aria-labelledby="export-heading" data-tour="profile-export">
         <h2 id="export-heading">Your configuration</h2>

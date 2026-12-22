@@ -188,14 +188,14 @@ func (q *Queries) CountGroupsIn(ctx context.Context, ids []pgtype.UUID) (int64, 
 const countSiteVisit = `-- name: CountSiteVisit :exec
 WITH v AS (
     INSERT INTO site_viewers (site_id, user_id, first_seen, last_seen, requests, unsummed)
-    VALUES ($1, $5, $2, $2, $3, $3)
+    VALUES ($1, $6, $2, $2, $3, $3)
     ON CONFLICT (site_id, user_id) DO UPDATE SET last_seen = GREATEST(site_viewers.last_seen, EXCLUDED.last_seen),
         requests = site_viewers.requests + EXCLUDED.requests, unsummed = site_viewers.unsummed + EXCLUDED.unsummed
 )
-INSERT INTO site_request_hours (site_id, hour, requests, errors)
-VALUES ($1, date_trunc('hour', $2::timestamptz), $3, $4)
+INSERT INTO site_request_hours (site_id, hour, requests, errors, bytes)
+VALUES ($1, date_trunc('hour', $2::timestamptz), $3, $4, $5)
 ON CONFLICT (site_id, hour) DO UPDATE SET requests = site_request_hours.requests + EXCLUDED.requests,
-    errors = site_request_hours.errors + EXCLUDED.errors
+    errors = site_request_hours.errors + EXCLUDED.errors, bytes = site_request_hours.bytes + EXCLUDED.bytes
 `
 
 type CountSiteVisitParams struct {
@@ -203,6 +203,7 @@ type CountSiteVisitParams struct {
 	At       pgtype.Timestamptz
 	Requests int64
 	Errors   int64
+	Bytes    int64
 	UserID   pgtype.UUID
 }
 
@@ -213,6 +214,7 @@ func (q *Queries) CountSiteVisit(ctx context.Context, arg CountSiteVisitParams) 
 		arg.At,
 		arg.Requests,
 		arg.Errors,
+		arg.Bytes,
 		arg.UserID,
 	)
 	return err
@@ -359,12 +361,18 @@ func (q *Queries) EndSite(ctx context.Context, arg EndSiteParams) (Site, error) 
 
 const iglooKeptAwake = `-- name: IglooKeptAwake :one
 SELECT EXISTS (SELECT 1 FROM sites WHERE igloo_id = $1 AND ended_at IS NULL AND keep_awake
-    AND (exposure <> 'private' OR include_collaborators) AND state NOT IN ('paused', 'suspended'))::boolean
+    AND ($2::boolean OR exposure <> 'private' OR include_collaborators) AND state NOT IN ('paused', 'suspended'))::boolean
 `
 
-// Whether a shared site keeps its igloo from its idle stop (spec §24.5).
-func (q *Queries) IglooKeptAwake(ctx context.Context, iglooID pgtype.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, iglooKeptAwake, iglooID)
+type IglooKeptAwakeParams struct {
+	IglooID pgtype.UUID
+	Private bool
+}
+
+// Whether a shared site keeps its igloo from its idle stop (spec §24.5), or
+// a private one where those count.
+func (q *Queries) IglooKeptAwake(ctx context.Context, arg IglooKeptAwakeParams) (bool, error) {
+	row := q.db.QueryRow(ctx, iglooKeptAwake, arg.IglooID, arg.Private)
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err

@@ -42,7 +42,8 @@ const playBack = async (page: Page) => {
         dataSources: [{ slug: 'trades', name: 'Trades', prod: true }],
         sites: [{ id: '5c1d0e20-0000-4000-8000-000000000001', name: 'riskapp', exposure: 'firm', state: 'live', address: 'https://riskapp.apps.firm.internal/' }],
         jobs: [{ run: '7d2e1f30-0000-4000-8000-000000000001', name: 'Nightly VaR', since: '2026-12-20T09:30:00Z' }],
-        sessions: [{ kind: 'browser', userId: '6a1f0c52-0000-4000-8000-000000000001', user: 'Maya Moore', app: 'jupyter', since: '2026-12-20T09:12:00Z' }],
+        sessions: [{ kind: 'browser', userId: '6a1f0c52-0000-4000-8000-000000000001', user: 'Maya Moore', app: 'jupyter', since: '2026-12-20T09:12:00Z' },
+          { id: '7b1d0e20-0000-4000-8000-000000000001', kind: 'tunnel', userId: '6a1f0c52-0000-4000-8000-000000000001', user: 'Maya Moore', app: 'port 8501', since: '2026-12-20T09:40:00Z' }],
       }),
       running('3e0c1a52-0000-4000-8000-000000000002', 'churn-notebook', 0.18, { owner: 'Sam Singh', ownerId: '6a1f0c52-0000-4000-8000-000000000002', idle: 3 * 3600, groups: [quants], setupFailed: true }),
       running('3e0c1a52-0000-4000-8000-000000000003', 'old-report', 0, { status: 'saved', cpu: null, memory: null, netIn: null, netOut: null, disk: null, uptime: 0, legalHold: true }),
@@ -65,7 +66,7 @@ test('the header strip says what is halted and draining, and the feed links each
       header: {
         nodes: [{ ...node, name: 'pve1', running: 9, state: 'draining', toMove: 3 }, { ...node, name: 'pve2', running: 12, state: 'active', toMove: 0 }],
         queue: 1, workers: [{ name: 'provisioner', state: 'ok' }], egressDeniesPerMinute: 2, loginsLastHour: 7,
-        running: 21, runningCap: 40, browserSessions: 14, sitesUp: 5, sitesDown: 1,
+        running: 21, runningCap: 40, browserSessions: 14, tunnels: 3, sitesUp: 5, sitesDown: 1,
         halts: [
           { kind: 'emergency_stop', scope: 'groups', targets: 1, message: '', finished: 4, total: 11 },
           { kind: 'freeze', scope: 'all', targets: 0, message: 'Upgrading Proxmox tonight.', finished: 0, total: 0 },
@@ -85,6 +86,7 @@ test('the header strip says what is halted and draining, and the feed links each
   await expect(strip).toContainText('Draining, 3 to move')
   await expect(strip).toContainText('21 of at most 40 igloos')
   await expect(strip).toContainText('5 up, 1 down')
+  await expect(strip).toContainText('3 open')
 
   const feed = page.getByRole('list', { name: 'Events', exact: true })
   await expect(feed.getByRole('link', { name: 'The site riskapp went from Live to Down' })).toHaveAttribute('href', '/admin/hosting')
@@ -241,7 +243,13 @@ test('the detail drawer shows an igloo and acts on it', async ({ page }, testInf
   await expect(drawer.getByRole('list', { name: 'Largest folders' })).toContainText('data')
   await expect(drawer.getByRole('list', { name: 'Events, newest first' }).getByRole('listitem').last()).toContainText('Created')
   await expect(drawer.getByRole('button', { name: 'Start' })).toHaveCount(0)
-  await expect(drawer.getByRole('list', { name: 'Open sessions' })).toContainText('Maya Moore in jupyter')
+  const sessions = drawer.getByRole('list', { name: 'Open sessions' })
+  await expect(sessions).toContainText('Maya Moore in jupyter')
+  await expect(sessions).toContainText('Maya Moore reaches port 8501')
+  const closed = page.waitForRequest((r) => r.method() === 'DELETE' && r.url().endsWith('/tunnels/7b1d0e20-0000-4000-8000-000000000001'))
+  await page.route('**/tunnels/7b1d0e20-0000-4000-8000-000000000001', (route) => route.fulfill({ status: 204 }))
+  await sessions.getByRole('button', { name: 'Close tunnel to port 8501' }).click()
+  await closed
   await expect(drawer.getByRole('list', { name: 'Attached data sources' })).toContainText('Read only · 14 connections this hour')
   await expect(drawer.getByRole('list', { name: 'Hosted sites' })).toContainText('Live · Everyone at the firm · 230 requests, 3 errors this hour')
   // Jane holds none of hosting.inspect, hosting.revoke_any, igloos.legal_hold or ops.logs.read.
@@ -271,7 +279,7 @@ test('the detail drawer shows an igloo and acts on it', async ({ page }, testInf
   await expect(drawer.getByRole('status')).toContainText('Stopping pricing-model')
   expect(sent).toEqual(['{"text":"This node restarts at 6 pm. Please save your work."}', 'stop keyed'])
 
-  await drawer.getByRole('button', { name: 'Close' }).click()
+  await drawer.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(drawer).toBeHidden()
 })
 

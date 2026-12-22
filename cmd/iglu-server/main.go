@@ -34,6 +34,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/capacity"
 	"github.com/mchrisgm/iglu-code/internal/changes"
+	"github.com/mchrisgm/iglu-code/internal/clitoken"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/commandaudit"
 	"github.com/mchrisgm/iglu-code/internal/configio"
@@ -53,6 +54,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/live"
+	"github.com/mchrisgm/iglu-code/internal/metering"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/mock"
 	"github.com/mchrisgm/iglu-code/internal/naming"
@@ -674,9 +676,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		lifetime, idle := sessionTimeouts(config)
 		return access.SessionLimits(ctx, userID, provider.Admin(), lifetime, idle, adminSessionLifetime(config))
 	}
+	cliTokens := clitoken.New(pool)
 	go monitor.Every(ctx, "sessions", sessionSweep, nil, func(ctx context.Context) error {
 		_, err := sessions.Sweep(ctx)
-		return err
+		return errors.Join(err, cliTokens.Sweep(ctx))
 	})
 	// Entitlements are cached while this hears every change (spec §5.3, §26).
 	ents := entitlements.NewService(pool, config)
@@ -718,6 +721,12 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	privacySvc := privacy.New(pool, auditLog, config)
 	privacySvc.Unstage = downloadRequests.Unstage
 	privacySvc.AIHosts = aiProviders.Hosts
+	meter := metering.New(pool, config)
+	meter.AI = aiProviders.Named
+	meter.Audit, meter.Notices = auditLog, notices
+	meter.HardStop, meter.Finance = hardStop(ents), budgetManagers(access)
+	// Budgets are brought up to date, and their warnings sent, every few minutes (spec §14.4).
+	go monitor.Every(ctx, "budgets", 5*time.Minute, nil, meter.WatchBudgets)
 	privacySvc.Staging = downloadRequests.Dir
 	privacySvc.AuditArchive = cfg.auditArchive
 	go monitor.Every(ctx, "privacy-purge", 10*time.Minute, nil, privacySvc.Nightly)
@@ -793,6 +802,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	tutorialProgress := learning.NewProgress(pool)
 	dataCheck := &datasources.Checker{Catalog: dataCatalog, Access: dataAccess, Fields: ents, Decode: config.Decode, Passed: tutorialProgress.PassedNow(ents)}
 	sites = newSites(pool, cfg.keys, config, ents, auditLog, notices, dataCheck)
+	sites.Budgeted, sites.Budget = meter.Budgeted, meter.Stop
 	sites.DLP, sites.Ask, downloadRequests.Publish = downloadRequests.Scanner, downloadRequests.Submit, sites.PublishApproved
 	// One instance: credentials kept for a session live in its memory, for the broker.
 	dataCreds := datasources.NewCredentials(pool, cfg.keys)
@@ -828,7 +838,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		first, last, _ := proxmox.ParseVMIDRange(vmids) // checked by connectProxmox
 		iglooRecords = igloos.New(pool, pve, auditLog, cfg.keys, first, last)
 		iglooRecords.Settings = config
-		iglooRecords.Frozen = controls.Frozen
+		iglooRecords.Frozen, iglooRecords.Budget, iglooRecords.KeptAwake = controls.Frozen, meter.Stop, sites.KeptAwake
 		privacySvc.DeleteIgloo = func(ctx context.Context, id string, by audit.Event) error {
 			_, err := iglooRecords.Delete(ctx, id, by)
 			return err
@@ -1008,6 +1018,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				go monitor.Every(ctx, "capacity-samples", time.Minute, nil, func(ctx context.Context) error {
 					return room.Sample(ctx, pve.Resources, sampled, time.Now())
 				})
+				// What each igloo has and uses, once a minute (spec §14.1). It looks
+				// twice as often, so a late tick skips no minute.
+				meter.Guests = pve.Resources
+				go monitor.Every(ctx, "metering", 30*time.Second, nil, meter.Pass)
 				// The cluster's backup jobs follow who may have backups (spec §15.3).
 				go monitor.Every(ctx, "backup-jobs", 10*time.Minute, nil, func(ctx context.Context) error {
 					return errors.Join(iglooRecords.SyncBackupJobs(ctx), iglooRecords.MeasureBackups(ctx))
@@ -1250,6 +1264,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		return access.Holders(ctx, roles.Permission(p))
 	}}.Once)
 	siteEdge := newEdge(ctx, cfg, sites, sessions, iglooRecords, monitor, edgeLogs)
+	tunnels := newTunnels(ctx, pool, siteEdge, iglooRecords, auditLog, monitor)
 	catalogue := runtimes.New(pool)
 	catalogue.Scanner = scanRuntime
 	if cfg.mock {
@@ -1346,6 +1361,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		TrustedProxies: func() []netip.Prefix { return trustedProxies(config) },
 		UI:             webui.Files(),
 		Identity:       sessions,
+		CLITokens:      cliTokens,
+		Tunnels:        tunnels,
+		BaseURL:        cfg.baseURL,
 		Roles:          access,
 		Settings:       config,
 		Environment:    api.Environment(os.Getenv),
@@ -1416,6 +1434,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Hosting:     sites,
 		Jobs:        jobsSvc,
 		Commands:    commands,
+		Metering:    meter,
 		Live:        liveConsole,
 		Done:        ctx.Done(),
 		Mock:        cfg.mock,

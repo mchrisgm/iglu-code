@@ -35,8 +35,11 @@ export function Shell() {
   const [welcomeAgain, setWelcomeAgain] = useState(false)
   const signedOut = me.status === 'error' && me.error.status === 401
   useEffect(() => {
-    if (signedOut) navigate('/sign-in', { replace: true })
-  }, [signedOut, navigate])
+    if (!signedOut) return
+    // The iglu command opens this page in a browser that may not be signed in yet; its code must survive the sign-in.
+    if (pathname === '/device') stepUp.remember(sessionStorage, pathname + search, undefined)
+    navigate('/sign-in', { replace: true })
+  }, [signedOut, pathname, search, navigate])
 
   // After signing in again for a change (step-up), go back to where it was asked for.
   const ready = me.status === 'ready'
@@ -85,6 +88,9 @@ export function Shell() {
             )}
             <Link to="/shared" className="topbar__link" aria-current={pathname === '/shared' ? 'page' : undefined} data-tour="shared-link">
               Shared with me
+            </Link>
+            <Link to="/usage" className="topbar__link" aria-current={pathname === '/usage' ? 'page' : undefined} data-tour="usage-link">
+              Usage
             </Link>
             {seesRequests(me.data) && (
               <Link to="/requests" className="topbar__link" aria-current={pathname === '/requests' ? 'page' : undefined} data-tour="requests-link">

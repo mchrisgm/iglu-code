@@ -77,6 +77,9 @@ func (s *Server) GetAccessReview(ctx context.Context, request GetAccessReviewReq
 	if err := s.trainingInItems(ctx, out); err != nil {
 		return nil, err
 	}
+	if err := s.costsInItems(ctx, out); err != nil {
+		return nil, err
+	}
 	return GetAccessReview200JSONResponse{Review: accessReview(c), Items: out}, nil
 }
 
@@ -115,6 +118,9 @@ func (s *Server) ListMyReviews(ctx context.Context, _ ListMyReviewsRequestObject
 	}
 	out := reviewItems(items)
 	if err := s.trainingInItems(ctx, out); err != nil {
+		return nil, err
+	}
+	if err := s.costsInItems(ctx, out); err != nil {
 		return nil, err
 	}
 	if err := s.entitlementsInItems(ctx, out); err != nil {
@@ -162,6 +168,39 @@ func (s *Server) entitlementsInItems(ctx context.Context, items []AccessReviewIt
 			gives[*it.GroupId] = list
 		}
 		items[i].GroupEntitlements = &list
+	}
+	return nil
+}
+
+// costsInItems puts what each person's igloos cost this quarter beside them
+// (spec §13.3), once usage has a price.
+func (s *Server) costsInItems(ctx context.Context, items []AccessReviewItem) error {
+	if s.metering == nil {
+		return nil
+	}
+	var users []string
+	for _, it := range items {
+		if it.UserId != nil {
+			users = append(users, it.UserId.String())
+		}
+	}
+	if len(users) == 0 {
+		return nil
+	}
+	slices.Sort(users)
+	costs, err := s.metering.QuarterCosts(ctx, slices.Compact(users))
+	if err != nil || costs == nil {
+		return err
+	}
+	for i, it := range items {
+		if it.UserId == nil {
+			continue
+		}
+		list := []Money{}
+		for _, c := range costs[it.UserId.String()] {
+			list = append(list, Money{Amount: c.Total, Currency: c.Currency})
+		}
+		items[i].CostThisQuarter = &list
 	}
 	return nil
 }

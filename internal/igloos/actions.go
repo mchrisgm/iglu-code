@@ -312,7 +312,10 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 	// start. Practice igloos never count (§29.3).
 	most := int64(-1)
 	if starts && a.name != "recover" && !ig.Practice {
-		// Read before the transaction: it takes its own connections.
+		// Read before the transaction: they take their own connections.
+		if err := s.withinBudget(ctx, ig.OwnerID, ig.BillingGroupID); err != nil {
+			return Igloo{}, err
+		}
 		if most, err = s.runningLimit(ctx, ig.OwnerID.String()); err != nil {
 			return Igloo{}, err
 		}

@@ -144,7 +144,7 @@ Every quarter, the owners of the trading groups confirm who still belongs.
 4. **Start review**, or give a later start date.
 
 Each owner gets a notice and finds their people under **Reviews** in the top bar, with when
-each last signed in and last used an igloo. Removals apply on the due date. Afterwards,
+each last signed in and last used an igloo, and what their igloos cost this quarter. Removals apply on the due date. Afterwards,
 **Report to print** is the page to file for the auditors. More in [Access
 reviews](admin/change-approval.md#access-reviews).
 
@@ -185,6 +185,7 @@ who hold an admin permission, signed in with Microsoft, can open it.
 | [Code quality](admin/code-quality.md) | Hooks and the firm's checks |
 | [AI assistants](admin/ai-assistants.md) | Which AI providers igloos may reach |
 | [Jobs](admin/jobs.md) | Commands and notebooks that run without a browser open, now or on a schedule |
+| [Usage, rates and budgets](admin/usage.md) | What igloos cost, who pays, monthly budgets and the statement for finance |
 
 ### What may leave
 
@@ -194,6 +195,7 @@ who hold an admin permission, signed in with Microsoft, can open it.
 | [Download approval](admin/downloads.md) | Levels, checks, approvers |
 | [Secret scanning](admin/secret-scanning.md) | Catching secrets before they are committed |
 | [Hosted sites](admin/hosting.md) | Sharing an app from an igloo inside the firm |
+| [The iglu command](admin/command-line.md) | An igloo's ports and sites on a person's own computer |
 
 ### Governance and records
 

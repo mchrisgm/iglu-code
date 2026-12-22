@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allowedExposures, keptAwake, draftOf, formOf, hourly, latestEnd, line, sparkPath, suggestName, summary, words, type HostingLimits, type Site, linkTarget } from './hostingView'
+import { allowedExposures, keptAwake, keptAwakeNote, draftOf, formOf, hourly, latestEnd, line, sparkPath, suggestName, summary, words, type HostingLimits, type Site, linkTarget } from './hostingView'
 
 const limits: HostingLimits = {
   enabled: true, types: ['live_port', 'static_live'], managed_processes: true, max_exposure: 'iglu_users', audience: 'same_group', audience_groups: [], ports: ['1024-65535'],
@@ -96,5 +96,9 @@ describe('keptAwake', () => {
   it('names the sites a finish puts to sleep', () => {
     const site = (name: string, keep_awake: boolean) => ({ name, keep_awake }) as unknown as Site
     expect(keptAwake([site('a', true), site('b', false), site('c', true)])).toEqual(['a', 'c'])
+  })
+  it('says what an always-on igloo needs', () => {
+    expect(keptAwakeNote({ keep_awake: 'always_on' })).toContain('budget')
+    expect(keptAwakeNote({ keep_awake: 'while_shared' })).toContain('While the site is shared')
   })
 })

@@ -70,7 +70,8 @@ In this order. Each guide names what it needs from the one before.
    nodes and the file server: [Data sources](docs/admin/data-sources.md).
 9. **Groups, policies and roles.** The [admin guide](docs/admin-guide.md) has worked examples.
 
-The user CLI and its device sign-in are P2.
+10. **The `iglu` command**, for people who want an igloo's ports or their sites on their own
+    computer: [The iglu command](docs/admin/command-line.md).
 
 ## Operations
 
@@ -219,6 +220,7 @@ wins. A value that is not valid stops the server from starting.
 | `MAX_RUNNING_IGLOOS_GLOBAL` | `0` | `capacity.max_running_igloos_global`: How many igloos may run at once across the whole cluster. 0 sets no cap beyond CPU, memory and disk. |
 | `MIGRATE_MAX_GB` | `20` | `igloos.migrate_max_gb`: "Move to new template" copies the igloo's work folder to the new igloo. A folder larger than this is refused before anything is made; its owner can make it smaller first. |
 | `RUNTIME_STORE_DIR` | `""` | `runtimes.store_dir`: The folder on the Iglu host where imported language and tool versions are kept, by checksum, and served to igloos. Put it on encrypted storage. Empty means nothing can be imported. |
+| `DEFAULT_COST_CENTRE` | `"UNALLOCATED"` | `usage.default_cost_centre`: Who pays for an igloo whose billing group has no cost centre and whose owner has none in the directory. A change counts from the next hour. |
 | `AI_GATEWAY_URL` | `""` | `ai.gateway_url`: The address of the firm's AI gateway, such as https://ai.firm.example. With it set and gateway-only mode on, igloos reach AI providers only through the gateway. |
 | `VULN_BLOCK_SEVERITY` | `"critical"` | `templates.vuln_block_severity`: When a vulnerability scan finds something of this severity or worse that has a fix available, the template version is marked deprecated and admins are told. People can still make igloos from a deprecated version; blocking it stays an admin's decision. Choose none to switch this off. |
 | `ADMIN_UPN_PATTERN` | `""` | `admins.admin_upn_pattern`: A regular expression, such as ^adm-.*@firm\.com$. When set, roles count only for a Microsoft account whose sign-in name (UPN) matches it, whatever its letter case, so admins use a separate privileged account for administration. Roles assigned to other accounts stay in place but are inactive. Leave empty to let roles count for every account. |
@@ -553,8 +555,8 @@ built; the gaps they leave are listed under "Known gaps" in [STATUS.md](STATUS.m
 with its decision or issue.
 
 **Scale and convenience (P2), not built yet:** `iglu mcp` (§26.4), Packer VM templates
-(§12.7), the user CLI and tunnels (§24.7), branch protection (§10.1), config-as-code
-(§13.4), metering and chargeback (§14), anomaly alerts (§17), encryption-at-rest checks
+(§12.7), branch protection (§10.1), config-as-code
+(§13.4), anomaly alerts (§17), encryption-at-rest checks
 (§18), repo-declared setup (§11.1), PR environments (§11.2), duplicate,
 transfer and export (§25), settings sync and local IDE access (§26), command auditing
 (§12.13), read-only sharing and support access (§12.14), cold archive, server HA and DR

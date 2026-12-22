@@ -81,7 +81,7 @@ var mockPolicies = []struct {
 	{"Hosting-Firm", "Sites visible across the firm.", policies.Grant, map[string]any{"hosting.enabled": true, "hosting.max_exposure": "firm",
 		"hosting.site_types": []string{"live_port", "static_live", "static_snapshot"}, "hosting.managed_processes": true, "hosting.audience": "any_user",
 		"hosting.ports": []string{"1024-65535"}, "hosting.max_sites": 5, "hosting.max_days": map[string]int{"firm": 90}, "hosting.keep_awake": "while_shared",
-		"hosting.wake_on_request": true}},
+		"hosting.wake_on_request": true, "hosting.local_forward": true}},
 	{"Analyst-Notebook", "Notebooks for analysts.", policies.Grant, map[string]any{
 		"igloos.max_igloos": 2, "igloos.max_running_igloos": 1, "igloos.cores": 4, "igloos.memory_mb": 8192, "igloos.disk_gb": 50,
 		"igloos.allowed_templates": []string{"base"}, "network.network_mode": "allowlist",
@@ -179,7 +179,7 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 			for _, e := range existing {
 				ids[e.Name] = e.ID
 			}
-			return errors.Join(seedMockBarrier(ctx, pool, g, ids), seedMockQuotas(ctx, pool, ids), seedMockBackups(ctx, pool), seedMockPrivacy(ctx, pool))
+			return errors.Join(seedMockBarrier(ctx, pool, g, ids), seedMockQuotas(ctx, pool, ids), seedMockBackups(ctx, pool), seedMockPrivacy(ctx, pool), seedMockUsage(ctx, pool, ids))
 		}
 	}
 	// Analysts' lighter code-quality profile (spec §30): notebooks stripped and
@@ -291,7 +291,7 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 			return fmt.Errorf("mock group %s link: %w", t.Name, err)
 		}
 	}
-	return errors.Join(seedMockBarrier(ctx, pool, g, groupIDs), seedMockQuotas(ctx, pool, groupIDs), seedMockInvitations(ctx, pool, groupIDs), seedMockBackups(ctx, pool), seedMockPrivacy(ctx, pool))
+	return errors.Join(seedMockBarrier(ctx, pool, g, groupIDs), seedMockQuotas(ctx, pool, groupIDs), seedMockInvitations(ctx, pool, groupIDs), seedMockBackups(ctx, pool), seedMockPrivacy(ctx, pool), seedMockUsage(ctx, pool, groupIDs))
 }
 
 // seedMockInvitations is spec §30's pending people: Sam, found in the

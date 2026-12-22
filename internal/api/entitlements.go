@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
@@ -109,7 +110,26 @@ func (s *Server) ValidateSettings(ctx context.Context, request ValidateSettingsR
 	if err != nil {
 		return nil, err
 	}
+	group, no, err := s.pickBilling(ctx, session.UserID, ents, text(request.Body.BillingGroup))
+	if err != nil {
+		return nil, err
+	}
+	if no != nil && s.metering != nil { // Edit settings asks about the team an igloo is billed to already
+		billed, err := s.metering.BilledTo(ctx, session.UserID)
+		if err != nil {
+			return nil, err
+		}
+		if asked := text(request.Body.BillingGroup); slices.ContainsFunc(billed, func(g pgtype.UUID) bool { return g.String() == asked }) {
+			group, no = asked, nil
+		}
+	}
+	if no != nil {
+		return ValidateSettings422JSONResponse(no.body), nil
+	}
 	out := SettingsChecked{Settings: make(map[string]any, len(normalised)), Violations: violationsOut(violations)}
+	if out.Estimate, out.Budgets, err = s.costAndBudgets(ctx, session.UserID, group, normalised); err != nil {
+		return nil, err
+	}
 	for key, raw := range normalised {
 		out.Settings[key] = raw
 	}

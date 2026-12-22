@@ -85,6 +85,11 @@ tenant. Each of those can do everything Iglu can.
 - **Guessing and flooding:** a limit per address on every request, and a tighter one on
   sign-in. `X-Forwarded-For` counts only when it comes from a proxy listed in
   `system.trusted_proxy_cidrs`.
+- **A computer signed in with the `iglu` command** holds a token that lists the person's igloos,
+  starts one and opens tunnels, and does nothing else. It needs a code approved in the browser,
+  lasts 12 hours, and is renewed for up to 30 days with a token that works once: using a copy
+  ends the sign-in.
+  The approval page names the computer and asks people to refuse a code they did not ask for.
 - **The break-glass account** is off until someone with a shell on the host turns it on for a
   set time. Using it is loud: a red bar, a notice to every admin, and audit events.
 
@@ -133,6 +138,10 @@ tenant. Each of those can do everything Iglu can.
 - **Hosted sites** answer only on the firm's network and only to their audience; everyone else
   gets the same "not found" as for a site that does not exist.
 - **Git:** pushes go only where policy allows, and hooks look for secrets first.
+- **Tunnels to a laptop** ([the iglu command](admin/command-line.md)) can carry anything, so
+  they are off unless policy turns them on and lets files be downloaded without approval. They
+  reach the person's own igloos only. Iglu checks each one every 5 seconds, and records who
+  opened it and how much went through.
 
 ### Stealing credentials
 
@@ -190,6 +199,7 @@ A test checks that the tests named here exist.
 | Workspaces and sites have their own origins and cookies | `internal/workspace`, `internal/hosting/edge.go` | `TestEachAppHasItsOwnHostTicketAndCookie`, `TestOpeningTakesATicketToTheWorkspaceAndSetsItsCookie` |
 | Commands are fixed argument lists; paths, names and addresses are checked | `internal/agent`, `internal/hostd` | `TestCloneRequestsAreChecked`, `TestMountSourceRefusesWhatCouldEscapeOrInjectOptions`, `TestBindDrivesRefusesWhatItCannotCheck` |
 | Jobs are the owner's alone, run as `dev`, and no shell reads their arguments | `internal/jobs`, `internal/agent/jobs.go`, `internal/api/jobs.go` | `TestAJobIsHeldToThePoliciesAndToItsForm`, `TestAJobRunsAsDevInItsOwnUnitAndItsEndIsReported`, `TestAJobIsRefusedWhereItCannotRun`, `TestAnAdminCancelsAJobButDoesNotRunOrReadIt` |
+| People see their own usage, owners their teams', and finance what its role reaches; amounts and top-ups are never decided by who asks | `internal/api/usage.go`, `internal/metering` | `TestUsageShowsEachPersonWhatTheyMaySee`, `TestBudgetsAreSetByFinanceAndReadByOwners`, `TestATopUpIsDecidedBySomeoneElse`, `TestRatesGoThroughChangeApproval` |
 | The agent checks the address, the token and the time of each call; Iglu checks its certificate | `internal/agent`, `internal/agentapi` | `TestAuthorizeChecksAddressTokenAndTime`, `TestIgluCallsTheAgentThroughThePinnedCertificate` |
 | Iglu refuses to start without HTTPS and a workspace domain; development mode shows a red bar | `cmd/iglu-server/main.go` | `TestLoadConfigChecksTheBaseURL`, `TestWorkspaceConfigNeedsADomainOutsideDevelopment` |
 | When a check cannot be made, the answer is no | `internal/roles`, `internal/entitlements` | `TestAnAdminAccountRuleThatCannotBeReadMatchesNobody`, `TestSessionLimitsFailWhenRolesCannotBeRead`, `TestAScopeIgluDoesNotUnderstandMatchesNothing` |
@@ -206,11 +216,13 @@ A test checks that the tests named here exist.
 | Editor extensions ask through the browser, never through the agent's socket | `internal/agent/editor.go`, `clients/` | `TestEditorsReadWhatIgluSentOnTheSocketAndKeepWorkingCounts` |
 | Data credentials come only from the broker, into memory; `iglu-hostd` takes only Iglu's certificate and its own folders | `internal/datasources/broker.go`, `internal/hostd` | `TestTheDataBrokerChecksEverythingAgainAndAuditsEachIssue`, `TestSecretsNeverReachADisk`, `TestOnlyIglusClientCertificateGetsIn` |
 | Log streams are checked per source, and injected secrets are masked | `internal/api/live.go`, `internal/agent/logs.go` | `TestLogPagesNeedTheirPermission`, `TestTheConsoleFollowsLogsItsViewerMayRead`, `TestLogStreamReadsAnAllowedUnitAndMasksSecrets` |
+| The `iglu` command's tokens open tunnels to their owner's igloos and nothing else, and renewing with a used token ends the sign-in | `internal/clitoken`, `internal/tunnel` | `TestACLITokenOpensOnlyItsOwnOperations`, `TestATunnelNeedsWhatTheOwnerAndTheIglooAllow`, `TestARefreshTokenUsedTwiceEndsTheSignIn` |
 | Dependencies are pinned and checked | `go.sum`, `web/package-lock.json` | `make audit`, on every pull request |
 
 Not met yet, because the feature comes later: refusing to start without encrypted storage, signed
 updates of the agent and of `iglu-hostd`, Windows desktop passwords, `iglu mcp`, support access and
-command logs. Builds are reproducible (`-trimpath`, no C code), and there are no releases to sign yet.
+command logs. Builds are reproducible (`-trimpath`, no C code). Releases of the `iglu` command carry a
+signed list of checksums ([versions](admin/command-line.md#versions)).
 
 ## What is left over
 
@@ -218,6 +230,7 @@ These risks are known and accepted, or need the firm to do something:
 
 | Risk | What helps |
 |---|---|
+| **A forwarded port trusts the whole laptop.** Any program on it can use the port, and `iglu forward` passes bytes on without reading them, as `ssh -L` does, so a web page could reach an app that ignores the host name it is asked for. `iglu up` refuses other websites' requests | Prefer `iglu up` for web apps; close the command when done |
 | **An allowed host can carry data out.** The proxy sees host names, not contents | Keep egress sets short; use mirrors; watch the traffic counts |
 | **DNS queries can carry data out** a little at a time | A resolver that answers only what igloos need |
 | **What people can see, they can copy**, by clipboard, typing or a phone | Limit who can open the data at all |
@@ -235,5 +248,5 @@ Each of these changes this model when it is built: virtual machine and Windows i
 (another kernel boundary, desktop passwords, clipboard limits), GPU pass-through, live
 collaboration (guests in an igloo), read-only sharing and support access, command auditing,
 encryption-at-rest checks, anomaly alerts, repository-declared setup and pull request
-environments (code from outside the firm), `iglu mcp` on laptops, local editor access and
-tunnels, igloo export, running Iglu on more than one server, and signed updates for agents.
+environments (code from outside the firm), `iglu mcp` on laptops, local editor access,
+igloo export, running Iglu on more than one server, and signed updates for agents.

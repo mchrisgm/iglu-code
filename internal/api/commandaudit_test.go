@@ -220,7 +220,9 @@ func TestAnIgloosPageSaysThatItsCommandsAreRecorded(t *testing.T) {
 	s, pool := authServer(t)
 	alice := signIn(t, s, "microsoft", "alice")
 	id := hostingIgloo(t, s, pool)
-	kept := func() *int { return decode[Igloo](t, call(s, http.MethodGet, "/api/igloos/"+id, alice)).CommandsKeptDays }
+	kept := func() *int {
+		return decode[Igloo](t, call(s, http.MethodGet, "/api/igloos/"+id, alice)).CommandsKeptDays
+	}
 	if got := kept(); got != nil {
 		t.Errorf("command audit is off, but commands are kept %d days", *got)
 	}

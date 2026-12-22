@@ -7,13 +7,13 @@ duration_min: 5
 requires: "sync.local_ide == 'ssh_gateway' || hosting.local_forward"
 steps:
   - title: Install the CLI
-    body: "Download `iglu` from your Profile and sign in with `iglu login`."
-    target: profile-link
-    where: the Link a device section of your Profile
+    body: "Download `iglu` from your Profile, then run `iglu login` with the address of this page's site."
+    target: profile-command-line
+    where: the Command line section of your Profile
     route: /profile
   - title: Connect
     body: "`iglu ssh <igloo>` opens a shell; your editor can connect the same way."
     when: "sync.local_ide == 'ssh_gateway'"
   - title: .localhost names
-    body: "`iglu forward <igloo>` makes each app in the igloo reachable as `<app>.<igloo>.localhost` in your browser."
+    body: "`iglu up` opens each site you host at `http://<name>.localhost:7700` on your computer. `iglu forward <igloo> <port>` opens any other port."
     when: "hosting.local_forward"

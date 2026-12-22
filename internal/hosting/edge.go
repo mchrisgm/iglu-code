@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -291,7 +292,7 @@ func (e *Edge) proxy(w http.ResponseWriter, r *http.Request, site store.Site, v 
 	defer func() {
 		metrics.SiteRequests.WithLabelValues(site.Exposure, strconv.Itoa(rec.status/100)+"xx").Inc()
 		answered := Request{At: start, Method: r.Method, Path: truncate(r.URL.Path, 300), Status: rec.status,
-			Ms: int(e.now().Sub(start).Milliseconds()), Viewer: v.user.String()}
+			Ms: int(e.now().Sub(start).Milliseconds()), Viewer: v.user.String(), Bytes: rec.sent.Load()}
 		e.Sites.Count(site.ID, v.user, answered)
 		if e.Log != nil {
 			e.Log(site, answered)
@@ -352,6 +353,9 @@ type recorder struct {
 	// proxy clears every header after an early (1xx) answer.
 	own   http.Header
 	early bool
+	// sent counts the bytes of answers, for metering (spec §14.1). A
+	// WebSocket's are counted by the proxy's own copy loop.
+	sent atomic.Int64
 }
 
 func (rec *recorder) WriteHeader(code int) {
@@ -380,7 +384,9 @@ func (rec *recorder) Write(b []byte) (int, error) {
 	if !rec.wrote {
 		rec.WriteHeader(http.StatusOK)
 	}
-	return rec.ResponseWriter.Write(b)
+	n, err := rec.ResponseWriter.Write(b)
+	rec.sent.Add(int64(n))
+	return n, err
 }
 
 // Unwrap lets http.ResponseController reach the connection's deadlines.

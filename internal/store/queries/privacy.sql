@@ -172,6 +172,10 @@ SELECT json_build_object(
       FROM role_assignments a JOIN roles r ON r.id = a.role_id WHERE a.principal_type = 'user' AND a.principal_id = cast(@user_id::uuid AS text)),
   'sessions', (SELECT coalesce(json_agg(json_build_object('provider', s.auth_provider, 'ip', s.ip, 'user_agent', s.user_agent, 'created_at', s.created_at, 'last_seen_at', s.last_seen_at, 'expires_at', s.expires_at) ORDER BY s.created_at), '[]')
       FROM sessions s WHERE s.user_id = @user_id),
+  'cli_sign_ins', (SELECT coalesce(json_agg(json_build_object('machine', c.machine, 'os', c.os, 'client_version', c.client_version, 'ip', c.ip, 'scopes', c.scopes, 'created_at', c.created_at, 'last_used_at', c.last_used_at, 'expires_at', c.expires_at) ORDER BY c.created_at), '[]')
+      FROM cli_tokens c WHERE c.user_id = @user_id),
+  'tunnels', (SELECT coalesce(json_agg(json_build_object('igloo_id', t.igloo_id, 'port', t.port, 'site_id', t.site_id, 'opened_at', t.opened_at, 'closed_at', t.closed_at, 'bytes_in', t.bytes_in, 'bytes_out', t.bytes_out) ORDER BY t.opened_at), '[]')
+      FROM tunnels t WHERE t.user_id = @user_id),
   'igloos', (SELECT coalesce(json_agg(json_build_object('name', i.name, 'status', i.status, 'legal_hold', i.legal_hold, 'created_at', i.created_at, 'last_active_at', i.last_active_at) ORDER BY i.created_at), '[]')
       FROM igloos i WHERE i.owner_id = @user_id),
   'jobs', (SELECT coalesce(json_agg(json_build_object('igloo', i.name, 'name', j.name, 'type', j.type, 'command', j.argv_json, 'notebook', j.notebook_path, 'parameters', j.params_json, 'variables', j.env_json, 'schedule', nullif(j.schedule_cron, ''), 'created_at', j.created_at) ORDER BY j.created_at), '[]')
@@ -217,6 +221,10 @@ SELECT json_build_object(
       FROM (SELECT date_trunc('day', e.at)::date AS day, sum(e.connections) AS connections, sum(e.bytes_up) AS up, sum(e.bytes_down) AS down
             FROM (SELECT minute AS at, connections, bytes_up, bytes_down FROM egress_usage WHERE user_id = @user_id
                   UNION ALL SELECT hour, connections, bytes_up, bytes_down FROM egress_usage_hours WHERE user_id = @user_id) e GROUP BY 1) x),
+  'metered', (SELECT coalesce(json_agg(json_build_object('day', x.day, 'igloo', x.igloo, 'cost_centre', x.cost_centre, 'core_hours', x.cores, 'core_hours_used', x.used, 'memory_gb_hours', x.memory, 'disk_gb_hours', x.disk, 'job_hours', x.jobs) ORDER BY x.day, x.igloo), '[]')
+      FROM (SELECT date_trunc('day', h.hour)::date AS day, h.igloo_name AS igloo, h.cost_centre, sum(h.cpu_core_hours_alloc) AS cores, sum(h.cpu_core_hours_used) AS used,
+                   sum(h.mem_gb_hours_alloc) AS memory, sum(h.disk_gb_hours_rootfs + h.disk_gb_hours_snapshots) AS disk, sum(h.job_hours) AS jobs
+            FROM usage_hourly h WHERE h.user_id = @user_id GROUP BY 1, 2, 3) x),
   'connection_log', (SELECT coalesce(json_agg(json_build_object('day', x.day, 'host', x.host, 'port', x.port, 'refused_because', x.reason, 'connections', x.count) ORDER BY x.day, x.host, x.port, x.reason), '[]')
       FROM (SELECT date_trunc('day', ed.minute)::date AS day, ed.host, ed.port, ed.reason, sum(ed.count) AS count
             FROM egress_decisions ed WHERE ed.user_id = @user_id GROUP BY 1, 2, 3, 4) x),

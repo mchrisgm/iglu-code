@@ -201,10 +201,31 @@ func (s *Service) EndIgloo(ctx context.Context, iglooID pgtype.UUID) error {
 	return nil
 }
 
-// KeptAwake says whether a shared site keeps igloo from its idle stop.
+// KeptAwake says whether a site keeps igloo from its idle stop: a shared
+// one, or any of an always-on igloo until its team's budget is used up (spec
+// §24.5, §24.6).
 func (s *Service) KeptAwake(ctx context.Context, igloo pgtype.UUID) (bool, error) {
-	// shortcut: always_on keeps an igloo awake only while its site is shared, like while_shared, until budgets exist to pay for it (spec §24.5).
-	return store.New(s.pool).IglooKeptAwake(ctx, igloo)
+	q := store.New(s.pool)
+	kept, err := q.IglooKeptAwake(ctx, store.IglooKeptAwakeParams{IglooID: igloo, Private: true})
+	if err != nil || !kept {
+		return false, err
+	}
+	ig, err := q.IglooByID(ctx, igloo)
+	if err != nil {
+		return false, err
+	}
+	l, err := s.limits(ctx, q, ig)
+	if err != nil {
+		return false, err
+	}
+	if l.KeepAwake != "always_on" {
+		return q.IglooKeptAwake(ctx, store.IglooKeptAwakeParams{IglooID: igloo})
+	}
+	if s.Budget == nil {
+		return true, nil
+	}
+	usedUp, err := s.Budget(ctx, ig.OwnerID, ig.BillingGroupID)
+	return usedUp == "", err
 }
 
 // waking says on the site's pages that a visit is starting its igloo.

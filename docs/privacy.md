@@ -25,7 +25,9 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `barrier_suspensions` | user ids of owners and those kept out | What a barrier cuts off that was shared before | Iglu | Until it no longer crosses the barrier |
 | `barriers` | a user id: who made or changed it (owner) | Information barriers | Compliance | Until the object is deleted; the id stays a bare id once the person is gone |
 | `break_glass` | user id, TOTP secret (encrypted), password hash | The emergency account | Admins | Until break-glass is removed |
+| `budget_topups` | asking and deciding ids, reasons | Asks for more budget | Group owners, budget managers | Until the object is deleted; the id stays a bare id once the person is gone |
 | `change_requests` | author and decider ids, reasons, before and after | Change approval | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
+| `cli_tokens` | user id, machine name, operating system, IP | Machines signed in with the iglu command | The person's iglu command | 30 days after the sign-in, or until it ends |
 | `code_quality_blocks` | igloo and owner ids, daily counts | Code-quality hook blocks | Igloos | Until the igloo is deleted |
 | `command_events` | user id, igloo id, command lines (redacted), folder, terminal, exit code | Command audit, where a policy or the igloo's owner turned it on; read only by command auditors, each read audited | The igloo's agent | `privacy.retention_command_events_days` |
 | `command_export_requests` | ids of the person, the officer and the command auditor, reason, comment | Requests to include typed commands in an export of a person's data | The privacy officer; the command auditor | Until the person is deleted (inactive viewers, suspended people, erasure) |
@@ -40,6 +42,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `data_session_credentials` | user id, user name, secret (encrypted) | A data source sign-in kept for one session only | The person | Until the session ends; never in the WAL, a backup or a replica |
 | `data_sources` | owner user ids | The data source catalogue | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `data_usage` | user id, igloo id, hourly counts | Data source usage | The egress proxy | `privacy.retention_usage_months` |
+| `device_codes` | IP, machine name, operating system; the user id once decided | Sign-ins of the iglu command waiting for a person | The iglu command | 10 minutes |
 | `download_approvers` | user ids | Who may decide a download request | Iglu, from the requester's policies | `privacy.retention_downloads_days` |
 | `download_decisions` | approver id, comment | Download decisions | Approvers | `privacy.retention_downloads_days`; deleted with the approver |
 | `download_requests` | requester id, justification, file names and hashes, masked findings | Download requests | The person | `privacy.retention_downloads_days` once the files are gone |
@@ -49,6 +52,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `egress_usage_hours` | user id, igloo id, hourly counts; the host only for AI services | Metering and AI usage | egress_usage | `privacy.retention_usage_months` |
 | `git_credential_issues` | linked to an igloo, so its owner | Git credentials issued | Iglu | Until the igloo is deleted |
 | `grants` | user ids | Granted access requests | Deciders | Until the person is deleted (inactive viewers, suspended people, erasure) |
+| `group_budgets` | a user id: who made or changed it | Monthly budgets | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `group_members` | user ids | Group membership | Admins, owners, directory sync | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `group_owners` | user ids | Group ownership | Admins | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `group_quotas` | a user id: who made or changed it | Pooled team quotas | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
@@ -108,7 +112,11 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `status_incidents` | a user id: who made or changed it | Status page incidents | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `status_overrides` | a user id: who made or changed it | Status overrides | Admins | Until they expire |
 | `training_due` | user id, tutorials due and when | Required training | Policies | Until the person is deleted (inactive viewers, suspended people, erasure) |
+| `tunnels` | user id, igloo id, port, bytes | Connections the iglu command opened into igloos | The person's iglu command | `privacy.retention_usage_months` |
 | `tutorial_progress` | user id, tutorial steps, quiz answers and scores | Tutorial progress and training records | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
+| `usage_hourly` | user id, igloo id and name, hourly totals | Metering, chargeback and budgets | usage_samples, the egress proxy, job runs | `privacy.retention_usage_months` |
+| `usage_rates` | a user id: who made or changed it | What usage costs, by date | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
+| `usage_samples` | user id, igloo id and name, per-minute size and use | Metering | Iglu, Proxmox | 7 days, then only usage_hourly |
 | `user_data_keys` | user id, data key (encrypted) | Encrypts the person's audit fields | Iglu | Destroyed with the person (crypto-shredding) |
 | `user_overrides` | user id, reason | Per-person setting overrides | Admins | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `users` | name, email, department, job title, cost centre, manager, persona, status | People | Entra ID, GitHub, invitations | `privacy.retention_inactive_viewers_days`; suspended people after `privacy.pseudonymise_delay_days` |
@@ -116,7 +124,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `workspace_sessions` | user id, IP address, browser | Open workspace sessions | The person's browser | 8 hours |
 | `workspace_tickets` | user id | Workspace sign-in tickets | Iglu | Minutes; expired rows are dropped |
 
-Tables with no personal data: `ai_providers`, `barrier_sides`, `ca_bundles`, `capacity_nodes`, `capacity_samples`, `change_approval_state`, `code_quality_profiles`, `config_signing_keys`, `custom_tutorials`, `dlp_patterns`, `external_groups`, `first_start_imports`, `group_external_links`, `group_parents`, `group_policies`, `group_quota_samples`, `igloo_orphans`, `internal_ca`, `naming_rules`, `package_profiles`, `package_registries`, `privacy_purge_runs`, `repo_locations`, `repo_templates`, `role_parents`, `roles`, `runtime_rollouts`, `server_keys`, `setup_progress`, `site_health_checks`, `status_days`, `templates`, `tutorial_images`.
+Tables with no personal data: `ai_providers`, `barrier_sides`, `budget_events`, `ca_bundles`, `capacity_nodes`, `capacity_samples`, `change_approval_state`, `code_quality_profiles`, `config_signing_keys`, `custom_tutorials`, `dlp_patterns`, `external_groups`, `first_start_imports`, `group_external_links`, `group_parents`, `group_policies`, `group_quota_samples`, `group_spend`, `igloo_orphans`, `internal_ca`, `naming_rules`, `package_profiles`, `package_registries`, `privacy_purge_runs`, `repo_locations`, `repo_templates`, `role_parents`, `roles`, `runtime_rollouts`, `server_keys`, `setup_progress`, `site_health_checks`, `status_days`, `templates`, `tutorial_images`.
 
 ## Settings whose values can name people
 

@@ -17,6 +17,7 @@ import { severityText } from './templateView'
 import { emitTutorialEvent } from './tutorialBus'
 import { Nudge } from './Nudge'
 import { dateFormat } from '../time'
+import { blocked, budgetLine, estimateLine } from './usageView'
 
 type Choices = components['schemas']['IglooChoices']
 type Repo = components['schemas']['Repo']
@@ -215,7 +216,12 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
   const [langs, setLangs] = useState<Record<string, string>>(() =>
     Object.fromEntries(choices.languages.map((l) => [l.lang, l.default ?? ''])),
   )
+  // The team it is billed to (spec §14.2): the default's, unless the person may pick another.
+  const [billTo, setBillTo] = useState(editing ? (editing.billing_group ?? '') : (choices.billing?.default?.id ?? ''))
+  const teams = choices.billing?.groups ?? []
+  const billing_group = billTo && billTo !== (editing ? editing.billing_group : choices.billing?.default?.id) ? billTo : undefined
   const [violations, setViolations] = useState<Violation[]>([])
+  const [costs, setCosts] = useState<Pick<Checked, 'estimate' | 'budgets'>>({})
   const [problem, setProblem] = useState<{ name?: string; other?: string }>({})
   const [sending, setSending] = useState(false)
   const [asking, setAsking] = useState<SettingDefinition>()
@@ -236,16 +242,16 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
   useEffect(() => {
     let current = true // an answer about older settings must not replace a newer one
     const timer = setTimeout(() => {
-      sendJSON<Checked>('POST', '/api/igloos/validate-settings', { settings: chosen() }).then(
-        (r) => current && setViolations(r.violations),
-        () => undefined, // Create checks again and says what is wrong
+      sendJSON<Checked>('POST', '/api/igloos/validate-settings', { settings: chosen(), billing_group: billTo || undefined }).then(
+        (r) => current && (setViolations(r.violations), setCosts(r)),
+        () => current && setCosts({}), // Create checks again and says what is wrong
       )
     }, checkAfter)
     return () => {
       current = false
       clearTimeout(timer)
     }
-  }, [settings])
+  }, [settings, billTo])
 
   // Whether an igloo this size would start now or wait for capacity (spec §12.9), checked as the settings are.
   const [estimate, setEstimate] = useState('')
@@ -254,7 +260,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
     if (editing) return
     let current = true
     const timer = setTimeout(() => {
-      getJSON<CapacityEstimate>(`/api/capacity/estimate?cores=${cores}&memory_mb=${memory}&disk_gb=${disk}`).then(
+      getJSON<CapacityEstimate>(`/api/capacity/estimate?cores=${cores}&memory_mb=${memory}&disk_gb=${disk}${billing_group ? `&billing_group=${billing_group}` : ''}`).then(
         (e) => current && setEstimate(estimateText(e)),
         () => current && setEstimate(''), // create admits or queues it either way
       )
@@ -263,7 +269,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
       current = false
       clearTimeout(timer)
     }
-  }, [editing, cores, memory, disk])
+  }, [editing, cores, memory, disk, billing_group])
 
   const cloning = from === 'clone'
   // A project still to be made: the igloo waits for it.
@@ -297,13 +303,15 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
 
   const full = !editing && choices.counts.igloos >= choices.counts.max_igloos
   const edits = editing && changedSettings(choices.fields, defaults, chosen())
-  const stopped = editing ? !edits?.changed.length || violations.length > 0 : full || !template || making || (cloning && picked.length === 0) || violations.length > 0
+  const stopped = editing
+    ? (!edits?.changed.length && !billing_group) || violations.length > 0
+    : full || !template || making || (cloning && picked.length === 0) || violations.length > 0 || blocked(costs.budgets)
 
   const save = () => {
     if (!editing) return
     setSending(true)
     setProblem({})
-    sendJSON<Edited>('PATCH', `/api/igloos/${editing.id}`, { settings: chosen() }).then(onSaved, (err: unknown) => {
+    sendJSON<Edited>('PATCH', `/api/igloos/${editing.id}`, { settings: chosen(), billing_group }).then(onSaved, (err: unknown) => {
       setSending(false)
       const { status, code, detail, details } = err instanceof ApiError ? err : new ApiError(0)
       if (code === 'settings_not_allowed' && Array.isArray(details.violations)) return setViolations(details.violations as Violation[])
@@ -322,6 +330,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
       project: project?.id,
       repos: cloning ? picked.map(({ id: _, ...clone }) => clone) : undefined,
       settings: chosen(),
+      billing_group,
       runtimes: chosenRuntimes(langs),
       data: Object.entries(dataPicks).map(([source, mode]) => ({ source, mode })),
     }
@@ -345,7 +354,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
   const recorded = recording(settings, ents.get('audit.command_audit'))
   const sectionList = [
     ...(editing
-      ? [{ id: 'languages', name: 'Languages' }]
+      ? [...(teams.length ? [{ id: 'billing', name: 'Billing' }] : []), { id: 'languages', name: 'Languages' }]
       : [
           { id: 'start', name: 'Start from' },
           { id: 'basics', name: 'Basics' },
@@ -467,6 +476,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
                   </div>
                 )}
               </fieldset>
+              {teams.length > 0 && <BillTo teams={teams} value={billTo} fallback={choices.billing?.default?.id} onChange={changed(setBillTo)} />}
               {offered && (from === 'new' || from === 'existing') && <ProjectStart key={from} choices={offered} from={from} onMade={made} />}
               {cloning && <Repositories repos={repos.list} refresh={repos.refresh} refreshing={repos.refreshing} rows={rows} onRows={changed(setRows)} />}
             </Part>
@@ -517,6 +527,11 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
             </Part>
           </>
         )}
+        {editing && teams.length > 0 && (
+          <Part id={anchor('billing')} title="Billing">
+            <BillTo teams={teams} value={billTo} fallback={choices.billing?.default?.id} running={editing.status === 'running'} onChange={changed(setBillTo)} />
+          </Part>
+        )}
         {editing && (
           <Part id={anchor('languages')} title="Languages">
             <Languages igloo={editing} offers={choices.languages} onUpgraded={(igloo) => onSaved({ igloo, restart: [] })} />
@@ -563,13 +578,13 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
       <aside className="new-igloo__summary" aria-labelledby={`${formId}-summary`} data-tour="new-igloo-summary">
         <h3 id={`${formId}-summary`}>Summary</h3>
         {editing ? (
-          <RestartNote igloo={editing} edits={edits || { changed: [], restart: [] }} />
+          <RestartNote igloo={editing} edits={edits || { changed: [], restart: [] }} rebilled={!!billing_group} />
         ) : (
           <p className="new-igloo__counts">
             {countOf(choices.counts.igloos, choices.counts.max_igloos, 'Igloos')} · {countOf(choices.counts.running, choices.counts.max_running, 'Running')}
           </p>
         )}
-        {!editing && choices.team && (
+        {!editing && choices.team && !billing_group && (
           <p className="new-igloo__counts" data-tour="new-igloo-team">
             {teamLine(choices.team)}
             {choices.team.cores_used >= choices.team.cores_limit && '. A new igloo waits until the team has room.'}
@@ -586,6 +601,16 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
             {recorded.from && <span className="new-igloo__chip">{recorded.from}</span>}
           </p>
         )}
+        {costs.estimate && (
+          <p className="new-igloo__counts" data-tour="new-igloo-cost">
+            {estimateLine(costs.estimate)}
+          </p>
+        )}
+        {costs.budgets?.map((b) => (
+          <p key={b.group.id} className={b.blocks_starts ? 'notice notice--error' : 'new-igloo__counts'} role={b.blocks_starts ? 'alert' : undefined} data-tour="new-igloo-budget">
+            {budgetLine(b)}
+          </p>
+        ))}
         <Lines title="This igloo will be able to…" lines={s.will} />
         <Lines title="This igloo will not be able to…" lines={s.wont} />
         {full && (
@@ -660,6 +685,29 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
   )
 }
 
+/** The team an igloo is billed to, where people may choose (spec §14.2). */
+function BillTo({ teams, value, fallback, running, onChange }: { teams: { id: string; name: string }[]; value: string; fallback?: string; running?: boolean; onChange: (id: string) => void }) {
+  return (
+    <Select
+      label="Billed to"
+      value={value}
+      disabled={running}
+      onChange={(e) => onChange(e.target.value)}
+      help={running ? 'Stop or save the igloo to bill it to another team.' : 'The team whose budget and pooled quotas it counts against.'}
+      data-tour="new-igloo-billing"
+    >
+      {/* The team of an igloo whose owner has left it since. */}
+      {!teams.some((t) => t.id === value) && <option value={value}>{value ? 'A team you are no longer in' : 'No team'}</option>}
+      {teams.map((t) => (
+        <option key={t.id} value={t.id}>
+          {t.name}
+          {t.id === fallback ? ' · default' : ''}
+        </option>
+      ))}
+    </Select>
+  )
+}
+
 type DataRefusal = { source: string; code: string; unmet?: string[] }
 
 /** Create's refusal of data, source by source, with what each still needs. */
@@ -667,8 +715,9 @@ const dataRefusal = (detail: string, sources: DataRefusal[]) =>
   [detail, ...sources.map((s) => `${s.source}: ${s.unmet?.length ? s.unmet.join(' ') : s.code === 'not_entitled' ? 'not open to you.' : 'not allowed.'}`)].join(' ')
 
 /** What an edit changes, and when it takes effect (spec §5.4: the dialog says which changes need a restart). */
-function RestartNote({ igloo, edits }: { igloo: Igloo; edits: { changed: string[]; restart: string[] } }) {
-  if (!edits.changed.length) return <p className="new-igloo__counts">No changes yet.</p>
+function RestartNote({ igloo, edits, rebilled }: { igloo: Igloo; edits: { changed: string[]; restart: string[] }; rebilled: boolean }) {
+  const billed = 'The new team is billed from the next hour.'
+  if (!edits.changed.length) return <p className="new-igloo__counts">{rebilled ? billed : 'No changes yet.'}</p>
   const list = new Intl.ListFormat('en', { type: 'conjunction' })
   const takes = (l: string[]) => (l.length === 1 ? 'takes' : 'take')
   return (
@@ -678,6 +727,7 @@ function RestartNote({ igloo, edits }: { igloo: Igloo; edits: { changed: string[
         : edits.restart.length
           ? `${list.format(edits.restart)} ${takes(edits.restart)} effect when ${igloo.name} restarts.${edits.restart.length < edits.changed.length ? ' The rest apply within a minute.' : ''}`
           : 'These apply within a minute, with no restart.'}
+      {rebilled && ` ${billed}`}
     </p>
   )
 }

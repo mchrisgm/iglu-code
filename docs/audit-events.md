@@ -27,6 +27,12 @@ changes nothing and records nothing, except a refused sign-in.
 | `auth.login` | user | Someone signs in (`success`), or a sign-in fails (`failure`) or is refused (`denied`: suspended, kept out by the provider, or a conditional access policy). A failed sign-in has no actor. | `reason` on a failure or refusal: `sign_in_failed`, `access_denied` or `policy` |
 | `auth.logout` | user | Someone signs out. | |
 | `auth.break_glass` | user | Someone signs in with the [break-glass account](admin/break-glass.md) (`success`), or tries with a wrong or reused password or code, or outside the window (`denied`). | |
+| `cli_login.approve`, `cli_login.deny` | user | Someone approves or refuses a sign-in of the `iglu` command on the Device page (spec §24.7). | `scopes`, `os`, `version` |
+| `cli_token.issue` | cli_token | An approved sign-in collects its token. | `scopes` |
+| `cli_token.revoke` | cli_token | A machine is signed out: by `iglu logout`, from Profile, or because its refresh token was used twice. | `reason`: `logout`, `profile` or `refresh_token_reused` |
+| `tunnel.open` | tunnel | The `iglu` command opened a port of an igloo, or one of its sites, on its person's computer. One event for each port or site, not for each connection. | `igloo_id`, `port` and, for a site, `site_id` |
+| `tunnel.close` | tunnel | The tunnel ended. | As `tunnel.open`, with `reason` (`finished`, `signed_out`, `killed`, `not_allowed`, `quarantined`, `emergency_stop`, `site_closed`, `not_owner`, `stopping`, `server_stopped` or `unchecked`), `bytes_in` (to the igloo) and `bytes_out` |
+| `tunnel.kill` | tunnel | Someone closed a tunnel from the live console. | `igloo_id`, `port` or `site_id`, `owner` |
 | `break_glass.setup` | user | `iglu-admin breakglass setup` makes the account or a new key. No actor. | `host` |
 | `break_glass.enable` | user | `iglu-admin breakglass enable` switches it on. No actor. | `host`, `until` |
 | `break_glass.disable` | user | `iglu-admin breakglass disable` switches it off. No actor. | `host` |
@@ -47,6 +53,14 @@ changes nothing and records nothing, except a refused sign-in.
 | `group.members.add` | group | People are added by hand or by import. | `users` (IDs), `expires_at`, `import` (`list` or `csv`) |
 | `group.members.remove` | group | A hand-added member is removed. | `users` |
 | `group.owners.change` | group | A group's owners are replaced. | `owners` (IDs), `version` |
+| `budget.change` | group | A group's monthly budget is set or taken away (§14.4). | `amount` (null for none), `alert_thresholds`, `version` |
+| `budget.threshold` | group | What is billed to a group and those below it passes one of its alert percentages. Recorded as done by "Iglu (budgets)". | `month`, `threshold`, `spent`, `budget`, `currency` |
+| `budget.top_up_ask` | group | A group owner asks for more budget this month. | `top_up`, `month`, `amount`, `reason` |
+| `budget.top_up_approve`, `budget.top_up_reject` | group | Someone else with `budgets.manage` decides it. | `top_up`, `month`, `amount`, `requested_by`, `note` |
+| `usage_rates.add` | usage_rates | Someone with `rates.propose` adds rates (§14.3). | `effective_from`, `currency` |
+| `usage_rates.remove` | usage_rates | They remove rates that have not begun. | |
+| `usage.export` | | Someone downloads usage as CSV (§14.5). | `scope` (`mine`, `groups` or `all`), `detail` (`month` or `hour`), `from`, `to` |
+| `usage.chargeback` | | Someone with `usage.read_all` opens or downloads a month's chargeback statement. | `month`, `cost_centre` |
 | `group.quotas_change` | group | A group's pooled quotas are set (§5.8). | `limits` (the whole set; a missing limit is none), `version` |
 | `group.link.add`, `group.link.remove` | group | A group is linked to, or unlinked from, an Entra group or GitHub team. | `provider`, `ref` |
 | `policy.create`, `policy.change` | policy | A policy is made or replaced. | `name`, `kind`, `version`, `fields` (the whole policy) |
