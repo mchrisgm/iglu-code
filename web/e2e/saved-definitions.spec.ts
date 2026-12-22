@@ -1,4 +1,4 @@
-import { clientAddress, expect, overflow, scan, settled, signInAs, test } from './helpers'
+import { clientAddress, expect, overflow, scan, settled, signInAs, skipFirstRun, test } from './helpers'
 
 test('a person brings back an igloo file as a saved definition', async ({ page, browser }, testInfo) => {
   const project = testInfo.project.name
@@ -28,6 +28,7 @@ test('a person brings back an igloo file as a saved definition', async ({ page, 
     extraHTTPHeaders: { 'X-Forwarded-For': clientAddress(`other browser of ${testInfo.testId}`) },
   })
   const admin = await theirs.newPage()
+  await skipFirstRun(admin)
   await signInAs(admin, 'Microsoft', 'Carol Clark')
   await expect(admin.getByRole('button', { name: 'Sign out' })).toBeVisible()
   await admin.goto('/admin/users?q=pete')
