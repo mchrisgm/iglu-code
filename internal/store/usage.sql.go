@@ -11,6 +11,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteUsageRates = `-- name: DeleteUsageRates :execrows
+DELETE FROM usage_rates WHERE id = $1 AND effective_from > $2
+`
+
+type DeleteUsageRatesParams struct {
+	ID  pgtype.UUID
+	Now pgtype.Timestamptz
+}
+
+func (q *Queries) DeleteUsageRates(ctx context.Context, arg DeleteUsageRatesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteUsageRates, arg.ID, arg.Now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const foldUsage = `-- name: FoldUsage :exec
 WITH s AS (
     SELECT us.igloo_id, date_trunc('hour', us.minute) AS hour,
@@ -96,6 +113,130 @@ func (q *Queries) FoldUsage(ctx context.Context, arg FoldUsageParams) error {
 		arg.AiHosts,
 		arg.Now,
 	)
+	return err
+}
+
+const insertUsageRates = `-- name: InsertUsageRates :one
+INSERT INTO usage_rates (effective_from, currency, basis, per_vcpu_hour_running, per_gb_ram_hour_running, per_gb_day_disk, per_gb_day_snapshot,
+    per_gb_day_archive, per_gb_day_backup, per_gb_egress, per_windows_vm_hour, per_ai_request_json, per_gpu_hour_json, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+    $8, $9, $10, $11, $12, $13, $14)
+RETURNING id, effective_from, currency, basis, per_vcpu_hour_running, per_gb_ram_hour_running, per_gb_day_disk, per_gb_day_snapshot, per_gb_day_archive, per_gb_day_backup, per_gb_egress, per_windows_vm_hour, per_ai_request_json, per_gpu_hour_json, created_by, created_at, change_request_id
+`
+
+type InsertUsageRatesParams struct {
+	EffectiveFrom       pgtype.Timestamptz
+	Currency            string
+	Basis               string
+	PerVcpuHourRunning  float64
+	PerGbRamHourRunning float64
+	PerGbDayDisk        float64
+	PerGbDaySnapshot    float64
+	PerGbDayArchive     float64
+	PerGbDayBackup      float64
+	PerGbEgress         float64
+	PerWindowsVmHour    float64
+	PerAiRequestJson    []byte
+	PerGpuHourJson      []byte
+	CreatedBy           pgtype.UUID
+}
+
+func (q *Queries) InsertUsageRates(ctx context.Context, arg InsertUsageRatesParams) (UsageRate, error) {
+	row := q.db.QueryRow(ctx, insertUsageRates,
+		arg.EffectiveFrom,
+		arg.Currency,
+		arg.Basis,
+		arg.PerVcpuHourRunning,
+		arg.PerGbRamHourRunning,
+		arg.PerGbDayDisk,
+		arg.PerGbDaySnapshot,
+		arg.PerGbDayArchive,
+		arg.PerGbDayBackup,
+		arg.PerGbEgress,
+		arg.PerWindowsVmHour,
+		arg.PerAiRequestJson,
+		arg.PerGpuHourJson,
+		arg.CreatedBy,
+	)
+	var i UsageRate
+	err := row.Scan(
+		&i.ID,
+		&i.EffectiveFrom,
+		&i.Currency,
+		&i.Basis,
+		&i.PerVcpuHourRunning,
+		&i.PerGbRamHourRunning,
+		&i.PerGbDayDisk,
+		&i.PerGbDaySnapshot,
+		&i.PerGbDayArchive,
+		&i.PerGbDayBackup,
+		&i.PerGbEgress,
+		&i.PerWindowsVmHour,
+		&i.PerAiRequestJson,
+		&i.PerGpuHourJson,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.ChangeRequestID,
+	)
+	return i, err
+}
+
+const listUsageRates = `-- name: ListUsageRates :many
+SELECT r.id, r.effective_from, r.currency, r.basis, r.per_vcpu_hour_running, r.per_gb_ram_hour_running, r.per_gb_day_disk, r.per_gb_day_snapshot, r.per_gb_day_archive, r.per_gb_day_backup, r.per_gb_egress, r.per_windows_vm_hour, r.per_ai_request_json, r.per_gpu_hour_json, r.created_by, r.created_at, r.change_request_id, coalesce(u.display_name, '')::text AS created_by_name
+FROM usage_rates r LEFT JOIN users u ON u.id = r.created_by ORDER BY r.effective_from DESC
+`
+
+type ListUsageRatesRow struct {
+	UsageRate     UsageRate
+	CreatedByName string
+}
+
+func (q *Queries) ListUsageRates(ctx context.Context) ([]ListUsageRatesRow, error) {
+	rows, err := q.db.Query(ctx, listUsageRates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUsageRatesRow
+	for rows.Next() {
+		var i ListUsageRatesRow
+		if err := rows.Scan(
+			&i.UsageRate.ID,
+			&i.UsageRate.EffectiveFrom,
+			&i.UsageRate.Currency,
+			&i.UsageRate.Basis,
+			&i.UsageRate.PerVcpuHourRunning,
+			&i.UsageRate.PerGbRamHourRunning,
+			&i.UsageRate.PerGbDayDisk,
+			&i.UsageRate.PerGbDaySnapshot,
+			&i.UsageRate.PerGbDayArchive,
+			&i.UsageRate.PerGbDayBackup,
+			&i.UsageRate.PerGbEgress,
+			&i.UsageRate.PerWindowsVmHour,
+			&i.UsageRate.PerAiRequestJson,
+			&i.UsageRate.PerGpuHourJson,
+			&i.UsageRate.CreatedBy,
+			&i.UsageRate.CreatedAt,
+			&i.UsageRate.ChangeRequestID,
+			&i.CreatedByName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockUsageRates = `-- name: LockUsageRates :exec
+LOCK TABLE usage_rates IN SHARE ROW EXCLUSIVE MODE
+`
+
+// One change of rates at a time: each is checked against the others.
+func (q *Queries) LockUsageRates(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockUsageRates)
 	return err
 }
 
@@ -228,4 +369,292 @@ func (q *Queries) UsageFoldedTo(ctx context.Context) (pgtype.Timestamptz, error)
 	var hour pgtype.Timestamptz
 	err := row.Scan(&hour)
 	return hour, err
+}
+
+const usageHours = `-- name: UsageHours :many
+SELECT c.igloo_id, c.hour, c.user_id, c.billing_group_id, c.cost_centre, c.igloo_name, c.template_id, c.cpu_core_hours_alloc, c.cpu_core_hours_used, c.mem_gb_hours_alloc, c.mem_gb_hours_used, c.disk_gb_hours_rootfs, c.disk_gb_hours_snapshots, c.disk_gb_hours_archive, c.disk_gb_hours_backup, c.disk_gb_hours_published, c.egress_gb, c.data_gb, c.ai_requests_json, c.ai_gb, c.site_requests, c.site_gb, c.job_hours, c.gpu_hours_json, c.windows_vm_hours, c.currency, c.cpu_cost, c.memory_cost, c.disk_cost, c.snapshot_cost, c.archive_cost, c.backup_cost, c.egress_cost, c.ai_cost, c.gpu_cost, c.windows_cost, coalesce(u.display_name, '')::text AS user_name, coalesce(u.email, '')::text AS user_email, coalesce(g.name, '')::text AS group_name
+FROM usage_costs c LEFT JOIN users u ON u.id = c.user_id LEFT JOIN groups g ON g.id = c.billing_group_id
+WHERE c.hour >= $1 AND c.hour < $2 AND (c.hour, c.igloo_id) > ($3::timestamptz, $4::uuid)
+  AND ($5::bool OR c.user_id = $6 OR c.billing_group_id = ANY($7::uuid[]) OR c.cost_centre = ANY($8::text[]))
+  AND ($9::uuid IS NULL OR c.user_id = $9)
+  AND ($10::uuid IS NULL OR c.billing_group_id = $10)
+  AND ($11::uuid IS NULL OR c.igloo_id = $11)
+  AND ($12::text IS NULL OR c.cost_centre = $12)
+  AND ($13::text IS NULL OR c.template_id = $13)
+ORDER BY c.hour, c.igloo_id LIMIT $14
+`
+
+type UsageHoursParams struct {
+	FromHour         pgtype.Timestamptz
+	ToHour           pgtype.Timestamptz
+	AfterHour        pgtype.Timestamptz
+	AfterIgloo       pgtype.UUID
+	Everywhere       bool
+	ReachUser        pgtype.UUID
+	ReachGroups      []pgtype.UUID
+	ReachCostCentres []string
+	UserID           pgtype.UUID
+	GroupID          pgtype.UUID
+	IglooID          pgtype.UUID
+	CostCentre       pgtype.Text
+	TemplateID       pgtype.Text
+	MaxRows          int32
+}
+
+type UsageHoursRow struct {
+	UsageCost UsageCost
+	UserName  string
+	UserEmail string
+	GroupName string
+}
+
+// Every hour the report counts, oldest first, a page at a time: the rows
+// after @after_hour and @after_igloo.
+func (q *Queries) UsageHours(ctx context.Context, arg UsageHoursParams) ([]UsageHoursRow, error) {
+	rows, err := q.db.Query(ctx, usageHours,
+		arg.FromHour,
+		arg.ToHour,
+		arg.AfterHour,
+		arg.AfterIgloo,
+		arg.Everywhere,
+		arg.ReachUser,
+		arg.ReachGroups,
+		arg.ReachCostCentres,
+		arg.UserID,
+		arg.GroupID,
+		arg.IglooID,
+		arg.CostCentre,
+		arg.TemplateID,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UsageHoursRow
+	for rows.Next() {
+		var i UsageHoursRow
+		if err := rows.Scan(
+			&i.UsageCost.IglooID,
+			&i.UsageCost.Hour,
+			&i.UsageCost.UserID,
+			&i.UsageCost.BillingGroupID,
+			&i.UsageCost.CostCentre,
+			&i.UsageCost.IglooName,
+			&i.UsageCost.TemplateID,
+			&i.UsageCost.CpuCoreHoursAlloc,
+			&i.UsageCost.CpuCoreHoursUsed,
+			&i.UsageCost.MemGbHoursAlloc,
+			&i.UsageCost.MemGbHoursUsed,
+			&i.UsageCost.DiskGbHoursRootfs,
+			&i.UsageCost.DiskGbHoursSnapshots,
+			&i.UsageCost.DiskGbHoursArchive,
+			&i.UsageCost.DiskGbHoursBackup,
+			&i.UsageCost.DiskGbHoursPublished,
+			&i.UsageCost.EgressGb,
+			&i.UsageCost.DataGb,
+			&i.UsageCost.AiRequestsJson,
+			&i.UsageCost.AiGb,
+			&i.UsageCost.SiteRequests,
+			&i.UsageCost.SiteGb,
+			&i.UsageCost.JobHours,
+			&i.UsageCost.GpuHoursJson,
+			&i.UsageCost.WindowsVmHours,
+			&i.UsageCost.Currency,
+			&i.UsageCost.CpuCost,
+			&i.UsageCost.MemoryCost,
+			&i.UsageCost.DiskCost,
+			&i.UsageCost.SnapshotCost,
+			&i.UsageCost.ArchiveCost,
+			&i.UsageCost.BackupCost,
+			&i.UsageCost.EgressCost,
+			&i.UsageCost.AiCost,
+			&i.UsageCost.GpuCost,
+			&i.UsageCost.WindowsCost,
+			&i.UserName,
+			&i.UserEmail,
+			&i.GroupName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const usageReport = `-- name: UsageReport :many
+WITH u AS (
+    SELECT c.igloo_id, c.hour, c.user_id, c.billing_group_id, c.cost_centre, c.igloo_name, c.template_id, c.cpu_core_hours_alloc, c.cpu_core_hours_used, c.mem_gb_hours_alloc, c.mem_gb_hours_used, c.disk_gb_hours_rootfs, c.disk_gb_hours_snapshots, c.disk_gb_hours_archive, c.disk_gb_hours_backup, c.disk_gb_hours_published, c.egress_gb, c.data_gb, c.ai_requests_json, c.ai_gb, c.site_requests, c.site_gb, c.job_hours, c.gpu_hours_json, c.windows_vm_hours, c.currency, c.cpu_cost, c.memory_cost, c.disk_cost, c.snapshot_cost, c.archive_cost, c.backup_cost, c.egress_cost, c.ai_cost, c.gpu_cost, c.windows_cost, CASE $1::text
+               WHEN 'month' THEN to_char(c.hour AT TIME ZONE $2::text, 'YYYY-MM')
+               WHEN 'day' THEN to_char(c.hour AT TIME ZONE $2::text, 'YYYY-MM-DD')
+               WHEN 'igloo' THEN c.igloo_id::text
+               WHEN 'user' THEN c.user_id::text
+               WHEN 'group' THEN coalesce(c.billing_group_id::text, '')
+               WHEN 'cost_centre' THEN c.cost_centre
+               WHEN 'template' THEN c.template_id
+               -- One line per person and cost centre and month.
+               ELSE to_char(c.hour AT TIME ZONE $2::text, 'YYYY-MM') || ' ' || c.user_id::text || ' ' || c.cost_centre END AS key
+    FROM usage_costs c
+    WHERE c.hour >= $3 AND c.hour < $4
+      AND ($5::bool OR c.user_id = $6 OR c.billing_group_id = ANY($7::uuid[]) OR c.cost_centre = ANY($8::text[]))
+      AND ($9::uuid IS NULL OR c.user_id = $9)
+      AND ($10::uuid IS NULL OR c.billing_group_id = $10)
+      AND ($11::uuid IS NULL OR c.igloo_id = $11)
+      AND ($12::text IS NULL OR c.cost_centre = $12)
+      AND ($13::text IS NULL OR c.template_id = $13)
+)
+SELECT u.key::text AS key, u.currency::text AS currency,
+       -- What a person reads instead of an id.
+       coalesce(CASE $1::text
+           WHEN 'igloo' THEN (array_agg(u.igloo_name ORDER BY u.hour DESC))[1]
+           WHEN 'group' THEN (SELECT g.name FROM groups g WHERE g.id = (array_agg(u.billing_group_id))[1])
+           WHEN 'template' THEN (SELECT t.name FROM templates t WHERE t.id = u.key ORDER BY t.built_at DESC LIMIT 1)
+           WHEN 'month' THEN NULL WHEN 'day' THEN NULL WHEN 'cost_centre' THEN u.key
+           ELSE (SELECT p.display_name FROM users p WHERE p.id = (array_agg(u.user_id))[1]) END, '')::text AS label,
+       min(u.cost_centre)::text AS cost_centre, (array_agg(u.user_id))[1]::uuid AS user_id,
+       count(DISTINCT u.igloo_id)::int AS igloos,
+       sum(cpu_core_hours_alloc)::float8 AS core_hours, sum(cpu_core_hours_used)::float8 AS core_hours_used,
+       sum(mem_gb_hours_alloc)::float8 AS memory_gb_hours, sum(mem_gb_hours_used)::float8 AS memory_gb_hours_used,
+       sum(disk_gb_hours_rootfs)::float8 AS disk_gb_hours, sum(disk_gb_hours_snapshots)::float8 AS snapshot_gb_hours,
+       sum(disk_gb_hours_archive)::float8 AS archive_gb_hours, sum(disk_gb_hours_backup)::float8 AS backup_gb_hours,
+       sum(disk_gb_hours_published)::float8 AS published_gb_hours,
+       sum(egress_gb)::float8 AS egress_gb, sum(data_gb)::float8 AS data_gb, sum(ai_gb)::float8 AS ai_gb,
+       sum((SELECT coalesce(sum(e.value::float8), 0) FROM jsonb_each_text(u.ai_requests_json) e))::float8 AS ai_requests,
+       sum(site_requests)::float8 AS site_requests, sum(site_gb)::float8 AS site_gb, sum(job_hours)::float8 AS job_hours,
+       sum((SELECT coalesce(sum(e.value::float8), 0) FROM jsonb_each_text(u.gpu_hours_json) e))::float8 AS gpu_hours,
+       sum(windows_vm_hours)::float8 AS windows_vm_hours,
+       sum(cpu_cost)::float8 AS cpu_cost, sum(memory_cost)::float8 AS memory_cost,
+       sum(disk_cost)::float8 AS disk_cost, sum(snapshot_cost)::float8 AS snapshot_cost,
+       sum(archive_cost)::float8 AS archive_cost, sum(backup_cost)::float8 AS backup_cost,
+       sum(egress_cost)::float8 AS egress_cost, sum(ai_cost)::float8 AS ai_cost,
+       sum(gpu_cost)::float8 AS gpu_cost, sum(windows_cost)::float8 AS windows_cost
+FROM u GROUP BY u.key, u.currency ORDER BY u.key, u.currency
+`
+
+type UsageReportParams struct {
+	GroupBy          string
+	Tz               string
+	FromHour         pgtype.Timestamptz
+	ToHour           pgtype.Timestamptz
+	Everywhere       bool
+	ReachUser        pgtype.UUID
+	ReachGroups      []pgtype.UUID
+	ReachCostCentres []string
+	UserID           pgtype.UUID
+	GroupID          pgtype.UUID
+	IglooID          pgtype.UUID
+	CostCentre       pgtype.Text
+	TemplateID       pgtype.Text
+}
+
+type UsageReportRow struct {
+	Key               string
+	Currency          string
+	Label             string
+	CostCentre        string
+	UserID            pgtype.UUID
+	Igloos            int32
+	CoreHours         float64
+	CoreHoursUsed     float64
+	MemoryGbHours     float64
+	MemoryGbHoursUsed float64
+	DiskGbHours       float64
+	SnapshotGbHours   float64
+	ArchiveGbHours    float64
+	BackupGbHours     float64
+	PublishedGbHours  float64
+	EgressGb          float64
+	DataGb            float64
+	AiGb              float64
+	AiRequests        float64
+	SiteRequests      float64
+	SiteGb            float64
+	JobHours          float64
+	GpuHours          float64
+	WindowsVmHours    float64
+	CpuCost           float64
+	MemoryCost        float64
+	DiskCost          float64
+	SnapshotCost      float64
+	ArchiveCost       float64
+	BackupCost        float64
+	EgressCost        float64
+	AiCost            float64
+	GpuCost           float64
+	WindowsCost       float64
+}
+
+// What was used and what it cost, for each month, day, igloo, person, group,
+// cost centre or template, and currency. An hour is in the reach of someone
+// who may see everything, its person, its billing group or its cost centre.
+func (q *Queries) UsageReport(ctx context.Context, arg UsageReportParams) ([]UsageReportRow, error) {
+	rows, err := q.db.Query(ctx, usageReport,
+		arg.GroupBy,
+		arg.Tz,
+		arg.FromHour,
+		arg.ToHour,
+		arg.Everywhere,
+		arg.ReachUser,
+		arg.ReachGroups,
+		arg.ReachCostCentres,
+		arg.UserID,
+		arg.GroupID,
+		arg.IglooID,
+		arg.CostCentre,
+		arg.TemplateID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UsageReportRow
+	for rows.Next() {
+		var i UsageReportRow
+		if err := rows.Scan(
+			&i.Key,
+			&i.Currency,
+			&i.Label,
+			&i.CostCentre,
+			&i.UserID,
+			&i.Igloos,
+			&i.CoreHours,
+			&i.CoreHoursUsed,
+			&i.MemoryGbHours,
+			&i.MemoryGbHoursUsed,
+			&i.DiskGbHours,
+			&i.SnapshotGbHours,
+			&i.ArchiveGbHours,
+			&i.BackupGbHours,
+			&i.PublishedGbHours,
+			&i.EgressGb,
+			&i.DataGb,
+			&i.AiGb,
+			&i.AiRequests,
+			&i.SiteRequests,
+			&i.SiteGb,
+			&i.JobHours,
+			&i.GpuHours,
+			&i.WindowsVmHours,
+			&i.CpuCost,
+			&i.MemoryCost,
+			&i.DiskCost,
+			&i.SnapshotCost,
+			&i.ArchiveCost,
+			&i.BackupCost,
+			&i.EgressCost,
+			&i.AiCost,
+			&i.GpuCost,
+			&i.WindowsCost,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

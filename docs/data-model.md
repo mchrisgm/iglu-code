@@ -3717,6 +3717,35 @@ Metering, chargeback and budgets.
 - Index `usage_hourly_hour`: `(hour)`
 - Index `usage_hourly_user`: `(user_id, hour)`
 
+### Table `usage_rates`
+
+What usage costs, by date.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` |
+| `effective_from` | `timestamp with time zone` | no |  |
+| `currency` | `text` | no |  |
+| `basis` | `text` | no |  |
+| `per_vcpu_hour_running` | `double precision` | no |  |
+| `per_gb_ram_hour_running` | `double precision` | no |  |
+| `per_gb_day_disk` | `double precision` | no |  |
+| `per_gb_day_snapshot` | `double precision` | no |  |
+| `per_gb_day_archive` | `double precision` | no |  |
+| `per_gb_day_backup` | `double precision` | no |  |
+| `per_gb_egress` | `double precision` | no |  |
+| `per_windows_vm_hour` | `double precision` | no |  |
+| `per_ai_request_json` | `jsonb` | no |  |
+| `per_gpu_hour_json` | `jsonb` | no |  |
+| `created_by` | `uuid` | yes |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `change_request_id` | `uuid` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (change_request_id) REFERENCES change_requests(id) ON DELETE SET NULL`
+- `FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL`
+- Unique index `usage_rates_effective_from_key`: `(effective_from)`
+
 ### Table `usage_samples`
 
 Metering.

@@ -122,3 +122,86 @@ UPDATE igloos i SET backups_bytes = n.bytes
 FROM (SELECT igloos.id, coalesce(sizes.bytes, 0) AS bytes FROM igloos LEFT JOIN sizes ON sizes.id = igloos.id
       WHERE NOT (igloos.node = ANY(@unreachable::text[]))) n
 WHERE i.id = n.id AND i.backups_bytes <> n.bytes;
+
+-- name: InsertUsageRates :one
+INSERT INTO usage_rates (effective_from, currency, basis, per_vcpu_hour_running, per_gb_ram_hour_running, per_gb_day_disk, per_gb_day_snapshot,
+    per_gb_day_archive, per_gb_day_backup, per_gb_egress, per_windows_vm_hour, per_ai_request_json, per_gpu_hour_json, created_by)
+VALUES (@effective_from, @currency, @basis, @per_vcpu_hour_running, @per_gb_ram_hour_running, @per_gb_day_disk, @per_gb_day_snapshot,
+    @per_gb_day_archive, @per_gb_day_backup, @per_gb_egress, @per_windows_vm_hour, @per_ai_request_json, @per_gpu_hour_json, @created_by)
+RETURNING *;
+
+-- name: LockUsageRates :exec
+-- One change of rates at a time: each is checked against the others.
+LOCK TABLE usage_rates IN SHARE ROW EXCLUSIVE MODE;
+
+-- name: ListUsageRates :many
+SELECT sqlc.embed(r), coalesce(u.display_name, '')::text AS created_by_name
+FROM usage_rates r LEFT JOIN users u ON u.id = r.created_by ORDER BY r.effective_from DESC;
+
+-- name: DeleteUsageRates :execrows
+DELETE FROM usage_rates WHERE id = @id AND effective_from > @now;
+
+-- name: UsageReport :many
+-- What was used and what it cost, for each month, day, igloo, person, group,
+-- cost centre or template, and currency. An hour is in the reach of someone
+-- who may see everything, its person, its billing group or its cost centre.
+WITH u AS (
+    SELECT c.*, CASE @group_by::text
+               WHEN 'month' THEN to_char(c.hour AT TIME ZONE @tz::text, 'YYYY-MM')
+               WHEN 'day' THEN to_char(c.hour AT TIME ZONE @tz::text, 'YYYY-MM-DD')
+               WHEN 'igloo' THEN c.igloo_id::text
+               WHEN 'user' THEN c.user_id::text
+               WHEN 'group' THEN coalesce(c.billing_group_id::text, '')
+               WHEN 'cost_centre' THEN c.cost_centre
+               WHEN 'template' THEN c.template_id
+               -- One line per person and cost centre and month.
+               ELSE to_char(c.hour AT TIME ZONE @tz::text, 'YYYY-MM') || ' ' || c.user_id::text || ' ' || c.cost_centre END AS key
+    FROM usage_costs c
+    WHERE c.hour >= @from_hour AND c.hour < @to_hour
+      AND (@everywhere::bool OR c.user_id = sqlc.narg(reach_user) OR c.billing_group_id = ANY(@reach_groups::uuid[]) OR c.cost_centre = ANY(@reach_cost_centres::text[]))
+      AND (sqlc.narg(user_id)::uuid IS NULL OR c.user_id = sqlc.narg(user_id))
+      AND (sqlc.narg(group_id)::uuid IS NULL OR c.billing_group_id = sqlc.narg(group_id))
+      AND (sqlc.narg(igloo_id)::uuid IS NULL OR c.igloo_id = sqlc.narg(igloo_id))
+      AND (sqlc.narg(cost_centre)::text IS NULL OR c.cost_centre = sqlc.narg(cost_centre))
+      AND (sqlc.narg(template_id)::text IS NULL OR c.template_id = sqlc.narg(template_id))
+)
+SELECT u.key::text AS key, u.currency::text AS currency,
+       -- What a person reads instead of an id.
+       coalesce(CASE @group_by::text
+           WHEN 'igloo' THEN (array_agg(u.igloo_name ORDER BY u.hour DESC))[1]
+           WHEN 'group' THEN (SELECT g.name FROM groups g WHERE g.id = (array_agg(u.billing_group_id))[1])
+           WHEN 'template' THEN (SELECT t.name FROM templates t WHERE t.id = u.key ORDER BY t.built_at DESC LIMIT 1)
+           WHEN 'month' THEN NULL WHEN 'day' THEN NULL WHEN 'cost_centre' THEN u.key
+           ELSE (SELECT p.display_name FROM users p WHERE p.id = (array_agg(u.user_id))[1]) END, '')::text AS label,
+       min(u.cost_centre)::text AS cost_centre, (array_agg(u.user_id))[1]::uuid AS user_id,
+       count(DISTINCT u.igloo_id)::int AS igloos,
+       sum(cpu_core_hours_alloc)::float8 AS core_hours, sum(cpu_core_hours_used)::float8 AS core_hours_used,
+       sum(mem_gb_hours_alloc)::float8 AS memory_gb_hours, sum(mem_gb_hours_used)::float8 AS memory_gb_hours_used,
+       sum(disk_gb_hours_rootfs)::float8 AS disk_gb_hours, sum(disk_gb_hours_snapshots)::float8 AS snapshot_gb_hours,
+       sum(disk_gb_hours_archive)::float8 AS archive_gb_hours, sum(disk_gb_hours_backup)::float8 AS backup_gb_hours,
+       sum(disk_gb_hours_published)::float8 AS published_gb_hours,
+       sum(egress_gb)::float8 AS egress_gb, sum(data_gb)::float8 AS data_gb, sum(ai_gb)::float8 AS ai_gb,
+       sum((SELECT coalesce(sum(e.value::float8), 0) FROM jsonb_each_text(u.ai_requests_json) e))::float8 AS ai_requests,
+       sum(site_requests)::float8 AS site_requests, sum(site_gb)::float8 AS site_gb, sum(job_hours)::float8 AS job_hours,
+       sum((SELECT coalesce(sum(e.value::float8), 0) FROM jsonb_each_text(u.gpu_hours_json) e))::float8 AS gpu_hours,
+       sum(windows_vm_hours)::float8 AS windows_vm_hours,
+       sum(cpu_cost)::float8 AS cpu_cost, sum(memory_cost)::float8 AS memory_cost,
+       sum(disk_cost)::float8 AS disk_cost, sum(snapshot_cost)::float8 AS snapshot_cost,
+       sum(archive_cost)::float8 AS archive_cost, sum(backup_cost)::float8 AS backup_cost,
+       sum(egress_cost)::float8 AS egress_cost, sum(ai_cost)::float8 AS ai_cost,
+       sum(gpu_cost)::float8 AS gpu_cost, sum(windows_cost)::float8 AS windows_cost
+FROM u GROUP BY u.key, u.currency ORDER BY u.key, u.currency;
+
+-- name: UsageHours :many
+-- Every hour the report counts, oldest first, a page at a time: the rows
+-- after @after_hour and @after_igloo.
+SELECT sqlc.embed(c), coalesce(u.display_name, '')::text AS user_name, coalesce(u.email, '')::text AS user_email, coalesce(g.name, '')::text AS group_name
+FROM usage_costs c LEFT JOIN users u ON u.id = c.user_id LEFT JOIN groups g ON g.id = c.billing_group_id
+WHERE c.hour >= @from_hour AND c.hour < @to_hour AND (c.hour, c.igloo_id) > (@after_hour::timestamptz, @after_igloo::uuid)
+  AND (@everywhere::bool OR c.user_id = sqlc.narg(reach_user) OR c.billing_group_id = ANY(@reach_groups::uuid[]) OR c.cost_centre = ANY(@reach_cost_centres::text[]))
+  AND (sqlc.narg(user_id)::uuid IS NULL OR c.user_id = sqlc.narg(user_id))
+  AND (sqlc.narg(group_id)::uuid IS NULL OR c.billing_group_id = sqlc.narg(group_id))
+  AND (sqlc.narg(igloo_id)::uuid IS NULL OR c.igloo_id = sqlc.narg(igloo_id))
+  AND (sqlc.narg(cost_centre)::text IS NULL OR c.cost_centre = sqlc.narg(cost_centre))
+  AND (sqlc.narg(template_id)::text IS NULL OR c.template_id = sqlc.narg(template_id))
+ORDER BY c.hour, c.igloo_id LIMIT @max_rows;

@@ -92,7 +92,7 @@ func newFixture(t *testing.T) *fixture {
 	f.igloo = f.row(t, `INSERT INTO igloos (owner_id, name, status, vmid, template_id, billing_group_id, settings_json)
 		VALUES ($1, 'risk', 'running', 200, 'base', $2, '{"igloos.cores": 4, "igloos.memory_mb": 8192, "igloos.disk_gb": 20}') RETURNING id::text`, f.owner, f.quant)
 	f.guests = []proxmox.Resource{{VMID: 200, Status: "running", CPU: 0.5, MaxCPU: 4, Mem: 2 << 30}}
-	f.svc = New(pool, values{"usage.default_cost_centre": `"UNALLOCATED"`})
+	f.svc = New(pool, values{"usage.default_cost_centre": `"UNALLOCATED"`, "system.display_tz": `"UTC"`})
 	f.svc.Now = func() time.Time { return f.now }
 	f.svc.Guests = func(context.Context, string) ([]proxmox.Resource, error) {
 		f.resourcesCalls++

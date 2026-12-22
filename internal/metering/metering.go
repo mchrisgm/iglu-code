@@ -32,7 +32,9 @@ type Settings interface {
 
 // Service meters igloos and answers what they cost.
 type Service struct {
-	pool     *pgxpool.Pool
+	pool *pgxpool.Pool
+	// db is the pool, or a change approval's transaction.
+	db       *store.DB
 	settings Settings
 	// Now is time.Now, or a test's clock.
 	Now func() time.Time
@@ -45,7 +47,7 @@ type Service struct {
 
 // New returns the service; Guests and AI are set before the first Pass.
 func New(pool *pgxpool.Pool, settings Settings) *Service {
-	return &Service{pool: pool, settings: settings, Now: time.Now}
+	return &Service{pool: pool, db: store.Route(pool), settings: settings, Now: time.Now}
 }
 
 func at(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }

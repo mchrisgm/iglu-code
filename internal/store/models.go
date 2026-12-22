@@ -1504,6 +1504,45 @@ type TutorialProgress struct {
 	CompletedAt   pgtype.Timestamptz
 }
 
+type UsageCost struct {
+	IglooID              pgtype.UUID
+	Hour                 pgtype.Timestamptz
+	UserID               pgtype.UUID
+	BillingGroupID       pgtype.UUID
+	CostCentre           string
+	IglooName            string
+	TemplateID           string
+	CpuCoreHoursAlloc    float64
+	CpuCoreHoursUsed     float64
+	MemGbHoursAlloc      float64
+	MemGbHoursUsed       float64
+	DiskGbHoursRootfs    float64
+	DiskGbHoursSnapshots float64
+	DiskGbHoursArchive   float64
+	DiskGbHoursBackup    float64
+	DiskGbHoursPublished float64
+	EgressGb             float64
+	DataGb               float64
+	AiRequestsJson       []byte
+	AiGb                 float64
+	SiteRequests         int64
+	SiteGb               float64
+	JobHours             float64
+	GpuHoursJson         []byte
+	WindowsVmHours       float64
+	Currency             string
+	CpuCost              float64
+	MemoryCost           float64
+	DiskCost             float64
+	SnapshotCost         float64
+	ArchiveCost          float64
+	BackupCost           float64
+	EgressCost           float64
+	AiCost               float64
+	GpuCost              float64
+	WindowsCost          float64
+}
+
 type UsageHourly struct {
 	IglooID              pgtype.UUID
 	Hour                 pgtype.Timestamptz
@@ -1530,6 +1569,26 @@ type UsageHourly struct {
 	JobHours             float64
 	GpuHoursJson         []byte
 	WindowsVmHours       float64
+}
+
+type UsageRate struct {
+	ID                  pgtype.UUID
+	EffectiveFrom       pgtype.Timestamptz
+	Currency            string
+	Basis               string
+	PerVcpuHourRunning  float64
+	PerGbRamHourRunning float64
+	PerGbDayDisk        float64
+	PerGbDaySnapshot    float64
+	PerGbDayArchive     float64
+	PerGbDayBackup      float64
+	PerGbEgress         float64
+	PerWindowsVmHour    float64
+	PerAiRequestJson    []byte
+	PerGpuHourJson      []byte
+	CreatedBy           pgtype.UUID
+	CreatedAt           pgtype.Timestamptz
+	ChangeRequestID     pgtype.UUID
 }
 
 type UsageSample struct {

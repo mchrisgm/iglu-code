@@ -569,6 +569,22 @@ var globalSettings = []Definition{
 		Control: ControlHard, Restart: RestartNone, EnvSeed: "DEFAULT_COST_CENTRE", Since: "0.1.0",
 	},
 	{
+		Key:   "usage.estimate_hours_per_day",
+		Label: "Estimate: hours a day",
+		Help:  "How many hours a day the cost estimate in the new-igloo dialog assumes an igloo runs. It changes estimates, never what is charged.",
+		Type:  TypeInt, Default: 8, Min: new(1.0), Max: new(24.0), Unit: "hours",
+		Category: "usage_billing", Subcategory: "Estimates", Scopes: []Scope{ScopeGlobal},
+		Control: ControlAdvisory, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "usage.estimate_days",
+		Label: "Estimate: days a month",
+		Help:  "How many days a month the cost estimate in the new-igloo dialog assumes an igloo runs. Its disk is counted for 30 days.",
+		Type:  TypeInt, Default: 21, Min: new(1.0), Max: new(31.0), Unit: "days",
+		Category: "usage_billing", Subcategory: "Estimates", Scopes: []Scope{ScopeGlobal},
+		Control: ControlAdvisory, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
 		Key:   "hygiene.secret_rules",
 		Label: "Firm secret-scanning rules",
 		Help: "Rules igloos check commits and pushes with, beside gitleaks' built-in ones: each has an id, what it finds, " +

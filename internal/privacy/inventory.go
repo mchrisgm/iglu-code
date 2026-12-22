@@ -120,6 +120,7 @@ var Tables = map[string]Table{
 	"user_data_keys":           {"user id, data key (encrypted)", "Encrypts the person's audit fields", "Iglu", "Destroyed with the person (crypto-shredding)"},
 	"user_overrides":           {"user id, reason", "Per-person setting overrides", "Admins", withAccount},
 	"usage_hourly":             {"user id, igloo id and name, hourly totals", "Metering, chargeback and budgets", "usage_samples, the egress proxy, job runs", "privacy.retention_usage_months"},
+	"usage_rates":              {actorOnly, "What usage costs, by date", "Admins", withObject},
 	"usage_samples":            {"user id, igloo id and name, per-minute size and use", "Metering", "Iglu, Proxmox", "7 days, then only usage_hourly"},
 	"users":                    {"name, email, department, job title, cost centre, manager, persona, status", "People", "Entra ID, GitHub, invitations", "privacy.retention_inactive_viewers_days; suspended people after privacy.pseudonymise_delay_days"},
 	"workspace_sessions":       {"user id", "Open workspace sessions", "The person's browser", "8 hours"},

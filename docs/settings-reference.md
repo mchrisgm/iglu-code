@@ -3176,6 +3176,38 @@ Cost centre when none is set. Who pays for an igloo whose billing group has no c
 | Since | 0.1.0 |
 | First-start value from | the `DEFAULT_COST_CENTRE` environment variable |
 
+### `usage.estimate_hours_per_day`
+
+Estimate: hours a day. How many hours a day the cost estimate in the new-igloo dialog assumes an igloo runs. It changes estimates, never what is charged.
+
+| | |
+|---|---|
+| Type | int, min 1, max 24, in hours |
+| Default | `8` |
+| Subcategory | Estimates |
+| Scopes | global |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `usage.estimate_days`
+
+Estimate: days a month. How many days a month the cost estimate in the new-igloo dialog assumes an igloo runs. Its disk is counted for 30 days.
+
+| | |
+|---|---|
+| Type | int, min 1, max 31, in days |
+| Default | `21` |
+| Subcategory | Estimates |
+| Scopes | global |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `budget.hard_budget_stop`
 
 Stop at the budget. Whether going over a group's budget blocks new igloo starts for its members.
