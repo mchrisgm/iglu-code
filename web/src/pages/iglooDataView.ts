@@ -35,6 +35,16 @@ export function askBody(s: MySource, { folders, justification, ...ask }: Ask) {
   return { source: s.slug, ...ask, justification: justification.trim(), ...(kindOf(s.type) === 'Drives' && subpaths.length ? { subpaths } : {}) }
 }
 
+/**
+ * Whether Iglu enforces a combination's access or the source's own permissions
+ * decide it (spec §8.6); null where write access leaves nothing to enforce.
+ */
+export function modeStrength(type: MySource['type'], auth: Attachment['auth_mode'], mode: Mode): string | null {
+  const enforced = kindOf(type) === 'Drives' || kindOf(type) === 'Storage' || auth === 'service'
+  if (!enforced) return 'Advisory: your own permissions in the source decide what you can do.'
+  return mode === 'read' ? 'Read only is enforced.' : null
+}
+
 /** The facts a dialog card shows under a source's name (spec §8.4). */
 export function cardFacts(s: MySource, option?: Option): string[] {
   const auth = option?.auth_mode ?? s.grant?.auth_mode ?? s.options[0]?.auth_mode

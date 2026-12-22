@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { getJSON } from '../api/client'
 import { Button, Checkbox, ErrorState, Icon, Select, Skeleton } from '../components'
 import { AskForData } from './AskForData'
-import { askable, attachable, cardFacts, kindOf, lockedBy, modeText, notesOf, optionFor, ruleLines, unmetBy, type GateTutorial, type MySource } from './iglooDataView'
+import { askable, attachable, cardFacts, kindOf, lockedBy, modeStrength, modeText, notesOf, optionFor, ruleLines, unmetBy, type GateTutorial, type MySource } from './iglooDataView'
 import { useTutorialPlayer } from './TutorialPlayer'
 import { useLoad } from './useLoad'
 import './igloo-page.css'
@@ -72,6 +72,8 @@ export function NewIglooData({ template, settings, fixable, picks, onPicks, onFi
                 const tutorials = loaded.data.tutorials ?? []
                 const option = mode && optionFor(s, mode, (o) => unmetBy(o.conditions, template, settings).length === 0 && lockedBy(o.conditions, tutorials).length === 0)
                 const unmet = option ? unmetBy(option.conditions, template, settings) : []
+                const auth = option?.auth_mode ?? s.grant?.auth_mode
+                const strength = mode && auth ? modeStrength(s.type, auth, mode) : null
                 return (
                   <li key={s.slug} className="data-list__item">
                     <div className="data-list__head">
@@ -111,6 +113,7 @@ export function NewIglooData({ template, settings, fixable, picks, onPicks, onFi
                           {line}
                         </p>
                       ))}
+                    {a && strength && <p className="igloo-page__muted">{strength}</p>}
                     {unmet.map((u) => (
                       <p key={u.text} className="data-unmet">
                         {u.text}{' '}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askable, attachable, askBody, cardFacts, waitsForRestart, contextLines, ruleLines, kindOf, lockedBy, modeText, notesOf, optionFor, statusTone, unmetBy, viaText, type Attachment, type MySource } from './iglooDataView'
+import { askable, attachable, askBody, cardFacts, modeStrength, waitsForRestart, contextLines, ruleLines, kindOf, lockedBy, modeText, notesOf, optionFor, statusTone, unmetBy, viaText, type Attachment, type MySource } from './iglooDataView'
 
 const source = (slug: string, more: Partial<MySource> = {}): MySource => ({
   slug, name: slug, description: '', type: 'postgres', environment: 'uat', classification: 'internal', owners: [], tags: [], docs_url: '', options: [], ...more,
@@ -109,5 +109,18 @@ describe('the dialog’s data', () => {
     // Just attached: the server has not said so yet.
     expect(waitsForRestart({ ...a, reason: '' }, [source('d', { type: 'nfs' })], 'd')).toBe(true)
     expect(waitsForRestart({ ...a, reason: '' }, [source('d')], 'd')).toBe(false)
+  })
+  it('labels read access as enforced or advisory', () => {
+    const hard = 'Read only is enforced.'
+    const advisory = 'Advisory: your own permissions in the source decide what you can do.'
+    expect(modeStrength('smb', 'user_password', 'read')).toBe(hard)
+    expect(modeStrength('postgres', 'service', 'read')).toBe(hard)
+    expect(modeStrength('s3', 'service', 'read')).toBe(hard)
+    expect(modeStrength('adls', 'entra_token', 'read')).toBe(hard)
+    expect(modeStrength('mssql', 'entra_token', 'read')).toBe(advisory)
+    expect(modeStrength('postgres', 'user_password', 'read_write')).toBe(advisory)
+    expect(modeStrength('http_api', 'anonymous', 'read')).toBe(advisory)
+    expect(modeStrength('postgres', 'service', 'read_write')).toBeNull()
+    expect(modeStrength('smb', 'user_password', 'read_write')).toBeNull()
   })
 })
