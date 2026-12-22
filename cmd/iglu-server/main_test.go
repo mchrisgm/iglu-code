@@ -432,11 +432,13 @@ func TestLoadConfigReadsTheNodeHelpers(t *testing.T) {
 
 // Spec §32: the README lists every environment variable. A variable the
 // binaries read and the table leaves out is found here, not by an operator.
-func TestReadmeNamesEveryEnvironmentVariable(t *testing.T) {
+// Settings → System lists what Iglu takes from its environment too (spec §5.7).
+func TestReadmeAndSystemSettingsNameEveryEnvironmentVariable(t *testing.T) {
 	readme, err := os.ReadFile("../../README.md")
 	if err != nil {
 		t.Fatal(err)
 	}
+	system := api.Environment(func(string) string { return "" })
 	read := regexp.MustCompile(`(?:getenv|Getenv|LookupEnv)\("([A-Z][A-Z0-9_]+)"\)`)
 	for _, root := range []string{"..", "../../internal"} {
 		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -445,9 +447,15 @@ func TestReadmeNamesEveryEnvironmentVariable(t *testing.T) {
 			}
 			src, err := os.ReadFile(path) //nolint:gosec // a test reading this repository's own source
 			for _, m := range read.FindAllSubmatch(src, -1) {
-				// PATH and CI belong to the machine, not to Iglu.
-				if name := string(m[1]); name != "PATH" && name != "CI" && !strings.Contains(string(readme), "`"+name+"`") {
+				name := string(m[1])
+				if name == "PATH" || name == "CI" {
+					continue // the machine's, not Iglu's
+				}
+				if !strings.Contains(string(readme), "`"+name+"`") {
 					t.Errorf("%s reads %s, which the README's Environment table does not name", path, name)
+				}
+				if _, listed := system[name]; !listed && name != "IGLU_TEST_DATABASE_URL" {
+					t.Errorf("%s reads %s, which Settings → System does not list", path, name)
 				}
 			}
 			return err
