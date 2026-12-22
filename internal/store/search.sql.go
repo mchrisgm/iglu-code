@@ -116,7 +116,8 @@ SELECT object_type, object_id, title, subtitle, admin, total::bigint AS total,
     EXISTS (SELECT 1 FROM search_pins p WHERE p.user_id = $1 AND p.object_type = hits.object_type AND p.object_id = hits.object_id) AS pinned
 FROM (
     SELECT s.object_type, s.object_id, s.title, s.subtitle,
-        (s.object_type = ANY($2::text[]) OR (s.object_type = ANY($3::text[]) AND search_admin(s, $4::jsonb)))::boolean AS admin,
+        ((s.object_type = ANY($2::text[]) OR (s.object_type = ANY($3::text[]) AND search_admin(s, $4::jsonb)))
+        AND NOT (s.object_type = 'site' AND coalesce(s.owner_id = $1, false)))::boolean AS admin,
         row_number() OVER (PARTITION BY s.object_type ORDER BY
             ts_rank(s.tsv, to_tsquery('simple', $5)) + CASE WHEN lower(s.title) LIKE $6 THEN 1 ELSE 0 END DESC, s.title) AS n,
         count(*) OVER (PARTITION BY s.object_type) AS total
@@ -124,7 +125,8 @@ FROM (
     WHERE s.tsv @@ to_tsquery('simple', $5)
       AND ($7::text IS NULL OR s.object_type = $7::text)
       AND (s.object_type = 'help'
-           OR (s.object_type = 'person' AND NOT (s.object_id = ANY($8::text[])))
+           OR (s.object_type = 'person' AND NOT (s.object_id = ANY($8::text[]))
+               AND (NOT s.suspended OR search_admin(s, $4::jsonb)))
            OR (s.object_type IN ('igloo', 'site', 'site_name', 'change_request') AND s.owner_id = $1)
            OR (s.object_type IN ('project', 'repo') AND (s.owner_id = $1 OR EXISTS (SELECT 1 FROM project_members m
                    WHERE m.project_id = split_part(s.object_id, ' ', 1)::uuid AND m.user_id = $1)))
@@ -132,6 +134,8 @@ FROM (
            OR (s.object_type = 'data_source' AND s.object_id = ANY($10::text[]))
            OR s.object_type = ANY($2::text[])
            OR (s.object_type = ANY($3::text[]) AND search_admin(s, $4::jsonb)))
+      -- Another person's site is not there across a barrier (spec §5.9).
+      AND NOT (s.object_type = 'site' AND coalesce(s.owner_id::text = ANY($8::text[]), false))
 ) hits
 WHERE n <= $11::int
 ORDER BY object_type, n
@@ -213,14 +217,16 @@ SELECT object_type, object_id, title, subtitle, admin, total::bigint AS total,
     EXISTS (SELECT 1 FROM search_pins p WHERE p.user_id = $1 AND p.object_type = hits.object_type AND p.object_id = hits.object_id) AS pinned
 FROM (
     SELECT s.object_type, s.object_id, s.title, s.subtitle,
-        (s.object_type = ANY($2::text[]) OR (s.object_type = ANY($3::text[]) AND search_admin(s, $4::jsonb)))::boolean AS admin,
+        ((s.object_type = ANY($2::text[]) OR (s.object_type = ANY($3::text[]) AND search_admin(s, $4::jsonb)))
+        AND NOT (s.object_type = 'site' AND coalesce(s.owner_id = $1, false)))::boolean AS admin,
         row_number() OVER (PARTITION BY s.object_type ORDER BY similarity(lower(s.title), $5) DESC, s.title) AS n,
         count(*) OVER (PARTITION BY s.object_type) AS total
     FROM search_index s
     WHERE lower(s.title) % $5
       AND ($6::text IS NULL OR s.object_type = $6::text)
       AND (s.object_type = 'help'
-           OR (s.object_type = 'person' AND NOT (s.object_id = ANY($7::text[])))
+           OR (s.object_type = 'person' AND NOT (s.object_id = ANY($7::text[]))
+               AND (NOT s.suspended OR search_admin(s, $4::jsonb)))
            OR (s.object_type IN ('igloo', 'site', 'site_name', 'change_request') AND s.owner_id = $1)
            OR (s.object_type IN ('project', 'repo') AND (s.owner_id = $1 OR EXISTS (SELECT 1 FROM project_members m
                    WHERE m.project_id = split_part(s.object_id, ' ', 1)::uuid AND m.user_id = $1)))
@@ -228,6 +234,8 @@ FROM (
            OR (s.object_type = 'data_source' AND s.object_id = ANY($9::text[]))
            OR s.object_type = ANY($2::text[])
            OR (s.object_type = ANY($3::text[]) AND search_admin(s, $4::jsonb)))
+      -- Another person's site is not there across a barrier (spec §5.9).
+      AND NOT (s.object_type = 'site' AND coalesce(s.owner_id::text = ANY($7::text[]), false))
 ) hits
 WHERE n <= $10::int
 ORDER BY object_type, n
@@ -315,7 +323,8 @@ func (q *Queries) SearchObjectExists(ctx context.Context, arg SearchObjectExists
 
 const searchStarting = `-- name: SearchStarting :many
 SELECT s.object_type, s.object_id, s.title, s.subtitle,
-    (s.object_type = ANY($1::text[]) OR (s.object_type = ANY($2::text[]) AND search_admin(s, $3::jsonb)))::boolean AS admin,
+    ((s.object_type = ANY($1::text[]) OR (s.object_type = ANY($2::text[]) AND search_admin(s, $3::jsonb)))
+        AND NOT (s.object_type = 'site' AND coalesce(s.owner_id = $4, false)))::boolean AS admin,
     m.pinned::boolean AS pinned
 FROM (
     SELECT object_type, object_id, bool_or(pinned) AS pinned, max(at) AS at FROM (
@@ -326,7 +335,8 @@ FROM (
 ) m
 JOIN search_index s ON s.object_type = m.object_type AND s.object_id = m.object_id
 WHERE (s.object_type = 'help'
-           OR (s.object_type = 'person' AND NOT (s.object_id = ANY($5::text[])))
+           OR (s.object_type = 'person' AND NOT (s.object_id = ANY($5::text[]))
+               AND (NOT s.suspended OR search_admin(s, $3::jsonb)))
            OR (s.object_type IN ('igloo', 'site', 'site_name', 'change_request') AND s.owner_id = $4)
            OR (s.object_type IN ('project', 'repo') AND (s.owner_id = $4 OR EXISTS (SELECT 1 FROM project_members m
                    WHERE m.project_id = split_part(s.object_id, ' ', 1)::uuid AND m.user_id = $4)))
@@ -334,6 +344,8 @@ WHERE (s.object_type = 'help'
            OR (s.object_type = 'data_source' AND s.object_id = ANY($7::text[]))
            OR s.object_type = ANY($1::text[])
            OR (s.object_type = ANY($2::text[]) AND search_admin(s, $3::jsonb)))
+      -- Another person's site is not there across a barrier (spec §5.9).
+      AND NOT (s.object_type = 'site' AND coalesce(s.owner_id::text = ANY($5::text[]), false))
 ORDER BY m.pinned DESC, m.at DESC
 LIMIT 12
 `

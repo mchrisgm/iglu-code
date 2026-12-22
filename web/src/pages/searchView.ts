@@ -53,7 +53,8 @@ export function resultOptions(r: SearchResult): Option[] {
     case 'site':
       return [
         ...(r.address ? [{ ...base, key: `${key}:open`, label: `Open site ${r.title}`, act: { kind: 'site', address: r.address } } as Option] : []),
-        { ...base, key, label: r.address ? `Manage site ${r.title}` : r.title, act: { kind: 'go', to: r.link ?? `/sites/${r.id}` } },
+        // No page: another person's site that a scoped admin may only open.
+        ...(r.link ? [{ ...base, key, label: r.address ? `Manage site ${r.title}` : r.title, act: { kind: 'go', to: r.link } } as Option] : []),
       ]
     case 'help':
       return [{ ...base, key, label: r.title, detail: 'Help', act: { kind: 'help', section: r.id } }]

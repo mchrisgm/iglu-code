@@ -26,11 +26,13 @@ var adminSearch = map[string]roles.Permission{
 	search.Template:        "policies.read",
 	search.DataSource:      "policies.read",
 	search.ChangeRequest:   "policies.read",
+	search.Site:            "hosting.read_all",
+	search.SiteName:        "hosting.names.manage",
 }
 
 // globalOnly are the types whose admin pages need the permission for the
 // whole organisation.
-var globalOnly = []string{search.Setting, search.SettingCategory, search.Role, search.Template, search.ChangeRequest}
+var globalOnly = []string{search.Setting, search.SettingCategory, search.Role, search.Template, search.ChangeRequest, search.SiteName}
 
 // Search finds what the signed-in person may see (spec §29.2).
 func (s *Server) Search(ctx context.Context, req SearchRequestObject) (SearchResponseObject, error) {
@@ -204,10 +206,22 @@ func (s *Server) searchResults(ctx context.Context, session identity.Session, hi
 	if err != nil {
 		return nil, err
 	}
+	// Admin → Hosting lists sites only for the whole organisation's reach.
+	allSites := false
+	if s.roles != nil {
+		held, err := s.roles.Effective(ctx, session.UserID, session.Admin())
+		if err != nil {
+			return nil, err
+		}
+		allSites, _, _ = held.Reach("hosting.read_all")
+	}
 	out := make([]SearchResult, 0, len(hits))
 	for _, h := range hits {
 		r := SearchResult{Type: SearchType(h.Type), Id: h.ID, Title: h.Title, Subtitle: h.Subtitle, Pinned: h.Pinned}
 		r.Link = optional(searchLink(h))
+		if h.Type == search.Site && h.Admin && !allSites {
+			r.Link = nil // their site's address is all a scoped admin can open
+		}
 		switch h.Type {
 		case search.Igloo:
 			r.Status = optional(status[h.ID])
@@ -229,7 +243,15 @@ func searchLink(h search.Hit) string {
 	case search.Igloo:
 		return "/igloos/" + esc(h.ID)
 	case search.Site:
+		if h.Admin {
+			return "/admin/hosting"
+		}
 		return "/sites/" + esc(h.ID)
+	case search.SiteName:
+		if h.Admin {
+			return "/admin/hosting?view=names"
+		}
+		return ""
 	case search.Project:
 		return "/projects/" + esc(h.ID)
 	case search.Repo:
