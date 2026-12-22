@@ -307,29 +307,40 @@ func lists(values []string, token string) bool {
 	return false
 }
 
-// Proxy proxies to the igloo's app on its port, HTTP and WebSocket, without
+// proxy proxies to the igloo's app on its port, HTTP and WebSocket, without
 // the browser's cookies or credentials (spec §20, §12.15).
-func Proxy(ig store.Igloo, app string) http.Handler {
-	return proxyTo(&url.URL{Scheme: "http", Host: netip.AddrPortFrom(*ig.Ip, uint16(agentapi.AppPorts[app])).String()}, ig) //nolint:gosec // fixed ports below 8090
+func (s *Service) proxy(ig store.Igloo, app string) http.Handler {
+	return s.proxyTo(&url.URL{Scheme: "http", Host: netip.AddrPortFrom(*ig.Ip, uint16(agentapi.AppPorts[app])).String()}, ig, app) //nolint:gosec // fixed ports below 8090
 }
 
-func proxyTo(target *url.URL, ig store.Igloo) http.Handler {
+func (s *Service) proxyTo(target *url.URL, ig store.Igloo, app string) http.Handler {
 	return &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
 			pr.SetXForwarded()
 			pr.Out.Header.Del("Cookie")
 			pr.Out.Header.Del("Authorization")
+			pr.Out.Header.Del("Range") // a file is checked whole, or its parts could slip past
+			if app != "vscode" || strings.HasSuffix(strings.ToLower(pr.Out.URL.Path), "/vscode-remote-resource") {
+				pr.Out.Header.Del("Accept-Encoding") // so it arrives as it is, not compressed
+			}
 		},
 		ModifyResponse: func(res *http.Response) error {
-			if !downloads(ig) && strings.HasPrefix(strings.ToLower(strings.TrimSpace(res.Header.Get("Content-Disposition"))), "attachment") {
-				return errDownload
+			if !downloadsOn(ig) {
+				if isAttachment(res.Header.Get("Content-Disposition")) {
+					return errDownload("Downloading files is not part of your access.")
+				}
+				return nil
 			}
-			return nil
+			name, saved, ok := leaves(app, res)
+			if !ok || s.CheckFile == nil {
+				return nil
+			}
+			return s.checked(res, ig, app, name, saved)
 		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-			if errors.Is(err, errDownload) {
-				render(w, http.StatusForbidden, blocked, map[string]string{"Why": "Downloading files is not part of your access."})
+			if why, ok := errors.AsType[errDownload](err); ok {
+				render(w, http.StatusForbidden, blocked, map[string]string{"Why": string(why)})
 				return
 			}
 			slog.WarnContext(r.Context(), "a workspace could not be reached", "event", "workspace.unreachable", "igloo_id", ig.ID.String(), "error", err.Error())
@@ -338,8 +349,37 @@ func proxyTo(target *url.URL, ig store.Igloo) http.Handler {
 	}
 }
 
-// errDownload stops a download that the igloo's settings forbid.
-var errDownload = errors.New("workspace: downloads are off")
+// errDownload stops a download that the igloo's settings or its owner's
+// download rules forbid, with the reason.
+type errDownload string
+
+func (e errDownload) Error() string { return "workspace: a download was refused: " + string(e) }
+
+// checked holds an app's answer to the download rules that apply even when
+// downloads are on (spec §16.1), and records it when the file is saved,
+// refused or looks like it holds a secret, so none leaves silently.
+func (s *Service) checked(res *http.Response, ig store.Igloo, app, name string, saved bool) error {
+	ctx := res.Request.Context()
+	passed, err := s.CheckFile(ctx, ig.OwnerID.String(), name, res.Body)
+	if err != nil {
+		return err
+	}
+	e := audit.Event{Actor: audit.Actor{UserID: ig.OwnerID.String()}, Action: "download.direct", TargetType: "igloo", TargetID: ig.ID.String(), Outcome: audit.Success,
+		Details: map[string]any{"app": app, "file": name, "bytes": passed.Size, "findings": passed.Findings}}
+	if passed.Refused != "" {
+		e.Outcome, e.Details = audit.Denied, map[string]any{"app": app, "file": name, "reason": passed.Refused}
+	}
+	if saved || passed.Refused != "" || passed.Findings > 0 {
+		s.record(context.WithoutCancel(ctx), e)
+	}
+	if passed.Refused != "" {
+		return errDownload(name + " cannot be downloaded: " + passed.Refused)
+	}
+	_ = res.Body.Close()
+	res.Body, res.ContentLength = passed.Body, passed.Size
+	res.Header.Set("Content-Length", strconv.FormatInt(passed.Size, 10))
+	return nil
+}
 
 func (s *Service) about(ig store.Igloo) map[string]string {
 	return map[string]string{"Name": ig.Name, "Status": ig.Status, "Dashboard": s.cfg.BaseURL + "/?igloo=" + ig.ID.String()}

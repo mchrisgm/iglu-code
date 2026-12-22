@@ -170,6 +170,9 @@ func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, er
 			return Request{}, invalid("paths", "Choose each file once, by its path in the work folder.")
 		}
 	}
+	if level == "on" {
+		rules.AllowedExtensions = nil // only approval asks for listed types (spec §16.1)
+	}
 	id := uuid.New()
 	dir := filepath.Join(s.Dir, id.String())
 	files, err := s.receive(ctx, dir, ask.Paths, int64(max(rules.MaxFileMB, 1))<<20*int64(len(ask.Paths)), stage)

@@ -364,7 +364,7 @@ func TestAgentConfigFollowsTheIgloosSettings(t *testing.T) {
 	}{
 		{`{}`, agentapi.Config{Packages: none, ExtensionsAllowed: own}},
 		{`{"features.file_download":"approval","features.file_upload":"off","features.sudo":false}`, agentapi.Config{Packages: none, ExtensionsAllowed: own}},
-		{`{"features.file_download":"on","features.file_upload":"on","features.sudo":true}`, agentapi.Config{FileDownloads: true, FileUploads: true, Sudo: true, Packages: none, ExtensionsAllowed: own}},
+		{`{"features.file_download":"on","features.file_upload":"on","features.sudo":true}`, agentapi.Config{FileUploads: true, Sudo: true, Packages: none, ExtensionsAllowed: own}},
 	} {
 		got, err := (&Service{}).agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, []byte(tc.settings))
 		if err != nil || !reflect.DeepEqual(got, tc.want) {

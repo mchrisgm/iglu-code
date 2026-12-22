@@ -1144,6 +1144,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 	}
 	go monitor.Every(ctx, "workspace-sessions", time.Minute, nil, workspaces.EndSessions)
+	workspaces.CheckFile = downloadRequests.CheckDirect
 	workspaces.Hosting = func(ctx context.Context, userID string) bool {
 		held, err := ents.For(ctx, userID)
 		if err != nil {

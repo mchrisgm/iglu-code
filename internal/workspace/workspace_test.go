@@ -254,7 +254,7 @@ func TestCodeServerProxyDropsCredentials(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got = r.Header.Clone() }))
 	defer upstream.Close()
 	addr, _ := url.Parse(upstream.URL)
-	h := proxyTo(addr, store.Igloo{Name: "alpha"})
+	h := (&Service{}).proxyTo(addr, store.Igloo{Name: "alpha"}, "vscode")
 	r := httptest.NewRequest("GET", "https://abc.ws.example/x", nil)
 	r.Header.Set("Cookie", "__Host-iglu-ws=secret")
 	r.Header.Set("Authorization", "Bearer secret")
@@ -263,7 +263,7 @@ func TestCodeServerProxyDropsCredentials(t *testing.T) {
 		t.Errorf("upstream saw %v", got)
 	}
 	rec := httptest.NewRecorder()
-	proxyTo(&url.URL{Scheme: "http", Host: "127.0.0.1:1"}, store.Igloo{Name: "alpha"}).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+	(&Service{}).proxyTo(&url.URL{Scheme: "http", Host: "127.0.0.1:1"}, store.Igloo{Name: "alpha"}, "vscode").ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
 	if rec.Code != http.StatusBadGateway || !bytes.Contains(rec.Body.Bytes(), []byte("Can’t reach alpha")) {
 		t.Errorf("unreachable = %d %s", rec.Code, rec.Body)
 	}

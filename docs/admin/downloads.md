@@ -24,8 +24,9 @@ approvals it needs.
 Set `IGLU_DOWNLOAD_STAGING_PATH` to a folder on an encrypted volume, readable only by
 Iglu. Requested files wait there for a decision; Iglu deletes them after the last use of
 the link, when the link expires, when the request expires
-(**Admin → Settings → Files & downloads → Download requests wait**, 72 hours by default), and 7 days after a rejection. Without it,
-requests are refused.
+(**Admin → Settings → Files & downloads → Download requests wait**, 72 hours by default),
+7 days after a rejection, and when the requester is suspended. Without it, requests are
+refused.
 
 Staged files live on the server instance that staged them, so with several instances the
 staging folder must be on storage they all share.
@@ -36,20 +37,22 @@ staging folder must be on storage they all share.
    the work folder, chooses up to 20 files and says why.
 2. The igloo's agent sends the files to the staging store. Iglu records each file's size,
    SHA-256 and type from its content.
-3. Iglu checks them: allowed and blocked types (also inside zip and tar archives), size,
-   and the scan, which runs gitleaks' rules and the chosen DLP patterns on text. A blocked
+3. Iglu checks them: allowed and blocked types (also inside archives, up to three deep), size,
+   and the scan, which runs gitleaks' rules and the chosen DLP patterns on text, also
+   inside archives and office files. A blocked
    file refuses the whole request. Findings are kept with the matched text masked.
 4. Small clean requests under the self-approval size approve themselves. Otherwise the
    approvers get a notice and see the request under **Approvals**, with the files, hashes,
    reason, findings and a safe preview drawn by Iglu (text, the first rows of a CSV or the
    first XLSX sheet, an image thumbnail, a PDF's page count). They approve or reject; a
-   rejection needs a comment. Nobody approves their own request, and with two approvals
+   rejection needs a comment. Someone holding `downloads.approve_any` (helpdesk does) may
+   decide any request of the people in their scope. Nobody approves their own request, and with two approvals
    needed, two different people must agree.
 5. The requester downloads from **Downloads** while the link lasts, signed in as
    themselves. Each use is audited (`download.file`).
 
 Every step is in the audit log: `download.request`, `download.blocked`,
-`download.approve`, `download.reject`, `download.file`.
+`download.approve`, `download.reject`, `download.cancel`, `download.file`.
 
 ## DLP pattern library
 
@@ -65,10 +68,24 @@ The same page shows, for each group whose policies set approval, the requests of
 90 days, how many were approved, rejected or expired, the approval rate, and the median
 time to approve.
 
-## Known limits
+## With downloads on
 
-Tracked in [#299](https://github.com/mchrisgm/iglu-code/issues/299): role approvers are
-firm-wide holders only; archives are opened one level deep; text inside office files is
-not scanned; a PDF with compressed object streams shows 0 pages. Static snapshot sites
-cannot be published from approval-level igloos yet
-([#298](https://github.com/mchrisgm/iglu-code/issues/298)).
+`on` asks nobody, but the blocked types, the largest file and the scan still apply. The
+scan then only warns. Iglu checks what JupyterLab, RStudio and VS Code send the browser on
+its way through, refuses a blocked type or a file that is too large, and records every
+file that is saved (`download.direct`). VS Code's own **Download** menu item stays off at
+every level, because it sends files over a connection Iglu cannot check: people use the
+igloo's **Downloads** tab, which approves at once.
+
+## What the checks cannot see
+
+- What Iglu cannot look inside is refused rather than let through: archives with a
+  password, archives nested more than three deep or unpacking to more than 1 GB, and
+  kinds other than zip, tar, gzip and bzip2.
+- The scan reads text, including the text of Word, Excel, PowerPoint and OpenDocument
+  files. It does not read text in PDFs or images.
+- Copying from the browser cannot be stopped: someone who can see text in an igloo can
+  copy it. Treat the clipboard as a soft limit and rely on policy, training and the
+  command audit.
+- Static snapshot sites cannot be published from approval-level igloos yet
+  ([#298](https://github.com/mchrisgm/iglu-code/issues/298)).

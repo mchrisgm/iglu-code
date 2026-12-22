@@ -278,7 +278,11 @@ func (s *Service) agentConfig(ctx context.Context, id, owner pgtype.UUID, settin
 			}
 		}
 	}
-	cfg := agentapi.Config{FileDownloads: v.Download == "on", FileUploads: v.Upload == "on", Sudo: v.Sudo, Packages: []agentapi.PackageFile{}, PackagesLocked: locked}
+	// code-server's own download goes over its WebSocket, where Iglu cannot hold
+	// a file to the size, type and scan rules that apply even when downloads are
+	// on (spec §16.1). So FileDownloads stays off and the Downloads panel serves
+	// every level.
+	cfg := agentapi.Config{FileUploads: v.Upload == "on", Sudo: v.Sudo, Packages: []agentapi.PackageFile{}, PackagesLocked: locked}
 	var err error
 	if cfg.ExtensionsAllowed, err = s.extensionsAllowed(ctx, v.Extensions, v.Allowlist, v.AI, entitledAI); err != nil {
 		return cfg, err

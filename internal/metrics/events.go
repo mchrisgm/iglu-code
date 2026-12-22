@@ -76,7 +76,7 @@ var (
 	})
 	// Downloads counts how download requests ended.
 	Downloads = prometheus.NewCounterVec(prometheus.CounterOpts{
-		Name: "iglu_downloads_total", Help: "Download requests by outcome: auto_approved, approved, rejected, expired or blocked.",
+		Name: "iglu_downloads_total", Help: "Downloads by outcome: auto_approved, approved, rejected, expired or blocked requests, and direct ones from an app.",
 	}, []string{"outcome"})
 	// SiteRequests counts what the edge passed on to hosted sites, by the
 	// site's exposure and the answer's class: 2xx, 4xx and so on.

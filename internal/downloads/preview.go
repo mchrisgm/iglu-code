@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bufio"
 	"bytes"
+	"compress/zlib"
 	"context"
 	"encoding/base64"
 	"encoding/csv"
@@ -80,6 +81,9 @@ func preview(name string, f File) (Preview, error) {
 		pages, err := pdfPages(name)
 		if err != nil {
 			return Preview{}, err
+		}
+		if pages == 0 {
+			return Preview{Kind: "none", Note: "This PDF could not be read for its page count."}, nil
 		}
 		return Preview{Kind: "pdf", Pages: pages, Note: "PDFs show their page count only."}, nil
 	}
@@ -193,12 +197,23 @@ var (
 	pdfCount = regexp.MustCompile(`/Type\s*/Pages\b[^>]*?/Count\s+(\d+)|/Count\s+(\d+)[^>]*?/Type\s*/Pages\b`)
 )
 
-// pdfPages counts a PDF's pages from its page tree.
-// shortcut: reads uncompressed objects only; a PDF whose page tree sits in compressed object streams shows 0 pages, parse object streams if approvers miss it (#299).
+// pdfObjects starts a stream of compressed objects, where most PDFs since
+// version 1.5 keep their page tree.
+var pdfObjects = regexp.MustCompile(`/Type\s*/ObjStm\b[^\x00]{0,400}?>>\s*stream\r?\n`)
+
+// pdfPages counts a PDF's pages from its page tree, 0 when it finds none.
 func pdfPages(name string) (int, error) {
 	data, err := readHead(name, 64<<20)
 	if err != nil {
 		return 0, err
+	}
+	unpacked := int64(maxXMLPartBytes)
+	for _, at := range pdfObjects.FindAllIndex(data, -1) {
+		if zr, err := zlib.NewReader(bytes.NewReader(data[at[1]:])); err == nil && unpacked > 0 {
+			objects, _ := io.ReadAll(io.LimitReader(zr, unpacked)) // what came out before a fault still counts
+			unpacked -= int64(len(objects))
+			data = append(data, objects...)
+		}
 	}
 	best := len(pdfPage.FindAll(data, -1))
 	for _, m := range pdfCount.FindAllSubmatch(data, -1) {
