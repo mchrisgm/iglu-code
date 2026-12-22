@@ -87,9 +87,6 @@ tar -xzf gitleaks.tar.gz -C /usr/local/bin gitleaks
 rm gitleaks.tar.gz
 fetch "https://github.com/jdx/mise/releases/download/v$MISE_VERSION/mise-v$MISE_VERSION-linux-x64" "$MISE_SHA256" /usr/local/bin/mise
 chmod 0755 /usr/local/bin/mise
-# shortcut: mise is installed with no runtimes; the agent installs them from
-# the runtime store (POST /runtimes/apply). Baking the current defaults into
-# the monthly rebuild follows with STATUS.md P1 row 20e3.
 
 # uv, in every flavour: it installs the code-quality tools and, in the Python
 # flavours, the notebook environment.
@@ -133,6 +130,9 @@ install -d -o root -g dev -m 0770 /var/spool/iglu-hooks
 install -m 0644 "$BUILD/iglu-internal-ca.pem" /usr/local/share/ca-certificates/iglu-internal-ca.crt
 update-ca-certificates
 install -m 0755 "$BUILD/iglu-agent" /usr/local/bin/iglu-agent
+# The default language versions (spec §12.7, §12.22), when the build was given
+# them: the agent finds them in place and does not download them again.
+[ ! -d "$BUILD/runtimes" ] || /usr/local/bin/iglu-agent bake-runtimes "$BUILD/runtimes"
 # The data helpers (spec §8.6): they reach Iglu only through the agent's socket.
 install -m 0755 "$BUILD/iglu-data" /usr/local/bin/iglu-data
 # iglu_data is stdlib-only, so one copy serves the system Python and every

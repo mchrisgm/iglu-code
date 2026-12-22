@@ -135,3 +135,11 @@ WHERE u.status = 'active' AND (
     EXISTS (SELECT 1 FROM groups WHERE id = sqlc.arg(group_id)::uuid AND is_builtin AND name = 'Everyone')
     OR EXISTS (SELECT 1 FROM member_groups_of(u.id) m WHERE m IN (SELECT group_id FROM below))
 );
+
+-- name: PolicyRuntimeDefaults :many
+-- The language versions any attached policy picks first (runtimes.defaults,
+-- spec §12.22), to bake into templates.
+SELECT DISTINCT d.key::text AS lang, d.value::text AS pattern
+FROM policies p, jsonb_each_text(coalesce(p.fields -> 'runtimes.defaults', '{}')) AS d
+WHERE EXISTS (SELECT 1 FROM group_policies g WHERE g.policy_id = p.id)
+ORDER BY 1, 2;

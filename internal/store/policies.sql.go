@@ -242,6 +242,40 @@ func (q *Queries) PolicyIDsOfGroup(ctx context.Context, groupID pgtype.UUID) ([]
 	return items, nil
 }
 
+const policyRuntimeDefaults = `-- name: PolicyRuntimeDefaults :many
+SELECT DISTINCT d.key::text AS lang, d.value::text AS pattern
+FROM policies p, jsonb_each_text(coalesce(p.fields -> 'runtimes.defaults', '{}')) AS d
+WHERE EXISTS (SELECT 1 FROM group_policies g WHERE g.policy_id = p.id)
+ORDER BY 1, 2
+`
+
+type PolicyRuntimeDefaultsRow struct {
+	Lang    string
+	Pattern string
+}
+
+// The language versions any attached policy picks first (runtimes.defaults,
+// spec §12.22), to bake into templates.
+func (q *Queries) PolicyRuntimeDefaults(ctx context.Context) ([]PolicyRuntimeDefaultsRow, error) {
+	rows, err := q.db.Query(ctx, policyRuntimeDefaults)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PolicyRuntimeDefaultsRow
+	for rows.Next() {
+		var i PolicyRuntimeDefaultsRow
+		if err := rows.Scan(&i.Lang, &i.Pattern); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const policySourcesOf = `-- name: PolicySourcesOf :many
 WITH RECURSIVE reach (group_id, depth) AS (
     SELECT g, 0 FROM member_groups_of($1::uuid) AS g
