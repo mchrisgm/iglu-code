@@ -16,6 +16,7 @@ import {
 import { idleText, nearlyFull } from './quotaView'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
+import { timeZone } from '../time'
 
 type Range = CapacityReport['range']
 const ranges: { value: Range; label: string }[] = [
@@ -77,8 +78,8 @@ function CapacityView({ range, onRange }: { range: Range; onRange: (r: Range) =>
   )
 }
 
-const clock = (t: Date) => t.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
-const day = (t: Date) => t.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+const clock = (t: Date) => t.toLocaleTimeString('en-GB', { timeZone: timeZone(), hour: '2-digit', minute: '2-digit' })
+const day = (t: Date) => t.toLocaleString('en-GB', { timeZone: timeZone(), day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 const gbText = (mb: number) => `${Number(gb(mb).toFixed(1)).toLocaleString('en-GB')} GB`
 
 function Gauges({ report }: { report: CapacityReport }) {

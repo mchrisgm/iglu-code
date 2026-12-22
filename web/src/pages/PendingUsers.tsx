@@ -10,9 +10,10 @@ import { dayText, directoryBadge, flaggedText, inviteBodyOf, personaText, invite
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
+import { timeZone } from '../time'
 
 const path = '/api/admin/pending-users'
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const when = (iso: string) => new Date(iso).toLocaleString(undefined, { timeZone: timeZone(), dateStyle: 'medium', timeStyle: 'short' })
 const back = (
   <Link to="/admin/users/pending" className="page__back">
     All invitations

@@ -8,6 +8,7 @@ import { InlineText, useTutorialPlayer, Markdown } from './TutorialPlayer'
 import { emitTutorialEvent } from './tutorialBus'
 import { useLoad } from './useLoad'
 import './onboarding.css'
+import { timeZone } from '../time'
 
 type Persona = 'developer' | 'analyst' | 'other'
 const save = (body: { welcome?: 'done' | 'skipped' | 'pending'; persona?: Persona; checklist_dismissed?: boolean; whats_new_seen?: boolean }) =>
@@ -237,7 +238,7 @@ export function GettingStarted({ onNewIgloo, onFinish, firstIgloo, openIgloo }: 
   )
 }
 
-const dateText = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
+const dateText = (iso: string) => new Date(iso).toLocaleDateString(undefined, { timeZone: timeZone(), day: 'numeric', month: 'long', year: 'numeric' })
 
 /**
  * The training the person's policies require (spec §29.3), with due dates:

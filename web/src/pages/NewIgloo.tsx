@@ -16,6 +16,7 @@ import { chosenRuntimes, langName, pickerLabel } from './runtimeView'
 import { severityText } from './templateView'
 import { emitTutorialEvent } from './tutorialBus'
 import { Nudge } from './Nudge'
+import { dateFormat } from '../time'
 
 type Choices = components['schemas']['IglooChoices']
 type Repo = components['schemas']['Repo']
@@ -34,7 +35,7 @@ const watchEvery = 2000
 const maxRepos = 10
 
 const plural = new Intl.PluralRules('en')
-const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
+const day = dateFormat({ dateStyle: 'medium' }).format
 const countOf = (n: number, max: number, word: string) => `${word}: ${n} of ${max}`
 
 type Props = {

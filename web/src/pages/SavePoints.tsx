@@ -3,13 +3,14 @@ import { ApiError, deleteJSON, getJSON, sendJSON } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, Dialog, ErrorState, Icon, Skeleton, TextField } from '../components'
 import { backupScheduleText, verifyText, backupTitle, deletable, restoredName, savePointKind, savePointRows, unsavedText, type Igloo } from './iglooView'
+import { dateFormat } from '../time'
 
 type UnsavedRepo = components['schemas']['UnsavedRepo']
 type SavePoint = components['schemas']['SavePoint']
 type IglooBackup = components['schemas']['IglooBackup']
 type Backups = { backups: IglooBackup[]; schedule: 'off' | 'daily' | 'weekly' }
 
-const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
+const when = dateFormat({ dateStyle: 'medium', timeStyle: 'short' }).format
 
 /** What the person is about to do to one save point, once they have picked it. */
 type Pending = { point: SavePoint; verb: 'restore' | 'delete'; discards?: string[] }

@@ -9,9 +9,10 @@ import { RuntimeRollouts } from './RuntimeRollouts'
 import { StepUp } from './StepUp'
 import { findings, serious } from './templateView'
 import { useLoad } from './useLoad'
+import { dateFormat } from '../time'
 
 const manage = 'settings.manage'
-const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
+const day = dateFormat({ dateStyle: 'medium' }).format
 const plural = new Intl.PluralRules('en')
 const counted = (n: number, one: string, other: string) => `${n} ${plural.select(n) === 'one' ? one : other}`
 const date = (d: string) => day(new Date(`${d}T00:00:00`))

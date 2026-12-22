@@ -5,10 +5,11 @@ import { Button, Card, ErrorState, LineChart, Skeleton } from '../components'
 import { Usage } from './IglooPage'
 import { bytesText, liveCharts, percentText, samplesKept, type StatsSample } from './iglooPageView'
 import { splitLines } from './liveLogs'
+import { dateFormat } from '../time'
 
 type Processes = components['schemas']['IglooProcesses']
 
-const clock = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' }).format
+const clock = dateFormat({ timeStyle: 'medium' }).format
 
 /**
  * The drawer's charts (spec §19.5): every 5 seconds from the igloo's agent

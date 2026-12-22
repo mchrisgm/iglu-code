@@ -1,15 +1,16 @@
 import { useState } from 'react'
 import { getJSON } from '../api/client'
 import type { components } from '../api/schema'
-import { Button, Card, ErrorState, Skeleton } from '../components'
+import { Button, Card, ErrorState, Skeleton, Time } from '../components'
 import { ActionDialog, type Action } from './AdminHosting'
 import { exposureNames, stateOf } from './hostingView'
 import type { LiveIgloo } from './liveView'
 import { useLoad } from './useLoad'
+import { dateFormat } from '../time'
 
 type Detail = components['schemas']['LiveIglooDetail']
 
-const clock = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' })
+const clock = dateFormat({ timeStyle: 'short' })
 
 /** Who is in the igloo now, from the snapshot (spec §19.5). */
 export function DrawerSessions({ igloo: ig }: { igloo: LiveIgloo }) {
@@ -27,7 +28,7 @@ export function DrawerSessions({ igloo: ig }: { igloo: LiveIgloo }) {
               </div>
               <div className="rows__meta">
                 <span>
-                  Browser, since <time dateTime={s.since}>{clock.format(new Date(s.since))}</time>
+                  Browser, since <Time at={s.since} exact>{clock.format(new Date(s.since))}</Time>
                 </span>
               </div>
             </li>
@@ -115,7 +116,7 @@ export function DrawerDataAndSites({ igloo: ig, permissions }: { igloo: LiveIglo
                       <ol aria-label={`Last requests to ${s.name}, newest first`}>
                         {s.recent.map((r, i) => (
                           <li key={`${r.at}-${i}`}>
-                            <time dateTime={r.at}>{clock.format(new Date(r.at))}</time> {r.method} {r.path} {r.status} · {r.ms} ms · {r.viewer}
+                            <Time at={r.at} exact>{clock.format(new Date(r.at))}</Time> {r.method} {r.path} {r.status} · {r.ms} ms · {r.viewer}
                           </li>
                         ))}
                       </ol>

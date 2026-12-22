@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { ApiError, getJSON, postJSON, sendJSON, type AdoPushLink } from '../api/client'
-import { Button, Dialog, ErrorState, Skeleton } from '../components'
+import { Button, Dialog, ErrorState, Skeleton, Time } from '../components'
 import { useLoad } from './useLoad'
+import { dateFormat } from '../time'
 
-const dateOnly = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
+const dateOnly = dateFormat({ dateStyle: 'medium' })
 
 type Notice = { tone: 'ok' | 'error'; text: string }
 
@@ -76,7 +77,7 @@ export function AdoPush({ notice }: { notice?: Notice }) {
               <div className="rows__meta">
                 {link.data.linked && link.data.linked_at ? (
                   <span>
-                    Pushing allowed since <time dateTime={link.data.linked_at}>{dateOnly.format(new Date(link.data.linked_at))}</time>
+                    Pushing allowed since <Time at={link.data.linked_at}>{dateOnly.format(new Date(link.data.linked_at))}</Time>
                   </span>
                 ) : (
                   <span>Igloos can clone and fetch, but not push.</span>

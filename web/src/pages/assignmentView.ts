@@ -1,7 +1,8 @@
 import type { AdminRole, AssignmentScope, PermissionCategory, Role, RoleAssignment } from '../api/client'
+import { dateFormat } from '../time'
 
 const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
-const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
+const date = dateFormat({ dateStyle: 'medium' })
 
 /** When an assignment ends, in words, and whether that is within a week (spec §4.1: expiry warnings). */
 export function expiry(expiresAt: string | undefined, now: Date): { text: string; warn: boolean } {

@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { ApiError, downloadJSON, getJSON, sendFile, sendJSON, type ConfigBackups, type ImportResult, type ImportValidation, type Me } from '../api/client'
-import { Button, Checkbox, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { Button, Checkbox, Select, Skeleton, StatusBadge, TextField, Time } from '../components'
 import { applies, blockers, exportKinds, exportSelection, firstExport, firstImport, importRequest, mappingKey, signatureLabel, tally, type ExportChoice, type ImportChoice } from './transferView'
 import { useLoad } from './useLoad'
+import { dateFormat } from '../time'
 
 const actionWords = { create: 'Create', update: 'Update', unchanged: 'Unchanged', delete: 'Delete' } as const
 const appliedWords = { create: 'created', update: 'updated', delete: 'deleted', keep_both: 'kept beside', skip: 'passed over' } as const
@@ -96,7 +97,7 @@ function ExportForm() {
   )
 }
 
-const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
+const when = dateFormat({ dateStyle: 'medium', timeStyle: 'short' }).format
 
 /** The nightly signed backups (spec §13.4): where they go and the last ones made. */
 function BackupList() {
@@ -123,7 +124,7 @@ function BackupList() {
             <ul className="transfer__backups">
               {loaded.data.backups.slice(0, 7).map((b) => (
                 <li key={b.id}>
-                  <time dateTime={b.created_at}>{when(new Date(b.created_at))}</time>
+                  <Time at={b.created_at}>{when(new Date(b.created_at))}</Time>
                   <span className="transfer__file" title={`SHA-256 ${b.sha256}`}>
                     {b.path.split('/').pop()}
                   </span>

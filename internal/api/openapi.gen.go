@@ -8855,9 +8855,12 @@ type Me struct {
 
 	// DataRequests How many open data requests (spec §8.4) wait for this person's
 	// decision or are theirs, which opens the Requests page.
-	DataRequests *int    `json:"data_requests,omitempty"`
-	DisplayName  string  `json:"display_name"`
-	Email        *string `json:"email,omitempty"`
+	DataRequests *int   `json:"data_requests,omitempty"`
+	DisplayName  string `json:"display_name"`
+
+	// DisplayTz The IANA zone to show dates and times in (`system.display_tz`).
+	DisplayTz *string `json:"display_tz,omitempty"`
+	Email     *string `json:"email,omitempty"`
 
 	// EmergencyChanges Whether this session may make an emergency change (spec §13.1):
 	// the built-in `admin` role for the whole organisation. For showing

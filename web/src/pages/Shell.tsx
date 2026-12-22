@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useState } from 'react'
+import { setZone } from '../time'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { HelpButton, Welcome } from './Onboarding'
 import { Palette } from './Palette'
@@ -27,6 +28,8 @@ export function Shell() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const me = useLoad(() => getJSON<Me>('/api/me'))
+  // Before the pages render, so their first times are already in the firm's zone.
+  if (me.status === 'ready') setZone(me.data.display_tz)
   const [signOutFailed, setSignOutFailed] = useState(false)
   const [welcomeAgain, setWelcomeAgain] = useState(false)
   const signedOut = me.status === 'error' && me.error.status === 401

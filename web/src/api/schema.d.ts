@@ -10598,6 +10598,8 @@ export interface components {
              *     the choice only: the server checks again.
              */
             emergency_changes: boolean;
+            /** @description The IANA zone to show dates and times in (`system.display_tz`). */
+            display_tz?: string;
             /**
              * Format: date
              * @description For someone set up before their first sign-in who signed in before

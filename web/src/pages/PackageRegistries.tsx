@@ -10,6 +10,7 @@ import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 import { ObjectTabs } from './History'
 import { Nudge } from './Nudge'
+import { dateFormat } from '../time'
 
 const manage = 'catalog.registries.manage'
 const ecosystemLabel = (id: string) => ecosystems.find((e) => e.id === id)?.label ?? id
@@ -31,7 +32,7 @@ function Badges({ r }: { r: PackageRegistry }) {
   )
 }
 
-const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
+const day = dateFormat({ dateStyle: 'medium' }).format
 
 /** Test connection (spec §9.1): Iglu asks the registry's index, and says what came back. */
 function TestConnection({ id }: { id: string }) {

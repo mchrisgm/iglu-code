@@ -20,11 +20,12 @@ import { ObjectTabs } from './History'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
+import { dateFormat } from '../time'
 
 const manage = 'barriers.manage'
 const approve = 'barriers.cross_approve'
-const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
-const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
+const day = dateFormat({ dateStyle: 'medium' }).format
+const when = dateFormat({ dateStyle: 'medium', timeStyle: 'short' }).format
 const back = (
   <Link to="/admin/barriers" className="page__back">
     Barriers & crossings

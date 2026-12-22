@@ -7,8 +7,9 @@ import { ExportLinks } from './History'
 import { cadenceWords, decisionWords, trainingWords, draftFrom, draftProblems, howWords, ruleWords, statusWords, type AccessReview, type ReviewItem } from './reviewView'
 import './shell.css'
 import { useLoad } from './useLoad'
+import { timeZone } from '../time'
 
-const date = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '')
+const date = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(undefined, { timeZone: timeZone(), dateStyle: 'medium' }) : '')
 const noAccess = <ErrorState title="You don’t have access to access reviews">Running them needs the reviews.manage permission.</ErrorState>
 const tone = (r: AccessReview) => (r.status === 'open' ? 'info' : 'neutral')
 

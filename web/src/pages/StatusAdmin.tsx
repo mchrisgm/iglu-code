@@ -1,11 +1,12 @@
 import { useId, useState, type FormEvent } from 'react'
 import { ApiError, getJSON, sendJSON } from '../api/client'
 import type { components } from '../api/schema'
-import { Button, Checkbox, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { Button, Checkbox, ErrorState, Select, Skeleton, StatusBadge, TextField, Time } from '../components'
 import { jumpTime } from './liveLogs'
 import './shell.css'
 import { emptyPost, postRequest, states, type PostDraft, type StatusState } from './statusView'
 import { useLoad } from './useLoad'
+import { dateFormat } from '../time'
 
 type Page = components['schemas']['StatusPage']
 type Incident = components['schemas']['StatusIncident']
@@ -18,11 +19,11 @@ type Overrides = {
   }[]
 }
 
-const shortTime = new Intl.DateTimeFormat(undefined, {
+const shortTime = dateFormat({
   dateStyle: 'medium',
   timeStyle: 'short',
 }).format
-const when = (at: string) => <time dateTime={at}>{shortTime(new Date(at))}</time>
+const when = (at: string) => <Time at={at}>{shortTime(new Date(at))}</Time>
 const failure = (e: unknown) => (e instanceof ApiError && e.detail) || 'That did not work. Check your connection and try again.'
 
 /** Admin → Status page: set components' states by hand, post incidents and maintenance, update and resolve them (spec §19.6). */

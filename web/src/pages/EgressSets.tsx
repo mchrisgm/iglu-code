@@ -9,9 +9,10 @@ import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 import { ObjectTabs } from './History'
+import { dateFormat } from '../time'
 
 const manage = 'catalog.egress.manage'
-const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' }).format
+const day = dateFormat({ dateStyle: 'medium', timeZone: 'UTC' }).format
 const dueOn = (due: string) => day(new Date(`${due}T00:00:00Z`))
 const plural = new Intl.PluralRules('en')
 const counted = (n: number, one: string, other: string) => `${n} ${plural.select(n) === 'one' ? one : other}`

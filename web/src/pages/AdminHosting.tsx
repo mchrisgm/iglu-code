@@ -7,8 +7,9 @@ import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 import './hosting.css'
 import './igloo-page.css'
+import { dateFormat } from '../time'
 
-const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
+const day = dateFormat({ dateStyle: 'medium' }).format
 
 const filters = [
   { id: '', label: 'All' },

@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useOutletContext, useSearchParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type AdminUser, type Me } from '../api/client'
-import { Button, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { Button, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField, Time } from '../components'
 import { SignOut } from './Admins'
 import { providerName } from './profileCopy'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { MergeUser } from './MergeUser'
 import { about, standing, usersPath } from './userView'
+import { dateFormat } from '../time'
 
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const dateTime = dateFormat({ dateStyle: 'medium', timeStyle: 'short' })
 
 type Found = { users: AdminUser[]; more: boolean }
 type Doing = { what: 'suspend' | 'sign-out' | 'merge' | 'step-up'; user: AdminUser }
@@ -157,7 +158,7 @@ export function Users() {
                     <span>
                       {u.last_login_at ? (
                         <>
-                          Last signed in <time dateTime={u.last_login_at}>{dateTime.format(new Date(u.last_login_at))}</time>
+                          Last signed in <Time at={u.last_login_at}>{dateTime.format(new Date(u.last_login_at))}</Time>
                         </>
                       ) : (
                         'Never signed in'

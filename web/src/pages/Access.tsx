@@ -1,17 +1,18 @@
 import { useId, useState, type FormEvent } from 'react'
 import { ApiError, getJSON, post, sendJSON, type AccessRequest, type Entitlement, type SettingCategory, type SettingDefinition } from '../api/client'
-import { Button, Dialog, EmptyState, ErrorState, Icon, StatusBadge, TextField } from '../components'
+import { Button, Dialog, EmptyState, ErrorState, Icon, StatusBadge, TextField, Time } from '../components'
 import { daysWords, locked, requestState } from './accessView'
 import { decidedBy, fromWords } from './policyView'
 import { SettingControl } from './SettingControl'
 import { parse, toInput, type Input } from './settingsEdit'
 import { showValue } from './settingsView'
 import { useLoad } from './useLoad'
+import { dateFormat } from '../time'
 
 type Fields = { max_days: number; fields: SettingDefinition[]; categories: SettingCategory[] }
 
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-const at = (iso: string) => <time dateTime={iso}>{dateTime.format(new Date(iso))}</time>
+const dateTime = dateFormat({ dateStyle: 'medium', timeStyle: 'short' })
+const at = (iso: string) => <Time at={iso}>{dateTime.format(new Date(iso))}</Time>
 
 /**
  * What you can use, with a lock on what you cannot and Request access on

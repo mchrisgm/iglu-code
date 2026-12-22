@@ -16,8 +16,9 @@ type SavePoint = components['schemas']['SavePoint']
 import './dashboard.css'
 import { dayText } from './pendingView'
 import { quickStarts, stepIgloos, type QuickStart } from './onboardingView'
+import { dateFormat } from '../time'
 
-const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
+const when = dateFormat({ dateStyle: 'medium', timeStyle: 'short' }).format
 
 /** The signed-in person's igloos as cards, kept current while any is busy (spec §29). */
 export function Dashboard() {

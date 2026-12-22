@@ -4,6 +4,9 @@ This guide is what the help panel (the **?** in the top bar) shows. Each section
 pages it is about in a `routes` comment, so the panel opens at the section for the page you
 are on. Keep sections short and in plain words: they are read in a narrow panel.
 
+Dates and times show in your firm's display time zone. One within a week of now shows how
+far off it is ("in 3 hours"); point at it for the full date and time.
+
 ## Your dashboard
 <!-- routes: / -->
 
