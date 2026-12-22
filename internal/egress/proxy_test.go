@@ -430,3 +430,21 @@ func TestUnreachableNamesTheInternalAddress(t *testing.T) {
 		}
 	}
 }
+
+// §7.5: a listed literal still has its address checked, and is not resolved.
+func TestAListedIPLiteralStillHasItsAddressChecked(t *testing.T) {
+	rules := Rules{Data: []string{"10.20.1.5", "127.0.0.1", "192.168.1.1"}, DataNetworks: []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")},
+		Always: []string{"[fd00::5]:8443"}, Internal: []string{"[fd00::5]:8443"}, InternalNetworks: []netip.Prefix{netip.MustParsePrefix("fd00::/8")}}
+	p := &Proxy{Resolve: func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("asked DNS") }}
+	for _, tc := range []struct {
+		host string
+		port int
+		want string
+	}{
+		{"10.20.1.5", 443, ""}, {"fd00::5", 8443, ""}, {"127.0.0.1", 443, DenyInternal}, {"192.168.1.1", 443, DenyInternal},
+	} {
+		if _, got := p.publicAddrs(t.Context(), rules, tc.host, tc.port); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.host, got, tc.want)
+		}
+	}
+}

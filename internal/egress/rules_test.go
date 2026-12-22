@@ -85,3 +85,26 @@ func TestAttachedDataIsAllowedInEveryMode(t *testing.T) {
 		}
 	}
 }
+
+// §7.5: an IP literal passes only on an exact match with a data source or a
+// profile registry.
+func TestAnIPLiteralPassesOnlyWhenListedExactly(t *testing.T) {
+	r := Rules{Mode: "open", Domains: []string{"10.0.0.7"},
+		Always: []string{"10.0.0.5", entryOf("https://[fd00::5]:8443/pypi/"), entryOf("http://10.0.0.6/")},
+		Data:   []string{"93.184.216.34:8443"}, Internal: []string{"10.0.0.5"}}
+	for _, tc := range []struct {
+		host string
+		port int
+		ok   bool
+	}{
+		{"10.0.0.5", 443, true}, {"10.0.0.5", 80, false}, {"fd00::5", 8443, true}, {"[fd00::5]", 8443, true}, {"fd00::5", 443, false},
+		{"10.0.0.6", 80, true}, {"93.184.216.34", 8443, true}, {"93.184.216.34", 443, false},
+		{"10.0.0.7", 443, false},        // a domain list is no allowed set
+		{"::ffff:10.0.0.5", 443, false}, // exact
+		{"10.0.0.50", 443, false}, {"8.8.8.8", 443, false},
+	} {
+		if ok, why := r.Allows(tc.host, tc.port); ok != tc.ok || (!ok && why != DenyIPLiteral) {
+			t.Errorf("%s:%d = %v %q", tc.host, tc.port, ok, why)
+		}
+	}
+}

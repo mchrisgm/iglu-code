@@ -207,7 +207,9 @@ In every mode:
 - A domain means port 443. Another port must be listed with the host, such as
   `git.example.com:8443`. `*.example.com` covers every subdomain, but not
   `example.com` itself.
-- IP addresses are refused, and so is any name that resolves to an address that is
+- A request for an IP address is refused unless that address and port are exactly an
+  attached data source's or a profile registry's; the address is then checked like a
+  resolved one. A name is refused when it resolves to an address that is
   not public (private, loopback, link-local, shared or reserved). The proxy connects
   to the address it checked, so a name cannot be pointed inside the firm. The
   exceptions are attached data sources (inside `data.allowed_cidrs`) and the

@@ -144,7 +144,13 @@ func (p *Proxy) publicAddrs(ctx context.Context, rules Rules, host string, port 
 	if resolve == nil {
 		resolve = lookup
 	}
-	addrs, err := resolve(ctx, host)
+	var addrs []netip.Addr
+	var err error
+	if a, ok := literal(host); ok {
+		addrs = []netip.Addr{a}
+	} else {
+		addrs, err = resolve(ctx, host)
+	}
 	if err != nil || len(addrs) == 0 {
 		return nil, DenyUnresolved
 	}

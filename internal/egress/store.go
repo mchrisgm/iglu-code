@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/netip"
 	"net/url"
 	"strings"
@@ -187,7 +188,7 @@ func entryOf(address string) string {
 	if port == "" || port == "443" {
 		return host
 	}
-	return host + ":" + port
+	return net.JoinHostPort(host, port) // brackets an IPv6 address
 }
 
 // AuditDenied logs a refusal and records it as an egress.deny audit event.
