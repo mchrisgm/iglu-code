@@ -368,3 +368,19 @@ func TestEventsFromAnEditorsDeepLinkAreTagged(t *testing.T) {
 		t.Errorf("verify %+v", v)
 	}
 }
+
+func TestAServerKeyIsMadeOnceForEachName(t *testing.T) {
+	ctx := context.Background()
+	l, _ := newLog(t)
+	a, err := l.ServerKey(ctx, "ssh_gateway.host_key")
+	if err != nil || len(a) != 32 {
+		t.Fatalf("%d bytes, %v", len(a), err)
+	}
+	again, err := l.ServerKey(ctx, "ssh_gateway.host_key")
+	if err != nil || !bytes.Equal(a, again) {
+		t.Errorf("the second read differs, %v", err)
+	}
+	if other, err := l.ServerKey(ctx, "other"); err != nil || bytes.Equal(a, other) {
+		t.Errorf("two names share a key, %v", err)
+	}
+}

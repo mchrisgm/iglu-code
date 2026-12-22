@@ -2,9 +2,13 @@ package igloos
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
 
 // site adds a live port site to the igloo.
@@ -42,5 +46,47 @@ func TestReconcileServesSitesAndOpensTheirPortsToIgluOnly(t *testing.T) {
 	}
 	if len(ports) != 2 {
 		t.Errorf("site rules for %v, want 40000 and 40001 (not the paused site)", ports)
+	}
+}
+
+// Only an igloo that takes connections from a local editor has a way in to its
+// SSH server, and only from Iglu (spec §26.3).
+func TestTheSSHPortOpensWithTheLocalEditor(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	policy := maps.Clone(generous)
+	policy["sync.local_ide"], policy["features.file_download"], policy["features.file_upload"] = `"ssh_gateway"`, `"on"`, `"on"`
+	id, d, r := f.running(t, policy)
+	ssh := func() (from []string) {
+		rules, err := f.fake.FirewallRules(ctx, proxmox.FakeNode, f.vmidOf(t, id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, rule := range rules {
+			if rule.Type == "in" && rule.Dport == "22" {
+				from = append(from, rule.Action+" "+rule.Source)
+			}
+		}
+		return from
+	}
+	for _, c := range []struct {
+		setting, policy string
+		want            []string
+	}{
+		{"off", "ssh_gateway", nil},
+		{"ssh_gateway", "ssh_gateway", []string{"ACCEPT " + testNetwork.Internal.String()}},
+		{"ssh_gateway", "off", nil},
+	} {
+		policy["sync.local_ide"] = `"` + c.policy + `"`
+		f.exec(t, `UPDATE igloos SET settings_json = settings_json || jsonb_build_object('sync.local_ide', $2::text, 'features.file_download', 'on', 'features.file_upload', 'on') WHERE id = $1`, id, c.setting)
+		if err := r.Pass(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if got := ssh(); !slices.Equal(got, c.want) {
+			t.Errorf("%s, policy %s: %q, want %q", c.setting, c.policy, got, c.want)
+		}
+		if on := d.applied[len(d.applied)-1].SSH; on != (c.want != nil) {
+			t.Errorf("%s, policy %s: the agent was told %v", c.setting, c.policy, on)
+		}
 	}
 }

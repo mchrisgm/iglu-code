@@ -113,7 +113,7 @@ func (s *Service) haltStray(ctx context.Context, ig Igloo, mode string, by audit
 	name := "stop"
 	switch mode {
 	case SaveAndStop:
-		err = s.stopWork(ctx, ig)
+		err = s.shutDown(ctx, ig)
 	case HardStop:
 		name = "hard_stop"
 		err = s.task(ctx, func() (string, error) { return s.pve.Stop(ctx, ig.Node, int(ig.Vmid.Int32)) })

@@ -174,8 +174,13 @@ SELECT json_build_object(
       FROM sessions s WHERE s.user_id = @user_id),
   'cli_sign_ins', (SELECT coalesce(json_agg(json_build_object('machine', c.machine, 'os', c.os, 'client_version', c.client_version, 'ip', c.ip, 'scopes', c.scopes, 'created_at', c.created_at, 'last_used_at', c.last_used_at, 'expires_at', c.expires_at) ORDER BY c.created_at), '[]')
       FROM cli_tokens c WHERE c.user_id = @user_id),
-  'tunnels', (SELECT coalesce(json_agg(json_build_object('igloo_id', t.igloo_id, 'port', t.port, 'site_id', t.site_id, 'opened_at', t.opened_at, 'closed_at', t.closed_at, 'bytes_in', t.bytes_in, 'bytes_out', t.bytes_out) ORDER BY t.opened_at), '[]')
+  'ssh_keys', (SELECT coalesce(json_agg(json_build_object('label', k.label, 'public_key', k.public_key, 'fingerprint', k.fingerprint, 'created_at', k.created_at, 'expires_at', k.expires_at, 'last_used_at', k.last_used_at) ORDER BY k.created_at), '[]')
+      FROM ssh_keys k WHERE k.user_id = @user_id),
+  'tunnels', (SELECT coalesce(json_agg(json_build_object('kind', t.kind, 'igloo_id', t.igloo_id, 'port', t.port, 'site_id', t.site_id, 'opened_at', t.opened_at, 'closed_at', t.closed_at, 'bytes_in', t.bytes_in, 'bytes_out', t.bytes_out) ORDER BY t.opened_at), '[]')
       FROM tunnels t WHERE t.user_id = @user_id),
+  'editor_settings', (SELECT coalesce(json_agg(json_build_object('saved_at', v.updated_at, 'igloo', i.name, 'extensions', v.extensions_json) ORDER BY v.updated_at), '[]')
+      FROM user_settings_sync v LEFT JOIN igloos i ON i.id = v.source_igloo_id WHERE v.user_id = @user_id),
+  'dotfiles', (SELECT to_json(d) FROM (SELECT provider, repo, script, updated_at FROM user_dotfiles WHERE user_id = @user_id) d),
   'igloos', (SELECT coalesce(json_agg(json_build_object('name', i.name, 'status', i.status, 'legal_hold', i.legal_hold, 'created_at', i.created_at, 'last_active_at', i.last_active_at) ORDER BY i.created_at), '[]')
       FROM igloos i WHERE i.owner_id = @user_id),
   'jobs', (SELECT coalesce(json_agg(json_build_object('igloo', i.name, 'name', j.name, 'type', j.type, 'command', j.argv_json, 'notebook', j.notebook_path, 'parameters', j.params_json, 'variables', j.env_json, 'schedule', nullif(j.schedule_cron, ''), 'created_at', j.created_at) ORDER BY j.created_at), '[]')

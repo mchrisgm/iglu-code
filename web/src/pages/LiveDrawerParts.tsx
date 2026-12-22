@@ -12,9 +12,11 @@ type Detail = components['schemas']['LiveIglooDetail']
 
 const clock = dateFormat({ timeStyle: 'short' })
 
-/** Who is in the igloo now, from the snapshot, and closing a tunnel (spec §19.5). */
+const kinds = { browser: { name: 'Browser', joins: 'in' }, tunnel: { name: 'Tunnel', joins: 'reaches' }, ssh: { name: 'Own editor or terminal', joins: 'over' } }
+
+/** Who is in the igloo now, from the snapshot, and closing a tunnel or an SSH connection (spec §19.5). */
 export function DrawerSessions({ igloo: ig, permissions }: { igloo: LiveIgloo; permissions: string[] }) {
-  // A closed tunnel stays in the snapshot for some seconds.
+  // A closed one stays in the snapshot for some seconds.
   const [closing, setClosing] = useState<string[]>([])
   const [failed, setFailed] = useState(false)
   const close = (id: string) => {
@@ -31,27 +33,27 @@ export function DrawerSessions({ igloo: ig, permissions }: { igloo: LiveIgloo; p
       <p className="live__muted">With more than one Iglu server, this lists only the browsers connected through one of them.</p>
       {failed && (
         <p className="notice notice--error" role="alert">
-          Unable to close the tunnel. Check your connection and try again.
+          Unable to close the connection. Check your connection and try again.
         </p>
       )}
       {ig.sessions.length === 0 ? (
-        <p className="live__muted">Nobody has the igloo open in a browser or through a tunnel now.</p>
+        <p className="live__muted">Nobody has the igloo open in a browser, through a tunnel or over SSH now.</p>
       ) : (
         <ul className="rows" aria-label="Open sessions">
           {ig.sessions.map((s) => (
             <li key={s.id ?? `${s.app}-${s.since}`}>
               <div className="rows__title">
-                {s.user} {s.kind === 'tunnel' ? 'reaches' : 'in'} {s.app}
+                {s.user} {kinds[s.kind].joins} {s.app}
               </div>
               <div className="rows__meta">
                 <span>
-                  {s.kind === 'tunnel' ? 'Tunnel' : 'Browser'}, since <Time at={s.since} exact>{clock.format(new Date(s.since))}</Time>
+                  {kinds[s.kind].name}, since <Time at={s.since} exact>{clock.format(new Date(s.since))}</Time>
                 </span>
               </div>
               {s.id && permissions.includes('igloos.control') && (
                 <div className="page__actions">
-                  <Button variant="ghost" loading={closing.includes(s.id)} onClick={() => close(s.id!)} aria-label={`Close tunnel to ${s.app}`} data-tour="live-close-tunnel">
-                    Close tunnel
+                  <Button variant="ghost" loading={closing.includes(s.id)} onClick={() => close(s.id!)} aria-label={s.kind === 'ssh' ? `Close the SSH connection of ${s.user}` : `Close tunnel to ${s.app}`} data-tour="live-close-tunnel">
+                    {s.kind === 'ssh' ? 'Close connection' : 'Close tunnel'}
                   </Button>
                 </div>
               )}

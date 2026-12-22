@@ -55,7 +55,20 @@ describe('eventText', () => {
     expect(eventText({ at: '', kind: 'settings.edited', by: 'Kim Khan', keys: ['igloos.cores'] })).toBe('Settings changed by Kim Khan: igloos.cores')
     expect(eventText({ at: '', kind: 'clone.failed', repo: 'acme/api' })).toBe('Couldn’t clone acme/api')
   })
+  it('says what became of the person’s own editor setup', () => {
+    const at = ''
+    expect(eventText({ at, kind: 'settings.extensions', installed: ['a.b'], skipped: ['c.d', 'e.f'], not_installed: [{ id: 'g.h', error: 'not found' }] })).toBe(
+      'Installed editor extensions: a.b. Skipped by policy: c.d, e.f. Couldn’t install g.h (not found).',
+    )
+    expect(eventText({ at, kind: 'settings.extensions' })).toBe('Editor extensions are up to date')
+    expect(eventText({ at, kind: 'dotfiles.applied', repo: 'ana/dotfiles', script: 'install.sh' })).toBe('Applied dotfiles from ana/dotfiles: ran install.sh')
+    expect(eventText({ at, kind: 'dotfiles.applied', repo: 'ana/dotfiles', linked: ['.bashrc', '.vimrc'] })).toBe('Applied dotfiles from ana/dotfiles: linked .bashrc, .vimrc')
+    expect(eventText({ at, kind: 'dotfiles.applied', repo: 'ana/dotfiles' })).toBe('Applied dotfiles from ana/dotfiles: nothing to link')
+    expect(eventText({ at, kind: 'dotfiles.failed', error: 'timed out' })).toBe('Couldn’t apply dotfiles: timed out')
+  })
   it('marks failures', () => {
+    expect(eventFailed({ at: '', kind: 'settings.extensions', installed: ['a.b'], skipped: ['c.d'] })).toBe(false)
+    expect(eventFailed({ at: '', kind: 'settings.extensions', not_installed: [{ id: 'g.h', error: 'x' }] })).toBe(true)
     expect(eventFailed({ at: '', kind: 'clone.failed' })).toBe(true)
     expect(eventFailed({ at: '', kind: 'action.done' })).toBe(false)
   })

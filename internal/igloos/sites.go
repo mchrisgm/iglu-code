@@ -72,9 +72,10 @@ func (s *Service) ListeningPorts(ctx context.Context, ig Igloo) (agentapi.Ports,
 	return agent.ListeningPorts(ctx)
 }
 
-// firewall is the igloo's firewall: the baseline, and an IN rule from Iglu
-// to each relay and static port of a site its agent serves (spec §24.1).
-func (s *Service) firewall(ctx context.Context, cfg network.Config, id pgtype.UUID) ([]proxmox.Rule, error) {
+// firewall is the igloo's firewall: the baseline, an IN rule from Iglu to
+// each relay and static port of a site its agent serves (spec §24.1), and one
+// to its SSH server when a local editor may connect (spec §26.3).
+func (s *Service) firewall(ctx context.Context, cfg network.Config, id pgtype.UUID, settings []byte) ([]proxmox.Rule, error) {
 	sites, err := store.New(s.pool).SitesOfIgloo(ctx, id)
 	if err != nil {
 		return nil, err
@@ -85,7 +86,27 @@ func (s *Service) firewall(ctx context.Context, cfg network.Config, id pgtype.UU
 			ports = append(ports, int(site.RelayPort.Int32+site.StaticPort.Int32))
 		}
 	}
-	return append(network.Baseline(cfg, id), network.Sites(cfg, id, ports)...), nil
+	rules := append(network.Baseline(cfg, id), network.Sites(cfg, id, ports)...)
+	ssh, err := LocalEditor(settings)
+	if err != nil {
+		return nil, err
+	}
+	if ssh {
+		rules = append(rules, network.SSH(cfg, id))
+	}
+	return rules, nil
+}
+
+// LocalEditor says whether an igloo's settings let its owner connect an
+// editor on their own computer (spec §26.3).
+func LocalEditor(settings []byte) (bool, error) {
+	var v struct {
+		LocalIDE string `json:"sync.local_ide"`
+	}
+	if err := json.Unmarshal(settings, &v); err != nil {
+		return false, fmt.Errorf("the igloo's settings cannot be read: %w", err)
+	}
+	return v.LocalIDE == "ssh_gateway", nil
 }
 
 // SnapshotFolder asks a running igloo's agent for a copy of a folder to

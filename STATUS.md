@@ -892,7 +892,7 @@ Mock mode, tests and docs land with the row. The issues named in a row close wit
 | 7 | Duplicate, transfer and export, with import of a full igloo by an admin (part of [#101](https://github.com/mchrisgm/iglu-code/issues/101) and [#280](https://github.com/mchrisgm/iglu-code/issues/280)) | §25 | 1, 6 | |
 | 8 | Cold archive: archive to `PVE_ARCHIVE_STORAGE`, resume from it, expiry with warnings, legal hold | §12.8 | 7 (backup and restore path) | |
 | 9 | The user CLI: device sign-in, CLI tokens, tunnels, `.localhost` names, `iglu host` (rest of [#285](https://github.com/mchrisgm/iglu-code/issues/285), part of [#101](https://github.com/mchrisgm/iglu-code/issues/101) and [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §24.7 | none | done; signing the command for Windows and macOS is [#382](https://github.com/mchrisgm/iglu-code/issues/382) |
-| 10 | Settings sync, dotfiles and the SSH gateway (rest of [#101](https://github.com/mchrisgm/iglu-code/issues/101), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §26.1 to §26.3 | 9 (session and port rules) | |
+| 10 | Settings sync, dotfiles and the SSH gateway (rest of [#101](https://github.com/mchrisgm/iglu-code/issues/101), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §26.1 to §26.3 | 9 (session and port rules) | done; tried with OpenSSH and mock igloos, not with VS Code or code-server themselves |
 | 11 | `iglu mcp`: read and action tools with previews, policy, audit and limits | §26.4 | 1, 9 | |
 | 12 | Repo-declared setup: `.iglu.yml` and the devcontainer subset, setup steps, suggested sites and jobs ("Add suggested job", §23.4, [#383](https://github.com/mchrisgm/iglu-code/issues/383)) | §11.1 | 1 | |
 | 13 | PR environments: open pull requests on the Repos page, PR igloos, the watcher and the GitHub and Azure DevOps webhooks | §11.2 | 12 (setup steps) | |
@@ -960,6 +960,9 @@ What finished rows leave, with the decision or issue. What needs a P2 feature is
   attestations are not checked (D-612).
 - In the lean mock mode, the seeded igloo is reported missing after a restart, since the mock
   Proxmox keeps nothing (D-620).
+- `deploy/igloo-gateway.nft` drops what an Iglu host off the igloos' bridge opens to igloos, so
+  the agent and the SSH gateway need an address on the bridge until
+  [#386](https://github.com/mchrisgm/iglu-code/issues/386) is done.
 
 **Extras the spec does not ask for**
 

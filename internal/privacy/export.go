@@ -43,7 +43,7 @@ type AuditEvent struct {
 
 // sectionOrder is the order the summary shows the sections in.
 var sectionOrder = []string{"profile", "identities", "groups", "groups_owned", "projects", "roles", "role_activations", "overrides", "access_grants", "invitation",
-	"sessions", "cli_sign_ins", "tunnels", "igloos", "saved_configurations", "jobs", "job_runs", "downloads", "download_decisions", "tutorials", "training_due", "onboarding", "search",
+	"sessions", "cli_sign_ins", "ssh_keys", "tunnels", "editor_settings", "dotfiles", "igloos", "saved_configurations", "jobs", "job_runs", "downloads", "download_decisions", "tutorials", "training_due", "onboarding", "search",
 	"access_requests", "change_requests", "barrier_crossings", "access_reviews", "data_access_requests", "data_access_grants",
 	"personal_secrets", "data_sign_ins", "data_credentials_issued", "azure_devops_link", "ai_policy_acknowledgements",
 	"usage", "metered", "connection_log", "data_usage", "notifications", "muted_notifications", "hosted_sites", "sites_visited"}
@@ -91,6 +91,8 @@ func (s *Service) Collect(ctx context.Context, userID string, self bool) (Export
 	x.NotIncluded = map[string]string{
 		CommandEvents:     "Command audit is not built yet (P2); an officer's export will include them only with a command auditor's co-approval.",
 		SessionRecordings: "Session recording is not built yet (P2); an officer's export will include them only with a command auditor's co-approval.",
+		// A download of the files is subject to the person's file_download.
+		"editor_settings_files": "The text of synced editor settings may hold tokens. The person sees it on Profile, under Editor settings.",
 	}
 	if self {
 		x.NotIncluded[CommandEvents] = "Command logs are never part of your own download."

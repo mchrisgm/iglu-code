@@ -3,6 +3,7 @@ import { ApiError, downloadJSON, getJSON, sendFile, sendJSON, type ConfigBackups
 import { Button, Checkbox, Select, Skeleton, StatusBadge, TextField, Time } from '../components'
 import { applies, blockers, exportKinds, exportSelection, firstExport, firstImport, importRequest, mappingKey, nameOnly, signatureLabel, tally, type ExportChoice, type ImportChoice } from './transferView'
 import { useLoad } from './useLoad'
+import { saveFile } from '../saveFile'
 import { dateFormat } from '../time'
 
 const actionWords = { create: 'Create', update: 'Update', unchanged: 'Unchanged', delete: 'Delete' } as const
@@ -15,16 +16,6 @@ const mappingHelp = {
   key_vault: 'Nothing here uses this name yet. Change it if this Iglu’s vault names it differently.',
   storage: 'Nothing here uses this name yet. Change it if this cluster names its storage differently.',
 } as const
-
-/** Saves a file the browser was given, under its name. */
-function save(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = name
-  a.click()
-  URL.revokeObjectURL(url)
-}
 
 const failure = (e: unknown) => (e instanceof ApiError ? e.detail || 'Iglu could not do that. Try again.' : 'Iglu could not be reached. Check your connection and try again.')
 
@@ -55,7 +46,7 @@ function ExportForm({ categories }: { categories: SettingCategory[] }) {
     downloadJSON('/api/admin/export', selection).then(
       ({ blob, name }) => {
         setBusy(false)
-        save(blob, name)
+        saveFile(blob, name)
       },
       (e: unknown) => {
         setBusy(false)

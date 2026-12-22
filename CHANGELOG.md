@@ -11,6 +11,13 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Settings sync (§26.1): new igloos start with a person's VS Code settings, keyboard shortcuts,
+  snippets and extensions, which Iglu saves from their igloos. Policies turn it on with
+  **Settings sync**.
+- Dotfiles (§26.2): a person picks a repository, and each new igloo clones it and runs its
+  script. Policies turn it on with **Dotfiles**.
+- The SSH gateway (§26.3): people connect their own VS Code or terminal to an igloo with an SSH
+  key. Policies turn it on with **Local editor**, and each igloo has its own switch.
 - The `iglu` command (§24.7), for Windows, macOS and Linux: sign a computer in from the browser,
   open a port of your igloo or your hosted sites on it, list your igloos and start one. Policies
   turn it on with **Local forwarding**. Admins see open tunnels in the live console and can

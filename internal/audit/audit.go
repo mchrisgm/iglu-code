@@ -212,6 +212,17 @@ func (l *Log) userKey(ctx context.Context, q *store.Queries, user pgtype.UUID) (
 	return keyring.Parse("u:" + base64.StdEncoding.EncodeToString(raw))
 }
 
+// ServerKey is 32 random bytes that only this Iglu knows, kept sealed under
+// name and made on first use.
+func (l *Log) ServerKey(ctx context.Context, name string) ([]byte, error) {
+	q := store.New(l.pool)
+	return l.serverOrUserKey(ctx, "server_keys.key:"+name,
+		func() ([]byte, error) { return q.ServerKey(ctx, name) },
+		func(sealed []byte) error {
+			return q.InsertServerKey(ctx, store.InsertServerKeyParams{Name: name, KeyEnc: sealed})
+		})
+}
+
 // UPNIndex is the HMAC under which a UPN is looked up without storing it
 // (spec §21.1). Case does not matter.
 func (l *Log) UPNIndex(ctx context.Context, q *store.Queries, upn string) ([]byte, error) {

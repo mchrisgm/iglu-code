@@ -328,6 +328,7 @@ var environment = []EnvironmentSetting{
 	{Name: "IGLU_WORKSPACE_DOMAIN", Label: "Workspace domain", Help: "The domain igloos' workspaces are served under, each at its own address, so their pages can never act as you in Iglu."},
 	{Name: "IGLU_ALLOW_PATH_WORKSPACES", Label: "Workspaces on Iglu's address", Help: "Serves workspaces under /w/ on Iglu's own address instead. For development and mock mode only."},
 	{Name: "IGLU_SHORT_NAME_ADDR", Label: "Short-name listener", Help: "Where Iglu listens on plain HTTP for bare site names, such as :80, and sends each to its full HTTPS address. Unset, short names are not served."},
+	{Name: "SSH_GATEWAY_PORT", Label: "SSH gateway port", Help: "Where Iglu listens for people's own editors and terminals, 2222 when unset. Write off to run without the SSH gateway."},
 	{Name: "IGLU_MOCK", Label: "Mock mode", Help: "Runs Iglu with made-up people and no real sign-in. Never set it with real users or data."},
 	{Name: "IGLU_DEMO", Label: "Demo data", Help: "With mock mode, 1 adds the demo organisation's igloos, sites and projects, and fresh leaves the setup wizard half done."},
 	{Name: "IGLU_ALLOW_INSECURE_DEV", Label: "Allow plain HTTP", Help: "Lets Iglu run at an address without TLS, for local development only."},

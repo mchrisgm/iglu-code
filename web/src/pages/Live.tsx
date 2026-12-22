@@ -160,6 +160,8 @@ function HeaderStrip({ header }: { header: Header }) {
           <dd>{header.browserSessions} open</dd>
           <dt>Tunnels</dt>
           <dd>{header.tunnels} open</dd>
+          <dt>SSH connections</dt>
+          <dd>{header.sshSessions} open</dd>
           <dt>Hosted sites</dt>
           <dd>{`${header.sitesUp} up, ${header.sitesDown} down`}</dd>
           <dt>Egress refused</dt>

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -22,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/cliapi"
@@ -42,7 +44,8 @@ const (
 	// mostTunnels is how many ports and sites one command may have open.
 	mostTunnels = 100
 	// mostCommands is how many commands one person may have connected, and
-	// allCommands how many everyone may on one server.
+	// allCommands how many everyone may on one server. The same limits hold
+	// for SSH connections, counted apart.
 	mostCommands, allCommands = 20, 1000
 )
 
@@ -53,16 +56,30 @@ const (
 	Stopping   = "stopping"    // this server is stopping
 	NotAllowed = "not_allowed" // the owner's policies changed
 	Unchecked  = "unchecked"   // the checks failed for too long
+	// Unreachable is an SSH connection that never reached its igloo.
+	Unreachable = "unreachable"
 	// The others come from the TunnelsToCut and CloseLostTunnels queries:
 	// killed, not_owner, quarantined, emergency_stop, site_closed and
 	// server_stopped.
 	killed = "killed"
 )
 
+// Object is what the audit log calls t: the first word of its actions, such
+// as tunnel.close, and the type of their target.
+func (t Tunnel) Object() string {
+	if t.SSH {
+		return "ssh_session"
+	}
+	return "tunnel"
+}
+
 // Details are a tunnel's facts for the audit log: what it reached and, once
 // it closed, why and how many bytes it carried (spec §21).
 func (t Tunnel) Details() map[string]any {
 	d := map[string]any{"igloo_id": t.IglooID}
+	if t.KeyID != "" {
+		d["ssh_key_id"] = t.KeyID
+	}
 	if t.Port > 0 {
 		d["port"] = t.Port
 	}
@@ -78,9 +95,14 @@ func (t Tunnel) Details() map[string]any {
 // Caller is who opened the WebSocket, and with which sign-in.
 type Caller struct{ UserID, TokenID string }
 
-// Tunnel is one port or site a command has open, or had.
+// Tunnel is one port or site a command has open, or had, or one connection
+// through the SSH gateway (spec §26.3).
 type Tunnel struct {
 	ID, IglooID, UserID string
+	// KeyID is the registered key an SSH connection came with, and empty for
+	// the command's tunnels. An SSH connection has no Port and no SiteID.
+	KeyID string
+	SSH   bool
 	// SiteID is set for a hosted site, and Port 0 for one without an app.
 	SiteID            string
 	Port              int
@@ -103,6 +125,7 @@ type Service struct {
 
 	pool     *pgxpool.Pool
 	seats    live.Seats
+	sshSeats live.Seats
 	mu       sync.Mutex
 	commands map[*command]struct{}
 	checked  time.Time // the last pass that worked
@@ -111,7 +134,8 @@ type Service struct {
 
 // New returns the service over pool.
 func New(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool, Now: time.Now, commands: map[*command]struct{}{}, seats: live.Seats{PerUser: mostCommands, Total: allCommands}}
+	return &Service{pool: pool, Now: time.Now, commands: map[*command]struct{}{},
+		seats: live.Seats{PerUser: mostCommands, Total: allCommands}, sshSeats: live.Seats{PerUser: mostCommands, Total: allCommands}}
 }
 
 // command is one iglu command's WebSocket.
@@ -138,6 +162,8 @@ type held struct {
 	ctx     context.Context
 	cancel  context.CancelFunc
 	once    sync.Once
+	why     string
+	ports   openPorts // the ports an SSH connection forwards now
 }
 
 func (h *held) now() Tunnel {
@@ -217,8 +243,9 @@ func (c *command) why() string {
 // close ends a tunnel and writes that it did. The caller holds c.mu.
 func (c *command) close(h *held, why string) {
 	h.once.Do(func() {
+		h.why = why // before the cancel: an SSH connection reads it after
 		h.cancel()
-		metrics.TunnelsActive.Dec()
+		h.gauge().Dec()
 		t := h.now()
 		t.Reason = why
 		ctx := context.WithoutCancel(c.ctx)
@@ -361,16 +388,15 @@ func (c *command) reach(ctx context.Context, t target) (*held, dialer, error) {
 		t.site = site.ID.String()
 	}
 	snapshot := site.Type == "static_snapshot"
-	switch {
-	case ig.Status == "quarantined" || string(ig.QuarantineJson) != "{}":
-		return nil, nil, refused(http.StatusForbidden, "quarantined", "%s is quarantined. Contact security.", ig.Name)
-	case snapshot && !site.LiveVersion.Valid:
+	check := ready
+	if snapshot { // Iglu answers for it itself, running or not
+		check = quarantined
+	}
+	if err := check(ig); err != nil {
+		return nil, nil, err
+	}
+	if snapshot && !site.LiveVersion.Valid {
 		return nil, nil, refused(http.StatusConflict, "not_published", "%s is not published yet.", site.Name)
-	case snapshot: // Iglu answers for it itself
-	case ig.NetworkCutAt.Valid:
-		return nil, nil, refused(http.StatusForbidden, "emergency_stop", "%s is cut off from the network by an emergency stop.", ig.Name)
-	case ig.Status != "running" || ig.Ip == nil:
-		return nil, nil, refused(http.StatusConflict, "not_running", "%s is not running (%s). Run iglu start %s.", ig.Name, ig.Status, ig.Name)
 	}
 	h, err := c.hold(ctx, q, t, ig, site)
 	if err != nil {
@@ -428,14 +454,10 @@ func (c *command) hold(ctx context.Context, q *store.Queries, t target, ig store
 	if err := c.s.allowed(ctx, ig.ID, port, t.site != "" && !site.Port.Valid); err != nil {
 		return nil, err
 	}
-	stopped, err := q.IglooUnderStop(ctx, ig.ID)
-	if err != nil {
+	if err := underStop(ctx, q, ig); err != nil {
 		return nil, err
 	}
-	if stopped {
-		return nil, refused(http.StatusForbidden, "emergency_stop", "%s is under an emergency stop.", ig.Name)
-	}
-	row := store.InsertTunnelParams{UserID: ig.OwnerID, IglooID: ig.ID, TokenID: c.token, SiteID: site.ID, Now: at(c.s.Now())}
+	row := store.InsertTunnelParams{Kind: "tunnel", UserID: ig.OwnerID, IglooID: ig.ID, TokenID: c.token, SiteID: site.ID, Now: at(c.s.Now())}
 	if port > 0 {
 		row.Port = pgtype.Int4{Int32: int32(port), Valid: true} //nolint:gosec // PortAllowed bounds it
 	}
@@ -447,11 +469,51 @@ func (c *command) hold(ctx context.Context, q *store.Queries, t target, ig store
 	if site.ID.Valid {
 		h.SiteID = site.ID.String()
 	}
-	h.ctx, h.cancel = context.WithCancel(c.ctx)
-	c.open[t.key()] = h
-	metrics.TunnelsActive.Inc()
-	c.record(context.WithoutCancel(c.ctx), true, h.now())
+	c.keep(t.key(), h)
 	return h, nil
+}
+
+// keep adds an open tunnel to the command. The caller holds c.mu.
+func (c *command) keep(key string, h *held) {
+	h.ctx, h.cancel = context.WithCancel(c.ctx)
+	c.open[key] = h
+	h.gauge().Inc()
+	c.record(context.WithoutCancel(c.ctx), true, h.now())
+}
+
+func (h *held) gauge() prometheus.Gauge {
+	if h.SSH {
+		return metrics.SSHSessionsActive
+	}
+	return metrics.TunnelsActive
+}
+
+// quarantined, ready and underStop say why nobody may connect to an igloo now.
+func quarantined(ig store.Igloo) error {
+	if ig.Status == "quarantined" || string(ig.QuarantineJson) != "{}" {
+		return refused(http.StatusForbidden, "quarantined", "%s is quarantined. Contact security.", ig.Name)
+	}
+	return nil
+}
+
+func ready(ig store.Igloo) error {
+	switch err := quarantined(ig); {
+	case err != nil:
+		return err
+	case ig.NetworkCutAt.Valid:
+		return refused(http.StatusForbidden, "emergency_stop", "%s is cut off from the network by an emergency stop.", ig.Name)
+	case ig.Status != "running" || ig.Ip == nil:
+		return refused(http.StatusConflict, "not_running", "%s is not running (%s). Start it in Iglu, or run iglu start %s.", ig.Name, ig.Status, ig.Name)
+	}
+	return nil
+}
+
+func underStop(ctx context.Context, q *store.Queries, ig store.Igloo) error {
+	stopped, err := q.IglooUnderStop(ctx, ig.ID)
+	if err == nil && stopped {
+		err = refused(http.StatusForbidden, "emergency_stop", "%s is under an emergency stop.", ig.Name)
+	}
+	return err
 }
 
 // allowed says whether the owner's policies and the igloo's settings let a
@@ -464,13 +526,20 @@ func (s *Service) allowed(ctx context.Context, igloo pgtype.UUID, port int, noPo
 	if l.ForwardWhy != "" {
 		return refused(http.StatusForbidden, "forward_not_allowed", "%s", l.ForwardWhy)
 	}
-	if !noPort && !l.PortAllowed(port) {
-		if len(l.Ports) == 0 || !hosting.Hostable(port) {
-			return refused(http.StatusForbidden, "port_not_allowed", "Port %d cannot be used for a tunnel.", port)
-		}
-		return refused(http.StatusForbidden, "port_not_allowed", "Port %d is not one your policies allow. Use one of %s.", port, strings.Join(l.Ports, ", "))
+	if noPort {
+		return nil
 	}
-	return nil
+	return portAllowed(l, port)
+}
+
+func portAllowed(l hosting.Limits, port int) error {
+	if l.PortAllowed(port) {
+		return nil
+	}
+	if len(l.Ports) == 0 || !hosting.Hostable(port) {
+		return refused(http.StatusForbidden, "port_not_allowed", "Port %d cannot be used for a tunnel.", port)
+	}
+	return refused(http.StatusForbidden, "port_not_allowed", "Port %d is not one your policies allow. Use one of %s.", port, strings.Join(l.Ports, ", "))
 }
 
 // Pass checks every tunnel open on this server and saves its bytes. Run it
@@ -565,7 +634,7 @@ func (s *Service) pass(ctx context.Context, now time.Time) error {
 			return fmt.Errorf("tunnel: activity: %w", err)
 		}
 	}
-	cut, err := q.TunnelsToCut(ctx, save.Ids)
+	cut, err := q.TunnelsToCut(ctx, store.TunnelsToCutParams{Ids: save.Ids, Now: at(now)})
 	if err != nil {
 		return fmt.Errorf("tunnel: check: %w", err)
 	}
@@ -579,7 +648,11 @@ func (s *Service) pass(ctx context.Context, now time.Time) error {
 	}
 	s.policies = now
 	for h, c := range open {
-		err := s.allowed(ctx, h.igloo, h.Port, h.Port == 0)
+		check := func() error { return s.allowed(ctx, h.igloo, h.Port, h.Port == 0) }
+		if h.SSH {
+			check = func() error { return s.portsAllowed(ctx, h) }
+		}
+		err := check()
 		if _, no := errors.AsType[*refusal](err); no {
 			c.cut(h, NotAllowed)
 		} else if err != nil {
@@ -591,7 +664,7 @@ func (s *Service) pass(ctx context.Context, now time.Time) error {
 
 // signIns hangs up on commands whose sign-in ended.
 func (s *Service) signIns(ctx context.Context, q *store.Queries, now time.Time) error {
-	commands := s.connected()
+	commands := slices.DeleteFunc(s.connected(), func(c *command) bool { return !c.token.Valid }) // an SSH connection has none
 	if len(commands) == 0 {
 		return nil
 	}
@@ -616,9 +689,12 @@ func (s *Service) signIns(ctx context.Context, q *store.Queries, now time.Time) 
 }
 
 func fromRow(t store.Tunnel) Tunnel {
-	out := Tunnel{ID: t.ID.String(), IglooID: t.IglooID.String(), UserID: t.UserID.String(), Port: int(t.Port.Int32), BytesIn: t.BytesIn, BytesOut: t.BytesOut, Reason: t.CloseReason}
+	out := Tunnel{ID: t.ID.String(), IglooID: t.IglooID.String(), UserID: t.UserID.String(), Port: int(t.Port.Int32), BytesIn: t.BytesIn, BytesOut: t.BytesOut, Reason: t.CloseReason, SSH: t.Kind == "ssh"}
 	if t.SiteID.Valid {
 		out.SiteID = t.SiteID.String()
+	}
+	if t.SshKeyID.Valid {
+		out.KeyID = t.SshKeyID.String()
 	}
 	return out
 }

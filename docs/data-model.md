@@ -2444,6 +2444,26 @@ Containers on Proxmox that no igloo owns.
 
 - `PRIMARY KEY (vmid)`
 
+### Table `igloo_personal`
+
+What an igloo has of its owner's editor settings and dotfiles.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `igloo_id` | `uuid` | no |  |
+| `saved_hash` | `text` | yes |  |
+| `missing_extensions` | `text[]` | no | `'{}'::text[]` |
+| `files_due` | `boolean` | no | `false` |
+| `extensions_due` | `boolean` | no | `false` |
+| `dotfiles_due` | `boolean` | no | `false` |
+| `tries` | `integer` | no | `0` |
+| `problem` | `text` | no | `''::text` |
+| `exported_at` | `timestamp with time zone` | no |  |
+| `busy_until` | `timestamp with time zone` | no |  |
+
+- `PRIMARY KEY (igloo_id)`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
+
 ### Table `igloo_presets`
 
 New-igloo presets.
@@ -3657,6 +3677,26 @@ Hosted sites.
 - Unique index `sites_relay_port`: `(igloo_id, relay_port) WHERE (ended_at IS NULL)`
 - Unique index `sites_static_port`: `(igloo_id, static_port) WHERE (ended_at IS NULL)`
 
+### Table `ssh_keys`
+
+SSH keys for the person's own editor.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `user_id` | `uuid` | no |  |
+| `label` | `text` | no |  |
+| `public_key` | `text` | no |  |
+| `fingerprint` | `text` | no |  |
+| `created_at` | `timestamp with time zone` | no |  |
+| `expires_at` | `timestamp with time zone` | no |  |
+| `last_used_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `ssh_keys_user_id`: `(user_id)`
+- Unique index `ssh_keys_fingerprint_key`: `(fingerprint)`
+
 ### Table `status_days`
 
 How long each component was up on each day.
@@ -3775,7 +3815,7 @@ Required training.
 
 ### Table `tunnels`
 
-Connections the iglu command opened into igloos.
+Connections into igloos from the person's computer: the iglu command's tunnels and SSH.
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -3792,9 +3832,12 @@ Connections the iglu command opened into igloos.
 | `bytes_in` | `bigint` | no | `0` |
 | `bytes_out` | `bigint` | no | `0` |
 | `killed_at` | `timestamp with time zone` | yes |  |
+| `kind` | `text` | no | `'tunnel'::text` |
+| `ssh_key_id` | `uuid` | yes |  |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE SET NULL`
+- `FOREIGN KEY (ssh_key_id) REFERENCES ssh_keys(id) ON DELETE SET NULL`
 - `FOREIGN KEY (token_id) REFERENCES cli_tokens(id) ON DELETE SET NULL`
 - `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
 - Index `tunnels_opened_at`: `(opened_at)`
@@ -3946,6 +3989,21 @@ Encrypts the person's audit fields.
 - `PRIMARY KEY (user_id)`
 - `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
 
+### Table `user_dotfiles`
+
+Dotfiles for new igloos.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `user_id` | `uuid` | no |  |
+| `provider` | `text` | no |  |
+| `repo` | `text` | no |  |
+| `script` | `text` | no |  |
+| `updated_at` | `timestamp with time zone` | no |  |
+
+- `PRIMARY KEY (user_id)`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+
 ### Table `user_overrides`
 
 Per-person setting overrides.
@@ -3964,6 +4022,26 @@ Per-person setting overrides.
 - `PRIMARY KEY (user_id)`
 - `FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL`
 - `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+
+### Table `user_settings_sync`
+
+The person's editor settings for new igloos.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no |  |
+| `user_id` | `uuid` | no |  |
+| `files_enc` | `bytea` | no |  |
+| `extensions_json` | `jsonb` | no |  |
+| `hash` | `text` | no |  |
+| `updated_at` | `timestamp with time zone` | no |  |
+| `source_igloo_id` | `uuid` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (source_igloo_id) REFERENCES igloos(id) ON DELETE SET NULL`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `user_settings_sync_source_igloo_id`: `(source_igloo_id)`
+- Index `user_settings_sync_user_id`: `(user_id, updated_at DESC)`
 
 ### Table `users`
 
