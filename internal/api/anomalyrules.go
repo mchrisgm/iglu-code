@@ -211,7 +211,7 @@ func anomalyRuleEvent(action string, r alerts.Rule) audit.Event {
 
 var alertRefusals = map[string]int{
 	"not_found": http.StatusNotFound, "conflict": http.StatusConflict, "id_taken": http.StatusConflict, "name_taken": http.StatusConflict,
-	"builtin": http.StatusConflict, "invalid": http.StatusUnprocessableEntity,
+	"builtin": http.StatusConflict, "acknowledged": http.StatusConflict, "closed": http.StatusConflict, "invalid": http.StatusUnprocessableEntity,
 }
 
 func alertRefusal(err error) (refused, bool) {

@@ -11,6 +11,41 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const alertForChange = `-- name: AlertForChange :one
+SELECT id, rule_id, rule_name, severity, user_id, igloo_id, subject_key, subject_json, evidence_json, evidence_at, status, status_at, status_by, assignee_id, count, first_at, last_at, resolution_note, actions_json, acting_until, told_at, webhook_due_at, webhook_tries FROM alerts WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) AlertForChange(ctx context.Context, id pgtype.UUID) (Alert, error) {
+	row := q.db.QueryRow(ctx, alertForChange, id)
+	var i Alert
+	err := row.Scan(
+		&i.ID,
+		&i.RuleID,
+		&i.RuleName,
+		&i.Severity,
+		&i.UserID,
+		&i.IglooID,
+		&i.SubjectKey,
+		&i.SubjectJson,
+		&i.EvidenceJson,
+		&i.EvidenceAt,
+		&i.Status,
+		&i.StatusAt,
+		&i.StatusBy,
+		&i.AssigneeID,
+		&i.Count,
+		&i.FirstAt,
+		&i.LastAt,
+		&i.ResolutionNote,
+		&i.ActionsJson,
+		&i.ActingUntil,
+		&i.ToldAt,
+		&i.WebhookDueAt,
+		&i.WebhookTries,
+	)
+	return i, err
+}
+
 const alertLines = `-- name: AlertLines :many
 WITH p AS (
     SELECT $1::text AS signal, $2::uuid AS user_id, $3::uuid AS igloo_id, $4::text AS network, $5::timestamptz AS since
@@ -1283,6 +1318,124 @@ func (q *Queries) LatestAlert(ctx context.Context, arg LatestAlertParams) (Alert
 	return i, err
 }
 
+const listAlerts = `-- name: ListAlerts :many
+SELECT a.id, a.rule_id, a.rule_name, a.severity, a.user_id, a.igloo_id, a.subject_key, a.subject_json, a.evidence_json, a.evidence_at, a.status, a.status_at, a.status_by, a.assignee_id, a.count, a.first_at, a.last_at, a.resolution_note, a.actions_json, a.acting_until, a.told_at, a.webhook_due_at, a.webhook_tries, coalesce(p.display_name, '')::text AS person, coalesce(h.display_name, '')::text AS assignee, coalesce(b.display_name, '')::text AS status_by_name,
+    coalesce(i.name, '')::text AS igloo_name, coalesce(i.status, '')::text AS igloo_status, coalesce(g.name, '')::text AS team
+FROM alerts a
+LEFT JOIN users p ON p.id = a.user_id
+LEFT JOIN users h ON h.id = a.assignee_id
+LEFT JOIN users b ON b.id = a.status_by
+LEFT JOIN igloos i ON i.id = a.igloo_id
+LEFT JOIN groups g ON g.id = (a.subject_json ->> 'group_id')::uuid
+WHERE alert_shown(a.user_id, a.igloo_id, a.subject_json, $1::uuid, $2::bool, $3::text[], $4::uuid[], $5::uuid[], $6::uuid[])
+  AND ($7::uuid IS NULL OR a.id = $7)
+  AND (cardinality($8::text[]) = 0 OR a.status = ANY($8::text[]))
+  AND (cardinality($9::text[]) = 0 OR a.severity = ANY($9::text[]))
+  AND ($10::text IS NULL OR a.rule_id = $10)
+  AND ($11::uuid IS NULL OR a.user_id = $11)
+  AND ($12::uuid IS NULL OR a.igloo_id = $12)
+  AND ($13::uuid IS NULL OR a.assignee_id = $13)
+  AND ($14::uuid IS NULL OR (a.first_at, a.id) < (SELECT c.first_at, c.id FROM alerts c WHERE c.id = $14))
+ORDER BY a.first_at DESC, a.id DESC
+LIMIT $15
+`
+
+type ListAlertsParams struct {
+	Viewer      pgtype.UUID
+	Everywhere  bool
+	CostCentres []string
+	Groups      []pgtype.UUID
+	Barred      []pgtype.UUID
+	Opened      []pgtype.UUID
+	ID          pgtype.UUID
+	Statuses    []string
+	Severities  []string
+	RuleID      pgtype.Text
+	UserID      pgtype.UUID
+	IglooID     pgtype.UUID
+	AssigneeID  pgtype.UUID
+	Before      pgtype.UUID
+	MaxRows     int32
+}
+
+type ListAlertsRow struct {
+	Alert        Alert
+	Person       string
+	Assignee     string
+	StatusByName string
+	IglooName    string
+	IglooStatus  string
+	Team         string
+}
+
+// The alerts a viewer may see (alert_shown), newest first, before another
+// alert. With id, that one alone.
+func (q *Queries) ListAlerts(ctx context.Context, arg ListAlertsParams) ([]ListAlertsRow, error) {
+	rows, err := q.db.Query(ctx, listAlerts,
+		arg.Viewer,
+		arg.Everywhere,
+		arg.CostCentres,
+		arg.Groups,
+		arg.Barred,
+		arg.Opened,
+		arg.ID,
+		arg.Statuses,
+		arg.Severities,
+		arg.RuleID,
+		arg.UserID,
+		arg.IglooID,
+		arg.AssigneeID,
+		arg.Before,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAlertsRow
+	for rows.Next() {
+		var i ListAlertsRow
+		if err := rows.Scan(
+			&i.Alert.ID,
+			&i.Alert.RuleID,
+			&i.Alert.RuleName,
+			&i.Alert.Severity,
+			&i.Alert.UserID,
+			&i.Alert.IglooID,
+			&i.Alert.SubjectKey,
+			&i.Alert.SubjectJson,
+			&i.Alert.EvidenceJson,
+			&i.Alert.EvidenceAt,
+			&i.Alert.Status,
+			&i.Alert.StatusAt,
+			&i.Alert.StatusBy,
+			&i.Alert.AssigneeID,
+			&i.Alert.Count,
+			&i.Alert.FirstAt,
+			&i.Alert.LastAt,
+			&i.Alert.ResolutionNote,
+			&i.Alert.ActionsJson,
+			&i.Alert.ActingUntil,
+			&i.Alert.ToldAt,
+			&i.Alert.WebhookDueAt,
+			&i.Alert.WebhookTries,
+			&i.Person,
+			&i.Assignee,
+			&i.StatusByName,
+			&i.IglooName,
+			&i.IglooStatus,
+			&i.Team,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const longJobs = `-- name: LongJobs :many
 WITH p AS (SELECT $1::timestamptz AS now, $2::float8 AS threshold)
 SELECT r.id AS run_id, j.name AS job_name, r.igloo_id, r.owner_id AS user_id, (date_part('epoch', p.now - r.started_at) / 3600)::float8 AS value
@@ -1461,6 +1614,55 @@ func (q *Queries) NightWork(ctx context.Context, arg NightWorkParams) ([]NightWo
 	for rows.Next() {
 		var i NightWorkRow
 		if err := rows.Scan(&i.UserID, &i.Last, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const openAlertCounts = `-- name: OpenAlertCounts :many
+SELECT a.severity, count(*)::int AS n FROM alerts a
+WHERE a.status IN ('open', 'acknowledged')
+  AND alert_shown(a.user_id, a.igloo_id, a.subject_json, $1::uuid, $2::bool, $3::text[], $4::uuid[], $5::uuid[], $6::uuid[])
+GROUP BY a.severity
+`
+
+type OpenAlertCountsParams struct {
+	Viewer      pgtype.UUID
+	Everywhere  bool
+	CostCentres []string
+	Groups      []pgtype.UUID
+	Barred      []pgtype.UUID
+	Opened      []pgtype.UUID
+}
+
+type OpenAlertCountsRow struct {
+	Severity string
+	N        int32
+}
+
+// How many alerts a viewer may see are not closed yet, by severity.
+func (q *Queries) OpenAlertCounts(ctx context.Context, arg OpenAlertCountsParams) ([]OpenAlertCountsRow, error) {
+	rows, err := q.db.Query(ctx, openAlertCounts,
+		arg.Viewer,
+		arg.Everywhere,
+		arg.CostCentres,
+		arg.Groups,
+		arg.Barred,
+		arg.Opened,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OpenAlertCountsRow
+	for rows.Next() {
+		var i OpenAlertCountsRow
+		if err := rows.Scan(&i.Severity, &i.N); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1672,6 +1874,45 @@ func (q *Queries) SetAlertAction(ctx context.Context, arg SetAlertActionParams) 
 		arg.Action,
 		arg.Was,
 		arg.Becomes,
+		arg.ID,
+	)
+	return err
+}
+
+const setAlertAssignee = `-- name: SetAlertAssignee :exec
+UPDATE alerts SET assignee_id = $1 WHERE id = $2
+`
+
+type SetAlertAssigneeParams struct {
+	AssigneeID pgtype.UUID
+	ID         pgtype.UUID
+}
+
+func (q *Queries) SetAlertAssignee(ctx context.Context, arg SetAlertAssigneeParams) error {
+	_, err := q.db.Exec(ctx, setAlertAssignee, arg.AssigneeID, arg.ID)
+	return err
+}
+
+const setAlertStatus = `-- name: SetAlertStatus :exec
+UPDATE alerts SET status = $1, status_at = $2, status_by = $3, resolution_note = $4, actions_json = $5 WHERE id = $6
+`
+
+type SetAlertStatusParams struct {
+	Status      string
+	At          pgtype.Timestamptz
+	By          pgtype.UUID
+	Note        string
+	ActionsJson []byte
+	ID          pgtype.UUID
+}
+
+func (q *Queries) SetAlertStatus(ctx context.Context, arg SetAlertStatusParams) error {
+	_, err := q.db.Exec(ctx, setAlertStatus,
+		arg.Status,
+		arg.At,
+		arg.By,
+		arg.Note,
+		arg.ActionsJson,
 		arg.ID,
 	)
 	return err

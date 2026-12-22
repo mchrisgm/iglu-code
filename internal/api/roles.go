@@ -360,6 +360,13 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"GetDLPPattern":            "policies.read",
 	"CreateDLPPattern":         "catalog.dlp.manage",
 	"ChangeDLPPattern":         "catalog.dlp.manage",
+	"ListAlerts":               "alerts.read",
+	"GetAlert":                 "alerts.read",
+	"ListAlertAssignees":       "alerts.manage",
+	"AcknowledgeAlert":         "alerts.manage",
+	"AssignAlert":              "alerts.manage",
+	"ResolveAlert":             "alerts.manage",
+	"MarkAlertFalsePositive":   "alerts.manage",
 	"ListAnomalyRules":         "alerts.read",
 	"GetAnomalyRule":           "alerts.read",
 	"CreateAnomalyRule":        "alerts.manage",
@@ -386,6 +393,8 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"GetLiveSnapshot": true, "GetLiveSocket": true, "GetLiveStream": true, "StreamIglooStats": true,
 	// One igloo's lines need its owner in reach; everyone's the whole organisation.
 	"ListPlatformLogs": true, "ListEgressLogs": true, "ListDataLogs": true, "ListEdgeLogs": true,
+	// Alerts show and take what the role covers.
+	"ListAlerts": true, "GetAlert": true, "ListAlertAssignees": true, "AcknowledgeAlert": true, "AssignAlert": true, "ResolveAlert": true, "MarkAlertFalsePositive": true,
 	// The drawer's row actions check the igloo's owner themselves.
 	"GetIglooLiveDetail": true, "GetIglooPorts": true, "GetIglooProcesses": true, "StreamWorkspaceLogs": true, "SendIglooMessage": true,
 	// Capacity lists only the people the role reaches; queue actions check the igloo's owner.

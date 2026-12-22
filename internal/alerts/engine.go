@@ -118,6 +118,8 @@ type Service struct {
 	// barriers over them.
 	Holders    func(ctx context.Context, names []string, person string) ([]string, error)
 	Compliance func(ctx context.Context, person string) ([]string, error)
+	// Handlers lists who may handle an alert about a person, or a team.
+	Handlers func(ctx context.Context, person, group string) ([]string, error)
 	// Barred says whether an information barrier keeps viewer from person.
 	Barred func(ctx context.Context, viewer, person string) (bool, error)
 

@@ -9054,6 +9054,294 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /api/admin/alerts:
+    get:
+      operationId: listAlerts
+      summary: List the alerts anomaly rules raised.
+      description: |
+        Needs `alerts.read` for any part of the organisation (spec §17.4).
+        Newest first, up to `limit`; pass the `next_before` of one page as
+        `before` to get the next. The caller sees alerts about the people and
+        teams their role reaches; one about nobody known, such as failed
+        sign-ins from an address range, needs the whole organisation. Alerts
+        about the caller, or about someone an information barrier keeps from
+        them, are left out.
+      tags: [admin]
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: array
+            maxItems: 4
+            items:
+              $ref: "#/components/schemas/AlertStatus"
+        - name: severity
+          in: query
+          schema:
+            type: array
+            maxItems: 4
+            items:
+              $ref: "#/components/schemas/AlertSeverity"
+        - name: rule
+          in: query
+          description: The id of an anomaly rule.
+          schema: {type: string, maxLength: 64}
+        - name: user
+          in: query
+          description: Alerts about this person.
+          schema: {type: string, format: uuid}
+        - name: igloo
+          in: query
+          description: Alerts about this igloo.
+          schema: {type: string, format: uuid}
+        - name: assignee
+          in: query
+          description: Alerts given to this person.
+          schema: {type: string, format: uuid}
+        - name: before
+          in: query
+          description: Only alerts older than this one.
+          schema: {type: string, format: uuid}
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 200, default: 50}
+      responses:
+        "200":
+          description: The alerts found.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [alerts, unresolved]
+                properties:
+                  alerts:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Alert"
+                  next_before:
+                    type: string
+                    format: uuid
+                    description: Absent on the last page.
+                  unresolved:
+                    $ref: "#/components/schemas/AlertCounts"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/alerts/{alert}:
+    get:
+      operationId: getAlert
+      summary: One alert with its evidence.
+      description: Needs `alerts.read` for whom it is about (spec §17.3).
+      tags: [admin]
+      parameters:
+        - name: alert
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: The alert.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/alerts/{alert}/assignees:
+    get:
+      operationId: listAlertAssignees
+      summary: The people an alert can be given to.
+      description: |
+        Needs `alerts.manage`. Whoever holds it for whom the alert is about,
+        but for that person and anyone an information barrier keeps from them.
+      tags: [admin]
+      parameters:
+        - name: alert
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: The people, by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [people]
+                properties:
+                  people:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PersonRef"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/alerts/{alert}/ack:
+    post:
+      operationId: acknowledgeAlert
+      summary: Say that you are looking at an alert.
+      description: |
+        Needs `alerts.manage` and a recent sign-in. 409 `acknowledged` when
+        someone already did, `closed` when it is closed. Audited as
+        `alert.acknowledge`.
+      tags: [admin]
+      parameters:
+        - name: alert
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: The alert as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertDetail"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/alerts/{alert}/assign:
+    post:
+      operationId: assignAlert
+      summary: Give an alert to someone.
+      description: |
+        Needs `alerts.manage` and a recent sign-in. The person is told. Without
+        `user` it is nobody's again. Audited as `alert.assign`.
+      tags: [admin]
+      parameters:
+        - name: alert
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                user: {type: string, format: uuid}
+      responses:
+        "200":
+          description: The alert as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertDetail"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/alerts/{alert}/resolve:
+    post:
+      operationId: resolveAlert
+      summary: Close an alert.
+      description: |
+        Needs `alerts.manage` and a recent sign-in. Actions that still wait,
+        such as stopping an idle igloo, are cancelled. Audited as
+        `alert.resolve`.
+      tags: [admin]
+      parameters:
+        - name: alert
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [note]
+              properties:
+                note: {type: string, minLength: 1, maxLength: 2000, description: What it was and what was done.}
+      responses:
+        "200":
+          description: The alert as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertDetail"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/alerts/{alert}/false-positive:
+    post:
+      operationId: markAlertFalsePositive
+      summary: Close an alert as a false positive.
+      description: |
+        Needs `alerts.manage` and a recent sign-in. Several about members of
+        one group make Iglu suggest exempting that group from the rule. Audited
+        as `alert.false_positive`.
+      tags: [admin]
+      parameters:
+        - name: alert
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note: {type: string, maxLength: 2000}
+      responses:
+        "200":
+          description: The alert as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertDetail"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/anomaly-rules:
     get:
       operationId: listAnomalyRules
@@ -24246,6 +24534,139 @@ components:
           description: Each approver's decision, oldest first.
           items:
             $ref: "#/components/schemas/DownloadDecision"
+    AlertStatus:
+      type: string
+      enum: [open, acknowledged, resolved, false_positive]
+    AlertCounts:
+      type: object
+      description: Alerts that are open or acknowledged, by severity.
+      required: [low, medium, high, critical]
+      properties:
+        low: {type: integer}
+        medium: {type: integer}
+        high: {type: integer}
+        critical: {type: integer}
+    Alert:
+      type: object
+      description: Something an anomaly rule noticed (spec §17.3).
+      required: [id, rule, severity, status, status_at, summary, count, first_at, last_at]
+      properties:
+        id: {type: string, format: uuid}
+        rule:
+          type: object
+          description: The rule as it was called then; it may be gone.
+          required: [id, name]
+          properties:
+            id: {type: string}
+            name: {type: string}
+        severity:
+          $ref: "#/components/schemas/AlertSeverity"
+        status:
+          $ref: "#/components/schemas/AlertStatus"
+        status_at: {type: string, format: date-time}
+        person:
+          $ref: "#/components/schemas/PersonRef"
+        igloo:
+          $ref: "#/components/schemas/AlertIgloo"
+        team:
+          $ref: "#/components/schemas/NamedRef"
+        summary:
+          type: string
+          description: What happened. It names no person.
+        count:
+          type: integer
+          description: How often the rule fired about the same thing within its cooldown.
+        first_at: {type: string, format: date-time}
+        last_at: {type: string, format: date-time}
+        assignee:
+          $ref: "#/components/schemas/PersonRef"
+    AlertDetail:
+      allOf:
+        - $ref: "#/components/schemas/Alert"
+        - type: object
+          required: [evidence, actions, note]
+          properties:
+            status_by:
+              $ref: "#/components/schemas/PersonRef"
+            note:
+              type: string
+              description: What whoever closed it wrote.
+            evidence:
+              $ref: "#/components/schemas/AlertEvidence"
+            actions:
+              type: array
+              description: What the rule did about it besides raising it.
+              items:
+                $ref: "#/components/schemas/AlertAction"
+    AlertAction:
+      type: object
+      required: [action, status]
+      properties:
+        action:
+          type: string
+          enum: [notify_owner, stop, quarantine, freeze_user]
+        status:
+          type: string
+          description: "`waiting` until `due_at`, while the rule keeps firing."
+          enum: [waiting, pending, done, failed, cancelled]
+        due_at: {type: string, format: date-time}
+        at: {type: string, format: date-time}
+        note:
+          type: string
+          description: Why it failed or was cancelled.
+    AlertEvidence:
+      type: object
+      description: What the rule measured, over its window, and what was recorded behind it.
+      required: [label, unit, value, threshold, window_minutes, step_minutes, series, lines]
+      properties:
+        label:
+          type: string
+          description: What was measured.
+        unit:
+          type: string
+          enum: [percent, gb, count, times, hours]
+        value: {type: number, format: double}
+        threshold: {type: number, format: double}
+        baseline:
+          type: number
+          format: double
+          description: What is usual, for a rule that compares with it.
+        window_minutes: {type: integer}
+        step_minutes:
+          type: integer
+          description: The minutes each point of the series covers; 0 without a series.
+        series:
+          type: array
+          items:
+            $ref: "#/components/schemas/AlertPoint"
+        lines:
+          type: array
+          description: At most ten. Hosts, sources and counts, never a command.
+          items:
+            $ref: "#/components/schemas/AlertLine"
+    AlertIgloo:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        status:
+          type: string
+          description: Absent when the igloo is gone.
+    AlertPoint:
+      type: object
+      required: [at, value]
+      properties:
+        at: {type: string, format: date-time}
+        value: {type: number, format: double}
+    AlertLine:
+      type: object
+      required: [at, what, count, outcome]
+      properties:
+        at: {type: string, format: date-time}
+        what: {type: string}
+        count: {type: integer, format: int64}
+        outcome: {type: string}
     AlertSeverity:
       type: string
       enum: [low, medium, high, critical]

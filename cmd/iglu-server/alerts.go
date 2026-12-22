@@ -26,11 +26,10 @@ func newAlerts(cfg config, pool *pgxpool.Pool, config *settings.Service, log *au
 	s.WebhookSecret, s.BaseURL, s.Country = cfg.alertWebhookSecret, cfg.baseURL, cfg.country
 	s.Holders = access.HoldersOver
 	s.Compliance = func(ctx context.Context, person string) ([]string, error) {
-		on, err := access.ResourceOf(ctx, person)
-		if err != nil {
-			return nil, err
-		}
-		return access.HoldersOn(ctx, "barriers.manage", on)
+		return access.HoldersAbout(ctx, "barriers.manage", person, "")
+	}
+	s.Handlers = func(ctx context.Context, person, group string) ([]string, error) {
+		return access.HoldersAbout(ctx, "alerts.manage", person, group)
 	}
 	s.Barred = func(ctx context.Context, viewer, person string) (bool, error) {
 		return barredFor(ctx, wall, access, viewer, person)

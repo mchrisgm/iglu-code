@@ -105,11 +105,10 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 	watch := alerts.New(pool, config)
 	watch.Audit, watch.Notices, watch.Holders = log, notify.New(pool), access.HoldersOver
 	watch.Compliance = func(ctx context.Context, person string) ([]string, error) {
-		on, err := access.ResourceOf(ctx, person)
-		if err != nil {
-			return nil, err
-		}
-		return access.HoldersOn(ctx, "barriers.manage", on)
+		return access.HoldersAbout(ctx, "barriers.manage", person, "")
+	}
+	watch.Handlers = func(ctx context.Context, person, group string) ([]string, error) {
+		return access.HoldersAbout(ctx, "alerts.manage", person, group)
 	}
 	return New(Config{
 		Alerts:          watch,

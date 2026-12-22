@@ -25,7 +25,7 @@ func TestAnomalyRulesAreManagedUnderChangeApproval(t *testing.T) {
 	if len(list.Rules) != 17 || i < 0 || !list.Rules[i].Builtin || *list.Rules[i].Condition.StopAfterMinutes != 120 || list.Rules[i].Condition.Hosts != nil {
 		t.Fatalf("rules = %+v", list.Rules)
 	}
-	if n := len(list.Signals); n != 19 || list.Signals[0].Id != "cpu" || list.Signals[0].Unit != Percent {
+	if n := len(list.Signals); n != 19 || list.Signals[0].Id != "cpu" || list.Signals[0].Unit != AnomalySignalUnitPercent {
 		t.Errorf("%d signals, first %+v", n, list.Signals[0])
 	}
 

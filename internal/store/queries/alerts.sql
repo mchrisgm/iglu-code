@@ -343,3 +343,42 @@ DELETE FROM alerts WHERE id IN (
     WHERE a.last_at < @before AND a.status IN ('resolved', 'false_positive')
       AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND (h.id = a.igloo_id OR h.owner_id = a.user_id))
     LIMIT @max_rows);
+
+-- name: ListAlerts :many
+-- The alerts a viewer may see (alert_shown), newest first, before another
+-- alert. With id, that one alone.
+SELECT sqlc.embed(a), coalesce(p.display_name, '')::text AS person, coalesce(h.display_name, '')::text AS assignee, coalesce(b.display_name, '')::text AS status_by_name,
+    coalesce(i.name, '')::text AS igloo_name, coalesce(i.status, '')::text AS igloo_status, coalesce(g.name, '')::text AS team
+FROM alerts a
+LEFT JOIN users p ON p.id = a.user_id
+LEFT JOIN users h ON h.id = a.assignee_id
+LEFT JOIN users b ON b.id = a.status_by
+LEFT JOIN igloos i ON i.id = a.igloo_id
+LEFT JOIN groups g ON g.id = (a.subject_json ->> 'group_id')::uuid
+WHERE alert_shown(a.user_id, a.igloo_id, a.subject_json, @viewer::uuid, @everywhere::bool, @cost_centres::text[], @groups::uuid[], @barred::uuid[], @opened::uuid[])
+  AND (sqlc.narg(id)::uuid IS NULL OR a.id = sqlc.narg(id))
+  AND (cardinality(@statuses::text[]) = 0 OR a.status = ANY(@statuses::text[]))
+  AND (cardinality(@severities::text[]) = 0 OR a.severity = ANY(@severities::text[]))
+  AND (sqlc.narg(rule_id)::text IS NULL OR a.rule_id = sqlc.narg(rule_id))
+  AND (sqlc.narg(user_id)::uuid IS NULL OR a.user_id = sqlc.narg(user_id))
+  AND (sqlc.narg(igloo_id)::uuid IS NULL OR a.igloo_id = sqlc.narg(igloo_id))
+  AND (sqlc.narg(assignee_id)::uuid IS NULL OR a.assignee_id = sqlc.narg(assignee_id))
+  AND (sqlc.narg(before)::uuid IS NULL OR (a.first_at, a.id) < (SELECT c.first_at, c.id FROM alerts c WHERE c.id = sqlc.narg(before)))
+ORDER BY a.first_at DESC, a.id DESC
+LIMIT @max_rows;
+
+-- name: OpenAlertCounts :many
+-- How many alerts a viewer may see are not closed yet, by severity.
+SELECT a.severity, count(*)::int AS n FROM alerts a
+WHERE a.status IN ('open', 'acknowledged')
+  AND alert_shown(a.user_id, a.igloo_id, a.subject_json, @viewer::uuid, @everywhere::bool, @cost_centres::text[], @groups::uuid[], @barred::uuid[], @opened::uuid[])
+GROUP BY a.severity;
+
+-- name: AlertForChange :one
+SELECT * FROM alerts WHERE id = @id FOR UPDATE;
+
+-- name: SetAlertStatus :exec
+UPDATE alerts SET status = @status, status_at = @at, status_by = @by, resolution_note = @note, actions_json = @actions_json WHERE id = @id;
+
+-- name: SetAlertAssignee :exec
+UPDATE alerts SET assignee_id = sqlc.narg('assignee_id') WHERE id = @id;

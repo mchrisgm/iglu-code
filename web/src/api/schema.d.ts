@@ -5743,6 +5743,160 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the alerts anomaly rules raised.
+         * @description Needs `alerts.read` for any part of the organisation (spec §17.4).
+         *     Newest first, up to `limit`; pass the `next_before` of one page as
+         *     `before` to get the next. The caller sees alerts about the people and
+         *     teams their role reaches; one about nobody known, such as failed
+         *     sign-ins from an address range, needs the whole organisation. Alerts
+         *     about the caller, or about someone an information barrier keeps from
+         *     them, are left out.
+         */
+        get: operations["listAlerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/alerts/{alert}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One alert with its evidence.
+         * @description Needs `alerts.read` for whom it is about (spec §17.3).
+         */
+        get: operations["getAlert"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/alerts/{alert}/assignees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The people an alert can be given to.
+         * @description Needs `alerts.manage`. Whoever holds it for whom the alert is about,
+         *     but for that person and anyone an information barrier keeps from them.
+         */
+        get: operations["listAlertAssignees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/alerts/{alert}/ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say that you are looking at an alert.
+         * @description Needs `alerts.manage` and a recent sign-in. 409 `acknowledged` when
+         *     someone already did, `closed` when it is closed. Audited as
+         *     `alert.acknowledge`.
+         */
+        post: operations["acknowledgeAlert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/alerts/{alert}/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give an alert to someone.
+         * @description Needs `alerts.manage` and a recent sign-in. The person is told. Without
+         *     `user` it is nobody's again. Audited as `alert.assign`.
+         */
+        post: operations["assignAlert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/alerts/{alert}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close an alert.
+         * @description Needs `alerts.manage` and a recent sign-in. Actions that still wait,
+         *     such as stopping an idle igloo, are cancelled. Audited as
+         *     `alert.resolve`.
+         */
+        post: operations["resolveAlert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/alerts/{alert}/false-positive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close an alert as a false positive.
+         * @description Needs `alerts.manage` and a recent sign-in. Several about members of
+         *     one group make Iglu suggest exempting that group from the rule. Audited
+         *     as `alert.false_positive`.
+         */
+        post: operations["markAlertFalsePositive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/anomaly-rules": {
         parameters: {
             query?: never;
@@ -14606,6 +14760,107 @@ export interface components {
             decided_by_me?: boolean;
             /** @description Each approver's decision, oldest first. */
             decisions?: components["schemas"]["DownloadDecision"][];
+        };
+        /** @enum {string} */
+        AlertStatus: "open" | "acknowledged" | "resolved" | "false_positive";
+        /** @description Alerts that are open or acknowledged, by severity. */
+        AlertCounts: {
+            low: number;
+            medium: number;
+            high: number;
+            critical: number;
+        };
+        /** @description Something an anomaly rule noticed (spec §17.3). */
+        Alert: {
+            /** Format: uuid */
+            id: string;
+            /** @description The rule as it was called then; it may be gone. */
+            rule: {
+                id: string;
+                name: string;
+            };
+            severity: components["schemas"]["AlertSeverity"];
+            status: components["schemas"]["AlertStatus"];
+            /** Format: date-time */
+            status_at: string;
+            person?: components["schemas"]["PersonRef"];
+            igloo?: components["schemas"]["AlertIgloo"];
+            team?: components["schemas"]["NamedRef"];
+            /** @description What happened. It names no person. */
+            summary: string;
+            /** @description How often the rule fired about the same thing within its cooldown. */
+            count: number;
+            /** Format: date-time */
+            first_at: string;
+            /** Format: date-time */
+            last_at: string;
+            assignee?: components["schemas"]["PersonRef"];
+        };
+        AlertDetail: components["schemas"]["Alert"] & {
+            status_by?: components["schemas"]["PersonRef"];
+            /** @description What whoever closed it wrote. */
+            note: string;
+            evidence: components["schemas"]["AlertEvidence"];
+            /** @description What the rule did about it besides raising it. */
+            actions: components["schemas"]["AlertAction"][];
+        };
+        AlertAction: {
+            /** @enum {string} */
+            action: "notify_owner" | "stop" | "quarantine" | "freeze_user";
+            /**
+             * @description `waiting` until `due_at`, while the rule keeps firing.
+             * @enum {string}
+             */
+            status: "waiting" | "pending" | "done" | "failed" | "cancelled";
+            /** Format: date-time */
+            due_at?: string;
+            /** Format: date-time */
+            at?: string;
+            /** @description Why it failed or was cancelled. */
+            note?: string;
+        };
+        /** @description What the rule measured, over its window, and what was recorded behind it. */
+        AlertEvidence: {
+            /** @description What was measured. */
+            label: string;
+            /** @enum {string} */
+            unit: "percent" | "gb" | "count" | "times" | "hours";
+            /** Format: double */
+            value: number;
+            /** Format: double */
+            threshold: number;
+            /**
+             * Format: double
+             * @description What is usual, for a rule that compares with it.
+             */
+            baseline?: number;
+            window_minutes: number;
+            /** @description The minutes each point of the series covers; 0 without a series. */
+            step_minutes: number;
+            series: components["schemas"]["AlertPoint"][];
+            /** @description At most ten. Hosts, sources and counts, never a command. */
+            lines: components["schemas"]["AlertLine"][];
+        };
+        AlertIgloo: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description Absent when the igloo is gone. */
+            status?: string;
+        };
+        AlertPoint: {
+            /** Format: date-time */
+            at: string;
+            /** Format: double */
+            value: number;
+        };
+        AlertLine: {
+            /** Format: date-time */
+            at: string;
+            what: string;
+            /** Format: int64 */
+            count: number;
+            outcome: string;
         };
         /** @enum {string} */
         AlertSeverity: "low" | "medium" | "high" | "critical";
@@ -24513,6 +24768,235 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    listAlerts: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["AlertStatus"][];
+                severity?: components["schemas"]["AlertSeverity"][];
+                /** @description The id of an anomaly rule. */
+                rule?: string;
+                /** @description Alerts about this person. */
+                user?: string;
+                /** @description Alerts about this igloo. */
+                igloo?: string;
+                /** @description Alerts given to this person. */
+                assignee?: string;
+                /** @description Only alerts older than this one. */
+                before?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The alerts found. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        alerts: components["schemas"]["Alert"][];
+                        /**
+                         * Format: uuid
+                         * @description Absent on the last page.
+                         */
+                        next_before?: string;
+                        unresolved: components["schemas"]["AlertCounts"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alert: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The alert. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listAlertAssignees: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alert: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The people, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        people: components["schemas"]["PersonRef"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    acknowledgeAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alert: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The alert as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertDetail"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    assignAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alert: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    user?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The alert as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertDetail"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    resolveAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alert: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description What it was and what was done. */
+                    note: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The alert as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertDetail"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    markAlertFalsePositive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alert: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The alert as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertDetail"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     listAnomalyRules: {
