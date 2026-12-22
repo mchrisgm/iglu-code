@@ -551,7 +551,7 @@ SELECT jobs.id, jobs.igloo_id, jobs.owner_id, jobs.name, jobs.type, jobs.argv_js
     coalesce(last.reason, '') AS last_reason, last.exit_code AS last_exit_code, last.queued_at AS last_queued_at, last.ended_at AS last_ended_at
 FROM jobs JOIN igloos ON igloos.id = jobs.igloo_id
 LEFT JOIN LATERAL (SELECT id, job_id, igloo_id, owner_id, status, reason, trigger, due_at, queued_at, started_at, ended_at, exit_code, log_ref, output_files_json, heartbeat_at, igloo_was, start_asked_at, sent_at, settled_at FROM job_runs r WHERE r.job_id = jobs.id ORDER BY r.queued_at DESC, r.id LIMIT 1) last ON true
-WHERE jobs.owner_id = $1 AND igloos.status <> 'deleting' ORDER BY lower(jobs.name), jobs.id
+WHERE jobs.owner_id = $1 AND igloos.status <> 'deleting' ORDER BY jobs.next_run_at NULLS LAST, lower(jobs.name), jobs.id
 `
 
 type JobsOfOwnerRow struct {

@@ -340,6 +340,30 @@ func TestAJobIsHeldToThePoliciesAndToItsForm(t *testing.T) {
 	}
 }
 
+// Spec §33: a policy of off hides jobs, until some are left to look at.
+func TestJobsAreShownToWhoMayRunThemOrHasSome(t *testing.T) {
+	f := newFixture(t)
+	shown := func() bool {
+		t.Helper()
+		got, err := f.svc.Shown(t.Context(), f.owner)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if !shown() {
+		t.Error("not shown to someone who may run jobs")
+	}
+	f.ents["jobs.jobs"] = json.RawMessage(`"off"`)
+	if shown() {
+		t.Error("shown to someone with no jobs whose policies turn them off")
+	}
+	f.exec(t, `INSERT INTO jobs (igloo_id, owner_id, name, type, argv_json, workdir, tz, timeout_minutes) VALUES ($1, $2, 'old', 'run_now', '["true"]', '/home/dev/work', 'UTC', 5)`, f.igloo.ID, f.owner)
+	if !shown() {
+		t.Error("the jobs someone has from before are hidden")
+	}
+}
+
 func TestRunNowRecordsHowTheProgramEnded(t *testing.T) {
 	f := newFixture(t)
 	d := program("train")

@@ -341,7 +341,7 @@ func (s *Service) tell(ctx context.Context, j store.Job, r store.JobRun, by audi
 	if s.Notify == nil || by.UserID == owner { // they did it themselves
 		return
 	}
-	n := Notice{Kind: NoticeFailed, Severity: "warning", Body: r.Reason, Link: "/igloos/" + j.IglooID.String() + "?tab=jobs&run=" + r.ID.String()}
+	n := Notice{Kind: NoticeFailed, Severity: "warning", Body: r.Reason, Link: "/igloos/" + j.IglooID.String() + "?tab=jobs&job=" + j.ID.String() + "&run=" + r.ID.String()}
 	want := "failure"
 	switch r.Status {
 	case "succeeded":

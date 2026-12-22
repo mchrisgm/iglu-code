@@ -18924,6 +18924,11 @@ components:
         welcome_note:
           type: string
           description: The note their invitation left them, shown with the start date.
+        jobs:
+          type: boolean
+          description: |
+            Whether this person may run jobs in their igloos (spec §23.2), or
+            has some, which shows the My jobs page.
         review_items:
           type: integer
           description: |

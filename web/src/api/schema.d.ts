@@ -11206,6 +11206,11 @@ export interface components {
             /** @description The note their invitation left them, shown with the start date. */
             welcome_note?: string;
             /**
+             * @description Whether this person may run jobs in their igloos (spec §23.2), or
+             *     has some, which shows the My jobs page.
+             */
+            jobs?: boolean;
+            /**
              * @description How many items of open access reviews (spec §13.3) this person may
              *     decide, decided or not, which opens the Reviews page.
              */

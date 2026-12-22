@@ -9621,6 +9621,10 @@ type Me struct {
 	// InsecureDev True when Iglu runs with `IGLU_ALLOW_INSECURE_DEV=1`, which every page says (spec §31).
 	InsecureDev *bool `json:"insecure_dev,omitempty"`
 
+	// Jobs Whether this person may run jobs in their igloos (spec §23.2), or
+	// has some, which shows the My jobs page.
+	Jobs *bool `json:"jobs,omitempty"`
+
 	// OwnsGroups Whether this session owns an Iglu group, which opens the Groups
 	// screens without an admin role (counted in Microsoft sessions only,
 	// like roles). For showing screens only: every route checks again.

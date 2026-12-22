@@ -249,6 +249,20 @@ func (s *Service) Mine(ctx context.Context, owner string) ([]Job, error) {
 	return out, err
 }
 
+// Shown says whether a person's pages show jobs: they may run some, or have
+// some from when they could (spec §23.2, off hides them).
+func (s *Service) Shown(ctx context.Context, user string) (bool, error) {
+	ents, err := s.Entitlements(ctx, user)
+	if err != nil {
+		return false, err
+	}
+	if kind := strings.Trim(string(ents["jobs.jobs"]), `"`); kind == RunNow || kind == Scheduled {
+		return true, nil
+	}
+	mine, err := s.Mine(ctx, user)
+	return len(mine) > 0, err
+}
+
 // Get returns one job, its igloo and what may be run there.
 func (s *Service) Get(ctx context.Context, id string) (Job, store.Igloo, Limits, error) {
 	var uid pgtype.UUID

@@ -35,7 +35,7 @@ SELECT sqlc.embed(jobs), igloos.name AS igloo_name, igloos.status AS igloo_statu
     coalesce(last.reason, '') AS last_reason, last.exit_code AS last_exit_code, last.queued_at AS last_queued_at, last.ended_at AS last_ended_at
 FROM jobs JOIN igloos ON igloos.id = jobs.igloo_id
 LEFT JOIN LATERAL (SELECT * FROM job_runs r WHERE r.job_id = jobs.id ORDER BY r.queued_at DESC, r.id LIMIT 1) last ON true
-WHERE jobs.owner_id = @owner_id AND igloos.status <> 'deleting' ORDER BY lower(jobs.name), jobs.id;
+WHERE jobs.owner_id = @owner_id AND igloos.status <> 'deleting' ORDER BY jobs.next_run_at NULLS LAST, lower(jobs.name), jobs.id;
 
 -- name: CountSchedulesOf :one
 -- jobs.max_schedules counts the schedules a person keeps switched on.
