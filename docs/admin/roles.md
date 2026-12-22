@@ -2,7 +2,7 @@
 
 Administering Iglu is built on **permissions**, grouped into **roles**. A role does
 nothing until someone holds it. This page covers giving the first roles; the
-[permissions reference](../permissions-reference.md) lists every permission and what
+[permissions reference](../roles-and-permissions.md) lists every permission and what
 each built-in role holds.
 
 ## Give the first roles with `ROLE_MAP`
@@ -169,7 +169,7 @@ registration does not send it, no admin change goes through. See
 ## Custom roles
 
 `POST /api/admin/roles` creates a role of your own from permissions in the
-[permissions reference](../permissions-reference.md) and the roles it inherits from.
+[permissions reference](../roles-and-permissions.md) and the roles it inherits from.
 It needs `roles.manage`. Iglu refuses a role whose name is taken, one that would
 make a cycle or a chain of more than 6 roles, and one that gives anything its
 creator does not hold for the whole organisation. A role's name is 2 to 63

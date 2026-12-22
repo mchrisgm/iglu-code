@@ -278,7 +278,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
   15 minutes. They grant nothing yet; linking Iglu groups to them comes later.
 - Iglu reads each person's department, job title, cost centre and manager from
   Microsoft at sign-in and every 15 minutes. Nothing uses them yet.
-- The [permissions reference](docs/permissions-reference.md) lists every permission and
+- The [permissions reference](docs/roles-and-permissions.md) lists every permission and
   the built-in roles.
 - `ROLE_MAP` gives built-in roles to Microsoft Entra groups at the first start
   ([Roles and admins](docs/admin/roles.md)). `GET /api/me` lists the permissions the
@@ -447,7 +447,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Iglu connects to Proxmox VE with an API token (`cluster.pve_*` settings and
   `IGLU_PVE_TOKEN_SECRET`). It refuses to start with an igloo storage that cannot hold
   save points, and `/readyz` reports whether Proxmox answers.
-  `scripts/create-pve-token.sh` creates the token with only the privileges Iglu needs.
+  `scripts/create-proxmox-role.sh` creates the token with only the privileges Iglu needs.
   See [Proxmox](docs/admin/proxmox.md).
 - Igloo records and container ids. At each start Iglu lists containers tagged `iglu`
   that no igloo owns (`GET /api/admin/igloos/orphans`, never deleted), and puts igloos
@@ -750,7 +750,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Pages load when first opened, so the first visit downloads less than half as much. If a
   page cannot load after an upgrade, Iglu says so and offers to reload.
 - Deleting an igloo now deletes its backups too. **On Proxmox, run
-  `scripts/create-pve-token.sh` again with the same arguments**: Iglu's role gains
+  `scripts/create-proxmox-role.sh` again with the same arguments**: Iglu's role gains
   `VM.Backup`, without which Iglu sees no backups and cannot restore or remove them. The
   script keeps the token it made the first time. While a new igloo is still waiting to be
   restored from one of the backups, the delete is refused.
@@ -802,7 +802,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - **Update `iglu-hostd` on every node before the server.** It gained actions (save point
   sizes, viewing a stopped igloo's files, the gateway set) and new mount fields that an older
   one refuses, so drives would not mount.
-- **If igloos reach data sources directly, run `IGLU_DATA=1 scripts/create-pve-token.sh`
+- **If igloos reach data sources directly, run `IGLU_DATA=1 scripts/create-proxmox-role.sh`
   again.** Proxmox wants `Sys.Audit` and `Sys.Modify` on `/` before Iglu may keep the
   cluster's IPSets.
 - **An address added only to the gateway's nft set `iglu_services` is removed at the first

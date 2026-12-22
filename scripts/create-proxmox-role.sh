@@ -1,7 +1,7 @@
 #!/bin/sh
 # Creates the Proxmox user, role and API token Iglu uses (spec §12.1, §31).
 # Run it once as root on any node of the cluster:
-#   [IGLU_DATA=1] [IGLU_HA=1] scripts/create-pve-token.sh [pool] [storage] [bridge] [backup storage]
+#   [IGLU_DATA=1] [IGLU_HA=1] scripts/create-proxmox-role.sh [pool] [storage] [bridge] [backup storage]
 # It prints the token secret once; put it in Iglu's environment as
 # IGLU_PVE_TOKEN_SECRET and set cluster.pve_token_id to iglu@pve!iglu.
 set -eu

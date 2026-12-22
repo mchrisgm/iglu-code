@@ -770,7 +770,7 @@ and the two REST calls. A real sign-in needs a GitHub App.
   permissions and parents, no cycle (the error names it, by role name), depth. The
   set is keyed by whatever the caller identifies roles by, so the same code serves
   the built-in roles (by name) and stored ones (by id).
-- **`docs/permissions-reference.md` is generated** from the code, like the settings
+- **`docs/roles-and-permissions.md` is generated** from the code, like the settings
   reference, and checked by a test.
 
 ## D-039: Stored roles (§4.1)
@@ -2730,7 +2730,7 @@ themselves, "including nested groups". It does not say what
   the type. Proxmox unreachable: starts, logs, and `/readyz` reports `proxmox` failing
   (checked at most every 30 s, as §19.1 asks). The Cluster page check comes with that
   page (§15.3).
-- **Token privileges** (`scripts/create-pve-token.sh`, from each endpoint's permission
+- **Token privileges** (`scripts/create-proxmox-role.sh`, from each endpoint's permission
   check in the schema): VM.Allocate, VM.Clone, VM.Audit, VM.Config.CPU/Memory/Disk/
   Network/Options, VM.PowerMgmt, VM.Snapshot, VM.Snapshot.Rollback, VM.Backup (D-185),
   Datastore.AllocateSpace, Datastore.Audit, SDN.Use; granted on the pool, the storage and
@@ -8587,7 +8587,7 @@ Slice 9g.
   once, with no delay setting in the HA resource or group API. Chris accepted Proxmox's
   timing (2026-12-21, #304), so the setting is dropped rather than built.
 - **Token:** listing HA resources needs `Sys.Audit` on `/`, changing them `Sys.Console` on
-  `/` (apidoc). `scripts/create-pve-token.sh` grants both, not propagated, only with
+  `/` (apidoc). `scripts/create-proxmox-role.sh` grants both, not propagated, only with
   `IGLU_HA=1`, since it lets the token put any guest under HA. While the setting is off, a
   token that cannot read HA resources is not an error.
 
@@ -10095,7 +10095,7 @@ real. D-180 to D-186 record what the fixes decided.
   left out. A gateway on a router VM has no `iglu-hostd` and is still kept by hand.
 - **Cluster IPSets need `Sys.Audit` and `Sys.Modify` on `/`** (`rules_modify_permissions`
   in Proxmox's `PVE/Firewall.pm`), which is more than the rest of Iglu needs. So
-  `scripts/create-pve-token.sh` grants them only with `IGLU_DATA=1`, on `/` without
+  `scripts/create-proxmox-role.sh` grants them only with `IGLU_DATA=1`, on `/` without
   propagation, and an installation whose igloos reach no data source directly runs
   without them.
 

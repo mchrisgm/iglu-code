@@ -20,7 +20,7 @@ cluster. Until `cluster.pve_url` is set Iglu runs, but no igloo can be created.
 On any node, as root:
 
 ```sh
-scripts/create-pve-token.sh iglu local-zfs vmbr1   # pool, storage, igloo bridge
+scripts/create-proxmox-role.sh iglu local-zfs vmbr1   # pool, storage, igloo bridge
 ```
 
 It creates the user `iglu@pve`, the role `IgluProvisioner` and the token
@@ -37,7 +37,7 @@ igloos use an SDN VNet instead of a plain bridge, grant the role on
 token may read, and follows only the tasks it started itself.
 
 For [igloo backups](backups.md), pass the backup storage as a fourth argument
-(`scripts/create-pve-token.sh iglu local-zfs vmbr1 pbs`). The role is then also granted
+(`scripts/create-proxmox-role.sh iglu local-zfs vmbr1 pbs`). The role is then also granted
 on `/storage/<backup storage>`, and a second role, `IgluBackupJobs`, gives `Sys.Modify` on
 `/` without propagation: Proxmox checks exactly that to change the cluster's backup jobs.
 

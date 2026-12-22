@@ -4,7 +4,7 @@
 // assignments are stored.
 package roles
 
-//go:generate go run ./gen ../../docs/permissions-reference.md
+//go:generate go run ./gen ../../docs/roles-and-permissions.md
 
 // Permission is one thing a role can allow, such as "igloos.quarantine".
 type Permission string

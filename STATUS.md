@@ -849,7 +849,7 @@ project's files (`audits/p1-audit.md`, `audits/p1-ship-checklist.md`).
     data source lifts its cap on sites; deleting a data source takes its history; a
     waiting request too big to fit holds back its team's new starts until it times out;
     the barrier exemption at sites and download approvals goes by the person, not the
-    session. An install that upgrades without running `scripts/create-pve-token.sh`
+    session. An install that upgrades without running `scripts/create-proxmox-role.sh`
     again leaves backups behind on delete, and nothing warns of it.
   - After this upgrade: removals of access reviews closed earlier that never ran are
     applied at the first pass; `pg_dump` backups need `--no-unlogged-table-data`; and

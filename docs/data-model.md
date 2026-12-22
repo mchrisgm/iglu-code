@@ -120,7 +120,7 @@ Indexes on `user_id` and `expires_at`.
 ## Roles
 
 Created by migration `00008` (spec §4.1). Permissions are a catalogue in code
-([permissions reference](permissions-reference.md)), not a table.
+([permissions reference](roles-and-permissions.md)), not a table.
 
 ### `roles`
 

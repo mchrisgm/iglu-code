@@ -127,7 +127,7 @@ Before turning it on:
 
 1. Set up Proxmox HA: a cluster of three or more nodes and working fencing (the hardware
    watchdog). See the Proxmox VE "High Availability" chapter.
-2. Give the API token the HA privileges: run `IGLU_HA=1 scripts/create-pve-token.sh` with
+2. Give the API token the HA privileges: run `IGLU_HA=1 scripts/create-proxmox-role.sh` with
    your usual arguments. This adds `Sys.Audit` and `Sys.Console` on `/`, not propagated,
    which lets the token put any guest under HA.
 

@@ -228,7 +228,7 @@ APIs) open no firewall rule: the igloo's egress proxy allows their hosts in
 every network mode, and lets them answer with an internal address only inside
 the data networks. Iglu also keeps its own entries of the cluster IPSet
 `iglu_services`, which the igloo gateway forwards to: give its token the rights
-([`IGLU_DATA=1 scripts/create-pve-token.sh`](proxmox.md#create-the-api-token)) and leave
+([`IGLU_DATA=1 scripts/create-proxmox-role.sh`](proxmox.md#create-the-api-token)) and leave
 entries marked `iglu:data` to Iglu.
 
 Within a minute of an attach or detach, and after a reset or restore puts an
