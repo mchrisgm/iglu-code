@@ -210,9 +210,6 @@ func build(ctx context.Context, q *store.Queries, c store.AccessReviewCampaign, 
 		case "iglu_group":
 			group = uuidOf(a.PrincipalID)
 		}
-		// shortcut: a role given to a group is left to every admin, members of
-		// that group included; the group's own members are not excluded until
-		// reviews read effective membership (issue #227).
 		b.add("role_assignment", a.ID.String(), group, user, "", PoolAdmins)
 	}
 	// Roles pre-assigned on invitations (spec §4.2): "<invitation>:" with no

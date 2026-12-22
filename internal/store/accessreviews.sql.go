@@ -87,6 +87,23 @@ func (q *Queries) EndReviewedGrant(ctx context.Context, id pgtype.UUID) (int64, 
 	return result.RowsAffected(), nil
 }
 
+const holdsRolesThrough = `-- name: HoldsRolesThrough :one
+SELECT EXISTS (SELECT 1 FROM role_groups_of($1::uuid) AS g WHERE g = $2::uuid)
+`
+
+type HoldsRolesThroughParams struct {
+	Person  pgtype.UUID
+	GroupID pgtype.UUID
+}
+
+// Whether the person holds the roles given to this group.
+func (q *Queries) HoldsRolesThrough(ctx context.Context, arg HoldsRolesThroughParams) (bool, error) {
+	row := q.db.QueryRow(ctx, holdsRolesThrough, arg.Person, arg.GroupID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const insertReviewCampaign = `-- name: InsertReviewCampaign :one
 INSERT INTO access_review_campaigns (name, scope_group_ids, reviewer_rule, reviewer_ids, cadence, start_at, due_at,
                                      auto_action_on_no_response, previous_id, created_by)
@@ -676,6 +693,9 @@ WHERE ($1::uuid IS NULL OR i.campaign_id = $1::uuid)
   AND ($2::uuid IS NULL OR i.id = $2::uuid)
   AND ($3::uuid IS NULL OR (c.status = 'open'
        AND i.user_id IS DISTINCT FROM $3::uuid
+       -- Nobody reviews a role they hold through its group.
+       AND NOT (i.subject_type = 'role_assignment' AND i.group_id IS NOT NULL
+                AND i.group_id IN (SELECT g FROM role_groups_of($3::uuid) AS g))
        -- Neither person in a crossing reviews it.
        AND NOT EXISTS (SELECT 1 FROM barrier_crossings bc WHERE i.subject_type = 'barrier_crossing' AND bc.id::text = i.subject_id
                        AND coalesce(bc.counterpart_json->>'owner', bc.counterpart_json->>'id') = $3::uuid::text)

@@ -4,6 +4,7 @@
 package accessreviews
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -388,6 +389,9 @@ func (s *Service) Decide(ctx context.Context, id string, r Reviewer, a Action) (
 		case item.AppliedAt.Valid:
 			return errApplied
 		}
+		if through, err := holdsThrough(ctx, q, item, uuidOf(r.UserID)); err != nil || through {
+			return cmp.Or(err, error(errOwn))
+		}
 		if item.SubjectType == "barrier_crossing" {
 			other, err := q.CrossingCounterpart(ctx, item.SubjectID)
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -428,6 +432,15 @@ func (s *Service) Decide(ctx context.Context, id string, r Reviewer, a Action) (
 	return out[0], nil
 }
 
+// holdsThrough reports whether the item is a role given to a group that the
+// person holds it through: it is then their own access.
+func holdsThrough(ctx context.Context, q *store.Queries, item store.AccessReviewItem, person pgtype.UUID) (bool, error) {
+	if item.SubjectType != "role_assignment" || !item.GroupID.Valid {
+		return false, nil
+	}
+	return q.HoldsRolesThrough(ctx, store.HoldsRolesThroughParams{Person: person, GroupID: item.GroupID})
+}
+
 // delegate hands an item to someone else: another owner of the item's
 // group, or for an item outside a group, anyone but its own subject.
 func delegate(ctx context.Context, q *store.Queries, item store.AccessReviewItem, r Reviewer, to string) error {
@@ -437,6 +450,11 @@ func delegate(ctx context.Context, q *store.Queries, item store.AccessReviewItem
 		return &Problem{"invalid", "Choose someone else to delegate to."}
 	case target == item.UserID:
 		return &Problem{"invalid", "Nobody reviews their own access: choose someone else."}
+	}
+	if through, err := holdsThrough(ctx, q, item, target); err != nil {
+		return err
+	} else if through {
+		return &Problem{"invalid", "That person holds this role through the group: choose someone else."}
 	}
 	if item.GroupID.Valid {
 		owner, err := q.IsGroupOwner(ctx, store.IsGroupOwnerParams{GroupID: item.GroupID, UserID: target})

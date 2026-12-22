@@ -551,3 +551,44 @@ func TestOldFirmWideSitesAreReviewed(t *testing.T) {
 		t.Fatalf("narrowed = %v, want %q", narrowed, want)
 	}
 }
+
+func TestNobodyReviewsARoleTheyHoldThroughAGroup(t *testing.T) {
+	pool := newPool(t)
+	ctx := t.Context()
+	mia, ana := person(t, pool, "Mia"), person(t, pool, "Ana")
+	group := row(t, pool, `INSERT INTO groups (name) VALUES ('Ops') RETURNING id::text`)
+	sqlDo(t, pool, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, group, mia)
+	sqlDo(t, pool, `INSERT INTO role_assignments (role_id, principal_type, principal_id)
+		VALUES ($1, 'iglu_group', $2)`, row(t, pool, `INSERT INTO roles (name) VALUES ('reader') RETURNING id::text`), group)
+
+	s := New(pool)
+	s.Now = func() time.Time { return day0 }
+	c, err := s.Create(ctx, Draft{Name: "Quarter", ReviewerRule: "managers", Cadence: "one_off",
+		StartAt: day0, DueAt: day0.AddDate(0, 0, 7), AutoAction: "keep"}, ana)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, _ := s.Items(ctx, c.ID)
+	var role Item
+	for _, i := range items {
+		if i.SubjectType == "role_assignment" && i.GroupID == group {
+			role = i
+		}
+	}
+	admins := func(who string) Reviewer { return Reviewer{UserID: who, Pools: []string{PoolAdmins}} }
+	mine, err := s.Mine(ctx, admins(mia))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range mine {
+		if i.ID == role.ID {
+			t.Fatal("a member of the group is shown the group's own role")
+		}
+	}
+	if _, err := s.Decide(ctx, role.ID, admins(mia), Action{Decision: "keep"}); problem(err) != "own_access" {
+		t.Fatalf("a member deciding = %v", err)
+	}
+	if _, err := s.Decide(ctx, role.ID, admins(ana), Action{Decision: "keep"}); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -120,6 +120,9 @@ WHERE (sqlc.narg(campaign)::uuid IS NULL OR i.campaign_id = sqlc.narg(campaign):
   AND (sqlc.narg(item)::uuid IS NULL OR i.id = sqlc.narg(item)::uuid)
   AND (sqlc.narg(reviewer)::uuid IS NULL OR (c.status = 'open'
        AND i.user_id IS DISTINCT FROM sqlc.narg(reviewer)::uuid
+       -- Nobody reviews a role they hold through its group.
+       AND NOT (i.subject_type = 'role_assignment' AND i.group_id IS NOT NULL
+                AND i.group_id IN (SELECT g FROM role_groups_of(sqlc.narg(reviewer)::uuid) AS g))
        -- Neither person in a crossing reviews it.
        AND NOT EXISTS (SELECT 1 FROM barrier_crossings bc WHERE i.subject_type = 'barrier_crossing' AND bc.id::text = i.subject_id
                        AND coalesce(bc.counterpart_json->>'owner', bc.counterpart_json->>'id') = sqlc.narg(reviewer)::uuid::text)
@@ -210,3 +213,7 @@ SELECT id, owner_id FROM sites
 WHERE ended_at IS NULL AND exposure = 'firm' AND (expires_at IS NULL OR expires_at > now())
   AND created_at < @before
 ORDER BY name;
+
+-- name: HoldsRolesThrough :one
+-- Whether the person holds the roles given to this group.
+SELECT EXISTS (SELECT 1 FROM role_groups_of(@person::uuid) AS g WHERE g = @group_id::uuid);

@@ -163,7 +163,8 @@ them with `POST /api/admin/access-reviews`:
   named people. Nobody reviews their own access: such an item goes to another
   owner, or to the helpdesk (everyone holding `access_requests.decide`) when
   there is none. Role assignments go to admins (`roles.assign`) other than the
-  assignee, and wall crossings to compliance (`barriers.cross_approve`) other than
+  assignee (for a role given to a group, other than anyone who holds it through
+  that group), and wall crossings to compliance (`barriers.cross_approve`) other than
   the two people in them; removing a crossing revokes it.
 - **Cadence:** once, quarterly, every six months or yearly. A recurring review
   schedules its next run when it starts.
