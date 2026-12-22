@@ -354,6 +354,12 @@ func (c *command) reach(ctx context.Context, t target) (*held, dialer, error) {
 	if err != nil || ig.OwnerID.String() != c.caller.UserID {
 		return nil, nil, noIgloo
 	}
+	// One spelling of the ids, because the target's key holds them.
+	if t.site == "" {
+		t.igloo = ig.ID.String()
+	} else {
+		t.site = site.ID.String()
+	}
 	snapshot := site.Type == "static_snapshot"
 	switch {
 	case ig.Status == "quarantined" || string(ig.QuarantineJson) != "{}":

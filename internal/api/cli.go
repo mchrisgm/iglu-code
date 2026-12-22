@@ -108,7 +108,9 @@ func (s *Server) StartDeviceLogin(ctx context.Context, request StartDeviceLoginR
 	}, nil
 }
 
-// GetDeviceToken trades a device code or a refresh token for tokens.
+// GetDeviceToken trades a device code or a refresh token for tokens. Only
+// the general limit per client holds it: both are too long to guess, and a
+// waiting command asks every few seconds.
 func (s *Server) GetDeviceToken(ctx context.Context, request GetDeviceTokenRequestObject) (GetDeviceTokenResponseObject, error) {
 	var tokens clitoken.Tokens
 	err := error(&clitoken.OAuthError{Code: "unsupported_grant_type", Description: "Send a device code or a refresh token."})

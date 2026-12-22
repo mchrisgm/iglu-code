@@ -349,6 +349,10 @@ func TestAnOpenTunnelIsCut(t *testing.T) {
 			if got := get(t, keep, "still"); !strings.HasSuffix(got, "app got still") {
 				t.Errorf("the other tunnel answered %q", got)
 			}
+			// Another way to write the same id is the same target.
+			if why := con.ask(t, "/igloos/"+strings.ToUpper(f.igloo)+"/ports/8501"); c.want == "killed" && why != "killed" {
+				t.Errorf("a killed tunnel opened again: %q", why)
+			}
 		})
 	}
 }

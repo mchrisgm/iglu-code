@@ -26,7 +26,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `barriers` | a user id: who made or changed it (owner) | Information barriers | Compliance | Until the object is deleted; the id stays a bare id once the person is gone |
 | `break_glass` | user id, TOTP secret (encrypted), password hash | The emergency account | Admins | Until break-glass is removed |
 | `change_requests` | author and decider ids, reasons, before and after | Change approval | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
-| `cli_tokens` | user id, machine name, operating system, IP | Machines signed in with the iglu command | The person's iglu command | 30 days after the last use, or until revoked |
+| `cli_tokens` | user id, machine name, operating system, IP | Machines signed in with the iglu command | The person's iglu command | 30 days after the sign-in, or until it ends |
 | `code_quality_blocks` | igloo and owner ids, daily counts | Code-quality hook blocks | Igloos | Until the igloo is deleted |
 | `config_exports` | a user id: who made or changed it | Configuration exports | Admins | `configio.backup_retention_days` for backups; otherwise until deleted |
 | `config_imports` | a user id: who made or changed it; bundles may name people by UPN | Configuration imports | Admins | 30 days for a bundle validated and not imported; otherwise kept |
