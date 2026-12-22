@@ -127,8 +127,8 @@ changes nothing and records nothing, except a refused sign-in.
 | `ca_bundle.create`, `ca_bundle.change`, `ca_bundle.delete` | ca_bundle | A CA bundle is added, changed or deleted. | `name`, `version`, `fingerprints`; none on a deletion |
 | `code_quality_profile.create`, `code_quality_profile.change` | code_quality_profile | A code-quality profile is made or changed. | `name`, `version`, `hooks`, `max_file_kb` |
 | `dlp_pattern.create`, `dlp_pattern.change` | dlp_pattern | A pattern the download check looks for is made or changed. | `name`, `version`, `regex` |
-| `download.request` | download | Someone asks to take files out of an igloo (spec §16.2). | `igloo`, `igloo_name`, `requester`, `files` (paths, sizes, hashes), `total_bytes`, `findings` (how many), `status` |
-| `download.blocked` | igloo | The checks refuse a request; outcome `denied`. | `paths`, `blocked` |
+| `download.request` | download | Someone asks to take files out of an igloo (spec §16.2), or to publish them as a site (§24.2). | `igloo`, `igloo_name`, `requester`, `files` (paths, sizes, hashes), `total_bytes`, `findings` (how many), `status`; for a site also `site`, `site_name`, `file_count` and `files_sha256` over the whole list, with only the first 20 in `files` |
+| `download.blocked` | igloo | The checks refuse a request, to download or to publish; outcome `denied`. | `paths`, `blocked` |
 | `download.approve`, `download.reject` | download | An approver decides one. | as `download.request`, plus `comment` |
 | `download.cancel` | download | Iglu ends a suspended person's waiting request or unused link and deletes its files. No actor. | `igloo`, `igloo_name`, `requester`, `reason` |
 | `download.direct` | igloo | With downloads on, an app of the igloo (JupyterLab, RStudio, VS Code) sends its owner's browser a file: when it is saved, or shown and looks like it holds a secret; `denied` when it is a blocked type or too large. | `app`, `file`, `bytes`, `findings` (how many), or `reason` |
@@ -225,7 +225,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `site.rename` | site | The owner renames it; the old name redirects for 30 days. | each changed field's `before` and `after` |
 | `site.change` | site | The owner changes its target, audience, end or options, or an admin narrows it, or *Iglu (site lifecycle)* narrows it to fit its owner's shrunken policies (with `reason`). | each changed field's `before` and `after` |
 | `site.pause` / `site.resume` | site | The owner takes it offline or puts it back. | `name`, `igloo`, `owner` |
-| `site.publish` | site | The owner copies a snapshot site's folder into a new live version (§24.2). | `version`, `files`, `bytes` |
+| `site.publish` | site | The owner copies a snapshot site's folder into a new live version (§24.2), at once or when an approver agrees. | `version`, `files`, `bytes`, and `request` (the approved download request) |
 | `site.rollback` | site | The owner serves an earlier version again. | `version`, `from` |
 | `site.inspect` | site | Someone with `hosting.inspect` opens a site as an administrator (§24.8). The owner is told unless it is a security investigation. | `reason`, `security_investigation` |
 | `site.suspend` / `site.unsuspend` | site | Someone with `hosting.revoke_any` holds it offline or lifts that; or *Iglu (site lifecycle)* does, while its igloo is quarantined or its owner's policies no longer allow it. | `reason` |

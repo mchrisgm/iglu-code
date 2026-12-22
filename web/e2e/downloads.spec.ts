@@ -101,6 +101,57 @@ test('an owner asks for files, the group owner approves, and the link works once
   await expect(page.getByRole('list', { name: 'Download requests' }).getByRole('listitem').first().getByRole('link', { name: 'Download' })).toHaveCount(0)
 })
 
+test('a site from an igloo whose downloads need approval goes online once an approver agrees', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  const person = people[project]
+  const igloo = `files-${project === 'desktop' ? 'desk' : 'phone'}`
+  const site = `report-${project === 'desktop' ? 'desk' : 'phone'}-${Date.now().toString(36)}`
+  await signInAs(page, 'Microsoft', person)
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+  await freshIgloo(page, igloo)
+  await page.reload()
+  const card = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: igloo }) })
+  await expect(card).toContainText('Running', { timeout: 20_000 })
+  await card.getByRole('link', { name: igloo, exact: true }).click()
+  await page.getByRole('link', { name: 'Hosting' }).click()
+  await page.getByRole('button', { name: 'Host a folder' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Host a site' })
+  await expect(dialog.getByRole('combobox', { name: 'What to host' })).toHaveValue('static_snapshot')
+  await dialog.getByRole('textbox', { name: 'Name' }).fill(site)
+  await dialog.getByRole('textbox', { name: 'Folder' }).fill('results')
+  await dialog.getByRole('button', { name: 'Host it' }).click()
+  await expect(dialog).toBeHidden()
+  await page.getByRole('link', { name: site, exact: true }).click()
+
+  await page.getByRole('button', { name: 'Ask to publish…' }).click()
+  const asking = page.getByRole('dialog', { name: `Ask to publish ${site}` })
+  await asking.getByRole('button', { name: 'Ask to publish' }).click()
+  await expect(asking.getByRole('alert')).toContainText(/reason|why/i)
+  await asking.getByRole('textbox', { name: 'Why it should be published' }).fill('The desk reads the results every morning.')
+  await check(page)
+  await shot(page, 'site-ask-publish', project)
+  await asking.getByRole('button', { name: 'Ask to publish' }).click()
+  await expect(page.locator('[data-tour="site-waiting"]')).toContainText('for approval since')
+  await check(page)
+  await shot(page, 'site-waiting', project)
+  const address = page.url()
+
+  await signInAs(page, 'Microsoft', 'Jane Jones')
+  await page.goto('/approvals')
+  await page.getByRole('link', { name: new RegExp(`${person}.*${site}`) }).click()
+  await expect(page.getByRole('heading', { name: `${person} asks to publish ${site}` })).toBeVisible()
+  await expect(page.locator('[data-tour="download-site"]')).toContainText(`online at once as the site ${site}`)
+  await check(page)
+  await shot(page, 'site-publish-approval', project)
+  await page.getByRole('button', { name: 'Approve' }).click()
+  await expect(page.getByText('Jane Jones approved')).toBeVisible()
+
+  await signInAs(page, 'Microsoft', person)
+  await page.goto(address)
+  await expect(page.locator('[data-tour="site-waiting"]')).toHaveCount(0)
+  await expect(page.locator('[data-tour="site-versions"]')).toContainText('Live')
+})
+
 test('an admin reads the report and adds a pattern to the DLP library', async ({ page }, testInfo) => {
   const project = testInfo.project.name
   await signInAs(page, 'Microsoft', 'Carol Clark')

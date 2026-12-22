@@ -76,15 +76,21 @@ type File struct {
 // Request is a download request.
 type Request struct {
 	ID, IglooID, IglooName, RequesterID, RequesterName, Justification, Status string
-	Files                                                                     []File
-	TotalBytes                                                                int64
-	Checks                                                                    Checks
-	Rules                                                                     Rules
-	ApprovalsNeeded                                                           int
-	AutoApproved, Staged                                                      bool
-	CreatedAt, ExpiresAt                                                      time.Time
-	DecidedAt, LinkExpiresAt                                                  *time.Time
-	UsesLeft                                                                  *int
+	// SiteID and SiteName are set when approving puts the files on a
+	// published site instead of giving a link (spec §24.2).
+	SiteID, SiteName string
+	// Files are every file, except in a list, which holds the first 20 of
+	// FileCount.
+	Files                    []File
+	FileCount                int
+	TotalBytes               int64
+	Checks                   Checks
+	Rules                    Rules
+	ApprovalsNeeded          int
+	AutoApproved, Staged     bool
+	CreatedAt, ExpiresAt     time.Time
+	DecidedAt, LinkExpiresAt *time.Time
+	UsesLeft                 *int
 }
 
 // Checks is what the checks found (spec §16.2 step 4).
@@ -110,6 +116,18 @@ type Ask struct {
 	Settings                        []byte
 	Paths                           []string
 	Justification                   string
+	// Site asks to publish a folder instead: the stage sends whatever it
+	// holds, and Paths is empty.
+	Site *Site
+}
+
+// Site is the published site a request's files are for (spec §24.2).
+type Site struct {
+	ID, Name string
+	MaxFiles int
+	MaxBytes int64
+	// Keep says whether a site may hold a file of this name.
+	Keep func(name string) bool
 }
 
 // Service runs download requests.
@@ -134,6 +152,9 @@ type Service struct {
 	Holders func(ctx context.Context, roles []string, person string) ([]string, error)
 	// Audit records what the sweep ends for suspended people.
 	Audit *audit.Log
+	// Publish puts an approved request's files, sent as a tar, on its site,
+	// once. why is what the site refuses; an error is tried again.
+	Publish func(ctx context.Context, req Request, files io.Reader) (why string, err error)
 }
 
 // New returns a Service staging files in dir.
@@ -157,12 +178,12 @@ func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, er
 		return Request{}, &Problem{Code: "unavailable", Message: "Iglu has no download staging store set up. Ask an admin to set IGLU_DOWNLOAD_STAGING_PATH."}
 	case level == "off":
 		return Request{}, &Problem{Code: "download_off", Message: "This igloo does not allow downloads."}
-	case len(ask.Paths) == 0 || len(ask.Paths) > agentapi.MaxStagedFiles:
+	case ask.Site == nil && (len(ask.Paths) == 0 || len(ask.Paths) > agentapi.MaxStagedFiles):
 		return Request{}, invalid("paths", fmt.Sprintf("Choose 1 to %d files.", agentapi.MaxStagedFiles))
 	case len(ask.Justification) > 2000:
 		return Request{}, invalid("justification", "Keep the reason to 2,000 characters.")
 	case level == "approval" && rules.JustificationRequired && ask.Justification == "":
-		return Request{}, invalid("justification", "Say why you need these files.")
+		return Request{}, invalid("justification", "Say why these files need to leave the igloo.")
 	}
 	for i, p := range ask.Paths { // as the agent names them, so the tar matches
 		ask.Paths[i] = pathpkg.Clean("/" + p)[1:]
@@ -170,12 +191,16 @@ func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, er
 			return Request{}, invalid("paths", "Choose each file once, by its path in the work folder.")
 		}
 	}
-	if level == "on" {
-		rules.AllowedExtensions = nil // only approval asks for listed types (spec §16.1)
+	limit := int64(max(rules.MaxFileMB, 1)) << 20 * int64(len(ask.Paths))
+	if ask.Site != nil {
+		limit = ask.Site.MaxBytes
+	}
+	if level == "on" || ask.Site != nil {
+		rules.AllowedExtensions = nil // only a download under approval asks for listed types (spec §16.1)
 	}
 	id := uuid.New()
 	dir := filepath.Join(s.Dir, id.String())
-	files, err := s.receive(ctx, dir, ask.Paths, int64(max(rules.MaxFileMB, 1))<<20*int64(len(ask.Paths)), stage)
+	files, err := s.receive(ctx, dir, ask, limit, stage)
 	if err != nil {
 		_ = os.RemoveAll(dir)
 		return Request{}, err
@@ -183,7 +208,7 @@ func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, er
 	blocked, findings, err := s.check(ctx, dir, files, rules)
 	if err == nil && len(blocked) > 0 {
 		metrics.Downloads.WithLabelValues("blocked").Inc()
-		err = &Problem{Code: "blocked", Message: "Some files cannot be downloaded: " + blocked[0].File + ". " + blocked[0].Reason, Field: "paths", Blocked: blocked}
+		err = &Problem{Code: "blocked", Message: "Some files cannot be downloaded: " + blocked[0].File + ". " + blocked[0].Reason, Field: "paths", Blocked: blocked[:min(len(blocked), 100)]}
 	}
 	if err != nil {
 		_ = os.RemoveAll(dir)
@@ -206,8 +231,9 @@ func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, er
 		}
 	}
 	// In on mode a request is approved at once and DLP only warns (spec §16.1);
-	// under approval, small clean requests approve themselves (step 5).
-	auto := level == "on" || rules.SelfApproveBelowKB > 0 && total < int64(rules.SelfApproveBelowKB)<<10 && len(findings) == 0
+	// under approval, small clean requests approve themselves (step 5), but a
+	// site is for other people to read, so someone always looks at it.
+	auto := ask.Site == nil && (level == "on" || rules.SelfApproveBelowKB > 0 && total < int64(rules.SelfApproveBelowKB)<<10 && len(findings) == 0)
 	needed := min(max(rules.MinApprovals, 1), 2)
 	var approvers []pgtype.UUID
 	if !auto {
@@ -222,10 +248,19 @@ func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, er
 		}
 	}
 	pid := pgtype.UUID{Bytes: id, Valid: true}
+	var site Site
+	if ask.Site != nil {
+		site = *ask.Site
+	}
 	err = s.inTx(ctx, func(q *store.Queries) error {
+		if ask.Site != nil {
+			if err := q.ReplaceSiteRequests(ctx, store.ReplaceSiteRequestsParams{SiteID: pgUUID(site.ID), Now: pgtype.Timestamptz{Time: s.Now(), Valid: true}}); err != nil {
+				return err
+			}
+		}
 		if _, err := q.InsertDownloadRequest(ctx, store.InsertDownloadRequestParams{
 			ID: pid, IglooID: pgUUID(ask.IglooID), IglooName: ask.IglooName, RequesterID: pgUUID(ask.RequesterID),
-			Justification: ask.Justification, Files: filesJSON, TotalBytes: total, Checks: checksJSON, Rules: rulesJSON, GroupIds: groups,
+			Justification: ask.Justification, Files: filesJSON, TotalBytes: total, Checks: checksJSON, Rules: rulesJSON, GroupIds: groups, SiteID: pgUUID(site.ID), SiteName: site.Name,
 			ApprovalsNeeded: int32(needed), //nolint:gosec // G115: 1 or 2
 			ExpiresAt:       pgtype.Timestamptz{Time: s.Now().Add(s.TTL()), Valid: true},
 		}); err != nil {
@@ -253,7 +288,11 @@ func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, er
 			to[i] = a.String()
 		}
 		// Approvers may all know who asks: they decide on it.
-		if _, nerr := s.Notify.Send(ctx, to, notify.Notice{Kind: notify.DownloadPending, Title: req.RequesterName + " asks to download files",
+		title := req.RequesterName + " asks to download files"
+		if req.SiteID != "" {
+			title = req.RequesterName + " asks to publish the site " + req.SiteName
+		}
+		if _, nerr := s.Notify.Send(ctx, to, notify.Notice{Kind: notify.DownloadPending, Title: title,
 			Body: fmt.Sprintf("%d file(s) from %s: %s", len(req.Files), req.IglooName, req.Justification), Link: "/approvals/downloads/" + req.ID}); nerr != nil {
 			slog.WarnContext(ctx, "approvers were not told of a download request", "event", "downloads.notify_failed", "error", nerr.Error())
 		}
@@ -274,10 +313,11 @@ func (s *Service) inTx(ctx context.Context, fn func(*store.Queries) error) error
 	return tx.Commit(ctx)
 }
 
-// receive writes the staged tar into dir, one file per chosen path, named by
-// its position so no path from the igloo ever names a file on the host.
-func (s *Service) receive(ctx context.Context, dir string, paths []string, maxBytes int64, stage Stage) ([]File, error) {
-	stream, err := stage(ctx, paths, maxBytes)
+// receive writes the staged tar into dir, one file per chosen path, or every
+// file of a site's folder, named by its position so no path from the igloo
+// ever names a file on the host.
+func (s *Service) receive(ctx context.Context, dir string, ask Ask, maxBytes int64, stage Stage) ([]File, error) {
+	stream, err := stage(ctx, ask.Paths, maxBytes)
 	var refused *agentapi.Refused
 	switch {
 	case errors.As(err, &refused) && refused.Status == agentapi.SnapshotTooLarge:
@@ -292,10 +332,10 @@ func (s *Service) receive(ctx context.Context, dir string, paths []string, maxBy
 		return nil, fmt.Errorf("downloads: staging folder: %w", err)
 	}
 	want := map[string]int{}
-	for i, p := range paths {
+	for i, p := range ask.Paths {
 		want[p] = i
 	}
-	files := make([]File, len(paths))
+	files := make([]File, len(ask.Paths))
 	var total int64
 	tr := tar.NewReader(stream)
 	for {
@@ -306,6 +346,18 @@ func (s *Service) receive(ctx context.Context, dir string, paths []string, maxBy
 		if err != nil {
 			return nil, fmt.Errorf("downloads: read the staged files: %w", err)
 		}
+		if ask.Site != nil {
+			if h.Typeflag != tar.TypeReg {
+				continue
+			}
+			if _, twice := want[h.Name]; twice || !ask.Site.Keep(h.Name) {
+				return nil, invalid("paths", fmt.Sprintf("The folder holds a file Iglu does not publish: %q.", h.Name))
+			}
+			if len(files) == ask.Site.MaxFiles {
+				return nil, invalid("paths", fmt.Sprintf("The folder holds more than %d files.", ask.Site.MaxFiles))
+			}
+			want[h.Name], files = len(files), append(files, File{})
+		}
 		i, ok := want[h.Name]
 		if !ok || h.Typeflag != tar.TypeReg || files[i].Path != "" || h.Size < 0 {
 			return nil, fmt.Errorf("downloads: the agent sent %q, which was not asked for", h.Name)
@@ -313,23 +365,28 @@ func (s *Service) receive(ctx context.Context, dir string, paths []string, maxBy
 		if total += h.Size; total > maxBytes {
 			return nil, invalid("paths", fmt.Sprintf("The files come to more than %d MB.", maxBytes>>20))
 		}
-		f, err := writeStaged(filepath.Join(dir, strconv.Itoa(i)), io.LimitReader(tr, h.Size))
+		f, err := writeStaged(filepath.Join(dir, strconv.Itoa(i)), io.LimitReader(tr, h.Size), ask.Site == nil)
 		if err != nil {
 			return nil, err
 		}
 		f.Path = h.Name
 		files[i] = f
 	}
+	if len(files) == 0 {
+		return nil, invalid("paths", "The folder has no files to publish.")
+	}
 	for i, f := range files {
 		if f.Path == "" {
-			return nil, fmt.Errorf("downloads: the agent did not send %q", paths[i])
+			return nil, fmt.Errorf("downloads: the agent did not send %q", ask.Paths[i])
 		}
 	}
 	return files, nil
 }
 
-// writeStaged copies r to name (0600), hashing it and sniffing its type.
-func writeStaged(name string, r io.Reader) (File, error) {
+// writeStaged copies r to name (0600), hashing it and sniffing its type. A
+// site's many files are not each synced to disk: their hashes are checked
+// again when they are published.
+func writeStaged(name string, r io.Reader, sync bool) (File, error) {
 	out, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // G304: a name Iglu made
 	if err != nil {
 		return File{}, fmt.Errorf("downloads: stage a file: %w", err)
@@ -343,8 +400,10 @@ func writeStaged(name string, r io.Reader) (File, error) {
 	if err != nil {
 		return File{}, fmt.Errorf("downloads: stage a file: %w", err)
 	}
-	if err := out.Sync(); err != nil {
-		return File{}, fmt.Errorf("downloads: stage a file: %w", err)
+	if sync {
+		if err := out.Sync(); err != nil {
+			return File{}, fmt.Errorf("downloads: stage a file: %w", err)
+		}
 	}
 	return File{Size: size, SHA256: hex.EncodeToString(h.Sum(nil)), MIME: http.DetectContentType(head)}, nil
 }
@@ -369,7 +428,7 @@ func (s *Service) Mine(ctx context.Context, userID string) ([]Request, error) {
 	}
 	out := make([]Request, len(rows))
 	for i, r := range rows {
-		out[i] = requestOf(r.DownloadRequest, r.RequesterName)
+		out[i] = requestOf(store.DownloadRequest(r.DownloadRequestsBrief), r.RequesterName)
 	}
 	return out, nil
 }
@@ -383,8 +442,11 @@ func pgUUID(s string) pgtype.UUID {
 
 func requestOf(r store.DownloadRequest, requester string) Request {
 	out := Request{ID: r.ID.String(), IglooID: r.IglooID.String(), IglooName: r.IglooName, RequesterID: r.RequesterID.String(), RequesterName: requester,
-		Justification: r.Justification, Status: r.Status, TotalBytes: r.TotalBytes, ApprovalsNeeded: int(r.ApprovalsNeeded),
+		Justification: r.Justification, Status: r.Status, SiteName: r.SiteName, FileCount: int(r.FileCount), TotalBytes: r.TotalBytes, ApprovalsNeeded: int(r.ApprovalsNeeded),
 		AutoApproved: r.AutoApproved, Staged: r.Staged, CreatedAt: r.CreatedAt.Time, ExpiresAt: r.ExpiresAt.Time}
+	if r.SiteID.Valid {
+		out.SiteID = r.SiteID.String()
+	}
 	_ = json.Unmarshal(r.Files, &out.Files)
 	_ = json.Unmarshal(r.Checks, &out.Checks)
 	_ = json.Unmarshal(r.Rules, &out.Rules)

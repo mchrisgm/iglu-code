@@ -8,6 +8,7 @@ export const approvalKinds: Record<Approval['kind'], string> = {
   access: 'Access',
   data: 'Data',
   download: 'Download',
+  publish: 'Publish',
   change: 'Change',
   crossing: 'Barrier crossing',
 }
@@ -19,6 +20,7 @@ export function approvalTitle(a: Pick<Approval, 'kind' | 'requester' | 'subject'
     access: () => `more access: ${a.subject}`,
     data: () => `access to ${a.subject}`,
     download: () => `download ${n} ${n === '1' ? 'file' : 'files'} from ${from}`,
+    publish: () => `publish the site ${a.subject}`,
     change: () => changeTitle({ operation: a.subject }).replace(/^./, (c) => c.toLowerCase()),
     crossing: () => `cross ${a.subject}`,
   }[a.kind]()

@@ -18,9 +18,9 @@ RETURNING id;
 
 -- name: InsertDownloadRequest :one
 INSERT INTO download_requests (id, igloo_id, igloo_name, requester_id, justification, files, total_bytes, checks, rules,
-    group_ids, approvals_needed, expires_at)
+    group_ids, approvals_needed, expires_at, site_id, site_name)
 VALUES (@id, @igloo_id, @igloo_name, @requester_id, @justification, @files, @total_bytes, @checks, @rules,
-    @group_ids, @approvals_needed, @expires_at)
+    @group_ids, @approvals_needed, @expires_at, sqlc.narg(site_id), @site_name)
 RETURNING *;
 
 -- name: DownloadRequest :one
@@ -30,7 +30,7 @@ FROM download_requests r JOIN users u ON u.id = r.requester_id WHERE r.id = @id;
 -- name: DownloadRequestsOf :many
 -- A person's own requests, newest first.
 SELECT sqlc.embed(r), u.display_name AS requester_name
-FROM download_requests r JOIN users u ON u.id = r.requester_id
+FROM download_requests_brief r JOIN users u ON u.id = r.requester_id
 WHERE r.requester_id = @requester_id ORDER BY r.created_at DESC LIMIT 200;
 
 -- name: DownloadApproverCandidates :many
@@ -70,7 +70,7 @@ SELECT EXISTS (SELECT 1 FROM download_approvers WHERE request_id = @request_id A
 -- that name them and, with @any_request (downloads.approve_any), other
 -- people's that wait or that they decided.
 SELECT sqlc.embed(r), u.display_name AS requester_name, x.named, x.decided_by_me
-FROM download_requests r
+FROM download_requests_brief r
 JOIN users u ON u.id = r.requester_id
 CROSS JOIN LATERAL (SELECT
     EXISTS (SELECT 1 FROM download_approvers a WHERE a.request_id = r.id AND a.user_id = @user_id) AS named,
@@ -101,8 +101,9 @@ WHERE d.request_id = @request_id ORDER BY d.decided_at;
 
 -- name: TakeDownload :one
 -- Uses the link once: the requester's own, approved, unexpired, with uses left.
+-- A request to publish on a site gives no link.
 UPDATE download_requests SET uses_left = uses_left - 1
-WHERE id = @id AND requester_id = @requester_id AND status = 'approved' AND staged
+WHERE id = @id AND site_id IS NULL AND requester_id = @requester_id AND status = 'approved' AND staged
   AND link_expires_at > @now AND uses_left > 0
 RETURNING *;
 
@@ -114,7 +115,7 @@ FROM users u
 WHERE u.id = r.requester_id AND (
        (r.status = 'pending' AND (r.expires_at <= @now OR u.status = 'suspended'))
     OR (r.status = 'approved' AND r.staged AND u.status = 'suspended'))
-RETURNING r.id, r.requester_id, r.igloo_id, r.igloo_name, (u.status = 'suspended')::bool AS suspended;
+RETURNING r.id, r.requester_id, r.igloo_id, r.igloo_name, r.site_name, (u.status = 'suspended')::bool AS suspended;
 
 -- name: SpentDownloads :many
 -- Staged files no one may take any more: used up, expired, or rejected 7 days ago.
@@ -123,6 +124,24 @@ WHERE staged AND (
        status = 'expired'
     OR (status = 'approved' AND (uses_left = 0 OR link_expires_at <= @now::timestamptz))
     OR (status = 'rejected' AND decided_at <= @rejected_before::timestamptz));
+
+-- name: ReplaceSiteRequests :exec
+-- A newer request to publish a site takes the place of one still waiting.
+UPDATE download_requests SET status = 'expired', decided_at = @now WHERE site_id = @site_id AND status = 'pending';
+
+-- name: WaitingSiteRequest :one
+SELECT id, created_at, expires_at, file_count FROM download_requests WHERE site_id = @site_id AND status = 'pending' ORDER BY created_at DESC LIMIT 1;
+
+-- name: UnpublishedSiteRequests :many
+-- Approved requests whose files are not on their site yet.
+SELECT id FROM download_requests
+WHERE site_id IS NOT NULL AND status = 'approved' AND staged AND uses_left > 0 AND link_expires_at > @now
+ORDER BY decided_at;
+
+-- name: TakeSiteRequest :execrows
+-- Uses an approved request to publish: once, in the transaction that publishes.
+UPDATE download_requests SET uses_left = 0
+WHERE id = @id AND site_id = @site_id AND status = 'approved' AND staged AND uses_left > 0;
 
 -- name: UnstageDownload :exec
 UPDATE download_requests SET staged = false WHERE id = @id;

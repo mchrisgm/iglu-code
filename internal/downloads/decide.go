@@ -1,6 +1,7 @@
 package downloads
 
 import (
+	"archive/tar"
 	"archive/zip"
 	"context"
 	"encoding/json"
@@ -100,6 +101,9 @@ func (s *Service) Decide(ctx context.Context, id string, by Approver, approve bo
 		}
 		var rules Rules
 		_ = requestRules(row, &rules)
+		if row.SiteID.Valid {
+			rules.LinkMaxUses = 1 // published once; until the link would expire, the sweep keeps trying
+		}
 		settled = "approved"
 		return q.DecideDownload(ctx, store.DecideDownloadParams{ID: row.ID, Status: "approved",
 			LinkExpiresAt: pgtype.Timestamptz{Time: s.Now().Add(time.Duration(max(rules.LinkExpiryHours, 1)) * time.Hour), Valid: true},
@@ -115,10 +119,19 @@ func (s *Service) Decide(ctx context.Context, id string, by Approver, approve bo
 	// The decision is saved; the rest must not depend on the caller staying connected.
 	ctx = context.WithoutCancel(ctx)
 	req, err := s.Get(ctx, id)
+	if err == nil && settled == "approved" && req.SiteID != "" {
+		if err := s.publish(ctx, req, comment); err != nil {
+			slog.ErrorContext(ctx, "an approved site was not published; Iglu will try again", "event", "downloads.publish_failed", "request", id, "error", err.Error())
+		}
+		return s.Get(ctx, id)
+	}
 	if err == nil && settled != "" && s.Notify != nil {
 		n := notify.Notice{Kind: notify.DownloadDecided, Title: "Your download from " + req.IglooName + " was approved", Link: "/downloads", Body: comment}
 		if settled == "rejected" {
 			n.Title, n.Severity = "Your download from "+req.IglooName+" was rejected", "warning"
+			if req.SiteID != "" {
+				n.Title, n.Link = "Publishing your site "+req.SiteName+" was rejected", "/sites/"+req.SiteID
+			}
 		}
 		if _, nerr := s.Notify.Send(ctx, []string{req.RequesterID}, n); nerr != nil {
 			slog.WarnContext(ctx, "a requester was not told of a decision", "event", "downloads.notify_failed", "error", nerr.Error())
@@ -129,6 +142,56 @@ func (s *Service) Decide(ctx context.Context, id string, by Approver, approve bo
 		slog.InfoContext(ctx, "a download request was rejected", "event", "downloads.rejected", "request", id)
 	}
 	return req, err
+}
+
+// publish puts an approved request's files on its site and tells the owner.
+// When the site refuses them there is nothing more to wait for; after an
+// error the files stay staged and the sweep tries again.
+func (s *Service) publish(ctx context.Context, req Request, comment string) error {
+	if s.Publish == nil {
+		return errors.New("downloads: nothing to publish sites with")
+	}
+	files, w := io.Pipe()
+	go func() { _ = w.CloseWithError(s.writeTar(w, req)) }()
+	why, err := s.Publish(ctx, req, files)
+	_ = files.Close() // ends the writer, whatever was read
+	if err != nil {
+		return err
+	}
+	if err := s.Unstage(ctx, req.ID); err != nil {
+		return err
+	}
+	if s.Notify == nil {
+		return nil
+	}
+	n := notify.Notice{Kind: notify.DownloadDecided, Title: "Your site " + req.SiteName + " was approved and is published", Body: comment, Link: "/sites/" + req.SiteID}
+	if why != "" {
+		n.Title, n.Body, n.Severity = "Your site "+req.SiteName+" was approved but could not be published", why, "warning"
+	}
+	if _, err := s.Notify.Send(ctx, []string{req.RequesterID}, n); err != nil {
+		slog.WarnContext(ctx, "a requester was not told their site is published", "event", "downloads.notify_failed", "error", err.Error())
+	}
+	return nil
+}
+
+// writeTar sends a request's staged files under their own names.
+func (s *Service) writeTar(w io.Writer, req Request) error {
+	tw := tar.NewWriter(w)
+	for i, f := range req.Files {
+		if err := tw.WriteHeader(&tar.Header{Name: f.Path, Mode: 0o600, Size: f.Size, Typeflag: tar.TypeReg}); err != nil {
+			return err
+		}
+		in, err := os.Open(filepath.Join(s.Dir, req.ID, strconv.Itoa(i))) //nolint:gosec // G304: a name Iglu made
+		if err != nil {
+			return fmt.Errorf("downloads: open staged file: %w", err)
+		}
+		_, err = io.Copy(tw, in)
+		_ = in.Close()
+		if err != nil {
+			return err
+		}
+	}
+	return tw.Close()
 }
 
 func requestRules(row store.DownloadRequest, rules *Rules) error {
@@ -232,7 +295,8 @@ func (s *Service) Unstage(ctx context.Context, id string) error {
 }
 
 // Sweep expires requests without a decision (DOWNLOAD_REQUEST_TTL_HOURS) and
-// what suspended people asked for or were given (spec §4), and deletes staged
+// what suspended people asked for or were given (spec §4), publishes approved
+// sites that could not go online at once, and deletes staged
 // files after download or expiry, and rejected ones after 7 days (spec §16.2
 // steps 8 and 9). Request metadata is kept.
 func (s *Service) Sweep(ctx context.Context) error {
@@ -255,8 +319,27 @@ func (s *Service) Sweep(ctx context.Context) error {
 			continue
 		}
 		if s.Notify != nil {
-			_, _ = s.Notify.Send(ctx, []string{e.RequesterID.String()}, notify.Notice{Kind: notify.DownloadDecided, Title: "Your download request expired",
-				Body: "No one decided it in time. Ask again if you still need the files.", Link: "/downloads", Severity: "warning"})
+			title := "Your download request expired"
+			if e.SiteName != "" {
+				title = "Your request to publish " + e.SiteName + " expired"
+			}
+			_, _ = s.Notify.Send(ctx, []string{e.RequesterID.String()}, notify.Notice{Kind: notify.DownloadDecided, Title: title,
+				Body: "No one decided it in time. Ask again if you still need it.", Link: "/downloads", Severity: "warning"})
+		}
+	}
+	// Approved sites that could not go online when they were approved. One
+	// staged on another instance is left for that instance.
+	late, err := q.UnpublishedSiteRequests(ctx, pgtype.Timestamptz{Time: now, Valid: true})
+	if err != nil {
+		return fmt.Errorf("downloads: unpublished sites: %w", err)
+	}
+	for _, id := range late {
+		req, err := s.Get(ctx, id.String())
+		if err == nil {
+			err = s.publish(ctx, req, "")
+		}
+		if err != nil {
+			slog.WarnContext(ctx, "an approved site is still not published", "event", "downloads.publish_failed", "request", id.String(), "error", err.Error())
 		}
 	}
 	spent, err := q.SpentDownloads(ctx, store.SpentDownloadsParams{Now: pgtype.Timestamptz{Time: now, Valid: true},

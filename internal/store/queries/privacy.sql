@@ -164,7 +164,7 @@ SELECT json_build_object(
   'search', (SELECT json_build_object(
       'pinned', (SELECT coalesce(json_agg(json_build_object('type', p.object_type, 'id', p.object_id) ORDER BY p.object_type, p.object_id), '[]') FROM search_pins p WHERE p.user_id = @user_id),
       'recent', (SELECT coalesce(json_agg(json_build_object('type', r.object_type, 'id', r.object_id, 'used_at', r.used_at) ORDER BY r.used_at DESC), '[]') FROM search_recent r WHERE r.user_id = @user_id))),
-  'downloads', (SELECT coalesce(json_agg(json_build_object('igloo', d.igloo_name, 'justification', d.justification, 'status', d.status, 'files', d.files, 'created_at', d.created_at, 'decided_at', d.decided_at) ORDER BY d.created_at), '[]')
+  'downloads', (SELECT coalesce(json_agg(json_build_object('igloo', d.igloo_name, 'site', d.site_name, 'justification', d.justification, 'status', d.status, 'files', d.files, 'created_at', d.created_at, 'decided_at', d.decided_at) ORDER BY d.created_at), '[]')
       FROM download_requests d WHERE d.requester_id = @user_id),
   'download_decisions', (SELECT coalesce(json_agg(json_build_object('igloo', d.igloo_name, 'approve', x.approve, 'comment', x.comment, 'decided_at', x.decided_at) ORDER BY x.decided_at), '[]')
       FROM download_decisions x JOIN download_requests d ON d.id = x.request_id WHERE x.approver_id = @user_id),

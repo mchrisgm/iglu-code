@@ -1,5 +1,5 @@
 import qrcode from 'qrcode-generator'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError, getJSON, post, postJSON, readStream, sendJSON } from '../api/client'
 import { Button, Card, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge } from '../components'
@@ -46,6 +46,7 @@ function SiteView({ detail, reload }: { detail: SiteDetail; reload: () => void }
   const [warnings, setWarnings] = useState<NonNullable<Site['dlp_warnings']>>([])
   const [editing, setEditing] = useState<HostingLimits>()
   const [revoking, setRevoking] = useState(false)
+  const [asking, setAsking] = useState(false)
   const state = stateOf(site.state)
 
   const act = async (name: string, run: () => Promise<unknown>) => {
@@ -88,8 +89,18 @@ function SiteView({ detail, reload }: { detail: SiteDetail; reload: () => void }
           Change…
         </Button>
         {site.type === 'static_snapshot' && (
-          <Button variant="primary" loading={busy === 'publish'} onClick={() => act('publish', async () => setWarnings((await postJSON<Site>(`/api/sites/${site.id}/publish`)).dlp_warnings ?? []))} data-tour="site-publish">
-            Publish
+          <Button
+            variant="primary"
+            loading={busy === 'publish'}
+            disabled={detail.publish_level === 'off'}
+            onClick={() =>
+              detail.publish_level === 'approval'
+                ? setAsking(true)
+                : act('publish', async () => setWarnings((await postJSON<Site>(`/api/sites/${site.id}/publish`)).dlp_warnings ?? []))
+            }
+            data-tour="site-publish"
+          >
+            {detail.publish_level === 'approval' ? 'Ask to publish…' : 'Publish'}
           </Button>
         )}
         {site.state === 'paused' ? (
@@ -107,6 +118,14 @@ function SiteView({ detail, reload }: { detail: SiteDetail; reload: () => void }
           Revoke
         </Button>
       </div>
+      {detail.publish_level === 'off' && <p className="page__hint">This igloo doesn’t allow downloads, so nothing new can be published from it.</p>}
+      {detail.waiting && (
+        <p className="notice" role="status" data-tour="site-waiting">
+          {detail.waiting.files === 1 ? '1 file waits' : `${detail.waiting.files} files wait`} for approval since{' '}
+          <time dateTime={detail.waiting.created_at}>{when(new Date(detail.waiting.created_at))}</time>. {detail.versions.length > 0 ? 'The live version stays until then. ' : ''}
+          Asking again replaces this request. <Link to="/downloads">Your requests</Link>
+        </p>
+      )}
       {failure && (
         <p className="notice notice--error" role="alert">
           {failure}
@@ -135,6 +154,16 @@ function SiteView({ detail, reload }: { detail: SiteDetail; reload: () => void }
       </div>
       {site.type === 'static_snapshot' && <Requests requests={detail.requests} />}
       {site.process && <ProcessLogs site={site} />}
+      {asking && (
+        <AskToPublish
+          site={site}
+          onClose={() => setAsking(false)}
+          onAsked={() => {
+            setAsking(false)
+            reload()
+          }}
+        />
+      )}
       {editing && (
         <HostDialog
           iglooId={site.igloo_id}
@@ -334,6 +363,77 @@ function Requests({ requests }: { requests: SiteDetail['requests'] }) {
         </>
       )}
     </Card>
+  )
+}
+
+/** Publishing from an igloo whose downloads need approval (spec §24.2): say why, and the files wait for an approver. */
+function AskToPublish({ site, onClose, onAsked }: { site: Site; onClose: () => void; onAsked: () => void }) {
+  const reasonId = useId()
+  const [reason, setReason] = useState('')
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState<ApiError>()
+  const ask = () => {
+    setSending(true)
+    setError(undefined)
+    sendJSON('POST', `/api/sites/${site.id}/publish`, { justification: reason }).then(onAsked, (e: unknown) => {
+      setSending(false)
+      setError(e instanceof ApiError ? e : new ApiError(0))
+    })
+  }
+  const reasonError = error?.details.field === 'justification' ? error.detail : undefined
+  const blocked = Array.isArray(error?.details.blocked) ? (error.details.blocked as { file: string; reason: string }[]) : []
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Ask to publish ${site.name}`}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" loading={sending} onClick={ask} data-tour="site-ask-publish">
+            Ask to publish
+          </Button>
+        </>
+      }
+    >
+      <p>
+        Files leave this igloo only after an approver agrees. Iglu copies {site.folder} now, and puts that copy online once it is approved.
+      </p>
+      <div className="field">
+        <label className="field__label" htmlFor={reasonId}>
+          Why it should be published
+        </label>
+        <textarea
+          id={reasonId}
+          className="field__input field__input--area"
+          rows={3}
+          maxLength={2000}
+          value={reason}
+          aria-invalid={reasonError ? true : undefined}
+          aria-describedby={reasonError ? `${reasonId}-error` : undefined}
+          onChange={(e) => setReason(e.target.value)}
+        />
+        {reasonError && (
+          <p id={`${reasonId}-error`} className="field__error" role="alert">
+            {reasonError}
+          </p>
+        )}
+      </div>
+      {error && !reasonError && (
+        <div className="notice notice--error" role="alert">
+          <p>{error.detail || 'Unable to ask. Check your connection and try again.'}</p>
+          {blocked.length > 1 && (
+            <ul>
+              {blocked.slice(0, 20).map((b) => (
+                <li key={b.file}>
+                  <code>{b.file}</code>: {b.reason}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </Dialog>
   )
 }
 

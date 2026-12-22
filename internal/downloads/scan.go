@@ -5,8 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-
-	"github.com/zricethezav/gitleaks/v8/detect"
 )
 
 // Scanner is a warn-only DLP pass under owner's download rules, for files
@@ -20,16 +18,13 @@ func (s *Service) Scanner(ctx context.Context, owner string) (func(name string, 
 	if err != nil {
 		return nil, fmt.Errorf("downloads: rules: %w", err)
 	}
-	if rules.DLPScan != "secrets" && rules.DLPScan != "secrets_and_patterns" {
-		return nil, nil
+	detector, err := newDetector(rules)
+	if err != nil || detector == nil {
+		return nil, err
 	}
 	patterns, err := s.patterns(ctx, rules)
 	if err != nil {
 		return nil, err
-	}
-	detector, err := detect.NewDetectorDefaultConfig()
-	if err != nil {
-		return nil, fmt.Errorf("downloads: gitleaks: %w", err)
 	}
 	return func(name string, body []byte) []Finding {
 		c := inspection{file: name, rules: rules, patterns: patterns, detector: detector}

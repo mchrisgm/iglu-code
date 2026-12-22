@@ -70,6 +70,24 @@ The same page shows, for each group whose policies set approval, the requests of
 90 days, how many were approved, rejected or expired, the approval rate, and the median
 time to approve.
 
+## Publishing a site
+
+Publishing a snapshot site takes files out of an igloo, so it follows the same level. With
+downloads off, nothing new can be published. At `approval`, **Ask to publish…** copies the
+folder and sends it to the same approvers, who see every file, what the scan found, the name
+of the site and who can open it.
+
+- Approving puts exactly those files online at once. Nobody gets a download link.
+- The blocked types, the largest file and the largest request apply, and archives are
+  opened. `allowed_extensions` does not: a page is made of files no one would list there.
+- A request to publish never approves itself, however small it is.
+- Asking again replaces the request that waits.
+- If downloads are switched off, or the site is suspended or ended, before the approval,
+  nothing is published. If the copy fails for another reason, Iglu tries again until the
+  link time of a normal download would have passed.
+- Letting more people open a site later needs no new approval: the owner's hosting settings
+  limit who can see it.
+
 ## With downloads on
 
 `on` asks nobody, but the blocked types, the largest file and the scan still apply. The
@@ -89,5 +107,3 @@ igloo's **Downloads** tab, which approves at once.
 - Copying from the browser cannot be stopped: someone who can see text in an igloo can
   copy it. Treat the clipboard as a soft limit and rely on policy, training and the
   command audit.
-- Static snapshot sites cannot be published from approval-level igloos yet
-  ([#298](https://github.com/mchrisgm/iglu-code/issues/298)).

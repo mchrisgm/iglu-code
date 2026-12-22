@@ -1879,10 +1879,14 @@ Download requests.
 | `link_expires_at` | `timestamp with time zone` | yes |  |
 | `uses_left` | `integer` | yes |  |
 | `staged` | `boolean` | no | `true` |
+| `site_id` | `uuid` | yes |  |
+| `site_name` | `text` | no | `''::text` |
+| `file_count` | `integer` | no | `generated: jsonb_array_length(files)` |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (requester_id) REFERENCES users(id) ON DELETE CASCADE`
 - Index `download_requests_requester`: `(requester_id, created_at DESC)`
+- Index `download_requests_site`: `(site_id) WHERE (site_id IS NOT NULL)`
 - Index `download_requests_staged`: `(status) WHERE staged`
 
 ### Table `egress_decisions`

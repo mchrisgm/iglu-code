@@ -48,19 +48,19 @@ func TestAPublishedSnapshotIsServedFromSiteStorage(t *testing.T) {
 	}
 	id := site.ID.String()
 	v1 := map[string]string{"index.html": "<h1>v1</h1>", "style.css": "body{}", "guide/index.html": "guide"}
-	if _, err := f.svc.Publish(ctx, alice, id, folder(v1)); code(err) != "download_off" {
+	if _, _, err := f.svc.Publish(ctx, alice, id, "", folder(v1)); code(err) != "download_off" {
 		t.Errorf("downloads off: %v", err)
 	}
 	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET settings_json = settings_json || '{"features.file_download": "approval"}'`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.Publish(ctx, alice, id, folder(v1)); code(err) != "download_approval" {
-		t.Errorf("downloads with approval: %v", err)
+	if _, _, err := f.svc.Publish(ctx, alice, id, "", folder(v1)); code(err) != "igloo_unavailable" {
+		t.Errorf("approval without download approval set up: %v", err)
 	}
 	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET settings_json = settings_json || '{"features.file_download": "on"}'`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.Publish(ctx, alice, id, folder(map[string]string{"index.html": "x", ".env": "TOKEN=1"})); code(err) != "folder" {
+	if _, _, err := f.svc.Publish(ctx, alice, id, "", folder(map[string]string{"index.html": "x", ".env": "TOKEN=1"})); code(err) != "folder" {
 		t.Errorf("a dotfile from the agent: %v", err)
 	}
 	f.svc.Audit = audit.New(f.pool, nil)
@@ -72,7 +72,7 @@ func TestAPublishedSnapshotIsServedFromSiteStorage(t *testing.T) {
 			return nil
 		}, nil
 	}
-	got, err := f.svc.Publish(ctx, audit.Actor{Display: "Alice"}, id, folder(v1))
+	got, _, err := f.svc.Publish(ctx, audit.Actor{Display: "Alice"}, id, "", folder(v1))
 	if err == nil {
 		var matches int
 		qerr := f.pool.QueryRow(ctx, `SELECT (details_json->>'dlp_matches')::int FROM audit_events WHERE action = 'site.publish'`).Scan(&matches)
@@ -110,7 +110,7 @@ func TestAPublishedSnapshotIsServedFromSiteStorage(t *testing.T) {
 		t.Errorf("a missing file: %d", c)
 	}
 
-	if _, err := f.svc.Publish(ctx, alice, id, folder(map[string]string{"index.html": "<h1>v2</h1>", "style.css": "body{}", "new.txt": "n"})); err != nil {
+	if _, _, err := f.svc.Publish(ctx, alice, id, "", folder(map[string]string{"index.html": "<h1>v2</h1>", "style.css": "body{}", "new.txt": "n"})); err != nil {
 		t.Fatal(err)
 	}
 	detail, err := f.svc.Detail(ctx, Site{Site: mustSite(t, f, site.ID.String())})
@@ -224,7 +224,7 @@ func TestASnapshotFollowsTheSitesIndexAndFallback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.Publish(ctx, alice, site.ID.String(), folder(map[string]string{"home.html": "home", "guide/home.html": "guide"})); err != nil {
+	if _, _, err := f.svc.Publish(ctx, alice, site.ID.String(), "", folder(map[string]string{"home.html": "home", "guide/home.html": "guide"})); err != nil {
 		t.Fatal(err)
 	}
 	h := f.svc.Snapshot(mustSite(t, f, site.ID.String()))

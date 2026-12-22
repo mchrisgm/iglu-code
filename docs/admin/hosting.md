@@ -129,6 +129,10 @@ Publishing runs the data-loss scan of the owner's download rules (`dlp_scan`) ov
 files. Matches never block: the site page lists them, masked, and the `site.publish`
 audit event records them.
 
+When the igloo's downloads need approval, the button says **Ask to publish…** and the files
+wait for the owner's download approvers. See
+[Publishing a site](downloads.md#publishing-a-site).
+
 The edge checks each viewer again every 5 minutes, and at their next request after a
 change to groups, policies, grants, settings, project members, barriers, an account's
 status or their sign-in.

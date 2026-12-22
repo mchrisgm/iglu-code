@@ -760,7 +760,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	tutorialProgress := learning.NewProgress(pool)
 	dataCheck := &datasources.Checker{Catalog: dataCatalog, Access: dataAccess, Fields: ents, Decode: config.Decode, Passed: tutorialProgress.PassedNow(ents)}
 	sites = newSites(pool, cfg.keys, config, ents, auditLog, notices, dataCheck)
-	sites.DLP = downloadRequests.Scanner
+	sites.DLP, sites.Ask, downloadRequests.Publish = downloadRequests.Scanner, downloadRequests.Submit, sites.PublishApproved
 	// One instance: credentials kept for a session live in its memory, for the broker.
 	dataCreds := datasources.NewCredentials(pool, cfg.keys)
 	// startIgloos starts the igloo workers once the service is complete

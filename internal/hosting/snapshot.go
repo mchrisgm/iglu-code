@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -44,35 +45,37 @@ type Sealer interface {
 
 // Publish copies a snapshot site's folder into encrypted site storage as a
 // new version and makes it live (spec §24.2). Publishing copies data out of
-// the igloo, so it follows the igloo's file download level.
-func (s *Service) Publish(ctx context.Context, by audit.Actor, id string, fetch Fetch) (Site, error) {
+// the igloo, so it follows the igloo's file download level: under approval
+// the files wait as a download request, which it returns, with reason.
+func (s *Service) Publish(ctx context.Context, by audit.Actor, id, reason string, fetch Fetch) (Site, *downloads.Request, error) {
 	var out Site
+	var waiting *downloads.Request
 	err := s.locked(ctx, id, func(q *store.Queries, tx pgx.Tx, old store.Site, ig store.Igloo, l Limits) error {
-		switch {
-		case old.Type != "static_snapshot":
-			return refuse("type", "Only a published snapshot site is published.")
-		case old.State == "suspended":
-			return refuse("suspended", "This site is suspended. %s", old.StateReason)
-		case s.Keys == nil:
-			return refuse("igloo_unavailable", "Iglu has no site storage set up.")
+		if err := s.publishable(old); err != nil {
+			return err
 		}
-		var level struct {
-			Download string `json:"features.file_download"`
-		}
-		_ = json.Unmarshal(ig.SettingsJson, &level) // checked when stored
-		switch level.Download {
-		case "on":
-		case "approval":
-			// shortcut: snapshots are not sent through download approval yet (#298); until they are, approval-level igloos cannot publish.
-			return refuse("download_approval", "This igloo's downloads need approval, so publishing does too, and publishing cannot ask for approval yet.")
-		default:
-			return refuse("download_off", "This igloo does not allow downloads, so its folders cannot be published.")
+		level := downloads.LevelOf(ig.SettingsJson)
+		if level == "off" {
+			return errDownloadsOff
 		}
 		if ig.Status != "running" {
 			return refuse("igloo_unavailable", "Start the igloo to publish from it.")
 		}
 		limitMB := 100
 		_ = s.Settings.Decode("hosting.snapshot_max_mb", &limitMB) // the default when unreadable
+		limit := int64(limitMB) << 20
+		if level == "approval" {
+			if s.Ask == nil {
+				return refuse("igloo_unavailable", "Iglu has no download approval set up.")
+			}
+			req, err := s.Ask(ctx, downloads.Ask{IglooID: ig.ID.String(), IglooName: ig.Name, RequesterID: ig.OwnerID.String(), Settings: ig.SettingsJson,
+				Justification: reason, Site: &downloads.Site{ID: old.ID.String(), Name: old.Name, MaxFiles: maxSnapshotFiles, MaxBytes: limit, Keep: publishes}},
+				func(ctx context.Context, _ []string, maxBytes int64) (io.ReadCloser, error) {
+					return fetch(ctx, old.Folder.String, maxBytes, maxSnapshotFiles)
+				})
+			waiting, out = &req, s.view(old, l.MaxExposure)
+			return err
+		}
 		var scan func(string, []byte) []downloads.Finding
 		if s.DLP != nil {
 			var err error
@@ -80,48 +83,112 @@ func (s *Service) Publish(ctx context.Context, by audit.Actor, id string, fetch 
 				return err
 			}
 		}
-		stream, err := fetch(ctx, old.Folder.String, int64(limitMB)<<20, maxSnapshotFiles)
+		stream, err := fetch(ctx, old.Folder.String, limit, maxSnapshotFiles)
 		if err != nil {
 			return err
 		}
 		defer func() { _ = stream.Close() }()
-		manifest, total, found, err := s.store(ctx, q, old.ID, stream, int64(limitMB)<<20, scan)
+		manifest, total, found, err := s.store(ctx, q, old.ID, stream, limit, scan)
 		if err != nil {
 			return err
 		}
 		if len(manifest) == 0 {
 			return refuse("folder", "The folder %s has no files to publish.", old.Folder.String)
 		}
-		number, err := q.NextSiteVersion(ctx, old.ID)
-		if err != nil {
-			return err
-		}
-		raw, err := json.Marshal(manifest)
-		if err != nil {
-			return err
-		}
-		var user pgtype.UUID
-		_ = user.Scan(by.UserID)                                                                                                      // empty for Iglu itself
-		if err := q.InsertSiteVersion(ctx, store.InsertSiteVersionParams{SiteID: old.ID, Number: number, Files: int32(len(manifest)), //nolint:gosec // at most maxSnapshotFiles
-			Bytes: total, Manifest: raw, CreatedBy: user}); err != nil {
-			return err
-		}
-		row, err := s.goLive(ctx, q, old, number)
-		if err != nil {
-			return err
-		}
-		out = s.view(row, l.MaxExposure)
-		out.Warnings = found
-		details := map[string]any{"version": number, "files": len(manifest), "bytes": total}
+		details := map[string]any{}
 		if len(found) > 0 {
 			details["dlp_matches"], details["dlp"] = len(found), found[:min(len(found), maxWarnings)]
 		}
-		return s.record(ctx, tx, by, "site.publish", row, details)
+		row, err := s.release(ctx, q, tx, by, old, manifest, total, details)
+		out = s.view(row, l.MaxExposure)
+		out.Warnings = found
+		return err
 	})
-	if err == nil {
+	if err != nil {
+		return out, nil, err
+	}
+	if waiting == nil {
 		s.bump()
 	}
-	return out, err
+	return out, waiting, nil
+}
+
+var errDownloadsOff = refuse("download_off", "This igloo does not allow downloads, so its folders cannot be published.")
+
+// publishable says why a version cannot go on site, or nil.
+func (s *Service) publishable(site store.Site) error {
+	switch {
+	case site.Type != "static_snapshot":
+		return refuse("type", "Only a published snapshot site is published.")
+	case site.State == "suspended":
+		return refuse("suspended", "This site is suspended. %s", site.StateReason)
+	case s.Keys == nil:
+		return refuse("igloo_unavailable", "Iglu has no site storage set up.")
+	}
+	return nil
+}
+
+// PublishApproved puts an approved request's files on its site, once: it is
+// the Publish of the downloads service. The igloo need not run; its downloads
+// must not have been switched off since.
+func (s *Service) PublishApproved(ctx context.Context, req downloads.Request, files io.Reader) (why string, err error) {
+	err = s.locked(ctx, req.SiteID, func(q *store.Queries, tx pgx.Tx, old store.Site, ig store.Igloo, _ Limits) error {
+		var id pgtype.UUID
+		_ = id.Scan(req.ID) // from the database
+		if n, err := q.TakeSiteRequest(ctx, store.TakeSiteRequestParams{ID: id, SiteID: old.ID}); err != nil || n == 0 {
+			return err // none: another instance has just published it
+		}
+		if err := s.publishable(old); err != nil {
+			return err
+		}
+		if downloads.LevelOf(ig.SettingsJson) == "off" {
+			return errDownloadsOff
+		}
+		manifest, total, _, err := s.store(ctx, q, old.ID, files, req.TotalBytes, nil)
+		if err != nil {
+			return err
+		}
+		if !slices.EqualFunc(manifest, req.Files, func(m manifestEntry, f downloads.File) bool { return m.Path == f.Path && m.SHA256 == f.SHA256 }) {
+			return fmt.Errorf("hosting: the staged files of request %s are not the ones approved", req.ID)
+		}
+		_, err = s.release(ctx, q, tx, audit.Actor{UserID: req.RequesterID, Display: req.RequesterName}, old, manifest, total, map[string]any{"request": req.ID})
+		return err
+	})
+	var no *Refusal
+	switch {
+	case errors.As(err, &no):
+		return no.Message, nil
+	case errors.Is(err, ErrNotFound):
+		return "The site has ended.", nil
+	case err != nil:
+		return "", err
+	}
+	s.bump()
+	return "", nil
+}
+
+// release makes the stored files the site's next version, live, and audits it.
+func (s *Service) release(ctx context.Context, q *store.Queries, tx pgx.Tx, by audit.Actor, site store.Site, manifest []manifestEntry, total int64, details map[string]any) (store.Site, error) {
+	number, err := q.NextSiteVersion(ctx, site.ID)
+	if err != nil {
+		return site, err
+	}
+	raw, err := json.Marshal(manifest)
+	if err != nil {
+		return site, err
+	}
+	var user pgtype.UUID
+	_ = user.Scan(by.UserID)                                                                                                       // empty for Iglu itself
+	if err := q.InsertSiteVersion(ctx, store.InsertSiteVersionParams{SiteID: site.ID, Number: number, Files: int32(len(manifest)), //nolint:gosec // at most maxSnapshotFiles
+		Bytes: total, Manifest: raw, CreatedBy: user}); err != nil {
+		return site, err
+	}
+	row, err := s.goLive(ctx, q, site, number)
+	if err != nil {
+		return site, err
+	}
+	details["version"], details["files"], details["bytes"] = number, len(manifest), total
+	return row, s.record(ctx, tx, by, "site.publish", row, details)
 }
 
 // Rollback makes an earlier version live again.
@@ -187,7 +254,7 @@ func (s *Service) store(ctx context.Context, q *store.Queries, site pgtype.UUID,
 			continue
 		}
 		name := h.Name
-		if name != path.Clean(name) || path.IsAbs(name) || strings.HasPrefix(name, "../") || hidden(name) || seen[name] {
+		if !publishes(name) || seen[name] {
 			return nil, 0, nil, refuse("folder", "The snapshot holds a file Iglu does not publish: %q.", name)
 		}
 		if total += h.Size; total > limit || len(manifest) >= maxSnapshotFiles {
@@ -211,6 +278,12 @@ func (s *Service) store(ctx context.Context, q *store.Queries, site pgtype.UUID,
 		seen[name] = true
 		manifest = append(manifest, manifestEntry{Path: name, Size: int64(len(body)), SHA256: hex.EncodeToString(sum[:])})
 	}
+}
+
+// publishes says whether a snapshot may hold a file of this name: a plain
+// relative path without dotfiles.
+func publishes(name string) bool {
+	return name == path.Clean(name) && !path.IsAbs(name) && !strings.HasPrefix(name, "../") && !hidden(name)
 }
 
 func hidden(name string) bool {

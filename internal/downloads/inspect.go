@@ -43,8 +43,7 @@ type inspection struct {
 	file     string
 	rules    Rules
 	patterns []*namedPattern
-	// detector is nil when the policy asks for no scan. gitleaks does not say
-	// a Detector is safe to share, so each file has its own.
+	// detector is nil when the policy asks for no scan.
 	detector *detect.Detector
 	entries  int
 	unpacked int64

@@ -319,6 +319,7 @@ const (
 	ApprovalKindCrossing ApprovalKind = "crossing"
 	ApprovalKindData     ApprovalKind = "data"
 	ApprovalKindDownload ApprovalKind = "download"
+	ApprovalKindPublish  ApprovalKind = "publish"
 )
 
 // Valid indicates whether the value is a known member of the ApprovalKind enum.
@@ -333,6 +334,8 @@ func (e ApprovalKind) Valid() bool {
 	case ApprovalKindData:
 		return true
 	case ApprovalKindDownload:
+		return true
+	case ApprovalKindPublish:
 		return true
 	default:
 		return false
@@ -3654,6 +3657,27 @@ func (e SetupWizardStepState) Valid() bool {
 	}
 }
 
+// Defines values for SiteDetailPublishLevel.
+const (
+	SiteDetailPublishLevelApproval SiteDetailPublishLevel = "approval"
+	SiteDetailPublishLevelOff      SiteDetailPublishLevel = "off"
+	SiteDetailPublishLevelOn       SiteDetailPublishLevel = "on"
+)
+
+// Valid indicates whether the value is a known member of the SiteDetailPublishLevel enum.
+func (e SiteDetailPublishLevel) Valid() bool {
+	switch e {
+	case SiteDetailPublishLevelApproval:
+		return true
+	case SiteDetailPublishLevelOff:
+		return true
+	case SiteDetailPublishLevelOn:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SourceProvider.
 const (
 	SourceProviderAzureDevops SourceProvider = "azure_devops"
@@ -6165,7 +6189,8 @@ type Approval struct {
 	Requester string `json:"requester"`
 
 	// Subject What it is about: the setting's label, the data source, how many
-	// files from which igloo, the change's operation, or the barrier.
+	// files from which igloo, the site to publish, the change's
+	// operation, or the barrier.
 	Subject string `json:"subject"`
 }
 
@@ -7485,7 +7510,10 @@ type DownloadRequest struct {
 	Decisions *[]DownloadDecision `json:"decisions,omitempty"`
 
 	// ExpiresAt When a pending request expires without a decision.
-	ExpiresAt     time.Time          `json:"expires_at"`
+	ExpiresAt time.Time `json:"expires_at"`
+	FileCount int       `json:"file_count"`
+
+	// Files Every file; in a list of requests, the first 20.
 	Files         []DownloadFile     `json:"files"`
 	Findings      []DownloadFinding  `json:"findings"`
 	Id            openapi_types.UUID `json:"id"`
@@ -7494,11 +7522,21 @@ type DownloadRequest struct {
 	Justification string             `json:"justification"`
 
 	// LinkExpiresAt Once approved, until when the download link works.
-	LinkExpiresAt *time.Time            `json:"link_expires_at,omitempty"`
-	RequesterId   openapi_types.UUID    `json:"requester_id"`
-	RequesterName string                `json:"requester_name"`
-	Status        DownloadRequestStatus `json:"status"`
-	TotalBytes    int64                 `json:"total_bytes"`
+	LinkExpiresAt *time.Time         `json:"link_expires_at,omitempty"`
+	RequesterId   openapi_types.UUID `json:"requester_id"`
+	RequesterName string             `json:"requester_name"`
+
+	// Site Set for a request to publish a snapshot site (spec §24.2):
+	// approving it puts the files on this site, and gives no link.
+	Site *struct {
+		Id   openapi_types.UUID `json:"id"`
+		Name string             `json:"name"`
+
+		// Summary Who can open the site now, while it exists; only when one request is read.
+		Summary *string `json:"summary,omitempty"`
+	} `json:"site,omitempty"`
+	Status     DownloadRequestStatus `json:"status"`
+	TotalBytes int64                 `json:"total_bytes"`
 
 	// UsesLeft Once approved, how many more times the link works.
 	UsesLeft *int `json:"uses_left,omitempty"`
@@ -11168,6 +11206,10 @@ type SiteDetail struct {
 		Requests int64     `json:"requests"`
 	} `json:"hours"`
 
+	// PublishLevel For a published snapshot, the igloo's download level, which
+	// publishing follows.
+	PublishLevel *SiteDetailPublishLevel `json:"publish_level,omitempty"`
+
 	// Requests The last requests, newest first.
 	Requests []SiteRequest `json:"requests"`
 	Site     Site          `json:"site"`
@@ -11179,7 +11221,21 @@ type SiteDetail struct {
 		Requests  int64              `json:"requests"`
 		UserId    openapi_types.UUID `json:"user_id"`
 	} `json:"viewers"`
+
+	// Waiting A publish that waits for approval, if there is one.
+	Waiting *struct {
+		CreatedAt time.Time `json:"created_at"`
+		ExpiresAt time.Time `json:"expires_at"`
+		Files     int       `json:"files"`
+
+		// Id The download request.
+		Id openapi_types.UUID `json:"id"`
+	} `json:"waiting,omitempty"`
 }
+
+// SiteDetailPublishLevel For a published snapshot, the igloo's download level, which
+// publishing follows.
+type SiteDetailPublishLevel string
 
 // SiteDraft A site as its owner wants it (spec §24.6).
 type SiteDraft struct {
@@ -14930,6 +14986,12 @@ type CheckSiteNameParams struct {
 	Site *openapi_types.UUID `form:"site,omitempty" json:"site,omitempty"`
 }
 
+// PublishSiteJSONBody defines body for PublishSite for application/json ContentType.
+type PublishSiteJSONBody struct {
+	// Justification Why the files need to leave the igloo, for the approvers.
+	Justification *string `json:"justification,omitempty"`
+}
+
 // FinishAdoPushParams defines parameters for FinishAdoPush.
 type FinishAdoPushParams struct {
 	Code  *string `form:"code,omitempty" json:"code,omitempty"`
@@ -15366,6 +15428,9 @@ type UseSearchResultJSONRequestBody = SearchRef
 
 // UpdateSiteJSONRequestBody defines body for UpdateSite for application/json ContentType.
 type UpdateSiteJSONRequestBody = SiteDraft
+
+// PublishSiteJSONRequestBody defines body for PublishSite for application/json ContentType.
+type PublishSiteJSONRequestBody PublishSiteJSONBody
 
 // SaveTutorialProgressJSONRequestBody defines body for SaveTutorialProgress for application/json ContentType.
 type SaveTutorialProgressJSONRequestBody = TutorialProgressUpdate
@@ -63620,6 +63685,7 @@ func (response PauseSite409JSONResponse) VisitPauseSiteResponse(w http.ResponseW
 
 type PublishSiteRequestObject struct {
 	Site SiteId `json:"site"`
+	Body *PublishSiteJSONRequestBody
 }
 
 type PublishSiteResponseObject interface {
@@ -63636,6 +63702,20 @@ func (response PublishSite200JSONResponse) VisitPublishSiteResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishSite202JSONResponse DownloadRequest
+
+func (response PublishSite202JSONResponse) VisitPublishSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -63678,6 +63758,20 @@ func (response PublishSite409JSONResponse) VisitPublishSiteResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishSite422JSONResponse Error
+
+func (response PublishSite422JSONResponse) VisitPublishSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -77604,6 +77698,16 @@ func (sh *strictHandler) PublishSite(w http.ResponseWriter, r *http.Request, sit
 	var request PublishSiteRequestObject
 
 	request.Site = site
+
+	var body PublishSiteJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.PublishSite(ctx, request.(PublishSiteRequestObject))

@@ -84,7 +84,12 @@ func TestChecksLookInsideArchivesAndScanText(t *testing.T) {
 	}
 
 	isin := &namedPattern{id: "isin", re: regexp.MustCompile(`\b[A-Z]{2}[A-Z0-9]{9}[0-9]\b`)}
-	found, err := inspectFile(filepath.Join(dir, "2"), "notes.txt", Rules{DLPScan: "secrets_and_patterns"}, []*namedPattern{isin})
+	rules := Rules{DLPScan: "secrets_and_patterns"}
+	detector, err := newDetector(rules)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found, err := inspectFile(filepath.Join(dir, "2"), "notes.txt", rules, []*namedPattern{isin}, detector)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +160,11 @@ func TestChecksReachIntoNestedArchivesAndOfficeFiles(t *testing.T) {
 		{"text that begins like bzip2", "BZh is a name", "", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			found, err := inspect(strings.NewReader(c.content), int64(len(c.content)), "f", rules, []*namedPattern{isin})
+			detector, err := newDetector(rules)
+			if err != nil {
+				t.Fatal(err)
+			}
+			found, err := inspect(strings.NewReader(c.content), int64(len(c.content)), "f", rules, []*namedPattern{isin}, detector)
 			got := ""
 			for _, f := range found {
 				got += f.File + ":" + f.Rule

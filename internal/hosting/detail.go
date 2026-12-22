@@ -3,13 +3,16 @@ package hosting
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"slices"
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -45,6 +48,10 @@ type Detail struct {
 	Hours    []Hour
 	Requests []Request
 	Versions []Version
+	// Waiting is a publish that waits for approval, or nil.
+	Waiting *store.WaitingSiteRequestRow
+	// Level is the igloo's download level, which publishing follows.
+	Level downloads.Level
 }
 
 // logSize is how many requests a site's access-log tail keeps (spec §24.6).
@@ -118,8 +125,21 @@ func (s *Service) Detail(ctx context.Context, site Site) (Detail, error) {
 		}
 		d.Hours = append(d.Hours, hour)
 	}
-	d.Versions, err = s.versions(ctx, q, site)
-	return d, err
+	if d.Versions, err = s.versions(ctx, q, site); err != nil || site.Type != "static_snapshot" {
+		return d, err
+	}
+	ig, err := q.IglooByID(ctx, site.IglooID)
+	if err != nil {
+		return d, err
+	}
+	d.Level = downloads.LevelOf(ig.SettingsJson)
+	switch waiting, err := q.WaitingSiteRequest(ctx, site.ID); {
+	case err == nil:
+		d.Waiting = &waiting
+	case !errors.Is(err, pgx.ErrNoRows):
+		return d, err
+	}
+	return d, nil
 }
 
 // manifestEntry is one file of a snapshot.

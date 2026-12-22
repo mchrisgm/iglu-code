@@ -473,6 +473,34 @@ type DownloadRequest struct {
 	LinkExpiresAt   pgtype.Timestamptz
 	UsesLeft        pgtype.Int4
 	Staged          bool
+	SiteID          pgtype.UUID
+	SiteName        string
+	FileCount       int32
+}
+
+type DownloadRequestsBrief struct {
+	ID              pgtype.UUID
+	IglooID         pgtype.UUID
+	IglooName       string
+	RequesterID     pgtype.UUID
+	Justification   string
+	Status          string
+	Files           []byte
+	TotalBytes      int64
+	Checks          []byte
+	Rules           []byte
+	GroupIds        []pgtype.UUID
+	ApprovalsNeeded int32
+	AutoApproved    bool
+	CreatedAt       pgtype.Timestamptz
+	ExpiresAt       pgtype.Timestamptz
+	DecidedAt       pgtype.Timestamptz
+	LinkExpiresAt   pgtype.Timestamptz
+	UsesLeft        pgtype.Int4
+	Staged          bool
+	SiteID          pgtype.UUID
+	SiteName        string
+	FileCount       int32
 }
 
 type EgressDecision struct {

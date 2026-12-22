@@ -61,6 +61,9 @@ type Service struct {
 	// DLP is owner's warn-only scan of files being published (spec §24.2);
 	// nil, or a nil scan, checks nothing.
 	DLP func(ctx context.Context, owner string) (func(name string, body []byte) []downloads.Finding, error)
+	// Ask sends files to be published to the download approvers, for an igloo
+	// whose downloads need approval; nil refuses them.
+	Ask func(ctx context.Context, ask downloads.Ask, stage downloads.Stage) (downloads.Request, error)
 	// Notify tells users something; nil tells nobody.
 	Notify  func(ctx context.Context, users []string, n Notice)
 	Now     func() time.Time

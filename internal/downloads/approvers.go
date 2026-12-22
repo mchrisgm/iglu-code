@@ -157,12 +157,12 @@ func (s *Service) Approvals(ctx context.Context, by Approver) ([]Approval, error
 	}
 	out := make([]Approval, 0, len(rows))
 	for _, r := range rows {
-		if may, err := s.may(ctx, by, r.DownloadRequest.RequesterID.String(), r.Named); err != nil {
+		if may, err := s.may(ctx, by, r.DownloadRequestsBrief.RequesterID.String(), r.Named); err != nil {
 			return nil, err
 		} else if !may {
 			continue
 		}
-		out = append(out, Approval{Request: requestOf(r.DownloadRequest, r.RequesterName), DecidedByMe: r.DecidedByMe})
+		out = append(out, Approval{Request: requestOf(store.DownloadRequest(r.DownloadRequestsBrief), r.RequesterName), DecidedByMe: r.DecidedByMe})
 	}
 	return out, nil
 }

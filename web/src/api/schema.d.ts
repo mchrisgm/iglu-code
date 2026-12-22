@@ -8631,9 +8631,15 @@ export interface paths {
          *     encrypted site storage, and the edge serves that version even while
          *     the igloo is stopped. Publishing copies data out of the igloo, so it
          *     follows the igloo's `features.file_download` level: 409
-         *     `download_off` when it is off, `download_approval` when it needs
-         *     approval. Other 409 codes: `type`, `suspended`, `folder`,
-         *     `igloo_unavailable`. Audited as `site.publish`.
+         *     `download_off` when it is off. When it needs approval, the files wait
+         *     as a download request (202) for the same approvers, checks and rules
+         *     as a download, except that allowed file types do not apply and no
+         *     request approves itself. Approving it makes them the live version; a
+         *     newer request to publish the site replaces a waiting one. 422
+         *     `blocked` and `invalid`, and 409 `no_approvers` and `unavailable`, as
+         *     for `POST /api/igloos/{id}/downloads`. Other 409 codes: `type`,
+         *     `suspended`, `folder`, `igloo_unavailable`. Audited as `site.publish`,
+         *     and as `download.request` when it waits.
          */
         post: operations["publishSite"];
         delete?: never;
@@ -10758,14 +10764,15 @@ export interface components {
         };
         Approval: {
             /** @enum {string} */
-            kind: "access" | "data" | "download" | "change" | "crossing";
+            kind: "access" | "data" | "download" | "publish" | "change" | "crossing";
             /** Format: uuid */
             id: string;
             /** @description Who asks. */
             requester: string;
             /**
              * @description What it is about: the setting's label, the data source, how many
-             *     files from which igloo, the change's operation, or the barrier.
+             *     files from which igloo, the site to publish, the change's
+             *     operation, or the barrier.
              */
             subject: string;
             reason: string;
@@ -12638,7 +12645,20 @@ export interface components {
             justification: string;
             /** @enum {string} */
             status: "pending" | "approved" | "rejected" | "expired";
+            /** @description Every file; in a list of requests, the first 20. */
             files: components["schemas"]["DownloadFile"][];
+            file_count: number;
+            /**
+             * @description Set for a request to publish a snapshot site (spec §24.2):
+             *     approving it puts the files on this site, and gives no link.
+             */
+            site?: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                /** @description Who can open the site now, while it exists; only when one request is read. */
+                summary?: string;
+            };
             /** Format: int64 */
             total_bytes: number;
             findings: components["schemas"]["DownloadFinding"][];
@@ -13773,6 +13793,25 @@ export interface components {
             /** @description The last requests, newest first. */
             requests: components["schemas"]["SiteRequest"][];
             versions: components["schemas"]["SiteVersion"][];
+            /**
+             * @description For a published snapshot, the igloo's download level, which
+             *     publishing follows.
+             * @enum {string}
+             */
+            publish_level?: "off" | "approval" | "on";
+            /** @description A publish that waits for approval, if there is one. */
+            waiting?: {
+                /**
+                 * Format: uuid
+                 * @description The download request.
+                 */
+                id: string;
+                files: number;
+                /** Format: date-time */
+                created_at: string;
+                /** Format: date-time */
+                expires_at: string;
+            };
         };
         SiteRequest: {
             /** Format: date-time */
@@ -27346,7 +27385,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the files need to leave the igloo, for the approvers. */
+                    justification?: string;
+                };
+            };
+        };
         responses: {
             /** @description The site, serving the new version. */
             200: {
@@ -27357,9 +27403,19 @@ export interface operations {
                     "application/json": components["schemas"]["Site"];
                 };
             };
+            /** @description The files wait for approval; the site is as it was. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadRequest"];
+                };
+            };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
             502: components["responses"]["Error"];
         };
     };

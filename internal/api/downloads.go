@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,11 +13,15 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
+
+	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/downloads"
+	"github.com/mchrisgm/iglu-code/internal/hosting"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 )
@@ -148,11 +154,7 @@ func (s *Server) CreateDownloadRequest(ctx context.Context, request CreateDownlo
 		r, _ := downloadAgentRefusal(ctx, agentErr)
 		return r, nil
 	}
-	if r, ok := downloadRefusal(err); ok {
-		if r.body.Error == "blocked" { // a refused attempt to take files out is worth an audit line
-			s.record(ctx, audit.Event{Action: "download.blocked", TargetType: "igloo", TargetID: ask.IglooID, Outcome: audit.Denied,
-				Details: map[string]any{"paths": ask.Paths, "blocked": r.details["blocked"]}})
-		}
+	if r, ok := s.downloadRefused(ctx, err, ask.IglooID, ask.Paths); ok {
 		return r, nil
 	}
 	if err != nil {
@@ -227,6 +229,16 @@ func (s *Server) GetDownloadRequest(ctx context.Context, request GetDownloadRequ
 	row, err := s.withDecisions(ctx, req)
 	if err != nil {
 		return nil, err
+	}
+	if row.Site != nil && s.hosting != nil {
+		// Who will read the files matters to the approver; an ended site has no one.
+		if site, _, err := s.hosting.Get(ctx, req.SiteID); err == nil {
+			who := row.RequesterName // the sentence speaks to the owner; an approver reads it here
+			row.Site.Summary = new(strings.NewReplacer("only you, until you add people or groups", "only "+who, "only you", "only "+who,
+				"you and the", who+" and the").Replace(s.siteOut(ctx, site).Summary))
+		} else if !errors.Is(err, hosting.ErrNotFound) {
+			return nil, err
+		}
 	}
 	return GetDownloadRequest200JSONResponse(row), nil
 }
@@ -487,6 +499,18 @@ var downloadStatuses = map[string]int{"not_found": http.StatusNotFound, "downloa
 	"invalid": http.StatusUnprocessableEntity, "blocked": http.StatusUnprocessableEntity, "no_approvers": http.StatusConflict,
 	"decided": http.StatusConflict, "self_approval": http.StatusConflict, "link_spent": http.StatusGone, "unstaged": http.StatusGone}
 
+// downloadRefused is downloadRefusal for someone asking to take files (paths,
+// or a site's name) out of igloo: a blocked attempt is worth an audit line.
+func (s *Server) downloadRefused(ctx context.Context, err error, igloo string, files any) (refused, bool) {
+	r, ok := downloadRefusal(err)
+	if ok && r.body.Error == "blocked" {
+		blocked, _ := r.details["blocked"].([]downloads.Blocked)
+		details := map[string]any{"paths": files, "blocked": blocked[:min(len(blocked), agentapi.MaxStagedFiles)]}
+		s.record(ctx, audit.Event{Action: "download.blocked", TargetType: "igloo", TargetID: igloo, Outcome: audit.Denied, Details: details})
+	}
+	return r, ok
+}
+
 func downloadRefusal(err error) (refused, bool) {
 	p, ok := errors.AsType[*downloads.Problem](err)
 	if !ok {
@@ -505,22 +529,39 @@ func downloadRefusal(err error) (refused, bool) {
 	return r, true
 }
 
-// downloadEvent records a request's metadata, never its contents (spec §16.2 step 8).
+// downloadEvent records a request's metadata, never its contents (spec §16.2
+// step 8). A site's thousands of files are its first 20, their count and one
+// hash over the list the request keeps.
 func downloadEvent(action string, r downloads.Request) audit.Event {
-	files := make([]map[string]any, len(r.Files))
-	for i, f := range r.Files {
+	files := make([]map[string]any, min(len(r.Files), agentapi.MaxStagedFiles))
+	for i := range files {
+		f := r.Files[i]
 		files[i] = map[string]any{"path": f.Path, "size": f.Size, "sha256": f.SHA256, "mime": f.MIME}
 	}
-	return audit.Event{Action: action, TargetType: "download", TargetID: r.ID, Outcome: audit.Success,
+	e := audit.Event{Action: action, TargetType: "download", TargetID: r.ID, Outcome: audit.Success,
 		Details: map[string]any{"igloo": r.IglooID, "igloo_name": r.IglooName, "requester": r.RequesterID, "files": files,
 			"total_bytes": r.TotalBytes, "findings": len(r.Checks.Findings), "status": r.Status}}
+	if r.SiteID != "" {
+		list, _ := json.Marshal(r.Files) // plain strings and numbers
+		sum := sha256.Sum256(list)
+		e.Details["site"], e.Details["site_name"] = r.SiteID, r.SiteName
+		e.Details["file_count"], e.Details["files_sha256"] = r.FileCount, hex.EncodeToString(sum[:])
+	}
+	return e
 }
 
 func downloadRow(r downloads.Request) DownloadRequest {
 	out := DownloadRequest{Id: mustUUID(r.ID), IglooId: mustUUID(r.IglooID), IglooName: r.IglooName, RequesterId: mustUUID(r.RequesterID),
 		RequesterName: r.RequesterName, Justification: r.Justification, Status: DownloadRequestStatus(r.Status), Files: make([]DownloadFile, len(r.Files)),
-		TotalBytes: r.TotalBytes, Findings: make([]DownloadFinding, len(r.Checks.Findings)), ApprovalsNeeded: r.ApprovalsNeeded,
+		FileCount: r.FileCount, TotalBytes: r.TotalBytes, Findings: make([]DownloadFinding, len(r.Checks.Findings)), ApprovalsNeeded: r.ApprovalsNeeded,
 		AutoApproved: r.AutoApproved, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, DecidedAt: r.DecidedAt, LinkExpiresAt: r.LinkExpiresAt, UsesLeft: r.UsesLeft}
+	if r.SiteID != "" {
+		out.Site = &struct {
+			Id      openapi_types.UUID `json:"id"`
+			Name    string             `json:"name"`
+			Summary *string            `json:"summary,omitempty"`
+		}{Id: mustUUID(r.SiteID), Name: r.SiteName}
+	}
 	for i, f := range r.Files {
 		out.Files[i] = DownloadFile{Path: f.Path, Size: f.Size, Sha256: f.SHA256, Mime: f.MIME}
 	}
@@ -530,6 +571,7 @@ func downloadRow(r downloads.Request) DownloadRequest {
 	return out
 }
 
+func (r refused) VisitPublishSiteResponse(w http.ResponseWriter) error           { return r.write(w) }
 func (r refused) VisitListDownloadFilesResponse(w http.ResponseWriter) error     { return r.write(w) }
 func (r refused) VisitCreateDownloadRequestResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitGetDownloadRequestResponse(w http.ResponseWriter) error    { return r.write(w) }

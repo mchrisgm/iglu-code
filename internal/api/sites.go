@@ -171,6 +171,17 @@ func (s *Server) GetSite(ctx context.Context, request GetSiteRequestObject) (Get
 		}
 		out.Versions = append(out.Versions, sv)
 	}
+	if d.Level != "" {
+		out.PublishLevel = new(SiteDetailPublishLevel(d.Level))
+	}
+	if w := d.Waiting; w != nil {
+		out.Waiting = &struct {
+			CreatedAt time.Time          `json:"created_at"`
+			ExpiresAt time.Time          `json:"expires_at"`
+			Files     int                `json:"files"`
+			Id        openapi_types.UUID `json:"id"`
+		}{w.CreatedAt.Time, w.ExpiresAt.Time, int(w.FileCount), w.ID.Bytes}
+	}
 	return out, nil
 }
 
@@ -527,9 +538,16 @@ func (s *Server) PublishSite(ctx context.Context, request PublishSiteRequestObje
 		}
 		return stream, err
 	}
-	updated, err := s.hosting.Publish(ctx, s.auditActor(ctx, session), site.ID.String(), fetch)
+	reason := ""
+	if request.Body != nil {
+		reason = deref(request.Body.Justification)
+	}
+	updated, waiting, err := s.hosting.Publish(ctx, s.auditActor(ctx, session), site.ID.String(), reason, fetch)
 	if body, refused := siteRefusal(err); refused {
 		return PublishSite409JSONResponse(body), nil
+	}
+	if r, refused := s.downloadRefused(ctx, err, site.IglooID.String(), site.Name); refused {
+		return r, nil
 	}
 	if unreachable {
 		slog.WarnContext(ctx, "a snapshot could not be copied from the igloo", "event", "site.publish_failed", "error", err.Error())
@@ -537,6 +555,10 @@ func (s *Server) PublishSite(ctx context.Context, request PublishSiteRequestObje
 	}
 	if err != nil {
 		return nil, err
+	}
+	if waiting != nil {
+		s.record(ctx, downloadEvent("download.request", *waiting))
+		return PublishSite202JSONResponse(downloadRow(*waiting)), nil
 	}
 	return PublishSite200JSONResponse(s.siteOut(ctx, updated)), nil
 }

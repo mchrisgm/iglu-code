@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 
+	"github.com/zricethezav/gitleaks/v8/detect"
+
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 )
 
@@ -57,9 +59,13 @@ func (s *Service) CheckDirect(ctx context.Context, owner, name string, body io.R
 		return refuse(fmt.Sprintf("It is larger than %d MB.", limit>>20))
 	}
 	patterns, err := s.patterns(ctx, rules)
+	var detector *detect.Detector
+	if err == nil {
+		detector, err = newDetector(rules)
+	}
 	var found []Finding
 	if err == nil {
-		found, err = inspect(f, size, name, rules, patterns)
+		found, err = inspect(f, size, name, rules, patterns, detector)
 	}
 	if err == nil {
 		_, err = f.Seek(0, io.SeekStart)

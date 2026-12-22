@@ -282,7 +282,7 @@ export function DownloadApprovals() {
         My approvals
       </Link>
       <h1>Download approvals</h1>
-      <p className="page__hint">People ask here to take files out of their igloos. Look at what the checks found and the preview, then approve or reject. You can’t decide your own.</p>
+      <p className="page__hint">People ask here to take files out of their igloos, or to publish them as a site. Look at what the checks found and the preview, then approve or reject. You can’t decide your own.</p>
       {loaded.status === 'loading' && <Skeleton label="Loading download approvals" lines={5} />}
       {loaded.status === 'error' && (
         <ErrorState title="Unable to load download approvals" onRetry={loaded.retry}>
@@ -350,7 +350,7 @@ export function DownloadApprovalPage() {
       {back}
       <div className="page__section-header">
         <h1>
-          {r.requester_name} asks for {r.files.length === 1 ? '1 file' : `${r.files.length} files`}
+          {r.requester_name} asks {r.site ? `to publish ${r.site.name}` : `for ${r.file_count === 1 ? '1 file' : `${r.file_count} files`}`}
         </h1>
         <StatusBadge tone={statusTone(r.status)}>{statusNames[r.status]}</StatusBadge>
       </div>
@@ -367,6 +367,11 @@ export function DownloadApprovalPage() {
         )}
         {r.approvals_needed > 1 && <span>Two approvers needed</span>}
       </p>
+      {r.site && r.status === 'pending' && (
+        <p className="notice" data-tour="download-site">
+          Approving puts {r.file_count === 1 ? 'this file' : `these ${r.file_count} files`} online at once as the site {r.site.name}. {r.site.summary}
+        </p>
+      )}
       <section aria-labelledby="dl-why" className="downloads__section">
         <h2 id="dl-why">Why</h2>
         <p className="downloads__why">{r.justification || 'No reason given.'}</p>
@@ -405,6 +410,7 @@ export function DownloadApprovalPage() {
                 ))}
               </tbody>
             </table>
+            {r.findings.length >= 500 && <p className="downloads__warn">These are the first 500. There may be more.</p>}
           </div>
         )}
       </section>
@@ -433,6 +439,8 @@ export function DownloadApprovalPage() {
 
 function Files({ request }: { request: DownloadRequest }) {
   const [open, setOpen] = useState(0)
+  // A site may hold 5,000 files.
+  const [all, setAll] = useState(false)
   return (
     <section aria-labelledby="dl-files" className="downloads__section" data-tour="download-files">
       <h2 id="dl-files">Files</h2>
@@ -453,7 +461,7 @@ function Files({ request }: { request: DownloadRequest }) {
             </tr>
           </thead>
           <tbody>
-            {request.files.map((f, i) => (
+            {(all ? request.files : request.files.slice(0, 100)).map((f, i) => (
               <tr key={f.path}>
                 <td>
                   <code>{f.path}</code>
@@ -473,6 +481,11 @@ function Files({ request }: { request: DownloadRequest }) {
           </tbody>
         </table>
       </div>
+      {!all && request.files.length > 100 && (
+        <Button variant="ghost" onClick={() => setAll(true)} data-tour="download-all-files">
+          Show all {request.files.length} files
+        </Button>
+      )}
       <Preview key={open} id={request.id} n={open} path={request.files[open]?.path ?? ''} />
     </section>
   )

@@ -32,6 +32,10 @@ func (s *Service) check(ctx context.Context, dir string, files []File, rules Rul
 	if err != nil {
 		return nil, nil, err
 	}
+	detector, err := newDetector(rules)
+	if err != nil {
+		return nil, nil, err
+	}
 	for i, f := range files {
 		if reason := typeRefusal(f.Path, rules); reason != "" {
 			blocked = append(blocked, Blocked{File: f.Path, Reason: reason})
@@ -41,7 +45,7 @@ func (s *Service) check(ctx context.Context, dir string, files []File, rules Rul
 			blocked = append(blocked, Blocked{File: f.Path, Reason: fmt.Sprintf("It is larger than %d MB.", rules.MaxFileMB)})
 			continue
 		}
-		found, err := inspectFile(filepath.Join(dir, strconv.Itoa(i)), f.Path, rules, patterns)
+		found, err := inspectFile(filepath.Join(dir, strconv.Itoa(i)), f.Path, rules, patterns, detector)
 		if reason, ok := errors.AsType[uncheckable](err); ok {
 			blocked = append(blocked, Blocked{File: f.Path, Reason: string(reason)})
 			continue
@@ -50,6 +54,7 @@ func (s *Service) check(ctx context.Context, dir string, files []File, rules Rul
 			return nil, nil, err
 		}
 		findings = append(findings, found...)
+		findings = findings[:min(len(findings), maxFindings)]
 	}
 	return blocked, findings, nil
 }
@@ -77,8 +82,21 @@ func (s *Service) patterns(ctx context.Context, rules Rules) ([]*namedPattern, e
 	return out, nil
 }
 
+// newDetector is the secret scanner the rules ask for, or nil. gitleaks does
+// not say it is safe to share, so files use one only in turn.
+func newDetector(rules Rules) (*detect.Detector, error) {
+	if rules.DLPScan != "secrets" && rules.DLPScan != "secrets_and_patterns" {
+		return nil, nil
+	}
+	d, err := detect.NewDetectorDefaultConfig()
+	if err != nil {
+		return nil, fmt.Errorf("downloads: gitleaks: %w", err)
+	}
+	return d, nil
+}
+
 // inspectFile inspects the staged file name.
-func inspectFile(name, display string, rules Rules, patterns []*namedPattern) ([]Finding, error) {
+func inspectFile(name, display string, rules Rules, patterns []*namedPattern, detector *detect.Detector) ([]Finding, error) {
 	f, err := os.Open(name) //nolint:gosec // G304: a name Iglu made
 	if err != nil {
 		return nil, fmt.Errorf("downloads: read a staged file: %w", err)
@@ -88,19 +106,13 @@ func inspectFile(name, display string, rules Rules, patterns []*namedPattern) ([
 	if err != nil {
 		return nil, fmt.Errorf("downloads: read a staged file: %w", err)
 	}
-	return inspect(f, info.Size(), display, rules, patterns)
+	return inspect(f, info.Size(), display, rules, patterns, detector)
 }
 
 // inspect looks inside a file for what the rules refuse, and scans its text
-// when they ask for it.
-func inspect(r io.ReaderAt, size int64, display string, rules Rules, patterns []*namedPattern) ([]Finding, error) {
-	c := inspection{file: display, rules: rules, patterns: patterns}
-	if rules.DLPScan == "secrets" || rules.DLPScan == "secrets_and_patterns" {
-		var err error
-		if c.detector, err = detect.NewDetectorDefaultConfig(); err != nil {
-			return nil, fmt.Errorf("downloads: gitleaks: %w", err)
-		}
-	}
+// with detector when they ask for it.
+func inspect(r io.ReaderAt, size int64, display string, rules Rules, patterns []*namedPattern, detector *detect.Detector) ([]Finding, error) {
+	c := inspection{file: display, rules: rules, patterns: patterns, detector: detector}
 	err := c.contents("", r, size, 0)
 	return c.findings, err
 }

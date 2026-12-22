@@ -69,7 +69,11 @@ func (s *Server) approvals(ctx context.Context, session identity.Session) ([]App
 		}
 		for _, a := range all {
 			if a.Status == "pending" && !a.DecidedByMe && a.ExpiresAt.After(time.Now()) {
-				out = append(out, Approval{Kind: ApprovalKindDownload, Id: uuidOf(a.ID), Requester: a.RequesterName, Subject: fmt.Sprintf("%d from %s", len(a.Files), a.IglooName),
+				kind, subject := ApprovalKindDownload, fmt.Sprintf("%d from %s", a.FileCount, a.IglooName)
+				if a.SiteID != "" {
+					kind, subject = ApprovalKindPublish, a.SiteName
+				}
+				out = append(out, Approval{Kind: kind, Id: uuidOf(a.ID), Requester: a.RequesterName, Subject: subject,
 					Reason: a.Justification, CreatedAt: a.CreatedAt, Link: "/approvals/downloads/" + a.ID})
 			}
 		}

@@ -14480,12 +14480,30 @@ paths:
         encrypted site storage, and the edge serves that version even while
         the igloo is stopped. Publishing copies data out of the igloo, so it
         follows the igloo's `features.file_download` level: 409
-        `download_off` when it is off, `download_approval` when it needs
-        approval. Other 409 codes: `type`, `suspended`, `folder`,
-        `igloo_unavailable`. Audited as `site.publish`.
+        `download_off` when it is off. When it needs approval, the files wait
+        as a download request (202) for the same approvers, checks and rules
+        as a download, except that allowed file types do not apply and no
+        request approves itself. Approving it makes them the live version; a
+        newer request to publish the site replaces a waiting one. 422
+        `blocked` and `invalid`, and 409 `no_approvers` and `unavailable`, as
+        for `POST /api/igloos/{id}/downloads`. Other 409 codes: `type`,
+        `suspended`, `folder`, `igloo_unavailable`. Audited as `site.publish`,
+        and as `download.request` when it waits.
       tags: [hosting]
       parameters:
         - $ref: "#/components/parameters/SiteId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                justification:
+                  type: string
+                  maxLength: 2000
+                  description: Why the files need to leave the igloo, for the approvers.
       responses:
         "200":
           description: The site, serving the new version.
@@ -14493,11 +14511,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Site"
+        "202":
+          description: The files wait for approval; the site is as it was.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DownloadRequest"
         "401":
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
         "502":
           $ref: "#/components/responses/Error"
@@ -18133,7 +18159,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [access, data, download, change, crossing]
+          enum: [access, data, download, publish, change, crossing]
         id:
           type: string
           format: uuid
@@ -18144,7 +18170,8 @@ components:
           type: string
           description: |
             What it is about: the setting's label, the data source, how many
-            files from which igloo, the change's operation, or the barrier.
+            files from which igloo, the site to publish, the change's
+            operation, or the barrier.
         reason:
           type: string
         created_at:
@@ -20897,7 +20924,7 @@ components:
           description: The matched text with all but its first and last characters hidden.
     DownloadRequest:
       type: object
-      required: [id, igloo_id, igloo_name, requester_id, requester_name, justification, status, files, total_bytes, findings, approvals_needed,
+      required: [id, igloo_id, igloo_name, requester_id, requester_name, justification, status, files, file_count, total_bytes, findings, approvals_needed,
         auto_approved, created_at, expires_at]
       properties:
         id:
@@ -20922,6 +20949,24 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DownloadFile"
+          description: Every file; in a list of requests, the first 20.
+        file_count:
+          type: integer
+        site:
+          type: object
+          description: |
+            Set for a request to publish a snapshot site (spec §24.2):
+            approving it puts the files on this site, and gives no link.
+          required: [id, name]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            summary:
+              type: string
+              description: Who can open the site now, while it exists; only when one request is read.
         total_bytes:
           type: integer
           format: int64
@@ -22913,6 +22958,29 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SiteVersion"
+        publish_level:
+          type: string
+          enum: ["off", approval, "on"]
+          description: |
+            For a published snapshot, the igloo's download level, which
+            publishing follows.
+        waiting:
+          type: object
+          description: A publish that waits for approval, if there is one.
+          required: [id, files, created_at, expires_at]
+          properties:
+            id:
+              type: string
+              format: uuid
+              description: The download request.
+            files:
+              type: integer
+            created_at:
+              type: string
+              format: date-time
+            expires_at:
+              type: string
+              format: date-time
     SiteRequest:
       type: object
       required: [at, method, path, status, ms, viewer]

@@ -62,7 +62,8 @@ shows the address, who may open it, who did, and the latest requests.
 
 - **Pause** takes it offline without giving up its name, and **Resume** brings it back.
 - **Publish** copies a folder's current files. The copy stays online while your igloo sleeps,
-  and you can go back to an earlier version.
+  and you can go back to an earlier version. If your downloads need approval, the button says
+  **Ask to publish…**: give a reason, and the copy goes online once an approver agrees.
 - **Revoke** ends it for good.
 
 A site that runs from your igloo needs the igloo to be running.
