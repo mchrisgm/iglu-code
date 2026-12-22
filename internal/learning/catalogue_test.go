@@ -226,7 +226,7 @@ func TestStepsAndScoresFollowTheEntitlements(t *testing.T) {
 // would leave it waiting for ever.
 func TestEveryActivityActionIsWritten(t *testing.T) {
 	var src []byte
-	for _, pattern := range []string{"../api/*.go", "../igloos/*.go", "../hosting/*.go", "../ops/*.go"} {
+	for _, pattern := range []string{"../api/*.go", "../igloos/*.go", "../hosting/*.go", "../ops/*.go", "../privacy/*.go"} {
 		files, err := filepath.Glob(pattern)
 		if err != nil {
 			t.Fatal(err)
@@ -245,6 +245,8 @@ func TestEveryActivityActionIsWritten(t *testing.T) {
 		// Igloo actions are written as "igloo." and the action's name.
 		verb, igloo := strings.CutPrefix(action, "igloo.")
 		written := strings.Contains(string(src), `"`+action+`"`) || igloo && strings.Contains(string(src), `name: "`+verb+`"`)
+		// A crossing's is "barrier.crossing_" and the decision.
+		written = written || strings.HasPrefix(action, "barrier.crossing_") && strings.Contains(string(src), `"barrier.crossing_"+`)
 		if !written {
 			t.Errorf("no code writes the audit action %q", action)
 		}

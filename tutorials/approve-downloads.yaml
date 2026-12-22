@@ -1,13 +1,15 @@
 id: approve-downloads
-version: 1
+version: 2
 title: Approve downloads (reading DLP findings)
 summary: Read what the scan found in a file and decide whether it may leave.
 audience: [approver]
 duration_min: 5
 steps:
   - title: Waiting downloads
-    body: "Downloads waiting for you are in **Requests**, each with the scan's findings."
-    route: /requests
+    body: "Downloads waiting for you are under **My approvals**, in **Download approvals**, each with the scan's findings."
+    target: download-approvals
+    where: the list of download requests to decide
+    route: /approvals/downloads
   - title: Read the findings
     body: "Each finding says what was matched (such as an account number) and where in the file. Look at the context before deciding."
   - title: Decide

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError, getJSON, sendJSON } from '../api/client'
 import { Button, Checkbox, Dialog, StatusBadge, TextField } from '../components'
@@ -8,6 +8,7 @@ import { Disk, Events } from './IglooPage'
 import { statusTone, type IglooStatus } from './iglooView'
 import { LiveLogs } from './LiveLogs'
 import { kindText, liveStatus, primaryGroup, type LiveIgloo } from './liveView'
+import { emitTutorialEvent } from './tutorialBus'
 import { StepUp } from './StepUp'
 import type { LogChannel, Transport } from './useLive'
 import { WorkspaceLogs } from './WorkspaceLogs'
@@ -40,6 +41,7 @@ export function LiveDrawer({ igloo: ig, permissions, logs, transport, onClose }:
   const startable = ig.status === 'stopped' || ig.status === 'saved'
   const quarantinable = (permissions.includes('igloos.quarantine') || permissions.includes('igloos.control')) && !ig.quarantined && ig.status !== 'deleting'
   const holdable = permissions.includes('igloos.legal_hold')
+  useEffect(() => emitTutorialEvent({ event: 'dialog.opened', data: { dialog: 'live-drawer' } }), [])
 
   const fail = (fallback: string) => (error: unknown) => {
     setBusy(false)

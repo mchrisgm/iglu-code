@@ -116,7 +116,7 @@ complete_when: { event: dialog.opened, dialog: new-igloo }
 | Event | When | Values |
 |---|---|---|
 | `page.opened` | A page opens | `route`, such as `/learn` |
-| `dialog.opened` | The igloo dialog opens | `dialog`: `new-igloo` or `edit-igloo` |
+| `dialog.opened` | The igloo dialog or the live drawer opens | `dialog`: `new-igloo`, `edit-igloo` or `live-drawer` |
 | `dialog.field_set` | A field of the new-igloo dialog changes | `field`: `name` or `template`; `value` |
 | `palette.opened` | The search palette opens | |
 | `help.opened` | The help panel opens | |
@@ -138,6 +138,15 @@ them. `owner: me` may be added to say so, and changes nothing: nobody else's act
 | `site.named` | names a hosted site |
 | `project.created` | makes a project |
 | `data_source.attached` | attaches a data source to an igloo |
+| `group.created`, `group.members_added` | makes a group, adds people to one |
+| `policy.attached` | attaches a policy to a group |
+| `setting.changed`, `setting.group_value_set` | changes a setting, or sets a group's value |
+| `data_source.created`, `data_source.tested` | adds a data source, tests one |
+| `package_registry.created`, `package_registry.tested` | adds a package registry, tests one |
+| `config.exported`, `config.checked` | exports configuration, checks a bundle to import |
+| `barrier.created`, `barrier.crossing_decided` | makes a barrier, decides a wall crossing |
+| `person.exported` | exports a person's data |
+| `team.asked_to_finish` | asks a team member to finish |
 | `emergency_stop.started` | starts an emergency stop |
 | `emergency_stop.released` | releases an emergency stop |
 | `review.decided` | keeps or removes someone's access in a review |
