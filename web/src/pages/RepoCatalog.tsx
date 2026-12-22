@@ -1,23 +1,30 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendFile, sendJSON, type Me } from '../api/client'
-import { Button, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, TextField } from '../components'
+import { Button, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, TextArea, TextField } from '../components'
 import { idFrom } from './egressSetView'
 import { ObjectTabs } from './History'
 import type { VersionedKind } from './historyView'
 import {
+  identityWarning,
   keptCatalogDraft,
   locationBody,
   locationDraft,
+  protectionBody,
+  protectionDraft,
+  protectionRules,
   providerText,
   ruleBody,
   ruleDraft,
   sourceText,
   templateBody,
   templateDraft,
+  type BranchProtection,
+  type Identities,
   type LocationDraft,
   type NamePreview,
   type NamingRule,
+  type ProtectionDraft,
   type RepoLocation,
   type RepoTemplate,
   type RuleDraft,
@@ -53,14 +60,18 @@ type Catalogue<T extends Item, D extends { id: string; name: string }> = {
   draft: (item?: T) => D
   body: (draft: D) => object
   meta: (item: T) => ReactNode[]
+  /** What the admin must know above the list, from the list's answer. */
+  notice?: (answer: Record<string, unknown>) => ReactNode
+  /** What deleting one takes, where it is not policies that name it. */
+  deleting?: string
   Fields: (props: FieldsProps<D, T>) => ReactNode
   View: (props: { item: T }) => ReactNode
 }
 
 function CatalogueList<T extends Item, D extends { id: string; name: string }>({ c }: { c: Catalogue<T, D> }) {
   const me = useOutletContext<Me>()
-  const loaded = useLoad(() => getJSON<Record<string, T[]>>(c.api))
-  const items = loaded.status === 'ready' ? (loaded.data[c.listKey] ?? []) : []
+  const loaded = useLoad(() => getJSON<Record<string, unknown>>(c.api))
+  const items = loaded.status === 'ready' ? ((loaded.data[c.listKey] as T[] | undefined) ?? []) : []
   return (
     <main className="page">
       <div className="page__section-header">
@@ -72,6 +83,7 @@ function CatalogueList<T extends Item, D extends { id: string; name: string }>({
         )}
       </div>
       <p className="page__hint">{c.hint}</p>
+      {loaded.status === 'ready' && c.notice?.(loaded.data)}
       {loaded.status === 'loading' && <Skeleton label={`Loading ${c.plural}`} lines={6} />}
       {loaded.status === 'error' &&
         (loaded.error.status === 403 ? (
@@ -271,7 +283,7 @@ function CatalogueEditor<T extends Item, D extends { id: string; name: string }>
       )}
       {error && !field && error.code !== 'change_proposed' && (
         <p className="notice notice--error" role="alert">
-          {error.code === 'in_use' ? `${error.detail} Remove it from those policies first.` : error.detail || 'Unable to save. Check your connection and try again.'}
+          {error.detail || 'Unable to save. Check your connection and try again.'}
         </p>
       )}
       {draft && (
@@ -297,7 +309,7 @@ function CatalogueEditor<T extends Item, D extends { id: string; name: string }>
             </>
           }
         >
-          <p>Policies that name it must stop first. Projects and repositories already made keep their names and settings.</p>
+          <p>{c.deleting ?? 'Policies that name it must stop first. Projects and repositories already made keep their names and settings.'}</p>
         </Dialog>
       )}
       <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} />
@@ -491,6 +503,46 @@ const rules: Catalogue<NamingRule, RuleDraft> = {
 const visibilities: LocationDraft['default_visibility'][] = ['private', 'internal']
 const visibilityText = { private: 'Private', internal: 'Internal' }
 
+type Protections = { profiles: BranchProtection[]; identities: Identities }
+const loadProtections = () => getJSON<Protections>('/api/admin/branch-protection-profiles')
+
+const IdentityNotice = ({ text }: { text: string }) =>
+  text ? (
+    <p className="notice" role="status" data-tour="branch-protection-identity">
+      {text} <Link to="/admin/settings/source_control">Open the source control settings</Link>
+    </p>
+  ) : null
+
+/** The branch protection a location's new repositories get, with a warning where Iglu cannot apply it. */
+function ProtectionSelect({ draft, edit, error }: { draft: LocationDraft; edit: (patch: Partial<LocationDraft>) => void; error?: string }) {
+  const loaded = useLoad(loadProtections)
+  const chosen = draft.branch_protection_profile_id
+  const profiles = loaded.status === 'ready' ? loaded.data.profiles : []
+  const has = loaded.status === 'ready' ? { github: true, azure_devops: true, [draft.provider]: loaded.data.identities[draft.provider] } : undefined
+  return (
+    <>
+      <Select
+        label="Branch protection"
+        value={chosen}
+        disabled={loaded.status === 'loading'}
+        help="Put on each new repository’s default branch once its first commit is in. Repositories already made keep what they have."
+        onChange={(e) => edit({ branch_protection_profile_id: e.target.value })}
+        error={error ?? (loaded.status === 'error' ? 'Unable to load the branch protection profiles. Reload the page to choose one.' : undefined)}
+      >
+        <option value="">None</option>
+        {/* A profile that did not load, or is gone, stays chosen rather than turning into None. */}
+        {chosen && !profiles.some((p) => p.id === chosen) && <option value={chosen}>{chosen}</option>}
+        {profiles.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </Select>
+      {chosen && has && <IdentityNotice text={identityWarning(has)} />}
+    </>
+  )
+}
+
 const locations: Catalogue<RepoLocation, LocationDraft> = {
   kind: 'repo_location',
   route: '/admin/repo-locations',
@@ -574,6 +626,7 @@ const locations: Catalogue<RepoLocation, LocationDraft> = {
         onChange={(e) => edit({ default_branch: e.target.value })}
         error={failed('default_branch')}
       />
+      <ProtectionSelect draft={draft} edit={edit} error={failed('branch_protection_profile_id')} />
       <Checkbox
         label="In use"
         note="Turned off, policies still name it but no new repositories are made there."
@@ -592,6 +645,16 @@ const locations: Catalogue<RepoLocation, LocationDraft> = {
           : [['Team added', l.github_team_slug || 'None'] as [string, ReactNode]]),
         ['Visibility', (l.allowed_visibilities ?? []).map((v) => visibilityText[v]).join(', ') + `; ${visibilityText[l.default_visibility ?? 'private']} first`],
         ['Default branch', l.default_branch || 'main'],
+        [
+          'Branch protection',
+          l.branch_protection_profile_id ? (
+            <Link key="b" to={`/admin/branch-protection/${encodeURIComponent(l.branch_protection_profile_id)}`}>
+              {l.branch_protection_profile_id}
+            </Link>
+          ) : (
+            'None'
+          ),
+        ],
         ['In use', l.enabled === false ? 'No' : 'Yes'],
         ['Version', l.version],
       ]}
@@ -734,6 +797,91 @@ const templates: Catalogue<RepoTemplate, TemplateDraft> = {
   ),
 }
 
+const protections: Catalogue<BranchProtection, ProtectionDraft> = {
+  kind: 'branch_protection_profile',
+  route: '/admin/branch-protection',
+  api: '/api/admin/branch-protection-profiles',
+  listKey: 'profiles',
+  plural: 'branch protection profiles',
+  noun: 'branch protection profile',
+  tour: 'branch-protection',
+  hint: 'What a new repository’s default branch asks for. A repository location names the profile its new repositories get, and Iglu puts it on once the first commit is in.',
+  empty: 'Create a profile, then choose it on a repository location.',
+  deleting: 'Repository locations that name it must choose another first. Branches already protected keep their rules.',
+  notice: (answer) => <IdentityNotice text={identityWarning(answer.identities as Identities)} />,
+  draft: protectionDraft,
+  body: protectionBody,
+  meta: protectionRules,
+  Fields: ({ draft, edit, failed, existing }) => (
+    <>
+      {existing && <p className="settings__help">A change reaches repositories made from now on. Those already protected keep the rules they got.</p>}
+      <TextField
+        label="Description"
+        value={draft.description}
+        maxLength={500}
+        help="Optional."
+        onChange={(e) => edit({ description: e.target.value })}
+        error={failed('description')}
+      />
+      <Checkbox
+        label="Require pull requests"
+        note="Changes reach the branch only through a pull request."
+        checked={draft.require_pull_requests}
+        onChange={(e) => edit({ require_pull_requests: e.target.checked })}
+      />
+      {draft.require_pull_requests && (
+        <Select
+          label="Approvals needed"
+          value={draft.min_reviewers}
+          help="A push to the pull request takes earlier approvals away. Azure DevOps counts to one at least: with 0, the author’s own approval is enough there."
+          onChange={(e) => edit({ min_reviewers: e.target.value })}
+          error={failed('min_reviewers')}
+        >
+          {[0, 1, 2, 3, 4, 5, 6].map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </Select>
+      )}
+      <Checkbox
+        label="Block force pushes"
+        note="Nobody rewrites the branch’s history. Azure DevOps does this only for a branch that takes pull requests."
+        checked={draft.block_force_push}
+        onChange={(e) => edit({ block_force_push: e.target.checked })}
+      />
+      <TextArea
+        label="Checks that must pass"
+        value={draft.checks}
+        rows={3}
+        spellCheck={false}
+        help="Optional, one per line: the name of a GitHub job, or genre/name of an Azure DevOps pull request status. On GitHub, the firm’s code-quality workflow is the job checks."
+        onChange={(e) => edit({ checks: e.target.value })}
+        error={failed('required_checks')}
+      />
+      {failed('require_pull_requests') && (
+        <p className="notice notice--error" role="alert">
+          {failed('require_pull_requests')}
+        </p>
+      )}
+    </>
+  ),
+  View: ({ item: p }) => (
+    <Facts
+      rows={[
+        ['Pull requests', p.require_pull_requests ? 'Required' : 'Not required'],
+        ...(p.require_pull_requests ? [['Approvals needed', p.min_reviewers] as [string, ReactNode]] : []),
+        ['Force pushes', p.block_force_push ? 'Blocked' : 'Allowed'],
+        ['Checks that must pass', p.required_checks?.length ? p.required_checks.join(', ') : 'None'],
+        ['Version', p.version],
+      ]}
+    />
+  ),
+}
+
+/** Admin → Branch protection (spec §10.1). */
+export const BranchProtections = () => <CatalogueList c={protections} />
+export const BranchProtectionPage = () => <CataloguePage c={protections} />
 /** Admin → Naming rules (spec §10.1). */
 export const NamingRules = () => <CatalogueList c={rules} />
 export const NamingRulePage = () => <CataloguePage c={rules} />

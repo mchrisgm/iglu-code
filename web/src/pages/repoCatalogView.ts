@@ -3,10 +3,14 @@ import type { components } from '../api/schema'
 export type NamingRule = components['schemas']['NamingRule']
 export type RepoLocation = components['schemas']['RepoLocation']
 export type RepoTemplate = components['schemas']['RepoTemplate']
+export type BranchProtection = components['schemas']['BranchProtectionProfile']
+/** Where Iglu has an identity to protect branches with. */
+export type Identities = { github: boolean; azure_devops: boolean }
 export type NamePreview = components['schemas']['NamePreview']
 type RuleBody = components['schemas']['NamingRuleDraft']
 type LocationBody = components['schemas']['RepoLocationDraft']
 type TemplateBody = components['schemas']['RepoTemplateDraft']
+type ProtectionBody = components['schemas']['BranchProtectionProfileDraft']
 
 /** A list typed as text: split on commas and line breaks, blanks dropped, each kept once. */
 export const splitList = (text: string): string[] => [
@@ -17,6 +21,9 @@ export const splitList = (text: string): string[] => [
       .filter(Boolean),
   ),
 ]
+
+/** A list typed one per line, for names that may hold commas. */
+export const splitLines = (text: string): string[] => [...new Set(text.split('\n').map((w) => w.trim()).filter(Boolean))]
 
 /** A number typed as text, or nothing when the box is empty so the server's default applies. */
 const count = (text: string): number | undefined => (text.trim() === '' ? undefined : Number(text))
@@ -79,6 +86,7 @@ export type LocationDraft = {
   default_visibility: NonNullable<LocationBody['default_visibility']>
   allowed_visibilities: NonNullable<LocationBody['allowed_visibilities']>
   default_branch: string
+  branch_protection_profile_id: string
   enabled: boolean
 }
 
@@ -93,6 +101,7 @@ export const locationDraft = (l?: RepoLocation): LocationDraft => ({
   default_visibility: l?.default_visibility ?? 'private',
   allowed_visibilities: l?.allowed_visibilities ?? ['private'],
   default_branch: l?.default_branch ?? 'main',
+  branch_protection_profile_id: l?.branch_protection_profile_id ?? '',
   enabled: l?.enabled ?? true,
 })
 
@@ -107,6 +116,7 @@ export const locationBody = (d: LocationDraft): LocationBody => ({
   default_visibility: d.default_visibility,
   allowed_visibilities: d.allowed_visibilities,
   default_branch: d.default_branch.trim(),
+  branch_protection_profile_id: d.branch_protection_profile_id,
   enabled: d.enabled,
 })
 
@@ -141,6 +151,54 @@ export const templateBody = (d: TemplateDraft): TemplateBody => ({
   suggested_igloo_template: d.suggested_igloo_template.trim(),
   enabled: d.enabled,
 })
+
+export type ProtectionDraft = {
+  id: string
+  name: string
+  description: string
+  require_pull_requests: boolean
+  min_reviewers: string
+  block_force_push: boolean
+  checks: string
+}
+
+export const protectionDraft = (p?: BranchProtection): ProtectionDraft => ({
+  id: p?.id ?? '',
+  name: p?.name ?? '',
+  description: p?.description ?? '',
+  require_pull_requests: p?.require_pull_requests ?? true,
+  min_reviewers: String(p?.min_reviewers ?? 1),
+  block_force_push: p?.block_force_push ?? true,
+  checks: (p?.required_checks ?? []).join('\n'),
+})
+
+/** Approvals only count on a pull request, so without one the number goes as 0. */
+export const protectionBody = (d: ProtectionDraft): ProtectionBody => ({
+  name: d.name.trim(),
+  description: d.description.trim(),
+  require_pull_requests: d.require_pull_requests,
+  min_reviewers: d.require_pull_requests ? Number(d.min_reviewers) : 0,
+  block_force_push: d.block_force_push,
+  required_checks: splitLines(d.checks),
+})
+
+/** A profile's rules in words, one each. */
+export function protectionRules(p: ProtectionBody): string[] {
+  const approvals = p.min_reviewers === 1 ? '1 approval' : `${p.min_reviewers} approvals`
+  const checks = p.required_checks?.length ?? 0
+  return [
+    ...(p.require_pull_requests ? [p.min_reviewers ? `Pull requests with ${approvals}` : 'Pull requests'] : []),
+    ...(p.block_force_push ? ['No force pushes'] : []),
+    ...(checks ? [checks === 1 ? '1 check must pass' : `${checks} checks must pass`] : []),
+  ]
+}
+
+/** What an admin must know when Iglu cannot protect branches somewhere: such repositories are left open (spec §10.1). */
+export function identityWarning(has: Identities): string {
+  if (has.github && has.azure_devops) return ''
+  const where = !has.github && !has.azure_devops ? 'GitHub or Azure DevOps' : has.github ? 'Azure DevOps' : 'GitHub'
+  return `Iglu has no identity to protect branches with on ${where}. New repositories there are made without protection, with a warning on the project.`
+}
 
 /** Work kept across a fresh sign-in: an object with the draft's own text id and name, else nothing. */
 export function keptCatalogDraft<T extends { id: string; name: string }>(kept: unknown, empty: T): T | undefined {

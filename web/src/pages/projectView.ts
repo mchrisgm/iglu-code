@@ -20,6 +20,13 @@ const steps: Record<SetupStep, string> = {
 /** A setup step in words. */
 export const stepText = (s: SetupStep) => steps[s]
 
+/** The branch protection step in words (spec §10.1). A repository whose location asks for none says so. */
+export function protectionText(st: ProjectSetup): string {
+  if (st.protect_step === 'skipped') return st.protect_problem ? 'Skipped' : 'None'
+  if (st.protect_step === 'pending') return st.commit_step === 'pending' ? 'After the first commit' : 'Soon'
+  return stepText(st.protect_step)
+}
+
 /** What the project page says about its new repository's setup (spec §10.1: nothing is silently half-done). */
 export function setupSummary(st: ProjectSetup): {
   tone: 'done' | 'waiting' | 'error'
@@ -43,6 +50,13 @@ export function setupSummary(st: ProjectSetup): {
       tone: 'waiting',
       text: 'Repository created. The starter is committed when an igloo for this project first runs.',
       retry: false,
+    }
+  // Failed, or skipped because Iglu has no identity there: either way the branch is open.
+  if (st.protect_problem)
+    return {
+      tone: 'error',
+      text: st.protect_problem,
+      retry: true,
     }
   return { tone: 'done', text: 'Repository created and set up.', retry: false }
 }

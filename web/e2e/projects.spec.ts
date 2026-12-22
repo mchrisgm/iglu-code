@@ -185,3 +185,81 @@ test('an admin reads repository locations and starters', async ({ page }, testIn
   await expect(page.getByLabel('Starter files')).toBeVisible()
   await tidy(page)
 })
+
+test('an admin writes a branch protection profile and puts it on a location', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  const name = `Desk main ${project} ${Date.now()}`
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.goto('/admin/branch-protection')
+  await expect(page.getByRole('heading', { name: 'Branch protection profiles', level: 1 })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'branch protection profiles' })).toContainText('Pull requests with 1 approval')
+  // The mock firm has set up its GitHub App's key and no identity for Azure DevOps.
+  await expect(page.getByText('Iglu has no identity to protect branches with on Azure DevOps.')).toBeVisible()
+  await tidy(page)
+  await shot(page, 'branch-protection', project)
+
+  await page.getByRole('link', { name: 'New branch protection profile' }).click()
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
+  await page.getByRole('combobox', { name: 'Approvals needed' }).selectOption('2')
+  await page.getByRole('textbox', { name: 'Checks that must pass' }).fill('checks\nbuild (linux, amd64)')
+  await tidy(page)
+  await shot(page, 'branch-protection-editor', project)
+  // Without pull requests there is nobody to approve.
+  await page.getByRole('checkbox', { name: 'Require pull requests' }).uncheck()
+  await expect(page.getByRole('combobox', { name: 'Approvals needed' })).toHaveCount(0)
+  await page.getByRole('checkbox', { name: 'Require pull requests' }).check()
+  await page.getByRole('button', { name: 'Create' }).click()
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+  await expect(page.getByText('checks, build (linux, amd64)')).toBeVisible()
+
+  // A location for Azure DevOps warns while the profile cannot be put on there.
+  await page.goto('/admin/repo-locations/new')
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill(`Desk ${project} ${Date.now()}`)
+  await page.getByRole('combobox', { name: 'Provider' }).selectOption('azure_devops')
+  await page.getByRole('textbox', { name: 'Organisation' }).fill('firm')
+  await page.getByRole('textbox', { name: 'Azure DevOps project' }).fill('Desk')
+  await page.getByRole('combobox', { name: 'Branch protection' }).selectOption({ label: name })
+  await expect(page.getByText('Iglu has no identity to protect branches with on Azure DevOps.')).toBeVisible()
+  await tidy(page)
+  await shot(page, 'repo-location-protection', project)
+  await page.getByRole('button', { name: 'Create' }).click()
+  await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
+
+  // The profile stays while the location names it.
+  await page.getByRole('link', { name: /^desk-main-/ }).click()
+  await page.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('button', { name: 'Delete branch protection profile' }).click()
+  await expect(page.getByRole('alert')).toContainText('A repository location uses this profile.')
+  await page.goBack()
+  await page.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('button', { name: 'Delete repository location' }).click()
+  await expect(page.getByRole('heading', { name: 'Repository locations', level: 1 })).toBeVisible()
+})
+
+test('a project says when its branch could not be protected', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  const name = `Open ${project} ${Date.now()}`
+  await signInAs(page, 'Microsoft', 'Alice Adams')
+  await allowPushing(page)
+  await page.goto('/projects/new')
+  await page.getByRole('textbox', { name: 'Name' }).fill(name)
+  await page.getByRole('combobox', { name: 'Where' }).selectOption({ label: 'Quant Research (ADO: firm / QuantResearch)' })
+  await expect(page.getByText(/Repository name: developers-open-/)).toBeVisible()
+  await page.getByRole('button', { name: 'Create project and repository' }).click()
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+
+  // With no starter to wait for, Iglu looks at the branch within seconds.
+  const setup = page.getByRole('region', { name: 'New repository' })
+  await expect(async () => {
+    await page.reload()
+    await expect(setup).toContainText('Branch protection was skipped: Iglu has no service identity for Azure DevOps.', { timeout: 2000 })
+  }).toPass({ timeout: 45_000 })
+  await tidy(page)
+  await shot(page, 'project-unprotected', project)
+  await setup.getByRole('button', { name: 'Retry' }).click()
+  await expect(setup.getByRole('alert')).toContainText('An admin can set one up.')
+
+  await page.getByRole('button', { name: 'Archive project' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Archive project' }).click()
+  await expect(page.getByText(/^Archived [A-Z][a-z]{2} /)).toBeVisible()
+})

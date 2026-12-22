@@ -5,7 +5,7 @@ import { Button, ButtonLink, Checkbox, Dialog, EmptyState, ErrorState, Select, S
 import { NewIgloo } from './NewIgloo'
 import { PersonPicker } from './PersonPicker'
 import { Choice, mayCreateRepos, NewRepoFields, ProjectFields, providerName, useProjectForm } from './ProjectFields'
-import { activityText, editProjectBody, setupSummary, shownFields, stepText, type Project, type ProjectChoices, type ProjectDetail, type RepoRef } from './projectView'
+import { activityText, editProjectBody, protectionText, setupSummary, shownFields, stepText, type Project, type ProjectChoices, type ProjectDetail, type RepoRef } from './projectView'
 import './shell.css'
 import { useLoad } from './useLoad'
 import { dateFormat, timeZone } from '../time'
@@ -180,6 +180,8 @@ function ProjectView({ project: p, onChanged, onReload }: { project: ProjectDeta
             <dd>{stepText(p.setup.team_step)}</dd>
             <dt>Starter committed</dt>
             <dd>{stepText(p.setup.commit_step)}</dd>
+            <dt>Branch protection</dt>
+            <dd>{protectionText(p.setup)}</dd>
           </dl>
           {summary.retry && p.can_manage && (
             <Button loading={busy === 'retry'} onClick={() => run('retry', sendJSON<ProjectDetail>('POST', `${base}/retry`))} data-tour="project-retry">

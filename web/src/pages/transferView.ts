@@ -16,6 +16,7 @@ export const exportKinds: { id: Kind; label: string }[] = [
   { id: 'ca_bundles', label: 'CA bundles' },
   { id: 'code_quality_profiles', label: 'Code-quality profiles' },
   { id: 'naming_rules', label: 'Naming rules' },
+  { id: 'branch_protection_profiles', label: 'Branch protection profiles' },
   { id: 'repo_locations', label: 'Repository locations' },
   { id: 'repo_templates', label: 'Repository templates' },
   { id: 'runtimes', label: 'Runtime catalogue' },

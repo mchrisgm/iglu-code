@@ -28,7 +28,7 @@ describe('history', () => {
   })
 
   it('exports the projects catalogues and tutorials from their pages', () => {
-    expect([kinds.naming_rule.exports, kinds.repo_location.exports, kinds.repo_template.exports, kinds.tutorial.exports]).toEqual(['naming-rules', 'repo-locations', 'repo-templates', 'tutorials'])
+    expect([kinds.naming_rule.exports, kinds.repo_location.exports, kinds.repo_template.exports, kinds.tutorial.exports, kinds.branch_protection_profile.exports]).toEqual(['naming-rules', 'repo-locations', 'repo-templates', 'tutorials', 'branch-protection-profiles'])
   })
 
   it('names the object from a version', () => {
