@@ -1,3 +1,4 @@
+import type { Route } from '@playwright/test'
 import { expect, overflow, scan, settled, signInAs, test } from './helpers'
 
 test('someone with no session is sent to sign in', async ({ page }) => {
@@ -91,6 +92,26 @@ test('sign-in says so when no provider is turned on', async ({ page }) => {
   await page.route('**/auth/providers', (route) => route.fulfill({ json: { providers: [], mock: false } }))
   await page.goto('/sign-in')
   await expect(page.getByRole('heading', { name: 'Sign-in isn’t set up yet' })).toBeVisible()
+})
+
+test('every page says so while the safety checks are off', async ({ page }, testInfo) => {
+  const insecure = async (route: Route) => {
+    const res = await route.fetch()
+    await route.fulfill({ response: res, json: { ...(await res.json()), insecure_dev: true } })
+  }
+  const bar = page.getByText('Insecure development mode')
+  await page.route('**/auth/providers', insecure)
+  await page.goto('/sign-in')
+  await expect(bar).toBeVisible()
+  await settled(page)
+  if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/insecure-sign-in-${testInfo.project.name}.png` })
+  expect((await scan(page)).violations).toEqual([])
+  await signInAs(page, 'Microsoft', 'Bob')
+  await expect(bar).toBeHidden()
+  await page.route('**/api/me', insecure)
+  await page.goto('/profile')
+  await expect(bar).toBeVisible()
+  expect(await overflow(page)).toBe(0)
 })
 
 test('the mock picker does not exist for an unknown provider', async ({ page }) => {

@@ -217,6 +217,7 @@ ids of their own that are not listed.
 | Hosting | `host-audience`, `host-dialog`, `host-name`, `host-save`, `host-summary`, `hosting-detected`, `hosting-folder`, `hosting-sites`, `igloo-hosting` |
 | Igloo Data | `igloo-data-ask`, `igloo-data-attach`, `igloo-data-pending`, `igloo-data-restart`, `igloo-data-snippet`, `igloo-data-test`, `igloo-data` |
 | Igloo Page | `igloo-charts`, `igloo-clean-up`, `igloo-crossing`, `igloo-disk-usage`, `igloo-downloads-tab`, `igloo-export-settings`, `igloo-host-unavailable`, `igloo-hosting-tab`, `igloo-now`, `igloo-page`, `igloo-practice`, `igloo-tabs`, `igloo-timeframe`, `igloo-timeline`, `igloo-under-review` |
+| Insecure Bar | `insecure-bar` |
 | Languages | `igloo-change-languages`, `igloo-check-pins`, `igloo-languages`, `igloo-upgrade-confirm` |
 | Learn | `learn-tutorials`, `learn-workspace` |
 | Learning Report | `learning-report-csv`, `learning-report`, `learning-tutorials` |

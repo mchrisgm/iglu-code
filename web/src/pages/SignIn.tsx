@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { getJSON, type AuthProviders } from '../api/client'
 import { ButtonLink, EmptyState, ErrorState, Icon, Logo, Skeleton } from '../components'
+import { InsecureBar } from './InsecureBar'
 import './sign-in.css'
 import { policyReference, signInErrorMessage } from './signInErrors'
 import { useLoad } from './useLoad'
@@ -28,6 +29,7 @@ export function SignIn() {
 
   return (
     <SignInFrame>
+      {providers.status === 'ready' && providers.data.insecure_dev && <InsecureBar />}
       <h1>Sign in to Iglu</h1>
       {error && (
         <p className="signin__error" role="alert">

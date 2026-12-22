@@ -10654,6 +10654,8 @@ export interface components {
             }[];
             /** @description True when every external system is simulated (spec §30). */
             mock: boolean;
+            /** @description True when Iglu runs with `IGLU_ALLOW_INSECURE_DEV=1`, which every page says (spec §31). */
+            insecure_dev?: boolean;
         };
         ConfigBackups: {
             /** @description Where nightly backups go; empty when there are none. */
@@ -10819,6 +10821,8 @@ export interface components {
             emergency_changes: boolean;
             /** @description The IANA zone to show dates and times in (`system.display_tz`). */
             display_tz?: string;
+            /** @description True when Iglu runs with `IGLU_ALLOW_INSECURE_DEV=1`, which every page says (spec §31). */
+            insecure_dev?: boolean;
             /**
              * Format: date
              * @description For someone set up before their first sign-in who signed in before

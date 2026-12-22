@@ -152,7 +152,7 @@ func (s *Server) provider(id identity.Provider) (identity.Authenticator, bool) {
 
 // GetAuthProviders lists the enabled providers for the sign-in page.
 func (s *Server) GetAuthProviders(context.Context, GetAuthProvidersRequestObject) (GetAuthProvidersResponseObject, error) {
-	out := AuthProviders{Mock: s.mock}
+	out := AuthProviders{Mock: s.mock, InsecureDev: &s.insecureDev}
 	out.Providers = []struct {
 		Id   ProviderID `json:"id"`
 		Name string     `json:"name"`
@@ -341,7 +341,7 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 	if !ok {
 		return GetMe401JSONResponse{ErrorJSONResponse{Error: "unauthenticated", Message: "Sign in to continue."}}, nil
 	}
-	me := Me{DisplayName: session.DisplayName, AuthProvider: SessionProvider(session.AuthProvider)}
+	me := Me{DisplayName: session.DisplayName, AuthProvider: SessionProvider(session.AuthProvider), InsecureDev: &s.insecureDev}
 	if err := me.Id.UnmarshalText([]byte(session.UserID)); err != nil {
 		return nil, err
 	}

@@ -1332,11 +1332,12 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			}
 			return allowed
 		},
-		Workspace: workspaces,
-		Hosting:   sites,
-		Live:      liveConsole,
-		Done:      ctx.Done(),
-		Mock:      cfg.mock,
+		Workspace:   workspaces,
+		Hosting:     sites,
+		Live:        liveConsole,
+		Done:        ctx.Done(),
+		Mock:        cfg.mock,
+		InsecureDev: cfg.insecureDev,
 	})
 	// Who directory sync put on both sides of a barrier, and what one cuts off
 	// that was shared before (spec §5.9).

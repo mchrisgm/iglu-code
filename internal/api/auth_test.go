@@ -209,8 +209,8 @@ func TestAuthProvidersListsWhatIsEnabled(t *testing.T) {
 		t.Errorf("providers = %+v", got)
 	}
 
-	none := decode[AuthProviders](t, call(New(Config{}), http.MethodGet, "/auth/providers"))
-	if none.Providers == nil || len(none.Providers) != 0 || none.Mock {
+	none := decode[AuthProviders](t, call(New(Config{InsecureDev: true}), http.MethodGet, "/auth/providers"))
+	if none.Providers == nil || len(none.Providers) != 0 || none.Mock || !*none.InsecureDev || *got.InsecureDev {
 		t.Errorf("with nothing configured: %+v, want an empty list", none)
 	}
 }

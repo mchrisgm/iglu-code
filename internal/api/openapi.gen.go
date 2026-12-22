@@ -6281,6 +6281,9 @@ type AuditEventOutcome string
 
 // AuthProviders defines model for AuthProviders.
 type AuthProviders struct {
+	// InsecureDev True when Iglu runs with `IGLU_ALLOW_INSECURE_DEV=1`, which every page says (spec §31).
+	InsecureDev *bool `json:"insecure_dev,omitempty"`
+
 	// Mock True when every external system is simulated (spec §30).
 	Mock      bool `json:"mock"`
 	Providers []struct {
@@ -9266,6 +9269,9 @@ type Me struct {
 
 	// Identities The accounts this person can sign in with, oldest link first.
 	Identities []Identity `json:"identities"`
+
+	// InsecureDev True when Iglu runs with `IGLU_ALLOW_INSECURE_DEV=1`, which every page says (spec §31).
+	InsecureDev *bool `json:"insecure_dev,omitempty"`
 
 	// OwnsGroups Whether this session owns an Iglu group, which opens the Groups
 	// screens without an admin role (counted in Microsoft sessions only,

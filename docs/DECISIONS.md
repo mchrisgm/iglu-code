@@ -491,7 +491,7 @@ discovery, keys and the token endpoint. A real sign-in needs an app registration
   `shortcut:` a certificate credential and a Key Vault reference for the secret
   (§5.7) are not supported yet; add them with the secrets work (§12.10).
 - **`IGLU_BASE_URL`** is required outside mock mode and must be a bare HTTPS origin;
-  `IGLU_ALLOW_INSECURE_DEV=1` allows HTTP and logs a warning at start (§31). The other
+  `IGLU_ALLOW_INSECURE_DEV=1` allows HTTP, logs a warning at start and shows a red bar on every page (§31). The other
   two start-up refusals of §31 (workspace domain, encrypted storage) arrive with
   their features.
 - **Conditional access.** Microsoft reports a policy refusal on the callback as an

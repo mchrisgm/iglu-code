@@ -17972,6 +17972,9 @@ components:
         mock:
           type: boolean
           description: True when every external system is simulated (spec §30).
+        insecure_dev:
+          type: boolean
+          description: True when Iglu runs with `IGLU_ALLOW_INSECURE_DEV=1`, which every page says (spec §31).
     ConfigBackups:
       type: object
       required: [path, retention_days, backups]
@@ -18254,6 +18257,9 @@ components:
         display_tz:
           type: string
           description: The IANA zone to show dates and times in (`system.display_tz`).
+        insecure_dev:
+          type: boolean
+          description: True when Iglu runs with `IGLU_ALLOW_INSECURE_DEV=1`, which every page says (spec §31).
         access_starts_on:
           type: string
           format: date

@@ -4,6 +4,7 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { HelpButton, Welcome } from './Onboarding'
 import { Palette } from './Palette'
 import { PageBoundary } from './PageBoundary'
+import { InsecureBar } from './InsecureBar'
 import { PickBanner } from './PickBanner'
 import { TutorialProvider } from './TutorialPlayer'
 import { getJSON, post, sessionEnded, type AdminWarning, type Me } from '../api/client'
@@ -125,6 +126,7 @@ export function Shell() {
           </div>
         )}
       </header>
+      {me.status === 'ready' && me.data.insecure_dev && <InsecureBar />}
       {me.status === 'ready' && me.data.auth_provider === 'breakglass' && (
         <p className="glassbar" role="status" data-tour="break-glass-bar">
           <strong>Break-glass session</strong> Every admin has been told, and everything you do here is audited. It ends when the account’s time is
