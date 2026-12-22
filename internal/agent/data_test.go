@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"maps"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -135,6 +136,49 @@ func TestApplyDataWritesConnectionFilesAndRemovesThemWhenDetached(t *testing.T) 
 	}
 	if !strings.Contains(read(odbcinstINI), "ODBC Driver 18") {
 		t.Error("a driver entry was removed")
+	}
+}
+
+func TestApplyDataLinksEachDriveIntoTheHome(t *testing.T) {
+	root := t.TempDir()
+	drives := filepath.Join(root, devHome, "drives")
+	if err := os.MkdirAll(drives, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	// What the person put there themselves is left alone.
+	if err := os.Symlink("/srv/mine", filepath.Join(drives, "mine")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(drives, "taken"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	drive := func(slug string) agentapi.DataSource {
+		return agentapi.DataSource{Slug: slug, Type: "smb", Mode: "read"}
+	}
+	links := func() map[string]string {
+		entries, err := os.ReadDir(drives)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]string{}
+		for _, e := range entries {
+			got[e.Name()], _ = os.Readlink(filepath.Join(drives, e.Name()))
+		}
+		return got
+	}
+	if err := writeData(root, []agentapi.DataSource{drive("research"), drive("taken")}); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"research": "/mnt/drives/research", "mine": "/srv/mine", "taken": ""}
+	if got := links(); !maps.Equal(got, want) {
+		t.Errorf("links %q", got)
+	}
+	if err := writeData(root, nil); err != nil {
+		t.Fatal(err)
+	}
+	delete(want, "research")
+	if got := links(); !maps.Equal(got, want) {
+		t.Errorf("after detach %q", got)
 	}
 }
 
