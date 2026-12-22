@@ -1,5 +1,6 @@
 import type { components } from '../api/schema'
 import { authModeNames, bytesText, typeNames } from './dataSourceView'
+import { dateFormat } from '../time'
 
 export type Attachment = components['schemas']['IglooDataAttachment']
 export type MySource = components['schemas']['MyDataSource']
@@ -25,7 +26,7 @@ export function attachable(sources: MySource[], attached: string[]): Attachable[
 
 export const modeText = (m: Mode) => (m === 'read' ? 'Read' : 'Read and write')
 
-const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
+const day = dateFormat({ dateStyle: 'medium' }).format
 
 type Ask = { mode: Mode; justification: string; days: number; folders: string; igloos: string[] }
 

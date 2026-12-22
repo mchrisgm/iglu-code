@@ -19,6 +19,7 @@ write policies in [Policies](admin/policies.md).
 | `learning.recert_days` | Retake tutorials every. How often required tutorials must be taken again. 0 means never; otherwise the shortest period applies. | int | `0` | the lowest | lowers it to the restrict's value | hard |
 | `learning.practice_igloos` | Practice igloos. Whether tutorials may start a short-lived practice igloo that does not count against the person's quota. | bool | `true` | on when any grant turns it on | off turns it off | hard |
 | `learning.nudges` | Learning nudges. Whether Iglu suggests a short tutorial when a person first meets a feature. | bool | `true` | on when any grant turns it on | off turns it off | hard |
+| `learning.samples` | Guided samples. Whether the guided analyst and developer samples are offered as repository templates and on the getting-started checklist. | bool | `true` | on when any grant turns it on | off turns it off | hard |
 
 ## Igloos & resources
 
@@ -220,6 +221,7 @@ write policies in [Policies](admin/policies.md).
 | `hosting.max_days.private` | Only the owner. | int |  | the highest | lowers it to the restrict's value | hard |
 | `hosting.max_days.iglu_users` | People who use Iglu. | int |  | the highest | lowers it to the restrict's value | hard |
 | `hosting.max_days.firm` | The whole firm. | int |  | the highest | lowers it to the restrict's value | hard |
+| `hosting.require_tutorials` | Tutorials before firm-wide sharing. Tutorial IDs a person must have passed before their sites may be shown to the whole firm. Every group's list adds up. | list | `[]` | everything any grant lists | keeps only what the restrict lists | hard |
 
 ## Jobs
 

@@ -50,6 +50,8 @@ type Limits struct {
 	InProject bool `json:"in_project"`
 	// stopped says an emergency stop that is not yet lifted covers the igloo.
 	stopped bool
+	// Locked are the tutorials still to pass before sharing with the firm.
+	Locked []string `json:"locked_tutorials,omitempty"`
 }
 
 // limits reads what owner may do with ig's sites now.
@@ -103,6 +105,25 @@ func (s *Service) limits(ctx context.Context, q *store.Queries, ig store.Igloo) 
 		}
 		if capped != "" && narrower(capped, l.MaxExposure) != l.MaxExposure {
 			l.MaxExposure, l.ExposureWhy = capped, "Capped at "+exposureNames[capped]+" because "+source+" is attached."
+		}
+	}
+	// Firm-wide sharing may wait for training (spec §29.3).
+	var required []string
+	read("hosting.require_tutorials", &required)
+	if len(required) > 0 {
+		var passed []string
+		if s.Passed != nil {
+			if passed, err = s.Passed(ctx, ig.OwnerID.String()); err != nil {
+				return Limits{}, err
+			}
+		}
+		for _, id := range required {
+			if !slices.Contains(passed, id) {
+				l.Locked = append(l.Locked, id)
+			}
+		}
+		if len(l.Locked) > 0 && l.MaxExposure == "firm" {
+			l.MaxExposure, l.ExposureWhy = "iglu_users", "Capped at Iglu users until the required tutorials are passed."
 		}
 	}
 	l.Audience = narrowerAudience(l.Audience, deref(mine.Audience, "same_group"))

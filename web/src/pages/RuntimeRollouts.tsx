@@ -3,8 +3,9 @@ import { ApiError, getJSON, sendJSON, type RuntimeRollout } from '../api/client'
 import { Button, EmptyState, ErrorState, Skeleton, StatusBadge } from '../components'
 import { langName, rolloutState, stageLabel } from './runtimeView'
 import { useLoad } from './useLoad'
+import { dateFormat } from '../time'
 
-const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
+const when = dateFormat({ dateStyle: 'medium', timeStyle: 'short' }).format
 const plural = new Intl.PluralRules('en')
 const counted = (n: number, one: string, other: string) => `${n} ${plural.select(n) === 'one' ? one : other}`
 

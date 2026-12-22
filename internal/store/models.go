@@ -1179,6 +1179,7 @@ type SearchIndex struct {
 	Keywords      string
 	Tsv           interface{}
 	UpdatedAt     pgtype.Timestamptz
+	Suspended     bool
 }
 
 type SearchPin struct {

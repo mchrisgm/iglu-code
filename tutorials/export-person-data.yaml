@@ -1,5 +1,5 @@
 id: export-person-data
-version: 1
+version: 2
 title: Export a person's data
 summary: Gather what Iglu holds about one person.
 audience: [privacy_officer, compliance]
@@ -12,3 +12,4 @@ steps:
     route: /admin/users
   - title: Export
     body: "Export gathers their profile, requests, audit entries and igloo list into one archive."
+    complete_when: { event: person.exported }

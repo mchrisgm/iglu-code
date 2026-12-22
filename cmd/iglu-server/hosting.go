@@ -82,7 +82,7 @@ func followSites(sites *hosting.Service, wake func()) { sites.Changed = wake }
 // groups, the audit log, notices and the data rules' cap.
 func newSites(pool *pgxpool.Pool, keys *keyring.Keyring, config *settings.Service, ents *entitlements.Service, log *audit.Log, notices *notify.Service, data *datasources.Checker) *hosting.Service {
 	sites := hosting.New(pool, config)
-	sites.Audit, sites.Keys = log, keys
+	sites.Audit, sites.Keys, sites.Passed = log, keys, data.Passed
 	sites.DataCap = func(ctx context.Context, ig store.Igloo) (string, string, error) {
 		var held map[string]json.RawMessage
 		_ = json.Unmarshal(ig.SettingsJson, &held) // an igloo without settings meets no condition on them

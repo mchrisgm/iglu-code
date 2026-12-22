@@ -955,6 +955,81 @@ func (q *Queries) SetSiteWarned(ctx context.Context, id pgtype.UUID) error {
 	return err
 }
 
+const sharedSiteCandidates = `-- name: SharedSiteCandidates :many
+SELECT sites.id, sites.igloo_id, sites.owner_id, sites.name, sites.type, sites.port, sites.folder, sites.relay_port, sites.static_port, sites.process_json, sites.exposure, sites.audience_json, sites.expires_at, sites.keep_awake, sites.wake_on_request, sites.health_path, sites.pass_identity, sites.allow_embed, sites.csp_sources, sites.state, sites.state_reason, sites.health_failures, sites.live_version, sites.warned_at, sites.created_at, sites.updated_at, sites.ended_at, sites.include_collaborators, sites.index_file, sites.spa_fallback, u.display_name AS owner_name
+FROM sites JOIN users u ON u.id = sites.owner_id JOIN igloos ig ON ig.id = sites.igloo_id
+WHERE sites.ended_at IS NULL AND sites.owner_id <> $1
+  AND (sites.exposure = 'firm'
+       OR sites.include_collaborators AND EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = ig.project_id AND m.user_id = $1)
+       OR sites.exposure = 'iglu_users' AND (jsonb_exists(sites.audience_json->'users', $2::text) OR jsonb_exists_any(sites.audience_json->'groups', $3::text[])))
+ORDER BY sites.name
+`
+
+type SharedSiteCandidatesParams struct {
+	Viewer   pgtype.UUID
+	ViewerID string
+	Groups   []string
+}
+
+type SharedSiteCandidatesRow struct {
+	Site      Site
+	OwnerName string
+}
+
+// Sites of others whose own exposure and audience reach this person (the
+// "Shared with me" page). The limits and barriers on top are MayView's.
+func (q *Queries) SharedSiteCandidates(ctx context.Context, arg SharedSiteCandidatesParams) ([]SharedSiteCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, sharedSiteCandidates, arg.Viewer, arg.ViewerID, arg.Groups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SharedSiteCandidatesRow
+	for rows.Next() {
+		var i SharedSiteCandidatesRow
+		if err := rows.Scan(
+			&i.Site.ID,
+			&i.Site.IglooID,
+			&i.Site.OwnerID,
+			&i.Site.Name,
+			&i.Site.Type,
+			&i.Site.Port,
+			&i.Site.Folder,
+			&i.Site.RelayPort,
+			&i.Site.StaticPort,
+			&i.Site.ProcessJson,
+			&i.Site.Exposure,
+			&i.Site.AudienceJson,
+			&i.Site.ExpiresAt,
+			&i.Site.KeepAwake,
+			&i.Site.WakeOnRequest,
+			&i.Site.HealthPath,
+			&i.Site.PassIdentity,
+			&i.Site.AllowEmbed,
+			&i.Site.CspSources,
+			&i.Site.State,
+			&i.Site.StateReason,
+			&i.Site.HealthFailures,
+			&i.Site.LiveVersion,
+			&i.Site.WarnedAt,
+			&i.Site.CreatedAt,
+			&i.Site.UpdatedAt,
+			&i.Site.EndedAt,
+			&i.Site.IncludeCollaborators,
+			&i.Site.IndexFile,
+			&i.Site.SpaFallback,
+			&i.OwnerName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const siteBlob = `-- name: SiteBlob :one
 SELECT sealed FROM site_blobs WHERE site_id = $1 AND sha256 = $2
 `

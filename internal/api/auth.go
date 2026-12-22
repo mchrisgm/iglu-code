@@ -356,6 +356,13 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 	if session.Email != "" {
 		me.Email = &session.Email
 	}
+	if s.settings != nil {
+		var zone string
+		if err := s.settings.Decode("system.display_tz", &zone); err != nil {
+			return nil, err
+		}
+		me.DisplayTz = &zone
+	}
 	me.Permissions = []string{}
 	if s.roles != nil {
 		held, err := s.roles.Effective(ctx, session.UserID, session.Admin())

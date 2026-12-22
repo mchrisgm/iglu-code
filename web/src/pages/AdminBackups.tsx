@@ -2,8 +2,9 @@ import { getJSON } from '../api/client'
 import { EmptyState, ErrorState, Skeleton, StatusBadge } from '../components'
 import { coverageFacts, coverageText, gbText, missingFirst, type Coverage } from './backupsView'
 import { useLoad } from './useLoad'
+import { timeZone } from '../time'
 
-const when = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+const when = (iso: string) => new Date(iso).toLocaleString([], { timeZone: timeZone(), dateStyle: 'medium', timeStyle: 'short' })
 
 /** Admin → Backups: which igloos have a recent backup, and what backups take (spec §15.3). */
 export function AdminBackups() {

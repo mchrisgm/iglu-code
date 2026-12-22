@@ -3072,6 +3072,7 @@ Global search.
 | `keywords` | `text` | no | `''::text` |
 | `tsv` | `tsvector` | yes | `generated: ((setweight(to_tsvector('simple'::regconfig, title), 'A'::"char") \|\| setweight(to_tsvector('simple'::regconfig, subtitle), 'B'::"char")) \|\| setweight(to_tsvector('simple'::regconfig, keywords), 'C'::"char"))` |
 | `updated_at` | `timestamp with time zone` | no | `now()` |
+| `suspended` | `boolean` | no | `false` |
 
 - `PRIMARY KEY (object_type, object_id)`
 - `FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE`

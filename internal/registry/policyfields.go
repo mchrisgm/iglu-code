@@ -255,6 +255,9 @@ var policyFields = []Definition{
 			{Key: "firm", Label: "The whole firm", Type: TypeInt, Min: zero, Unit: "days", ZeroIsUnlimited: true, Merge: MergeMax},
 		}, Default: map[string]any{}, Category: "hosting_web_names", Subcategory: "Sites", Merge: MergeFieldwise, Control: ControlHard}),
 
+	policy(Definition{Key: "hosting.require_tutorials", Label: "Tutorials before firm-wide sharing", Help: "Tutorial IDs a person must have passed before their sites may be shown to the whole firm. Every group's list adds up.",
+		Type: TypeList, Elem: TypeString, Default: []string{}, Category: "hosting_web_names", Subcategory: "Sites", Merge: MergeUnion, Control: ControlHard}),
+
 	// Languages and code quality.
 	policy(Definition{Key: "runtimes.allowed", Label: "Language versions", Help: "The versions of each language an igloo may use, as versions or patterns such as 3.12.*.",
 		Type: TypeObject, KeyPattern: langKey, KeyLabel: "language name", Values: &Definition{Key: "versions", Label: "Versions", Type: TypeList, Elem: TypeString, Merge: MergeUnion},
@@ -290,6 +293,8 @@ var policyFields = []Definition{
 	policy(Definition{Key: "learning.practice_igloos", Label: "Practice igloos", Help: "Whether tutorials may start a short-lived practice igloo that does not count against the person's quota.",
 		Type: TypeBool, Default: true, Category: "general", Subcategory: "Learning", Merge: MergeOr, Control: ControlHard}),
 	policy(Definition{Key: "learning.nudges", Label: "Learning nudges", Help: "Whether Iglu suggests a short tutorial when a person first meets a feature.",
+		Type: TypeBool, Default: true, Category: "general", Subcategory: "Learning", Merge: MergeOr, Control: ControlHard}),
+	policy(Definition{Key: "learning.samples", Label: "Guided samples", Help: "Whether the guided analyst and developer samples are offered as repository templates and on the getting-started checklist.",
 		Type: TypeBool, Default: true, Category: "general", Subcategory: "Learning", Merge: MergeOr, Control: ControlHard}),
 	// Data access (§8.3) and download approval (§16.1).
 	policy(Definition{Key: "data.data_access", Label: "Data access rules", Help: "Which data sources a person may attach, how, and under what conditions. Each rule names its sources with a selector such as slug:trades-uat or env:uat&class:internal; a restricted source is matched only by its slug. Rules are kept apart: any rule whose conditions an igloo meets may be used. Read access is enforced for drives, storage and service accounts; for a person's own or Entra sign-in to a database it is advisory, since the database's permissions decide.",

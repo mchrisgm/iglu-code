@@ -40,3 +40,8 @@ describe('search options', () => {
     expect(countText(1)).toBe('1 result')
   })
 })
+
+it('opens a provider repository of no project in a new igloo', () => {
+  const [o] = resultOptions({ type: 'repo', id: 'azure_devops firm/Quant/pricing', title: 'firm/Quant/pricing', subtitle: 'Azure DevOps repository', pinned: false })
+  expect(o?.act).toEqual({ kind: 'new-igloo', repo: { provider: 'azure_devops', full_name: 'firm/Quant/pricing' } })
+})

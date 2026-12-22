@@ -4166,6 +4166,50 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/tutorials/preview:
+    post:
+      operationId: previewTutorial
+      summary: A draft tutorial as one person would take it.
+      description: |
+        Live preview as a person (spec §29.3): whether they are offered it, and
+        its steps with those that do not apply left out and variables filled
+        from their access. Nothing is saved. Needs `learning.manage`; for
+        anyone but yourself, `roles.read` over them too.
+      tags: [learning]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [document]
+              properties:
+                document: {$ref: "#/components/schemas/TutorialDocument"}
+                user:
+                  type: string
+                  format: uuid
+                  description: Whose access to use; yourself when left out.
+      responses:
+        "200":
+          description: What they would see.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [offered, steps]
+                properties:
+                  offered:
+                    type: boolean
+                    description: Whether `requires` holds for them.
+                  steps:
+                    type: array
+                    items: {$ref: "#/components/schemas/TutorialStep"}
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/tutorials/{tutorial}:
     get:
       operationId: getAdminTutorial
@@ -14350,6 +14394,36 @@ paths:
                 $ref: "#/components/schemas/SiteNameCheck"
         "401":
           $ref: "#/components/responses/Error"
+  /api/sites/shared:
+    get:
+      operationId: listSharedSites
+      summary: The sites others have shared with the signed-in person.
+      description: |
+        "Shared with me" (spec §29): others' sites the person may open now,
+        by the site's audience, its igloo's limits and information barriers.
+      tags: [hosting]
+      responses:
+        "200":
+          description: The sites, by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sites]
+                properties:
+                  sites:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, owner, exposure, address]
+                      properties:
+                        id: {type: string, format: uuid}
+                        name: {type: string}
+                        owner: {type: string}
+                        exposure: {type: string, enum: [private, iglu_users, firm]}
+                        address: {type: string}
+        "401":
+          $ref: "#/components/responses/Error"
   /api/sites/{site}:
     get:
       operationId: getSite
@@ -15230,6 +15304,12 @@ components:
         image_alt:
           type: string
           description: What the image shows, in words.
+        video:
+          type: string
+          description: An https address of a video, on one of learning.video_hosts.
+        video_caption:
+          type: string
+          description: The video in words.
         complete_when:
           type: object
           description: The event that completes the step and the values it must carry; absent means the step completes on Next.
@@ -15378,7 +15458,7 @@ components:
       properties:
         id:
           type: string
-          enum: [create, open, finish, site, data]
+          enum: [create, open, sample, finish, site, data]
         done:
           type: boolean
         done_at:
@@ -15821,6 +15901,14 @@ components:
           type: string
           maxLength: 300
           description: What the image shows, in words; needed with an image.
+        video:
+          type: string
+          maxLength: 500
+          description: An https address of a video, on one of learning.video_hosts.
+        video_caption:
+          type: string
+          maxLength: 5000
+          description: The video in words; needed with a video.
     WorkspaceTutorial:
       type: object
       required: [id, title, app, steps]
@@ -16293,7 +16381,7 @@ components:
       type: object
       additionalProperties: false
       description: One row of the console's igloos table. Usage is null while the container is not running.
-      required: [id, name, status, kind, owner, ownerId, groups, template, version, node, ip, uptime, idle, cpu, memory, memoryMax, netIn, netOut, disk, apps, gpus, dataSources, sites, sessions, quarantined, legalHold, updateAvailable, templateBlocked, setupFailed]
+      required: [id, name, status, kind, owner, ownerId, groups, template, version, node, ip, uptime, idle, cpu, memory, memoryMax, netIn, netOut, disk, apps, gpus, dataSources, sites, sessions, quarantined, legalHold, updateAvailable, templateBlocked, setupFailed, practice]
       properties:
         id:
           type: string
@@ -16412,6 +16500,9 @@ components:
         setupFailed:
           type: boolean
           description: Its latest repository clone failed.
+        practice:
+          type: boolean
+          description: A tutorial's practice igloo (spec §29.3).
     LiveIglooDetail:
       type: object
       required: [data, sites]
@@ -17706,6 +17797,17 @@ components:
           format: date-time
           description: When it gives up (capacity.queue_timeout_minutes).
 
+    IglooSiteChip:
+      type: object
+      required: [id, name, address, exposure, state]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        address: {type: string}
+        exposure:
+          type: string
+          description: The narrower of the site's own and what its igloo allows.
+        state: {type: string}
     Igloo:
       type: object
       required: [id, owner_id, name, description, status, status_detail, error, template_id, template_version, created_at, status_at, repos, settings, policy_versions, apps]
@@ -17782,6 +17884,23 @@ components:
           type: string
         template_version:
           type: string
+        sites:
+          type: array
+          description: The igloo's hosted sites, in `GET /api/igloos` only.
+          items: {$ref: "#/components/schemas/IglooSiteChip"}
+        data:
+          type: array
+          description: The data sources attached to the igloo, in `GET /api/igloos` only.
+          items: {type: string}
+        template_vulnerabilities:
+          description: |
+            The newest scan of the igloo's template version, when it found
+            critical or high ones; in `GET /api/igloos` only.
+          $ref: "#/components/schemas/SeverityCounts"
+        idle_stop_at:
+          type: string
+          format: date-time
+          description: When a running igloo is stopped unless used; in `GET /api/igloos` only.
         template_update:
           type: string
           description: A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none.
@@ -18128,6 +18247,9 @@ components:
             Whether this session may make an emergency change (spec §13.1):
             the built-in `admin` role for the whole organisation. For showing
             the choice only: the server checks again.
+        display_tz:
+          type: string
+          description: The IANA zone to show dates and times in (`system.display_tz`).
         access_starts_on:
           type: string
           format: date
@@ -22859,6 +22981,13 @@ components:
             type: string
         managed_processes:
           type: boolean
+        locked_tutorials:
+          type: array
+          description: |
+            Tutorials still to pass before sites may be shown to the whole firm
+            (`hosting.require_tutorials`, spec §29.3).
+          items:
+            $ref: "#/components/schemas/GateTutorial"
         max_exposure:
           type: string
         exposure_why:

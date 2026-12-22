@@ -209,6 +209,28 @@ func (s *Service) list(ctx context.Context, userID, name string, p Provider, fre
 	return repos, nil
 }
 
+// Cached is Repos from the lists already read for the person: it asks no
+// provider, so an old or missing list adds nothing.
+func (s *Service) Cached(ctx context.Context, userID string) ([]Repo, error) {
+	r, err := s.rules(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	var repos []Repo
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, name := range r.providers {
+		if c, ok := s.cache[userID+"/"+name]; ok && s.Now().Sub(c.at) < CacheFor {
+			for _, repo := range c.repos {
+				if r.allowed(repo) {
+					repos = append(repos, repo)
+				}
+			}
+		}
+	}
+	return repos, nil
+}
+
 // Repo returns one repository the person may clone, by provider and full
 // name, or ErrNoRepo.
 func (s *Service) Repo(ctx context.Context, userID, provider, fullName string) (Repo, error) {

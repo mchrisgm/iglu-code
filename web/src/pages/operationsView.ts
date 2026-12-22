@@ -1,12 +1,13 @@
 import type { components } from '../api/schema'
 import { jumpTime } from './liveLogs'
+import { dateFormat } from '../time'
 
 export type Freeze = components['schemas']['Freeze']
 export type FreezeDraft = components['schemas']['FreezeDraft']
 export type EmergencyStop = components['schemas']['EmergencyStop']
 export type StopDraft = components['schemas']['EmergencyStopDraft']
 
-const shortTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
+const shortTime = dateFormat({ dateStyle: 'medium', timeStyle: 'short' }).format
 
 /** The banner's sentence for a freeze in force (spec §15.1): the admin's message, the expected end, and who it holds back. */
 export function freezeText(f: Freeze, format: (d: Date) => string = shortTime): string {

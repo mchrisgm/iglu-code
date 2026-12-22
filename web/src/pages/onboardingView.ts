@@ -9,9 +9,28 @@ type StepID = Onboarding['steps'][number]['id']
 export const stepText: Record<StepID, string> = {
   create: 'Create your first igloo',
   open: 'Open it in your browser',
+  sample: 'Run a sample: make a project from a guided sample',
   finish: 'Save your work with Finish',
   site: 'Name a hosted site',
   data: 'Attach a data source',
+}
+
+/** Where Open and Finish on the checklist act: the first igloo of the person's own that can, if any. */
+export function stepIgloos<T extends { id: string; practice?: unknown; status: string }>(
+  igloos: T[],
+  can: (status: T['status']) => { open: boolean; finish: boolean },
+): { first?: T; open?: T; finish?: T } {
+  const own = igloos.filter((i) => !i.practice)
+  return { first: own[0], open: own.find((i) => can(i.status).open), finish: own.find((i) => can(i.status).finish) }
+}
+
+export type QuickStart = 'notebook' | 'code'
+
+/** The Dashboard's quick-start buttons (spec §29.1), the persona's own first. */
+export function quickStarts(persona: Onboarding['persona']): { id: QuickStart; label: string }[] {
+  const code = { id: 'code', label: 'Code workspace' } as const
+  const notebook = { id: 'notebook', label: 'Python notebook' } as const
+  return persona === 'analyst' ? [notebook, code] : [code, notebook]
 }
 
 /** The tutorial that shows each step, where one does. */

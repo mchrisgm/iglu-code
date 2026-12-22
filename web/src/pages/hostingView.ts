@@ -1,4 +1,5 @@
 import type { components } from '../api/schema'
+import { dateFormat } from '../time'
 
 export type Site = components['schemas']['Site']
 export type SiteDraft = components['schemas']['SiteDraft']
@@ -175,7 +176,7 @@ export function draftOf(f: Form): SiteDraft {
   }
 }
 
-const day = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' }).format
+const day = dateFormat({ day: 'numeric', month: 'short' }).format
 
 /** Who can open a site, in plain words (spec §24.6): "Who can open this: … Until 16 Jan. Same rules as this igloo." */
 export function summary(f: Form, groupNames: string[]): string {

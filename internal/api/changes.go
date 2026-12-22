@@ -244,6 +244,7 @@ var ungoverned = map[string]string{
 	"ExportPersonalData":           "a privacy officer answers a person's legal access request (§21.1); it is audited and changes no setting or access",
 	"ErasePerson":                  "a privacy officer answers a person's legal erasure request (§21.1); blockers are checked and a certificate is audited",
 	"CheckAccess":                  "a question asked with POST; it changes nothing",
+	"PreviewTutorial":              "a question asked with POST; it changes nothing",
 	"RevokePendingUser":            "closes an invitation; it gives nobody anything",
 	"LookUpPendingUser":            "asks the directory again; it gives nobody anything",
 	"ExportConfig":                 "reads the configuration into a bundle with POST; it changes nothing",

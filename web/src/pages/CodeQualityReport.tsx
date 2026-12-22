@@ -4,8 +4,9 @@ import { EmptyState, ErrorState, Skeleton } from '../components'
 import './shell.css'
 import { blocksByGroup } from './codeQualityView'
 import { useLoad } from './useLoad'
+import { dateFormat } from '../time'
 
-const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
+const day = dateFormat({ dateStyle: 'medium' }).format
 const date = (d: string) => day(new Date(`${d}T00:00:00`))
 const plural = new Intl.PluralRules('en')
 const commits = (n: number) => `${n} blocked ${plural.select(n) === 'one' ? 'commit' : 'commits'}`

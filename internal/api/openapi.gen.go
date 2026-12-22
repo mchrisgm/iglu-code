@@ -2610,6 +2610,7 @@ const (
 	OnboardingStepIdData   OnboardingStepId = "data"
 	OnboardingStepIdFinish OnboardingStepId = "finish"
 	OnboardingStepIdOpen   OnboardingStepId = "open"
+	OnboardingStepIdSample OnboardingStepId = "sample"
 	OnboardingStepIdSite   OnboardingStepId = "site"
 )
 
@@ -2623,6 +2624,8 @@ func (e OnboardingStepId) Valid() bool {
 	case OnboardingStepIdFinish:
 		return true
 	case OnboardingStepIdOpen:
+		return true
+	case OnboardingStepIdSample:
 		return true
 	case OnboardingStepIdSite:
 		return true
@@ -5730,6 +5733,27 @@ func (e DecideReviewItemJSONBodyDecision) Valid() bool {
 	}
 }
 
+// Defines values for ListSharedSites200JSONResponseBodySitesExposure.
+const (
+	ListSharedSites200JSONResponseBodySitesExposureFirm      ListSharedSites200JSONResponseBodySitesExposure = "firm"
+	ListSharedSites200JSONResponseBodySitesExposureIgluUsers ListSharedSites200JSONResponseBodySitesExposure = "iglu_users"
+	ListSharedSites200JSONResponseBodySitesExposurePrivate   ListSharedSites200JSONResponseBodySitesExposure = "private"
+)
+
+// Valid indicates whether the value is a known member of the ListSharedSites200JSONResponseBodySitesExposure enum.
+func (e ListSharedSites200JSONResponseBodySitesExposure) Valid() bool {
+	switch e {
+	case ListSharedSites200JSONResponseBodySitesExposureFirm:
+		return true
+	case ListSharedSites200JSONResponseBodySitesExposureIgluUsers:
+		return true
+	case ListSharedSites200JSONResponseBodySitesExposurePrivate:
+		return true
+	default:
+		return false
+	}
+}
+
 // AIProvider An AI assistant igloos may reach (spec §12.11).
 type AIProvider struct {
 	// DataTermsUrl The provider's data terms, shown when people choose it; empty when none.
@@ -8337,13 +8361,17 @@ type HostingLimits struct {
 	ExposureWhy     *string  `json:"exposure_why,omitempty"`
 
 	// InProject The igloo is in a project, so a private site may include its collaborators.
-	InProject        bool           `json:"in_project"`
-	KeepAwake        string         `json:"keep_awake"`
-	ManagedProcesses bool           `json:"managed_processes"`
-	MaxDays          map[string]int `json:"max_days"`
-	MaxExposure      string         `json:"max_exposure"`
-	MaxSites         int            `json:"max_sites"`
-	Ports            []string       `json:"ports"`
+	InProject bool   `json:"in_project"`
+	KeepAwake string `json:"keep_awake"`
+
+	// LockedTutorials Tutorials still to pass before sites may be shown to the whole firm
+	// (`hosting.require_tutorials`, spec §29.3).
+	LockedTutorials  *[]GateTutorial `json:"locked_tutorials,omitempty"`
+	ManagedProcesses bool            `json:"managed_processes"`
+	MaxDays          map[string]int  `json:"max_days"`
+	MaxExposure      string          `json:"max_exposure"`
+	MaxSites         int             `json:"max_sites"`
+	Ports            []string        `json:"ports"`
 
 	// Sites How many sites the owner has now.
 	Sites         int      `json:"sites"`
@@ -8375,8 +8403,11 @@ type Igloo struct {
 	// Crossing On one igloo read by someone other than its owner: the wall crossing
 	// (spec §5.9) that lets them reach it across an information barrier,
 	// shown as a badge.
-	Crossing    *BarrierCrossing `json:"crossing,omitempty"`
-	Description string           `json:"description"`
+	Crossing *BarrierCrossing `json:"crossing,omitempty"`
+
+	// Data The data sources attached to the igloo, in `GET /api/igloos` only.
+	Data        *[]string `json:"data,omitempty"`
+	Description string    `json:"description"`
 
 	// Error Why the igloo is in error; empty otherwise.
 	Error string `json:"error"`
@@ -8386,6 +8417,9 @@ type Igloo struct {
 	// the last one Iglu knew.
 	HostUnavailable *bool              `json:"host_unavailable,omitempty"`
 	Id              openapi_types.UUID `json:"id"`
+
+	// IdleStopAt When a running igloo is stopped unless used; in `GET /api/igloos` only.
+	IdleStopAt *time.Time `json:"idle_stop_at,omitempty"`
 
 	// MovedFrom The igloo whose work folder was copied into this one by "Move to new template" (spec §12.7), while that igloo still exists and once the copy is done; the Dashboard offers to delete it.
 	MovedFrom *openapi_types.UUID `json:"moved_from,omitempty"`
@@ -8413,6 +8447,9 @@ type Igloo struct {
 	// Settings Its igloo settings, as stored (key → value).
 	Settings map[string]any `json:"settings"`
 
+	// Sites The igloo's hosted sites, in `GET /api/igloos` only.
+	Sites *[]IglooSiteChip `json:"sites,omitempty"`
+
 	// Status `waiting` is a new igloo waiting for capacity (see `waiting`).
 	Status IglooStatus `json:"status"`
 
@@ -8430,8 +8467,9 @@ type Igloo struct {
 	TemplateId         string `json:"template_id"`
 
 	// TemplateUpdate A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none.
-	TemplateUpdate  *string `json:"template_update,omitempty"`
-	TemplateVersion string  `json:"template_version"`
+	TemplateUpdate          *string         `json:"template_update,omitempty"`
+	TemplateVersion         string          `json:"template_version"`
+	TemplateVulnerabilities *SeverityCounts `json:"template_vulnerabilities,omitempty"`
 
 	// Waiting A create, start or resume waiting for capacity (spec §5.8, §12.9); absent when it does not wait.
 	Waiting *IglooWait `json:"waiting,omitempty"`
@@ -8734,6 +8772,17 @@ type IglooProcesses struct {
 	} `json:"processes"`
 }
 
+// IglooSiteChip defines model for IglooSiteChip.
+type IglooSiteChip struct {
+	Address string `json:"address"`
+
+	// Exposure The narrower of the site's own and what its igloo allows.
+	Exposure string             `json:"exposure"`
+	Id       openapi_types.UUID `json:"id"`
+	Name     string             `json:"name"`
+	State    string             `json:"state"`
+}
+
 // IglooStatsSample An igloo's use over the last 5 seconds, from its agent (spec §19.5).
 type IglooStatsSample struct {
 	Cores float32 `json:"cores"`
@@ -9009,11 +9058,14 @@ type LiveIgloo struct {
 	NetIn *float64 `json:"netIn"`
 
 	// NetOut Bytes a second sent, since the last sample.
-	NetOut      *float64           `json:"netOut"`
-	Node        string             `json:"node"`
-	Owner       string             `json:"owner"`
-	OwnerId     openapi_types.UUID `json:"ownerId"`
-	Quarantined bool               `json:"quarantined"`
+	NetOut  *float64           `json:"netOut"`
+	Node    string             `json:"node"`
+	Owner   string             `json:"owner"`
+	OwnerId openapi_types.UUID `json:"ownerId"`
+
+	// Practice A tutorial's practice igloo (spec §29.3).
+	Practice    bool `json:"practice"`
+	Quarantined bool `json:"quarantined"`
 
 	// Sessions The people using it now. Only browser sessions exist until the SSH
 	// gateway, CLI tunnels, desktops and collaboration are built.
@@ -9196,9 +9248,12 @@ type Me struct {
 
 	// DataRequests How many open data requests (spec §8.4) wait for this person's
 	// decision or are theirs, which opens the Requests page.
-	DataRequests *int    `json:"data_requests,omitempty"`
-	DisplayName  string  `json:"display_name"`
-	Email        *string `json:"email,omitempty"`
+	DataRequests *int   `json:"data_requests,omitempty"`
+	DisplayName  string `json:"display_name"`
+
+	// DisplayTz The IANA zone to show dates and times in (`system.display_tz`).
+	DisplayTz *string `json:"display_tz,omitempty"`
+	Email     *string `json:"email,omitempty"`
 
 	// EmergencyChanges Whether this session may make an emergency change (spec §13.1):
 	// the built-in `admin` role for the whole organisation. For showing
@@ -10215,8 +10270,11 @@ type ProvisionedIgloo struct {
 	// Crossing On one igloo read by someone other than its owner: the wall crossing
 	// (spec §5.9) that lets them reach it across an information barrier,
 	// shown as a badge.
-	Crossing    *BarrierCrossing `json:"crossing,omitempty"`
-	Description string           `json:"description"`
+	Crossing *BarrierCrossing `json:"crossing,omitempty"`
+
+	// Data The data sources attached to the igloo, in `GET /api/igloos` only.
+	Data        *[]string `json:"data,omitempty"`
+	Description string    `json:"description"`
 
 	// Error Why the igloo is in error; empty otherwise.
 	Error string `json:"error"`
@@ -10226,6 +10284,9 @@ type ProvisionedIgloo struct {
 	// the last one Iglu knew.
 	HostUnavailable *bool              `json:"host_unavailable,omitempty"`
 	Id              openapi_types.UUID `json:"id"`
+
+	// IdleStopAt When a running igloo is stopped unless used; in `GET /api/igloos` only.
+	IdleStopAt *time.Time `json:"idle_stop_at,omitempty"`
 
 	// MovedFrom The igloo whose work folder was copied into this one by "Move to new template" (spec §12.7), while that igloo still exists and once the copy is done; the Dashboard offers to delete it.
 	MovedFrom *openapi_types.UUID `json:"moved_from,omitempty"`
@@ -10251,7 +10312,10 @@ type ProvisionedIgloo struct {
 	Repos []CloneRequest `json:"repos"`
 
 	// Settings Its igloo settings, as stored (key → value).
-	Settings       map[string]any `json:"settings"`
+	Settings map[string]any `json:"settings"`
+
+	// Sites The igloo's hosted sites, in `GET /api/igloos` only.
+	Sites          *[]IglooSiteChip `json:"sites,omitempty"`
 	SitesNotHosted *[]struct {
 		Message string `json:"message"`
 		Name    string `json:"name"`
@@ -10274,8 +10338,9 @@ type ProvisionedIgloo struct {
 	TemplateId         string `json:"template_id"`
 
 	// TemplateUpdate A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none.
-	TemplateUpdate  *string `json:"template_update,omitempty"`
-	TemplateVersion string  `json:"template_version"`
+	TemplateUpdate          *string         `json:"template_update,omitempty"`
+	TemplateVersion         string          `json:"template_version"`
+	TemplateVulnerabilities *SeverityCounts `json:"template_vulnerabilities,omitempty"`
 
 	// Waiting A create, start or resume waiting for capacity (spec §5.8, §12.9); absent when it does not wait.
 	Waiting *IglooWait `json:"waiting,omitempty"`
@@ -11695,7 +11760,13 @@ type TutorialDocumentStep struct {
 	// Target The data-tour id of the element to point at.
 	Target *string `json:"target,omitempty"`
 	Title  string  `json:"title"`
-	When   *string `json:"when,omitempty"`
+
+	// Video An https address of a video, on one of learning.video_hosts.
+	Video *string `json:"video,omitempty"`
+
+	// VideoCaption The video in words; needed with a video.
+	VideoCaption *string `json:"video_caption,omitempty"`
+	When         *string `json:"when,omitempty"`
 
 	// Where The target named in words; needed with a target.
 	Where *string `json:"where,omitempty"`
@@ -11759,6 +11830,12 @@ type TutorialStep struct {
 	// Target The data-tour id of the element to spotlight.
 	Target *string `json:"target,omitempty"`
 	Title  string  `json:"title"`
+
+	// Video An https address of a video, on one of learning.video_hosts.
+	Video *string `json:"video,omitempty"`
+
+	// VideoCaption The video in words.
+	VideoCaption *string `json:"video_caption,omitempty"`
 
 	// Where The target named in words.
 	Where *string `json:"where,omitempty"`
@@ -14433,6 +14510,16 @@ type CreateTutorialParams struct {
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
 }
 
+// PreviewTutorialJSONBody defines body for PreviewTutorial for application/json ContentType.
+type PreviewTutorialJSONBody struct {
+	// Document A tutorial in the built-in YAML format (spec §29.3), as JSON. CEL in
+	// `requires` and a step's `when` is checked on save.
+	Document TutorialDocument `json:"document"`
+
+	// User Whose access to use; yourself when left out.
+	User *openapi_types.UUID `json:"user,omitempty"`
+}
+
 // ExportTutorialParams defines parameters for ExportTutorial.
 type ExportTutorialParams struct {
 	Format *ExportTutorialParamsFormat `form:"format,omitempty" json:"format,omitempty"`
@@ -14986,6 +15073,9 @@ type CheckSiteNameParams struct {
 	Site *openapi_types.UUID `form:"site,omitempty" json:"site,omitempty"`
 }
 
+// ListSharedSites200JSONResponseBodySitesExposure defines model for ListSharedSites200JSONResponseBody.Sites.Exposure.
+type ListSharedSites200JSONResponseBodySitesExposure string
+
 // PublishSiteJSONBody defines body for PublishSite for application/json ContentType.
 type PublishSiteJSONBody struct {
 	// Justification Why the files need to leave the igloo, for the approvers.
@@ -15293,6 +15383,9 @@ type SetTemplateStatusJSONRequestBody SetTemplateStatusJSONBody
 
 // CreateTutorialJSONRequestBody defines body for CreateTutorial for application/json ContentType.
 type CreateTutorialJSONRequestBody CreateTutorialJSONBody
+
+// PreviewTutorialJSONRequestBody defines body for PreviewTutorial for application/json ContentType.
+type PreviewTutorialJSONRequestBody PreviewTutorialJSONBody
 
 // ChangeTutorialJSONRequestBody defines body for ChangeTutorial for application/json ContentType.
 type ChangeTutorialJSONRequestBody ChangeTutorialJSONBody
@@ -16226,6 +16319,9 @@ type ServerInterface interface {
 	// CreateTutorial Publish a new custom tutorial.
 	// (POST /api/admin/tutorials)
 	CreateTutorial(w http.ResponseWriter, r *http.Request, params CreateTutorialParams)
+	// PreviewTutorial A draft tutorial as one person would take it.
+	// (POST /api/admin/tutorials/preview)
+	PreviewTutorial(w http.ResponseWriter, r *http.Request)
 	// ExportTutorial Export a custom tutorial as YAML.
 	// (GET /api/admin/tutorials/{slug}/export)
 	ExportTutorial(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportTutorialParams)
@@ -16679,6 +16775,9 @@ type ServerInterface interface {
 	// CheckSiteName Whether the caller may give a site this name, and its address.
 	// (GET /api/site-names/{name})
 	CheckSiteName(w http.ResponseWriter, r *http.Request, name string, params CheckSiteNameParams)
+	// ListSharedSites The sites others have shared with the signed-in person.
+	// (GET /api/sites/shared)
+	ListSharedSites(w http.ResponseWriter, r *http.Request)
 	// RevokeSite End one of the caller's sites.
 	// (DELETE /api/sites/{site})
 	RevokeSite(w http.ResponseWriter, r *http.Request, site SiteId)
@@ -26830,6 +26929,20 @@ func (siw *ServerInterfaceWrapper) CreateTutorial(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// PreviewTutorial operation middleware
+func (siw *ServerInterfaceWrapper) PreviewTutorial(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewTutorial(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ExportTutorial operation middleware
 func (siw *ServerInterfaceWrapper) ExportTutorial(w http.ResponseWriter, r *http.Request) {
 
@@ -31212,6 +31325,20 @@ func (siw *ServerInterfaceWrapper) CheckSiteName(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// ListSharedSites operation middleware
+func (siw *ServerInterfaceWrapper) ListSharedSites(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSharedSites(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RevokeSite operation middleware
 func (siw *ServerInterfaceWrapper) RevokeSite(w http.ResponseWriter, r *http.Request) {
 
@@ -32114,6 +32241,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/tutorial-images/{image}", wrapper.GetTutorialImage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/tutorials", wrapper.ListAdminTutorials)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/tutorials", wrapper.CreateTutorial)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/tutorials/preview", wrapper.PreviewTutorial)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/tutorials/{tutorial}", wrapper.DeleteTutorial)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/tutorials/{tutorial}", wrapper.GetAdminTutorial)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/tutorials/{tutorial}", wrapper.ChangeTutorial)
@@ -32416,6 +32544,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/sites", wrapper.CreateIglooSite)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/sites/audience", wrapper.ListSiteAudienceCandidates)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/site-names/{name}", wrapper.CheckSiteName)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/sites/shared", wrapper.ListSharedSites)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/sites/{site}", wrapper.RevokeSite)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/sites/{site}", wrapper.GetSite)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/sites/{site}", wrapper.UpdateSite)
@@ -53059,6 +53188,74 @@ func (response CreateTutorial422JSONResponse) VisitCreateTutorialResponse(w http
 	return err
 }
 
+type PreviewTutorialRequestObject struct {
+	Body *PreviewTutorialJSONRequestBody
+}
+
+type PreviewTutorialResponseObject interface {
+	VisitPreviewTutorialResponse(w http.ResponseWriter) error
+}
+
+type PreviewTutorial200JSONResponse struct {
+	// Offered Whether `requires` holds for them.
+	Offered bool           `json:"offered"`
+	Steps   []TutorialStep `json:"steps"`
+}
+
+func (response PreviewTutorial200JSONResponse) VisitPreviewTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewTutorial401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PreviewTutorial401JSONResponse) VisitPreviewTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewTutorial403JSONResponse Error
+
+func (response PreviewTutorial403JSONResponse) VisitPreviewTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewTutorial404JSONResponse Error
+
+func (response PreviewTutorial404JSONResponse) VisitPreviewTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ExportTutorialRequestObject struct {
 	Slug   ExportSlug `json:"slug"`
 	Params ExportTutorialParams
@@ -63353,6 +63550,49 @@ func (response CheckSiteName401JSONResponse) VisitCheckSiteNameResponse(w http.R
 	return err
 }
 
+type ListSharedSitesRequestObject struct {
+}
+
+type ListSharedSitesResponseObject interface {
+	VisitListSharedSitesResponse(w http.ResponseWriter) error
+}
+
+type ListSharedSites200JSONResponse struct {
+	Sites []struct {
+		Address  string                                          `json:"address"`
+		Exposure ListSharedSites200JSONResponseBodySitesExposure `json:"exposure"`
+		Id       openapi_types.UUID                              `json:"id"`
+		Name     string                                          `json:"name"`
+		Owner    string                                          `json:"owner"`
+	} `json:"sites"`
+}
+
+func (response ListSharedSites200JSONResponse) VisitListSharedSitesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSharedSites401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListSharedSites401JSONResponse) VisitListSharedSitesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RevokeSiteRequestObject struct {
 	Site SiteId `json:"site"`
 }
@@ -65404,6 +65644,9 @@ type StrictServerInterface interface {
 	// CreateTutorial Publish a new custom tutorial.
 	// (POST /api/admin/tutorials)
 	CreateTutorial(ctx context.Context, request CreateTutorialRequestObject) (CreateTutorialResponseObject, error)
+	// PreviewTutorial A draft tutorial as one person would take it.
+	// (POST /api/admin/tutorials/preview)
+	PreviewTutorial(ctx context.Context, request PreviewTutorialRequestObject) (PreviewTutorialResponseObject, error)
 	// ExportTutorial Export a custom tutorial as YAML.
 	// (GET /api/admin/tutorials/{slug}/export)
 	ExportTutorial(ctx context.Context, request ExportTutorialRequestObject) (ExportTutorialResponseObject, error)
@@ -65857,6 +66100,9 @@ type StrictServerInterface interface {
 	// CheckSiteName Whether the caller may give a site this name, and its address.
 	// (GET /api/site-names/{name})
 	CheckSiteName(ctx context.Context, request CheckSiteNameRequestObject) (CheckSiteNameResponseObject, error)
+	// ListSharedSites The sites others have shared with the signed-in person.
+	// (GET /api/sites/shared)
+	ListSharedSites(ctx context.Context, request ListSharedSitesRequestObject) (ListSharedSitesResponseObject, error)
 	// RevokeSite End one of the caller's sites.
 	// (DELETE /api/sites/{site})
 	RevokeSite(ctx context.Context, request RevokeSiteRequestObject) (RevokeSiteResponseObject, error)
@@ -73377,6 +73623,37 @@ func (sh *strictHandler) CreateTutorial(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// PreviewTutorial operation middleware
+func (sh *strictHandler) PreviewTutorial(w http.ResponseWriter, r *http.Request) {
+	var request PreviewTutorialRequestObject
+
+	var body PreviewTutorialJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PreviewTutorial(ctx, request.(PreviewTutorialRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewTutorial")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewTutorialResponseObject); ok {
+		if err := validResponse.VisitPreviewTutorialResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ExportTutorial operation middleware
 func (sh *strictHandler) ExportTutorial(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportTutorialParams) {
 	var request ExportTutorialRequestObject
@@ -77549,6 +77826,30 @@ func (sh *strictHandler) CheckSiteName(w http.ResponseWriter, r *http.Request, n
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CheckSiteNameResponseObject); ok {
 		if err := validResponse.VisitCheckSiteNameResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSharedSites operation middleware
+func (sh *strictHandler) ListSharedSites(w http.ResponseWriter, r *http.Request) {
+	var request ListSharedSitesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListSharedSites(ctx, request.(ListSharedSitesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSharedSites")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSharedSitesResponseObject); ok {
+		if err := validResponse.VisitListSharedSitesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -29,8 +29,8 @@ test('a newcomer is welcomed, finds help and gets started', async ({ page }, tes
   await checked(page)
   await shoot(page, 'welcome', project, false)
   // The persona question shows until answered once (a rerun finds it answered).
-  const persona = welcome.getByRole('group', { name: /What kind of work do you do/ })
-  if (await persona.isVisible()) await persona.getByLabel(/I work with data/).check()
+  const persona = welcome.getByRole('group', { name: /What will you mostly do/ })
+  if (await persona.isVisible()) await persona.getByLabel('Analyse data').check()
   await welcome.getByRole('button', { name: 'Skip for now' }).click()
   await expect(welcome).toBeHidden()
   await expect(persona).toHaveCount(0)

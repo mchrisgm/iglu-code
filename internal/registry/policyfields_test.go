@@ -38,7 +38,7 @@ var specPolicyFields = strings.Fields(`
 
 // specDefaults are the policy fields whose default the spec names, which may
 // then grant something.
-var specDefaults = map[string]bool{"collab.max_minutes": true, "runtimes.auto_patch": true, "learning.practice_igloos": true, "learning.nudges": true, "features.download_approval": true}
+var specDefaults = map[string]bool{"collab.max_minutes": true, "runtimes.auto_patch": true, "learning.practice_igloos": true, "learning.nudges": true, "learning.samples": true, "features.download_approval": true}
 
 func TestTheSpecsPlainPolicyFieldsAreDeclared(t *testing.T) {
 	for _, key := range specPolicyFields {

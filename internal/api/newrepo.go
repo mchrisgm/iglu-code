@@ -78,7 +78,7 @@ func (s *Server) planRepo(ctx context.Context, userID string, ents map[string]en
 	p.rule = stored.Rule
 
 	if id := deref(b.Template); id != "" {
-		if !slices.Contains(entitled[[]string](ents, "projects.repo_templates"), id) {
+		if !slices.Contains(repoTemplatesFor(ents), id) {
 			return p, invalidField("new_repo.template", "Choose one of your repository templates."), nil
 		}
 		t, err := s.repoTemplates.Get(ctx, id)
@@ -389,7 +389,7 @@ func (s *Server) GetProjectChoices(ctx context.Context, _ GetProjectChoicesReque
 			out.NamingRules = append(out.NamingRules, namingRuleRow(r))
 		}
 	}
-	for _, id := range entitled[[]string](ents, "projects.repo_templates") {
+	for _, id := range repoTemplatesFor(ents) {
 		if t, err := s.repoTemplates.Get(ctx, id); err == nil && t.Enabled {
 			out.Templates = append(out.Templates, repoTemplateRow(t))
 		}
@@ -402,4 +402,18 @@ func (s *Server) GetProjectChoices(ctx context.Context, _ GetProjectChoicesReque
 		out.Groups = append(out.Groups, NamedRef{Id: mustUUID(g.ID), Name: g.Name})
 	}
 	return out, nil
+}
+
+// repoTemplatesFor is the starters a person may use: the ones their policies
+// name, and the guided samples unless learning.samples hides them (spec §29.1).
+func repoTemplatesFor(ents map[string]entitlements.Field) []string {
+	ids := entitled[[]string](ents, "projects.repo_templates")
+	if entitled[bool](ents, "learning.samples") {
+		for _, id := range []string{"analyst-sample", "developer-sample"} {
+			if !slices.Contains(ids, id) {
+				ids = append(ids, id)
+			}
+		}
+	}
+	return ids
 }

@@ -3,7 +3,7 @@ import { getJSON } from '../api/client'
 import { Button, Checkbox, ErrorState, Icon, Select, Skeleton } from '../components'
 import { AskForData } from './AskForData'
 import { askable, attachable, cardFacts, kindOf, lockedBy, modeStrength, modeText, notesOf, optionFor, ruleLines, unmetBy, type GateTutorial, type MySource } from './iglooDataView'
-import { useTutorialPlayer } from './TutorialPlayer'
+import { Locked } from './Locked'
 import { useLoad } from './useLoad'
 import './igloo-page.css'
 
@@ -33,7 +33,6 @@ const kindIcons = { Drives: 'drive', Databases: 'database', Storage: 'storage', 
 export function NewIglooData({ template, settings, fixable, picks, onPicks, onFix, onAsked }: Props) {
   const loaded = useLoad(() => getJSON<{ sources: MySource[]; tutorials: GateTutorial[] }>('/api/data-sources'))
   const [asking, setAsking] = useState<MySource>()
-  const { start } = useTutorialPlayer()
   // Tick the auto-attach sources once, when the list first arrives.
   const seeded = useRef(false)
   useEffect(() => {
@@ -124,15 +123,7 @@ export function NewIglooData({ template, settings, fixable, picks, onPicks, onFi
                         )}
                       </p>
                     ))}
-                    {option &&
-                      lockedBy(option.conditions, tutorials).map((g) => (
-                        <p key={g.id} className="data-unmet" data-tour={`data-locked-${g.id}`}>
-                          Complete {g.title} to unlock.{' '}
-                          <Button variant="ghost" onClick={() => start(g.id)}>
-                            Start
-                          </Button>
-                        </p>
-                      ))}
+                    {option && <Locked tutorials={lockedBy(option.conditions, tutorials)} />}
                     {option &&
                       notesOf(option.conditions).map((n) => (
                         <p key={n} className="igloo-page__muted">

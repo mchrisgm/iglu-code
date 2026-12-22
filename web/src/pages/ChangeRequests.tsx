@@ -6,8 +6,9 @@ import { changeTitle, counted, diffOf, queueFrom, queuesFor, reach, shown, type 
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
+import { dateFormat } from '../time'
 
-const when = new Intl.DateTimeFormat(undefined, {
+const when = dateFormat({
   dateStyle: 'medium',
   timeStyle: 'short',
 }).format

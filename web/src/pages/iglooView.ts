@@ -1,4 +1,6 @@
 import type { components } from '../api/schema'
+import { dueWords } from './reviewView'
+import { dateFormat, timeZone } from '../time'
 
 export type Igloo = components['schemas']['Igloo']
 export type IglooStatus = Igloo['status']
@@ -136,7 +138,7 @@ export const savePointRows = (points: SavePoint[]) => [...points].reverse()
 
 /** "Backup 17 Dec 02:14", as the Save points list names a backup (spec §15.3). */
 export const backupTitle = (at: Date) =>
-  `Backup ${at.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).replace(',', '')}`
+  `Backup ${at.toLocaleString('en-GB', { timeZone: timeZone(), day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).replace(',', '')}`
 
 /** What the last verify job found of a backup, if one has looked. */
 export function verifyText(v?: 'ok' | 'failed'): string {
@@ -160,7 +162,7 @@ export const deletable = (k: SavePoint['kind']) => k === 'save' || k === 'auto'
 export function blockedText(until: string, now: Date): string {
   const end = new Date(until)
   if (end <= now) return 'Its template version is blocked, so it stays stopped. Move it to a newer version.'
-  const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(end)
+  const day = dateFormat({ dateStyle: 'medium' }).format(end)
   return `Its template version is blocked. It will be saved and stopped on ${day}. Move it to a newer version before then.`
 }
 
@@ -223,6 +225,32 @@ export const editorActionRefused = (action: EditorAction, name: string, status: 
 
 /** "Position 2 in the queue. It gives up at 14:30 if no room frees up." (spec §12.9). */
 export function waitText(position: number, until: string): string {
-  const at = new Date(until).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  const at = new Date(until).toLocaleTimeString('en-GB', { timeZone: timeZone(), hour: '2-digit', minute: '2-digit' })
   return `${position > 0 ? `Position ${position} in the queue. ` : ''}It gives up at ${at} if no room frees up.`
+}
+
+/** How often the dashboard asks again (spec §29): 2 s while anything is on its way, else 30 s. */
+export const pollEvery = (igloos: { status: IglooStatus; waiting?: unknown }[]) => (igloos.some((i) => busy(i.status) || i.waiting) ? 2000 : 30_000)
+
+const sectionNames = ['Running', 'Saved', 'Archived', 'Quarantined'] as const
+
+/** The Dashboard's sections (spec §29). Running holds all that is up, coming or going, or failed. */
+export function sectionsOf<T extends { status: IglooStatus }>(igloos: T[]) {
+  const of = (s: IglooStatus) => (s === 'saved' || s === 'stopped' ? 'Saved' : s === 'archived' ? 'Archived' : s === 'quarantined' ? 'Quarantined' : 'Running')
+  return sectionNames.map((name) => ({ name, igloos: igloos.filter((i) => of(i.status) === name) })).filter((s) => s.igloos.length > 0)
+}
+
+/** What the newest scan of a card's template found, in words beside its dot. */
+export function vulnText({ critical, high }: { critical: number; high: number }): string {
+  const parts = [critical > 0 && `${critical} critical`, high > 0 && `${high} high`].filter(Boolean)
+  return `Template has ${parts.join(' and ')} ${critical + high === 1 ? 'vulnerability' : 'vulnerabilities'}`
+}
+
+/** What waits for the person (spec §29): approvals to decide, and their soonest access review. */
+export function pendingItems(approvals: number, reviewsDue: string[], now: Date) {
+  const out: { to: string; text: string }[] = []
+  if (approvals > 0) out.push({ to: '/approvals', text: `${approvals} ${approvals === 1 ? 'approval' : 'approvals'} waiting` })
+  const soonest = [...reviewsDue].sort()[0]
+  if (soonest) out.push({ to: '/reviews', text: `Access review ${dueWords(soonest, now.getTime()).toLowerCase()}` })
+  return out
 }

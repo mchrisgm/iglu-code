@@ -4,12 +4,25 @@ This guide is what the help panel (the **?** in the top bar) shows. Each section
 pages it is about in a `routes` comment, so the panel opens at the section for the page you
 are on. Keep sections short and in plain words: they are read in a narrow panel.
 
+Dates and times show in your firm's display time zone. One within a week of now shows how
+far off it is ("in 3 hours"); point at it for the full date and time.
+
 ## Your dashboard
 <!-- routes: / -->
+
+**Quick start** opens New igloo already filled in: **Python notebook** for data work, **Code
+workspace** for writing code. Your answer to "What will you mostly do?" decides which comes first,
+and, if your firm has not set one, whether your igloos open in JupyterLab or VS Code.
 
 The Dashboard lists your igloos. An igloo is your own workspace: a small computer with your
 tools, your repositories and the data you may use.
 
+- Cards are sorted under **Running**, **Saved**, **Archived** and **Quarantined**. Above them,
+  Iglu says what waits for you: approvals to decide and your next access review.
+- A card shows its sites, the data attached to it, when it would stop for being idle, and a red
+  dot with the count when its template has critical or high vulnerabilities.
+- **More** holds **Patch now**, **Refresh secrets**, **Reset** (back to how the igloo was first
+  set up, after you confirm) and **Delete**.
 - **New igloo** makes one. Pick a template, give it a name, and choose its size within
   what your access allows. It can start from repositories you clone, a blank workspace, or
   a new project (with a new repository named by your firm's rules, or repositories you
@@ -68,6 +81,25 @@ shows the address, who may open it, who did, and the latest requests.
 
 A site that runs from your igloo needs the igloo to be running.
 
+## Repos
+<!-- routes: /repos -->
+
+**Repos** lists what you may clone, with a tab for **Azure DevOps** and one for **GitHub**.
+
+- Search by name, or show only the ones you can push to.
+- **Branches** shows a repository's branches.
+- **Open in new igloo** starts the New igloo dialog with that repository (and branch) chosen.
+- **Clone into…** clones it into one of your running igloos.
+- If a tab says to sign in, link that account on your profile. **Refresh** asks the providers
+  again; otherwise the list is kept for five minutes.
+
+## Shared with me
+<!-- routes: /shared -->
+
+**Shared with me** lists the sites other people host that you may open, with who owns each.
+A site is there while its owner shares it with you; search finds it too. Shared files are not
+part of Iglu yet.
+
 ## Projects
 <!-- routes: /projects /projects/* -->
 
@@ -76,6 +108,9 @@ works on it.
 
 - **New project** can make a new repository for you, named by your firm's rules and with
   starter files, or use repositories you already have.
+- **Guided samples.** Choose **Analyst sample** or **Developer sample** as the starter to learn by
+  doing: open the new repository in an igloo and follow its README. It is the "Run a sample" step
+  of Getting started.
 - **Collaborators** see the project and can make igloos for it. Each repository still decides
   for itself who may open it, so ask its owner if a colleague cannot.
 - **Archive project** takes it off your list. Its repositories and igloos stay as they are.
@@ -182,6 +217,10 @@ are an admin, settings and the things you manage. Results only ever include what
 keys and **Enter** to open a result or run an action such as **New igloo**. Before you
 type, your pinned and recent results are listed. **Show all results** opens the search
 page, where you can filter by kind and pin up to 20 results.
+
+Search also finds the repositories you can clone, once Iglu has read your list from GitHub or
+Azure DevOps in the last few minutes (opening New igloo does that). Choosing one opens New igloo
+with it filled in.
 
 ## Keyboard shortcuts
 <!-- routes: -->

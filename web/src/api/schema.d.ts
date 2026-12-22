@@ -2762,6 +2762,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/tutorials/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A draft tutorial as one person would take it.
+         * @description Live preview as a person (spec §29.3): whether they are offered it, and
+         *     its steps with those that do not apply left out and variables filled
+         *     from their access. Nothing is saved. Needs `learning.manage`; for
+         *     anyone but yourself, `roles.read` over them too.
+         */
+        post: operations["previewTutorial"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/tutorials/{tutorial}": {
         parameters: {
             query?: never;
@@ -8534,6 +8557,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sites/shared": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The sites others have shared with the signed-in person.
+         * @description "Shared with me" (spec §29): others' sites the person may open now,
+         *     by the site's audience, its igloo's limits and information barriers.
+         */
+        get: operations["listSharedSites"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sites/{site}": {
         parameters: {
             query?: never;
@@ -8909,6 +8953,10 @@ export interface components {
             image?: string;
             /** @description What the image shows, in words. */
             image_alt?: string;
+            /** @description An https address of a video, on one of learning.video_hosts. */
+            video?: string;
+            /** @description The video in words. */
+            video_caption?: string;
             /** @description The event that completes the step and the values it must carry; absent means the step completes on Next. */
             complete_when?: {
                 [key: string]: string;
@@ -9011,7 +9059,7 @@ export interface components {
         };
         OnboardingStep: {
             /** @enum {string} */
-            id: "create" | "open" | "finish" | "site" | "data";
+            id: "create" | "open" | "sample" | "finish" | "site" | "data";
             done: boolean;
             /** Format: date-time */
             done_at?: string;
@@ -9288,6 +9336,10 @@ export interface components {
             image?: string;
             /** @description What the image shows, in words; needed with an image. */
             image_alt?: string;
+            /** @description An https address of a video, on one of learning.video_hosts. */
+            video?: string;
+            /** @description The video in words; needed with a video. */
+            video_caption?: string;
         };
         WorkspaceTutorial: {
             id: string;
@@ -9644,6 +9696,8 @@ export interface components {
             templateBlocked: boolean;
             /** @description Its latest repository clone failed. */
             setupFailed: boolean;
+            /** @description A tutorial's practice igloo (spec §29.3). */
+            practice: boolean;
         };
         LiveIglooDetail: {
             data: components["schemas"]["LiveIglooData"][];
@@ -10469,6 +10523,15 @@ export interface components {
              */
             until: string;
         };
+        IglooSiteChip: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            address: string;
+            /** @description The narrower of the site's own and what its igloo allows. */
+            exposure: string;
+            state: string;
+        };
         Igloo: {
             /**
              * @description Only on a practice igloo (spec §29.3): the tutorial it was made
@@ -10527,6 +10590,20 @@ export interface components {
             error: string;
             template_id: string;
             template_version: string;
+            /** @description The igloo's hosted sites, in `GET /api/igloos` only. */
+            sites?: components["schemas"]["IglooSiteChip"][];
+            /** @description The data sources attached to the igloo, in `GET /api/igloos` only. */
+            data?: string[];
+            /**
+             * @description The newest scan of the igloo's template version, when it found
+             *     critical or high ones; in `GET /api/igloos` only.
+             */
+            template_vulnerabilities?: components["schemas"]["SeverityCounts"];
+            /**
+             * Format: date-time
+             * @description When a running igloo is stopped unless used; in `GET /api/igloos` only.
+             */
+            idle_stop_at?: string;
             /** @description A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none. */
             template_update?: string;
             /** @description Its template version is deprecated, so the Dashboard says so (spec §12.7); absent unless deprecated. */
@@ -10737,6 +10814,8 @@ export interface components {
              *     the choice only: the server checks again.
              */
             emergency_changes: boolean;
+            /** @description The IANA zone to show dates and times in (`system.display_tz`). */
+            display_tz?: string;
             /**
              * Format: date
              * @description For someone set up before their first sign-in who signed in before
@@ -13744,6 +13823,11 @@ export interface components {
             enabled: boolean;
             types: string[];
             managed_processes: boolean;
+            /**
+             * @description Tutorials still to pass before sites may be shown to the whole firm
+             *     (`hosting.require_tutorials`, spec §29.3).
+             */
+            locked_tutorials?: components["schemas"]["GateTutorial"][];
             max_exposure: string;
             exposure_why?: string;
             /** @description same_group, groups or any_user. */
@@ -17629,6 +17713,44 @@ export interface operations {
             403: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    previewTutorial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    document: components["schemas"]["TutorialDocument"];
+                    /**
+                     * Format: uuid
+                     * @description Whose access to use; yourself when left out.
+                     */
+                    user?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description What they would see. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Whether `requires` holds for them. */
+                        offered: boolean;
+                        steps: components["schemas"]["TutorialStep"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     getAdminTutorial: {
@@ -27245,6 +27367,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SiteNameCheck"];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    listSharedSites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sites, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        sites: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            owner: string;
+                            /** @enum {string} */
+                            exposure: "private" | "iglu_users" | "firm";
+                            address: string;
+                        }[];
+                    };
                 };
             };
             401: components["responses"]["Error"];

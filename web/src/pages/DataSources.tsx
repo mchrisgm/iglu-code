@@ -29,11 +29,12 @@ import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 import { Nudge } from './Nudge'
+import { dateFormat } from '../time'
 
 const manage = 'catalog.data.manage'
 const environments = ['dev', 'test', 'uat', 'prod']
 const classifications = ['public', 'internal', 'confidential', 'restricted']
-const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
+const day = dateFormat({ dateStyle: 'medium' }).format
 const back = (
   <Link to="/admin/data-sources" className="page__back">
     All data sources

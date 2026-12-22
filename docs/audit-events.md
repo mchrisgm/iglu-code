@@ -216,6 +216,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `setup.web_zone_test` | | The setup wizard tests the web zone's DNS and TLS; failure when it does not pass (spec §29.3, §24.4). | `zone`, `message` |
 | `tutorial.image_upload` | tutorial_image | Someone with `learning.manage` uploads a picture for a tutorial step, or an import stores one (spec §29.3). | `content_type`, `bytes`, `import` |
 | `tutorial.workspace_step` | tutorial_step | The igloo's agent reports a step of an in-workspace tutorial done (VS Code walkthrough, `~/tutorials` notebook or R Markdown file); recorded as the igloo's owner, target `walkthrough/step` (spec §29.3). | `igloo` |
+| `tutorial.preview_as` | user | An author previews a tutorial with someone else's access. | `tutorial` |
 | `tutorial.create`, `tutorial.change`, `tutorial.delete` | tutorial | Someone with `learning.manage` publishes, changes or deletes a custom tutorial (spec §29.3). | `version`, `title` |
 | `ops.freeze` | freeze | Someone with `ops.freeze` freezes creates, starts and resumes, now or from a later time (§15.1). | `scope`, `targets`, `message`, `starts_at`, `eta`, `reason` |
 | `ops.freeze_lift` | freeze | They lift a freeze, or cancel one that has not started. | |

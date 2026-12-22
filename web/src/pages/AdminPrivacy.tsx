@@ -5,6 +5,7 @@ import { erasureText, periodText, purgeSummary, type Erasure, type ErasureCheck,
 import { PersonalDataExport } from './PersonalDataExport'
 import { useLoad } from './useLoad'
 import { usersPath } from './userView'
+import { timeZone } from '../time'
 
 /** Admin → Privacy (spec §21.1): subject access exports, erasure, and the nightly purge's reports. */
 export function AdminPrivacy() {
@@ -215,7 +216,7 @@ function Erasures() {
                   <StatusBadge tone={e.finished_at ? 'info' : 'running'}>{e.finished_at ? 'Erased' : 'In progress'}</StatusBadge>
                 </div>
                 <div className="rows__meta">
-                  Asked {new Date(e.requested_at).toLocaleString('en-GB')} · {erasureText(e)}
+                  Asked {new Date(e.requested_at).toLocaleString('en-GB', { timeZone: timeZone() })} · {erasureText(e)}
                 </div>
               </li>
             ))}

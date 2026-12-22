@@ -4,10 +4,11 @@ import { Button, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, Sta
 import { byGroup, decidable, trainingWords, decisionWords, dueWords, filtered, givesWords, howWords, inactive, noFilter, progress, removalWords, type Filter, type ReviewItem } from './reviewView'
 import './shell.css'
 import { useLoad } from './useLoad'
+import { timeZone } from '../time'
 
 type Mine = { items: ReviewItem[]; removes_at_once: boolean }
 
-const date = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' }) : 'Never')
+const date = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(undefined, { timeZone: timeZone(), dateStyle: 'medium' }) : 'Never')
 
 type Asking = { kind: 'remove'; items: ReviewItem[] } | { kind: 'delegate'; item: ReviewItem }
 

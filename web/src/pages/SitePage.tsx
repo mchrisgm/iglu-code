@@ -9,9 +9,10 @@ import { splitLines, type LogLine } from './liveLogs'
 import { useLoad } from './useLoad'
 import './hosting.css'
 import './igloo-page.css'
+import { dateFormat } from '../time'
 
-const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
-const clock = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' }).format
+const when = dateFormat({ dateStyle: 'medium', timeStyle: 'short' }).format
+const clock = dateFormat({ timeStyle: 'medium' }).format
 
 /** The owner's page for one site (spec §24.6). */
 export function SitePage() {

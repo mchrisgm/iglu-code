@@ -1,5 +1,5 @@
 id: manage-team-quotas
-version: 1
+version: 2
 title: Manage your team's quotas
 summary: See what your team uses and share out its pooled allowance.
 audience: [group_owner]
@@ -9,7 +9,8 @@ steps:
     body: "The team quota bars show cores, memory and disk in use against the team's pool."
     target: team-quotas
     where: the team quota bars
-  - title: Ask for more
-    body: "If the team needs more, ask from here; an admin decides."
+  - title: Ask someone to finish
+    body: "If the team needs room, ask a member to finish an igloo that is sitting idle. They are told; nothing stops."
     target: team-ask
-    where: the Ask for more button
+    where: the Ask to finish button beside a team igloo
+    complete_when: { event: team.asked_to_finish }

@@ -23,6 +23,7 @@ import {
 } from './hostingView'
 import { useLoad } from './useLoad'
 import './hosting.css'
+import { Locked } from './Locked'
 import { Nudge } from './Nudge'
 
 type Sites = { sites: Site[]; limits: HostingLimits }
@@ -82,6 +83,7 @@ export function HostingTab({ iglooId, running, open, onOpened }: { iglooId: stri
           {limits.sites} of {limits.max_sites} sites you may have. Sites here follow this igloo’s rules: shown to {exposureNames[limits.max_exposure].replace(/^\w/, (c) => c.toLowerCase())} at most.
           {limits.exposure_why && ` ${limits.exposure_why}`}
         </p>
+        <Locked tutorials={limits.locked_tutorials ?? []} />
         {sites.length === 0 ? (
           <EmptyState title="No sites yet">Name a server running in the igloo, or host a folder, to share it on the firm network under a web name.</EmptyState>
         ) : (

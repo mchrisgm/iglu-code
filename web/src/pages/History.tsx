@@ -7,8 +7,9 @@ import { canRollBack, defaultPair, exportPath, historyPath, kinds, nameIn, type 
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
+import { dateFormat } from '../time'
 
-const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
+const when = dateFormat({ dateStyle: 'medium', timeStyle: 'short' }).format
 const at = (iso: string) => when(new Date(iso))
 
 /** The Details and History tabs of a versioned object's page (spec §13.2), and its Export as YAML (§13.4). */

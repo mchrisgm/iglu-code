@@ -59,7 +59,7 @@ A field that is not listed here is refused, so a misspelt one cannot be lost qui
 | Field | Needed | What it is |
 |---|---|---|
 | `title` | yes | What to do, in a few words. |
-| `body` | | More about it. `**bold**` and `` `code` `` work, and nothing else: other markup shows as typed. It can hold [variables](#variables). |
+| `body` | | More about it. Paragraphs (a blank line apart), `- ` and `1. ` lists, `**bold**`, `` `code` `` and `[links](/learn)` to an https address or a page of Iglu work; other markup shows as typed. It can hold [variables](#variables). |
 | `target` | | The element the step points at: one of the [targets](#targets). |
 | `where` | with `target` | That element in words, such as "the Name box in the Host dialog", so nobody depends on seeing the spotlight. |
 | `route` | | The page the target is on, starting with `/`. The panel offers **Take me back to this step** when the person is elsewhere. |
@@ -68,6 +68,8 @@ A field that is not listed here is refused, so a misspelt one cannot be lost qui
 | `quiz` | | A question instead of a task. A step has a quiz or `complete_when`, not both. |
 | `image` | | The id of a picture uploaded in the editor (its SHA-256). |
 | `image_alt` | with `image` | What the picture shows, for people who cannot see it. At most 300 characters. |
+| `video` | | The https address of a video, on one of the hosts in the setting `learning.video_hosts`. It never plays by itself. |
+| `video_caption` | with `video` | The video in words: captions or a transcript. At most 5000 characters. |
 
 A quiz has a `question`, two or more `options`, and `answer`: the number of the right one,
 counting from 0. The server marks it, and the answer never reaches the browser before then.
@@ -114,7 +116,7 @@ complete_when: { event: dialog.opened, dialog: new-igloo }
 | Event | When | Values |
 |---|---|---|
 | `page.opened` | A page opens | `route`, such as `/learn` |
-| `dialog.opened` | The igloo dialog opens | `dialog`: `new-igloo` or `edit-igloo` |
+| `dialog.opened` | The igloo dialog or the live drawer opens | `dialog`: `new-igloo`, `edit-igloo` or `live-drawer` |
 | `dialog.field_set` | A field of the new-igloo dialog changes | `field`: `name` or `template`; `value` |
 | `palette.opened` | The search palette opens | |
 | `help.opened` | The help panel opens | |
@@ -136,6 +138,17 @@ them. `owner: me` may be added to say so, and changes nothing: nobody else's act
 | `site.named` | names a hosted site |
 | `project.created` | makes a project |
 | `data_source.attached` | attaches a data source to an igloo |
+| `group.created`, `group.members_added` | makes a group, adds people to one |
+| `policy.attached` | attaches a policy to a group |
+| `setting.changed`, `setting.group_value_set` | changes a setting, or sets a group's value |
+| `data_source.created`, `data_source.tested` | adds a data source, tests one |
+| `package_registry.created`, `package_registry.tested` | adds a package registry, tests one |
+| `config.exported`, `config.checked` | exports configuration, checks a bundle to import |
+| `barrier.created`, `barrier.crossing_decided` | makes a barrier, decides a wall crossing |
+| `person.exported` | exports a person's data |
+| `team.asked_to_finish` | asks a team member to finish |
+| `emergency_stop.started` | starts an emergency stop |
+| `emergency_stop.released` | releases an emergency stop |
 | `review.decided` | keeps or removes someone's access in a review |
 | `change.decided` | approves or rejects a change request |
 | `tutorial.workspace_step` | does a step inside an editor; `target_id` is the tutorial and step, such as `walkthrough/terminal` |
@@ -180,7 +193,7 @@ ids of their own that are not listed.
 | Code Quality Profiles | `code-quality-checks`, `code-quality-edit`, `code-quality-form`, `code-quality-list`, `code-quality-new`, `code-quality-report-link`, `code-quality-save` |
 | Code Quality Report | `code-quality-report` |
 | Config Transfer | `config-backups`, `config-export-categories`, `config-export`, `config-import-mappings`, `config-import-objects`, `config-import-propose`, `config-import-review`, `config-import` |
-| Dashboard | `access-starts`, `dashboard-project`, `igloo-cancel-wait`, `igloo-card`, `igloo-cards`, `igloo-delete-confirm`, `igloo-delete-old`, `igloo-delete`, `igloo-details`, `igloo-downloads-link`, `igloo-edit`, `igloo-finish-confirm`, `igloo-finish-replace`, `igloo-finish`, `igloo-host-unavailable`, `igloo-move-confirm`, `igloo-move`, `igloo-moved`, `igloo-open-apps`, `igloo-open`, `igloo-patch`, `igloo-policies`, `igloo-practice`, `igloo-refresh-secrets`, `igloo-restart-needed`, `igloo-restart`, `igloo-retry`, `igloo-save-points`, `igloo-start`, `igloo-stop`, `igloo-template-blocked`, `igloo-under-review`, `igloo-waiting`, `new-igloo` |
+| Dashboard | `access-starts`, `dashboard-pending`, `dashboard-project`, `igloo-cancel-wait`, `igloo-card-data`, `igloo-card-sites`, `igloo-card`, `igloo-cards`, `igloo-delete-confirm`, `igloo-delete-old`, `igloo-delete`, `igloo-details`, `igloo-downloads-link`, `igloo-edit`, `igloo-finish-confirm`, `igloo-finish-replace`, `igloo-finish`, `igloo-host-unavailable`, `igloo-idle-stop`, `igloo-more`, `igloo-move-confirm`, `igloo-move`, `igloo-moved`, `igloo-open-apps`, `igloo-open`, `igloo-patch`, `igloo-policies`, `igloo-practice`, `igloo-refresh-secrets`, `igloo-reset`, `igloo-restart-needed`, `igloo-restart`, `igloo-retry`, `igloo-save-points`, `igloo-start`, `igloo-stop`, `igloo-template-blocked`, `igloo-under-review`, `igloo-vulnerabilities`, `igloo-waiting`, `new-igloo`, `quick-start` |
 | Data Access Report | `data-report-csv`, `data-report-filters`, `data-report-rows` |
 | Data Credentials | `data-credentials-confirm-delete`, `data-credentials-delete`, `data-credentials-list`, `data-credentials-password`, `data-credentials-remember`, `data-credentials-save`, `data-credentials-set`, `data-credentials-username`, `profile-data-credentials` |
 | Data Sources | `data-source-access`, `data-source-add-owner`, `data-source-auth-modes`, `data-source-edit`, `data-source-facts`, `data-source-form`, `data-source-grant-save`, `data-source-grant`, `data-source-save`, `data-source-test`, `data-source-type`, `data-sources-filters`, `data-sources-list`, `data-sources-new`, `data-sources-report` |
@@ -218,7 +231,7 @@ ids of their own that are not listed.
 | New Igloo | `edit-igloo-restart`, `edit-igloo-save`, `new-igloo-ai`, `new-igloo-capacity`, `new-igloo-create`, `new-igloo-data`, `new-igloo-discard`, `new-igloo-languages`, `new-igloo-name`, `new-igloo-preset-save`, `new-igloo-presets`, `new-igloo-progress`, `new-igloo-repo`, `new-igloo-repos`, `new-igloo-reset`, `new-igloo-save-preset`, `new-igloo-start`, `new-igloo-summary`, `new-igloo-team`, `new-igloo-template-scan`, `new-igloo-templates` |
 | Notifications | `mark-all-read-button`, `notification-kinds`, `notifications-list` |
 | Nudge | `profile-learning`, `profile-nudges` |
-| Onboarding | `getting-started-dismiss`, `getting-started-new-igloo`, `getting-started`, `help-button`, `help-learn`, `help-panel`, `help-section`, `help-support`, `help-welcome`, `recommended`, `required-training`, `welcome-persona`, `welcome-skip`, `welcome-tour`, `welcome`, `whats-new-dismiss`, `whats-new` |
+| Onboarding | `getting-started-dismiss`, `getting-started-finish-work`, `getting-started-new-igloo`, `getting-started-open-igloo`, `getting-started`, `help-button`, `help-learn`, `help-panel`, `help-section`, `help-support`, `help-welcome`, `recommended`, `required-training`, `welcome-persona`, `welcome-skip`, `welcome-tour`, `welcome`, `whats-new-dismiss`, `whats-new` |
 | Operations | `ops-freezes`, `ops-live-stop`, `ops-new-freeze`, `ops-new-stop`, `ops-stop-confirm`, `ops-stops` |
 | Overrides | `override-edit`, `override-form`, `override-save`, `overrides-list`, `overrides-new` |
 | Package Profiles | `profile-edit`, `profile-files`, `profile-form`, `profile-save`, `profiles-list`, `profiles-new` |
@@ -233,6 +246,7 @@ ids of their own that are not listed.
 | Projects | `project-activity`, `project-add-member`, `project-add-repo`, `project-archive`, `project-create`, `project-crossing`, `project-export`, `project-form`, `project-igloos`, `project-list`, `project-members`, `project-new-igloo`, `project-new`, `project-repos`, `project-retry`, `project-setup`, `project-start-from` |
 | Quarantine | `ops-forensic-export`, `ops-quarantine-person`, `ops-quarantine-retry`, `ops-quarantine-stop`, `ops-quarantined-row`, `ops-quarantined`, `ops-release`, `ops-remove-hold`, `ops-view-files` |
 | Repo Catalog | `naming-rule-preview`, `repo-template-upload` |
+| Repos Page | `repos-list`, `repos-providers`, `repos-refresh`, `repos-search` |
 | Reviews | `review-item-gives`, `review-item-training`, `review-item`, `review-remove-confirm`, `reviews-bulk`, `reviews-filters`, `reviews-progress` |
 | Role Editor | `role-checklist`, `role-gives`, `role-graph`, `role-impact`, `role-name`, `role-parents`, `role-save` |
 | Roles | `new-role`, `role-delete`, `role-edit`, `role-facts`, `role-map-banner`, `role-permissions`, `roles-list`, `roles-tabs` |
@@ -247,7 +261,8 @@ ids of their own that are not listed.
 | Settings | `settings-catalogues`, `settings-categories`, `settings-ceiling`, `settings-environment`, `settings-history`, `settings-list`, `settings-search`, `settings-unsaved` |
 | Settings Edit | `settings-save` |
 | Setup Wizard | `setup-demo-data`, `setup-progress` |
-| Shell | `admin-link`, `admin-mode-bar`, `admin-sections`, `approvals-link`, `break-glass-bar`, `freeze-banner`, `learn-link`, `notifications-bell`, `profile-link`, `projects-link`, `requests-link`, `reviews-link`, `setup-card`, `sign-out-button`, `status-dot`, `status-incident-banner`, `user-menu` |
+| Shared Page | `shared-list` |
+| Shell | `admin-link`, `admin-mode-bar`, `admin-sections`, `approvals-link`, `break-glass-bar`, `freeze-banner`, `learn-link`, `notifications-bell`, `profile-link`, `projects-link`, `repos-link`, `requests-link`, `reviews-link`, `setup-card`, `shared-link`, `sign-out-button`, `status-dot`, `status-incident-banner`, `user-menu` |
 | Site Not Found | `site-not-found` |
 | Site Page | `site-actions`, `site-address`, `site-ask-publish`, `site-logs`, `site-page`, `site-publish`, `site-qr`, `site-requests`, `site-traffic`, `site-versions`, `site-viewers`, `site-waiting` |
 | Status Admin | `status-admin-components`, `status-admin-new`, `status-admin-override`, `status-admin-posts` |
@@ -264,7 +279,7 @@ ids of their own that are not listed.
 
 ## Checking a tutorial
 
-The editor shows a preview as a persona you choose, and says what is wrong as you type. The
+The editor shows a preview, with a person's access if you choose one, and says what is wrong as you type. The
 import checks the same rules before anything is saved. A tutorial that ships with Iglu is
 checked by `make test`: its fields, its expressions, that somebody could be offered it, and that
 every target is in the web app.
