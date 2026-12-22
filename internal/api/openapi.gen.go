@@ -12983,6 +12983,15 @@ type ListCommandEventsParams struct {
 	IgluReadReason string `json:"Iglu-Read-Reason"`
 }
 
+// ListCommandIgloosParams defines parameters for ListCommandIgloos.
+type ListCommandIgloosParams struct {
+	// User Only igloos in which this person's commands were recorded.
+	User *openapi_types.UUID `form:"user,omitempty" json:"user,omitempty"`
+
+	// Q Part of the igloo's name.
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+}
+
 // DecideCommandRequestJSONBody defines body for DecideCommandRequest for application/json ContentType.
 type DecideCommandRequestJSONBody struct {
 	Approve bool `json:"approve"`
@@ -16310,6 +16319,9 @@ type ServerInterface interface {
 	// ListCommandEvents Read the commands typed in igloos' terminals.
 	// (GET /api/admin/command-audit)
 	ListCommandEvents(w http.ResponseWriter, r *http.Request, params ListCommandEventsParams)
+	// ListCommandIgloos Igloos with recorded commands, to choose one to read.
+	// (GET /api/admin/command-audit/igloos)
+	ListCommandIgloos(w http.ResponseWriter, r *http.Request, params ListCommandIgloosParams)
 	// ListCommandRequests Requests to include commands in a personal data export.
 	// (GET /api/admin/command-audit/requests)
 	ListCommandRequests(w http.ResponseWriter, r *http.Request)
@@ -19705,6 +19717,52 @@ func (siw *ServerInterfaceWrapper) ListCommandEvents(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListCommandEvents(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCommandIgloos operation middleware
+func (siw *ServerInterfaceWrapper) ListCommandIgloos(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListCommandIgloosParams
+
+	// ------------- Optional query parameter "user" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "user", r.URL.Query(), &params.User, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "user"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCommandIgloos(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -33670,6 +33728,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/admins/{user}/revoke-sessions", wrapper.RevokeAdminSessions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/audit", wrapper.ListAuditEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/command-audit", wrapper.ListCommandEvents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/command-audit/igloos", wrapper.ListCommandIgloos)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/command-audit/requests", wrapper.ListCommandRequests)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/command-audit/requests/{id}", wrapper.DecideCommandRequest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/audit/export", wrapper.ExportAuditEvents)
@@ -38512,6 +38571,64 @@ func (response ListCommandEvents422JSONResponse) VisitListCommandEventsResponse(
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCommandIgloosRequestObject struct {
+	Params ListCommandIgloosParams
+}
+
+type ListCommandIgloosResponseObject interface {
+	VisitListCommandIgloosResponse(w http.ResponseWriter) error
+}
+
+type ListCommandIgloos200JSONResponse struct {
+	Igloos []struct {
+		Id   openapi_types.UUID `json:"id"`
+		Name string             `json:"name"`
+
+		// OwnerName Whose commands were recorded last.
+		OwnerName string `json:"owner_name"`
+	} `json:"igloos"`
+}
+
+func (response ListCommandIgloos200JSONResponse) VisitListCommandIgloosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCommandIgloos401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListCommandIgloos401JSONResponse) VisitListCommandIgloosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCommandIgloos403JSONResponse Error
+
+func (response ListCommandIgloos403JSONResponse) VisitListCommandIgloosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -68152,6 +68269,9 @@ type StrictServerInterface interface {
 	// ListCommandEvents Read the commands typed in igloos' terminals.
 	// (GET /api/admin/command-audit)
 	ListCommandEvents(ctx context.Context, request ListCommandEventsRequestObject) (ListCommandEventsResponseObject, error)
+	// ListCommandIgloos Igloos with recorded commands, to choose one to read.
+	// (GET /api/admin/command-audit/igloos)
+	ListCommandIgloos(ctx context.Context, request ListCommandIgloosRequestObject) (ListCommandIgloosResponseObject, error)
 	// ListCommandRequests Requests to include commands in a personal data export.
 	// (GET /api/admin/command-audit/requests)
 	ListCommandRequests(ctx context.Context, request ListCommandRequestsRequestObject) (ListCommandRequestsResponseObject, error)
@@ -71056,6 +71176,32 @@ func (sh *strictHandler) ListCommandEvents(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListCommandEventsResponseObject); ok {
 		if err := validResponse.VisitListCommandEventsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListCommandIgloos operation middleware
+func (sh *strictHandler) ListCommandIgloos(w http.ResponseWriter, r *http.Request, params ListCommandIgloosParams) {
+	var request ListCommandIgloosRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListCommandIgloos(ctx, request.(ListCommandIgloosRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListCommandIgloos")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListCommandIgloosResponseObject); ok {
+		if err := validResponse.VisitListCommandIgloosResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

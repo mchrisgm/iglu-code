@@ -243,6 +243,55 @@ func (q *Queries) CommandExports(ctx context.Context, arg CommandExportsParams) 
 	return items, nil
 }
 
+const commandIgloos = `-- name: CommandIgloos :many
+WITH RECURSIVE newest AS (
+    (SELECT e.igloo_id, e.igloo_name, e.user_id FROM command_events e ORDER BY e.igloo_id, e.at DESC, e.id DESC LIMIT 1)
+    UNION ALL
+    SELECT n.igloo_id, n.igloo_name, n.user_id FROM newest p CROSS JOIN LATERAL (
+        SELECT e.igloo_id, e.igloo_name, e.user_id FROM command_events e WHERE e.igloo_id > p.igloo_id
+        ORDER BY e.igloo_id, e.at DESC, e.id DESC LIMIT 1) n
+)
+SELECT n.igloo_id, n.igloo_name, u.display_name AS owner_name
+FROM newest n JOIN users u ON u.id = n.user_id
+WHERE strpos(lower(n.igloo_name), lower($1::text)) > 0
+  AND ($2::uuid IS NULL OR n.igloo_id IN (SELECT e.igloo_id FROM command_events e WHERE e.user_id = $2))
+ORDER BY n.igloo_name, n.igloo_id
+LIMIT 50
+`
+
+type CommandIgloosParams struct {
+	Q      string
+	UserID pgtype.UUID
+}
+
+type CommandIgloosRow struct {
+	IglooID   pgtype.UUID
+	IglooName string
+	OwnerName string
+}
+
+// Igloos with recorded commands, by name. The table is big, so it takes each
+// igloo's newest row by the (igloo_id, at) index instead of reading them all.
+func (q *Queries) CommandIgloos(ctx context.Context, arg CommandIgloosParams) ([]CommandIgloosRow, error) {
+	rows, err := q.db.Query(ctx, commandIgloos, arg.Q, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CommandIgloosRow
+	for rows.Next() {
+		var i CommandIgloosRow
+		if err := rows.Scan(&i.IglooID, &i.IglooName, &i.OwnerName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const commandsReceived = `-- name: CommandsReceived :one
 SELECT count(*) FROM command_events WHERE igloo_id = $1 AND received_at > $2
 `

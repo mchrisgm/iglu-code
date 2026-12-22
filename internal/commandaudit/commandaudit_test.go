@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -275,6 +276,49 @@ func TestAnExportHoldsCommandsOnlyWithAnAuditorsYes(t *testing.T) {
 	none("a week after the yes", quinn)
 	if list, err := s.Requests(ctx, "", ""); err != nil || len(list) != 2 {
 		t.Errorf("listed %d requests, %v", len(list), err)
+	}
+}
+
+func TestTheIglooListNamesEachIglooOnce(t *testing.T) {
+	s, pool, ig := setup(t)
+	ctx := t.Context()
+	var bob pgtype.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO users (display_name) VALUES ('Bob Brown') RETURNING id`).Scan(&bob); err != nil {
+		t.Fatal(err)
+	}
+	risk, etl, quant := uuid.New(), uuid.New(), uuid.New()
+	for i, e := range []struct {
+		igloo uuid.UUID
+		name  string
+		user  pgtype.UUID
+	}{{risk, "old-risk", ig.OwnerID}, {etl, "etl", ig.OwnerID}, {quant, "quant", bob}, {risk, "Risk", ig.OwnerID}, {quant, "quant", bob}} {
+		if _, err := pool.Exec(ctx, `INSERT INTO command_events (id, igloo_id, igloo_name, user_id, at, received_at, cwd, tty, command, exit_code)
+			VALUES ($1, $2, $3, $4, now() - interval '1 hour' + $5 * interval '1 minute', now(), '/', '', 'make', 0)`, uuid.New(), e.igloo, e.name, e.user, i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct{ user, q, want string }{
+		{"", "", "Risk etl quant"}, // the name it has now
+		{"", "RI", "Risk"},
+		{"", "old", ""},
+		{ig.OwnerID.String(), "", "Risk etl"},
+		{bob.String(), "", "quant"},
+	} {
+		rows, err := s.IglooList(ctx, c.user, c.q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, r := range rows {
+			names = append(names, r.IglooName)
+		}
+		slices.Sort(names)
+		if got := strings.Join(names, " "); got != c.want {
+			t.Errorf("igloos of %q named %q: %q, want %q", c.user, c.q, got, c.want)
+		}
+	}
+	if _, err := s.IglooList(ctx, "someone", ""); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a person who is not one: %v", err)
 	}
 }
 

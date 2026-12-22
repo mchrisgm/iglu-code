@@ -59,6 +59,28 @@ func (s *Server) ListCommandEvents(ctx context.Context, request ListCommandEvent
 	return out, nil
 }
 
+// ListCommandIgloos lists the igloos a command auditor can choose from.
+func (s *Server) ListCommandIgloos(ctx context.Context, request ListCommandIgloosRequestObject) (ListCommandIgloosResponseObject, error) {
+	user := ""
+	if request.Params.User != nil {
+		user = request.Params.User.String()
+	}
+	rows, err := s.commands.IglooList(ctx, user, deref(request.Params.Q))
+	if err != nil {
+		return nil, err
+	}
+	var out ListCommandIgloos200JSONResponse
+	out.Igloos = make([]struct {
+		Id        openapi_types.UUID `json:"id"`
+		Name      string             `json:"name"`
+		OwnerName string             `json:"owner_name"`
+	}, len(rows))
+	for i, r := range rows {
+		out.Igloos[i].Id, out.Igloos[i].Name, out.Igloos[i].OwnerName = r.IglooID.Bytes, r.IglooName, r.OwnerName
+	}
+	return out, nil
+}
+
 func (r refused) VisitListCommandEventsResponse(w http.ResponseWriter) error { return r.write(w) }
 
 func (r refused) VisitAskForCommandsResponse(w http.ResponseWriter) error       { return r.write(w) }

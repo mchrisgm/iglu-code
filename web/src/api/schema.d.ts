@@ -3331,6 +3331,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/command-audit/igloos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Igloos with recorded commands, to choose one to read.
+         * @description Needs `command_audit.read`. Names only, also of igloos that are
+         *     deleted, by name; at most 50. The commands themselves need a reason
+         *     (`listCommandEvents`).
+         */
+        get: operations["listCommandIgloos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/command-audit/requests": {
         parameters: {
             query?: never;
@@ -19300,6 +19322,41 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    listCommandIgloos: {
+        parameters: {
+            query?: {
+                /** @description Only igloos in which this person's commands were recorded. */
+                user?: string;
+                /** @description Part of the igloo's name. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloos. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        igloos: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            /** @description Whose commands were recorded last. */
+                            owner_name: string;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     listCommandRequests: {

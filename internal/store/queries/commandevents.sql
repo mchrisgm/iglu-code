@@ -29,6 +29,23 @@ DELETE FROM command_events WHERE id IN (
       AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND (h.id = e.igloo_id OR h.owner_id = e.user_id))
     LIMIT @max_rows);
 
+-- name: CommandIgloos :many
+-- Igloos with recorded commands, by name. The table is big, so it takes each
+-- igloo's newest row by the (igloo_id, at) index instead of reading them all.
+WITH RECURSIVE newest AS (
+    (SELECT e.igloo_id, e.igloo_name, e.user_id FROM command_events e ORDER BY e.igloo_id, e.at DESC, e.id DESC LIMIT 1)
+    UNION ALL
+    SELECT n.igloo_id, n.igloo_name, n.user_id FROM newest p CROSS JOIN LATERAL (
+        SELECT e.igloo_id, e.igloo_name, e.user_id FROM command_events e WHERE e.igloo_id > p.igloo_id
+        ORDER BY e.igloo_id, e.at DESC, e.id DESC LIMIT 1) n
+)
+SELECT n.igloo_id, n.igloo_name, u.display_name AS owner_name
+FROM newest n JOIN users u ON u.id = n.user_id
+WHERE strpos(lower(n.igloo_name), lower(@q::text)) > 0
+  AND (sqlc.narg(user_id)::uuid IS NULL OR n.igloo_id IN (SELECT e.igloo_id FROM command_events e WHERE e.user_id = sqlc.narg(user_id)))
+ORDER BY n.igloo_name, n.igloo_id
+LIMIT 50;
+
 -- name: AllCommandEvents :one
 -- Every command kept of a person or an igloo, oldest first, for a personal
 -- data export (spec §21.1) or a forensic bundle (§15.2).

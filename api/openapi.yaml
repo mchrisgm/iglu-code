@@ -5125,6 +5125,50 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/command-audit/igloos:
+    get:
+      operationId: listCommandIgloos
+      summary: Igloos with recorded commands, to choose one to read.
+      description: |
+        Needs `command_audit.read`. Names only, also of igloos that are
+        deleted, by name; at most 50. The commands themselves need a reason
+        (`listCommandEvents`).
+      tags: [admin]
+      parameters:
+        - name: user
+          in: query
+          description: Only igloos in which this person's commands were recorded.
+          schema:
+            type: string
+            format: uuid
+        - name: q
+          in: query
+          description: Part of the igloo's name.
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        "200":
+          description: The igloos.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [igloos]
+                properties:
+                  igloos:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, owner_name]
+                      properties:
+                        id: {type: string, format: uuid}
+                        name: {type: string}
+                        owner_name: {type: string, description: Whose commands were recorded last.}
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/admin/command-audit/requests:
     get:
       operationId: listCommandRequests

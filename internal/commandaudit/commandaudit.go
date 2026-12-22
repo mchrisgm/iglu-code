@@ -187,3 +187,12 @@ func (s *Service) Read(ctx context.Context, q Query, by audit.Event) ([]store.Co
 	}
 	return rows, nil
 }
+
+// IglooList lists igloos with recorded commands, by name: a person's when given.
+func (s *Service) IglooList(ctx context.Context, user, q string) ([]store.CommandIgloosRow, error) {
+	p := store.CommandIgloosParams{Q: q}
+	if user != "" && p.UserID.Scan(user) != nil {
+		return nil, ErrNotFound
+	}
+	return store.New(s.pool).CommandIgloos(ctx, p)
+}

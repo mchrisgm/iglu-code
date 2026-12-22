@@ -80,6 +80,18 @@ func TestOnlyCommandAuditorsReadCommandsAndSayWhy(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil || len(page.Events) != 1 || page.Events[0].Command != "step 3" || page.Next != "" {
 		t.Fatalf("the last page = %d %s", rec.Code, rec.Body)
 	}
+	igloos := func(query string) string {
+		return call(s, http.MethodGet, "/api/admin/command-audit/igloos?"+query, gina).Body.String()
+	}
+	if got := igloos("q=RIS&user=" + owner); strings.Count(got, `"name":"risk"`) != 1 || !strings.Contains(got, "Alice Adams") {
+		t.Errorf("the igloos to choose from: %s", got)
+	}
+	if got := igloos("q=other") + igloos("user="+userID(t, pool, "Carol Clark")); strings.Contains(got, "risk") {
+		t.Errorf("igloos nobody asked for: %s", got)
+	}
+	if rec := call(s, http.MethodGet, "/api/admin/command-audit/igloos", carol); rec.Code != http.StatusForbidden {
+		t.Errorf("an admin lists the igloos = %d", rec.Code)
+	}
 	ginaID, reads := userID(t, pool, "Gina Gray"), 0
 	for _, e := range events(t, pool) {
 		if strings.HasPrefix(e, "command_audit.read success "+ginaID) && strings.Contains(e, why) {
