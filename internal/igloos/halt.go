@@ -14,6 +14,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/network"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -102,6 +103,10 @@ func (s *Service) haltOnce(ctx context.Context, id, mode string, by audit.Event)
 // bring it back does not change, and nothing is saved.
 func (s *Service) haltStray(ctx context.Context, ig Igloo, mode string, by audit.Event) (bool, error) {
 	running, err := s.containerRuns(ctx, ig)
+	if err == nil && !running {
+		// Proxmox knows nothing of a node it has lost, so an igloo there may still run.
+		err = s.nodeAnswers(ctx, ig.Node)
+	}
 	if err != nil || !running {
 		return false, err
 	}
@@ -128,6 +133,18 @@ func (s *Service) haltStray(ctx context.Context, ig Igloo, mode string, by audit
 		maps.Copy(by.Details, given)
 		return s.audit.Record(ctx, tx, by)
 	})
+}
+
+// nodeAnswers fails when Proxmox lists the node as anything but online.
+func (s *Service) nodeAnswers(ctx context.Context, node string) error {
+	nodes, err := s.pve.Resources(ctx, "node")
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(nodes, func(n proxmox.Resource) bool { return n.Node == node && n.Status == "online" }) {
+		return fmt.Errorf("its node %s is offline, so Iglu cannot tell whether it still runs", node)
+	}
+	return nil
 }
 
 // cutNetwork marks the igloo's network cut and, if its container exists,
