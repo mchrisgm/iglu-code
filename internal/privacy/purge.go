@@ -64,6 +64,9 @@ type Service struct {
 	// Unstage deletes a download request's staged files, before an erased
 	// person's requests go; nil leaves files for the downloads sweep to miss.
 	Unstage func(ctx context.Context, requestID string) error
+	// Staging is the download staging store, where exports wait to be
+	// downloaded; empty refuses them.
+	Staging string
 	// AIHosts are the names and wildcard suffixes of the AI services, which
 	// old egress counts keep for the AI usage report; nil keeps none.
 	AIHosts func(context.Context) (hosts, suffixes []string, err error)

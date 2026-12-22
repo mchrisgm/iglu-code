@@ -2737,14 +2737,43 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
   /api/me/data/export:
-    get:
+    post:
       operationId: exportMyData
-      summary: Download everything Iglu holds about me.
+      summary: Export everything Iglu holds about me.
       description: |
         The same zip a privacy officer's export gives (`export.json` and
         `summary.html`), never with command logs or recordings (spec §21.1).
-        Audited as `privacy.export` with `self`.
+        It waits in the download staging store: `file` downloads it once,
+        within 24 hours, with the caller's session. Audited as
+        `privacy.export` with `self`. 503 while no staging store is set up.
       tags: [me]
+      responses:
+        "201":
+          description: The bundle is ready to download.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonalDataExport"
+        "401":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/privacy-exports/{export}/file:
+    get:
+      operationId: getPersonalDataExport
+      summary: Download a personal data export.
+      description: |
+        Only for whoever asked for the export, once, within 24 hours (spec
+        §21.1); an export of someone else still needs `privacy.manage`. The
+        file is deleted after it. Audited as `privacy.export.download`.
+      tags: [me]
+      parameters:
+        - name: export
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
           description: The bundle, as a file to save.
@@ -2758,6 +2787,8 @@ paths:
                 type: string
                 format: binary
         "401":
+          $ref: "#/components/responses/Error"
+        "404":
           $ref: "#/components/responses/Error"
   /api/me/export:
     get:
@@ -10072,7 +10103,7 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
   /api/admin/users/{user}/personal-data:
-    get:
+    post:
       operationId: exportPersonalData
       summary: Export everything Iglu holds about a person.
       description: |
@@ -10080,8 +10111,10 @@ paths:
         of `export.json`, every section of the person's records and the
         audit events where they acted or were the target, and
         `summary.html`, the same as readable tables. Command events and
-        session recordings are not stored yet; the bundle says so. Each
-        export is audited (`privacy.export`).
+        session recordings are not stored yet; the bundle says so. The
+        zip waits in the download staging store: `file` downloads it once,
+        within 24 hours, with the caller's session. Each export is audited
+        (`privacy.export`). 503 while no staging store is set up.
       tags: [admin]
       parameters:
         - name: user
@@ -10091,22 +10124,19 @@ paths:
             type: string
             format: uuid
       responses:
-        "200":
-          description: The bundle, as a file to save.
-          headers:
-            Content-Disposition:
-              schema:
-                type: string
+        "201":
+          description: The bundle is ready to download.
           content:
-            application/zip:
+            application/json:
               schema:
-                type: string
-                format: binary
+                $ref: "#/components/schemas/PersonalDataExport"
         "401":
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
         "404":
+          $ref: "#/components/responses/Error"
+        "503":
           $ref: "#/components/responses/Error"
   /api/admin/users/{user}/erasure:
     get:
@@ -21576,6 +21606,21 @@ components:
         log_reads:
           type: integer
           description: How many times an admin opened this igloo's workspace logs.
+    PersonalDataExport:
+      type: object
+      required: [id, file, file_name, expires_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        file:
+          type: string
+          description: Where to download it, once.
+        file_name:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
     MyData:
       type: object
       required: [holds, igloos, retention, locations, notice_url]

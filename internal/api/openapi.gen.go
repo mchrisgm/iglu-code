@@ -9505,6 +9505,16 @@ type PersonRef struct {
 	Name string             `json:"name"`
 }
 
+// PersonalDataExport defines model for PersonalDataExport.
+type PersonalDataExport struct {
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// File Where to download it, once.
+	File     string             `json:"file"`
+	FileName string             `json:"file_name"`
+	Id       openapi_types.UUID `json:"id"`
+}
+
 // PersonalSecret defines model for PersonalSecret.
 type PersonalSecret struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -15459,7 +15469,7 @@ type ServerInterface interface {
 	// (POST /api/admin/users/{user}/merge)
 	MergeUser(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
 	// ExportPersonalData Export everything Iglu holds about a person.
-	// (GET /api/admin/users/{user}/personal-data)
+	// (POST /api/admin/users/{user}/personal-data)
 	ExportPersonalData(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
 	// QuarantineUserIgloos Quarantine every igloo a person has.
 	// (POST /api/admin/users/{user}/quarantine)
@@ -15722,8 +15732,8 @@ type ServerInterface interface {
 	// PutMyDataCredential Store the person's own credential for a source.
 	// (PUT /api/me/data-credentials/{source})
 	PutMyDataCredential(w http.ResponseWriter, r *http.Request, source string)
-	// ExportMyData Download everything Iglu holds about me.
-	// (GET /api/me/data/export)
+	// ExportMyData Export everything Iglu holds about me.
+	// (POST /api/me/data/export)
 	ExportMyData(w http.ResponseWriter, r *http.Request)
 	// ExportMyConfiguration Export my igloo configurations and presets as a signed bundle.
 	// (GET /api/me/export)
@@ -15812,6 +15822,9 @@ type ServerInterface interface {
 	// StartPracticeIgloo Make, or find, the signed-in person's practice igloo.
 	// (POST /api/practice-igloo)
 	StartPracticeIgloo(w http.ResponseWriter, r *http.Request)
+	// GetPersonalDataExport Download a personal data export.
+	// (GET /api/privacy-exports/{export}/file)
+	GetPersonalDataExport(w http.ResponseWriter, r *http.Request, export openapi_types.UUID)
 	// ListProjects My projects and those shared with me.
 	// (GET /api/projects)
 	ListProjects(w http.ResponseWriter, r *http.Request, params ListProjectsParams)
@@ -29313,6 +29326,32 @@ func (siw *ServerInterfaceWrapper) StartPracticeIgloo(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// GetPersonalDataExport operation middleware
+func (siw *ServerInterfaceWrapper) GetPersonalDataExport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "export" -------------
+	var export openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "export", r.PathValue("export"), &export, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "export", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPersonalDataExport(w, r, export)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListProjects operation middleware
 func (siw *ServerInterfaceWrapper) ListProjects(w http.ResponseWriter, r *http.Request) {
 
@@ -30744,7 +30783,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/validate-settings", wrapper.ValidateSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/first-day", wrapper.GetMyFirstDay)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/data", wrapper.GetMyData)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/data/export", wrapper.ExportMyData)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/data/export", wrapper.ExportMyData)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/privacy-exports/{export}/file", wrapper.GetPersonalDataExport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/export", wrapper.ExportMyConfiguration)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/link/{provider}", wrapper.StartLink)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/azure-devops-push", wrapper.UnlinkAdoPush)
@@ -30954,7 +30994,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/policies/{policy}", wrapper.GetPolicy)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/policies/{policy}", wrapper.ChangePolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/users/{user}/first-day", wrapper.PreviewUserFirstDay)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/users/{user}/personal-data", wrapper.ExportPersonalData)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/personal-data", wrapper.ExportPersonalData)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/users/{user}/erasure", wrapper.CheckErasure)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/erasure", wrapper.ErasePerson)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/suspend", wrapper.SuspendUser)
@@ -51720,37 +51760,17 @@ type ExportPersonalDataResponseObject interface {
 	VisitExportPersonalDataResponse(w http.ResponseWriter) error
 }
 
-type ExportPersonalData200ResponseHeaders struct {
-	ContentDisposition *string
-}
+type ExportPersonalData201JSONResponse PersonalDataExport
 
-type ExportPersonalData200ApplicationzipResponse struct {
-	Body          io.Reader
-	Headers       ExportPersonalData200ResponseHeaders
-	ContentLength int64
-}
+func (response ExportPersonalData201JSONResponse) VisitExportPersonalDataResponse(w http.ResponseWriter) error {
 
-func (response ExportPersonalData200ApplicationzipResponse) VisitExportPersonalDataResponse(w http.ResponseWriter) error {
-
-	w.Header().Set("Content-Type", "application/zip")
-	if response.ContentLength != 0 {
-		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
 	}
-	if response.Headers.ContentDisposition != nil {
-		{
-			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
-			}
-			w.Header().Set("Content-Disposition", v)
-		}
-	}
-	w.WriteHeader(200)
-
-	if closer, ok := response.Body.(io.ReadCloser); ok {
-		defer closer.Close()
-	}
-	_, err := io.Copy(w, response.Body)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
 	return err
 }
 
@@ -51792,6 +51812,20 @@ func (response ExportPersonalData404JSONResponse) VisitExportPersonalDataRespons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportPersonalData503JSONResponse Error
+
+func (response ExportPersonalData503JSONResponse) VisitExportPersonalDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -57963,37 +57997,17 @@ type ExportMyDataResponseObject interface {
 	VisitExportMyDataResponse(w http.ResponseWriter) error
 }
 
-type ExportMyData200ResponseHeaders struct {
-	ContentDisposition *string
-}
+type ExportMyData201JSONResponse PersonalDataExport
 
-type ExportMyData200ApplicationzipResponse struct {
-	Body          io.Reader
-	Headers       ExportMyData200ResponseHeaders
-	ContentLength int64
-}
+func (response ExportMyData201JSONResponse) VisitExportMyDataResponse(w http.ResponseWriter) error {
 
-func (response ExportMyData200ApplicationzipResponse) VisitExportMyDataResponse(w http.ResponseWriter) error {
-
-	w.Header().Set("Content-Type", "application/zip")
-	if response.ContentLength != 0 {
-		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
 	}
-	if response.Headers.ContentDisposition != nil {
-		{
-			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
-			}
-			w.Header().Set("Content-Disposition", v)
-		}
-	}
-	w.WriteHeader(200)
-
-	if closer, ok := response.Body.(io.ReadCloser); ok {
-		defer closer.Close()
-	}
-	_, err := io.Copy(w, response.Body)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
 	return err
 }
 
@@ -58007,6 +58021,20 @@ func (response ExportMyData401JSONResponse) VisitExportMyDataResponse(w http.Res
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportMyData503JSONResponse Error
+
+func (response ExportMyData503JSONResponse) VisitExportMyDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -59666,6 +59694,76 @@ func (response StartPracticeIgloo409JSONResponse) VisitStartPracticeIglooRespons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPersonalDataExportRequestObject struct {
+	Export openapi_types.UUID `json:"export"`
+}
+
+type GetPersonalDataExportResponseObject interface {
+	VisitGetPersonalDataExportResponse(w http.ResponseWriter) error
+}
+
+type GetPersonalDataExport200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type GetPersonalDataExport200ApplicationzipResponse struct {
+	Body          io.Reader
+	Headers       GetPersonalDataExport200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetPersonalDataExport200ApplicationzipResponse) VisitGetPersonalDataExportResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/zip")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetPersonalDataExport401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetPersonalDataExport401JSONResponse) VisitGetPersonalDataExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPersonalDataExport404JSONResponse Error
+
+func (response GetPersonalDataExport404JSONResponse) VisitGetPersonalDataExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -63012,7 +63110,7 @@ type StrictServerInterface interface {
 	// (POST /api/admin/users/{user}/merge)
 	MergeUser(ctx context.Context, request MergeUserRequestObject) (MergeUserResponseObject, error)
 	// ExportPersonalData Export everything Iglu holds about a person.
-	// (GET /api/admin/users/{user}/personal-data)
+	// (POST /api/admin/users/{user}/personal-data)
 	ExportPersonalData(ctx context.Context, request ExportPersonalDataRequestObject) (ExportPersonalDataResponseObject, error)
 	// QuarantineUserIgloos Quarantine every igloo a person has.
 	// (POST /api/admin/users/{user}/quarantine)
@@ -63275,8 +63373,8 @@ type StrictServerInterface interface {
 	// PutMyDataCredential Store the person's own credential for a source.
 	// (PUT /api/me/data-credentials/{source})
 	PutMyDataCredential(ctx context.Context, request PutMyDataCredentialRequestObject) (PutMyDataCredentialResponseObject, error)
-	// ExportMyData Download everything Iglu holds about me.
-	// (GET /api/me/data/export)
+	// ExportMyData Export everything Iglu holds about me.
+	// (POST /api/me/data/export)
 	ExportMyData(ctx context.Context, request ExportMyDataRequestObject) (ExportMyDataResponseObject, error)
 	// ExportMyConfiguration Export my igloo configurations and presets as a signed bundle.
 	// (GET /api/me/export)
@@ -63365,6 +63463,9 @@ type StrictServerInterface interface {
 	// StartPracticeIgloo Make, or find, the signed-in person's practice igloo.
 	// (POST /api/practice-igloo)
 	StartPracticeIgloo(ctx context.Context, request StartPracticeIglooRequestObject) (StartPracticeIglooResponseObject, error)
+	// GetPersonalDataExport Download a personal data export.
+	// (GET /api/privacy-exports/{export}/file)
+	GetPersonalDataExport(ctx context.Context, request GetPersonalDataExportRequestObject) (GetPersonalDataExportResponseObject, error)
 	// ListProjects My projects and those shared with me.
 	// (GET /api/projects)
 	ListProjects(ctx context.Context, request ListProjectsRequestObject) (ListProjectsResponseObject, error)
@@ -74282,6 +74383,32 @@ func (sh *strictHandler) StartPracticeIgloo(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(StartPracticeIglooResponseObject); ok {
 		if err := validResponse.VisitStartPracticeIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPersonalDataExport operation middleware
+func (sh *strictHandler) GetPersonalDataExport(w http.ResponseWriter, r *http.Request, export openapi_types.UUID) {
+	var request GetPersonalDataExportRequestObject
+
+	request.Export = export
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetPersonalDataExport(ctx, request.(GetPersonalDataExportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPersonalDataExport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPersonalDataExportResponseObject); ok {
+		if err := validResponse.VisitGetPersonalDataExportResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

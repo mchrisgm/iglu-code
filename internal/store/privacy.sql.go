@@ -66,6 +66,18 @@ func (q *Queries) DeletePersonRoleAssignments(ctx context.Context, userID string
 	return err
 }
 
+const deletePrivacyExport = `-- name: DeletePrivacyExport :execrows
+DELETE FROM privacy_exports WHERE id = $1
+`
+
+func (q *Queries) DeletePrivacyExport(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deletePrivacyExport, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const erasureBlockers = `-- name: ErasureBlockers :many
 SELECT 'legal_hold'::text AS code, i.name FROM igloos i WHERE i.owner_id = $1 AND i.legal_hold
 UNION ALL
@@ -133,6 +145,32 @@ func (q *Queries) Erasures(ctx context.Context, maxRows int32) ([]PrivacyErasure
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const expirePrivacyExports = `-- name: ExpirePrivacyExports :many
+WITH gone AS (DELETE FROM privacy_exports WHERE expires_at <= $1::timestamptz)
+SELECT id FROM privacy_exports WHERE expires_at > $1::timestamptz
+`
+
+// Drops the expired exports and returns the ids of the rest.
+func (q *Queries) ExpirePrivacyExports(ctx context.Context, now pgtype.Timestamptz) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, expirePrivacyExports, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -268,6 +306,37 @@ func (q *Queries) IgloosToErase(ctx context.Context, userID pgtype.UUID) ([]Iglo
 		return nil, err
 	}
 	return items, nil
+}
+
+const insertPrivacyExport = `-- name: InsertPrivacyExport :one
+INSERT INTO privacy_exports (subject_id, requested_by, file_name, expires_at)
+VALUES ($1, $2, $3, $4) RETURNING id, subject_id, requested_by, file_name, created_at, expires_at
+`
+
+type InsertPrivacyExportParams struct {
+	SubjectID   pgtype.UUID
+	RequestedBy pgtype.UUID
+	FileName    string
+	ExpiresAt   pgtype.Timestamptz
+}
+
+func (q *Queries) InsertPrivacyExport(ctx context.Context, arg InsertPrivacyExportParams) (PrivacyExport, error) {
+	row := q.db.QueryRow(ctx, insertPrivacyExport,
+		arg.SubjectID,
+		arg.RequestedBy,
+		arg.FileName,
+		arg.ExpiresAt,
+	)
+	var i PrivacyExport
+	err := row.Scan(
+		&i.ID,
+		&i.SubjectID,
+		&i.RequestedBy,
+		&i.FileName,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+	)
+	return i, err
 }
 
 const latestPurgeRuns = `-- name: LatestPurgeRuns :many
@@ -468,6 +537,31 @@ func (q *Queries) PersonalData(ctx context.Context, userID pgtype.UUID) ([]byte,
 	var data []byte
 	err := row.Scan(&data)
 	return data, err
+}
+
+const privacyExport = `-- name: PrivacyExport :one
+SELECT id, subject_id, requested_by, file_name, created_at, expires_at FROM privacy_exports WHERE id = $1 AND requested_by = $2 AND expires_at > $3
+`
+
+type PrivacyExportParams struct {
+	ID          pgtype.UUID
+	RequestedBy pgtype.UUID
+	Now         pgtype.Timestamptz
+}
+
+// An export its requester may still download.
+func (q *Queries) PrivacyExport(ctx context.Context, arg PrivacyExportParams) (PrivacyExport, error) {
+	row := q.db.QueryRow(ctx, privacyExport, arg.ID, arg.RequestedBy, arg.Now)
+	var i PrivacyExport
+	err := row.Scan(
+		&i.ID,
+		&i.SubjectID,
+		&i.RequestedBy,
+		&i.FileName,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+	)
+	return i, err
 }
 
 const purgeDataIssues = `-- name: PurgeDataIssues :execrows

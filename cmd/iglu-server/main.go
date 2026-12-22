@@ -692,8 +692,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	privacySvc := privacy.New(pool, auditLog, config)
 	privacySvc.Unstage = downloadRequests.Unstage
 	privacySvc.AIHosts = aiProviders.Hosts
+	privacySvc.Staging = downloadRequests.Dir
 	privacySvc.AuditArchive = cfg.auditArchive
 	go monitor.Every(ctx, "privacy-purge", 10*time.Minute, nil, privacySvc.Nightly)
+	go monitor.Every(ctx, "privacy-exports", 5*time.Minute, nil, privacySvc.SweepExports)
 	// Change approval (spec §13.1): four-eyes unless switched off, bootstrap
 	// mode until two people can approve, and requests that expire unanswered.
 	changeRequests := changes.New(pool)

@@ -74,6 +74,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `platform_logs` | log lines can hold user and igloo ids | Iglu's own logs for the live console | Iglu | `privacy.retention_platform_logs_days` |
 | `policies` | values of settings listed below can name people | Policies | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `privacy_erasures` | user ids, certificate | Erasure requests and certificates | Privacy officers | Kept as the record of erasure |
+| `privacy_exports` | user ids of the person and of who asked | Personal data exports waiting to be downloaded | Privacy officers, the person | 24 hours, or until downloaded |
 | `project_members` | user ids | Project collaborators | Project owners | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `project_repos` | a user id: who made or changed it (who added it) | Repositories linked to projects | Project owners | Until the object is deleted; the id stays a bare id once the person is gone |
 | `project_setups` | linked to a project, so its owner | New-project setup steps | Iglu | Kept with the project |
@@ -127,7 +128,7 @@ Marked `PersonalData` in the settings registry; a test fails when a setting that
 | Audit JSONL file (AUDIT_LOG_FILE) | Every audit event with user ids, not names or addresses | Renamed daily; the SIEM's retention applies |
 | Audit archive files (AUDIT_ARCHIVE_DIR) | Purged audit events, personal fields still encrypted with data keys | The firm's archive policy; shredded keys make them pseudonymous |
 | Server log (stdout) | User and igloo ids, request paths, client IPs | The log collector's retention |
-| Download staging folder | Files people asked to download | Until the download expires |
+| Download staging folder | Files people asked to download, and personal data exports | Until the download expires or its last use |
 
 ## Records retention map
 

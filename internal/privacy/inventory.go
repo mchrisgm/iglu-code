@@ -86,6 +86,7 @@ var Tables = map[string]Table{
 	"projects":                 {"owner id, name, description", "Projects", "The person", "Kept with the project, archived or not"},
 	"policies":                 {"values of settings listed below can name people", "Policies", "Admins", withObject},
 	"platform_logs":            {"log lines can hold user and igloo ids", "Iglu's own logs for the live console", "Iglu", "privacy.retention_platform_logs_days"},
+	"privacy_exports":          {"user ids of the person and of who asked", "Personal data exports waiting to be downloaded", "Privacy officers, the person", "24 hours, or until downloaded"},
 	"privacy_erasures":         {"user ids, certificate", "Erasure requests and certificates", "Privacy officers", "Kept as the record of erasure"},
 	"repo_template_archives":   {actorOnly + " (uploader)", "Uploaded repository starters", "Admins", withObject},
 	"role_activations":         {"user id, reason", "Eligible role activations", "The person", withAccount},
@@ -138,5 +139,5 @@ var Logs = []Log{
 	{"Audit JSONL file (AUDIT_LOG_FILE)", "Every audit event with user ids, not names or addresses", "Renamed daily; the SIEM's retention applies"},
 	{"Audit archive files (AUDIT_ARCHIVE_DIR)", "Purged audit events, personal fields still encrypted with data keys", "The firm's archive policy; shredded keys make them pseudonymous"},
 	{"Server log (stdout)", "User and igloo ids, request paths, client IPs", "The log collector's retention"},
-	{"Download staging folder", "Files people asked to download", "Until the download expires"},
+	{"Download staging folder", "Files people asked to download, and personal data exports", "Until the download expires or its last use"},
 }

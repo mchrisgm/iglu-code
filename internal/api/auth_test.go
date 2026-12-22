@@ -94,6 +94,8 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 	invites := pending.New(pool)
 	invites.Settings = config
 	log := audit.New(pool, keys)
+	exports := privacy.New(pool, log, settings.New(pool))
+	exports.Staging = t.TempDir()
 	sessions.Claim = invites.ClaimHook(log)
 	return New(Config{
 		Identity:        sessions,
@@ -121,7 +123,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		Learning:        learning.NewProgress(pool),
 		Search:          search.New(pool),
 		Pending:         invites,
-		Privacy:         privacy.New(pool, log, settings.New(pool)),
+		Privacy:         exports,
 		Directory:       mock.Directory{},
 		DLPPatterns:     downloads.NewPatterns(pool),
 		Overrides:       overrides.New(pool),

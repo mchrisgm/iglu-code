@@ -1853,13 +1853,37 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        get?: never;
+        put?: never;
         /**
-         * Download everything Iglu holds about me.
+         * Export everything Iglu holds about me.
          * @description The same zip a privacy officer's export gives (`export.json` and
          *     `summary.html`), never with command logs or recordings (spec §21.1).
-         *     Audited as `privacy.export` with `self`.
+         *     It waits in the download staging store: `file` downloads it once,
+         *     within 24 hours, with the caller's session. Audited as
+         *     `privacy.export` with `self`. 503 while no staging store is set up.
          */
-        get: operations["exportMyData"];
+        post: operations["exportMyData"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/privacy-exports/{export}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a personal data export.
+         * @description Only for whoever asked for the export, once, within 24 hours (spec
+         *     §21.1); an export of someone else still needs `privacy.manage`. The
+         *     file is deleted after it. Audited as `privacy.export.download`.
+         */
+        get: operations["getPersonalDataExport"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5897,18 +5921,20 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        get?: never;
+        put?: never;
         /**
          * Export everything Iglu holds about a person.
          * @description Needs `privacy.manage` (spec §21.1, a subject access request). A zip
          *     of `export.json`, every section of the person's records and the
          *     audit events where they acted or were the target, and
          *     `summary.html`, the same as readable tables. Command events and
-         *     session recordings are not stored yet; the bundle says so. Each
-         *     export is audited (`privacy.export`).
+         *     session recordings are not stored yet; the bundle says so. The
+         *     zip waits in the download staging store: `file` downloads it once,
+         *     within 24 hours, with the caller's session. Each export is audited
+         *     (`privacy.export`). 503 while no staging store is set up.
          */
-        get: operations["exportPersonalData"];
-        put?: never;
-        post?: never;
+        post: operations["exportPersonalData"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13005,6 +13031,15 @@ export interface components {
             /** @description How many times an admin opened this igloo's workspace logs. */
             log_reads: number;
         };
+        PersonalDataExport: {
+            /** Format: uuid */
+            id: string;
+            /** @description Where to download it, once. */
+            file: string;
+            file_name: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
         MyData: {
             /** @description How many records of each kind Iglu holds about you. */
             holds: {
@@ -15999,6 +16034,30 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description The bundle is ready to download. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalDataExport"];
+                };
+            };
+            401: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    getPersonalDataExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                export: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
             /** @description The bundle, as a file to save. */
             200: {
                 headers: {
@@ -16010,6 +16069,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     exportMyConfiguration: {
@@ -23071,19 +23131,19 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The bundle, as a file to save. */
-            200: {
+            /** @description The bundle is ready to download. */
+            201: {
                 headers: {
-                    "Content-Disposition"?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/zip": string;
+                    "application/json": components["schemas"]["PersonalDataExport"];
                 };
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
         };
     };
     checkErasure: {

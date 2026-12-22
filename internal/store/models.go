@@ -961,6 +961,15 @@ type PrivacyErasure struct {
 	Certificate []byte
 }
 
+type PrivacyExport struct {
+	ID          pgtype.UUID
+	SubjectID   pgtype.UUID
+	RequestedBy pgtype.UUID
+	FileName    string
+	CreatedAt   pgtype.Timestamptz
+	ExpiresAt   pgtype.Timestamptz
+}
+
 type PrivacyPurgeRun struct {
 	Day        pgtype.Date
 	StartedAt  pgtype.Timestamptz

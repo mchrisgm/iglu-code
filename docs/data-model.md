@@ -2745,6 +2745,23 @@ Erasure requests and certificates.
 
 - `PRIMARY KEY (user_id)`
 
+### Table `privacy_exports`
+
+Personal data exports waiting to be downloaded.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `subject_id` | `uuid` | no |  |
+| `requested_by` | `uuid` | no |  |
+| `file_name` | `text` | no |  |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `expires_at` | `timestamp with time zone` | no |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE CASCADE`
+- `FOREIGN KEY (subject_id) REFERENCES users(id) ON DELETE CASCADE`
+
 ### Table `privacy_purge_runs`
 
 What each daily purge deleted.

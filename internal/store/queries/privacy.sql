@@ -274,3 +274,19 @@ SELECT i.id, i.name,
        coalesce(i.settings_json->>'audit.session_recording', 'off')::text AS session_recording,
        (SELECT count(*) FROM audit_events a WHERE a.action = 'workspace_logs.open' AND a.target_type = 'igloo' AND a.target_id = i.id::text)::bigint AS log_reads
 FROM igloos i WHERE i.owner_id = @user_id ORDER BY i.name;
+
+-- name: InsertPrivacyExport :one
+INSERT INTO privacy_exports (subject_id, requested_by, file_name, expires_at)
+VALUES (@subject_id, @requested_by, @file_name, @expires_at) RETURNING *;
+
+-- name: PrivacyExport :one
+-- An export its requester may still download.
+SELECT * FROM privacy_exports WHERE id = @id AND requested_by = @requested_by AND expires_at > @now;
+
+-- name: DeletePrivacyExport :execrows
+DELETE FROM privacy_exports WHERE id = @id;
+
+-- name: ExpirePrivacyExports :many
+-- Drops the expired exports and returns the ids of the rest.
+WITH gone AS (DELETE FROM privacy_exports WHERE expires_at <= @now::timestamptz)
+SELECT id FROM privacy_exports WHERE expires_at > @now::timestamptz;
