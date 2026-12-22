@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 )
@@ -184,6 +187,61 @@ func (s *Server) attach(ctx context.Context, u dataUse, slug, mode string) (Iglo
 	return attachmentRow(src, at, use, nil), nil
 }
 
+// TestIglooData tries an attached source from inside the running igloo
+// (spec §8.4). The owner alone: the agent asks for the owner's credential.
+func (s *Server) TestIglooData(ctx context.Context, request TestIglooDataRequestObject) (TestIglooDataResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return TestIglooData401JSONResponse{unauthenticated}, nil
+	}
+	ig, see, _, err := s.iglooFor(ctx, session, request.Id.String(), "igloos.control")
+	if err != nil {
+		return nil, err
+	}
+	if !see {
+		return dataRefused(http.StatusNotFound, "not_found", "There is no such igloo.", ""), nil
+	}
+	if ig.OwnerID.String() != session.UserID {
+		return dataRefused(http.StatusForbidden, "forbidden", "Only the igloo's owner tests its data.", ""), nil
+	}
+	if ig.Status != "running" {
+		return dataRefused(http.StatusConflict, "not_running", "Start the igloo to test from it.", ""), nil
+	}
+	var settings map[string]json.RawMessage
+	_ = json.Unmarshal(ig.SettingsJson, &settings)
+	u, err := s.dataUseOf(ctx, session.UserID, ig.ID.String(), ig.TemplateID, settings)
+	if err != nil {
+		return nil, err
+	}
+	attached, err := s.dataAccess.Attachments(ctx, ig.ID.String())
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(attached, func(a datasources.Attachment) bool { return a.Source == request.Source })
+	if i < 0 {
+		return dataRefused(http.StatusNotFound, "not_found", "That source is not attached to this igloo.", ""), nil
+	}
+	src, use, no, err := s.choose(ctx, u, request.Source, attached[i].Mode)
+	if err != nil {
+		return nil, err
+	}
+	if row := attachmentRow(src, attached[i], use, no); row.Status != "attached" {
+		return dataRefused(http.StatusConflict, "not_attached", cmpOr(row.Reason, "That source is not attached now."), ""), nil
+	}
+	res, err := s.igloos.TestData(ctx, ig, request.Source)
+	if err != nil {
+		slog.Warn("a data source was not tested", "igloo", ig.ID.String(), "source", request.Source, "error", err)
+		res = agentapi.DataTest{Detail: "The igloo's agent did not answer. An igloo from an older template cannot test sources."}
+	}
+	outcome := audit.Success
+	if !res.OK {
+		outcome = audit.Failure
+	}
+	s.record(ctx, audit.Event{Action: "data.test", TargetType: "igloo", TargetID: ig.ID.String(), Outcome: outcome,
+		Details: map[string]any{"source": request.Source, "check": res.Check}})
+	return TestIglooData200JSONResponse{Ok: res.OK, Check: res.Check, Detail: res.Detail, LatencyMs: res.LatencyMS}, nil
+}
+
 // DetachIglooData takes a source off an igloo.
 func (s *Server) DetachIglooData(ctx context.Context, request DetachIglooDataRequestObject) (DetachIglooDataResponseObject, error) {
 	session, ok := currentSession(ctx)
@@ -221,3 +279,4 @@ func (s *Server) DetachIglooData(ctx context.Context, request DetachIglooDataReq
 func (r refused) VisitListIglooDataResponse(w http.ResponseWriter) error   { return r.write(w) }
 func (r refused) VisitAttachIglooDataResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitDetachIglooDataResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitTestIglooDataResponse(w http.ResponseWriter) error   { return r.write(w) }

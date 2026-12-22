@@ -947,6 +947,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/data/{source}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Try an attached source from inside the igloo.
+         * @description Only the igloo's owner, while it runs: the agent uses the delivered
+         *     files and the owner's credential, from the data broker, to run
+         *     SELECT 1, a directory listing or a HEAD request (spec §8.4). `ok` is
+         *     false with the reason when the source refuses. Audited as `data.test`.
+         */
+        post: operations["testIglooData"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}": {
         parameters: {
             query?: never;
@@ -11934,6 +11957,15 @@ export interface components {
             /** Format: date-time */
             attached_at: string;
         };
+        IglooDataTest: {
+            ok: boolean;
+            /** @description What was tried, such as SELECT 1. */
+            check: string;
+            /** @description Why it failed. */
+            detail: string;
+            /** Format: int64 */
+            latency_ms: number;
+        };
         DataSourceProbe: {
             /** @description host:port */
             target: string;
@@ -14649,6 +14681,33 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    testIglooData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the igloo saw. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IglooDataTest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     getIgloo: {

@@ -135,6 +135,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /apply-config", s.applyConfig)
 	mux.HandleFunc("POST /apply-secrets", s.applySecrets)
 	mux.HandleFunc("POST /apply-data", s.applyData)
+	mux.HandleFunc("GET /data/test", s.testData)
 	mux.HandleFunc("POST /clone", s.clone)
 	mux.HandleFunc("GET /clone", s.cloneProgress)
 	mux.HandleFunc("POST /init-repo", s.initRepo)

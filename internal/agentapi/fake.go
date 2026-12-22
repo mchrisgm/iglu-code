@@ -28,6 +28,11 @@ func (f Fake) ApplyConfig(context.Context, Config) (Applied, error) { return App
 // ApplyData implements the agent's POST /apply-data.
 func (f Fake) ApplyData(context.Context, Data) error { return nil }
 
+// TestData implements the agent's GET /data/test with a made-up success.
+func (f Fake) TestData(context.Context, string) (DataTest, error) {
+	return DataTest{OK: true, Check: "SELECT 1", LatencyMS: 12}, nil
+}
+
 // Rotate implements the agent's POST /rotate.
 func (f Fake) Rotate(context.Context, Credentials) error { return nil }
 

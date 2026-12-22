@@ -357,6 +357,7 @@ func dataFiles(sources []agentapi.DataSource) map[string]string {
 			if len(s.URLs) > 0 {
 				vars = append(vars, [2]string{"URL", s.URLs[0]})
 			}
+			vars = append(vars, [2]string{"HEADER", set["header"]})
 		}
 		if dsn != "" {
 			vars = append(vars, [2]string{"DSN", dsn})

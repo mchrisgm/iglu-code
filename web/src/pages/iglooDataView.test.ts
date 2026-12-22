@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askable, attachable, askBody, cardFacts, modeStrength, waitsForRestart, contextLines, ruleLines, kindOf, lockedBy, modeText, notesOf, optionFor, statusTone, unmetBy, viaText, type Attachment, type MySource } from './iglooDataView'
+import { askable, attachable, askBody, cardFacts, modeStrength, waitsForRestart, contextLines, ruleLines, kindOf, lockedBy, modeText, notesOf, optionFor, statusTone, unmetBy, viaText, type Attachment, type MySource , testLine } from './iglooDataView'
 
 const source = (slug: string, more: Partial<MySource> = {}): MySource => ({
   slug, name: slug, description: '', type: 'postgres', environment: 'uat', classification: 'internal', owners: [], tags: [], docs_url: '', options: [], ...more,
@@ -122,5 +122,12 @@ describe('the dialog’s data', () => {
     expect(modeStrength('http_api', 'anonymous', 'read')).toBe(advisory)
     expect(modeStrength('postgres', 'service', 'read_write')).toBeNull()
     expect(modeStrength('smb', 'user_password', 'read_write')).toBeNull()
+  })
+})
+
+describe('testLine', () => {
+  it('says what was tried, or why it failed', () => {
+    expect(testLine({ ok: true, check: 'SELECT 1', detail: '', latency_ms: 12 })).toBe('Works: SELECT 1 in 12 ms.')
+    expect(testLine({ ok: false, check: '', detail: 'Login failed', latency_ms: 3 })).toBe('Failed: Login failed')
   })
 })

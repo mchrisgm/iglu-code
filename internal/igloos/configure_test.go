@@ -568,6 +568,10 @@ func (d *dialled) Processes(context.Context) (agentapi.Processes, error) {
 	return agentapi.Processes{}, nil
 }
 
+func (d *dialled) TestData(context.Context, string) (agentapi.DataTest, error) {
+	return agentapi.DataTest{}, nil
+}
+
 func (d *dialled) DiskUsage(context.Context) (agentapi.DiskUsage, error) {
 	if d.down {
 		return agentapi.DiskUsage{}, errors.New("the agent does not answer")

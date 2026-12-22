@@ -1386,6 +1386,33 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/data/{source}/test:
+    post:
+      operationId: testIglooData
+      summary: Try an attached source from inside the igloo.
+      description: |
+        Only the igloo's owner, while it runs: the agent uses the delivered
+        files and the owner's credential, from the data broker, to run
+        SELECT 1, a directory listing or a HEAD request (spec §8.4). `ok` is
+        false with the reason when the source refuses. Audited as `data.test`.
+      tags: [data]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: source, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: What the igloo saw.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/IglooDataTest"}
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}:
     get:
       operationId: getIgloo
@@ -19871,6 +19898,14 @@ components:
         status: {type: string, enum: [attached, blocked, outside_hours, expired, error]}
         reason: {type: string, description: Why it is not attached, in words.}
         attached_at: {type: string, format: date-time}
+    IglooDataTest:
+      type: object
+      required: [ok, check, detail, latency_ms]
+      properties:
+        ok: {type: boolean}
+        check: {type: string, description: "What was tried, such as SELECT 1."}
+        detail: {type: string, description: Why it failed.}
+        latency_ms: {type: integer, format: int64}
     DataSourceProbe:
       type: object
       required: [target, ok, check, detail, latency_ms]

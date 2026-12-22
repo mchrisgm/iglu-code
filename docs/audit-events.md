@@ -161,6 +161,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `data_request.withdraw` | data_access_request | The requester withdraws a pending request. | |
 | `data_grant.create` | data_access_grant | A source owner grants access directly. | `source`, `user_id`, `mode`, `auth_mode`, `subpaths`, `expires_at`, `reason` |
 | `data_grant.revoke` | data_access_grant | A source owner revokes a grant. | `source`, `user_id`, `mode` |
+| `data.test` | igloo | The owner tries an attached data source from inside the igloo. | `source`, `check` |
 | `data.attach` | igloo | Someone attaches a data source to an igloo. | `source`, `mode`, `auth_mode`, and `grant_id` or `rule` |
 | `data.detach` | igloo | Someone detaches a data source from an igloo. | `source` |
 | `data_credential.store` | data_source | Someone stores their own sign-in for a source (Profile → Data credentials). Never the user name or password. | `source`, `remember` |

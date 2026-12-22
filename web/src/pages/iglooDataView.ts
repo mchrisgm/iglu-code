@@ -185,3 +185,10 @@ export function waitsForRestart(a: Attachment, sources: MySource[], justAttached
   if (a.reason === drivePending) return true
   return a.source === justAttached && a.status === 'attached' && sources.some((s) => s.slug === a.source && kindOf(s.type) === 'Drives')
 }
+
+export type DataTest = components['schemas']['IglooDataTest']
+
+/** What Test from the igloo found, in words (spec §8.4). */
+export function testLine(t: DataTest): string {
+  return t.ok ? `Works: ${t.check} in ${t.latency_ms} ms.` : `Failed: ${t.detail}`
+}

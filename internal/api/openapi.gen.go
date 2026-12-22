@@ -8056,6 +8056,17 @@ type IglooDataChoice struct {
 // IglooDataChoiceMode defines model for IglooDataChoice.Mode.
 type IglooDataChoiceMode string
 
+// IglooDataTest defines model for IglooDataTest.
+type IglooDataTest struct {
+	// Check What was tried, such as SELECT 1.
+	Check string `json:"check"`
+
+	// Detail Why it failed.
+	Detail    string `json:"detail"`
+	LatencyMs int64  `json:"latency_ms"`
+	Ok        bool   `json:"ok"`
+}
+
 // IglooDefinition An igloo configuration in the "saved definition" state (spec §13.4).
 type IglooDefinition struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -15406,6 +15417,9 @@ type ServerInterface interface {
 	// DetachIglooData Detach a data source from an igloo.
 	// (DELETE /api/igloos/{id}/data/{source})
 	DetachIglooData(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, source string)
+	// TestIglooData Try an attached source from inside the igloo.
+	// (POST /api/igloos/{id}/data/{source}/test)
+	TestIglooData(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, source string)
 	// GetIglooDiskUsage How much of a running igloo's disk its work folder's largest folders take.
 	// (GET /api/igloos/{id}/disk-usage)
 	GetIglooDiskUsage(w http.ResponseWriter, r *http.Request, id IglooId)
@@ -26986,6 +27000,41 @@ func (siw *ServerInterfaceWrapper) DetachIglooData(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// TestIglooData operation middleware
+func (siw *ServerInterfaceWrapper) TestIglooData(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "source" -------------
+	var source string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "source", r.PathValue("source"), &source, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestIglooData(w, r, id, source)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetIglooDiskUsage operation middleware
 func (siw *ServerInterfaceWrapper) GetIglooDiskUsage(w http.ResponseWriter, r *http.Request) {
 
@@ -30347,6 +30396,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/data", wrapper.ListIglooData)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/data", wrapper.AttachIglooData)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/igloos/{id}/data/{source}", wrapper.DetachIglooData)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/data/{source}/test", wrapper.TestIglooData)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/igloos/{id}", wrapper.DeleteIgloo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}", wrapper.GetIgloo)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/igloos/{id}", wrapper.EditIglooSettings)
@@ -54032,6 +54082,85 @@ func (response DetachIglooData404JSONResponse) VisitDetachIglooDataResponse(w ht
 	return err
 }
 
+type TestIglooDataRequestObject struct {
+	Id     openapi_types.UUID `json:"id"`
+	Source string             `json:"source"`
+}
+
+type TestIglooDataResponseObject interface {
+	VisitTestIglooDataResponse(w http.ResponseWriter) error
+}
+
+type TestIglooData200JSONResponse IglooDataTest
+
+func (response TestIglooData200JSONResponse) VisitTestIglooDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestIglooData401JSONResponse struct{ ErrorJSONResponse }
+
+func (response TestIglooData401JSONResponse) VisitTestIglooDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestIglooData403JSONResponse Error
+
+func (response TestIglooData403JSONResponse) VisitTestIglooDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestIglooData404JSONResponse Error
+
+func (response TestIglooData404JSONResponse) VisitTestIglooDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestIglooData409JSONResponse Error
+
+func (response TestIglooData409JSONResponse) VisitTestIglooDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetIglooDiskUsageRequestObject struct {
 	Id IglooId `json:"id"`
 }
@@ -62318,6 +62447,9 @@ type StrictServerInterface interface {
 	// DetachIglooData Detach a data source from an igloo.
 	// (DELETE /api/igloos/{id}/data/{source})
 	DetachIglooData(ctx context.Context, request DetachIglooDataRequestObject) (DetachIglooDataResponseObject, error)
+	// TestIglooData Try an attached source from inside the igloo.
+	// (POST /api/igloos/{id}/data/{source}/test)
+	TestIglooData(ctx context.Context, request TestIglooDataRequestObject) (TestIglooDataResponseObject, error)
 	// GetIglooDiskUsage How much of a running igloo's disk its work folder's largest folders take.
 	// (GET /api/igloos/{id}/disk-usage)
 	GetIglooDiskUsage(ctx context.Context, request GetIglooDiskUsageRequestObject) (GetIglooDiskUsageResponseObject, error)
@@ -71303,6 +71435,33 @@ func (sh *strictHandler) DetachIglooData(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DetachIglooDataResponseObject); ok {
 		if err := validResponse.VisitDetachIglooDataResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TestIglooData operation middleware
+func (sh *strictHandler) TestIglooData(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, source string) {
+	var request TestIglooDataRequestObject
+
+	request.Id = id
+	request.Source = source
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.TestIglooData(ctx, request.(TestIglooDataRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TestIglooData")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TestIglooDataResponseObject); ok {
+		if err := validResponse.VisitTestIglooDataResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

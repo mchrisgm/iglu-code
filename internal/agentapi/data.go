@@ -3,9 +3,11 @@ package agentapi
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Data is POST /apply-data: the data sources attached to the igloo now
@@ -86,6 +88,25 @@ func (s DataSource) Problem() string {
 // ApplyData implements POST /apply-data.
 func (c *Client) ApplyData(ctx context.Context, d Data) error {
 	return c.do(ctx, http.MethodPost, "/apply-data", d, nil)
+}
+
+// DataTest is GET /data/test?source=: one try of an attached source from
+// inside the igloo, with the delivered files and the owner's credential
+// (spec §8.4).
+type DataTest struct {
+	OK        bool   `json:"ok"`
+	Check     string `json:"check"`  // what was tried, such as SELECT 1
+	Detail    string `json:"detail"` // why it failed
+	LatencyMS int64  `json:"latency_ms"`
+}
+
+// TestData implements GET /data/test.
+func (c *Client) TestData(ctx context.Context, slug string) (DataTest, error) {
+	slow := *c.hc
+	slow.Timeout = 90 * time.Second // longer than the broker and a driver's own timeouts
+	var out DataTest
+	err := c.call(ctx, &slow, http.MethodGet, "/data/test?source="+url.QueryEscape(slug), nil, &out)
+	return out, err
 }
 
 // DataCredentialRequest is POST /v1/data-credential on the agent's socket,

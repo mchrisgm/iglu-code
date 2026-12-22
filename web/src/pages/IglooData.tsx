@@ -3,7 +3,7 @@ import { ApiError, getJSON, sendJSON } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, Card, EmptyState, ErrorState, Select, Skeleton, StatusBadge } from '../components'
 import { AskForData } from './AskForData'
-import { askable, attachable, modeStrength, modeText, statusLabel, statusTone, viaText, waitsForRestart, type Attachment, type MySource } from './iglooDataView'
+import { askable, attachable, modeStrength, modeText, statusLabel, statusTone, testLine, viaText, waitsForRestart, type Attachment, type DataTest, type MySource } from './iglooDataView'
 import { useLoad } from './useLoad'
 import { Nudge } from './Nudge'
 
@@ -101,6 +101,7 @@ function DataBody({ id, data, reload, running, justAttached, setJustAttached }: 
                   Restart now
                 </Button>
               )}
+              {running && data.sources && a.status === 'attached' && <TestFromIgloo id={id} attachment={a} />}
               <Button variant="ghost" loading={busy === a.source} onClick={() => detach(a)} aria-label={`Detach ${a.name}`}>
                 Detach
               </Button>
@@ -147,6 +148,38 @@ function DataBody({ id, data, reload, running, justAttached, setJustAttached }: 
         />
       )}
     </div>
+  )
+}
+
+/** Test from the igloo (spec §8.4), with what it found. */
+function TestFromIgloo({ id, attachment }: { id: string; attachment: Attachment }) {
+  const [sending, setSending] = useState(false)
+  const [result, setResult] = useState<{ ok: boolean; text: string }>()
+  const test = () => {
+    setSending(true)
+    setResult(undefined)
+    sendJSON<DataTest>('POST', `/api/igloos/${id}/data/${attachment.source}/test`).then(
+      (t) => {
+        setSending(false)
+        setResult({ ok: t.ok, text: testLine(t) })
+      },
+      (e: unknown) => {
+        setSending(false)
+        setResult({ ok: false, text: (e instanceof ApiError && e.detail) || 'Unable to test. Check your connection and try again.' })
+      },
+    )
+  }
+  return (
+    <>
+      <Button variant="ghost" loading={sending} onClick={test} aria-label={`Test ${attachment.name} from the igloo`} data-tour="igloo-data-test">
+        Test
+      </Button>
+      {result && (
+        <p className={result.ok ? 'notice' : 'notice notice--error'} role="status">
+          {result.text}
+        </p>
+      )}
+    </>
   )
 }
 
