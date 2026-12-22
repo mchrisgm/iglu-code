@@ -8647,11 +8647,14 @@ type LiveIgloo struct {
 	NetIn *float64 `json:"netIn"`
 
 	// NetOut Bytes a second sent, since the last sample.
-	NetOut      *float64           `json:"netOut"`
-	Node        string             `json:"node"`
-	Owner       string             `json:"owner"`
-	OwnerId     openapi_types.UUID `json:"ownerId"`
-	Quarantined bool               `json:"quarantined"`
+	NetOut  *float64           `json:"netOut"`
+	Node    string             `json:"node"`
+	Owner   string             `json:"owner"`
+	OwnerId openapi_types.UUID `json:"ownerId"`
+
+	// Practice A tutorial's practice igloo (spec §29.3).
+	Practice    bool `json:"practice"`
+	Quarantined bool `json:"quarantined"`
 
 	// Sessions The people using it now. Only browser sessions exist until the SSH
 	// gateway, CLI tunnels, desktops and collaboration are built.

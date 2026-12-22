@@ -147,11 +147,11 @@ export function sessionText(ig: LiveIgloo): string {
   return [...apps].map(([user, list]) => `${user} in ${list.join(', ')}`).join('; ')
 }
 
-const flagNames = { quarantined: 'Quarantined', legalHold: 'Legal hold', updateAvailable: 'Update available', templateBlocked: 'Blocked template', setupFailed: 'Setup failed' } as const
+const flagNames = { quarantined: 'Quarantined', legalHold: 'Legal hold', updateAvailable: 'Update available', templateBlocked: 'Blocked template', setupFailed: 'Setup failed', practice: 'Practice' } as const
 
 /** The flags a row shows beside its name, worst first (spec §19.5). */
 export function flags(ig: LiveIgloo): { label: string; tone: 'danger' | 'neutral' | 'info' }[] {
-  const tones = { quarantined: 'danger', templateBlocked: 'danger', setupFailed: 'danger', legalHold: 'neutral', updateAvailable: 'info' } as const
+  const tones = { quarantined: 'danger', templateBlocked: 'danger', setupFailed: 'danger', legalHold: 'neutral', updateAvailable: 'info', practice: 'info' } as const
   return (Object.keys(tones) as (keyof typeof tones)[]).filter((k) => ig[k]).map((k) => ({ label: flagNames[k], tone: tones[k] }))
 }
 
@@ -262,7 +262,7 @@ const share = (v: number | null | undefined) => (v == null ? null : Math.round(v
 
 export const columns: Column[] = [
   { key: 'status', label: 'Status', width: '8rem', min: 8, csv: [['Status', (ig) => liveStatus(ig.status)]] },
-  { key: 'name', label: 'Name', width: 'minmax(16rem, 1.6fr)', min: 16, csv: [['Name', (ig) => ig.name], ...(['quarantined', 'legalHold', 'updateAvailable', 'templateBlocked', 'setupFailed'] as const).map((k): CSVField => [flagNames[k], (ig) => (ig[k] ? 'yes' : 'no')])] },
+  { key: 'name', label: 'Name', width: 'minmax(16rem, 1.6fr)', min: 16, csv: [['Name', (ig) => ig.name], ...(['quarantined', 'legalHold', 'updateAvailable', 'templateBlocked', 'setupFailed', 'practice'] as const).map((k): CSVField => [flagNames[k], (ig) => (ig[k] ? 'yes' : 'no')])] },
   { key: 'owner', label: 'Owner', width: 'minmax(9rem, 1fr)', min: 9, csv: [['Owner', (ig) => ig.owner], ['Primary group', primaryGroup], ['Groups', (ig) => ig.groups.map((g) => g.name).join('; ')]] },
   { key: 'kind', label: 'Kind', width: '6rem', min: 6, csv: [['Kind', (ig) => kindText(ig.kind)]] },
   { key: 'apps', label: 'Apps', width: 'minmax(7rem, 1fr)', min: 7, csv: [['Apps', (ig) => ig.apps.join('; ')]] },

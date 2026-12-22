@@ -3,7 +3,7 @@
 -- each tick of the fast sampler while a console is open.
 SELECT i.id, i.name, i.status, i.workspace_kind, i.template_id, i.template_version, i.node,
        coalesce(host(i.ip), '')::text AS ip, coalesce(i.vmid, 0)::int AS vmid,
-       i.last_active_at, i.legal_hold, (i.quarantine_json <> '{}'::jsonb)::bool AS quarantined,
+       i.last_active_at, i.legal_hold, i.practice, (i.quarantine_json <> '{}'::jsonb)::bool AS quarantined,
        i.owner_id, u.display_name AS owner_name,
        -- The owner's groups, primary first: direct memberships by when they
        -- began, then groups held through Entra or GitHub by name (D-311).

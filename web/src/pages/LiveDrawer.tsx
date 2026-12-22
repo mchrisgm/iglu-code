@@ -112,6 +112,7 @@ export function LiveDrawer({ igloo: ig, permissions, logs, transport, onClose }:
       <div className="live-drawer" data-tour="live-drawer">
         <p className="live-drawer__facts">
           <StatusBadge tone={statusTone(ig.status as IglooStatus) ?? 'neutral'}>{liveStatus(ig.status)}</StatusBadge>
+          {ig.practice && <StatusBadge tone="info">Practice</StatusBadge>}
           <span>
             {[`${ig.owner}${primaryGroup(ig) ? ` (${primaryGroup(ig)})` : ''}`, kindText(ig.kind), ig.template && `${ig.template} ${ig.version}`, ig.node && `${ig.node}${ig.ip ? ` ${ig.ip}` : ''}`]
               .filter(Boolean)

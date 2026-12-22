@@ -21,7 +21,7 @@ test('the live console connects and shows the hosts and the platform', async ({ 
 const running = (id: string, name: string, cpu: number, over: Record<string, unknown> = {}) => ({
   id, name, status: 'running', kind: 'lxc', owner: 'Maya Moore', ownerId: '6a1f0c52-0000-4000-8000-000000000001', groups: [], template: 'base', version: '2026.12.1',
   node: 'pve-mock', ip: '10.77.0.12', uptime: 5400, idle: 120, cpu, memory: 1.5 * 2 ** 30, memoryMax: 4 * 2 ** 30, netIn: 42_000, netOut: 8_100, disk: 0.31,
-  apps: ['vscode'], gpus: 0, dataSources: [], sites: [], sessions: [], updateAvailable: false, templateBlocked: false, setupFailed: false,
+  apps: ['vscode'], gpus: 0, dataSources: [], sites: [], sessions: [], updateAvailable: false, templateBlocked: false, setupFailed: false, practice: false,
   quarantined: false, legalHold: false, ...over,
 })
 

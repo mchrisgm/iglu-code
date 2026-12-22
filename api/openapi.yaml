@@ -15994,7 +15994,7 @@ components:
       type: object
       additionalProperties: false
       description: One row of the console's igloos table. Usage is null while the container is not running.
-      required: [id, name, status, kind, owner, ownerId, groups, template, version, node, ip, uptime, idle, cpu, memory, memoryMax, netIn, netOut, disk, apps, gpus, dataSources, sites, sessions, quarantined, legalHold, updateAvailable, templateBlocked, setupFailed]
+      required: [id, name, status, kind, owner, ownerId, groups, template, version, node, ip, uptime, idle, cpu, memory, memoryMax, netIn, netOut, disk, apps, gpus, dataSources, sites, sessions, quarantined, legalHold, updateAvailable, templateBlocked, setupFailed, practice]
       properties:
         id:
           type: string
@@ -16113,6 +16113,9 @@ components:
         setupFailed:
           type: boolean
           description: Its latest repository clone failed.
+        practice:
+          type: boolean
+          description: A tutorial's practice igloo (spec §29.3).
     LiveIglooDetail:
       type: object
       required: [data, sites]

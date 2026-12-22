@@ -9477,6 +9477,8 @@ export interface components {
             templateBlocked: boolean;
             /** @description Its latest repository clone failed. */
             setupFailed: boolean;
+            /** @description A tutorial's practice igloo (spec §29.3). */
+            practice: boolean;
         };
         LiveIglooDetail: {
             data: components["schemas"]["LiveIglooData"][];
