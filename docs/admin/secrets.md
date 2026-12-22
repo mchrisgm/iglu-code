@@ -2,8 +2,7 @@
 
 Iglu hands Azure Key Vault secrets to igloos as environment variables (spec §12.10).
 Iglu reads the vault with its own identity; users never get vault access, and Iglu
-never stores, logs or returns a secret's value. This page grows as that work lands;
-today it covers the catalogue and how secrets reach igloos.
+never stores, logs or returns a secret's value.
 
 ## The catalogue
 

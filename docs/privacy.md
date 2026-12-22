@@ -145,9 +145,9 @@ The last two columns are for the firm's own regulatory references and its confir
 | inactive_viewers | `privacy.retention_inactive_viewers_days` | 365 days | | |
 | suspended_users | `privacy.pseudonymise_delay_days` | 30 days | | |
 
-Command events, session recordings and download and ticket metadata have their settings
-now; their stores come with command audit and session recording (P2), download approval
-and ticketing (P2). Until then the purge report lists them as `not stored yet`.
+Command events and session recordings have their settings now; their stores come with
+command audit and session recording (P2), and the links from downloads to tickets with
+ticketing (P2). Until then the purge report lists them as `not stored yet`.
 
 ## DPIA template
 

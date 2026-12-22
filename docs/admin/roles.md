@@ -439,6 +439,6 @@ on a person in one of them, so name that person in step 3 to check it.
 
 ## Not yet available
 
-Roles for an Iglu group, expiry notices and each admin's last admin action in the
-directory arrive with later releases.
-See [STATUS.md](../../STATUS.md).
+The admin directory does not show each admin's last admin action
+([#59](https://github.com/mchrisgm/iglu-code/issues/59)). The audit log, filtered by the
+person, has it.

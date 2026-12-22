@@ -118,6 +118,3 @@ The gauges are read from the database when Prometheus asks. If the database cann
 be read, the scrape fails rather than report zeros. Counters and histograms count
 from when this Iglu process started, as Prometheus expects; with more than one Iglu
 instance, scrape each and sum them.
-
-More metrics arrive with the features they measure; this table lists what the
-running version publishes.

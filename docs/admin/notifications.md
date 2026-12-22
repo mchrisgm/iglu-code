@@ -46,8 +46,7 @@ holder a recipient of organisation-wide notices. People who are suspended or
 offboarded get nothing.
 
 Timed notices are checked every 15 minutes, and each goes out once, however many
-Iglu instances run. More kinds arrive with the features that send them (igloo
-lifecycle, hosted sites and the others listed in spec §22).
+Iglu instances run.
 
 ## The bell and the Notifications page
 

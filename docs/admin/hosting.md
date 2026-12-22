@@ -43,6 +43,9 @@ plain-HTTP listener: start Iglu with `IGLU_SHORT_NAME_ADDR=:80` (bound to the in
 interface). That listener only ever answers with a redirect to
 `https://myriskapp.<web zone>/`, so the sign-in cookie and TLS stay on the full name.
 
+A short name works only on devices that search the web zone, which usually means those the firm
+manages. On other devices, a phone for example, people need the full name, so share that.
+
 ## Site names
 
 A name is 3 to 40 lowercase letters, digits and hyphens. To govern names further, add

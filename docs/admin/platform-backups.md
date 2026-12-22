@@ -50,6 +50,9 @@ backup, and encrypt both where they are stored.
    data directory.
 4. Start Postgres, check the log says recovery ended, then start Iglu with the **same**
    `IGLU_ENC_KEYS`.
+5. Check it: `iglu-admin verify-audit` should find the audit chain whole, and
+   `https://<your Iglu address>/readyz` should answer 200. Igloos made after the moment you
+   restored to are still on the cluster but unknown to Iglu: `iglu-admin orphans` lists them.
 
 Try a restore on a spare machine when you set this up and after each Postgres upgrade.
 

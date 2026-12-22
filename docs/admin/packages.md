@@ -1,8 +1,8 @@
 # Package registries
 
 IT defines the package sources igloos use, and Iglu writes each package manager's
-settings into every igloo (spec §9). This page grows as that work lands; today it
-covers registries, CA bundles and registry profiles.
+settings into every igloo (spec §9). This page covers registries, the firm's CA bundles, and
+the registry profiles that policies hand out.
 
 ## Registries
 

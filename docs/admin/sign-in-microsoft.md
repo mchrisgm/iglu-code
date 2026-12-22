@@ -66,6 +66,24 @@ last entered their credentials. Iglu asks admins to sign in again before they ch
 anything, and without this claim it cannot tell that they did, so those changes will
 be refused.
 
+### Limit who may sign in
+
+Without this, anyone in your tenant can sign in to Iglu, and gets what the group *Everyone*
+gives: nothing, unless you changed it. To let in only the people you choose, have Microsoft
+check first
+([Microsoft's guide](https://learn.microsoft.com/en-us/entra/identity-platform/howto-restrict-your-app-to-a-set-of-users)):
+
+1. In the Entra admin centre, open **Enterprise apps**, then the sign-in app, then
+   **Properties**. Set **Assignment required?** to **Yes** and save.
+2. Under **Users and groups**, choose **Add user/group** and assign the groups that may use
+   Iglu. Only a group's direct members count: people in a group nested inside it are not
+   assigned.
+3. Grant tenant-wide admin consent to the sign-in app. People cannot consent for themselves
+   once assignment is required.
+
+Someone who is not assigned sees Microsoft's own error, `AADSTS50105`, and never reaches Iglu.
+Leave assignment off for the push app: each person consents to that one themselves.
+
 ## 2. Configure Iglu
 
 Set these where Iglu's environment is defined, then start (or restart) Iglu:
@@ -151,8 +169,4 @@ as a `sign-in refused` warning with the request ID. Common causes:
 | `entra: redeem code: …` | Wrong or expired client secret, or the redirect URI does not match the registration. |
 | `the id token is from another tenant` | The tenant ID setting is not your tenant. |
 | `state does not match` | The person took more than ten minutes, or opened an old link. They should start again. |
-
-## Not yet available
-
-Azure DevOps access arrives with a later release. See
-[STATUS.md](../../STATUS.md).
+| `AADSTS50105` on Microsoft's own page | [Assignment is required](#limit-who-may-sign-in) and the person is not assigned. |

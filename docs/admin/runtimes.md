@@ -6,11 +6,6 @@ side, and switch between them with mise (spec §12.22). Which versions exist is 
 Runtimes; which ones a person's igloos may use is the policy field `runtimes.allowed`,
 with `runtimes.defaults` picked first and `runtimes.auto_patch` for patch releases.
 
-This page grows as the feature does. Today the catalogue, its API, the statuses below,
-importing with checksum and signature checks and a scan, checking upstream for new
-versions, the admin page and its report are there; installing in igloos follows
-(STATUS row 20).
-
 ## The admin page
 
 **Admin → Runtimes** shows the catalogue to anyone with `policies.read`, one section per

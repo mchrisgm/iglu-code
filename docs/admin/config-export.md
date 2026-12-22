@@ -1,8 +1,7 @@
 # Configuration export
 
 Everything an admin configures can leave Iglu as a **bundle**, a zip file you
-can keep, compare or move to another Iglu (spec §13.4). Import arrives in a
-later release.
+can keep, compare or [import](#import) into another Iglu (spec §13.4).
 
 ## Export
 

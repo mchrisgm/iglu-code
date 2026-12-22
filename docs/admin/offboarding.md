@@ -105,7 +105,8 @@ The API: `POST /api/admin/users/{id}/merge` with `{"into": "<id of the person ke
   log line `token refresh` counts these as `skipped`.
 - With several Iglu servers, each account is checked by one of them at a time.
 
-## Not yet available
+## What happens to their igloos
 
-Stopping a suspended person's igloos, cancelling their jobs, deleting their igloos
-after `SUSPENDED_DELETE_DAYS` arrive with those features. See [STATUS.md](../../STATUS.md).
+A suspended person's igloos are saved and stopped at the next check, within minutes, and
+deleted after `identity.suspended_delete_days` (14 by default) unless they are on legal hold.
+Reinstating the person before then keeps them.

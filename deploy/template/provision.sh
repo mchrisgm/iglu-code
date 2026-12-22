@@ -238,7 +238,7 @@ JSON
 	echo 'c.InteractiveShellApp.extensions = ["jupyterlab_iglu"]' >"$VENV/etc/ipython/ipython_config.py"
 	"$VENV/bin/python" -m ipykernel install --prefix /usr/local --name python3 --display-name "Python $PYTHON_VERSION"
 	ln -sf "$VENV/bin/jupyter" "$VENV/bin/papermill" /usr/local/bin/
-	printf 'PATH="%s/bin:$PATH"\n' "$VENV" >/etc/profile.d/iglu-python.sh
+	printf 'PATH="%s/bin:$PATH"\n' "$VENV" >/etc/profile.d/iglu-venv.sh
 	su - dev -c 'code-server --install-extension ms-python.python --install-extension ms-toolsai.jupyter'
 fi
 

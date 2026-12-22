@@ -277,8 +277,9 @@ A save point is a Proxmox snapshot of the igloo's disk: files, installed tools a
 configuration, not running programs. `base` is taken after the first configure and is
 what Reset goes back to. Named save points are `save-<UTC time>` with an optional note;
 the owner's `saving.save_points_max` caps how many an igloo keeps (0, the default,
-allows none). Autosaves (`auto-…`) and forensic snapshots (`forensic-…`) come with
-their features.
+allows none). Iglu itself takes autosaves (`auto-…`), when it stops an igloo or on the
+schedule in `saving.autosave_interval_hours`, and forensic snapshots (`forensic-…`), when
+one is [quarantined](operations.md#quarantine).
 
 - **Snapshot** (`POST /api/igloos/{id}/snapshot`): the agent flushes the disks, then
   Proxmox takes the snapshot. On a running igloo it is crash-consistent.
