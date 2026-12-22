@@ -153,7 +153,7 @@ them. `owner: me` may be added to say so, and changes nothing: nobody else's act
 | `review.decided` | keeps or removes someone's access in a review |
 | `change.decided` | approves or rejects a change request |
 | `tutorial.workspace_step` | does a step inside an editor; `target_id` is the tutorial and step, such as `walkthrough/terminal` |
-| `job.scheduled` | schedules a job. Jobs are not built yet, so only **Skip step** ends such a step. |
+| `job.scheduled` | makes a job with a schedule, or changes a job’s schedule |
 
 A step that waits for an event can always be skipped, so nobody gets stuck.
 

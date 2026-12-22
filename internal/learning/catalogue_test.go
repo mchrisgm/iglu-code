@@ -226,7 +226,7 @@ func TestStepsAndScoresFollowTheEntitlements(t *testing.T) {
 // would leave it waiting for ever.
 func TestEveryActivityActionIsWritten(t *testing.T) {
 	var src []byte
-	for _, pattern := range []string{"../api/*.go", "../igloos/*.go", "../hosting/*.go", "../ops/*.go", "../privacy/*.go"} {
+	for _, pattern := range []string{"../api/*.go", "../igloos/*.go", "../hosting/*.go", "../ops/*.go", "../privacy/*.go", "../jobs/*.go"} {
 		files, err := filepath.Glob(pattern)
 		if err != nil {
 			t.Fatal(err)
