@@ -41,9 +41,6 @@ type CommandEvent struct {
 	Command  string    `json:"command"`
 }
 
-// Masked stands for a value that was redacted.
-const Masked = "[masked]"
-
 // DefaultRedaction are the command-audit redaction rules Iglu starts with
 // (spec §12.13): password=, token= and --password style arguments keep their
 // name and lose their value, as do a URL's password and an Authorization

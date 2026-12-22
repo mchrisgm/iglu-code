@@ -93,15 +93,15 @@ func (s *Server) withRateLimit(next http.Handler) http.Handler {
 	})
 }
 
-// rateLimiter is a token bucket per client: a burst of up to the per-minute
-// limit, refilled evenly. It lives in memory, so each server instance counts
+// rateLimiter is a token bucket per client or person: a burst of up to the
+// per-minute limit, refilled evenly. It lives in memory, so each server instance counts
 // on its own (see docs/DECISIONS.md, D-020).
 type rateLimiter struct {
 	perMinute float64
 	now       func() time.Time
 
 	mu        sync.Mutex
-	buckets   map[netip.Addr]*bucket
+	buckets   map[string]*bucket
 	lastSweep time.Time
 }
 
@@ -111,13 +111,17 @@ type bucket struct {
 }
 
 func newRateLimiter(perMinute int) *rateLimiter {
-	return &rateLimiter{perMinute: float64(perMinute), now: time.Now, buckets: make(map[netip.Addr]*bucket)}
+	return &rateLimiter{perMinute: float64(perMinute), now: time.Now, buckets: make(map[string]*bucket)}
 }
 
 // allow spends one token for addr. When refused, it also returns how long
 // until the next token.
 func (l *rateLimiter) allow(addr netip.Addr) (bool, time.Duration) {
-	key := limiterKey(addr)
+	return l.take(limiterKey(addr).String(), l.perMinute)
+}
+
+// take is allow for any key, with the limit that counts for it now.
+func (l *rateLimiter) take(key string, perMinute float64) (bool, time.Duration) {
 	now := l.now()
 
 	l.mu.Lock()
@@ -126,11 +130,11 @@ func (l *rateLimiter) allow(addr netip.Addr) (bool, time.Duration) {
 
 	b, ok := l.buckets[key]
 	if !ok {
-		b = &bucket{tokens: l.perMinute, last: now}
+		b = &bucket{tokens: perMinute, last: now}
 		l.buckets[key] = b
 	}
-	perSecond := l.perMinute / 60
-	b.tokens = math.Min(l.perMinute, b.tokens+now.Sub(b.last).Seconds()*perSecond)
+	perSecond := perMinute / 60
+	b.tokens = math.Min(perMinute, b.tokens+now.Sub(b.last).Seconds()*perSecond)
 	b.last = now
 	if b.tokens < 1 {
 		return false, time.Duration((1 - b.tokens) / perSecond * float64(time.Second))

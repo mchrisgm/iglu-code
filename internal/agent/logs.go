@@ -176,20 +176,6 @@ func secretValues(root string) []string {
 // ordinary words and numbers everywhere in the log.
 const minMasked = 4
 
-const masked = agentapi.Masked
-
-var tokenPatterns = []*regexp.Regexp{
-	regexp.MustCompile(`eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]+`), // JWT
-	regexp.MustCompile(`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b`),                           // AWS access key ID
-}
-
-// keyedSecrets keep their key and lose their value: password=…, pwd=… in
-// connection strings, and a URL's user:password@.
-var keyedSecrets = []*regexp.Regexp{
-	regexp.MustCompile(`(?i)((?:password|passwd|pwd)\s*=\s*)("[^"]*"|'[^']*'|[^;\s&]+)`),
-	regexp.MustCompile(`([a-z][a-z0-9+.-]*://[^:/@\s]+:)([^@/\s]+)(@)`),
-}
-
 // masker replaces each secret value, longest first so one inside another
 // is not left half shown, and then the token patterns.
 func masker(secrets []string) func(string) string {
@@ -197,17 +183,8 @@ func masker(secrets []string) func(string) string {
 	slices.SortFunc(secrets, func(a, b string) int { return len(b) - len(a) })
 	return func(s string) string {
 		for _, v := range secrets {
-			s = strings.ReplaceAll(s, v, masked)
+			s = strings.ReplaceAll(s, v, agentapi.Masked)
 		}
-		for _, p := range tokenPatterns {
-			s = p.ReplaceAllString(s, masked)
-		}
-		for _, p := range keyedSecrets {
-			s = p.ReplaceAllStringFunc(s, func(m string) string {
-				parts := p.FindStringSubmatch(m)
-				return parts[1] + masked + strings.Join(parts[3:], "")
-			})
-		}
-		return s
+		return agentapi.MaskLog(s)
 	}
 }

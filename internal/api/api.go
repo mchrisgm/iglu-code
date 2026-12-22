@@ -34,6 +34,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/jobs"
+	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/live"
 	"github.com/mchrisgm/iglu-code/internal/metering"
@@ -98,6 +99,9 @@ type Config struct {
 	Identity *identity.Service
 	// CLITokens signs the iglu command in (spec §24.7). Nil refuses it.
 	CLITokens *clitoken.Service
+	// Keys seals what the server hands to an AI assistant to hand back: the
+	// token of an action's preview (spec §26.4).
+	Keys *keyring.Keyring
 	// SSHKeys keeps people's SSH keys (spec §26.3). Nil leaves them out.
 	SSHKeys *sshgate.Keys
 	// SSHGateway is where those keys work, nil while the gateway does not run.
@@ -262,6 +266,8 @@ type Server struct {
 	ui             fs.FS
 	identity       *identity.Service
 	cliTokens      *clitoken.Service
+	keys           *keyring.Keyring
+	mcpLimiter     *rateLimiter
 	sshKeys        *sshgate.Keys
 	sshGateway     *sshgate.Address
 	tunnels        *tunnel.Service
@@ -363,6 +369,8 @@ func New(cfg Config) *Server {
 		metricsAccess:  cfg.MetricsAccess,
 		identity:       cfg.Identity,
 		cliTokens:      cfg.CLITokens,
+		keys:           cfg.Keys,
+		mcpLimiter:     newRateLimiter(0), // each call brings the setting's limit
 		sshKeys:        cfg.SSHKeys,
 		sshGateway:     cfg.SSHGateway,
 		tunnels:        cfg.Tunnels,

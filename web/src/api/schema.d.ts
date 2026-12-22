@@ -2294,6 +2294,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/mcp-calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What AI tools did for the person with the iglu command.
+         * @description Profile → Command line (spec §26.4): the newest 50 calls of the last
+         *     30 days, refused ones too. `mcp` is what the person's policies allow
+         *     now.
+         */
+        get: operations["listMyMcpCalls"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/ssh-keys": {
         parameters: {
             query?: never;
@@ -2544,6 +2566,57 @@ export interface paths {
         get: operations["listCliIgloos"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The tools an AI assistant may use for the person.
+         * @description For `iglu mcp` (spec §26.4), which offers them to the assistant over
+         *     the Model Context Protocol. Needs a CLI token with the `mcp` scope,
+         *     which `iglu login --mcp` asks for, and `ai.mcp` in the person's
+         *     policies; a browser's session gets 403. The action tools are listed
+         *     only at `ai.mcp: actions`, and `job_log_tail` only with
+         *     `ai.mcp_logs`.
+         */
+        get: operations["getMcpTools"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp/tools/{tool}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run one tool for the person's AI assistant.
+         * @description Runs the same code as the web app for the same person, so their
+         *     entitlements and information barriers hold (spec §26.4). An action
+         *     tool answers a first call with a preview and a `preview_token`, and
+         *     acts on a second call with the same arguments, `confirm` true and
+         *     that token, if nothing in the preview has changed. Policies are
+         *     checked on every call. Every call is audited as `mcp.call`, a refused
+         *     one too. 429 `rate_limited` past `ai.mcp_calls_per_minute`.
+         */
+        post: operations["callMcpTool"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11730,6 +11803,39 @@ export interface components {
             /** Format: date-time */
             expires_at: string;
         };
+        /**
+         * @description The `ai.mcp` policy field for a person.
+         * @enum {string}
+         */
+        McpLevel: "off" | "read" | "actions";
+        McpTool: {
+            name: string;
+            title: string;
+            description: string;
+            /** @description The JSON Schema of the arguments. */
+            input_schema: {
+                [key: string]: unknown;
+            };
+            /** @description It changes something, after a preview. */
+            action: boolean;
+            /** @description What it changes may end running work. */
+            destructive: boolean;
+        };
+        McpCall: {
+            /** Format: date-time */
+            at: string;
+            tool: string;
+            /** @description What the tool was given, secrets masked and cut to 200 characters each. */
+            arguments: {
+                [key: string]: string;
+            };
+            /** @description `ok`, `preview`, or the code of the refusal, such as `rate_limited`. */
+            result: string;
+            /** @description It changed something. */
+            action: boolean;
+            /** @description The computer it came from, while it is signed in. */
+            machine?: string;
+        };
         EditorSettingsVersion: {
             /** Format: uuid */
             id: string;
@@ -19003,6 +19109,30 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    listMyMcpCalls: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The calls. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        mcp: components["schemas"]["McpLevel"];
+                        calls: components["schemas"]["McpCall"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
     listMySshKeys: {
         parameters: {
             query?: never;
@@ -19454,6 +19584,75 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+        };
+    };
+    getMcpTools: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tools. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        mcp: components["schemas"]["McpLevel"];
+                        /** @description What the assistant should know about Iglu. */
+                        instructions: string;
+                        tools: components["schemas"]["McpTool"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    callMcpTool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description What the tool's `input_schema` describes. */
+                    arguments: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description What the tool answers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        result: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
         };
     };
     openTunnel: {
