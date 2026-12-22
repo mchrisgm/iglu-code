@@ -548,6 +548,14 @@ once it is in maintenance, then return it to service. Running igloos get 10 minu
 notice and restart on another node. The full runbook is in
 [docs/admin/cluster.md](docs/admin/cluster.md#kernel-patching-runbook).
 
+## Command audit
+
+Iglu can record what people type in their igloos' terminals, when a policy asks for it. **A
+person can get around it by starting a shell that is not recorded**, so it deters and helps an
+investigation, and is no guarantee. It is also monitoring of staff: review it with HR and legal
+before you turn it on. [Command audit](docs/admin/command-audit.md) says what is recorded, who can
+read it and what it misses.
+
 ## Not implemented
 
 Iglu is built in three tiers (spec §0). The core tier (P0) and governed use (P1) are
@@ -558,8 +566,7 @@ with its decision or issue.
 (§12.7), branch protection (§10.1), config-as-code
 (§13.4), anomaly alerts (§17), encryption-at-rest checks
 (§18), repo-declared setup (§11.1), PR environments (§11.2), duplicate,
-transfer and export (§25), settings sync and local IDE access (§26), command auditing
-(§12.13), read-only sharing and support access (§12.14), cold archive, server HA and DR
+transfer and export (§25), settings sync and local IDE access (§26), read-only sharing and support access (§12.14), cold archive, server HA and DR
 (§15.3), rolling upgrades (§15.4), team templates (§12.16), GPU workspaces (§12.17), VM
 and Windows workspaces (§12.18), live collaboration (§12.19) and ticketing (§13.5).
 Kerberos sign-in to data sources (§8.2) is a future option and is not offered.

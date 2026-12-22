@@ -204,6 +204,7 @@ who hold an admin permission, signed in with Microsoft, can open it.
 | [Change approval](admin/change-approval.md) | Two-person changes, history, rolling back, access reviews |
 | [Configuration export](admin/config-export.md) | Moving and keeping Iglu's configuration |
 | [Audit log](admin/audit.md) | Reading, verifying, exporting and archiving it |
+| [Command audit](admin/command-audit.md) | Recording what is typed in igloos' terminals: what it misses, who may read it |
 | [Privacy and records](admin/privacy.md) | Retention, legal hold, requests from people about their data |
 | [Tutorials](admin/tutorials.md) | Onboarding, required training, your own tutorials |
 | [Writing tutorials](tutorial-authoring.md) | The tutorial format, events and targets |

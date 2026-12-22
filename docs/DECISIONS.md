@@ -10620,6 +10620,64 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **Exported igloo configurations name no billing group.** An igloo made from one is billed to its new
   owner's own team.
 
+## D-632: How commands are recorded (§12.13)
+
+- **The hook hands each command to the agent over a Unix datagram socket**, with `logger` from
+  Debian's essential `bsdutils`. `dev` can write to the socket and not read it, nothing goes to the
+  journal, and a prompt never waits when the agent is down.
+- **bash reads its own history** for the line, so that a multi-line command comes whole. The hook
+  takes over `HISTCONTROL`: lines that start with a space are recorded, then taken out of the
+  history as the person asked. Its place in `PROMPT_COMMAND` survives a `~/.bashrc` that sets the
+  variable. zsh has `preexec` and `precmd` for this.
+- **Known ways around it** are a shell that does not read the hook, history switched off, and
+  commands that are not typed at a prompt. §12.13 accepts these: the control is advisory. They are
+  listed in the admin guide.
+- **On means the igloo's setting or its owner's policies now**, so a new requirement reaches igloos
+  made before it. No restart is needed: the agent adds the hook, and terminals opened from then on
+  are recorded. The registry said a restart was needed; it no longer does.
+- **Redaction rules** are regular expressions in Go's syntax, as RE2 runs in linear time on hostile
+  input. A group named `value` says what to hide, so the rest of the line stays readable. The rules at
+  the start cover what §12.13 names, and also variables such as `PGPASSWORD=`, passwords in URLs and
+  `Authorization` headers. The console's process list uses the same rules.
+- **Hidden twice.** The agent masks before sending, as §12.13 asks. Iglu masks again before it
+  stores, because an igloo's owner may have root in it, and an agent may hold older rules.
+
+## D-633: Storing commands and session ends (§12.13)
+
+- **A command has an ID made by the agent**, so a report sent twice is stored once.
+- **Limits:** 200 commands and 512 KB in a report, 4,096 characters in a line, 10,000 commands an hour
+  from one igloo. The agent keeps up to 5,000 while Iglu does not answer. What it drops is counted
+  and audited as `igloo.commands_lost`, so a gap is visible.
+- **Retention counts from when Iglu received a command.** The time of the command comes from the igloo,
+  whose clock its owner may be able to change.
+- **Commands outlive the igloo** until their retention ends, and go with the person when that person is
+  erased. Merging two records of one person moves them.
+- **A session's end is found once a minute** and audited with its length. A database trigger keeps ended
+  sessions until that has happened. During a rolling upgrade an end may be audited twice.
+
+## D-634: Who reads recorded commands (§12.13, §21.1, §15.2)
+
+- **The reason travels in a request header**, so that it stays out of addresses and access logs.
+- **The read is audited before the answer.** If the event cannot be written, nothing is returned.
+- **The igloo picker lists names without a reason.** It shows which igloos have commands and whose they
+  are, not what was typed. Deleted igloos stay in it while their commands are kept.
+- **Personal data exports need a command auditor's yes**, which §21.1 leaves open in form. A yes covers
+  one export, of one person, by the officer who asked, within 7 days. The officer and the person
+  concerned cannot give it. Merging the records of either drops the request.
+- **A person who wants their own commands asks the privacy officer.** §21.1 keeps them out of the
+  download on My data.
+- **A forensic bundle holds commands only when its exporter is also a command auditor.** Holding
+  `forensics.export` alone would otherwise be a way around §12.13.
+
+## D-635: Telling people that commands are recorded (§12.13)
+
+- **VS Code and JupyterLab have a status bar item.** RStudio and the terminal app offer no place for
+  one, so every recorded shell prints a line when it opens, in every app.
+- **The dialog names the policy and the group** that ask for it, and how long commands are kept. The
+  igloo's page says the same for as long as it is on.
+- **In the demo organisation, contractors are recorded** (`Contractor-Basic`). It is the likeliest place
+  for a firm to begin, and it leaves other people's igloos free of the notice.
+
 ## D-800: The iglu command signs in with the OAuth device flow (§24.7, §15.4)
 
 - **RFC 8628, word for word.** `POST /api/device/code`, `/token` and `/revoke` take and give

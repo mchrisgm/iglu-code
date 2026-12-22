@@ -11,6 +11,12 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Command audit (§12.13): a policy can have the commands typed in igloos' terminals recorded, with
+  secrets hidden. The person sees that it is on wherever they work. Only command auditors can
+  read them, with a reason that goes in the audit log. The audit log also says how long each
+  workspace session lasted. Read [Command audit](docs/admin/command-audit.md) before turning it on.
+- Usage metering (§14): what every igloo uses, priced at your rates, for people, team owners and
+  finance, with monthly budgets that warn and can stop new starts.
 - The `iglu` command (§24.7), for Windows, macOS and Linux: sign a computer in from the browser,
   open a port of your igloo or your hosted sites on it, list your igloos and start one. Policies
   turn it on with **Local forwarding**. Admins see open tunnels in the live console and can
