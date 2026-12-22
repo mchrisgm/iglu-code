@@ -12,11 +12,17 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/api"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/jobs"
 )
 
 // RatePerMinute is the limit per igloo address (spec §31: the internal API is
@@ -30,6 +36,9 @@ type Server struct {
 	// Artifact is the runtime store path of an artifact igloos may install,
 	// by SHA-256, or "" (spec §12.22); nil serves none.
 	Artifact func(ctx context.Context, sha256 string) (string, error)
+	// Job takes an agent's report on a run of its igloo (spec §23.3); nil
+	// takes none.
+	Job func(ctx context.Context, igloo string, e agentapi.JobEvent) error
 }
 
 type bearerKey struct{}
@@ -249,4 +258,75 @@ func (s *Server) ReportTutorialEvent(ctx context.Context, req ReportTutorialEven
 		return nil, err
 	}
 	return ReportTutorialEvent204Response{}, nil
+}
+
+// ReportJobEvent implements StrictServerInterface: the agent reports on a
+// job's run (spec §23.3).
+func (s *Server) ReportJobEvent(ctx context.Context, req ReportJobEventRequestObject) (ReportJobEventResponseObject, error) {
+	token, _ := ctx.Value(bearerKey{}).(string)
+	refused := ReportJobEvent403JSONResponse{Error: "refused", Message: "Refused."}
+	if s.igloos == nil || s.Job == nil || req.Body == nil {
+		return refused, nil
+	}
+	igloo, err := s.igloos.AgentAt(ctx, api.ClientIP(ctx), token)
+	if err != nil {
+		return nil, err
+	}
+	if igloo == "" {
+		slog.WarnContext(ctx, "job event refused to an unknown caller", "event", "job.event_refused", "source", api.ClientIP(ctx).String())
+		return refused, nil
+	}
+	b := req.Body
+	e := agentapi.JobEvent{Run: b.RunId.String(), Event: string(b.Event), ExitCode: b.ExitCode}
+	if b.Result != nil {
+		e.Result = string(*b.Result)
+	}
+	if b.Reason != nil {
+		e.Reason = *b.Reason
+	}
+	if b.Outputs != nil {
+		for _, f := range *b.Outputs {
+			e.Outputs = append(e.Outputs, agentapi.JobFile{Path: f.Path, Bytes: f.Bytes})
+		}
+	}
+	if msg := badJobEvent(e); msg != "" {
+		return ReportJobEvent400JSONResponse{ErrorJSONResponse{Error: "bad_request", Message: msg}}, nil
+	}
+	switch err := s.Job(ctx, igloo, e); {
+	case errors.Is(err, jobs.ErrNotFound):
+		return ReportJobEvent404JSONResponse{Error: "not_found", Message: "This igloo has no such run."}, nil
+	case errors.Is(err, jobs.ErrOver):
+		return ReportJobEvent410JSONResponse{Error: "over", Message: "The run is over: stop it."}, nil
+	case err != nil:
+		return nil, err
+	}
+	return ReportJobEvent204Response{}, nil
+}
+
+// badJobEvent checks what the generated server does not: an igloo's owner
+// has root in some igloos, so a report is not to be trusted.
+func badJobEvent(e agentapi.JobEvent) string {
+	switch {
+	case e.Event != agentapi.JobStarted && e.Event != agentapi.JobHeartbeat && e.Event != agentapi.JobEnded:
+		return "event is started, heartbeat or ended."
+	case e.Event == agentapi.JobEnded && !slices.Contains([]string{"succeeded", "failed", "timed_out", "cancelled"}, e.Result):
+		return "An ended run succeeded, failed, timed_out or was cancelled."
+	case e.ExitCode != nil && (*e.ExitCode < 0 || *e.ExitCode > 255):
+		return "An exit code is 0 to 255."
+	case !clean(e.Reason, 500):
+		return "The reason is at most 500 characters of plain text."
+	case len(e.Outputs) > agentapi.MaxJobOutputs:
+		return "A run lists at most 200 files."
+	}
+	for _, f := range e.Outputs {
+		if f.Bytes < 0 || !clean(f.Path, 4096) || !filepath.IsLocal(f.Path) {
+			return "An output file is a path inside the work folder and its size."
+		}
+	}
+	return ""
+}
+
+// clean reports text of at most most bytes without control characters.
+func clean(text string, most int) bool {
+	return len(text) <= most && utf8.ValidString(text) && !strings.ContainsFunc(text, unicode.IsControl)
 }

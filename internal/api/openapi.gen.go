@@ -2115,6 +2115,129 @@ func (e ImportValidationSignatureStatus) Valid() bool {
 	}
 }
 
+// Defines values for JobEventEvent.
+const (
+	Ended     JobEventEvent = "ended"
+	Heartbeat JobEventEvent = "heartbeat"
+	Started   JobEventEvent = "started"
+)
+
+// Valid indicates whether the value is a known member of the JobEventEvent enum.
+func (e JobEventEvent) Valid() bool {
+	switch e {
+	case Ended:
+		return true
+	case Heartbeat:
+		return true
+	case Started:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for JobEventResult.
+const (
+	JobEventResultCancelled JobEventResult = "cancelled"
+	JobEventResultFailed    JobEventResult = "failed"
+	JobEventResultSucceeded JobEventResult = "succeeded"
+	JobEventResultTimedOut  JobEventResult = "timed_out"
+)
+
+// Valid indicates whether the value is a known member of the JobEventResult enum.
+func (e JobEventResult) Valid() bool {
+	switch e {
+	case JobEventResultCancelled:
+		return true
+	case JobEventResultFailed:
+		return true
+	case JobEventResultSucceeded:
+		return true
+	case JobEventResultTimedOut:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for JobLimitsJobs.
+const (
+	JobLimitsJobsOff       JobLimitsJobs = "off"
+	JobLimitsJobsRunNow    JobLimitsJobs = "run_now"
+	JobLimitsJobsScheduled JobLimitsJobs = "scheduled"
+)
+
+// Valid indicates whether the value is a known member of the JobLimitsJobs enum.
+func (e JobLimitsJobs) Valid() bool {
+	switch e {
+	case JobLimitsJobsOff:
+		return true
+	case JobLimitsJobsRunNow:
+		return true
+	case JobLimitsJobsScheduled:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for JobRunTrigger.
+const (
+	Api      JobRunTrigger = "api"
+	Manual   JobRunTrigger = "manual"
+	Schedule JobRunTrigger = "schedule"
+)
+
+// Valid indicates whether the value is a known member of the JobRunTrigger enum.
+func (e JobRunTrigger) Valid() bool {
+	switch e {
+	case Api:
+		return true
+	case Manual:
+		return true
+	case Schedule:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for JobRunStatus.
+const (
+	JobRunStatusCancelled JobRunStatus = "cancelled"
+	JobRunStatusFailed    JobRunStatus = "failed"
+	JobRunStatusQueued    JobRunStatus = "queued"
+	JobRunStatusRunning   JobRunStatus = "running"
+	JobRunStatusSkipped   JobRunStatus = "skipped"
+	JobRunStatusStarting  JobRunStatus = "starting"
+	JobRunStatusSucceeded JobRunStatus = "succeeded"
+	JobRunStatusTimedOut  JobRunStatus = "timed_out"
+)
+
+// Valid indicates whether the value is a known member of the JobRunStatus enum.
+func (e JobRunStatus) Valid() bool {
+	switch e {
+	case JobRunStatusCancelled:
+		return true
+	case JobRunStatusFailed:
+		return true
+	case JobRunStatusQueued:
+		return true
+	case JobRunStatusRunning:
+		return true
+	case JobRunStatusSkipped:
+		return true
+	case JobRunStatusStarting:
+		return true
+	case JobRunStatusSucceeded:
+		return true
+	case JobRunStatusTimedOut:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LiveHaltKind.
 const (
 	LiveHaltKindEmergencyStop LiveHaltKind = "emergency_stop"
@@ -3292,6 +3415,7 @@ const (
 	SearchTypeGroup           SearchType = "group"
 	SearchTypeHelp            SearchType = "help"
 	SearchTypeIgloo           SearchType = "igloo"
+	SearchTypeJob             SearchType = "job"
 	SearchTypePerson          SearchType = "person"
 	SearchTypePolicy          SearchType = "policy"
 	SearchTypeProject         SearchType = "project"
@@ -3316,6 +3440,8 @@ func (e SearchType) Valid() bool {
 	case SearchTypeHelp:
 		return true
 	case SearchTypeIgloo:
+		return true
+	case SearchTypeJob:
 		return true
 	case SearchTypePerson:
 		return true
@@ -5625,6 +5751,24 @@ func (e ExportIglooSettingsParamsFormat) Valid() bool {
 	case ExportIglooSettingsParamsFormatJson:
 		return true
 	case ExportIglooSettingsParamsFormatYaml:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FinishIglooJSONBodyJobs.
+const (
+	Cancel FinishIglooJSONBodyJobs = "cancel"
+	Wait   FinishIglooJSONBodyJobs = "wait"
+)
+
+// Valid indicates whether the value is a known member of the FinishIglooJSONBodyJobs enum.
+func (e FinishIglooJSONBodyJobs) Valid() bool {
+	switch e {
+	case Cancel:
+		return true
+	case Wait:
 		return true
 	default:
 		return false
@@ -8421,6 +8565,9 @@ type Igloo struct {
 	// Error Why the igloo is in error; empty otherwise.
 	Error string `json:"error"`
 
+	// FinishAfterJobs It finishes once its jobs have ended (`POST /api/igloos/{id}/finish` with `jobs` as `wait`); absent otherwise.
+	FinishAfterJobs *bool `json:"finish_after_jobs,omitempty"`
+
 	// HostUnavailable On the igloo lists and pages: its Proxmox node has not been seen
 	// online for 2 minutes (spec §15.3 "Host unavailable"). Its status is
 	// the last one Iglu knew.
@@ -8429,6 +8576,9 @@ type Igloo struct {
 
 	// IdleStopAt When a running igloo is stopped unless used; in `GET /api/igloos` only.
 	IdleStopAt *time.Time `json:"idle_stop_at,omitempty"`
+
+	// JobsRunning How many of its jobs run or wait to; absent when none, and in `GET /api/igloos` and one igloo's page only.
+	JobsRunning *int `json:"jobs_running,omitempty"`
 
 	// MovedFrom The igloo whose work folder was copied into this one by "Move to new template" (spec §12.7), while that igloo still exists and once the copy is done; the Dashboard offers to delete it.
 	MovedFrom *openapi_types.UUID `json:"moved_from,omitempty"`
@@ -8934,6 +9084,198 @@ type ImportValidationObjectsAction string
 
 // ImportValidationSignatureStatus defines model for ImportValidation.Signature.Status.
 type ImportValidationSignatureStatus string
+
+// Job defines model for Job.
+type Job struct {
+	// AfterRun What the igloo does once its last job has ended - keep_running, return_to_previous or save_and_stop.
+	AfterRun string `json:"after_run"`
+
+	// Argv The program and its arguments, never a shell line; not for a notebook.
+	Argv []string `json:"argv"`
+
+	// Concurrency What a run does while another of the job goes on - skip or queue (at most 5 wait).
+	Concurrency string    `json:"concurrency"`
+	CreatedAt   time.Time `json:"created_at"`
+
+	// Cron A five-field cron line - minute, hour, day of the month, month, day of the week.
+	Cron string `json:"cron"`
+
+	// Enabled A job switched off is not run by its schedule. On when left out.
+	Enabled bool                `json:"enabled"`
+	EndsOn  *openapi_types.Date `json:"ends_on,omitempty"`
+
+	// Env Environment variables, never secrets. The igloo's own secrets are there too.
+	Env     map[string]string  `json:"env"`
+	Id      openapi_types.UUID `json:"id"`
+	IglooId openapi_types.UUID `json:"igloo_id"`
+
+	// IglooName In `GET /api/jobs` only.
+	IglooName *string `json:"igloo_name,omitempty"`
+
+	// IglooStatus In `GET /api/jobs` only.
+	IglooStatus *string     `json:"igloo_status,omitempty"`
+	LastRun     *JobLastRun `json:"last_run,omitempty"`
+
+	// Name Unique in its igloo.
+	Name string `json:"name"`
+
+	// NextRunAt When its schedule next starts it; absent with none, or while it is switched off.
+	NextRunAt *time.Time `json:"next_run_at,omitempty"`
+
+	// Notebook A notebook's path under /home/dev/work.
+	Notebook *string `json:"notebook,omitempty"`
+
+	// NotifyOn success, failure, both or neither.
+	NotifyOn []string `json:"notify_on"`
+
+	// OutputFiles Patterns, relative to the folder, of the files a run lists when it ends.
+	OutputFiles []string           `json:"output_files"`
+	OwnerId     openapi_types.UUID `json:"owner_id"`
+
+	// Params A notebook's parameters - text, numbers, true or false by name.
+	Params         map[string]any      `json:"params"`
+	StartsOn       *openapi_types.Date `json:"starts_on,omitempty"`
+	TimeoutMinutes int                 `json:"timeout_minutes"`
+
+	// Type run_now, scheduled or notebook (a notebook may have a schedule).
+	Type string `json:"type"`
+
+	// Tz The IANA time zone of the schedule; system.display_tz when empty.
+	Tz        string    `json:"tz"`
+	UpdatedAt time.Time `json:"updated_at"`
+
+	// Workdir The folder it runs in, /home/dev/work or one inside it. The work folder, or the notebook's own folder, when empty.
+	Workdir string `json:"workdir"`
+}
+
+// JobDraft A job as its owner wants it (spec §23.1). Concurrency is skip, after_run return_to_previous and notify_on failure when left out.
+type JobDraft struct {
+	// AfterRun What the igloo does once its last job has ended - keep_running, return_to_previous or save_and_stop.
+	AfterRun *string `json:"after_run,omitempty"`
+
+	// Argv The program and its arguments, never a shell line; not for a notebook.
+	Argv *[]string `json:"argv,omitempty"`
+
+	// Concurrency What a run does while another of the job goes on - skip or queue (at most 5 wait).
+	Concurrency *string `json:"concurrency,omitempty"`
+
+	// Cron A five-field cron line - minute, hour, day of the month, month, day of the week.
+	Cron *string `json:"cron,omitempty"`
+
+	// Enabled A job switched off is not run by its schedule. On when left out.
+	Enabled *bool               `json:"enabled,omitempty"`
+	EndsOn  *openapi_types.Date `json:"ends_on,omitempty"`
+
+	// Env Environment variables, never secrets. The igloo's own secrets are there too.
+	Env *map[string]string `json:"env,omitempty"`
+
+	// Name Unique in its igloo.
+	Name string `json:"name"`
+
+	// Notebook A notebook's path under /home/dev/work.
+	Notebook *string `json:"notebook,omitempty"`
+
+	// NotifyOn success, failure, both or neither.
+	NotifyOn *[]string `json:"notify_on,omitempty"`
+
+	// OutputFiles Patterns, relative to the folder, of the files a run lists when it ends.
+	OutputFiles *[]string `json:"output_files,omitempty"`
+
+	// Params A notebook's parameters - text, numbers, true or false by name.
+	Params         *map[string]any     `json:"params,omitempty"`
+	StartsOn       *openapi_types.Date `json:"starts_on,omitempty"`
+	TimeoutMinutes int                 `json:"timeout_minutes"`
+
+	// Type run_now, scheduled or notebook (a notebook may have a schedule).
+	Type string `json:"type"`
+
+	// Tz The IANA time zone of the schedule; system.display_tz when empty.
+	Tz *string `json:"tz,omitempty"`
+
+	// Workdir The folder it runs in, /home/dev/work or one inside it. The work folder, or the notebook's own folder, when empty.
+	Workdir *string `json:"workdir,omitempty"`
+}
+
+// JobEvent defines model for JobEvent.
+type JobEvent struct {
+	Event    JobEventEvent `json:"event"`
+	ExitCode *int          `json:"exit_code,omitempty"`
+	Outputs  *[]JobFile    `json:"outputs,omitempty"`
+	Reason   *string       `json:"reason,omitempty"`
+
+	// Result How an ended run went.
+	Result *JobEventResult    `json:"result,omitempty"`
+	RunId  openapi_types.UUID `json:"run_id"`
+}
+
+// JobEventEvent defines model for JobEvent.Event.
+type JobEventEvent string
+
+// JobEventResult How an ended run went.
+type JobEventResult string
+
+// JobFile defines model for JobFile.
+type JobFile struct {
+	Bytes int64  `json:"bytes"`
+	Path  string `json:"path"`
+}
+
+// JobLastRun defines model for JobLastRun.
+type JobLastRun struct {
+	EndedAt  *time.Time         `json:"ended_at,omitempty"`
+	ExitCode *int               `json:"exit_code,omitempty"`
+	Id       openapi_types.UUID `json:"id"`
+	QueuedAt time.Time          `json:"queued_at"`
+	Reason   string             `json:"reason"`
+	Status   JobRunStatus       `json:"status"`
+}
+
+// JobLimits What the owner's policies and the igloo's settings let jobs do (spec §23.2).
+type JobLimits struct {
+	Jobs          JobLimitsJobs `json:"jobs"`
+	MaxConcurrent int           `json:"max_concurrent"`
+	MaxHours      int           `json:"max_hours"`
+	MaxSchedules  int           `json:"max_schedules"`
+
+	// Schedules How many schedules the owner has switched on, in all their igloos.
+	Schedules int `json:"schedules"`
+
+	// Tz The time zone a new schedule starts from.
+	Tz string `json:"tz"`
+
+	// Why What turned jobs off.
+	Why *string `json:"why,omitempty"`
+}
+
+// JobLimitsJobs defines model for JobLimits.Jobs.
+type JobLimitsJobs string
+
+// JobRun defines model for JobRun.
+type JobRun struct {
+	// DueAt The time of the schedule it is for.
+	DueAt    *time.Time         `json:"due_at,omitempty"`
+	EndedAt  *time.Time         `json:"ended_at,omitempty"`
+	ExitCode *int               `json:"exit_code,omitempty"`
+	Id       openapi_types.UUID `json:"id"`
+	IglooId  openapi_types.UUID `json:"igloo_id"`
+	JobId    openapi_types.UUID `json:"job_id"`
+
+	// Outputs The files its patterns named when it ended, by their path in the work folder. Downloading them follows the igloo's download rules (spec §16).
+	Outputs  []JobFile `json:"outputs"`
+	QueuedAt time.Time `json:"queued_at"`
+
+	// Reason Why it waits, was skipped or cancelled, or failed; empty otherwise.
+	Reason    string        `json:"reason"`
+	StartedAt *time.Time    `json:"started_at,omitempty"`
+	Status    JobRunStatus  `json:"status"`
+	Trigger   JobRunTrigger `json:"trigger"`
+}
+
+// JobRunTrigger defines model for JobRun.Trigger.
+type JobRunTrigger string
+
+// JobRunStatus defines model for JobRunStatus.
+type JobRunStatus string
 
 // LanguageChoice A language in the dialog's Languages picker (spec §12.22).
 type LanguageChoice struct {
@@ -10301,6 +10643,9 @@ type ProvisionedIgloo struct {
 	// Error Why the igloo is in error; empty otherwise.
 	Error string `json:"error"`
 
+	// FinishAfterJobs It finishes once its jobs have ended (`POST /api/igloos/{id}/finish` with `jobs` as `wait`); absent otherwise.
+	FinishAfterJobs *bool `json:"finish_after_jobs,omitempty"`
+
 	// HostUnavailable On the igloo lists and pages: its Proxmox node has not been seen
 	// online for 2 minutes (spec §15.3 "Host unavailable"). Its status is
 	// the last one Iglu knew.
@@ -10309,6 +10654,9 @@ type ProvisionedIgloo struct {
 
 	// IdleStopAt When a running igloo is stopped unless used; in `GET /api/igloos` only.
 	IdleStopAt *time.Time `json:"idle_stop_at,omitempty"`
+
+	// JobsRunning How many of its jobs run or wait to; absent when none, and in `GET /api/igloos` and one igloo's page only.
+	JobsRunning *int `json:"jobs_running,omitempty"`
 
 	// MovedFrom The igloo whose work folder was copied into this one by "Move to new template" (spec §12.7), while that igloo still exists and once the copy is done; the Dashboard offers to delete it.
 	MovedFrom *openapi_types.UUID `json:"moved_from,omitempty"`
@@ -11974,6 +12322,9 @@ type IdempotencyKey = string
 // IglooId defines model for IglooId.
 type IglooId = openapi_types.UUID
 
+// JobId defines model for JobId.
+type JobId = openapi_types.UUID
+
 // LogBefore defines model for LogBefore.
 type LogBefore = int64
 
@@ -12009,6 +12360,9 @@ type RolloutLang = string
 
 // RolloutVersion defines model for RolloutVersion.
 type RolloutVersion = string
+
+// RunId defines model for RunId.
+type RunId = openapi_types.UUID
 
 // SavePointName defines model for SavePointName.
 type SavePointName = string
@@ -14771,6 +15125,12 @@ type ExportIglooSettingsParamsFormat string
 
 // FinishIglooJSONBody defines body for FinishIgloo for application/json ContentType.
 type FinishIglooJSONBody struct {
+	// Jobs With jobs running (spec §12.8): `wait` keeps the igloo
+	// running and finishes it once they have ended (202 with
+	// the igloo still `running` and `finish_after_jobs` set);
+	// `cancel` cancels them and finishes now.
+	Jobs *FinishIglooJSONBodyJobs `json:"jobs,omitempty"`
+
 	// Note Shown beside the save point.
 	Note *string `json:"note,omitempty"`
 
@@ -14788,6 +15148,9 @@ type FinishIglooParams struct {
 	// returns the first answer instead of acting again (spec §12.1).
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
+
+// FinishIglooJSONBodyJobs defines model for FinishIglooJSONBody.Jobs.
+type FinishIglooJSONBodyJobs string
 
 // GetIglooGraphsParams defines parameters for GetIglooGraphs.
 type GetIglooGraphsParams struct {
@@ -14833,6 +15196,12 @@ type MoveIglooParams struct {
 	// the person means. For 24 hours, the same key from the same person
 	// returns the first answer instead of acting again (spec §12.1).
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// ListIglooNotebooksParams defines parameters for ListIglooNotebooks.
+type ListIglooNotebooksParams struct {
+	// Path The folder, relative to the work folder; empty for the work folder itself.
+	Path *string `form:"path,omitempty" json:"path,omitempty"`
 }
 
 // OpenIglooParams defines parameters for OpenIgloo.
@@ -14948,6 +15317,27 @@ type StopIglooParams struct {
 type GetIglooTimelineParams struct {
 	Before *int64 `form:"before,omitempty" json:"before,omitempty"`
 	Limit  *int   `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetJobRunLogParams defines parameters for GetJobRunLog.
+type GetJobRunLogParams struct {
+	Download *bool `form:"download,omitempty" json:"download,omitempty"`
+}
+
+// PreviewJobScheduleParams defines parameters for PreviewJobSchedule.
+type PreviewJobScheduleParams struct {
+	Cron string `form:"cron" json:"cron"`
+
+	// Tz An IANA time zone, such as Europe/London.
+	Tz       string              `form:"tz" json:"tz"`
+	StartsOn *openapi_types.Date `form:"starts_on,omitempty" json:"starts_on,omitempty"`
+	EndsOn   *openapi_types.Date `form:"ends_on,omitempty" json:"ends_on,omitempty"`
+}
+
+// CancelJobJSONBody defines body for CancelJob for application/json ContentType.
+type CancelJobJSONBody struct {
+	// Run The run to cancel; without it, every run of the job that has not ended.
+	Run *openapi_types.UUID `json:"run,omitempty"`
 }
 
 // CreateAccessRequestJSONBody defines body for CreateAccessRequest for application/json ContentType.
@@ -15474,6 +15864,9 @@ type CreateDownloadRequestJSONRequestBody CreateDownloadRequestJSONBody
 // FinishIglooJSONRequestBody defines body for FinishIgloo for application/json ContentType.
 type FinishIglooJSONRequestBody FinishIglooJSONBody
 
+// CreateIglooJobJSONRequestBody defines body for CreateIglooJob for application/json ContentType.
+type CreateIglooJobJSONRequestBody = JobDraft
+
 // UpgradeIglooLanguageJSONRequestBody defines body for UpgradeIglooLanguage for application/json ContentType.
 type UpgradeIglooLanguageJSONRequestBody UpgradeIglooLanguageJSONBody
 
@@ -15494,6 +15887,12 @@ type CreateIglooSiteJSONRequestBody = SiteDraft
 
 // SnapshotIglooJSONRequestBody defines body for SnapshotIgloo for application/json ContentType.
 type SnapshotIglooJSONRequestBody SnapshotIglooJSONBody
+
+// UpdateJobJSONRequestBody defines body for UpdateJob for application/json ContentType.
+type UpdateJobJSONRequestBody = JobDraft
+
+// CancelJobJSONRequestBody defines body for CancelJob for application/json ContentType.
+type CancelJobJSONRequestBody CancelJobJSONBody
 
 // CreateAccessRequestJSONRequestBody defines body for CreateAccessRequest for application/json ContentType.
 type CreateAccessRequestJSONRequestBody CreateAccessRequestJSONBody
@@ -16550,9 +16949,18 @@ type ServerInterface interface {
 	// FinishIgloo Finish work - save a running igloo and stop it.
 	// (POST /api/igloos/{id}/finish)
 	FinishIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params FinishIglooParams)
+	// KeepIglooRunning Forget a Finish that waits for the igloo's jobs.
+	// (DELETE /api/igloos/{id}/finish-after-jobs)
+	KeepIglooRunning(w http.ResponseWriter, r *http.Request, id IglooId)
 	// GetIglooGraphs An igloo's CPU, memory, disk and network over the last hour, day or week.
 	// (GET /api/igloos/{id}/graphs)
 	GetIglooGraphs(w http.ResponseWriter, r *http.Request, id IglooId, params GetIglooGraphsParams)
+	// ListIglooJobs The igloo's jobs and what may run there.
+	// (GET /api/igloos/{id}/jobs)
+	ListIglooJobs(w http.ResponseWriter, r *http.Request, id IglooId)
+	// CreateIglooJob Save a command or a notebook to run in the igloo.
+	// (POST /api/igloos/{id}/jobs)
+	CreateIglooJob(w http.ResponseWriter, r *http.Request, id IglooId)
 	// GetIglooLanguages The languages an igloo uses by default, and the upgrades it may take.
 	// (GET /api/igloos/{id}/languages)
 	GetIglooLanguages(w http.ResponseWriter, r *http.Request, id IglooId)
@@ -16565,6 +16973,9 @@ type ServerInterface interface {
 	// MoveIgloo Move an igloo to its template's newer version.
 	// (POST /api/igloos/{id}/move)
 	MoveIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params MoveIglooParams)
+	// ListIglooNotebooks Pick a notebook in the igloo's work folder.
+	// (GET /api/igloos/{id}/notebooks)
+	ListIglooNotebooks(w http.ResponseWriter, r *http.Request, id IglooId, params ListIglooNotebooksParams)
 	// OpenIgloo Open a running igloo's workspace.
 	// (GET /api/igloos/{id}/open)
 	OpenIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params OpenIglooParams)
@@ -16619,6 +17030,36 @@ type ServerInterface interface {
 	// GetUnsavedWork Repositories in a running igloo holding work on no remote.
 	// (GET /api/igloos/{id}/unsaved-work)
 	GetUnsavedWork(w http.ResponseWriter, r *http.Request, id IglooId)
+	// GetJobRunLog The end of a run's output.
+	// (GET /api/job-runs/{run}/log)
+	GetJobRunLog(w http.ResponseWriter, r *http.Request, run RunId, params GetJobRunLogParams)
+	// StreamJobRunLog Follow the output of a run that is going.
+	// (GET /api/job-runs/{run}/log/stream)
+	StreamJobRunLog(w http.ResponseWriter, r *http.Request, run RunId)
+	// ListMyJobs Every job in the caller's igloos.
+	// (GET /api/jobs)
+	ListMyJobs(w http.ResponseWriter, r *http.Request)
+	// PreviewJobSchedule The next times a schedule comes round.
+	// (GET /api/jobs/schedule-preview)
+	PreviewJobSchedule(w http.ResponseWriter, r *http.Request, params PreviewJobScheduleParams)
+	// DeleteJob Delete a job and its run history.
+	// (DELETE /api/jobs/{job})
+	DeleteJob(w http.ResponseWriter, r *http.Request, job JobId)
+	// GetJob A job and what may run in its igloo.
+	// (GET /api/jobs/{job})
+	GetJob(w http.ResponseWriter, r *http.Request, job JobId)
+	// UpdateJob Change a job, or switch it off and on.
+	// (PATCH /api/jobs/{job})
+	UpdateJob(w http.ResponseWriter, r *http.Request, job JobId)
+	// CancelJob Cancel a run of a job, or all that are going.
+	// (POST /api/jobs/{job}/cancel)
+	CancelJob(w http.ResponseWriter, r *http.Request, job JobId)
+	// RunJob Run a job now.
+	// (POST /api/jobs/{job}/run)
+	RunJob(w http.ResponseWriter, r *http.Request, job JobId)
+	// ListJobRuns A job's run history.
+	// (GET /api/jobs/{job}/runs)
+	ListJobRuns(w http.ResponseWriter, r *http.Request, job JobId)
 	// GetOwnLiveSocket The owner's live view of their own igloos (WebSocket).
 	// (GET /api/live)
 	GetOwnLiveSocket(w http.ResponseWriter, r *http.Request)
@@ -28924,6 +29365,32 @@ func (siw *ServerInterfaceWrapper) FinishIgloo(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// KeepIglooRunning operation middleware
+func (siw *ServerInterfaceWrapper) KeepIglooRunning(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.KeepIglooRunning(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetIglooGraphs operation middleware
 func (siw *ServerInterfaceWrapper) GetIglooGraphs(w http.ResponseWriter, r *http.Request) {
 
@@ -28957,6 +29424,58 @@ func (siw *ServerInterfaceWrapper) GetIglooGraphs(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetIglooGraphs(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListIglooJobs operation middleware
+func (siw *ServerInterfaceWrapper) ListIglooJobs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIglooJobs(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateIglooJob operation middleware
+func (siw *ServerInterfaceWrapper) CreateIglooJob(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateIglooJob(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -29142,6 +29661,48 @@ func (siw *ServerInterfaceWrapper) MoveIgloo(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.MoveIgloo(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListIglooNotebooks operation middleware
+func (siw *ServerInterfaceWrapper) ListIglooNotebooks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListIglooNotebooksParams
+
+	// ------------- Optional query parameter "path" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "path", r.URL.Query(), &params.Path, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "path"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "path", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIglooNotebooks(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -29922,6 +30483,316 @@ func (siw *ServerInterfaceWrapper) GetUnsavedWork(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetUnsavedWork(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetJobRunLog operation middleware
+func (siw *ServerInterfaceWrapper) GetJobRunLog(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "run" -------------
+	var run RunId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "run", r.PathValue("run"), &run, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetJobRunLogParams
+
+	// ------------- Optional query parameter "download" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "download", r.URL.Query(), &params.Download, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "download"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "download", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetJobRunLog(w, r, run, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StreamJobRunLog operation middleware
+func (siw *ServerInterfaceWrapper) StreamJobRunLog(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "run" -------------
+	var run RunId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "run", r.PathValue("run"), &run, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StreamJobRunLog(w, r, run)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyJobs operation middleware
+func (siw *ServerInterfaceWrapper) ListMyJobs(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyJobs(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PreviewJobSchedule operation middleware
+func (siw *ServerInterfaceWrapper) PreviewJobSchedule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PreviewJobScheduleParams
+
+	// ------------- Required query parameter "cron" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "cron", r.URL.Query(), &params.Cron, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cron"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cron", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "tz" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "tz", r.URL.Query(), &params.Tz, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "tz"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tz", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "starts_on" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "starts_on", r.URL.Query(), &params.StartsOn, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "starts_on"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "starts_on", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "ends_on" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "ends_on", r.URL.Query(), &params.EndsOn, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "ends_on"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ends_on", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewJobSchedule(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteJob operation middleware
+func (siw *ServerInterfaceWrapper) DeleteJob(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "job" -------------
+	var job JobId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "job", r.PathValue("job"), &job, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "job", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteJob(w, r, job)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetJob operation middleware
+func (siw *ServerInterfaceWrapper) GetJob(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "job" -------------
+	var job JobId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "job", r.PathValue("job"), &job, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "job", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetJob(w, r, job)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateJob operation middleware
+func (siw *ServerInterfaceWrapper) UpdateJob(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "job" -------------
+	var job JobId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "job", r.PathValue("job"), &job, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "job", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateJob(w, r, job)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CancelJob operation middleware
+func (siw *ServerInterfaceWrapper) CancelJob(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "job" -------------
+	var job JobId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "job", r.PathValue("job"), &job, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "job", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CancelJob(w, r, job)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RunJob operation middleware
+func (siw *ServerInterfaceWrapper) RunJob(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "job" -------------
+	var job JobId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "job", r.PathValue("job"), &job, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "job", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RunJob(w, r, job)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListJobRuns operation middleware
+func (siw *ServerInterfaceWrapper) ListJobRuns(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "job" -------------
+	var job JobId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "job", r.PathValue("job"), &job, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "job", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListJobRuns(w, r, job)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -32336,6 +33207,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/import-settings", wrapper.ImportIglooSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/export-settings", wrapper.ExportIglooSettings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/finish", wrapper.FinishIgloo)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/igloos/{id}/finish-after-jobs", wrapper.KeepIglooRunning)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/restore", wrapper.RestoreIgloo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/backups", wrapper.ListIglooBackups)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/backups/restore", wrapper.RestoreIglooBackup)
@@ -32693,6 +33565,19 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/downloads/{download}/decision", wrapper.DecideDownloadRequest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/downloads/{download}/files/{n}/preview", wrapper.PreviewDownloadFile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/downloads/{download}/file", wrapper.GetDownloadFile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/jobs", wrapper.ListIglooJobs)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/jobs", wrapper.CreateIglooJob)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/notebooks", wrapper.ListIglooNotebooks)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/jobs", wrapper.ListMyJobs)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/jobs/schedule-preview", wrapper.PreviewJobSchedule)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/jobs/{job}", wrapper.DeleteJob)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/jobs/{job}", wrapper.GetJob)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/jobs/{job}", wrapper.UpdateJob)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/jobs/{job}/run", wrapper.RunJob)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/jobs/{job}/cancel", wrapper.CancelJob)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/jobs/{job}/runs", wrapper.ListJobRuns)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/job-runs/{run}/log", wrapper.GetJobRunLog)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/job-runs/{run}/log/stream", wrapper.StreamJobRunLog)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/sites", wrapper.ListIglooSites)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/sites", wrapper.CreateIglooSite)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/sites/audience", wrapper.ListSiteAudienceCandidates)
@@ -57796,6 +58681,84 @@ func (response FinishIgloo422JSONResponse) VisitFinishIglooResponse(w http.Respo
 	return err
 }
 
+type KeepIglooRunningRequestObject struct {
+	Id IglooId `json:"id"`
+}
+
+type KeepIglooRunningResponseObject interface {
+	VisitKeepIglooRunningResponse(w http.ResponseWriter) error
+}
+
+type KeepIglooRunning202JSONResponse Igloo
+
+func (response KeepIglooRunning202JSONResponse) VisitKeepIglooRunningResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KeepIglooRunning401JSONResponse struct{ ErrorJSONResponse }
+
+func (response KeepIglooRunning401JSONResponse) VisitKeepIglooRunningResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KeepIglooRunning403JSONResponse Error
+
+func (response KeepIglooRunning403JSONResponse) VisitKeepIglooRunningResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KeepIglooRunning404JSONResponse Error
+
+func (response KeepIglooRunning404JSONResponse) VisitKeepIglooRunningResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KeepIglooRunning409JSONResponse Error
+
+func (response KeepIglooRunning409JSONResponse) VisitKeepIglooRunningResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetIglooGraphsRequestObject struct {
 	Id     IglooId `json:"id"`
 	Params GetIglooGraphsParams
@@ -57871,6 +58834,140 @@ func (response GetIglooGraphs503JSONResponse) VisitGetIglooGraphsResponse(w http
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIglooJobsRequestObject struct {
+	Id IglooId `json:"id"`
+}
+
+type ListIglooJobsResponseObject interface {
+	VisitListIglooJobsResponse(w http.ResponseWriter) error
+}
+
+type ListIglooJobs200JSONResponse struct {
+	Jobs []Job `json:"jobs"`
+
+	// Limits What the owner's policies and the igloo's settings let jobs do (spec §23.2).
+	Limits JobLimits `json:"limits"`
+}
+
+func (response ListIglooJobs200JSONResponse) VisitListIglooJobsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIglooJobs401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListIglooJobs401JSONResponse) VisitListIglooJobsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIglooJobs404JSONResponse Error
+
+func (response ListIglooJobs404JSONResponse) VisitListIglooJobsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIglooJobRequestObject struct {
+	Id   IglooId `json:"id"`
+	Body *CreateIglooJobJSONRequestBody
+}
+
+type CreateIglooJobResponseObject interface {
+	VisitCreateIglooJobResponse(w http.ResponseWriter) error
+}
+
+type CreateIglooJob201JSONResponse Job
+
+func (response CreateIglooJob201JSONResponse) VisitCreateIglooJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIglooJob400JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateIglooJob400JSONResponse) VisitCreateIglooJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIglooJob401JSONResponse Error
+
+func (response CreateIglooJob401JSONResponse) VisitCreateIglooJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIglooJob404JSONResponse Error
+
+func (response CreateIglooJob404JSONResponse) VisitCreateIglooJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIglooJob409JSONResponse Error
+
+func (response CreateIglooJob409JSONResponse) VisitCreateIglooJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -58247,6 +59344,94 @@ func (response MoveIgloo422JSONResponse) VisitMoveIglooResponse(w http.ResponseW
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIglooNotebooksRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params ListIglooNotebooksParams
+}
+
+type ListIglooNotebooksResponseObject interface {
+	VisitListIglooNotebooksResponse(w http.ResponseWriter) error
+}
+
+type ListIglooNotebooks200JSONResponse struct {
+	Entries []struct {
+		Folder bool   `json:"folder"`
+		Name   string `json:"name"`
+	} `json:"entries"`
+	Path string `json:"path"`
+
+	// Truncated The folder holds more than were listed.
+	Truncated bool `json:"truncated"`
+}
+
+func (response ListIglooNotebooks200JSONResponse) VisitListIglooNotebooksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIglooNotebooks401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListIglooNotebooks401JSONResponse) VisitListIglooNotebooksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIglooNotebooks404JSONResponse Error
+
+func (response ListIglooNotebooks404JSONResponse) VisitListIglooNotebooksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIglooNotebooks409JSONResponse Error
+
+func (response ListIglooNotebooks409JSONResponse) VisitListIglooNotebooksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIglooNotebooks502JSONResponse Error
+
+func (response ListIglooNotebooks502JSONResponse) VisitListIglooNotebooksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -59805,6 +60990,684 @@ func (response GetUnsavedWork401JSONResponse) VisitGetUnsavedWorkResponse(w http
 type GetUnsavedWork404JSONResponse Error
 
 func (response GetUnsavedWork404JSONResponse) VisitGetUnsavedWorkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetJobRunLogRequestObject struct {
+	Run    RunId `json:"run"`
+	Params GetJobRunLogParams
+}
+
+type GetJobRunLogResponseObject interface {
+	VisitGetJobRunLogResponse(w http.ResponseWriter) error
+}
+
+type GetJobRunLog200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type GetJobRunLog200TextResponse struct {
+	Body    openapi_types.File
+	Headers GetJobRunLog200ResponseHeaders
+}
+
+func (response GetJobRunLog200TextResponse) VisitGetJobRunLogResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/plain")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	_, err := w.Write([]byte(fmt.Sprint(response.Body)))
+	return err
+}
+
+type GetJobRunLog401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetJobRunLog401JSONResponse) VisitGetJobRunLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetJobRunLog404JSONResponse Error
+
+func (response GetJobRunLog404JSONResponse) VisitGetJobRunLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetJobRunLog409JSONResponse Error
+
+func (response GetJobRunLog409JSONResponse) VisitGetJobRunLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetJobRunLog502JSONResponse Error
+
+func (response GetJobRunLog502JSONResponse) VisitGetJobRunLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamJobRunLogRequestObject struct {
+	Run RunId `json:"run"`
+}
+
+type StreamJobRunLogResponseObject interface {
+	VisitStreamJobRunLogResponse(w http.ResponseWriter) error
+}
+
+type StreamJobRunLog200ApplicationxNdjsonResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response StreamJobRunLog200ApplicationxNdjsonResponse) VisitStreamJobRunLogResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		// If w doesn't support flushing, fall back to io.Copy.
+		_, err := io.Copy(w, response.Body)
+		return err
+	}
+	// text/event-stream messages are typically small; use a
+	// modest buffer and flush after each chunk so clients see
+	// events immediately instead of waiting on OS buffering.
+	buf := make([]byte, 4096)
+	for {
+		n, err := response.Body.Read(buf)
+		if n > 0 {
+			if _, writeErr := w.Write(buf[:n]); writeErr != nil {
+				return writeErr
+			}
+			flusher.Flush()
+		}
+		if err != nil {
+			if err == io.EOF {
+				return nil
+			}
+			return err
+		}
+	}
+}
+
+type StreamJobRunLog401JSONResponse struct{ ErrorJSONResponse }
+
+func (response StreamJobRunLog401JSONResponse) VisitStreamJobRunLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamJobRunLog404JSONResponse Error
+
+func (response StreamJobRunLog404JSONResponse) VisitStreamJobRunLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamJobRunLog409JSONResponse Error
+
+func (response StreamJobRunLog409JSONResponse) VisitStreamJobRunLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyJobsRequestObject struct {
+}
+
+type ListMyJobsResponseObject interface {
+	VisitListMyJobsResponse(w http.ResponseWriter) error
+}
+
+type ListMyJobs200JSONResponse struct {
+	Jobs []Job `json:"jobs"`
+}
+
+func (response ListMyJobs200JSONResponse) VisitListMyJobsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyJobs401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListMyJobs401JSONResponse) VisitListMyJobsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewJobScheduleRequestObject struct {
+	Params PreviewJobScheduleParams
+}
+
+type PreviewJobScheduleResponseObject interface {
+	VisitPreviewJobScheduleResponse(w http.ResponseWriter) error
+}
+
+type PreviewJobSchedule200JSONResponse struct {
+	Problem *string     `json:"problem,omitempty"`
+	Times   []time.Time `json:"times"`
+}
+
+func (response PreviewJobSchedule200JSONResponse) VisitPreviewJobScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewJobSchedule400JSONResponse struct{ ErrorJSONResponse }
+
+func (response PreviewJobSchedule400JSONResponse) VisitPreviewJobScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewJobSchedule401JSONResponse Error
+
+func (response PreviewJobSchedule401JSONResponse) VisitPreviewJobScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteJobRequestObject struct {
+	Job JobId `json:"job"`
+}
+
+type DeleteJobResponseObject interface {
+	VisitDeleteJobResponse(w http.ResponseWriter) error
+}
+
+type DeleteJob204Response struct {
+}
+
+func (response DeleteJob204Response) VisitDeleteJobResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteJob401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteJob401JSONResponse) VisitDeleteJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteJob404JSONResponse Error
+
+func (response DeleteJob404JSONResponse) VisitDeleteJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteJob409JSONResponse Error
+
+func (response DeleteJob409JSONResponse) VisitDeleteJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetJobRequestObject struct {
+	Job JobId `json:"job"`
+}
+
+type GetJobResponseObject interface {
+	VisitGetJobResponse(w http.ResponseWriter) error
+}
+
+type GetJob200JSONResponse struct {
+	Job Job `json:"job"`
+
+	// Limits What the owner's policies and the igloo's settings let jobs do (spec §23.2).
+	Limits JobLimits `json:"limits"`
+}
+
+func (response GetJob200JSONResponse) VisitGetJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetJob401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetJob401JSONResponse) VisitGetJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetJob404JSONResponse Error
+
+func (response GetJob404JSONResponse) VisitGetJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateJobRequestObject struct {
+	Job  JobId `json:"job"`
+	Body *UpdateJobJSONRequestBody
+}
+
+type UpdateJobResponseObject interface {
+	VisitUpdateJobResponse(w http.ResponseWriter) error
+}
+
+type UpdateJob200JSONResponse Job
+
+func (response UpdateJob200JSONResponse) VisitUpdateJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateJob400JSONResponse struct{ ErrorJSONResponse }
+
+func (response UpdateJob400JSONResponse) VisitUpdateJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateJob401JSONResponse Error
+
+func (response UpdateJob401JSONResponse) VisitUpdateJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateJob404JSONResponse Error
+
+func (response UpdateJob404JSONResponse) VisitUpdateJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateJob409JSONResponse Error
+
+func (response UpdateJob409JSONResponse) VisitUpdateJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelJobRequestObject struct {
+	Job  JobId `json:"job"`
+	Body *CancelJobJSONRequestBody
+}
+
+type CancelJobResponseObject interface {
+	VisitCancelJobResponse(w http.ResponseWriter) error
+}
+
+type CancelJob200JSONResponse struct {
+	Runs []JobRun `json:"runs"`
+}
+
+func (response CancelJob200JSONResponse) VisitCancelJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelJob400JSONResponse struct{ ErrorJSONResponse }
+
+func (response CancelJob400JSONResponse) VisitCancelJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelJob401JSONResponse Error
+
+func (response CancelJob401JSONResponse) VisitCancelJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelJob403JSONResponse Error
+
+func (response CancelJob403JSONResponse) VisitCancelJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelJob404JSONResponse Error
+
+func (response CancelJob404JSONResponse) VisitCancelJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelJob409JSONResponse Error
+
+func (response CancelJob409JSONResponse) VisitCancelJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RunJobRequestObject struct {
+	Job JobId `json:"job"`
+}
+
+type RunJobResponseObject interface {
+	VisitRunJobResponse(w http.ResponseWriter) error
+}
+
+type RunJob202JSONResponse JobRun
+
+func (response RunJob202JSONResponse) VisitRunJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RunJob401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RunJob401JSONResponse) VisitRunJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RunJob404JSONResponse Error
+
+func (response RunJob404JSONResponse) VisitRunJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RunJob409JSONResponse Error
+
+func (response RunJob409JSONResponse) VisitRunJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListJobRunsRequestObject struct {
+	Job JobId `json:"job"`
+}
+
+type ListJobRunsResponseObject interface {
+	VisitListJobRunsResponse(w http.ResponseWriter) error
+}
+
+type ListJobRuns200JSONResponse struct {
+	Runs []JobRun `json:"runs"`
+}
+
+func (response ListJobRuns200JSONResponse) VisitListJobRunsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListJobRuns401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListJobRuns401JSONResponse) VisitListJobRunsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListJobRuns404JSONResponse Error
+
+func (response ListJobRuns404JSONResponse) VisitListJobRunsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -66334,9 +68197,18 @@ type StrictServerInterface interface {
 	// FinishIgloo Finish work - save a running igloo and stop it.
 	// (POST /api/igloos/{id}/finish)
 	FinishIgloo(ctx context.Context, request FinishIglooRequestObject) (FinishIglooResponseObject, error)
+	// KeepIglooRunning Forget a Finish that waits for the igloo's jobs.
+	// (DELETE /api/igloos/{id}/finish-after-jobs)
+	KeepIglooRunning(ctx context.Context, request KeepIglooRunningRequestObject) (KeepIglooRunningResponseObject, error)
 	// GetIglooGraphs An igloo's CPU, memory, disk and network over the last hour, day or week.
 	// (GET /api/igloos/{id}/graphs)
 	GetIglooGraphs(ctx context.Context, request GetIglooGraphsRequestObject) (GetIglooGraphsResponseObject, error)
+	// ListIglooJobs The igloo's jobs and what may run there.
+	// (GET /api/igloos/{id}/jobs)
+	ListIglooJobs(ctx context.Context, request ListIglooJobsRequestObject) (ListIglooJobsResponseObject, error)
+	// CreateIglooJob Save a command or a notebook to run in the igloo.
+	// (POST /api/igloos/{id}/jobs)
+	CreateIglooJob(ctx context.Context, request CreateIglooJobRequestObject) (CreateIglooJobResponseObject, error)
 	// GetIglooLanguages The languages an igloo uses by default, and the upgrades it may take.
 	// (GET /api/igloos/{id}/languages)
 	GetIglooLanguages(ctx context.Context, request GetIglooLanguagesRequestObject) (GetIglooLanguagesResponseObject, error)
@@ -66349,6 +68221,9 @@ type StrictServerInterface interface {
 	// MoveIgloo Move an igloo to its template's newer version.
 	// (POST /api/igloos/{id}/move)
 	MoveIgloo(ctx context.Context, request MoveIglooRequestObject) (MoveIglooResponseObject, error)
+	// ListIglooNotebooks Pick a notebook in the igloo's work folder.
+	// (GET /api/igloos/{id}/notebooks)
+	ListIglooNotebooks(ctx context.Context, request ListIglooNotebooksRequestObject) (ListIglooNotebooksResponseObject, error)
 	// OpenIgloo Open a running igloo's workspace.
 	// (GET /api/igloos/{id}/open)
 	OpenIgloo(ctx context.Context, request OpenIglooRequestObject) (OpenIglooResponseObject, error)
@@ -66403,6 +68278,36 @@ type StrictServerInterface interface {
 	// GetUnsavedWork Repositories in a running igloo holding work on no remote.
 	// (GET /api/igloos/{id}/unsaved-work)
 	GetUnsavedWork(ctx context.Context, request GetUnsavedWorkRequestObject) (GetUnsavedWorkResponseObject, error)
+	// GetJobRunLog The end of a run's output.
+	// (GET /api/job-runs/{run}/log)
+	GetJobRunLog(ctx context.Context, request GetJobRunLogRequestObject) (GetJobRunLogResponseObject, error)
+	// StreamJobRunLog Follow the output of a run that is going.
+	// (GET /api/job-runs/{run}/log/stream)
+	StreamJobRunLog(ctx context.Context, request StreamJobRunLogRequestObject) (StreamJobRunLogResponseObject, error)
+	// ListMyJobs Every job in the caller's igloos.
+	// (GET /api/jobs)
+	ListMyJobs(ctx context.Context, request ListMyJobsRequestObject) (ListMyJobsResponseObject, error)
+	// PreviewJobSchedule The next times a schedule comes round.
+	// (GET /api/jobs/schedule-preview)
+	PreviewJobSchedule(ctx context.Context, request PreviewJobScheduleRequestObject) (PreviewJobScheduleResponseObject, error)
+	// DeleteJob Delete a job and its run history.
+	// (DELETE /api/jobs/{job})
+	DeleteJob(ctx context.Context, request DeleteJobRequestObject) (DeleteJobResponseObject, error)
+	// GetJob A job and what may run in its igloo.
+	// (GET /api/jobs/{job})
+	GetJob(ctx context.Context, request GetJobRequestObject) (GetJobResponseObject, error)
+	// UpdateJob Change a job, or switch it off and on.
+	// (PATCH /api/jobs/{job})
+	UpdateJob(ctx context.Context, request UpdateJobRequestObject) (UpdateJobResponseObject, error)
+	// CancelJob Cancel a run of a job, or all that are going.
+	// (POST /api/jobs/{job}/cancel)
+	CancelJob(ctx context.Context, request CancelJobRequestObject) (CancelJobResponseObject, error)
+	// RunJob Run a job now.
+	// (POST /api/jobs/{job}/run)
+	RunJob(ctx context.Context, request RunJobRequestObject) (RunJobResponseObject, error)
+	// ListJobRuns A job's run history.
+	// (GET /api/jobs/{job}/runs)
+	ListJobRuns(ctx context.Context, request ListJobRunsRequestObject) (ListJobRunsResponseObject, error)
 	// GetOwnLiveSocket The owner's live view of their own igloos (WebSocket).
 	// (GET /api/live)
 	GetOwnLiveSocket(ctx context.Context, request GetOwnLiveSocketRequestObject) (GetOwnLiveSocketResponseObject, error)
@@ -75871,6 +77776,32 @@ func (sh *strictHandler) FinishIgloo(w http.ResponseWriter, r *http.Request, id 
 	}
 }
 
+// KeepIglooRunning operation middleware
+func (sh *strictHandler) KeepIglooRunning(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request KeepIglooRunningRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.KeepIglooRunning(ctx, request.(KeepIglooRunningRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "KeepIglooRunning")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(KeepIglooRunningResponseObject); ok {
+		if err := validResponse.VisitKeepIglooRunningResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetIglooGraphs operation middleware
 func (sh *strictHandler) GetIglooGraphs(w http.ResponseWriter, r *http.Request, id IglooId, params GetIglooGraphsParams) {
 	var request GetIglooGraphsRequestObject
@@ -75891,6 +77822,65 @@ func (sh *strictHandler) GetIglooGraphs(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetIglooGraphsResponseObject); ok {
 		if err := validResponse.VisitGetIglooGraphsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListIglooJobs operation middleware
+func (sh *strictHandler) ListIglooJobs(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request ListIglooJobsRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListIglooJobs(ctx, request.(ListIglooJobsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIglooJobs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIglooJobsResponseObject); ok {
+		if err := validResponse.VisitListIglooJobsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateIglooJob operation middleware
+func (sh *strictHandler) CreateIglooJob(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request CreateIglooJobRequestObject
+
+	request.Id = id
+
+	var body CreateIglooJobJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateIglooJob(ctx, request.(CreateIglooJobRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateIglooJob")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateIglooJobResponseObject); ok {
+		if err := validResponse.VisitCreateIglooJobResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -76013,6 +78003,33 @@ func (sh *strictHandler) MoveIgloo(w http.ResponseWriter, r *http.Request, id Ig
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(MoveIglooResponseObject); ok {
 		if err := validResponse.VisitMoveIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListIglooNotebooks operation middleware
+func (sh *strictHandler) ListIglooNotebooks(w http.ResponseWriter, r *http.Request, id IglooId, params ListIglooNotebooksParams) {
+	var request ListIglooNotebooksRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListIglooNotebooks(ctx, request.(ListIglooNotebooksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIglooNotebooks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIglooNotebooksResponseObject); ok {
+		if err := validResponse.VisitListIglooNotebooksResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -76532,6 +78549,282 @@ func (sh *strictHandler) GetUnsavedWork(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetUnsavedWorkResponseObject); ok {
 		if err := validResponse.VisitGetUnsavedWorkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetJobRunLog operation middleware
+func (sh *strictHandler) GetJobRunLog(w http.ResponseWriter, r *http.Request, run RunId, params GetJobRunLogParams) {
+	var request GetJobRunLogRequestObject
+
+	request.Run = run
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetJobRunLog(ctx, request.(GetJobRunLogRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetJobRunLog")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetJobRunLogResponseObject); ok {
+		if err := validResponse.VisitGetJobRunLogResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StreamJobRunLog operation middleware
+func (sh *strictHandler) StreamJobRunLog(w http.ResponseWriter, r *http.Request, run RunId) {
+	var request StreamJobRunLogRequestObject
+
+	request.Run = run
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StreamJobRunLog(ctx, request.(StreamJobRunLogRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StreamJobRunLog")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StreamJobRunLogResponseObject); ok {
+		if err := validResponse.VisitStreamJobRunLogResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMyJobs operation middleware
+func (sh *strictHandler) ListMyJobs(w http.ResponseWriter, r *http.Request) {
+	var request ListMyJobsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListMyJobs(ctx, request.(ListMyJobsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyJobs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyJobsResponseObject); ok {
+		if err := validResponse.VisitListMyJobsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PreviewJobSchedule operation middleware
+func (sh *strictHandler) PreviewJobSchedule(w http.ResponseWriter, r *http.Request, params PreviewJobScheduleParams) {
+	var request PreviewJobScheduleRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PreviewJobSchedule(ctx, request.(PreviewJobScheduleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewJobSchedule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewJobScheduleResponseObject); ok {
+		if err := validResponse.VisitPreviewJobScheduleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteJob operation middleware
+func (sh *strictHandler) DeleteJob(w http.ResponseWriter, r *http.Request, job JobId) {
+	var request DeleteJobRequestObject
+
+	request.Job = job
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteJob(ctx, request.(DeleteJobRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteJob")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteJobResponseObject); ok {
+		if err := validResponse.VisitDeleteJobResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetJob operation middleware
+func (sh *strictHandler) GetJob(w http.ResponseWriter, r *http.Request, job JobId) {
+	var request GetJobRequestObject
+
+	request.Job = job
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetJob(ctx, request.(GetJobRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetJob")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetJobResponseObject); ok {
+		if err := validResponse.VisitGetJobResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateJob operation middleware
+func (sh *strictHandler) UpdateJob(w http.ResponseWriter, r *http.Request, job JobId) {
+	var request UpdateJobRequestObject
+
+	request.Job = job
+
+	var body UpdateJobJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateJob(ctx, request.(UpdateJobRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateJob")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateJobResponseObject); ok {
+		if err := validResponse.VisitUpdateJobResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CancelJob operation middleware
+func (sh *strictHandler) CancelJob(w http.ResponseWriter, r *http.Request, job JobId) {
+	var request CancelJobRequestObject
+
+	request.Job = job
+
+	var body CancelJobJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CancelJob(ctx, request.(CancelJobRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CancelJob")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CancelJobResponseObject); ok {
+		if err := validResponse.VisitCancelJobResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RunJob operation middleware
+func (sh *strictHandler) RunJob(w http.ResponseWriter, r *http.Request, job JobId) {
+	var request RunJobRequestObject
+
+	request.Job = job
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RunJob(ctx, request.(RunJobRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RunJob")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RunJobResponseObject); ok {
+		if err := validResponse.VisitRunJobResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListJobRuns operation middleware
+func (sh *strictHandler) ListJobRuns(w http.ResponseWriter, r *http.Request, job JobId) {
+	var request ListJobRunsRequestObject
+
+	request.Job = job
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListJobRuns(ctx, request.(ListJobRunsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListJobRuns")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListJobRunsResponseObject); ok {
+		if err := validResponse.VisitListJobRunsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

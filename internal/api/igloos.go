@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
@@ -20,6 +21,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
+	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/workspace"
 )
 
@@ -71,7 +73,25 @@ func (s *Server) ListIgloos(ctx context.Context, _ ListIgloosRequestObject) (Lis
 		}
 		out.Igloos = append(out.Igloos, o)
 	}
-	return out, s.placeInQueue(ctx, out.Igloos)
+	return out, errors.Join(s.placeInQueue(ctx, out.Igloos), s.countJobs(ctx, out.Igloos))
+}
+
+// countJobs fills in how many jobs each igloo has going (spec §29).
+func (s *Server) countJobs(ctx context.Context, igs []Igloo) error {
+	if s.jobs == nil || len(igs) == 0 {
+		return nil
+	}
+	ids := make([]pgtype.UUID, len(igs))
+	for i := range igs {
+		ids[i] = pgtype.UUID{Bytes: igs[i].Id, Valid: true}
+	}
+	running, err := s.jobs.Running(ctx, ids)
+	for i := range igs {
+		if n := running[ids[i]]; n > 0 {
+			igs[i].JobsRunning, igs[i].IdleStopAt = &n, nil // jobs count as use
+		}
+	}
+	return err
 }
 
 // hostsDown are the nodes not seen online for 2 minutes, whose igloos show
@@ -132,7 +152,7 @@ func (s *Server) GetIgloo(ctx context.Context, request GetIglooRequestObject) (G
 		out.HostUnavailable = new(true)
 	}
 	one := []Igloo{out}
-	if err := s.placeInQueue(ctx, one); err != nil {
+	if err := errors.Join(s.placeInQueue(ctx, one), s.countJobs(ctx, one)); err != nil {
 		return nil, err
 	}
 	out = one[0]
@@ -403,6 +423,13 @@ func (s *Server) FinishIgloo(ctx context.Context, request FinishIglooRequestObje
 	if fin.Replace != "" && !savePointName.MatchString(fin.Replace) {
 		return refusedAnswer(refused{status: http.StatusBadRequest, body: Error{Error: "bad_request", Message: "Name a save point to replace, as the list of save points gives it."}})
 	}
+	then := ""
+	if request.Body != nil && request.Body.Jobs != nil {
+		then = string(*request.Body.Jobs)
+	}
+	if then != "" && then != "wait" && then != "cancel" {
+		return refusedAnswer(refused{status: http.StatusBadRequest, body: Error{Error: "bad_request", Message: "jobs is wait or cancel."}})
+	}
 	return s.iglooAction(ctx, request.Id.String(), request.Params.IdempotencyKey, "finish", func(ctx context.Context, id string, by audit.Event) (igloos.Igloo, error) {
 		ig, err := s.igloos.Get(ctx, id)
 		if err != nil {
@@ -411,8 +438,36 @@ func (s *Server) FinishIgloo(ctx context.Context, request FinishIglooRequestObje
 		if fin.Keep, err = s.savePointsMax(ctx, ig.OwnerID.String()); err != nil {
 			return ig, err
 		}
-		return s.igloos.Finish(ctx, id, fin, by)
+		if then == "cancel" && s.jobs != nil {
+			fin.CancelJobs = func(ctx context.Context) error {
+				return s.jobs.CancelAll(ctx, by.Actor, ig.ID, "Cancelled to finish the igloo.")
+			}
+		}
+		done, err := s.igloos.Finish(ctx, id, fin, by)
+		var running *igloos.RunningJobs
+		if then == "wait" && errors.As(err, &running) {
+			return s.igloos.FinishAfterJobs(ctx, id, igloos.LaterFinish{Note: fin.Note, Keep: fin.Keep, Replace: fin.Replace, By: by.Actor.UserID}, by)
+		}
+		return done, err
 	})
+}
+
+// KeepIglooRunning forgets a Finish that waits for the igloo's jobs.
+func (s *Server) KeepIglooRunning(ctx context.Context, request KeepIglooRunningRequestObject) (KeepIglooRunningResponseObject, error) {
+	return s.iglooAction(ctx, request.Id.String(), nil, "keep_running", s.igloos.KeepRunning)
+}
+
+// runningJobs is what a refused Finish lists of the jobs in its way.
+func runningJobs(runs []store.OpenRunsOfIglooRow) []map[string]any {
+	out := make([]map[string]any, 0, len(runs))
+	for _, r := range runs {
+		one := map[string]any{"job_id": r.JobID.String(), "run_id": r.ID.String(), "name": r.Name, "status": r.Status}
+		if r.StartedAt.Valid {
+			one["started_at"] = r.StartedAt.Time
+		}
+		out = append(out, one)
+	}
+	return out
 }
 
 // savePointsMax is how many named save points the owner's policy allows.
@@ -619,6 +674,7 @@ func (s *Server) iglooActOn(ctx context.Context, session identity.Session, id, n
 	var no *igloos.Refusal
 	var confirm *unconfirmed
 	var unsaved *igloos.UnsavedWork
+	var running *igloos.RunningJobs
 	switch {
 	case errors.Is(err, igloos.ErrNotFound):
 		return refusedAnswer(noIgloo)
@@ -636,6 +692,10 @@ func (s *Server) iglooActOn(ctx context.Context, session identity.Session, id, n
 		return refusedAnswer(refused{status: http.StatusConflict, body: Error{Error: "unsaved_work",
 			Message: "Some repositories hold work that is not pushed. A save point lives only on this server and is not a backup: push it first, or save anyway."},
 			details: map[string]any{"repos": unsavedRepos(unsaved.Repos)}})
+	case errors.As(err, &running):
+		return refusedAnswer(refused{status: http.StatusConflict, body: Error{Error: "jobs_running",
+			Message: "Finishing now would end the jobs that are running. Keep the igloo running until they finish, or cancel them."},
+			details: map[string]any{"jobs": runningJobs(running.Runs)}})
 	case errors.As(err, &confirm):
 		return refusedAnswer(refused{status: http.StatusBadRequest,
 			body: Error{Error: "confirmation_required", Message: confirm.message}, details: confirm.details})
@@ -711,6 +771,9 @@ func igloo(ig igloos.Igloo) Igloo {
 	if ig.WaitAction.Valid && ig.Status != "deleting" { // a cancelled create is gone
 		out.Waiting = &IglooWait{Action: IglooWaitAction(ig.WaitAction.String), Reason: ig.WaitReason, Since: ig.WaitSince.Time, Until: ig.WaitUntil.Time}
 	}
+	if ig.FinishAfterJobs != nil {
+		out.FinishAfterJobs = new(true)
+	}
 	if ig.Practice {
 		out.Practice = &struct {
 			DeletesAt  time.Time `json:"deletes_at"`
@@ -756,6 +819,7 @@ func (a answer) VisitRestartIglooResponse(w http.ResponseWriter) error        { 
 func (a answer) VisitRefreshIglooSecretsResponse(w http.ResponseWriter) error { return a.write(w) }
 func (a answer) VisitSnapshotIglooResponse(w http.ResponseWriter) error       { return a.write(w) }
 func (a answer) VisitFinishIglooResponse(w http.ResponseWriter) error         { return a.write(w) }
+func (a answer) VisitKeepIglooRunningResponse(w http.ResponseWriter) error    { return a.write(w) }
 func (a answer) VisitDeleteSavePointResponse(w http.ResponseWriter) error     { return a.write(w) }
 func (a answer) VisitRestoreIglooResponse(w http.ResponseWriter) error        { return a.write(w) }
 func (a answer) VisitResetIglooResponse(w http.ResponseWriter) error          { return a.write(w) }

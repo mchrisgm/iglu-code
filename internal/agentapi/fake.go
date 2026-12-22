@@ -289,6 +289,8 @@ var fakeDownloads = map[string]string{
 	"results/summary.csv": "desk,trades,pnl\nRates,412,1200.50\nCredit,128,-310.25\nFX,77,95.00\n",
 	"results/curve.py":    "import os\n\n# the token the notebook used\nTOKEN = \"ghp_" + "8kQ2mZ7xV4nR1tY6uW3pL9sD5fH0jC2bA7eG\"\n\nprint(os.environ.get(\"DESK\"))\n",
 	"config/.env":         "DB_PASS=hunter2\n",
+	// A notebook with a parameters cell, for jobs (spec §23.1).
+	"notebooks/analysis.ipynb": `{"cells":[{"cell_type":"code","execution_count":null,"metadata":{"tags":["parameters"]},"outputs":[],"source":["desk = \"fx\"\n","days = 7"]}],"metadata":{},"nbformat":4,"nbformat_minor":5}`,
 	// On an attached drive, listed only under DriveFolder.
 	DriveFolder + "/research/q3.csv": "desk,pnl\nRates,1200.50\n",
 }

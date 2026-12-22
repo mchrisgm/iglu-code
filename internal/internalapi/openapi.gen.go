@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/oapi-codegen/runtime"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
 // Defines values for DataAuthMode.
@@ -103,6 +104,51 @@ func (e DataSourceType) Valid() bool {
 	case Smb:
 		return true
 	case Snowflake:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for JobEventEvent.
+const (
+	Ended     JobEventEvent = "ended"
+	Heartbeat JobEventEvent = "heartbeat"
+	Started   JobEventEvent = "started"
+)
+
+// Valid indicates whether the value is a known member of the JobEventEvent enum.
+func (e JobEventEvent) Valid() bool {
+	switch e {
+	case Ended:
+		return true
+	case Heartbeat:
+		return true
+	case Started:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for JobEventResult.
+const (
+	Cancelled JobEventResult = "cancelled"
+	Failed    JobEventResult = "failed"
+	Succeeded JobEventResult = "succeeded"
+	TimedOut  JobEventResult = "timed_out"
+)
+
+// Valid indicates whether the value is a known member of the JobEventResult enum.
+func (e JobEventResult) Valid() bool {
+	switch e {
+	case Cancelled:
+		return true
+	case Failed:
+		return true
+	case Succeeded:
+		return true
+	case TimedOut:
 		return true
 	default:
 		return false
@@ -237,6 +283,30 @@ type GitCredentialRequest struct {
 	Protocol string `json:"protocol"`
 }
 
+// JobEvent defines model for JobEvent.
+type JobEvent struct {
+	Event    JobEventEvent `json:"event"`
+	ExitCode *int          `json:"exit_code,omitempty"`
+	Outputs  *[]JobFile    `json:"outputs,omitempty"`
+	Reason   *string       `json:"reason,omitempty"`
+
+	// Result How an ended run went.
+	Result *JobEventResult    `json:"result,omitempty"`
+	RunId  openapi_types.UUID `json:"run_id"`
+}
+
+// JobEventEvent defines model for JobEvent.Event.
+type JobEventEvent string
+
+// JobEventResult How an ended run went.
+type JobEventResult string
+
+// JobFile defines model for JobFile.
+type JobFile struct {
+	Bytes int64  `json:"bytes"`
+	Path  string `json:"path"`
+}
+
 // SettingPart One part of a setting whose value is an object or a list of objects,
 // described as a setting is: `fields` are an object's fixed parts,
 // `values` what each free name holds, `item` one entry of a list.
@@ -302,6 +372,9 @@ type EnrolIglooJSONRequestBody = EnrolRequest
 // GitCredentialJSONRequestBody defines body for GitCredential for application/json ContentType.
 type GitCredentialJSONRequestBody = GitCredentialRequest
 
+// ReportJobEventJSONRequestBody defines body for ReportJobEvent for application/json ContentType.
+type ReportJobEventJSONRequestBody = JobEvent
+
 // ReportTutorialEventJSONRequestBody defines body for ReportTutorialEvent for application/json ContentType.
 type ReportTutorialEventJSONRequestBody ReportTutorialEventJSONBody
 
@@ -316,6 +389,9 @@ type ServerInterface interface {
 	// GitCredential An igloo's git credential helper asks for a short-lived token.
 	// (POST /internal/git-credential)
 	GitCredential(w http.ResponseWriter, r *http.Request, params GitCredentialParams)
+	// ReportJobEvent An igloo's agent reports that a job's run started, goes on or ended.
+	// (POST /internal/job-events)
+	ReportJobEvent(w http.ResponseWriter, r *http.Request)
 	// GetRuntimeArtifact An igloo's agent downloads a runtime artifact from the runtime store.
 	// (GET /internal/runtimes/{sha256})
 	GetRuntimeArtifact(w http.ResponseWriter, r *http.Request, sha256 string)
@@ -400,6 +476,20 @@ func (siw *ServerInterfaceWrapper) GitCredential(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GitCredential(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReportJobEvent operation middleware
+func (siw *ServerInterfaceWrapper) ReportJobEvent(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReportJobEvent(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -586,6 +676,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/enrol", wrapper.EnrolIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/git-credential", wrapper.GitCredential)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/data-credential", wrapper.IssueDataCredential)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/job-events", wrapper.ReportJobEvent)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/tutorial-events", wrapper.ReportTutorialEvent)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/internal/runtimes/{sha256}", wrapper.GetRuntimeArtifact)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/internal/starter", wrapper.GetStarter)
@@ -808,6 +899,78 @@ func (response GitCredential429JSONResponse) VisitGitCredentialResponse(w http.R
 	return err
 }
 
+type ReportJobEventRequestObject struct {
+	Body *ReportJobEventJSONRequestBody
+}
+
+type ReportJobEventResponseObject interface {
+	VisitReportJobEventResponse(w http.ResponseWriter) error
+}
+
+type ReportJobEvent204Response struct {
+}
+
+func (response ReportJobEvent204Response) VisitReportJobEventResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ReportJobEvent400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ReportJobEvent400JSONResponse) VisitReportJobEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReportJobEvent403JSONResponse Error
+
+func (response ReportJobEvent403JSONResponse) VisitReportJobEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReportJobEvent404JSONResponse Error
+
+func (response ReportJobEvent404JSONResponse) VisitReportJobEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReportJobEvent410JSONResponse Error
+
+func (response ReportJobEvent410JSONResponse) VisitReportJobEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(410)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetRuntimeArtifactRequestObject struct {
 	Sha256 string `json:"sha256"`
 }
@@ -1002,6 +1165,9 @@ type StrictServerInterface interface {
 	// GitCredential An igloo's git credential helper asks for a short-lived token.
 	// (POST /internal/git-credential)
 	GitCredential(ctx context.Context, request GitCredentialRequestObject) (GitCredentialResponseObject, error)
+	// ReportJobEvent An igloo's agent reports that a job's run started, goes on or ended.
+	// (POST /internal/job-events)
+	ReportJobEvent(ctx context.Context, request ReportJobEventRequestObject) (ReportJobEventResponseObject, error)
 	// GetRuntimeArtifact An igloo's agent downloads a runtime artifact from the runtime store.
 	// (GET /internal/runtimes/{sha256})
 	GetRuntimeArtifact(ctx context.Context, request GetRuntimeArtifactRequestObject) (GetRuntimeArtifactResponseObject, error)
@@ -1143,6 +1309,37 @@ func (sh *strictHandler) GitCredential(w http.ResponseWriter, r *http.Request, p
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GitCredentialResponseObject); ok {
 		if err := validResponse.VisitGitCredentialResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReportJobEvent operation middleware
+func (sh *strictHandler) ReportJobEvent(w http.ResponseWriter, r *http.Request) {
+	var request ReportJobEventRequestObject
+
+	var body ReportJobEventJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReportJobEvent(ctx, request.(ReportJobEventRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReportJobEvent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReportJobEventResponseObject); ok {
+		if err := validResponse.VisitReportJobEventResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -77,7 +77,7 @@ func TestTheOwnerBrowsesTheWorkFolderAndAsksForFiles(t *testing.T) {
 	}
 
 	top := decode[IglooFolder](t, call(s, http.MethodGet, base+"/files", bob))
-	if top.Path != "." || len(top.Entries) != 3 || top.Entries[0].Name != "config" || top.Entries[1].Name != "notes.md" {
+	if top.Path != "." || len(top.Entries) != 4 || top.Entries[0].Name != "config" || top.Entries[2].Name != "notes.md" {
 		t.Fatalf("work folder %+v", top)
 	}
 	if rec := call(s, http.MethodGet, base+"/files", dave); rec.Code != http.StatusNotFound {
