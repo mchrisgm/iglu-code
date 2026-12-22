@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	pathpkg "path"
 	"slices"
 	"strings"
@@ -345,4 +346,13 @@ func (f Fake) StageFiles(_ context.Context, req StageRequest) (io.ReadCloser, er
 		return nil, err
 	}
 	return io.NopCloser(&buf), nil
+}
+
+// Tunnel implements the agent's POST /tunnel with a made-up app on every
+// port, so that a tunnel can be opened in a browser in mock mode (spec §30).
+func (Fake) Tunnel(_ context.Context, port int) (Stream, error) {
+	return Pipe(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = fmt.Fprintf(w, "This is mock mode, so no app runs here. You reached port %d of the igloo and asked for %q.\n", port, r.URL.Path) //nolint:gosec // it is plain text
+	})), nil
 }

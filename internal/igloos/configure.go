@@ -70,6 +70,8 @@ type Agent interface {
 	ListeningPorts(ctx context.Context) (agentapi.Ports, error)
 	ApplySites(ctx context.Context, req agentapi.SitesRequest) (agentapi.SitesApplied, error)
 	SnapshotFolder(ctx context.Context, req agentapi.SnapshotRequest) (io.ReadCloser, error)
+	// Tunnel connects to a port on the igloo's loopback (spec §24.7).
+	Tunnel(ctx context.Context, port int) (agentapi.Stream, error)
 }
 
 // Dialer reaches the agent at addr, trusting the certificate with the
