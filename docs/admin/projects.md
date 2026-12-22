@@ -126,6 +126,13 @@ Everything above is audited: `project.create`, `project.repo_create`, `project.t
 `project.initial_commit`, `project.repo_add`, `project.repo_remove`,
 `project.members_change`, `project.archive`, `project.export_settings`, and the starter download.
 
+## A new repository for an existing project
+
+**New repository** on the project's page (`POST /api/projects/{id}/create-repo`) makes one
+as the person asking, with their policies, exactly as for a new project. The page's setup
+steps follow the newest repository, so it is refused while the last one has a failed or
+waiting step.
+
 ## Changing the owner
 
 On the project's page, **Change owner** gives the project to someone else. Its owner can

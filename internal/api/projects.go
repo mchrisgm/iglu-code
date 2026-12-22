@@ -256,7 +256,7 @@ func (s *Server) CreateProject(ctx context.Context, request CreateProjectRequest
 		return nil, err
 	}
 	if plan != nil {
-		if refusal, err := s.createRepo(ctx, session.UserID, p, *plan); refusal != nil || err != nil {
+		if refusal, err := s.createRepo(ctx, session.UserID, p, *plan, true); refusal != nil || err != nil {
 			return refusalOrNil(refusal), err
 		}
 	}

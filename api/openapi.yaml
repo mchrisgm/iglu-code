@@ -846,6 +846,50 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/projects/{project}/create-repo:
+    post:
+      operationId: createProjectRepo
+      summary: Make a new repository for a project.
+      description: |
+        For its owner or a holder of `catalog.projects.manage`, made as that
+        person with their policies: the checks, naming rules, starters and
+        retry of `POST /api/projects` with `new_repo`. The project's one setup
+        record follows the newest repository, so 409 `setup_unfinished` while
+        the last one has a failed or waiting step. 409 `name_taken` with a
+        `suggestion`; the project is left as it was.
+      tags: [projects]
+      parameters:
+        - name: project
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewProjectRepo"
+      responses:
+        "201":
+          description: The project with its new repository and setup steps.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
   /api/projects/{project}/members:
     put:
       operationId: setProjectMembers

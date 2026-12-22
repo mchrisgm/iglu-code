@@ -15528,6 +15528,9 @@ type CreateProjectJSONRequestBody CreateProjectJSONBody
 // ChangeProjectJSONRequestBody defines body for ChangeProject for application/json ContentType.
 type ChangeProjectJSONRequestBody ChangeProjectJSONBody
 
+// CreateProjectRepoJSONRequestBody defines body for CreateProjectRepo for application/json ContentType.
+type CreateProjectRepoJSONRequestBody = NewProjectRepo
+
 // SetProjectMembersJSONRequestBody defines body for SetProjectMembers for application/json ContentType.
 type SetProjectMembersJSONRequestBody SetProjectMembersJSONBody
 
@@ -16769,6 +16772,9 @@ type ServerInterface interface {
 	// ArchiveProject Archive a project.
 	// (POST /api/projects/{project}/archive)
 	ArchiveProject(w http.ResponseWriter, r *http.Request, project openapi_types.UUID)
+	// CreateProjectRepo Make a new repository for a project.
+	// (POST /api/projects/{project}/create-repo)
+	CreateProjectRepo(w http.ResponseWriter, r *http.Request, project openapi_types.UUID)
 	// ExportProject Download a project's settings as a YAML file.
 	// (GET /api/projects/{project}/export)
 	ExportProject(w http.ResponseWriter, r *http.Request, project openapi_types.UUID)
@@ -30983,6 +30989,32 @@ func (siw *ServerInterfaceWrapper) ArchiveProject(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// CreateProjectRepo operation middleware
+func (siw *ServerInterfaceWrapper) CreateProjectRepo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateProjectRepo(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ExportProject operation middleware
 func (siw *ServerInterfaceWrapper) ExportProject(w http.ResponseWriter, r *http.Request) {
 
@@ -32255,6 +32287,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/projects/{project}/archive", wrapper.ArchiveProject)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/projects/{project}/repos", wrapper.RemoveProjectRepo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/projects/{project}/repos", wrapper.AddProjectRepo)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/projects/{project}/create-repo", wrapper.CreateProjectRepo)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/projects/{project}/members", wrapper.SetProjectMembers)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/repos", wrapper.ListRepos)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/repos/branches", wrapper.ListRepoBranches)
@@ -62862,6 +62895,113 @@ func (response ArchiveProject409JSONResponse) VisitArchiveProjectResponse(w http
 	return err
 }
 
+type CreateProjectRepoRequestObject struct {
+	Project openapi_types.UUID `json:"project"`
+	Body    *CreateProjectRepoJSONRequestBody
+}
+
+type CreateProjectRepoResponseObject interface {
+	VisitCreateProjectRepoResponse(w http.ResponseWriter) error
+}
+
+type CreateProjectRepo201JSONResponse ProjectDetail
+
+func (response CreateProjectRepo201JSONResponse) VisitCreateProjectRepoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateProjectRepo401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateProjectRepo401JSONResponse) VisitCreateProjectRepoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateProjectRepo403JSONResponse Error
+
+func (response CreateProjectRepo403JSONResponse) VisitCreateProjectRepoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateProjectRepo404JSONResponse Error
+
+func (response CreateProjectRepo404JSONResponse) VisitCreateProjectRepoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateProjectRepo409JSONResponse Error
+
+func (response CreateProjectRepo409JSONResponse) VisitCreateProjectRepoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateProjectRepo422JSONResponse Error
+
+func (response CreateProjectRepo422JSONResponse) VisitCreateProjectRepoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateProjectRepo502JSONResponse Error
+
+func (response CreateProjectRepo502JSONResponse) VisitCreateProjectRepoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ExportProjectRequestObject struct {
 	Project openapi_types.UUID `json:"project"`
 }
@@ -66416,6 +66556,9 @@ type StrictServerInterface interface {
 	// ArchiveProject Archive a project.
 	// (POST /api/projects/{project}/archive)
 	ArchiveProject(ctx context.Context, request ArchiveProjectRequestObject) (ArchiveProjectResponseObject, error)
+	// CreateProjectRepo Make a new repository for a project.
+	// (POST /api/projects/{project}/create-repo)
+	CreateProjectRepo(ctx context.Context, request CreateProjectRepoRequestObject) (CreateProjectRepoResponseObject, error)
 	// ExportProject Download a project's settings as a YAML file.
 	// (GET /api/projects/{project}/export)
 	ExportProject(ctx context.Context, request ExportProjectRequestObject) (ExportProjectResponseObject, error)
@@ -77844,6 +77987,39 @@ func (sh *strictHandler) ArchiveProject(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ArchiveProjectResponseObject); ok {
 		if err := validResponse.VisitArchiveProjectResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateProjectRepo operation middleware
+func (sh *strictHandler) CreateProjectRepo(w http.ResponseWriter, r *http.Request, project openapi_types.UUID) {
+	var request CreateProjectRepoRequestObject
+
+	request.Project = project
+
+	var body CreateProjectRepoJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateProjectRepo(ctx, request.(CreateProjectRepoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateProjectRepo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateProjectRepoResponseObject); ok {
+		if err := validResponse.VisitCreateProjectRepoResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

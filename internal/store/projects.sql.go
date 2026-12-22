@@ -133,6 +133,10 @@ INSERT INTO project_setups (project_id, location_id, naming_rule_id, template_id
     default_branch, repo_step, team_step, commit_step, problem)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
     $8, $9, $10, $11, $12)
+ON CONFLICT (project_id) DO UPDATE SET location_id = excluded.location_id, naming_rule_id = excluded.naming_rule_id,
+    template_id = excluded.template_id, provider = excluded.provider, full_name = excluded.full_name,
+    visibility = excluded.visibility, default_branch = excluded.default_branch, repo_step = excluded.repo_step,
+    team_step = excluded.team_step, commit_step = excluded.commit_step, problem = excluded.problem, updated_at = now()
 `
 
 type InsertProjectSetupParams struct {

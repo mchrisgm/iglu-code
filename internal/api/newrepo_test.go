@@ -456,3 +456,66 @@ func TestThePreviewFillsNameWithTheProjects(t *testing.T) {
 		t.Errorf("preview = %q", got.Name)
 	}
 }
+
+// POST /api/projects/{id}/create-repo (spec §28) makes a repository for a
+// project that exists, on the same path as a new project's.
+func TestANewRepositoryForAnExistingProject(t *testing.T) {
+	s, pool := authServer(t)
+	alice := signIn(t, s, "microsoft", "alice")
+	dave := signIn(t, s, "microsoft", "dave")
+	tokens := func(context.Context, string, string) (string, error) { return "tok", nil }
+	s.source = source.New(map[string]source.Provider{source.GitHub: source.MockProvider{Name: source.GitHub, Prefix: "tok", Made: &source.MockMade{}}}, tokens, sourceEnts{})
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO naming_rules (id, name, applies_to, template, user_editable) VALUES ('ds-repos', 'Data science', 'repo', 'ds-{project|kebab}', 'editable_within_rules');
+		INSERT INTO repo_locations (id, name, provider, org, github_team_slug, allowed_visibilities) VALUES ('ds', 'Data Science', 'github', 'firm-ds', 'missing', '{private}');
+		INSERT INTO policies (name, kind, fields) VALUES ('Proj', 'grant', '{"projects.enabled": true, "projects.max_projects": 5,
+			"projects.repo_locations": ["ds"], "projects.naming_rules": ["ds-repos"], "projects.repo_templates": ["blank"], "source.git_push": true}');
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, policies p WHERE g.name = 'Everyone' AND p.name = 'Proj'`); err != nil {
+		t.Fatal(err)
+	}
+	p := decode[ProjectDetail](t, send(s, http.MethodPost, "/api/projects", `{"name":"Risk Lab"}`, alice))
+	path := "/api/projects/" + p.Id.String()
+	expect := func(what, body string, who *http.Cookie, status int, code string) []byte {
+		t.Helper()
+		rec := send(s, http.MethodPost, path+"/create-repo", body, who)
+		if rec.Code != status || (code != "" && decode[Error](t, rec).Error != code) {
+			t.Errorf("%s: %d %s, want %d %s", what, rec.Code, rec.Body, status, code)
+		}
+		return rec.Body.Bytes()
+	}
+	body := `{"location":"ds","template":"blank"}`
+	expect("a stranger", body, dave, http.StatusNotFound, "not_found")
+	expect("without create_repos", body, alice, http.StatusForbidden, "forbidden")
+	if _, err := pool.Exec(t.Context(), `UPDATE policies SET fields = fields || '{"projects.create_repos": true}' WHERE name = 'Proj'`); err != nil {
+		t.Fatal(err)
+	}
+	expect("a location not given", `{"location":"nowhere"}`, alice, http.StatusUnprocessableEntity, "invalid")
+
+	rec := send(s, http.MethodPost, path+"/create-repo", body, alice)
+	got := decode[ProjectDetail](t, rec)
+	if rec.Code != http.StatusCreated || len(got.Repos) != 1 || got.Repos[0].FullName != "firm-ds/ds-risk-lab" || !got.Repos[0].Created ||
+		got.Setup == nil || got.Setup.TeamStep != SetupStepFailed || got.Setup.CommitStep != SetupStepPending {
+		t.Fatalf("create-repo = %d %s", rec.Code, rec.Body)
+	}
+	var audited int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'project.repo_create' AND outcome = 'success' AND target_id = $1`, p.Id.String()).Scan(&audited); err != nil || audited != 1 {
+		t.Errorf("audited = %d, %v", audited, err)
+	}
+	// A project has one setup record: the first must finish before another.
+	expect("an unfinished setup", `{"location":"ds","name":"ds-second"}`, alice, http.StatusConflict, "setup_unfinished")
+	if _, err := pool.Exec(t.Context(), `UPDATE project_setups SET team_step = 'done', commit_step = 'done', problem = ''`); err != nil {
+		t.Fatal(err)
+	}
+	// A taken name leaves the project as it was.
+	if taken := expect("a taken name", body, alice, http.StatusConflict, "name_taken"); !strings.Contains(string(taken), `"suggestion":"ds-risk-lab-2"`) {
+		t.Errorf("taken = %s", taken)
+	}
+	rec = send(s, http.MethodPost, path+"/create-repo", `{"location":"ds","name":"ds-risk-lab-2"}`, alice)
+	if got = decode[ProjectDetail](t, rec); rec.Code != http.StatusCreated || len(got.Repos) != 2 || got.Setup.FullName != "firm-ds/ds-risk-lab-2" || got.Setup.Template != nil {
+		t.Fatalf("a second repository = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, path+"/archive", "", alice); rec.Code != http.StatusOK {
+		t.Fatalf("archive = %d", rec.Code)
+	}
+	expect("an archived project", `{"location":"ds","name":"ds-third"}`, alice, http.StatusConflict, "archived")
+}

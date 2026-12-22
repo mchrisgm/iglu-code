@@ -70,8 +70,14 @@ export function previewBody(d: ProjectDraft) {
   return { rule: d.rule || undefined, project: d.name.trim(), name: d.name.trim(), location: d.location, edited: d.name_edit.trim() || undefined, group: d.group || undefined }
 }
 
+/** The form field a refusal's field names: the server says new_repo.location, the form location. */
+export const formField = (field: string) => (field === 'new_repo.name' ? 'repo_name' : field.replace(/^new_repo\./, ''))
+
+/** The fields the new-repository part of the form shows an error beside; the rest are shown under it. */
+export const shownFields = ['location', 'naming_rule', 'repo_name', 'template']
+
 /** The POST /api/projects body for a draft: only what the person chose. */
-export function newProjectBody(d: ProjectDraft) {
+export function newProjectBody(d: ProjectDraft): Record<string, unknown> {
   const body: Record<string, unknown> = { name: d.name.trim() }
   if (d.description.trim()) body.description = d.description.trim()
   if (d.group) body.group = d.group

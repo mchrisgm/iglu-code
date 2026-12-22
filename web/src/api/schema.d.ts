@@ -575,6 +575,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project}/create-repo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a new repository for a project.
+         * @description For its owner or a holder of `catalog.projects.manage`, made as that
+         *     person with their policies: the checks, naming rules, starters and
+         *     retry of `POST /api/projects` with `new_repo`. The project's one setup
+         *     record follows the newest repository, so 409 `setup_unfinished` while
+         *     the last one has a failed or waiting step. 409 `name_taken` with a
+         *     `suggestion`; the project is left as it was.
+         */
+        post: operations["createProjectRepo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}/members": {
         parameters: {
             query?: never;
@@ -14857,6 +14882,38 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    createProjectRepo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewProjectRepo"];
+            };
+        };
+        responses: {
+            /** @description The project with its new repository and setup steps. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            502: components["responses"]["Error"];
         };
     };
     setProjectMembers: {
