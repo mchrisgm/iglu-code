@@ -166,3 +166,12 @@ export function contextLines({ groups, igloos, conditions }: RequestContext): st
     `Will apply: ${applies.join('; ') || 'no conditions'}.`,
   ]
 }
+
+/** datasources.DrivePending, as the server words it. */
+const drivePending = 'It appears in /mnt/drives when the igloo next starts.'
+
+/** Whether a drive on a running igloo only appears after a restart (spec §8.4). */
+export function waitsForRestart(a: Attachment, sources: MySource[], justAttached: string): boolean {
+  if (a.reason === drivePending) return true
+  return a.source === justAttached && a.status === 'attached' && sources.some((s) => s.slug === a.source && kindOf(s.type) === 'Drives')
+}

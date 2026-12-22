@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askable, attachable, askBody, cardFacts, contextLines, ruleLines, kindOf, lockedBy, modeText, notesOf, optionFor, statusTone, unmetBy, viaText, type Attachment, type MySource } from './iglooDataView'
+import { askable, attachable, askBody, cardFacts, waitsForRestart, contextLines, ruleLines, kindOf, lockedBy, modeText, notesOf, optionFor, statusTone, unmetBy, viaText, type Attachment, type MySource } from './iglooDataView'
 
 const source = (slug: string, more: Partial<MySource> = {}): MySource => ({
   slug, name: slug, description: '', type: 'postgres', environment: 'uat', classification: 'internal', owners: [], tags: [], docs_url: '', options: [], ...more,
@@ -101,5 +101,13 @@ describe('the dialog’s data', () => {
       'Will apply: network access none; file download off or stricter; command audit on; only Mon-Fri 07:00-20:00.',
     ])
     expect(contextLines({ groups: [], igloos: [], conditions: [{}] })).toEqual(['Their groups: none.', 'Will apply: no conditions.'])
+  })
+  it('offers a restart for a drive that only a restart brings', () => {
+    const a = { source: 'd', status: 'attached', reason: 'It appears in /mnt/drives when the igloo next starts.' } as Attachment
+    expect(waitsForRestart(a, [], '')).toBe(true)
+    expect(waitsForRestart({ ...a, reason: '' }, [], '')).toBe(false)
+    // Just attached: the server has not said so yet.
+    expect(waitsForRestart({ ...a, reason: '' }, [source('d', { type: 'nfs' })], 'd')).toBe(true)
+    expect(waitsForRestart({ ...a, reason: '' }, [source('d')], 'd')).toBe(false)
   })
 })
