@@ -797,9 +797,26 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - References of every audited action ([docs/audit-events.md](docs/audit-events.md)) and every
   table ([docs/data-model.md](docs/data-model.md)), a threat model, a tutorial authoring
   guide, and admin pages for editor integrations and restoring a configuration.
+- Two guided samples, for analysts and for developers, with a "Run a sample" step on the
+  getting-started checklist. The policy field `learning.samples` hides them per group.
+- The Dashboard has quick starts, what waits for you, sections by state, and cards that show
+  sites, attached data, the template's vulnerabilities and when an idle igloo stops. The
+  less used buttons are under **More**, with **Reset** beside them.
+- **Repos** lists what you can clone, by provider, with branches: open one in a new igloo or
+  clone it into a running one. **Shared with me** lists the sites others share with you.
+- Search finds the repositories you can clone, and for admins suspended people, held site
+  names and other people's sites, within their scope.
+- Tutorials: a step can show a video from your own hosts (`learning.video_hosts`) and has
+  lists and links; the admin tutorials check that each step happened; authors can preview a
+  draft as a person would take it; an emergency stop can be tried on practice igloos alone.
+- `hosting.require_tutorials` keeps a person's sites from the whole firm until they have
+  passed the tutorials you name.
 
 ### Changed
 
+- **Times now show in the firm's time zone**, and dates you type are read in it. It is UTC
+  until you set **Settings → System → Display time zone** (`IGLU_DISPLAY_TZ`).
+- Analysts get JupyterLab as the default app when no policy sets one.
 - Pages load when first opened, so the first visit downloads less than half as much. If a
   page cannot load after an upgrade, Iglu says so and offers to reload.
 - Deleting an igloo now deletes its backups too. **On Proxmox, run
