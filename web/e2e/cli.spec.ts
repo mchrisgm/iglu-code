@@ -2,8 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Page } from '@playwright/test'
-import { expect, overflow, scan, settled, signInAs, skipFirstRun, test } from './helpers'
+import { expect, freshIgloo, overflow, removeIgloo, scan, settled, signInAs, skipFirstRun, test } from './helpers'
 
 // The real command against the real server (spec §24.7): sign-in, a site on
 // its .localhost name, a forwarded port and an admin who closes it.
@@ -17,38 +16,6 @@ const command = (program: string, config: string, ...args: string[]) => {
   child.stderr?.on('data', (b: Buffer) => (said += b.toString()))
   const ended = new Promise<number | null>((done) => child.on('close', done))
   return { said: () => said, ended, stop: () => child.kill('SIGINT') }
-}
-
-const removeIgloo = (page: Page, name: string) =>
-  page.evaluate(async (name) => {
-    const mine = async () => ((await (await fetch('/api/igloos')).json()) as { igloos: { id: string; name: string }[] }).igloos.filter((i) => i.name === name)
-    for (const i of await mine()) await fetch(`/api/igloos/${i.id}?confirm=${name}`, { method: 'DELETE' })
-    for (let tries = 0; tries < 150 && (await mine()).length > 0; tries++) await new Promise((r) => setTimeout(r, 200))
-  }, name)
-
-/** Makes a running igloo with this name, in place of one that an earlier run left. */
-const freshIgloo = async (page: Page, name: string, settings: Record<string, unknown> = {}) => {
-  await removeIgloo(page, name)
-  const made = await page.evaluate(
-    async ([name, settings]) => {
-      const res = await fetch('/api/igloos', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, description: 'Connections', template_id: 'base', settings: { 'igloos.cores': 2, 'igloos.memory_mb': 4096, 'igloos.disk_gb': 20, ...settings } }),
-      })
-      if (res.status !== 202) return { problem: `${res.status} ${await res.text()}` }
-      const { id } = (await res.json()) as { id: string }
-      for (let tries = 0; tries < 150; tries++) {
-        const { igloos } = (await (await fetch('/api/igloos')).json()) as { igloos: { id: string; status: string }[] }
-        if (igloos.some((i) => i.id === id && i.status === 'running')) return { id }
-        await new Promise((r) => setTimeout(r, 200))
-      }
-      return { problem: 'the igloo did not start in 30 seconds' }
-    },
-    [name, settings] as const,
-  )
-  expect(made.problem).toBeUndefined()
-  return made.id ?? ''
 }
 
 test('the iglu command reaches a site and a port, until an admin closes the tunnel', async ({ page, browser }, testInfo) => {

@@ -59,6 +59,8 @@ var mockPolicies = []struct {
 		"igloos.allowed_templates": []string{"base"}, "network.network_mode": "allowlist",
 		"features.terminal": true, "features.sudo": true, "features.docker": true, "features.snapshots": true, "features.reset": true,
 		"features.file_upload": "on", "features.file_download": "on", "saving.save_points_max": 5, "sync.local_ide": "ssh_gateway",
+		"sync.settings_sync": true, "sync.dotfiles": true,
+		"features.extensions": "allowlist", "features.extension_allowlist": []string{"charliermarsh.ruff", "ms-python.python", "redhat.vscode-yaml"},
 		"source.providers": []string{"github", "azure_devops"}, "source.git_push": true,
 		"runtimes.allowed":  map[string][]string{"python": {"3.12.*", "3.13.*"}, "node": {"22", "20"}, "ruff": {"0.8.*"}},
 		"runtimes.defaults": map[string]string{"python": "3.12", "node": "22", "ruff": "0.8"}, "secrets.personal": true,

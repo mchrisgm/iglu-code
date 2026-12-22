@@ -22,6 +22,8 @@ import { Access } from './Access'
 import { AdoPush } from './AdoPush'
 import { CommandLine } from './CommandLine'
 import { DataCredentials } from './DataCredentials'
+import { Dotfiles } from './Dotfiles'
+import { EditorSettings } from './EditorSettings'
 import { MyCrossings } from './MyCrossings'
 import { MySecrets } from './MySecrets'
 import { NudgeSetting } from './Nudge'
@@ -102,6 +104,8 @@ export function Profile() {
       <Sessions />
       {me.auth_provider !== 'breakglass' && <CommandLine />}
       {me.auth_provider !== 'breakglass' && <SshKeys />}
+      {me.auth_provider !== 'breakglass' && <EditorSettings />}
+      {me.auth_provider !== 'breakglass' && <Dotfiles />}
       <NudgeSetting />
       <section aria-labelledby="export-heading" data-tour="profile-export">
         <h2 id="export-heading">Your configuration</h2>
