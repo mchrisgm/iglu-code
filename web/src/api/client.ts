@@ -57,6 +57,9 @@ export function tagSource(from: string): () => void {
   }
 }
 
+/** Heard on the window when the server answers that the session has ended, so the frame can say it once for every page. */
+export const sessionEnded = 'iglu:session-ended'
+
 const fetched = (path: string, init?: RequestInit) => {
   const tagged = source && init?.method && init.method !== 'GET' ? { ...init, headers: { ...(init.headers as Record<string, string> | undefined), 'Iglu-Source': source } } : init
   return fetch(path, tagged).catch(() => {
@@ -85,6 +88,7 @@ async function call(path: string, init?: RequestInit): Promise<Response> {
   if (!res.ok) {
     // Errors carry a code and text a person can read (api/openapi.yaml, Error); a proxy's error page does not.
     const body = ((await res.json().catch(() => undefined)) ?? {}) as { error?: unknown; message?: unknown; details?: unknown }
+    if (res.status === 401 && body.error === 'unauthenticated' && typeof window !== 'undefined') window.dispatchEvent(new Event(sessionEnded))
     throw new ApiError(
       res.status,
       typeof body.message === 'string' ? body.message : '',

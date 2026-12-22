@@ -6,13 +6,13 @@ import { Palette } from './Palette'
 import { PageBoundary } from './PageBoundary'
 import { PickBanner } from './PickBanner'
 import { TutorialProvider } from './TutorialPlayer'
-import { getJSON, post, type AdminWarning, type Me } from '../api/client'
+import { getJSON, post, sessionEnded, type AdminWarning, type Me } from '../api/client'
 import { Button, ErrorState, Icon, Logo, Skeleton } from '../components'
 import { seesRequests } from './accessView'
 import { adminHome, adminSection, adminSections, opens } from './adminNav'
 import { ChangeReasonPrompt } from './ChangeReasonPrompt'
 import { bellLabel, countText, unreadEvent } from './notificationView'
-import { returnPath } from './roleDraft'
+import { returnPath, stepUp } from './roleDraft'
 import { openOnce, setupWords, type SetupState } from './setupView'
 import { freezeText, type Freeze } from './operationsView'
 import { bannerText, dotLabel, states, type StatusPage } from './statusView'
@@ -26,7 +26,7 @@ import { useLoad } from './useLoad'
  */
 export function Shell() {
   const navigate = useNavigate()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const me = useLoad(() => getJSON<Me>('/api/me'))
   // Before the pages render, so their first times are already in the firm's zone.
   if (me.status === 'ready') setZone(me.data.display_tz)
@@ -43,6 +43,15 @@ export function Shell() {
     const back = ready && returnPath(sessionStorage)
     if (back) navigate(back, { replace: true })
   }, [ready, navigate])
+
+  // A session can end under an open page (15 minutes without use, for an admin). What was typed stays on the page.
+  const [ended, setEnded] = useState(false)
+  useEffect(() => {
+    setEnded(false) // the new page asks the server again
+    const heard = () => setEnded(true)
+    window.addEventListener(sessionEnded, heard)
+    return () => window.removeEventListener(sessionEnded, heard)
+  }, [pathname])
 
   const status = useStatus(pathname, ready)
   const freezes = useFreezes(pathname, ready)
@@ -150,6 +159,14 @@ export function Shell() {
       {status && bannerText(status) && (
         <p className="banner" role="status" data-tour="status-incident-banner">
           <Icon name="alert" /> {bannerText(status)} <a href="/status">See the status page</a>
+        </p>
+      )}
+      {ready && ended && (
+        <p className="banner" role="alert" data-tour="session-ended">
+          <Icon name="alert" /> Your session has ended, so nothing here can load or save.{' '}
+          <Link to="/sign-in" onClick={() => stepUp.remember(sessionStorage, pathname + search, undefined)}>
+            Sign in again
+          </Link>
         </p>
       )}
       {signOutFailed && (

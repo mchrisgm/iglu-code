@@ -25,6 +25,23 @@ test('sign in through the mock picker, then sign out', async ({ page }) => {
   await expect(page).toHaveURL(/\/sign-in$/)
 })
 
+test('a session that ends under an open page says so and leads back to the page', async ({ page }) => {
+  await signInAs(page, 'Microsoft', 'Alice Adams')
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+  expect(await page.evaluate(async () => (await fetch('/auth/logout', { method: 'POST' })).ok)).toBe(true)
+  await page.getByRole('link', { name: 'Projects' }).click()
+  const ended = page.getByRole('alert').filter({ hasText: 'Your session has ended' })
+  await expect(ended).toBeVisible()
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  await ended.getByRole('link', { name: 'Sign in again' }).click()
+  await page.getByRole('link', { name: 'Sign in with Microsoft' }).click()
+  await page.getByRole('link', { name: 'Alice Adams' }).click()
+  await expect(page).toHaveURL(/\/projects$/)
+  await expect(page.getByRole('heading', { name: 'Projects', level: 1 })).toBeVisible()
+  await expect(ended).toBeHidden()
+})
+
 test('the GitHub picker lists only people with a GitHub account', async ({ page }) => {
   await signInAs(page, 'GitHub', 'Hugo Hale')
   await expect(page.locator('[data-tour="user-menu"]')).toContainText('Hugo Hale')
