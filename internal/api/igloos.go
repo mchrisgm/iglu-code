@@ -791,8 +791,10 @@ func (s *Server) onCard(ctx context.Context, ig igloos.Igloo, note igloos.Templa
 	if end, ok := igloos.IdleStopAt(ig); ok {
 		out.IdleStopAt = &end
 	}
-	if c := severityCounts(note.Scan.Counts); c.Critical+c.High > 0 {
-		out.TemplateVulnerabilities = &c
+	if note.Scan != nil {
+		if c := severityCounts(note.Scan.Counts); c.Critical+c.High > 0 {
+			out.TemplateVulnerabilities = &c
+		}
 	}
 	if s.dataAccess != nil {
 		attached, err := s.dataAccess.Attachments(ctx, ig.ID.String())

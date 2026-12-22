@@ -66,7 +66,7 @@ type Access struct {
 	DataIDs []string
 	// SharedSites are others' sites whose audience reaches them.
 	SharedSites []string
-	Reach   map[string]Reach
+	Reach       map[string]Reach
 }
 
 // Hit is one object found.

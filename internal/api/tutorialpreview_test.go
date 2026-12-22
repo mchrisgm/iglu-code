@@ -44,6 +44,21 @@ func TestTutorialPreviewAsAPerson(t *testing.T) {
 	if code, _ := preview("", alice); code != http.StatusForbidden {
 		t.Errorf("without learning.manage = %d", code)
 	}
+	// Across an information barrier she is not there at all.
+	research, trading := twoGroups(t, pool)
+	if _, err := pool.Exec(t.Context(), `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2), ($3, $4)`, research, carolID, trading, aliceID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `WITH b AS (INSERT INTO barriers (name, mode, enabled) VALUES ('Wall', 'block', true) RETURNING id)
+		INSERT INTO barrier_sides (barrier_id, group_id, side) SELECT id, $1::uuid, 'a' FROM b UNION ALL SELECT id, $2::uuid, 'b' FROM b`, research, trading); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := preview(aliceID, carol); code != http.StatusNotFound {
+		t.Errorf("across a barrier = %d %s", code, body)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE barriers SET enabled = false`); err != nil {
+		t.Fatal(err)
+	}
 	// Seeing another person's access needs roles.read as well.
 	rec := send(s, http.MethodPost, "/api/admin/roles", `{"name":"author","permissions":["learning.manage"]}`, carol)
 	if rec.Code != http.StatusCreated {

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/learning"
 )
@@ -280,6 +281,14 @@ func (s *Server) PreviewTutorial(ctx context.Context, req PreviewTutorialRequest
 		}
 		if !held.Authorize("roles.read", on).Allowed {
 			return refused{status: 403, body: Error{Error: "forbidden", Message: "Previewing with someone else's access needs roles.read."}}, nil
+		}
+		// What fills the preview is theirs, so a barrier hides them (spec §5.9).
+		stop, err := s.barrierStop(ctx, session, u.String(), barriers.Inspect)
+		if err != nil {
+			return nil, err
+		}
+		if stop != nil {
+			return refused{status: 404, body: Error{Error: "not_found", Message: "There is no such person."}}, nil
 		}
 		microsoft, err := s.roles.MicrosoftAccount(ctx, u.String())
 		if r, ok := refusal(err); ok {
