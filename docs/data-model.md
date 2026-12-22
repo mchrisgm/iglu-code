@@ -2410,6 +2410,7 @@ Igloos.
 | `scm_providers` | `text[]` | no | `'{}'::text[]` |
 | `save_points_bytes` | `bigint` | no | `0` |
 | `finish_after_jobs` | `jsonb` | yes |  |
+| `backups_bytes` | `bigint` | no | `0` |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (moved_from) REFERENCES igloos(id) ON DELETE SET NULL`
@@ -3403,6 +3404,7 @@ Hourly request counts.
 | `hour` | `timestamp with time zone` | no |  |
 | `requests` | `bigint` | no | `0` |
 | `errors` | `bigint` | no | `0` |
+| `bytes` | `bigint` | no | `0` |
 
 - `PRIMARY KEY (site_id, hour)`
 - `FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE`
@@ -3677,6 +3679,74 @@ Tutorial progress and training records.
 
 - `PRIMARY KEY (user_id, tutorial_id)`
 - `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+
+### Table `usage_hourly`
+
+Metering, chargeback and budgets.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `igloo_id` | `uuid` | no |  |
+| `hour` | `timestamp with time zone` | no |  |
+| `user_id` | `uuid` | no |  |
+| `billing_group_id` | `uuid` | yes |  |
+| `cost_centre` | `text` | no |  |
+| `igloo_name` | `text` | no |  |
+| `template_id` | `text` | no |  |
+| `cpu_core_hours_alloc` | `double precision` | no |  |
+| `cpu_core_hours_used` | `double precision` | no |  |
+| `mem_gb_hours_alloc` | `double precision` | no |  |
+| `mem_gb_hours_used` | `double precision` | no |  |
+| `disk_gb_hours_rootfs` | `double precision` | no |  |
+| `disk_gb_hours_snapshots` | `double precision` | no |  |
+| `disk_gb_hours_archive` | `double precision` | no |  |
+| `disk_gb_hours_backup` | `double precision` | no |  |
+| `disk_gb_hours_published` | `double precision` | no |  |
+| `egress_gb` | `double precision` | no |  |
+| `data_gb` | `double precision` | no |  |
+| `ai_requests_json` | `jsonb` | no | `'{}'::jsonb` |
+| `ai_gb` | `double precision` | no |  |
+| `site_requests` | `bigint` | no |  |
+| `site_gb` | `double precision` | no |  |
+| `job_hours` | `double precision` | no |  |
+| `gpu_hours_json` | `jsonb` | no | `'{}'::jsonb` |
+| `windows_vm_hours` | `double precision` | no |  |
+
+- `PRIMARY KEY (igloo_id, hour)`
+- Index `usage_hourly_group`: `(billing_group_id, hour)`
+- Index `usage_hourly_hour`: `(hour)`
+- Index `usage_hourly_user`: `(user_id, hour)`
+
+### Table `usage_samples`
+
+Metering.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `igloo_id` | `uuid` | no |  |
+| `minute` | `timestamp with time zone` | no |  |
+| `user_id` | `uuid` | no |  |
+| `billing_group_id` | `uuid` | yes |  |
+| `cost_centre` | `text` | no |  |
+| `igloo_name` | `text` | no |  |
+| `template_id` | `text` | no |  |
+| `status` | `text` | no |  |
+| `running` | `boolean` | no |  |
+| `cores` | `integer` | no |  |
+| `memory_mb` | `integer` | no |  |
+| `disk_gb` | `integer` | no |  |
+| `cpu_used` | `real` | no | `0` |
+| `memory_used_mb` | `integer` | no | `0` |
+| `save_points_bytes` | `bigint` | no | `0` |
+| `archive_bytes` | `bigint` | no | `0` |
+| `backups_bytes` | `bigint` | no | `0` |
+| `published_bytes` | `bigint` | no | `0` |
+| `gpu_model` | `text` | no | `''::text` |
+| `gpus` | `integer` | no | `0` |
+| `windows` | `boolean` | no | `false` |
+
+- `PRIMARY KEY (igloo_id, minute)`
+- Index `usage_samples_minute`: `(minute)`
 
 ### Table `user_data_keys`
 

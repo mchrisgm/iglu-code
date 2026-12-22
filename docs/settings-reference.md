@@ -3159,6 +3159,23 @@ Personal secrets per person. How many personal secrets a person may keep. 0 with
 
 ## Usage & billing
 
+### `usage.default_cost_centre`
+
+Cost centre when none is set. Who pays for an igloo whose billing group has no cost centre and whose owner has none in the directory. A change counts from the next hour.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"UNALLOCATED"` |
+| Subcategory | Cost centres |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `DEFAULT_COST_CENTRE` environment variable |
+
 ### `budget.hard_budget_stop`
 
 Stop at the budget. Whether going over a group's budget blocks new igloo starts for its members.
@@ -3530,7 +3547,7 @@ Keep notifications for. How many days a notification is kept, read or not.
 
 ### `privacy.retention_usage_months`
 
-Keep usage for. How many months hourly usage is kept: each igloo's egress totals and data source usage, which metering and AI usage reports read.
+Keep usage for. How many months hourly usage is kept: what each igloo had and used, its egress totals and data source usage, which usage, chargeback and AI usage reports read.
 
 | | |
 |---|---|

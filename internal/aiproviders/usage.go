@@ -75,16 +75,36 @@ func (p *Providers) Hosts(ctx context.Context) (hosts, suffixes []string, err er
 
 func names(all []Provider) (hosts, suffixes []string) {
 	hosts, suffixes = []string{}, []string{}
-	for _, pr := range all {
-		for _, d := range pr.EgressDomains {
-			if rest, ok := strings.CutPrefix(hostOf(d), "*"); ok {
-				suffixes = append(suffixes, rest)
-			} else {
-				hosts = append(hosts, hostOf(d))
-			}
+	for _, n := range named(all) {
+		if strings.HasPrefix(n.Host, ".") {
+			suffixes = append(suffixes, n.Host)
+		} else {
+			hosts = append(hosts, n.Host)
 		}
 	}
 	return hosts, suffixes
+}
+
+// Named is one host of a provider, or with a leading dot a suffix.
+type Named struct{ Provider, Host string }
+
+func named(all []Provider) []Named {
+	out := []Named{}
+	for _, pr := range all {
+		for _, d := range pr.EgressDomains {
+			out = append(out, Named{pr.ID, strings.TrimPrefix(hostOf(d), "*")})
+		}
+	}
+	return out
+}
+
+// Named lists every provider's hosts, for metering (spec §14.1).
+func (p *Providers) Named(ctx context.Context) ([]Named, error) {
+	all, err := p.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return named(all), nil
 }
 
 // attribute sums rows (newest day first) per provider, igloo and day, in

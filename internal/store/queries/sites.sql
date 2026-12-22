@@ -116,10 +116,10 @@ WITH v AS (
     ON CONFLICT (site_id, user_id) DO UPDATE SET last_seen = GREATEST(site_viewers.last_seen, EXCLUDED.last_seen),
         requests = site_viewers.requests + EXCLUDED.requests, unsummed = site_viewers.unsummed + EXCLUDED.unsummed
 )
-INSERT INTO site_request_hours (site_id, hour, requests, errors)
-VALUES (@site_id, date_trunc('hour', @at::timestamptz), @requests, @errors)
+INSERT INTO site_request_hours (site_id, hour, requests, errors, bytes)
+VALUES (@site_id, date_trunc('hour', @at::timestamptz), @requests, @errors, @bytes)
 ON CONFLICT (site_id, hour) DO UPDATE SET requests = site_request_hours.requests + EXCLUDED.requests,
-    errors = site_request_hours.errors + EXCLUDED.errors;
+    errors = site_request_hours.errors + EXCLUDED.errors, bytes = site_request_hours.bytes + EXCLUDED.bytes;
 
 -- name: SiteViewers :many
 SELECT v.user_id, u.display_name, v.first_seen, v.last_seen, v.requests

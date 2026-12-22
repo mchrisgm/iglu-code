@@ -107,6 +107,8 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `status_overrides` | a user id: who made or changed it | Status overrides | Admins | Until they expire |
 | `training_due` | user id, tutorials due and when | Required training | Policies | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `tutorial_progress` | user id, tutorial steps, quiz answers and scores | Tutorial progress and training records | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
+| `usage_hourly` | user id, igloo id and name, hourly totals | Metering, chargeback and budgets | usage_samples, the egress proxy, job runs | `privacy.retention_usage_months` |
+| `usage_samples` | user id, igloo id and name, per-minute size and use | Metering | Iglu, Proxmox | 7 days, then only usage_hourly |
 | `user_data_keys` | user id, data key (encrypted) | Encrypts the person's audit fields | Iglu | Destroyed with the person (crypto-shredding) |
 | `user_overrides` | user id, reason | Per-person setting overrides | Admins | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `users` | name, email, department, job title, cost centre, manager, persona, status | People | Entra ID, GitHub, invitations | `privacy.retention_inactive_viewers_days`; suspended people after `privacy.pseudonymise_delay_days` |

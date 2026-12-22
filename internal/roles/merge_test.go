@@ -46,6 +46,13 @@ func TestMergeMovesEverythingToTheUserKept(t *testing.T) {
 		SELECT id, owner_id, 'nightly', 'run_now', '["true"]', '/home/dev/work', 60 FROM igloos WHERE name = 'thesis'`)
 	exec(t, f.pool, "INSERT INTO job_runs (job_id, igloo_id, owner_id, trigger, igloo_was) SELECT id, igloo_id, owner_id, 'manual', 'running' FROM jobs")
 
+	exec(t, f.pool, "INSERT INTO data_usage (igloo_id, user_id, source_id, hour) SELECT $1, $1, id, now() FROM data_sources", gone)
+	exec(t, f.pool, `INSERT INTO usage_samples (igloo_id, minute, user_id, cost_centre, igloo_name, template_id, status, running, cores, memory_mb, disk_gb)
+		VALUES ($1, now(), $1, '100', 'thesis', '', 'running', true, 2, 4096, 20)`, gone)
+	exec(t, f.pool, `INSERT INTO usage_hourly (igloo_id, hour, user_id, cost_centre, igloo_name, template_id, cpu_core_hours_alloc, cpu_core_hours_used, mem_gb_hours_alloc,
+		mem_gb_hours_used, disk_gb_hours_rootfs, disk_gb_hours_snapshots, disk_gb_hours_archive, disk_gb_hours_backup, disk_gb_hours_published, egress_gb, data_gb, ai_gb,
+		site_requests, site_gb, job_hours, windows_vm_hours) VALUES ($1, date_trunc('hour', now()), $1, '100', 'thesis', '', 2, 1, 4, 1, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)`, gone)
+
 	renamed, err := f.Merge(ctx, admin, gone, kept)
 	if err != nil {
 		t.Fatalf("Merge: %v", err)
@@ -66,6 +73,8 @@ func TestMergeMovesEverythingToTheUserKept(t *testing.T) {
 		"SELECT count(*) FROM data_access_requests WHERE user_id = $1 AND status = 'pending'":                      1,
 		"SELECT count(*) FROM data_access_requests WHERE user_id = $1 AND status = 'withdrawn'":                    1,
 		"SELECT count(*) FROM data_access_grants WHERE user_id = $1":                                               1,
+		"SELECT count(*) FROM data_usage WHERE user_id = $1":                                                       1,
+		"SELECT count(*) FROM usage_samples s JOIN usage_hourly h ON h.user_id = s.user_id WHERE s.user_id = $1":   1,
 		"SELECT sum(connections) FROM egress_usage_hours WHERE user_id = $1":                                       5,
 		"SELECT count(*) FROM jobs j JOIN job_runs r ON r.job_id = j.id WHERE j.owner_id = $1 AND r.owner_id = $1": 1,
 	} {

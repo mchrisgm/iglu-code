@@ -132,9 +132,13 @@ var mergeMoves = []string{
 	"UPDATE jobs SET owner_id = $2 WHERE owner_id = $1",
 	"UPDATE job_runs SET owner_id = $2 WHERE owner_id = $1",
 	"UPDATE sites SET owner_id = $2 WHERE owner_id = $1",
-	// The connection counts name a user with no foreign key: they outlive one.
+	// Connection counts and metering name a user with no foreign key: they
+	// outlive one.
 	"UPDATE egress_usage SET user_id = $2 WHERE user_id = $1",
 	"UPDATE egress_decisions SET user_id = $2 WHERE user_id = $1",
+	"UPDATE data_usage SET user_id = $2 WHERE user_id = $1",
+	"UPDATE usage_samples SET user_id = $2 WHERE user_id = $1",
+	"UPDATE usage_hourly SET user_id = $2 WHERE user_id = $1",
 	`INSERT INTO egress_usage_hours AS u (igloo_id, user_id, host, hour, connections, bytes_up, bytes_down)
 	 SELECT igloo_id, $2, host, hour, connections, bytes_up, bytes_down FROM egress_usage_hours WHERE user_id = $1
 	 ON CONFLICT (igloo_id, user_id, host, hour) DO UPDATE SET connections = u.connections + excluded.connections,

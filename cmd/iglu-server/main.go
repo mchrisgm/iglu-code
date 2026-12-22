@@ -52,6 +52,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/live"
+	"github.com/mchrisgm/iglu-code/internal/metering"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/mock"
 	"github.com/mchrisgm/iglu-code/internal/naming"
@@ -717,6 +718,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	privacySvc := privacy.New(pool, auditLog, config)
 	privacySvc.Unstage = downloadRequests.Unstage
 	privacySvc.AIHosts = aiProviders.Hosts
+	meter := metering.New(pool, config)
+	meter.AI = aiProviders.Named
 	privacySvc.Staging = downloadRequests.Dir
 	privacySvc.AuditArchive = cfg.auditArchive
 	go monitor.Every(ctx, "privacy-purge", 10*time.Minute, nil, privacySvc.Nightly)
@@ -1001,6 +1004,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				go monitor.Every(ctx, "capacity-samples", time.Minute, nil, func(ctx context.Context) error {
 					return room.Sample(ctx, pve.Resources, sampled, time.Now())
 				})
+				// What each igloo has and uses, once a minute (spec §14.1). It looks
+				// twice as often, so a late tick skips no minute.
+				meter.Guests = pve.Resources
+				go monitor.Every(ctx, "metering", 30*time.Second, nil, meter.Pass)
 				// The cluster's backup jobs follow who may have backups (spec §15.3).
 				go monitor.Every(ctx, "backup-jobs", 10*time.Minute, nil, func(ctx context.Context) error {
 					return errors.Join(iglooRecords.SyncBackupJobs(ctx), iglooRecords.MeasureBackups(ctx))

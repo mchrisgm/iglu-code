@@ -561,6 +561,14 @@ var globalSettings = []Definition{
 		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
 	},
 	{
+		Key:   "usage.default_cost_centre",
+		Label: "Cost centre when none is set",
+		Help:  "Who pays for an igloo whose billing group has no cost centre and whose owner has none in the directory. A change counts from the next hour.",
+		Type:  TypeString, Default: "UNALLOCATED", Pattern: `^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,63}$`,
+		Category: "usage_billing", Subcategory: "Cost centres", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, EnvSeed: "DEFAULT_COST_CENTRE", Since: "0.1.0",
+	},
+	{
 		Key:   "hygiene.secret_rules",
 		Label: "Firm secret-scanning rules",
 		Help: "Rules igloos check commits and pushes with, beside gitleaks' built-in ones: each has an id, what it finds, " +
@@ -1426,7 +1434,7 @@ var globalSettings = []Definition{
 	{
 		Key:   "privacy.retention_usage_months",
 		Label: "Keep usage for",
-		Help:  "How many months hourly usage is kept: each igloo's egress totals and data source usage, which metering and AI usage reports read.",
+		Help:  "How many months hourly usage is kept: what each igloo had and used, its egress totals and data source usage, which usage, chargeback and AI usage reports read.",
 		Type:  TypeInt, Default: 25, Min: seconds(1), Max: seconds(120), Unit: "months",
 		Category: "privacy_records", Subcategory: "Retention", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
 	},

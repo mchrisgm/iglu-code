@@ -1,0 +1,260 @@
+package metering
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"math"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mchrisgm/iglu-code/internal/aiproviders"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
+	"github.com/mchrisgm/iglu-code/internal/store"
+	"github.com/mchrisgm/iglu-code/internal/store/storetest"
+)
+
+// values is a settings store for tests: JSON by key.
+type values map[string]string
+
+func (v values) Decode(key string, into any) error {
+	raw, ok := v[key]
+	if !ok {
+		return errors.New("no setting " + key)
+	}
+	return json.Unmarshal([]byte(raw), into)
+}
+
+type fixture struct {
+	pool           *pgxpool.Pool
+	svc            *Service
+	now            time.Time
+	owner, quant   string
+	igloo          string
+	guests         []proxmox.Resource
+	guestsErr      error
+	resourcesCalls int
+}
+
+func (f *fixture) row(t *testing.T, sql string, args ...any) (out string) {
+	t.Helper()
+	if err := f.pool.QueryRow(t.Context(), sql, args...).Scan(&out); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+	return out
+}
+
+func (f *fixture) exec(t *testing.T, sql string, args ...any) {
+	t.Helper()
+	if _, err := f.pool.Exec(t.Context(), sql, args...); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+}
+
+func (f *fixture) num(t *testing.T, sql string, args ...any) (out float64) {
+	t.Helper()
+	if err := f.pool.QueryRow(t.Context(), sql, args...).Scan(&out); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+	return out
+}
+
+// minutes meters n minutes from now on.
+func (f *fixture) minutes(t *testing.T, n int) {
+	t.Helper()
+	for range n {
+		if err := f.svc.Pass(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		f.now = f.now.Add(time.Minute)
+	}
+}
+
+// newFixture is Alice of cost centre 900 in Quant (cost centre 100), with a
+// running igloo of 4 cores, 8 GB and 20 GB that uses half its cores.
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	t.Parallel()
+	ctx := context.Background()
+	pool, err := store.Open(ctx, storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := store.Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	f := &fixture{pool: pool, now: time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)}
+	f.owner = f.row(t, `INSERT INTO users (display_name, cost_centre) VALUES ('Alice', '900') RETURNING id::text`)
+	f.quant = f.row(t, `INSERT INTO groups (name, cost_centre) VALUES ('Quant', '100') RETURNING id::text`)
+	f.igloo = f.row(t, `INSERT INTO igloos (owner_id, name, status, vmid, template_id, billing_group_id, settings_json)
+		VALUES ($1, 'risk', 'running', 200, 'base', $2, '{"igloos.cores": 4, "igloos.memory_mb": 8192, "igloos.disk_gb": 20}') RETURNING id::text`, f.owner, f.quant)
+	f.guests = []proxmox.Resource{{VMID: 200, Status: "running", CPU: 0.5, MaxCPU: 4, Mem: 2 << 30}}
+	f.svc = New(pool, values{"usage.default_cost_centre": `"UNALLOCATED"`})
+	f.svc.Now = func() time.Time { return f.now }
+	f.svc.Guests = func(context.Context, string) ([]proxmox.Resource, error) {
+		f.resourcesCalls++
+		if f.guestsErr != nil {
+			return nil, f.guestsErr
+		}
+		return f.guests, nil
+	}
+	f.svc.AI = func(context.Context) ([]aiproviders.Named, error) {
+		return []aiproviders.Named{{Provider: "anthropic", Host: "api.anthropic.com"}, {Provider: "copilot", Host: ".githubcopilot.com"}}, nil
+	}
+	return f
+}
+
+func near(got, want float64) bool { return math.Abs(got-want) < 0.001 }
+
+func TestAnHourIsWhatTheIglooHadAndUsed(t *testing.T) {
+	f := newFixture(t)
+	f.exec(t, `UPDATE igloos SET save_points_bytes = 10::bigint << 30, backups_bytes = 5::bigint << 30`)
+	site := f.row(t, `INSERT INTO sites (igloo_id, owner_id, name, type, folder, exposure, state) VALUES ($1, $2, 'risk-app', 'static_snapshot', '/workspace/site', 'private', 'live') RETURNING id::text`, f.igloo, f.owner)
+	f.exec(t, `INSERT INTO site_versions (site_id, number, files, bytes, manifest) VALUES ($1, 1, 1, 1::bigint << 30, '[]')`, site)
+	f.exec(t, `INSERT INTO site_request_hours (site_id, hour, requests, bytes) VALUES ($1, '2026-12-22 09:00Z', 7, 1::bigint << 29)`, site)
+	for _, e := range []struct {
+		host  string
+		conns int
+		gb    float64
+	}{{"pypi.org", 3, 1}, {"api.anthropic.com", 5, 0.25}, {"proxy.githubcopilot.com", 2, 0.25}} {
+		f.exec(t, `INSERT INTO egress_usage (igloo_id, user_id, host, minute, connections, bytes_up, bytes_down) VALUES ($1, $2, $3, '2026-12-22 09:10Z', $4, 0, $5)`,
+			f.igloo, f.owner, e.host, e.conns, int64(e.gb*(1<<30)))
+	}
+	src := f.row(t, `INSERT INTO data_sources (slug, name, type, environment, classification, owner_user_ids, auth_modes_allowed, discoverable)
+		VALUES ('trades', 'Trades', 'postgres', 'uat', 'internal', ARRAY[$1::uuid], '{service}', true) RETURNING id::text`, f.owner)
+	f.exec(t, `INSERT INTO data_usage (igloo_id, user_id, source_id, hour, bytes_up, bytes_down) VALUES ($1, $2, $3, '2026-12-22 09:00Z', 0, 2::bigint << 30)`, f.igloo, f.owner, src)
+	job := f.row(t, `INSERT INTO jobs (igloo_id, owner_id, name, type, argv_json, workdir, timeout_minutes) VALUES ($1, $2, 'load', 'run_now', '["true"]', '/home/dev/work', 60) RETURNING id::text`, f.igloo, f.owner)
+	f.exec(t, `INSERT INTO job_runs (job_id, igloo_id, owner_id, status, trigger, igloo_was, started_at, ended_at)
+		VALUES ($1, $2, $3, 'succeeded', 'manual', 'running', '2026-12-22 08:45Z', '2026-12-22 09:30Z')`, job, f.igloo, f.owner)
+
+	f.minutes(t, 61)
+
+	var got struct {
+		Cores, CoresUsed, Mem, MemUsed, Disk, Snapshots, Backup, Published, Egress, Data, AI, Site, Jobs float64
+		Requests                                                                                         int64
+		AIRequests, Group, CostCentre, Name                                                              string
+	}
+	if err := f.pool.QueryRow(t.Context(), `SELECT cpu_core_hours_alloc, cpu_core_hours_used, mem_gb_hours_alloc, mem_gb_hours_used, disk_gb_hours_rootfs,
+		disk_gb_hours_snapshots, disk_gb_hours_backup, disk_gb_hours_published, egress_gb, data_gb, ai_gb, site_gb, job_hours, site_requests,
+		ai_requests_json::text, billing_group_id::text, cost_centre, igloo_name FROM usage_hourly WHERE hour = '2026-12-22 09:00Z'`).Scan(
+		&got.Cores, &got.CoresUsed, &got.Mem, &got.MemUsed, &got.Disk, &got.Snapshots, &got.Backup, &got.Published, &got.Egress, &got.Data, &got.AI, &got.Site,
+		&got.Jobs, &got.Requests, &got.AIRequests, &got.Group, &got.CostCentre, &got.Name); err != nil {
+		t.Fatal(err)
+	}
+	for name, v := range map[string][2]float64{"cores": {got.Cores, 4}, "cores used": {got.CoresUsed, 2}, "memory": {got.Mem, 8}, "memory used": {got.MemUsed, 2},
+		"disk": {got.Disk, 20}, "save points": {got.Snapshots, 10}, "backups": {got.Backup, 5}, "published": {got.Published, 1}, "egress": {got.Egress, 1.5},
+		"data": {got.Data, 2}, "ai": {got.AI, 0.5}, "site": {got.Site, 0.5}, "jobs": {got.Jobs, 0.5}} {
+		if !near(v[0], v[1]) {
+			t.Errorf("%s = %v, want %v", name, v[0], v[1])
+		}
+	}
+	if got.Requests != 7 || got.AIRequests != `{"copilot": 2, "anthropic": 5}` {
+		t.Errorf("requests: site %d, ai %s", got.Requests, got.AIRequests)
+	}
+	if got.Group != f.quant || got.CostCentre != "100" || got.Name != "risk" {
+		t.Errorf("billed to %s %s %s", got.Group, got.CostCentre, got.Name)
+	}
+}
+
+func TestAMinuteIsCountedOnceAndASleepingIglooOnlyKeepsItsDisk(t *testing.T) {
+	f := newFixture(t)
+	for range 3 { // three servers, or one that looks more often than a minute
+		if err := f.svc.Pass(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		f.now = f.now.Add(10 * time.Second)
+	}
+	if n := f.num(t, `SELECT count(*) FROM usage_samples`); n != 1 || f.resourcesCalls != 1 {
+		t.Errorf("%v samples and %d reads of Proxmox in one minute, want 1 and 1", n, f.resourcesCalls)
+	}
+	f.now = f.now.Add(time.Minute)
+	f.exec(t, `UPDATE igloos SET status = 'saved'`)
+	f.minutes(t, 30)
+	if cores, disk := f.num(t, `SELECT cpu_core_hours_alloc FROM usage_hourly`), f.num(t, `SELECT disk_gb_hours_rootfs FROM usage_hourly`); !near(cores, 4.0/60) || !near(disk, 20*31.0/60) {
+		t.Errorf("cores %v, disk %v; want one minute of cores and 31 of disk", cores, disk)
+	}
+}
+
+func TestAChangeOfTeamCountsFromTheNextHour(t *testing.T) {
+	f := newFixture(t)
+	f.minutes(t, 30)
+	bob := f.row(t, `INSERT INTO users (display_name) VALUES ('Bob') RETURNING id::text`)
+	other := f.row(t, `INSERT INTO groups (name, cost_centre) VALUES ('Risk', '200') RETURNING id::text`)
+	f.exec(t, `UPDATE igloos SET owner_id = $1, billing_group_id = $2`, bob, other)
+	f.minutes(t, 40)
+	f.exec(t, `UPDATE groups SET cost_centre = '300' WHERE id = $1`, other)
+	f.minutes(t, 60)
+	for hour, want := range map[string]string{"09": f.owner + " 100", "10": bob + " 200", "11": bob + " 300"} {
+		if got := f.row(t, `SELECT user_id::text || ' ' || cost_centre FROM usage_hourly WHERE hour = ('2026-12-22 ' || $1 || ':00Z')::timestamptz`, hour); got != want {
+			t.Errorf("%s:00 is billed to %s, want %s", hour, got, want)
+		}
+	}
+}
+
+func TestTheCostCentreFallsBackToTheOwnersThenTheDefault(t *testing.T) {
+	f := newFixture(t)
+	f.exec(t, `UPDATE groups SET cost_centre = ''`)
+	f.minutes(t, 1)
+	f.exec(t, `UPDATE users SET cost_centre = ''`)
+	f.minutes(t, 1)
+	f.exec(t, `UPDATE igloos SET billing_group_id = NULL`)
+	f.minutes(t, 1)
+	if got := f.row(t, `SELECT string_agg(cost_centre, ' ' ORDER BY minute) FROM usage_samples`); got != "900 UNALLOCATED UNALLOCATED" {
+		t.Errorf("cost centres = %s", got)
+	}
+}
+
+func TestWithoutProxmoxTheAllocationStillCounts(t *testing.T) {
+	f := newFixture(t)
+	f.guestsErr = errors.New("no answer")
+	f.minutes(t, 1)
+	if n := f.num(t, `SELECT cores FROM usage_samples WHERE cpu_used = 0`); n != 4 {
+		t.Errorf("cores = %v", n)
+	}
+}
+
+func TestPracticeIgloosAndRequestsNotYetBuiltAreNotMetered(t *testing.T) {
+	f := newFixture(t)
+	f.exec(t, `UPDATE igloos SET practice = true, practice_tutorial = 'first-steps', expires_at = now() + interval '1 hour'`)
+	f.exec(t, `INSERT INTO igloos (owner_id, name, status) VALUES ($1, 'next', 'queued')`, f.owner)
+	f.minutes(t, 1)
+	if n := f.num(t, `SELECT count(*) FROM usage_samples`); n != 0 {
+		t.Errorf("%v samples", n)
+	}
+}
+
+func TestAGapInTheFoldingIsMadeUp(t *testing.T) {
+	f := newFixture(t)
+	f.minutes(t, 5)
+	f.exec(t, `INSERT INTO usage_samples (igloo_id, minute, user_id, cost_centre, igloo_name, template_id, status, running, cores, memory_mb, disk_gb)
+		SELECT igloo_id, m, user_id, cost_centre, igloo_name, template_id, status, running, cores, memory_mb, disk_gb
+		FROM (SELECT * FROM usage_samples LIMIT 1) s, generate_series('2026-12-22 10:00Z'::timestamptz, '2026-12-22 10:59Z', interval '1 minute') m`)
+	f.now = time.Date(2026, 12, 22, 14, 0, 0, 0, time.UTC)
+	f.minutes(t, 1)
+	if n := f.num(t, `SELECT cpu_core_hours_alloc FROM usage_hourly WHERE hour = '2026-12-22 10:00Z'`); !near(n, 4) {
+		t.Errorf("10:00 has %v core hours, want 4", n)
+	}
+}
+
+func TestSamplesGoAfterAWeekUnlessHeld(t *testing.T) {
+	f := newFixture(t)
+	f.minutes(t, 1)
+	f.exec(t, `UPDATE igloos SET legal_hold = true`)
+	f.now = f.now.Add(8 * 24 * time.Hour)
+	f.minutes(t, 1)
+	if n := f.num(t, `SELECT count(*) FROM usage_samples`); n != 2 {
+		t.Fatalf("%v samples with the igloo held, want 2", n)
+	}
+	f.exec(t, `UPDATE igloos SET legal_hold = false`)
+	f.now = f.now.Add(time.Hour)
+	f.minutes(t, 1)
+	if n := f.num(t, `SELECT count(*) FROM usage_samples`); n != 2 {
+		t.Errorf("%v samples, want the week-old one gone and 2 left", n)
+	}
+	if n := f.num(t, `SELECT count(*) FROM usage_hourly`); n < 2 {
+		t.Errorf("%v hourly rows, want them kept", n)
+	}
+}

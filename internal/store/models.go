@@ -720,6 +720,7 @@ type Igloo struct {
 	ScmProviders         []string
 	SavePointsBytes      int64
 	FinishAfterJobs      []byte
+	BackupsBytes         int64
 }
 
 type IglooDefinition struct {
@@ -1366,6 +1367,7 @@ type SiteRequestHour struct {
 	Hour     pgtype.Timestamptz
 	Requests int64
 	Errors   int64
+	Bytes    int64
 }
 
 type SiteSession struct {
@@ -1500,6 +1502,58 @@ type TutorialProgress struct {
 	StartedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
 	CompletedAt   pgtype.Timestamptz
+}
+
+type UsageHourly struct {
+	IglooID              pgtype.UUID
+	Hour                 pgtype.Timestamptz
+	UserID               pgtype.UUID
+	BillingGroupID       pgtype.UUID
+	CostCentre           string
+	IglooName            string
+	TemplateID           string
+	CpuCoreHoursAlloc    float64
+	CpuCoreHoursUsed     float64
+	MemGbHoursAlloc      float64
+	MemGbHoursUsed       float64
+	DiskGbHoursRootfs    float64
+	DiskGbHoursSnapshots float64
+	DiskGbHoursArchive   float64
+	DiskGbHoursBackup    float64
+	DiskGbHoursPublished float64
+	EgressGb             float64
+	DataGb               float64
+	AiRequestsJson       []byte
+	AiGb                 float64
+	SiteRequests         int64
+	SiteGb               float64
+	JobHours             float64
+	GpuHoursJson         []byte
+	WindowsVmHours       float64
+}
+
+type UsageSample struct {
+	IglooID         pgtype.UUID
+	Minute          pgtype.Timestamptz
+	UserID          pgtype.UUID
+	BillingGroupID  pgtype.UUID
+	CostCentre      string
+	IglooName       string
+	TemplateID      string
+	Status          string
+	Running         bool
+	Cores           int32
+	MemoryMb        int32
+	DiskGb          int32
+	CpuUsed         float32
+	MemoryUsedMb    int32
+	SavePointsBytes int64
+	ArchiveBytes    int64
+	BackupsBytes    int64
+	PublishedBytes  int64
+	GpuModel        string
+	Gpus            int32
+	Windows         bool
 }
 
 type User struct {
