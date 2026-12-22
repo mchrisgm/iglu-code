@@ -324,6 +324,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ChangeAIProvider":         "settings.manage",
 	"GetLearningReport":        "learning.report",
 	"ListAdminTutorials":       "learning.manage",
+	"PreviewTutorial":          "learning.manage",
 	"GetAdminTutorial":         "learning.manage",
 	"CreateTutorial":           "learning.manage",
 	"UploadTutorialImage":      "learning.manage",
@@ -530,7 +531,7 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	// selection, an import's validation a dry run, and the setup wizard's
 	// web zone test and starter set a test and a dry run; none changes anything.
 	// A message to an igloo's owner changes nothing of theirs (D-312).
-	changes := r.Method != http.MethodGet && r.Method != http.MethodHead && operation != "CheckAccess" && operation != "TestPackageRegistry" && operation != "TestDataSource" &&
+	changes := r.Method != http.MethodGet && r.Method != http.MethodHead && operation != "CheckAccess" && operation != "PreviewTutorial" && operation != "TestPackageRegistry" && operation != "TestDataSource" &&
 		operation != "ExportConfig" && operation != "ValidateConfigImport" && operation != "TestWebZone" && operation != "ValidateStarterSet" && operation != "SendIglooMessage"
 	if changes && time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
 		_ = stepUpRequired.write(w)
@@ -667,6 +668,9 @@ func (r refused) VisitActivateMyRoleResponse(w http.ResponseWriter) error { retu
 func (r refused) VisitChangeRoleResponse(w http.ResponseWriter) error     { return r.write(w) }
 func (r refused) VisitDeleteRoleResponse(w http.ResponseWriter) error     { return r.write(w) }
 func (r refused) VisitGetRoleImpactResponse(w http.ResponseWriter) error  { return r.write(w) }
+func (r refused) VisitPreviewTutorialResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
 func (r refused) VisitCreateRoleAssignmentResponse(w http.ResponseWriter) error {
 	return r.write(w)
 }

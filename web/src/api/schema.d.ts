@@ -2761,6 +2761,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/tutorials/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A draft tutorial as one person would take it.
+         * @description Live preview as a person (spec §29.3): whether they are offered it, and
+         *     its steps with those that do not apply left out and variables filled
+         *     from their access. Nothing is saved. Needs `learning.manage`; for
+         *     anyone but yourself, `roles.read` over them too.
+         */
+        post: operations["previewTutorial"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/tutorials/{tutorial}": {
         parameters: {
             query?: never;
@@ -17385,6 +17408,44 @@ export interface operations {
             403: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    previewTutorial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    document: components["schemas"]["TutorialDocument"];
+                    /**
+                     * Format: uuid
+                     * @description Whose access to use; yourself when left out.
+                     */
+                    user?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description What they would see. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Whether `requires` holds for them. */
+                        offered: boolean;
+                        steps: components["schemas"]["TutorialStep"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     getAdminTutorial: {

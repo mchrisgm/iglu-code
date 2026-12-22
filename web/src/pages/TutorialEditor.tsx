@@ -3,9 +3,10 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { ApiError, getJSON, sendFile, sendJSON } from '../api/client'
 import { Button, Checkbox, Dialog, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { stepUp } from './roleDraft'
+import { PersonPicker } from './PersonPicker'
 import { StepUp } from './StepUp'
 import { Markdown } from './TutorialPlayer'
-import { audienceWords, blankDocument, blankStep, cleaned, copyOf, forPersona, imageURL, moveStep, problems, type AdminTutorial, type AdminTutorialSummary, type DocumentStep, type TutorialDocument } from './tutorialEditView'
+import { audienceWords, blankDocument, blankStep, cleaned, copyOf, forPersona, imageURL, moveStep, previewPersonas, problems, type AdminTutorial, type AdminTutorialSummary, type DocumentStep, type TutorialDocument } from './tutorialEditView'
 import { startPick, takePick } from './tutorialPick'
 import { useLoad } from './useLoad'
 import { StepVideo } from './StepVideo'
@@ -557,15 +558,54 @@ function Preview({ doc, step = 0 }: { doc: TutorialDocument; step?: number }) {
   const [persona, setPersona] = useState('developer')
   const [at, setAt] = useState(step)
   useEffect(() => setAt(step), [step])
-  const s = doc.steps[Math.min(at, doc.steps.length - 1)]
+  const [user, setUser] = useState('')
+  // What the server showed, kept only while the draft it was made from stands.
+  const [seen, setSeen] = useState<{ doc: TutorialDocument; offered: boolean; steps: DocumentStep[] }>()
+  const [asking, setAsking] = useState(false)
+  const [failure, setFailure] = useState('')
+  const real = seen?.doc === doc ? seen : undefined
+  const steps = real ? real.steps : doc.steps
+  const place = Math.max(0, Math.min(at, steps.length - 1))
+  const s = steps[place]
+  const show = () => {
+    setAsking(true)
+    setFailure('')
+    sendJSON<{ offered: boolean; steps: DocumentStep[] }>('POST', `${path}/preview`, { document: cleaned(doc), user: user || undefined }).then(
+      (r) => {
+        setAsking(false)
+        setAt(0)
+        setSeen({ doc, ...r })
+      },
+      (e: unknown) => {
+        setAsking(false)
+        setFailure((e instanceof ApiError && e.detail) || 'Unable to show the preview. Check your connection and try again.')
+      },
+    )
+  }
   return (
     <aside className="tutorial-editor__preview" aria-label="Preview" data-tour="tutorial-preview">
       <h2>Preview</h2>
       <Select label="As" value={persona} onChange={(e) => setPersona(e.target.value)}>
-        <option value="developer">A developer</option>
-        <option value="analyst">An analyst</option>
-        <option value="other">Someone else</option>
+        {previewPersonas.map(([id, words]) => (
+          <option key={id} value={id}>
+            {words}
+          </option>
+        ))}
       </Select>
+      <PersonPicker label="With the access of" none="Yourself" value={user} onChange={(id) => (setUser(id), setSeen(undefined))} />
+      <Button loading={asking} onClick={show}>
+        Show what they would see
+      </Button>
+      {failure && (
+        <p className="notice notice--error" role="alert">
+          {failure}
+        </p>
+      )}
+      {real && (
+        <p className="rows__meta" role="status">
+          {real.offered ? 'Offered to them.' : 'Not offered to them: its rule does not hold.'} Showing {real.steps.length} of {doc.steps.length} steps.
+        </p>
+      )}
       <p className="rows__meta">
         {forPersona(doc, persona) ? (
           <StatusBadge tone="done">Recommended to them</StatusBadge>
@@ -577,7 +617,7 @@ function Preview({ doc, step = 0 }: { doc: TutorialDocument; step?: number }) {
       {s && (
         <div className="tutorial-editor__card">
           <p className="rows__meta">
-            Step {Math.min(at, doc.steps.length - 1) + 1} of {doc.steps.length} · {doc.duration_min} min
+            Step {place + 1} of {steps.length} · {doc.duration_min} min
           </p>
           <h3>{s.title || 'Untitled step'}</h3>
           {s.body && <Markdown className="tutorial__body" md={s.body} />}
@@ -598,10 +638,10 @@ function Preview({ doc, step = 0 }: { doc: TutorialDocument; step?: number }) {
           {s.complete_when?.event && <p className="rows__meta">Moves on when {s.complete_when.event} happens.</p>}
           {s.when && <p className="rows__meta">Only for people where “{s.when}” holds.</p>}
           <span className="page__actions">
-            <Button disabled={at === 0} onClick={() => setAt(at - 1)}>
+            <Button disabled={place === 0} onClick={() => setAt(place - 1)}>
               Back
             </Button>
-            <Button disabled={at >= doc.steps.length - 1} onClick={() => setAt(at + 1)}>
+            <Button disabled={place >= steps.length - 1} onClick={() => setAt(place + 1)}>
               Next
             </Button>
           </span>

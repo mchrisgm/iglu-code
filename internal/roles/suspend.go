@@ -155,3 +155,20 @@ func wasMerged(ctx context.Context, q *store.Queries, id pgtype.UUID) error {
 	}
 	return errNoPerson
 }
+
+// MicrosoftAccount reports whether a person can sign in with Microsoft,
+// without which no session of theirs holds a role.
+func (s *Service) MicrosoftAccount(ctx context.Context, userID string) (bool, error) {
+	var id pgtype.UUID
+	if id.Scan(userID) != nil {
+		return false, &Problem{"not_found", "There is no such person."}
+	}
+	person, err := store.New(s.pool).PersonForAccess(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, &Problem{"not_found", "There is no such person."}
+	}
+	if err != nil {
+		return false, fmt.Errorf("roles: person: %w", err)
+	}
+	return person.Microsoft, nil
+}

@@ -276,7 +276,7 @@ ids of their own that are not listed.
 
 ## Checking a tutorial
 
-The editor shows a preview as a persona you choose, and says what is wrong as you type. The
+The editor shows a preview, with a person's access if you choose one, and says what is wrong as you type. The
 import checks the same rules before anything is saved. A tutorial that ships with Iglu is
 checked by `make test`: its fields, its expressions, that somebody could be offered it, and that
 every target is in the web app.

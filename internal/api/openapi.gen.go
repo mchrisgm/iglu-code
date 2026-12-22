@@ -13861,6 +13861,16 @@ type CreateTutorialParams struct {
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
 }
 
+// PreviewTutorialJSONBody defines body for PreviewTutorial for application/json ContentType.
+type PreviewTutorialJSONBody struct {
+	// Document A tutorial in the built-in YAML format (spec §29.3), as JSON. CEL in
+	// `requires` and a step's `when` is checked on save.
+	Document TutorialDocument `json:"document"`
+
+	// User Whose access to use; yourself when left out.
+	User *openapi_types.UUID `json:"user,omitempty"`
+}
+
 // DeleteTutorialParams defines parameters for DeleteTutorial.
 type DeleteTutorialParams struct {
 	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
@@ -14704,6 +14714,9 @@ type SetTemplateStatusJSONRequestBody SetTemplateStatusJSONBody
 
 // CreateTutorialJSONRequestBody defines body for CreateTutorial for application/json ContentType.
 type CreateTutorialJSONRequestBody CreateTutorialJSONBody
+
+// PreviewTutorialJSONRequestBody defines body for PreviewTutorial for application/json ContentType.
+type PreviewTutorialJSONRequestBody PreviewTutorialJSONBody
 
 // ChangeTutorialJSONRequestBody defines body for ChangeTutorial for application/json ContentType.
 type ChangeTutorialJSONRequestBody ChangeTutorialJSONBody
@@ -15619,6 +15632,9 @@ type ServerInterface interface {
 	// CreateTutorial Publish a new custom tutorial.
 	// (POST /api/admin/tutorials)
 	CreateTutorial(w http.ResponseWriter, r *http.Request, params CreateTutorialParams)
+	// PreviewTutorial A draft tutorial as one person would take it.
+	// (POST /api/admin/tutorials/preview)
+	PreviewTutorial(w http.ResponseWriter, r *http.Request)
 	// DeleteTutorial Delete a custom tutorial.
 	// (DELETE /api/admin/tutorials/{tutorial})
 	DeleteTutorial(w http.ResponseWriter, r *http.Request, tutorial string, params DeleteTutorialParams)
@@ -25832,6 +25848,20 @@ func (siw *ServerInterfaceWrapper) CreateTutorial(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// PreviewTutorial operation middleware
+func (siw *ServerInterfaceWrapper) PreviewTutorial(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewTutorial(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteTutorial operation middleware
 func (siw *ServerInterfaceWrapper) DeleteTutorial(w http.ResponseWriter, r *http.Request) {
 
@@ -31013,6 +31043,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/tutorial-images/{image}", wrapper.GetTutorialImage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/tutorials", wrapper.ListAdminTutorials)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/tutorials", wrapper.CreateTutorial)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/tutorials/preview", wrapper.PreviewTutorial)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/tutorials/{tutorial}", wrapper.DeleteTutorial)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/tutorials/{tutorial}", wrapper.GetAdminTutorial)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/tutorials/{tutorial}", wrapper.ChangeTutorial)
@@ -51320,6 +51351,74 @@ func (response CreateTutorial422JSONResponse) VisitCreateTutorialResponse(w http
 	return err
 }
 
+type PreviewTutorialRequestObject struct {
+	Body *PreviewTutorialJSONRequestBody
+}
+
+type PreviewTutorialResponseObject interface {
+	VisitPreviewTutorialResponse(w http.ResponseWriter) error
+}
+
+type PreviewTutorial200JSONResponse struct {
+	// Offered Whether `requires` holds for them.
+	Offered bool           `json:"offered"`
+	Steps   []TutorialStep `json:"steps"`
+}
+
+func (response PreviewTutorial200JSONResponse) VisitPreviewTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewTutorial401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PreviewTutorial401JSONResponse) VisitPreviewTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewTutorial403JSONResponse Error
+
+func (response PreviewTutorial403JSONResponse) VisitPreviewTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewTutorial404JSONResponse Error
+
+func (response PreviewTutorial404JSONResponse) VisitPreviewTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteTutorialRequestObject struct {
 	Tutorial string `json:"tutorial"`
 	Params   DeleteTutorialParams
@@ -63315,6 +63414,9 @@ type StrictServerInterface interface {
 	// CreateTutorial Publish a new custom tutorial.
 	// (POST /api/admin/tutorials)
 	CreateTutorial(ctx context.Context, request CreateTutorialRequestObject) (CreateTutorialResponseObject, error)
+	// PreviewTutorial A draft tutorial as one person would take it.
+	// (POST /api/admin/tutorials/preview)
+	PreviewTutorial(ctx context.Context, request PreviewTutorialRequestObject) (PreviewTutorialResponseObject, error)
 	// DeleteTutorial Delete a custom tutorial.
 	// (DELETE /api/admin/tutorials/{tutorial})
 	DeleteTutorial(ctx context.Context, request DeleteTutorialRequestObject) (DeleteTutorialResponseObject, error)
@@ -71126,6 +71228,37 @@ func (sh *strictHandler) CreateTutorial(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateTutorialResponseObject); ok {
 		if err := validResponse.VisitCreateTutorialResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PreviewTutorial operation middleware
+func (sh *strictHandler) PreviewTutorial(w http.ResponseWriter, r *http.Request) {
+	var request PreviewTutorialRequestObject
+
+	var body PreviewTutorialJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PreviewTutorial(ctx, request.(PreviewTutorialRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewTutorial")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewTutorialResponseObject); ok {
+		if err := validResponse.VisitPreviewTutorialResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -4165,6 +4165,50 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/tutorials/preview:
+    post:
+      operationId: previewTutorial
+      summary: A draft tutorial as one person would take it.
+      description: |
+        Live preview as a person (spec §29.3): whether they are offered it, and
+        its steps with those that do not apply left out and variables filled
+        from their access. Nothing is saved. Needs `learning.manage`; for
+        anyone but yourself, `roles.read` over them too.
+      tags: [learning]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [document]
+              properties:
+                document: {$ref: "#/components/schemas/TutorialDocument"}
+                user:
+                  type: string
+                  format: uuid
+                  description: Whose access to use; yourself when left out.
+      responses:
+        "200":
+          description: What they would see.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [offered, steps]
+                properties:
+                  offered:
+                    type: boolean
+                    description: Whether `requires` holds for them.
+                  steps:
+                    type: array
+                    items: {$ref: "#/components/schemas/TutorialStep"}
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/tutorials/{tutorial}:
     get:
       operationId: getAdminTutorial

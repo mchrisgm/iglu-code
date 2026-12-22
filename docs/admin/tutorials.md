@@ -146,7 +146,10 @@ of 2 passed, 1 overdue"), so a reviewer can weigh it.
 Admin → Learning → **Tutorials** lists your own tutorials and the built-in ones. A
 built-in cannot be changed, so open it and choose **Duplicate to change it**, or
 start with **New tutorial**. The editor has the tutorial's details, its steps and a
-preview of the current step as a chosen persona sees it. For each step, choose the
+preview of the current step. **As** says whether it is recommended to any audience.
+**Show what they would see** fills in the variables and leaves out the steps that do not
+apply, using your own access or that of a person you choose under **With the access of**
+(someone else's needs `roles.read`, and is audited). For each step, choose the
 page and **Pick on the page**: Iglu opens that page with a bar at the top, and the
 next element you click is taken as the step's target instead of being used. You can
 also choose it from the list on the bar, and Esc cancels. Steps can end on an event

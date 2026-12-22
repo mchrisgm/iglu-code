@@ -47,6 +47,9 @@ export function moveStep(steps: DocumentStep[], i: number, delta: number): Docum
  */
 export const forPersona = (doc: TutorialDocument, persona: string) => doc.audience.includes('everyone') || doc.audience.includes(persona)
 
+/** Who a preview can be read as: every audience but everyone, and someone in none of them. */
+export const previewPersonas: [string, string][] = [...Object.entries(audienceWords).filter(([id]) => id !== 'everyone'), ['other', 'Someone else']]
+
 /** Where a tutorial image is served from. */
 export const imageURL = (id: string) => `/api/tutorial-images/${id}`
 
