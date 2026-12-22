@@ -189,7 +189,7 @@ function Listing({ iglooId, folder, chosen, onOpen, onChoose }: { iglooId: strin
           return (
             <li key={e.name}>
               {e.kind === 'dir' ? (
-                <Button variant="ghost" onClick={() => onOpen(p)}>{`${e.name}/`}</Button>
+                <Button variant="ghost" onClick={() => onOpen(p)}>{p === '@drives' ? 'Network drives/' : `${e.name}/`}</Button>
               ) : e.kind === 'file' ? (
                 <Checkbox
                   label={e.name}

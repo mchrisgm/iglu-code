@@ -947,6 +947,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/data/{source}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Try an attached source from inside the igloo.
+         * @description Only the igloo's owner, while it runs: the agent uses the delivered
+         *     files and the owner's credential, from the data broker, to run
+         *     SELECT 1, a directory listing or a HEAD request (spec §8.4). `ok` is
+         *     false with the reason when the source refuses. Audited as `data.test`.
+         */
+        post: operations["testIglooData"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}": {
         parameters: {
             query?: never;
@@ -8917,11 +8940,13 @@ export interface components {
              * @description How the person has the access. `external_member` is for information only. `pending_member` is someone invited into the group who never signed in; `user_name` is then their email.
              * @enum {string}
              */
-            subject_type: "membership" | "external_member" | "override" | "grant" | "role_assignment" | "barrier_crossing" | "pending_member";
-            /** @description The group of a membership, the person of an override, or the grant, role assignment or wall crossing. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`; with no group, the item is the roles the invitation pre-assigns. */
+            subject_type: "membership" | "external_member" | "override" | "grant" | "role_assignment" | "barrier_crossing" | "pending_member" | "data_grant";
+            /** @description The group of a membership, the person of an override, or the grant, role assignment, wall crossing or data access grant. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`; with no group, the item is the roles the invitation pre-assigns. */
             subject_id: string;
             /** @description For a wall crossing (spec §5.9), with whom and across which barrier. */
             crossing_detail?: string;
+            /** @description For a data access grant (spec §8.1), the source and the access. */
+            data_detail?: string;
             /** Format: uuid */
             group_id?: string;
             group_name?: string;
@@ -12064,6 +12089,20 @@ export interface components {
             reason: string;
             /** Format: date-time */
             attached_at: string;
+            /**
+             * Format: int64
+             * @description A drive's free space, when its node has it mounted and it answers.
+             */
+            free_bytes?: number;
+        };
+        IglooDataTest: {
+            ok: boolean;
+            /** @description What was tried, such as SELECT 1. */
+            check: string;
+            /** @description Why it failed. */
+            detail: string;
+            /** Format: int64 */
+            latency_ms: number;
         };
         DataSourceProbe: {
             /** @description host:port */
@@ -12188,6 +12227,21 @@ export interface components {
             note: string;
             /** Format: date-time */
             created_at: string;
+            context?: components["schemas"]["DataRequestContext"];
+        };
+        /** @description What approvers weigh a request by (spec §8.4). Only on requests waiting for the reader. */
+        DataRequestContext: {
+            /** @description The requester's groups. */
+            groups: string[];
+            /** @description The igloos the source is to be attached to. */
+            igloos: {
+                name: string;
+                network_mode: string;
+                file_download: string;
+                command_audit: boolean;
+            }[];
+            /** @description The conditions that will apply; all must hold. Empty when the rule is gone. */
+            conditions: components["schemas"]["DataConditions"][];
         };
         /** @description The firm's ruff and prettier configs and the checks igloos run on commit (spec §12.21). */
         CodeQualityProfile: {
@@ -14765,6 +14819,33 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    testIglooData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the igloo saw. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IglooDataTest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     getIgloo: {

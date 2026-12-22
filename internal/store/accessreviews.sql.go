@@ -456,6 +456,46 @@ func (q *Queries) ReviewCrossings(ctx context.Context) ([]ReviewCrossingsRow, er
 	return items, nil
 }
 
+const reviewDataGrants = `-- name: ReviewDataGrants :many
+SELECT g.id, g.user_id, g.source_id, s.owner_user_ids FROM data_access_grants g
+JOIN data_sources s ON s.id = g.source_id
+WHERE g.revoked_at IS NULL AND g.expires_at > now() ORDER BY s.name, g.approved_at
+`
+
+type ReviewDataGrantsRow struct {
+	ID           pgtype.UUID
+	UserID       pgtype.UUID
+	SourceID     pgtype.UUID
+	OwnerUserIds []pgtype.UUID
+}
+
+// The data grants in force with their source's owners, who review them
+// (spec §8.1).
+func (q *Queries) ReviewDataGrants(ctx context.Context) ([]ReviewDataGrantsRow, error) {
+	rows, err := q.db.Query(ctx, reviewDataGrants)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReviewDataGrantsRow
+	for rows.Next() {
+		var i ReviewDataGrantsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.SourceID,
+			&i.OwnerUserIds,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const reviewDueReviewers = `-- name: ReviewDueReviewers :many
 SELECT DISTINCT coalesce(reviewer_id::text, '')::text AS reviewer_id, reviewer_pool FROM access_review_items
 WHERE campaign_id = $1 AND decision IS NULL AND subject_type <> 'external_member'
@@ -587,7 +627,10 @@ SELECT i.id, i.campaign_id, i.subject_type, i.subject_id, i.group_id, i.user_id,
                      THEN ' (one ' || (bc.counterpart_json->>'kind') || ' only)' ELSE '' END || ', across ' || b.name
                  FROM barrier_crossings bc JOIN barriers b ON b.id = bc.barrier_id
                  LEFT JOIN users cu ON cu.id::text = coalesce(bc.counterpart_json->>'owner', bc.counterpart_json->>'id')
-                 WHERE i.subject_type = 'barrier_crossing' AND bc.id::text = i.subject_id), '')::text AS crossing_detail
+                 WHERE i.subject_type = 'barrier_crossing' AND bc.id::text = i.subject_id), '')::text AS crossing_detail,
+       coalesce((SELECT ds.name || ' (' || replace(dg.mode, '_', '-') || ')'
+                 FROM data_access_grants dg JOIN data_sources ds ON ds.id = dg.source_id
+                 WHERE i.subject_type = 'data_grant' AND dg.id::text = i.subject_id), '')::text AS data_detail
 FROM access_review_items i
 JOIN access_review_campaigns c ON c.id = i.campaign_id
 LEFT JOIN groups g ON g.id = i.group_id
@@ -626,6 +669,7 @@ type ReviewItemsRow struct {
 	LastIglooActivityAt pgtype.Timestamptz
 	GroupPolicies       []byte
 	CrossingDetail      string
+	DataDetail          string
 }
 
 // A campaign's items, or those a reviewer may decide in open campaigns (with the
@@ -671,6 +715,7 @@ func (q *Queries) ReviewItems(ctx context.Context, arg ReviewItemsParams) ([]Rev
 			&i.LastIglooActivityAt,
 			&i.GroupPolicies,
 			&i.CrossingDetail,
+			&i.DataDetail,
 		); err != nil {
 			return nil, err
 		}
@@ -913,6 +958,24 @@ WHERE id::text = $1::text AND status = 'approved'
 
 func (q *Queries) RevokeReviewedCrossing(ctx context.Context, id string) (int64, error) {
 	result, err := q.db.Exec(ctx, revokeReviewedCrossing, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const revokeReviewedDataGrant = `-- name: RevokeReviewedDataGrant :execrows
+UPDATE data_access_grants SET revoked_at = now(), revoked_by = $1::uuid
+WHERE id::text = $2::text AND revoked_at IS NULL AND expires_at > now()
+`
+
+type RevokeReviewedDataGrantParams struct {
+	RevokedBy pgtype.UUID
+	ID        string
+}
+
+func (q *Queries) RevokeReviewedDataGrant(ctx context.Context, arg RevokeReviewedDataGrantParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeReviewedDataGrant, arg.RevokedBy, arg.ID)
 	if err != nil {
 		return 0, err
 	}

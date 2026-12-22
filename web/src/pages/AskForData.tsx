@@ -1,12 +1,15 @@
 import { useId, useState, type FormEvent } from 'react'
-import { ApiError, sendJSON } from '../api/client'
-import { Button, Dialog, Select, TextField } from '../components'
+import { ApiError, getJSON, sendJSON } from '../api/client'
+import { Button, Checkbox, Dialog, Select, TextField } from '../components'
 import { daysWords } from './accessView'
-import { askable, modeText, type MySource } from './iglooDataView'
+import { askable, askBody, kindOf, modeText, type MySource } from './iglooDataView'
+import type { Igloo } from './iglooView'
+import { useLoad } from './useLoad'
 
 /**
  * Asking a source's owners for access (spec §8.4): the mode, why, and for
- * how long, up to what the rule allows. Named igloos get it once approved.
+ * how long, up to what the rule allows, for a drive which folders, and which
+ * igloos get it once approved.
  */
 export function AskForData({ source, igloos = [], onClose, onDone }: { source: MySource; igloos?: string[]; onClose: () => void; onDone: () => void }) {
   const formId = useId()
@@ -16,6 +19,11 @@ export function AskForData({ source, igloos = [], onClose, onDone }: { source: M
   const maxDays = option?.max_grant_days || 365
   const [days, setDays] = useState(String(maxDays))
   const [justification, setJustification] = useState('')
+  const [folders, setFolders] = useState('')
+  const [picked, setPicked] = useState(igloos)
+  const mine = useLoad(() => getJSON<{ igloos: Igloo[] }>('/api/igloos'))
+  const foldersId = useId()
+  const drive = kindOf(source.type) === 'Drives'
   const [asked, setAsked] = useState(false)
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState<{ field?: string; detail: string }>()
@@ -30,7 +38,7 @@ export function AskForData({ source, igloos = [], onClose, onDone }: { source: M
     setRefused(undefined)
     if (daysProblem || !why) return
     setBusy(true)
-    sendJSON('POST', '/api/data-access-requests', { source: source.slug, mode, justification: why, days: n, igloos }).then(onDone, (error: unknown) => {
+    sendJSON('POST', '/api/data-access-requests', askBody(source, { mode, justification: why, days: n, folders, igloos: picked })).then(onDone, (error: unknown) => {
       setBusy(false)
       const { detail, details } = error instanceof ApiError ? error : new ApiError(0)
       setRefused({ field: typeof details.field === 'string' ? details.field : undefined, detail: detail || 'Unable to send the request. Check your connection and try again.' })
@@ -80,8 +88,39 @@ export function AskForData({ source, igloos = [], onClose, onDone }: { source: M
           inputMode="numeric"
           required
         />
+        {drive && (
+          <div className="field">
+            <label className="field__label" htmlFor={foldersId}>
+              Folders (optional)
+            </label>
+            <textarea
+              id={foldersId}
+              className="field__input field__input--area"
+              rows={2}
+              value={folders}
+              onChange={(e) => setFolders(e.target.value)}
+              aria-invalid={refused?.field === 'subpaths' || undefined}
+              aria-describedby={`${foldersId}-help`}
+              spellCheck={false}
+              maxLength={2000}
+              data-tour="ask-data-folders"
+            />
+            <p id={`${foldersId}-help`} className="field__help">
+              Narrower folders, one per line, from the share’s root. Empty asks for all the rule allows.
+            </p>
+            {refused?.field === 'subpaths' && <p className="field__error">{refused.detail}</p>}
+          </div>
+        )}
+        {mine.status === 'ready' && mine.data.igloos.length > 0 && (
+          <fieldset className="checks" data-tour="ask-data-igloos">
+            <legend>Attach it to these igloos once approved</legend>
+            {mine.data.igloos.map((ig) => (
+              <Checkbox key={ig.id} label={ig.name} checked={picked.includes(ig.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, ig.id] : picked.filter((i) => i !== ig.id))} />
+            ))}
+          </fieldset>
+        )}
       </form>
-      {refused && !['justification', 'days'].includes(refused.field ?? '') && (
+      {refused && !['justification', 'days', 'subpaths'].includes(refused.field ?? '') && (
         <p className="notice notice--error" role="alert">
           {refused.detail}
         </p>

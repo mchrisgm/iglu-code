@@ -103,9 +103,14 @@ func mounts(iglooID string, src Source, use Use) []mount {
 	req := hostapi.MountRequest{Type: src.Type, SMBVersion: c.MinDialect, Seal: c.Seal}
 	if src.Type == "nfs" {
 		base, sep = c.Server+":"+strings.TrimSuffix(c.Export, "/"), "/"
-		req.SMBVersion = ""
-	} else if req.SMBVersion == "" {
-		req.SMBVersion = "3.1.1"
+		req.SMBVersion, req.NFSVersion = "", c.NFSVersion
+		for _, o := range c.Options {
+			if v, ok := strings.CutPrefix(o, "sec="); ok {
+				req.Sec = v
+			}
+		}
+	} else {
+		req.SMBVersion, req.NoDFS = cmpOr(req.SMBVersion, "3.1.1"), !c.DFS
 	}
 	paths := use.Subpaths
 	if len(paths) == 0 {

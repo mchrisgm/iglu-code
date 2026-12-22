@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"mime"
@@ -23,6 +25,27 @@ var (
 	agentUnanswered = refused{status: http.StatusBadGateway, body: Error{Error: "agent_unavailable", Message: "The igloo's agent did not answer. Try again in a moment."}}
 	notRunning      = refused{status: http.StatusConflict, body: Error{Error: "not_running", Message: "Start the igloo to download files from it."}}
 )
+
+const noDrives = "Your policy does not allow taking files from network drives."
+
+// drivesAllowed is data.download_from_drives for the igloo's owner: without
+// it the viewer and the download panel refuse paths on drives (spec §8.5).
+func (s *Server) drivesAllowed(ctx context.Context, owner string) (bool, error) {
+	if s.entitlements == nil {
+		return false, nil
+	}
+	fields, err := s.entitlements.For(ctx, owner)
+	if err != nil {
+		return false, err
+	}
+	var allowed bool
+	if f, ok := fields["data.download_from_drives"]; ok {
+		if err := json.Unmarshal(f.Value, &allowed); err != nil {
+			return false, fmt.Errorf("data.download_from_drives: %w", err)
+		}
+	}
+	return allowed, nil
+}
 
 // downloadIgloo is the caller's own igloo whose downloads are not off
 // (spec §16.2: the owner asks, through the Downloads panel only).
@@ -56,6 +79,14 @@ func (s *Server) ListDownloadFiles(ctx context.Context, request ListDownloadFile
 	if ref != nil {
 		return *ref, nil
 	}
+	_, drive := agentapi.DrivePath(pathOf(request.Params.Path))
+	drives, err := s.drivesAllowed(ctx, ig.OwnerID.String())
+	if err != nil {
+		return nil, err
+	}
+	if drive && !drives {
+		return refused{status: http.StatusForbidden, body: Error{Error: "forbidden", Message: noDrives}}, nil
+	}
 	l, err := s.igloos.WorkFiles(ctx, ig, pathOf(request.Params.Path))
 	if r, ok := downloadAgentRefusal(ctx, err); ok {
 		return r, nil
@@ -68,6 +99,14 @@ func (s *Server) ListDownloadFiles(ctx context.Context, request ListDownloadFile
 	}, len(l.Entries))}
 	for i, e := range l.Entries {
 		out.Entries[i].Kind, out.Entries[i].Modified, out.Entries[i].Name, out.Entries[i].Size = e.Kind, e.Modified, e.Name, e.Size
+	}
+	if drives && l.Path == "." {
+		out.Entries = append(out.Entries, struct {
+			Kind     string    `json:"kind"`
+			Modified time.Time `json:"modified"`
+			Name     string    `json:"name"`
+			Size     int64     `json:"size"`
+		}{Kind: "dir", Name: agentapi.DriveFolder})
 	}
 	return out, nil
 }
@@ -85,6 +124,15 @@ func (s *Server) CreateDownloadRequest(ctx context.Context, request CreateDownlo
 		return notRunning, nil
 	}
 	session, _ := currentSession(ctx)
+	if slices.ContainsFunc(request.Body.Paths, func(p string) bool { _, ok := agentapi.DrivePath(p); return ok }) {
+		drives, err := s.drivesAllowed(ctx, session.UserID)
+		if err != nil {
+			return nil, err
+		}
+		if !drives {
+			return refused{status: http.StatusUnprocessableEntity, body: Error{Error: "invalid", Message: noDrives}}, nil
+		}
+	}
 	ask := downloads.Ask{IglooID: ig.ID.String(), IglooName: ig.Name, RequesterID: session.UserID, Settings: ig.SettingsJson,
 		Paths: request.Body.Paths, Justification: deref(request.Body.Justification)}
 	var agentErr error

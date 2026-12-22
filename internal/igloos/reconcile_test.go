@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
+	"github.com/mchrisgm/iglu-code/internal/packages"
 	"log/slog"
 	"maps"
+	"net/http/httptest"
 	"net/netip"
 	"net/url"
 	"reflect"
@@ -544,8 +547,15 @@ func TestReconcileOpensTheFirewallToAttachedDataAndClosesItWhenAccessEnds(t *tes
 	vmid := f.vmidOf(t, id)
 	allowed := func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")} }
 	catalog, access := datasources.NewCatalog(f.pool, allowed), datasources.NewAccess(f.pool)
+	// The source's own CA bundle must reach the igloo's trust store (§8.1).
+	tlsServer := httptest.NewTLSServer(nil)
+	t.Cleanup(tlsServer.Close)
+	if _, err := packages.NewCABundles(f.pool).Create(ctx, "warehouse-ca", packages.CABundleDraft{Name: "Warehouse CA",
+		PEM: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: tlsServer.Certificate().Raw}))}); err != nil {
+		t.Fatal(err)
+	}
 	src, err := catalog.Create(ctx, "warehouse", datasources.Draft{Name: "Warehouse", Type: "postgres", Environment: "uat", Classification: "internal",
-		Owners: []string{f.owner}, Config: datasources.Config{Host: "10.20.1.5", Database: "w"}, AuthModes: []string{"user_password"}, Enabled: true})
+		Owners: []string{f.owner}, Config: datasources.Config{Host: "10.20.1.5", Database: "w", CABundle: "warehouse-ca"}, AuthModes: []string{"user_password"}, Enabled: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -610,6 +620,9 @@ func TestReconcileOpensTheFirewallToAttachedDataAndClosesItWhenAccessEnds(t *tes
 	// §7.5: a source reached directly skips the proxy; an HTTPS API does not.
 	if got := agent.applied[len(agent.applied)-1].NoProxy; got != "localhost,127.0.0.1,::1,10.77.0.2,10.20.1.5" {
 		t.Errorf("no_proxy %q", got)
+	}
+	if got := agent.applied[len(agent.applied)-1].Packages; len(got) != 1 || got[0].Path != agentapi.CADir+"warehouse-ca-1.crt" {
+		t.Errorf("CA files %+v", got)
 	}
 	// The gateway forwards to the address; an entry added by hand stays.
 	if set, _ := f.fake.IPSet(ctx, ServicesIPSet); len(set) != 1 || set[0] != (proxmox.IPSetEntry{CIDR: "10.20.1.5", Comment: "iglu:data"}) {
@@ -759,8 +772,15 @@ func TestReconcileClosesDataThoughTheAgentDoesNotAnswer(t *testing.T) {
 	vmid := f.vmidOf(t, id)
 	allowed := func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")} }
 	catalog, access := datasources.NewCatalog(f.pool, allowed), datasources.NewAccess(f.pool)
+	// The source's own CA bundle must reach the igloo's trust store (§8.1).
+	tlsServer := httptest.NewTLSServer(nil)
+	t.Cleanup(tlsServer.Close)
+	if _, err := packages.NewCABundles(f.pool).Create(ctx, "warehouse-ca", packages.CABundleDraft{Name: "Warehouse CA",
+		PEM: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: tlsServer.Certificate().Raw}))}); err != nil {
+		t.Fatal(err)
+	}
 	src, err := catalog.Create(ctx, "warehouse", datasources.Draft{Name: "Warehouse", Type: "postgres", Environment: "uat", Classification: "internal",
-		Owners: []string{f.owner}, Config: datasources.Config{Host: "10.20.1.5", Database: "w"}, AuthModes: []string{"user_password"}, Enabled: true})
+		Owners: []string{f.owner}, Config: datasources.Config{Host: "10.20.1.5", Database: "w", CABundle: "warehouse-ca"}, AuthModes: []string{"user_password"}, Enabled: true})
 	if err != nil {
 		t.Fatal(err)
 	}

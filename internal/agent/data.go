@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"syscall"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/hostapi"
 )
 
 // The files apply-data owns (spec §8.6). Each is written whole from what
@@ -132,6 +134,48 @@ func writeData(root string, sources []agentapi.DataSource) error {
 			_, err = replace(filepath.Join(root, p), []byte(content), 0o644)
 		}
 		if err != nil {
+			return err
+		}
+	}
+	return linkDrives(root, home, sources)
+}
+
+// linkDrives keeps ~/drives/<slug> pointing at each attached drive (spec
+// §8.1). Only links to DrivesRoot are the agent's to remove, and a name the
+// person already uses is left as it is.
+func linkDrives(root string, home *os.Root, sources []agentapi.DataSource) error {
+	const dir = "drives"
+	var want []string
+	for _, s := range sources {
+		if s.Type == "smb" || s.Type == "nfs" {
+			want = append(want, s.Slug)
+		}
+	}
+	if len(want) > 0 {
+		if err := devDirs(root, dir); err != nil {
+			slog.Warn("the drive links were not made", "error", err.Error())
+			return nil
+		}
+	}
+	// O_DIRECTORY: as above, a pipe at the name is not waited on.
+	d, err := home.OpenFile(dir, os.O_RDONLY|syscall.O_DIRECTORY, 0)
+	if err != nil {
+		return nil // no drives folder, so no links
+	}
+	names, err := d.Readdirnames(-1)
+	if err := errors.Join(err, d.Close()); err != nil {
+		return err
+	}
+	for _, n := range names {
+		name := filepath.Join(dir, n)
+		if to, err := home.Readlink(name); err == nil && strings.HasPrefix(to, hostapi.DriveMount+"/") && !slices.Contains(want, n) {
+			if err := home.Remove(name); err != nil {
+				return err
+			}
+		}
+	}
+	for _, slug := range want {
+		if err := home.Symlink(hostapi.DriveMount+"/"+slug, filepath.Join(dir, slug)); err != nil && !errors.Is(err, fs.ErrExist) {
 			return err
 		}
 	}
@@ -313,6 +357,7 @@ func dataFiles(sources []agentapi.DataSource) map[string]string {
 			if len(s.URLs) > 0 {
 				vars = append(vars, [2]string{"URL", s.URLs[0]})
 			}
+			vars = append(vars, [2]string{"HEADER", set["header"]})
 		}
 		if dsn != "" {
 			vars = append(vars, [2]string{"DSN", dsn})

@@ -88,11 +88,14 @@ connections are not ended when access goes. Mock mode uses an in-memory helper.
 | `adopt_guest` | Takes over a container from a failed node (spec §15.3): moves `/etc/pve/nodes/<from>/lxc/<vmid>.conf` to this node's folder, Proxmox's manual recovery. Refused unless `/etc/pve/.members` shows this node's partition quorate and `<from>` a member that is offline; one already here is fine. Iglu asks only after an admin confirms the failed node is powered off. |
 
 SMB mounts use `vers=` (3.1.1 unless the source allows an older SMB 3), `seal` when
-asked, `ro` or `rw`, the credentials file, `uid=101000,gid=101000` (the igloo's dev
-user through the unprivileged offset), `file_mode=0640,dir_mode=0750` (`0660` and
-`0770` for rw) and `nosuid,nodev,noexec`. NFS mounts use `ro` or `rw` with
+asked and `sign` otherwise, `nodfs` unless the source follows DFS referrals, `ro` or
+`rw`, the credentials file, `uid=101000,gid=101000` (the igloo's dev user through the
+unprivileged offset), `file_mode=0640,dir_mode=0750` (`0660` and `0770` for rw) and
+`nosuid,nodev,noexec`. NFS mounts use the source's `vers=` (4.1 or 4.2) and `sec=`
+(`sys` or `krb5`, when set), `ro` or `rw`, and
 `nosuid,nodev,noexec`. The credentials file is dropped as soon as the mount has been
-tried, whether it worked or not. The node needs `cifs-utils`, `nfs-common` and `conntrack`.
+tried, whether it worked or not. iglu-hostd refuses request fields it does not know,
+so upgrade it on every node before the server. The node needs `cifs-utils`, `nfs-common` and `conntrack`.
 
 Every action is `POST /<action>` with a JSON body; unknown actions and unknown
 fields are refused. Read what it did with `journalctl -u iglu-hostd`.

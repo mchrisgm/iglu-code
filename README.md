@@ -224,6 +224,8 @@ wins. A value that is not valid stops the server from starting.
 | `IGLU_SUBNET` | `"10.77.0.0/22"` | `network.igloo_subnet`: The IPv4 network igloos get their fixed addresses from, such as 10.77.0.0/22. The gateway, Iglu's internal address and the resolver are never given to an igloo. Changing it does not move igloos that already have an address. |
 | `PVE_BRIDGE` | `"vmbr1"` | `network.igloo_bridge`: The Proxmox bridge (or SDN VNet) igloos are attached to. It must carry only igloo traffic. |
 | `IGLU_GATEWAY_IP` | `"10.77.0.1"` | `network.igloo_gateway`: The igloo gateway's address on the igloo subnet: the only route out, which forwards only to Iglu's services. |
+| `SNAT_PER_IGLOO` | `true` | `network.snat_per_igloo`: On, the igloo gateway translates all igloos to one address towards your services. Off, you route the igloo subnet in your network and services see each igloo's address. Apply it with iglu-admin gateway-config. |
+| `IGLU_EGRESS_SNAT_IP` | `""` | `network.egress_snat_ip`: The one address the gateway gives igloo traffic when it translates, for service owners to allowlist. Apply it with iglu-admin gateway-config. |
 | `INTERNAL_LISTENER_IP` | `"10.77.0.2"` | `network.iglu_internal_ip`: The address on the igloo subnet where Iglu's internal listener and egress proxy answer igloos. Igloos may reach only this address, the resolver and their attached data sources; only this address may reach an igloo's agent and apps. |
 | `IGLU_DNS` | `"10.77.0.1"` | `network.igloo_dns`: The DNS resolver igloos use. It should answer public names and only the internal names in the data source catalogue. |
 | `EGRESS_MBPS_PER_IGLOO` | `50` | `network.egress_mbps_per_igloo`: The bandwidth each igloo gets through the egress proxy, shared by all its connections in both directions. |
@@ -466,6 +468,16 @@ Two more limits are not policy fields, so the table cannot show them:
   them; Iglu's "read" is then a label. For a source that must not change, use a service
   account with read-only rights.
 
+## Data sources
+
+With a service account, the database or share sees Iglu's account, not the person:
+Iglu's data broker log is the record of who connected, so give each source its own
+service account. Turn on the source's own auditing too. The gateway either gives
+all igloos one address or is routed so each keeps its own, and files copied off a
+drive are controlled by the download level. Both are explained in the admin guide,
+under [activity](docs/admin/data-sources.md#activity) and
+[network drives](docs/admin/data-sources.md#network-drives).
+
 ## Network limits
 
 Igloos reach the outside only through Iglu's egress proxy, and an igloo gateway that
@@ -532,6 +544,7 @@ transfer and export (§25), settings sync and local IDE access (§26), command a
 (§12.13), read-only sharing and support access (§12.14), cold archive, server HA and DR
 (§15.3), rolling upgrades (§15.4), team templates (§12.16), GPU workspaces (§12.17), VM
 and Windows workspaces (§12.18), live collaboration (§12.19) and ticketing (§13.5).
+Kerberos sign-in to data sources (§8.2) is a future option and is not offered.
 
 **Out of scope:** email and Teams delivery of notifications (§22); only the alert
 webhook (§17.4) sends anything outside Iglu.

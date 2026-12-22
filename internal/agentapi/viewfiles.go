@@ -7,7 +7,9 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"path"
 	"slices"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -91,4 +93,19 @@ func refusedFile(err error) error {
 		// os.Root's escape refusal and "not a directory" land here.
 		return &Refused{Status: http.StatusBadRequest, Message: "that path cannot be read"}
 	}
+}
+
+// DriveFolder names the attached drives in the viewer's and the Downloads
+// panel's paths: @drives/<slug>/... is under /mnt/drives in the igloo. Iglu
+// asks for it only where data.download_from_drives allows (spec §8.5).
+const DriveFolder = "@drives"
+
+// DrivePath splits a path the way the agent reads it: rel is what follows
+// @drives, and ok says the path is on a drive.
+func DrivePath(p string) (rel string, ok bool) {
+	p = path.Clean("/" + p)[1:]
+	if p == DriveFolder {
+		return ".", true
+	}
+	return strings.CutPrefix(p, DriveFolder+"/")
 }

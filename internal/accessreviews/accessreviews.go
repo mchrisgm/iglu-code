@@ -75,7 +75,9 @@ type Item struct {
 	// GroupPolicies are the policies the item's group carries now.
 	GroupPolicies []PolicyRef
 	// CrossingDetail says, for a wall crossing, with whom and across which barrier.
-	CrossingDetail                           string
+	CrossingDetail string
+	// DataDetail says, for a data grant, which source and access.
+	DataDetail                               string
 	ReviewerID, ReviewerName, ReviewerPool   string
 	Decision, Reason, DecidedBy, DeciderName string
 	DecidedAt, AppliedAt                     *time.Time
@@ -324,7 +326,7 @@ func (s *Service) items(ctx context.Context, p store.ReviewItemsParams) ([]Item,
 			GroupID: idOf(i.GroupID), GroupName: r.GroupName, UserID: idOf(i.UserID), UserName: r.UserName,
 			LastLoginAt: when(r.LastLoginAt), ReviewerID: idOf(i.ReviewerID), ReviewerName: r.ReviewerName,
 			ReviewerPool: i.ReviewerPool, Decision: i.Decision.String, Reason: i.Reason, DecidedBy: idOf(i.DecidedBy),
-			DeciderName: r.DeciderName, DecidedAt: when(i.DecidedAt), AppliedAt: when(i.AppliedAt), ApplyError: i.ApplyError, CrossingDetail: r.CrossingDetail})
+			DeciderName: r.DeciderName, DecidedAt: when(i.DecidedAt), AppliedAt: when(i.AppliedAt), ApplyError: i.ApplyError, CrossingDetail: r.CrossingDetail, DataDetail: r.DataDetail})
 	}
 	return out, nil
 }

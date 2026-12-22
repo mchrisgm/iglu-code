@@ -182,7 +182,69 @@ func (s *Server) ListDataAccessRequests(ctx context.Context, _ ListDataAccessReq
 		return nil, err
 	}
 	b, err := s.dataRequests(ctx, queue)
+	if err != nil {
+		return nil, err
+	}
+	for i := range b {
+		if b[i].Context, err = s.dataRequestContext(ctx, queue[i]); err != nil {
+			return nil, err
+		}
+	}
 	return ListDataAccessRequests200JSONResponse{Mine: a, ToDecide: b}, err
+}
+
+// dataRequestContext is what an approver weighs a request by (spec §8.4):
+// the requester's groups, the target igloos' settings and the conditions that
+// will apply.
+func (s *Server) dataRequestContext(ctx context.Context, r datasources.Request) (*DataRequestContext, error) {
+	groups, err := s.dataAccess.Groups(ctx, r.UserID)
+	if err != nil {
+		return nil, err
+	}
+	v, err := s.dataViewOf(ctx, r.UserID)
+	if err != nil {
+		return nil, err
+	}
+	out := &DataRequestContext{Groups: nonNil(groups), Conditions: []DataConditions{}}
+	i := slices.IndexFunc(v.Options[r.Source], func(o datasources.Option) bool {
+		return o.Mode == r.Mode && o.RequiresApproval != "none" && o.From.Policy == r.Rule.Policy
+	})
+	if i >= 0 {
+		out.Conditions = dataOption(v.Options[r.Source][i]).Conditions
+	}
+	out.Igloos = []struct {
+		CommandAudit bool   `json:"command_audit"`
+		FileDownload string `json:"file_download"`
+		Name         string `json:"name"`
+		NetworkMode  string `json:"network_mode"`
+	}{}
+	for _, id := range r.Igloos {
+		if s.igloos == nil {
+			break
+		}
+		ig, err := s.igloos.Get(ctx, id)
+		if errors.Is(err, igloos.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		set := struct {
+			Network  string `json:"network.network_mode"`
+			Download string `json:"features.file_download"`
+			Audit    string `json:"audit.command_audit"`
+		}{Network: "none", Download: "off"}
+		if err := json.Unmarshal(ig.SettingsJson, &set); err != nil {
+			return nil, fmt.Errorf("igloo %s settings: %w", id, err)
+		}
+		out.Igloos = append(out.Igloos, struct {
+			CommandAudit bool   `json:"command_audit"`
+			FileDownload string `json:"file_download"`
+			Name         string `json:"name"`
+			NetworkMode  string `json:"network_mode"`
+		}{set.Audit == "commands", set.Download, ig.Name, set.Network})
+	}
+	return out, nil
 }
 
 // dataRequests shows requests with the names of the people in them.

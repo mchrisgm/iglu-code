@@ -68,6 +68,33 @@ func TestStagingSendsWorkFilesAndNothingOutsideIt(t *testing.T) {
 		t.Errorf("staged %v", got)
 	}
 
+	// Attached drives are read under @drives, confined to their mounts (§8.5).
+	drives := t.TempDir()
+	must(os.MkdirAll(filepath.Join(drives, "mnt/drives/research"), 0o700))
+	must(os.WriteFile(filepath.Join(drives, "mnt/drives/research/q3.csv"), []byte("q3"), 0o600))
+	must(os.Symlink(filepath.Join(home, ".bash_history"), filepath.Join(drives, "mnt/drives/research/out")))
+	s.Files.Root = drives
+	if l, err := c.WorkFiles(ctx, "@drives/research"); err != nil || l.Path != "@drives/research" || len(l.Entries) != 2 || l.Entries[1].Name != "q3.csv" {
+		t.Errorf("drive folder %+v %v", l, err)
+	}
+	if l, err := c.Files(ctx, "@drives"); err != nil || len(l.Entries) != 1 || l.Entries[0].Name != "research" {
+		t.Errorf("drives in the viewer %+v %v", l, err)
+	}
+	staged, err := c.StageFiles(ctx, agentapi.StageRequest{Paths: []string{"@drives/research/q3.csv"}, MaxBytes: 1 << 20})
+	must(err)
+	h, err := tar.NewReader(staged).Next()
+	must(err)
+	if h.Name != "@drives/research/q3.csv" || h.Size != 2 {
+		t.Errorf("staged from a drive %+v", h)
+	}
+	_ = staged.Close()
+	for _, p := range []string{"@drives/research/out", "@drives/../.bash_history", "@drives/research/../../.bash_history"} {
+		if stream, err := c.StageFiles(ctx, agentapi.StageRequest{Paths: []string{p}, MaxBytes: 1 << 20}); err == nil {
+			_ = stream.Close()
+			t.Errorf("%s was staged", p)
+		}
+	}
+
 	for name, req := range map[string]agentapi.StageRequest{
 		"a link":       {Paths: []string{"history"}, MaxBytes: 1 << 20},
 		"a folder":     {Paths: []string{"out"}, MaxBytes: 1 << 20},

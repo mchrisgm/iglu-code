@@ -186,7 +186,7 @@ func (f *Fake) Mount(_ context.Context, m MountRequest) (string, error) {
 		return "", &Error{Status: 400, Message: "the type must be smb or nfs"}
 	}
 	if _, ok := f.mounts[path]; !ok {
-		f.mounts[path] = Mount{Path: path, Source: m.Remote, FSType: map[string]string{"smb": "cifs", "nfs": "nfs4"}[m.Type], ReadOnly: m.Mode == "ro"}
+		f.mounts[path] = Mount{Path: path, Source: m.Remote, FSType: map[string]string{"smb": "cifs", "nfs": "nfs4"}[m.Type], ReadOnly: m.Mode == "ro", FreeBytes: new(uint64(512 << 30))}
 	}
 	return path, nil
 }

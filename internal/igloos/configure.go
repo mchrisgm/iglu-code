@@ -36,6 +36,7 @@ type Agent interface {
 	ApplySecrets(ctx context.Context, s agentapi.Secrets) error
 	// ApplyData writes the attached data sources' connection files (spec §8.6).
 	ApplyData(ctx context.Context, d agentapi.Data) error
+	TestData(ctx context.Context, slug string) (agentapi.DataTest, error)
 	DiskUsage(ctx context.Context) (agentapi.DiskUsage, error)
 	LogStream(ctx context.Context, unit string, since time.Time, follow bool, fn func(agentapi.LogLine) error) error
 	// Patch runs the security upgrade (spec §12.7).
@@ -292,6 +293,11 @@ func (s *Service) agentConfig(ctx context.Context, id, owner pgtype.UUID, settin
 			cfg.AptDefaultsOff = cfg.AptDefaultsOff || (f.Path == "/etc/apt/sources.list.d/iglu.sources" && !public)
 		}
 	}
+	if s.Data != nil {
+		if err := s.addDataCAs(ctx, id.String(), &cfg); err != nil {
+			return cfg, err
+		}
+	}
 	if s.Internal.IsValid() {
 		cfg.Proxy = "http://" + netip.AddrPortFrom(s.Internal, 3128).String()
 		direct := []string{"localhost", "127.0.0.1", "::1", s.Internal.String()}
@@ -344,6 +350,25 @@ func (s *Service) extensionsAllowed(ctx context.Context, mode string, allowlist,
 		out["*"] = true
 	}
 	return out, nil
+}
+
+// addDataCAs adds the CA certificates of the attached data sources that no
+// package profile already brings.
+func (s *Service) addDataCAs(ctx context.Context, iglooID string, cfg *agentapi.Config) error {
+	ids, err := s.Data.Checker.CABundles(ctx, iglooID)
+	if err != nil || len(ids) == 0 {
+		return err
+	}
+	bundles, err := packages.NewCABundles(s.pool).List(ctx)
+	if err != nil {
+		return err
+	}
+	for _, f := range packages.CertificateFiles(ids, bundles) {
+		if !slices.ContainsFunc(cfg.Packages, func(p agentapi.PackageFile) bool { return p.Path == f.Path }) {
+			cfg.Packages = append(cfg.Packages, agentapi.PackageFile{Path: f.Path, Content: f.Content})
+		}
+	}
+	return nil
 }
 
 // packageFiles are the files the named profiles write (spec §9.3).

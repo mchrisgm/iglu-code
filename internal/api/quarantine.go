@@ -377,6 +377,16 @@ func (s *Server) viewable(ctx context.Context, id string) (igloos.Igloo, *Error,
 	return ig, nil, 0, nil
 }
 
+// viewableDrive refuses a path on a drive unless the owner's policy allows
+// files on drives to be seen (spec §8.5); drives says whether it does.
+func (s *Server) viewableDrive(ctx context.Context, ig igloos.Igloo, p string) (*Error, int, bool, error) {
+	drives, err := s.drivesAllowed(ctx, ig.OwnerID.String())
+	if _, on := agentapi.DrivePath(p); err == nil && on && !drives {
+		return &Error{Error: "invalid", Message: "The owner's policy does not allow files on network drives to be read."}, 400, false, nil
+	}
+	return nil, 0, drives, err
+}
+
 // viewerProblem maps an agent's refusal or silence.
 func viewerProblem(err error) (*Error, int) {
 	if refused, ok := errors.AsType[*agentapi.Refused](err); ok {
@@ -404,6 +414,12 @@ func (s *Server) ListIglooFiles(ctx context.Context, request ListIglooFilesReque
 	if err != nil {
 		return nil, err
 	}
+	var drives bool
+	if problem == nil {
+		if problem, status, drives, err = s.viewableDrive(ctx, ig, pathOf(request.Params.Path)); err != nil {
+			return nil, err
+		}
+	}
 	if problem == nil {
 		l, err := s.igloos.ViewFiles(ctx, ig, pathOf(request.Params.Path))
 		if err == nil {
@@ -415,6 +431,14 @@ func (s *Server) ListIglooFiles(ctx context.Context, request ListIglooFilesReque
 			}, len(l.Entries))}
 			for i, e := range l.Entries {
 				out.Entries[i].Kind, out.Entries[i].Modified, out.Entries[i].Name, out.Entries[i].Size = e.Kind, e.Modified, e.Name, e.Size
+			}
+			if drives && l.Path == "." {
+				out.Entries = append(out.Entries, struct {
+					Kind     string    `json:"kind"`
+					Modified time.Time `json:"modified"`
+					Name     string    `json:"name"`
+					Size     int64     `json:"size"`
+				}{Kind: "dir", Name: agentapi.DriveFolder})
 			}
 			return out, nil
 		}
@@ -438,6 +462,11 @@ func (s *Server) ReadIglooFile(ctx context.Context, request ReadIglooFileRequest
 	ig, problem, status, err := s.viewable(ctx, request.Igloo.String())
 	if err != nil {
 		return nil, err
+	}
+	if problem == nil {
+		if problem, status, _, err = s.viewableDrive(ctx, ig, pathOf(request.Params.Path)); err != nil {
+			return nil, err
+		}
 	}
 	if problem == nil {
 		f, err := s.igloos.ViewFile(ctx, ig, pathOf(request.Params.Path), s.adminEvent(ctx))

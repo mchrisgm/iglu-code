@@ -8,8 +8,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -359,4 +361,50 @@ func TestARequestNeedingMoreApprovalsThanThereAreApproversIsRefused(t *testing.T
 	if entries, _ := os.ReadDir(staging); len(entries) != 0 {
 		t.Errorf("a refused request left %d folders staged", len(entries))
 	}
+}
+
+func TestFilesOnDrivesAreTakenOnlyWhereThePolicyAllowsIt(t *testing.T) {
+	s, pool := authServer(t)
+	bob := signIn(t, s, "microsoft", "bob")
+	signIn(t, s, "microsoft", "dave")
+	id, _ := downloadIgloo(t, s, pool, "approval", approvalRules)
+	base := "/api/igloos/" + id + "/downloads"
+	if _, err := pool.Exec(t.Context(), `UPDATE users SET manager_user_id = (SELECT id FROM users WHERE display_name LIKE 'Dave%') WHERE display_name = 'Bob Brown'`); err != nil {
+		t.Fatal(err)
+	}
+	const file = "@drives/research/q3.csv"
+	ask := `{"paths":["` + file + `"],"justification":"Board pack"}`
+	if top := decode[IglooFolder](t, call(s, http.MethodGet, base+"/files", bob)); slices.ContainsFunc(folderNames(top), func(n string) bool { return n == "@drives" }) {
+		t.Errorf("drives listed without the policy: %v", folderNames(top))
+	}
+	for _, p := range []string{"@drives", "./@drives/research", "x/../@drives/research"} {
+		if rec := call(s, http.MethodGet, base+"/files?path="+url.QueryEscape(p), bob); rec.Code != http.StatusForbidden {
+			t.Errorf("listing %s without the policy = %d %s", p, rec.Code, rec.Body)
+		}
+	}
+	if rec := send(s, http.MethodPost, base, ask, bob); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "drives") {
+		t.Errorf("asking for a drive's file without the policy = %d %s", rec.Code, rec.Body)
+	}
+
+	if _, err := pool.Exec(t.Context(), `WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Drive downloads', 'grant',
+		'{"data.download_from_drives": true}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone'`); err != nil {
+		t.Fatal(err)
+	}
+	if top := decode[IglooFolder](t, call(s, http.MethodGet, base+"/files", bob)); !slices.Contains(folderNames(top), "@drives") {
+		t.Errorf("drives not listed: %v", folderNames(top))
+	}
+	if got := decode[IglooFolder](t, call(s, http.MethodGet, base+"/files?path=@drives/research", bob)); !slices.Equal(folderNames(got), []string{"q3.csv"}) {
+		t.Errorf("drive folder %+v", got)
+	}
+	if rec := send(s, http.MethodPost, base, ask, bob); rec.Code != http.StatusCreated || decode[DownloadRequest](t, rec).Files[0].Path != file {
+		t.Errorf("asking for a drive's file = %d %s", rec.Code, rec.Body)
+	}
+}
+
+func folderNames(f IglooFolder) (out []string) {
+	for _, e := range f.Entries {
+		out = append(out, e.Name)
+	}
+	return out
 }

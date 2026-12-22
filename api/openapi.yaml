@@ -1386,6 +1386,33 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/data/{source}/test:
+    post:
+      operationId: testIglooData
+      summary: Try an attached source from inside the igloo.
+      description: |
+        Only the igloo's owner, while it runs: the agent uses the delivered
+        files and the owner's credential, from the data broker, to run
+        SELECT 1, a directory listing or a HEAD request (spec §8.4). `ok` is
+        false with the reason when the source refuses. Audited as `data.test`.
+      tags: [data]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: source, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: What the igloo saw.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/IglooDataTest"}
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}:
     get:
       operationId: getIgloo
@@ -15253,14 +15280,17 @@ components:
           format: date-time
         subject_type:
           type: string
-          enum: [membership, external_member, override, grant, role_assignment, barrier_crossing, pending_member]
+          enum: [membership, external_member, override, grant, role_assignment, barrier_crossing, pending_member, data_grant]
           description: How the person has the access. `external_member` is for information only. `pending_member` is someone invited into the group who never signed in; `user_name` is then their email.
         subject_id:
           type: string
-          description: The group of a membership, the person of an override, or the grant, role assignment or wall crossing. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`; with no group, the item is the roles the invitation pre-assigns.
+          description: The group of a membership, the person of an override, or the grant, role assignment, wall crossing or data access grant. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`; with no group, the item is the roles the invitation pre-assigns.
         crossing_detail:
           type: string
           description: For a wall crossing (spec §5.9), with whom and across which barrier.
+        data_detail:
+          type: string
+          description: For a data access grant (spec §8.1), the source and the access.
         group_id:
           type: string
           format: uuid
@@ -20093,6 +20123,15 @@ components:
         status: {type: string, enum: [attached, blocked, outside_hours, expired, error]}
         reason: {type: string, description: Why it is not attached, in words.}
         attached_at: {type: string, format: date-time}
+        free_bytes: {type: integer, format: int64, description: "A drive's free space, when its node has it mounted and it answers."}
+    IglooDataTest:
+      type: object
+      required: [ok, check, detail, latency_ms]
+      properties:
+        ok: {type: boolean}
+        check: {type: string, description: "What was tried, such as SELECT 1."}
+        detail: {type: string, description: Why it failed.}
+        latency_ms: {type: integer, format: int64}
     DataSourceProbe:
       type: object
       required: [target, ok, check, detail, latency_ms]
@@ -20201,6 +20240,28 @@ components:
         decided_at: {type: string, format: date-time}
         note: {type: string}
         created_at: {type: string, format: date-time}
+        context: {$ref: "#/components/schemas/DataRequestContext"}
+    DataRequestContext:
+      type: object
+      description: What approvers weigh a request by (spec §8.4). Only on requests waiting for the reader.
+      required: [groups, igloos, conditions]
+      properties:
+        groups: {type: array, items: {type: string}, description: The requester's groups.}
+        igloos:
+          type: array
+          description: The igloos the source is to be attached to.
+          items:
+            type: object
+            required: [name, network_mode, file_download, command_audit]
+            properties:
+              name: {type: string}
+              network_mode: {type: string}
+              file_download: {type: string}
+              command_audit: {type: boolean}
+        conditions:
+          type: array
+          description: The conditions that will apply; all must hold. Empty when the rule is gone.
+          items: {$ref: "#/components/schemas/DataConditions"}
     CodeQualityProfile:
       type: object
       description: The firm's ruff and prettier configs and the checks igloos run on commit (spec §12.21).

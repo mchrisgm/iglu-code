@@ -210,6 +210,7 @@ func (e AccessReviewItemDecision) Valid() bool {
 // Defines values for AccessReviewItemSubjectType.
 const (
 	AccessReviewItemSubjectTypeBarrierCrossing AccessReviewItemSubjectType = "barrier_crossing"
+	AccessReviewItemSubjectTypeDataGrant       AccessReviewItemSubjectType = "data_grant"
 	AccessReviewItemSubjectTypeExternalMember  AccessReviewItemSubjectType = "external_member"
 	AccessReviewItemSubjectTypeGrant           AccessReviewItemSubjectType = "grant"
 	AccessReviewItemSubjectTypeMembership      AccessReviewItemSubjectType = "membership"
@@ -222,6 +223,8 @@ const (
 func (e AccessReviewItemSubjectType) Valid() bool {
 	switch e {
 	case AccessReviewItemSubjectTypeBarrierCrossing:
+		return true
+	case AccessReviewItemSubjectTypeDataGrant:
 		return true
 	case AccessReviewItemSubjectTypeExternalMember:
 		return true
@@ -5532,8 +5535,11 @@ type AccessReviewItem struct {
 	ApplyError *string `json:"apply_error,omitempty"`
 
 	// CrossingDetail For a wall crossing (spec §5.9), with whom and across which barrier.
-	CrossingDetail *string    `json:"crossing_detail,omitempty"`
-	DecidedAt      *time.Time `json:"decided_at,omitempty"`
+	CrossingDetail *string `json:"crossing_detail,omitempty"`
+
+	// DataDetail For a data access grant (spec §8.1), the source and the access.
+	DataDetail *string    `json:"data_detail,omitempty"`
+	DecidedAt  *time.Time `json:"decided_at,omitempty"`
 
 	// DecidedBy Left out for a decision the review's rule made when nobody answered.
 	DecidedBy   *openapi_types.UUID       `json:"decided_by,omitempty"`
@@ -5559,7 +5565,7 @@ type AccessReviewItem struct {
 	// ReviewerPool The permission an item with no reviewer of its own is left to.
 	ReviewerPool *string `json:"reviewer_pool,omitempty"`
 
-	// SubjectId The group of a membership, the person of an override, or the grant, role assignment or wall crossing. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`; with no group, the item is the roles the invitation pre-assigns.
+	// SubjectId The group of a membership, the person of an override, or the grant, role assignment, wall crossing or data access grant. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`; with no group, the item is the roles the invitation pre-assigns.
 	SubjectId string `json:"subject_id"`
 
 	// SubjectType How the person has the access. `external_member` is for information only. `pending_member` is someone invited into the group who never signed in; `user_name` is then their email.
@@ -6547,7 +6553,10 @@ type DataAccessRequest struct {
 	Approval DataAccessRequestApproval `json:"approval"`
 
 	// AuthMode How a source's connections authenticate (spec §8.2). Kerberos is not offered.
-	AuthMode         DataAuthMode          `json:"auth_mode"`
+	AuthMode DataAuthMode `json:"auth_mode"`
+
+	// Context What approvers weigh a request by (spec §8.4). Only on requests waiting for the reader.
+	Context          *DataRequestContext   `json:"context,omitempty"`
 	CreatedAt        time.Time             `json:"created_at"`
 	Days             int                   `json:"days"`
 	DecidedAt        *time.Time            `json:"decided_at,omitempty"`
@@ -6744,6 +6753,23 @@ type DataOwnerGrantDraft struct {
 
 // DataOwnerGrantDraftMode defines model for DataOwnerGrantDraft.Mode.
 type DataOwnerGrantDraftMode string
+
+// DataRequestContext What approvers weigh a request by (spec §8.4). Only on requests waiting for the reader.
+type DataRequestContext struct {
+	// Conditions The conditions that will apply; all must hold. Empty when the rule is gone.
+	Conditions []DataConditions `json:"conditions"`
+
+	// Groups The requester's groups.
+	Groups []string `json:"groups"`
+
+	// Igloos The igloos the source is to be attached to.
+	Igloos []struct {
+		CommandAudit bool   `json:"command_audit"`
+		FileDownload string `json:"file_download"`
+		Name         string `json:"name"`
+		NetworkMode  string `json:"network_mode"`
+	} `json:"igloos"`
+}
 
 // DataRuleOrigin The policy a rule came from.
 type DataRuleOrigin struct {
@@ -8046,7 +8072,10 @@ type IglooDataAttachment struct {
 	Environment string       `json:"environment"`
 
 	// ExpiresAt When the grant it stands on ends.
-	ExpiresAt *time.Time              `json:"expires_at,omitempty"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+
+	// FreeBytes A drive's free space, when its node has it mounted and it answers.
+	FreeBytes *int64                  `json:"free_bytes,omitempty"`
 	Mode      IglooDataAttachmentMode `json:"mode"`
 	Name      string                  `json:"name"`
 
@@ -8080,6 +8109,17 @@ type IglooDataChoice struct {
 
 // IglooDataChoiceMode defines model for IglooDataChoice.Mode.
 type IglooDataChoiceMode string
+
+// IglooDataTest defines model for IglooDataTest.
+type IglooDataTest struct {
+	// Check What was tried, such as SELECT 1.
+	Check string `json:"check"`
+
+	// Detail Why it failed.
+	Detail    string `json:"detail"`
+	LatencyMs int64  `json:"latency_ms"`
+	Ok        bool   `json:"ok"`
+}
 
 // IglooDefinition An igloo configuration in the "saved definition" state (spec §13.4).
 type IglooDefinition struct {
@@ -15535,6 +15575,9 @@ type ServerInterface interface {
 	// DetachIglooData Detach a data source from an igloo.
 	// (DELETE /api/igloos/{id}/data/{source})
 	DetachIglooData(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, source string)
+	// TestIglooData Try an attached source from inside the igloo.
+	// (POST /api/igloos/{id}/data/{source}/test)
+	TestIglooData(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, source string)
 	// GetIglooDiskUsage How much of a running igloo's disk its work folder's largest folders take.
 	// (GET /api/igloos/{id}/disk-usage)
 	GetIglooDiskUsage(w http.ResponseWriter, r *http.Request, id IglooId)
@@ -27161,6 +27204,41 @@ func (siw *ServerInterfaceWrapper) DetachIglooData(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// TestIglooData operation middleware
+func (siw *ServerInterfaceWrapper) TestIglooData(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "source" -------------
+	var source string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "source", r.PathValue("source"), &source, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestIglooData(w, r, id, source)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetIglooDiskUsage operation middleware
 func (siw *ServerInterfaceWrapper) GetIglooDiskUsage(w http.ResponseWriter, r *http.Request) {
 
@@ -30622,6 +30700,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/data", wrapper.ListIglooData)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/data", wrapper.AttachIglooData)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/igloos/{id}/data/{source}", wrapper.DetachIglooData)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/data/{source}/test", wrapper.TestIglooData)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/igloos/{id}", wrapper.DeleteIgloo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}", wrapper.GetIgloo)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/igloos/{id}", wrapper.EditIglooSettings)
@@ -54463,6 +54542,85 @@ func (response DetachIglooData404JSONResponse) VisitDetachIglooDataResponse(w ht
 	return err
 }
 
+type TestIglooDataRequestObject struct {
+	Id     openapi_types.UUID `json:"id"`
+	Source string             `json:"source"`
+}
+
+type TestIglooDataResponseObject interface {
+	VisitTestIglooDataResponse(w http.ResponseWriter) error
+}
+
+type TestIglooData200JSONResponse IglooDataTest
+
+func (response TestIglooData200JSONResponse) VisitTestIglooDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestIglooData401JSONResponse struct{ ErrorJSONResponse }
+
+func (response TestIglooData401JSONResponse) VisitTestIglooDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestIglooData403JSONResponse Error
+
+func (response TestIglooData403JSONResponse) VisitTestIglooDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestIglooData404JSONResponse Error
+
+func (response TestIglooData404JSONResponse) VisitTestIglooDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestIglooData409JSONResponse Error
+
+func (response TestIglooData409JSONResponse) VisitTestIglooDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetIglooDiskUsageRequestObject struct {
 	Id IglooId `json:"id"`
 }
@@ -62970,6 +63128,9 @@ type StrictServerInterface interface {
 	// DetachIglooData Detach a data source from an igloo.
 	// (DELETE /api/igloos/{id}/data/{source})
 	DetachIglooData(ctx context.Context, request DetachIglooDataRequestObject) (DetachIglooDataResponseObject, error)
+	// TestIglooData Try an attached source from inside the igloo.
+	// (POST /api/igloos/{id}/data/{source}/test)
+	TestIglooData(ctx context.Context, request TestIglooDataRequestObject) (TestIglooDataResponseObject, error)
 	// GetIglooDiskUsage How much of a running igloo's disk its work folder's largest folders take.
 	// (GET /api/igloos/{id}/disk-usage)
 	GetIglooDiskUsage(ctx context.Context, request GetIglooDiskUsageRequestObject) (GetIglooDiskUsageResponseObject, error)
@@ -72018,6 +72179,33 @@ func (sh *strictHandler) DetachIglooData(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DetachIglooDataResponseObject); ok {
 		if err := validResponse.VisitDetachIglooDataResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TestIglooData operation middleware
+func (sh *strictHandler) TestIglooData(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, source string) {
+	var request TestIglooDataRequestObject
+
+	request.Id = id
+	request.Source = source
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.TestIglooData(ctx, request.(TestIglooDataRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TestIglooData")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TestIglooDataResponseObject); ok {
+		if err := validResponse.VisitTestIglooDataResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

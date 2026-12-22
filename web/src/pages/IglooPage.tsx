@@ -133,7 +133,7 @@ function IglooOverview({ igloo }: { igloo: Igloo }) {
         <>
           {status === 'running' && <Now igloo={live.igloo} off={live.off} />}
           <Usage id={igloo.id} />
-          <IglooData id={igloo.id} owner={me?.id === igloo.owner_id} />
+          <IglooData id={igloo.id} owner={me?.id === igloo.owner_id} running={status === 'running'} />
           <div className="igloo-page__columns">
             <Disk id={igloo.id} running={status === 'running'} />
             <Events id={igloo.id} changes={live.changes} />

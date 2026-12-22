@@ -468,3 +468,43 @@ func TestTheSweeperAppliesRemovalsACloseLeftBehind(t *testing.T) {
 		t.Fatalf("items applied = %d", n)
 	}
 }
+
+func TestDataGrantsAreReviewedByTheSourcesOwners(t *testing.T) {
+	pool := newPool(t)
+	ctx := t.Context()
+	olga, uma, vic, admin := person(t, pool, "Olga"), person(t, pool, "Uma"), person(t, pool, "Vic"), person(t, pool, "Admin")
+	source := row(t, pool, `INSERT INTO data_sources (slug, name, type, environment, classification, owner_user_ids, config_json, auth_modes_allowed, discoverable)
+		VALUES ('trades', 'Trades', 'postgres', 'uat', 'internal', ARRAY[$1::uuid], '{}', '{service}', true) RETURNING id::text`, olga)
+	const grant = `INSERT INTO data_access_grants (user_id, source_id, mode, auth_mode, expires_at) VALUES ($1, $2, 'read', 'service', now() + interval '30 days') RETURNING id::text`
+	umas, vics, olgas := row(t, pool, grant, uma, source), row(t, pool, grant, vic, source), row(t, pool, grant, olga, source)
+
+	s := New(pool)
+	s.Now = func() time.Time { return day0 }
+	c, err := s.Create(ctx, Draft{Name: "Quarter", ReviewerRule: "managers", Cadence: "quarterly",
+		StartAt: day0, DueAt: day0.AddDate(0, 0, 7), AutoAction: "keep"}, admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, _ := s.Items(ctx, c.ID)
+	if len(items) != 3 {
+		t.Fatalf("items = %+v", items)
+	}
+	i := itemOf(items, "data_grant", uma)
+	if i.SubjectID != umas || i.ReviewerID != olga || i.DataDetail != "Trades (read)" {
+		t.Errorf("Uma's grant goes to the source's owner: %+v", i)
+	}
+	// Nobody reviews their own: the sole owner's grant is the admins'.
+	if o := itemOf(items, "data_grant", olga); o.SubjectID != olgas || o.ReviewerID != "" || o.ReviewerPool != PoolAdmins {
+		t.Errorf("the owner's own grant: %+v", o)
+	}
+	s.RemoveNow = func(context.Context) bool { return true }
+	if _, err := s.Decide(ctx, i.ID, Reviewer{UserID: olga}, Action{Decision: "remove", Reason: "Left the desk"}); err != nil {
+		t.Fatal(err)
+	}
+	if count(t, pool, `SELECT count(*) FROM data_access_grants WHERE id = $1 AND revoked_at IS NOT NULL AND revoked_by = $2`, umas, olga) != 1 {
+		t.Error("the removed grant was not revoked in the owner's name")
+	}
+	if count(t, pool, `SELECT count(*) FROM data_access_grants WHERE id = $1 AND revoked_at IS NULL`, vics) != 1 {
+		t.Error("another grant was touched")
+	}
+}

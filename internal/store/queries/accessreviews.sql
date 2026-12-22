@@ -104,7 +104,10 @@ SELECT sqlc.embed(i), c.name AS campaign_name, c.due_at, c.status AS campaign_st
                      THEN ' (one ' || (bc.counterpart_json->>'kind') || ' only)' ELSE '' END || ', across ' || b.name
                  FROM barrier_crossings bc JOIN barriers b ON b.id = bc.barrier_id
                  LEFT JOIN users cu ON cu.id::text = coalesce(bc.counterpart_json->>'owner', bc.counterpart_json->>'id')
-                 WHERE i.subject_type = 'barrier_crossing' AND bc.id::text = i.subject_id), '')::text AS crossing_detail
+                 WHERE i.subject_type = 'barrier_crossing' AND bc.id::text = i.subject_id), '')::text AS crossing_detail,
+       coalesce((SELECT ds.name || ' (' || replace(dg.mode, '_', '-') || ')'
+                 FROM data_access_grants dg JOIN data_sources ds ON ds.id = dg.source_id
+                 WHERE i.subject_type = 'data_grant' AND dg.id::text = i.subject_id), '')::text AS data_detail
 FROM access_review_items i
 JOIN access_review_campaigns c ON c.id = i.campaign_id
 LEFT JOIN groups g ON g.id = i.group_id
@@ -188,3 +191,14 @@ SELECT p.id FROM pending_users p
 WHERE p.status = 'pending' AND EXISTS (SELECT 1 FROM pending_role_assignments r WHERE r.pending_user_id = p.id)
 ORDER BY p.email_normalised;
 
+
+-- name: ReviewDataGrants :many
+-- The data grants in force with their source's owners, who review them
+-- (spec §8.1).
+SELECT g.id, g.user_id, g.source_id, s.owner_user_ids FROM data_access_grants g
+JOIN data_sources s ON s.id = g.source_id
+WHERE g.revoked_at IS NULL AND g.expires_at > now() ORDER BY s.name, g.approved_at;
+
+-- name: RevokeReviewedDataGrant :execrows
+UPDATE data_access_grants SET revoked_at = now(), revoked_by = sqlc.narg(revoked_by)::uuid
+WHERE id::text = @id::text AND revoked_at IS NULL AND expires_at > now();

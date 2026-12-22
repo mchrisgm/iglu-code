@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askable, attachable, kindOf, lockedBy, modeText, notesOf, optionFor, statusTone, unmetBy, viaText, type Attachment, type MySource } from './iglooDataView'
+import { askable, attachable, askBody, cardFacts, modeStrength, waitsForRestart, contextLines, ruleLines, kindOf, lockedBy, modeText, notesOf, optionFor, statusTone, unmetBy, viaText, type Attachment, type MySource , testLine, mountLine } from './iglooDataView'
 
 const source = (slug: string, more: Partial<MySource> = {}): MySource => ({
   slug, name: slug, description: '', type: 'postgres', environment: 'uat', classification: 'internal', owners: [], tags: [], docs_url: '', options: [], ...more,
@@ -69,5 +69,75 @@ describe('the dialog’s data', () => {
       tutorials[0],
       { id: 'gone', title: 'gone', passed: false },
     ])
+  })
+  it('says on a card what the source is, who owns it and how it signs in', () => {
+    const s = source('a', { classification: 'confidential', owners: [{ id: '1', name: 'Olga Owen' }, { id: '2', name: 'Sam Lee' }], options: [option('read')] })
+    expect(cardFacts(s, s.options[0])).toEqual(['PostgreSQL', 'confidential', 'Owners: Olga Owen, Sam Lee', 'Service account'])
+    expect(cardFacts(source('b'))).toEqual(['PostgreSQL', 'internal'])
+  })
+  it('picks the widest rule the igloo meets, and says which and what limits it', () => {
+    const desk = { ...option('read'), rule: { policy: 'Desk', version: 2 }, conditions: [{ templates: ['python-data'] }] }
+    const firm = { ...option('read'), rule: { policy: 'Quant', group: 'Quant Research', version: 3 }, applied: ['Firm limits the mode to read'] }
+    const s = source('a', { options: [desk, firm] })
+    expect(optionFor(s, 'read', (o) => unmetBy(o.conditions, 'base', {}).length === 0)).toBe(firm)
+    expect(optionFor(s, 'read', () => false)).toBe(desk)
+    expect(ruleLines(firm)).toEqual(['From Quant (group Quant Research, version 3)', 'Firm limits the mode to read'])
+    expect(ruleLines(desk)).toEqual(['From Desk (version 2)'])
+  })
+  it('asks for narrower folders of a drive only, and names the igloos', () => {
+    const ask = { mode: 'read' as const, justification: ' Month end ', days: 7, folders: '\\q4\n\n \\q3 ', igloos: ['i1'] }
+    expect(askBody(source('d', { type: 'smb' }), ask)).toEqual({ source: 'd', mode: 'read', justification: 'Month end', days: 7, igloos: ['i1'], subpaths: ['\\q4', '\\q3'] })
+    expect(askBody(source('p'), ask)).not.toHaveProperty('subpaths')
+  })
+  it('tells an approver the requester’s groups, the igloos’ settings and the conditions', () => {
+    const got = contextLines({
+      groups: ['Traders'],
+      igloos: [{ name: 'work', network_mode: 'open', file_download: 'on', command_audit: false }],
+      conditions: [{}, { network_modes: ['none'], max_file_download: 'off', require_command_audit: true, hours: 'Mon-Fri 07:00-20:00' }],
+    })
+    expect(got).toEqual([
+      'Their groups: Traders.',
+      'Igloo work: network access open, file download on, command audit off.',
+      'Will apply: network access none; file download off or stricter; command audit on; only Mon-Fri 07:00-20:00.',
+    ])
+    expect(contextLines({ groups: [], igloos: [], conditions: [{}] })).toEqual(['Their groups: none.', 'Will apply: no conditions.'])
+  })
+  it('offers a restart for a drive that only a restart brings', () => {
+    const a = { source: 'd', status: 'attached', reason: 'It appears in /mnt/drives when the igloo next starts.' } as Attachment
+    expect(waitsForRestart(a, [], '')).toBe(true)
+    expect(waitsForRestart({ ...a, reason: '' }, [], '')).toBe(false)
+    // Just attached: the server has not said so yet.
+    expect(waitsForRestart({ ...a, reason: '' }, [source('d', { type: 'nfs' })], 'd')).toBe(true)
+    expect(waitsForRestart({ ...a, reason: '' }, [source('d')], 'd')).toBe(false)
+  })
+  it('labels read access as enforced or advisory', () => {
+    const hard = 'Read only is enforced.'
+    const advisory = 'Advisory: your own permissions in the source decide what you can do.'
+    expect(modeStrength('smb', 'user_password', 'read')).toBe(hard)
+    expect(modeStrength('postgres', 'service', 'read')).toBe(hard)
+    expect(modeStrength('s3', 'service', 'read')).toBe(hard)
+    expect(modeStrength('adls', 'entra_token', 'read')).toBe(hard)
+    expect(modeStrength('mssql', 'entra_token', 'read')).toBe(advisory)
+    expect(modeStrength('postgres', 'user_password', 'read_write')).toBe(advisory)
+    expect(modeStrength('http_api', 'anonymous', 'read')).toBe(advisory)
+    expect(modeStrength('postgres', 'service', 'read_write')).toBeNull()
+    expect(modeStrength('smb', 'user_password', 'read_write')).toBeNull()
+  })
+})
+
+describe('testLine', () => {
+  it('says what was tried, or why it failed', () => {
+    expect(testLine({ ok: true, check: 'SELECT 1', detail: '', latency_ms: 12 })).toBe('Works: SELECT 1 in 12 ms.')
+    expect(testLine({ ok: false, check: '', detail: 'Login failed', latency_ms: 3 })).toBe('Failed: Login failed')
+  })
+})
+
+describe('mountLine', () => {
+  const drive = (free_bytes?: number, type = 'smb') => ({ type, source: 'research', free_bytes }) as Attachment
+  it('shows a drive where it is, with what is free on it', () => {
+    expect(mountLine(drive(1.5e12))).toBe('/mnt/drives/research · 1.5 TB free')
+    expect(mountLine(drive(0))).toBe('/mnt/drives/research · full')
+    expect(mountLine(drive(undefined, 'nfs'))).toBe('/mnt/drives/research')
+    expect(mountLine(drive(5, 'postgres'))).toBe('')
   })
 })
