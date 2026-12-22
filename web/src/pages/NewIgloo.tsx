@@ -25,7 +25,7 @@ type Checked = components['schemas']['SettingsChecked']
 type Requestable = { max_days: number; fields: SettingDefinition[]; categories: SettingCategory[] }
 type Settings = Record<string, unknown>
 type Loaded = { projects?: ProjectChoices; choices: Choices; ents: Map<string, Entitlement>; defaults: Settings; requestable: Requestable }
-type Row = Clone & { id: number }
+export type Row = Clone & { id: number }
 type Preset = components['schemas']['IglooPreset']
 
 /** How long the dialog waits after the last change before it checks the settings (spec §6). */
@@ -1014,7 +1014,7 @@ function AIProviders({ providers, ackText, value, error, onChange }: { providers
 type RepoList = { status: 'loading' } | { status: 'error' } | { status: 'ready'; repos: Repo[]; problems: { provider: string; message: string }[] }
 
 /** The person's repositories; read again when after changes, such as a repository just made. */
-function useRepos(after?: string) {
+export function useRepos(after?: string) {
   const [list, setList] = useState<RepoList>({ status: 'loading' })
   const [asked, setAsked] = useState(0)
   const [refreshing, setRefreshing] = useState(false)
@@ -1038,18 +1038,20 @@ const providerName: Record<string, string> = { github: 'GitHub', azure_devops: '
 const repoKey = (r: { provider: string; full_name?: string; repo?: string }) => `${r.provider} ${r.full_name ?? r.repo}`
 
 /** The repositories to clone, each with its branch (spec §6, §10). */
-function Repositories({
+export function Repositories({
   repos,
   refresh,
   refreshing,
   rows,
   onRows,
+  max = maxRepos,
 }: {
   repos: RepoList
   refresh: () => void
   refreshing: boolean
   rows: Row[]
   onRows: (rows: Row[]) => void
+  max?: number
 }) {
   if (repos.status === 'loading') return <Skeleton label="Loading your repositories" lines={2} />
   if (repos.status === 'error')
@@ -1082,7 +1084,7 @@ function Repositories({
           />
         ))
       )}
-      {repos.repos.length > 0 && rows.length < maxRepos && (
+      {repos.repos.length > 0 && rows.length < max && (
         <div>
           <Button icon="plus" onClick={() => onRows([...rows, { id: Math.max(...rows.map((r) => r.id)) + 1, provider: 'github', repo: '' }])}>
             Add another repository

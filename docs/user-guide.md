@@ -26,6 +26,9 @@ tools, your repositories and the data you may use.
 ## An igloo's page
 <!-- routes: /igloos/* -->
 
+While your igloo is running, **Clone a repository** on its page copies another repository
+into it, with your own access.
+
 Each igloo has its own page with tabs: its live use of CPU, memory and disk, its apps,
 settings, save points and backups, attached data, hosted sites and its events.
 Deleting an igloo deletes its save points and backups too.
