@@ -788,7 +788,7 @@ A `validated` row is deleted after 30 days.
 ### `igloo_definitions`
 
 Igloo configurations in the "saved definition" state (migration `00108`,
-spec §13.4, D-224): imported from a bundle or a settings file, never built
+spec §13.4, D-224; `sites_json`, its hosted sites, since `00541`): imported from a bundle or a settings file, never built
 until their owner provisions them.
 
 | Column | Type | Null | Notes |

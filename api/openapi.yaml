@@ -11505,8 +11505,9 @@ paths:
         person, so it is checked against their entitlements now and answered
         as that route answers (422 `settings_not_allowed`, 409 `name_taken`,
         `igloo_limit`, `template_blocked` …). Once the igloo is queued the
-        definition is deleted. 404 `not_found` when the person has no
-        definition with that id.
+        definition is deleted, and its sites are hosted through the site
+        route; any it refuses are listed in `sites_not_hosted`. 404
+        `not_found` when the person has no definition with that id.
       tags: [me]
       parameters:
         - name: id
@@ -11521,7 +11522,20 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Igloo"
+                allOf:
+                  - $ref: "#/components/schemas/Igloo"
+                  - type: object
+                    properties:
+                      sites_not_hosted:
+                        type: array
+                        items:
+                          type: object
+                          required: [name, message]
+                          properties:
+                            name:
+                              type: string
+                            message:
+                              type: string
         "400":
           $ref: "#/components/responses/Error"
         "401":
@@ -16737,7 +16751,7 @@ components:
     IglooDefinition:
       type: object
       description: An igloo configuration in the "saved definition" state (spec §13.4).
-      required: [id, name, description, template_id, settings, data, created_at]
+      required: [id, name, description, template_id, settings, data, sites, created_at]
       properties:
         id:
           type: string
@@ -16760,9 +16774,28 @@ components:
             any new igloo (spec §8.4, §13.4).
           items:
             $ref: "#/components/schemas/IglooDataChoice"
+        sites:
+          type: array
+          description: Sites hosted again once it is provisioned, checked then (spec §24).
+          items:
+            $ref: "#/components/schemas/IglooDefinitionSite"
         created_at:
           type: string
           format: date-time
+    IglooDefinitionSite:
+      type: object
+      required: [name, type, exposure]
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+        port:
+          type: integer
+        folder:
+          type: string
+        exposure:
+          type: string
     IglooPreset:
       type: object
       required: [id, name, template_id, settings, updated_at]

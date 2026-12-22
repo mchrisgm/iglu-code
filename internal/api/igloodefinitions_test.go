@@ -91,3 +91,39 @@ func TestASettingsFileBecomesASavedDefinitionToProvision(t *testing.T) {
 		t.Fatalf("delete again = %d", rec.Code)
 	}
 }
+
+func TestADefinitionsSitesAreHostedWhenItIsProvisioned(t *testing.T) {
+	s, pool := authServer(t)
+	alice := signIn(t, s, "microsoft", "alice")
+	igloo := hostingIgloo(t, s, pool)
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO templates (id, version, name, flavour, status, vmid) VALUES ('base', '1', 'Base', 'base', 'current', 9000);
+		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Developers', 'grant',
+			'{"igloos.max_igloos": 3, "igloos.max_running_igloos": 3, "igloos.cores": 4, "igloos.allowed_templates": ["base"]}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone';
+		UPDATE igloos SET template_id = 'base'`); err != nil {
+		t.Fatal(err)
+	}
+	if rec := send(s, http.MethodPost, "/api/igloos/"+igloo+"/sites", `{"name":"pricing","type":"live_port","port":8501}`, alice); rec.Code != http.StatusCreated {
+		t.Fatalf("site = %d %s", rec.Code, rec.Body)
+	}
+	file := call(s, http.MethodGet, "/api/igloos/"+igloo+"/export-settings", alice).Body.String()
+	if !strings.Contains(file, "name: pricing") || !strings.Contains(file, "port: 8501") {
+		t.Fatalf("the file has no sites: %s", file)
+	}
+	// Under another name, with one site whose name is still taken.
+	file = strings.Replace(file, "name: risk\n", "name: risk-copy\n", 1)
+	file = strings.Replace(file, "sites:\n", "sites:\n  - {name: pricing-copy, type: live_port, port: 8502, exposure: private}\n", 1)
+	d := decode[IglooDefinition](t, sendYAML(s, "/api/igloos/import-settings", file, alice))
+	if len(d.Sites) != 2 {
+		t.Fatalf("definition sites = %+v from %s", d.Sites, file)
+	}
+	rec := send(s, http.MethodPost, "/api/me/igloo-definitions/"+d.Id.String()+"/provision", "", alice)
+	if rec.Code != http.StatusAccepted || !strings.Contains(rec.Body.String(), `"sites_not_hosted":[{"message":`) || !strings.Contains(rec.Body.String(), `"name":"pricing"}]`) {
+		t.Fatalf("provision = %d %s", rec.Code, rec.Body)
+	}
+	var hosted string
+	if err := pool.QueryRow(t.Context(), `SELECT s.name FROM sites s JOIN igloos i ON i.id = s.igloo_id WHERE i.name = 'risk-copy'`).Scan(&hosted); err != nil || hosted != "pricing-copy" {
+		t.Fatalf("hosted = %q, %v", hosted, err)
+	}
+}

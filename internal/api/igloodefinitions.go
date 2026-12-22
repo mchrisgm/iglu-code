@@ -9,6 +9,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/configio"
+	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 )
 
@@ -27,7 +28,30 @@ func iglooDefinition(d igloos.Definition) IglooDefinition {
 		data[i] = IglooDataChoice{Source: c.Source, Mode: IglooDataChoiceMode(c.Mode)}
 	}
 	return IglooDefinition{Id: mustUUID(d.ID), Name: d.Name, Description: d.Description, TemplateId: d.Template, Settings: settings, Data: data,
-		CreatedAt: d.CreatedAt}
+		Sites: definitionSitesOut(d.Sites), CreatedAt: d.CreatedAt}
+}
+
+func definitionSitesOut(sites []igloos.SiteChoice) []IglooDefinitionSite {
+	out := make([]IglooDefinitionSite, len(sites))
+	for i, c := range sites {
+		out[i] = IglooDefinitionSite{Name: c.Name, Type: c.Type, Exposure: c.Exposure}
+		if c.Port != 0 {
+			out[i].Port = &c.Port
+		}
+		if c.Folder != "" {
+			out[i].Folder = &c.Folder
+		}
+	}
+	return out
+}
+
+// definitionSites is what an igloo file hosts, as a definition keeps it.
+func definitionSites(f *configio.IglooFile) []igloos.SiteChoice {
+	var out []igloos.SiteChoice
+	for _, c := range f.Sites {
+		out = append(out, igloos.SiteChoice(c))
+	}
+	return out
 }
 
 // definitionData is what an igloo file attaches, as a definition keeps it.
@@ -120,8 +144,40 @@ func (s *Server) ProvisionIglooDefinition(ctx context.Context, request Provision
 			return nil, err
 		}
 		s.record(ctx, definitionEvent("igloo_definition.provision", d))
+		s.hostAgain(ctx, session, d, rec)
 	}
 	return passOn{rec}, nil
+}
+
+// hostAgain hosts the definition's sites from the new igloo through their
+// route, and names in the answer those it refused: the definition is gone by
+// now, so this is the owner's one notice of them.
+func (s *Server) hostAgain(ctx context.Context, session identity.Session, d igloos.Definition, rec *recorded) {
+	var made map[string]any
+	if len(d.Sites) == 0 || json.Unmarshal(rec.body.Bytes(), &made) != nil {
+		return
+	}
+	id, _ := made["id"].(string)
+	var refusedSites []map[string]string
+	for _, c := range definitionSitesOut(d.Sites) {
+		body, _ := json.Marshal(SiteDraft{Name: c.Name, Type: c.Type, Port: c.Port, Folder: c.Folder, Exposure: &c.Exposure}) // our own type
+		got := s.run(ctx, replay{session: session}, http.MethodPost, "/api/igloos/"+id+"/sites", body)
+		if got.ok() {
+			continue
+		}
+		var e Error
+		_ = json.Unmarshal(got.body.Bytes(), &e) // our own error body
+		refusedSites = append(refusedSites, map[string]string{"name": c.Name, "message": e.Message})
+	}
+	if len(refusedSites) == 0 {
+		return
+	}
+	made["sites_not_hosted"] = refusedSites
+	if b, err := json.Marshal(made); err == nil {
+		rec.body.Reset()
+		rec.body.Write(b)
+		rec.header.Del("Content-Length")
+	}
 }
 
 // VisitProvisionIglooDefinitionResponse passes on the create route's answer.
@@ -153,7 +209,7 @@ func (s *Server) ImportIglooSettings(ctx context.Context, request ImportIglooSet
 		return nil, err
 	}
 	d, err := s.igloos.SaveDefinition(ctx, session.UserID, igloos.Definition{Owner: session.UserID, Name: f.Name, Description: f.Description,
-		Template: f.Template, Settings: settings, Data: definitionData(f)})
+		Template: f.Template, Settings: settings, Data: definitionData(f), Sites: definitionSites(f)})
 	if no := (*igloos.Refusal)(nil); errors.As(err, &no) {
 		return ImportIglooSettings400JSONResponse{ErrorJSONResponse{Error: no.Code, Message: no.Message}}, nil
 	}

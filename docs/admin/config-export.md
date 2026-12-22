@@ -286,6 +286,12 @@ holds.
 
 ## Saved definitions
 
+An igloo's file also lists the sites it hosts: name, type, port or folder and
+exposure. A site's managed process and named audience stay behind, so a site
+shown to named people comes back `private`. Provisioning the definition hosts
+each site through the ordinary route; one it refuses (for example a name
+already taken) is reported on the Dashboard and not tried again.
+
 A saved definition is an igloo that has not been built. Its owner sees it
 in `GET /api/me/igloo-definitions` and either provisions it
 (`POST /api/me/igloo-definitions/{id}/provision`) or deletes it. Provisioning

@@ -5421,6 +5421,69 @@ func (e ExportMyConfigurationParamsFormat) Valid() bool {
 	}
 }
 
+// Defines values for ProvisionIglooDefinition202JSONResponseBodyStatus.
+const (
+	ProvisionIglooDefinition202JSONResponseBodyStatusArchived    ProvisionIglooDefinition202JSONResponseBodyStatus = "archived"
+	ProvisionIglooDefinition202JSONResponseBodyStatusCloning     ProvisionIglooDefinition202JSONResponseBodyStatus = "cloning"
+	ProvisionIglooDefinition202JSONResponseBodyStatusConfiguring ProvisionIglooDefinition202JSONResponseBodyStatus = "configuring"
+	ProvisionIglooDefinition202JSONResponseBodyStatusCreating    ProvisionIglooDefinition202JSONResponseBodyStatus = "creating"
+	ProvisionIglooDefinition202JSONResponseBodyStatusDeleting    ProvisionIglooDefinition202JSONResponseBodyStatus = "deleting"
+	ProvisionIglooDefinition202JSONResponseBodyStatusError       ProvisionIglooDefinition202JSONResponseBodyStatus = "error"
+	ProvisionIglooDefinition202JSONResponseBodyStatusMoving      ProvisionIglooDefinition202JSONResponseBodyStatus = "moving"
+	ProvisionIglooDefinition202JSONResponseBodyStatusQuarantined ProvisionIglooDefinition202JSONResponseBodyStatus = "quarantined"
+	ProvisionIglooDefinition202JSONResponseBodyStatusQueued      ProvisionIglooDefinition202JSONResponseBodyStatus = "queued"
+	ProvisionIglooDefinition202JSONResponseBodyStatusRestoring   ProvisionIglooDefinition202JSONResponseBodyStatus = "restoring"
+	ProvisionIglooDefinition202JSONResponseBodyStatusRunning     ProvisionIglooDefinition202JSONResponseBodyStatus = "running"
+	ProvisionIglooDefinition202JSONResponseBodyStatusSaved       ProvisionIglooDefinition202JSONResponseBodyStatus = "saved"
+	ProvisionIglooDefinition202JSONResponseBodyStatusSaving      ProvisionIglooDefinition202JSONResponseBodyStatus = "saving"
+	ProvisionIglooDefinition202JSONResponseBodyStatusStarting    ProvisionIglooDefinition202JSONResponseBodyStatus = "starting"
+	ProvisionIglooDefinition202JSONResponseBodyStatusStopped     ProvisionIglooDefinition202JSONResponseBodyStatus = "stopped"
+	ProvisionIglooDefinition202JSONResponseBodyStatusStopping    ProvisionIglooDefinition202JSONResponseBodyStatus = "stopping"
+	ProvisionIglooDefinition202JSONResponseBodyStatusWaiting     ProvisionIglooDefinition202JSONResponseBodyStatus = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the ProvisionIglooDefinition202JSONResponseBodyStatus enum.
+func (e ProvisionIglooDefinition202JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ProvisionIglooDefinition202JSONResponseBodyStatusArchived:
+		return true
+	case ProvisionIglooDefinition202JSONResponseBodyStatusCloning:
+		return true
+	case ProvisionIglooDefinition202JSONResponseBodyStatusConfiguring:
+		return true
+	case ProvisionIglooDefinition202JSONResponseBodyStatusCreating:
+		return true
+	case ProvisionIglooDefinition202JSONResponseBodyStatusDeleting:
+		return true
+	case ProvisionIglooDefinition202JSONResponseBodyStatusError:
+		return true
+	case ProvisionIglooDefinition202JSONResponseBodyStatusMoving:
+		return true
+	case ProvisionIglooDefinition202JSONResponseBodyStatusQuarantined:
+		return true
+	case ProvisionIglooDefinition202JSONResponseBodyStatusQueued:
+		return true
+	case ProvisionIglooDefinition202JSONResponseBodyStatusRestoring:
+		return true
+	case ProvisionIglooDefinition202JSONResponseBodyStatusRunning:
+		return true
+	case ProvisionIglooDefinition202JSONResponseBodyStatusSaved:
+		return true
+	case ProvisionIglooDefinition202JSONResponseBodyStatusSaving:
+		return true
+	case ProvisionIglooDefinition202JSONResponseBodyStatusStarting:
+		return true
+	case ProvisionIglooDefinition202JSONResponseBodyStatusStopped:
+		return true
+	case ProvisionIglooDefinition202JSONResponseBodyStatusStopping:
+		return true
+	case ProvisionIglooDefinition202JSONResponseBodyStatusWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetProjectChoices200JSONResponseBodyAllowedVisibility.
 const (
 	GetProjectChoices200JSONResponseBodyAllowedVisibilityInternal GetProjectChoices200JSONResponseBodyAllowedVisibility = "internal"
@@ -8266,8 +8329,20 @@ type IglooDefinition struct {
 	// Settings Igloo setting key → value, as imported.
 	Settings map[string]any `json:"settings"`
 
+	// Sites Sites hosted again once it is provisioned, checked then (spec §24).
+	Sites []IglooDefinitionSite `json:"sites"`
+
 	// TemplateId Empty when the definition names no template.
 	TemplateId string `json:"template_id"`
+}
+
+// IglooDefinitionSite defines model for IglooDefinitionSite.
+type IglooDefinitionSite struct {
+	Exposure string  `json:"exposure"`
+	Folder   *string `json:"folder,omitempty"`
+	Name     string  `json:"name"`
+	Port     *int    `json:"port,omitempty"`
+	Type     string  `json:"type"`
 }
 
 // IglooFile defines model for IglooFile.
@@ -14278,6 +14353,9 @@ type ExportMyConfigurationParams struct {
 
 // ExportMyConfigurationParamsFormat defines parameters for ExportMyConfiguration.
 type ExportMyConfigurationParamsFormat string
+
+// ProvisionIglooDefinition202JSONResponseBodyStatus defines model for ProvisionIglooDefinition202JSONResponseBody.Status.
+type ProvisionIglooDefinition202JSONResponseBodyStatus string
 
 // ActivateMyRoleJSONBody defines body for ActivateMyRole for application/json ContentType.
 type ActivateMyRoleJSONBody struct {
@@ -59387,7 +59465,82 @@ type ProvisionIglooDefinitionResponseObject interface {
 	VisitProvisionIglooDefinitionResponse(w http.ResponseWriter) error
 }
 
-type ProvisionIglooDefinition202JSONResponse Igloo
+type ProvisionIglooDefinition202JSONResponse struct {
+	// Apps The workspace apps the igloo runs, its default first (spec
+	// §12.15), as its agent was last asked: code-server before the
+	// first push. `state` is what systemd last reported in the igloo:
+	// `not_reported` until the agent answers.
+	Apps      []IglooApp `json:"apps"`
+	CreatedAt time.Time  `json:"created_at"`
+
+	// Crossing On one igloo read by someone other than its owner: the wall crossing
+	// (spec §5.9) that lets them reach it across an information barrier,
+	// shown as a badge.
+	Crossing    *BarrierCrossing `json:"crossing,omitempty"`
+	Description string           `json:"description"`
+
+	// Error Why the igloo is in error; empty otherwise.
+	Error string `json:"error"`
+
+	// HostUnavailable On the igloo lists and pages: its Proxmox node has not been seen
+	// online for 2 minutes (spec §15.3 "Host unavailable"). Its status is
+	// the last one Iglu knew.
+	HostUnavailable *bool              `json:"host_unavailable,omitempty"`
+	Id              openapi_types.UUID `json:"id"`
+
+	// MovedFrom The igloo whose work folder was copied into this one by "Move to new template" (spec §12.7), while that igloo still exists and once the copy is done; the Dashboard offers to delete it.
+	MovedFrom *openapi_types.UUID `json:"moved_from,omitempty"`
+	Name      string              `json:"name"`
+	OwnerId   openapi_types.UUID  `json:"owner_id"`
+
+	// PolicyVersions The policy versions that shaped its owner's entitlements at the
+	// igloo's last reconcile (spec §13.2), sorted by name. Empty until a
+	// running igloo is first reconciled.
+	PolicyVersions []PolicyVersionRef `json:"policy_versions"`
+
+	// Practice Only on a practice igloo (spec §29.3): the tutorial it was made
+	// for and when it is deleted. Shown as a "Practice" label.
+	Practice *struct {
+		DeletesAt  time.Time `json:"deletes_at"`
+		TutorialId string    `json:"tutorial_id"`
+	} `json:"practice,omitempty"`
+
+	// ProjectId The project the igloo was made for, if any (spec §10.1).
+	ProjectId *openapi_types.UUID `json:"project_id,omitempty"`
+
+	// Repos The repositories it was made with, cloned at its first start.
+	Repos []CloneRequest `json:"repos"`
+
+	// Settings Its igloo settings, as stored (key → value).
+	Settings       map[string]any `json:"settings"`
+	SitesNotHosted *[]struct {
+		Message string `json:"message"`
+		Name    string `json:"name"`
+	} `json:"sites_not_hosted,omitempty"`
+
+	// Status `waiting` is a new igloo waiting for capacity (see `waiting`).
+	Status ProvisionIglooDefinition202JSONResponseBodyStatus `json:"status"`
+
+	// StatusAt When the status last changed.
+	StatusAt time.Time `json:"status_at"`
+
+	// StatusDetail What the igloo is doing within its status; empty when nothing.
+	StatusDetail string `json:"status_detail"`
+
+	// TemplateBlockedUntil Its template version is blocked; when the grace period ends and it is saved and stopped (spec §12.7). Absent unless blocked.
+	TemplateBlockedUntil *time.Time `json:"template_blocked_until,omitempty"`
+
+	// TemplateDeprecated Its template version is deprecated, so the Dashboard says so (spec §12.7); absent unless deprecated.
+	TemplateDeprecated *bool  `json:"template_deprecated,omitempty"`
+	TemplateId         string `json:"template_id"`
+
+	// TemplateUpdate A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none.
+	TemplateUpdate  *string `json:"template_update,omitempty"`
+	TemplateVersion string  `json:"template_version"`
+
+	// Waiting A create, start or resume waiting for capacity (spec §5.8, §12.9); absent when it does not wait.
+	Waiting *IglooWait `json:"waiting,omitempty"`
+}
 
 func (response ProvisionIglooDefinition202JSONResponse) VisitProvisionIglooDefinitionResponse(w http.ResponseWriter) error {
 

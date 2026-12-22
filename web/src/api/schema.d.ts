@@ -6817,8 +6817,9 @@ export interface paths {
          *     person, so it is checked against their entitlements now and answered
          *     as that route answers (422 `settings_not_allowed`, 409 `name_taken`,
          *     `igloo_limit`, `template_blocked` …). Once the igloo is queued the
-         *     definition is deleted. 404 `not_found` when the person has no
-         *     definition with that id.
+         *     definition is deleted, and its sites are hosted through the site
+         *     route; any it refuses are listed in `sites_not_hosted`. 404
+         *     `not_found` when the person has no definition with that id.
          */
         post: operations["provisionIglooDefinition"];
         delete?: never;
@@ -9933,8 +9934,17 @@ export interface components {
              *     any new igloo (spec §8.4, §13.4).
              */
             data: components["schemas"]["IglooDataChoice"][];
+            /** @description Sites hosted again once it is provisioned, checked then (spec §24). */
+            sites: components["schemas"]["IglooDefinitionSite"][];
             /** Format: date-time */
             created_at: string;
+        };
+        IglooDefinitionSite: {
+            name: string;
+            type: string;
+            port?: number;
+            folder?: string;
+            exposure: string;
         };
         IglooPreset: {
             /** Format: uuid */
@@ -24479,7 +24489,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Igloo"];
+                    "application/json": components["schemas"]["Igloo"] & {
+                        sites_not_hosted?: {
+                            name: string;
+                            message: string;
+                        }[];
+                    };
                 };
             };
             400: components["responses"]["Error"];

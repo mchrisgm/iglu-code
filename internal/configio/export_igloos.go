@@ -24,6 +24,7 @@ type iglooFile struct {
 	AIProviders []string       `json:"ai_providers,omitempty" yaml:"ai_providers,omitempty"`
 	Secrets     []string       `json:"secrets,omitempty" yaml:"secrets,omitempty"`
 	Data        []iglooData    `json:"data,omitempty" yaml:"data,omitempty"`
+	Sites       []iglooSite    `json:"sites,omitempty" yaml:"sites,omitempty"`
 
 	Name          string         `json:"name" yaml:"name"`
 	Description   string         `json:"description,omitempty" yaml:"description,omitempty"`
@@ -36,6 +37,17 @@ type iglooFile struct {
 type iglooData struct {
 	Source string `json:"source" yaml:"source"`
 	Mode   string `json:"mode" yaml:"mode"`
+}
+
+// iglooSite is a site the igloo hosts (spec §24). Its process and audience
+// stay behind: a process's environment can hold secrets, and audiences are
+// ids of this Iglu.
+type iglooSite struct {
+	Name     string `json:"name" yaml:"name"`
+	Type     string `json:"type" yaml:"type"`
+	Port     int    `json:"port,omitempty" yaml:"port,omitempty"`
+	Folder   string `json:"folder,omitempty" yaml:"folder,omitempty"`
+	Exposure string `json:"exposure" yaml:"exposure"`
 }
 
 type iglooSize struct {
@@ -94,6 +106,21 @@ func (e *Exporter) iglooFiles(ctx context.Context, r refs, only string) ([]file,
 	for _, a := range attached {
 		data[a.IglooID.String()] = append(data[a.IglooID.String()], iglooData{Source: a.Slug, Mode: a.Mode})
 	}
+	hosted, err := q.IglooSiteConfigurations(ctx, owner)
+	if err != nil {
+		return nil, fmt.Errorf("configio: igloo sites: %w", err)
+	}
+	sites := map[string][]iglooSite{}
+	for _, s := range hosted {
+		exposure := s.Exposure
+		// Without its named audience, iglu_users would let in everyone.
+		var audience struct{ Users, Groups []string }
+		_ = json.Unmarshal(s.AudienceJson, &audience) // written by package hosting
+		if exposure == "iglu_users" && len(audience.Users)+len(audience.Groups) > 0 {
+			exposure = "private"
+		}
+		sites[s.IglooID.String()] = append(sites[s.IglooID.String()], iglooSite{Name: s.Name, Type: s.Type, Port: int(s.Port.Int32), Folder: s.Folder.String, Exposure: exposure})
+	}
 	var out []file
 	used := map[string]map[string]bool{} // owner → slugs given out
 	presetsUsed := map[string]map[string]bool{}
@@ -118,6 +145,7 @@ func (e *Exporter) iglooFiles(ctx context.Context, r refs, only string) ([]file,
 		f.Settings = settingsOf(raw)
 		f.fromSettings(raw)
 		f.Data = data[ig.ID.String()]
+		f.Sites = sites[ig.ID.String()]
 		out = append(out, file{kind: "igloos", path: path.Join("igloos", Slug(f.Owner), slug), object: f})
 	}
 	if only != "" {
