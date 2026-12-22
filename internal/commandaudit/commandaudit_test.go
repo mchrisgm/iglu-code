@@ -1,0 +1,194 @@
+package commandaudit
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/keyring"
+	"github.com/mchrisgm/iglu-code/internal/store"
+	"github.com/mchrisgm/iglu-code/internal/store/storetest"
+)
+
+// igloo is the test's one igloo, whose commands are recorded while on.
+type igloo struct {
+	store.Igloo
+	on bool
+}
+
+func (i *igloo) Get(context.Context, string) (store.Igloo, error)        { return i.Igloo, nil }
+func (i *igloo) CommandAudit(context.Context, store.Igloo) (bool, error) { return i.on, nil }
+
+func setup(t *testing.T) (*Service, *pgxpool.Pool, *igloo) {
+	t.Helper()
+	t.Parallel()
+	ctx := context.Background()
+	pool, err := store.Open(ctx, storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := store.Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	keys, err := keyring.Parse("k1:" + base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ig := &igloo{on: true}
+	if err := pool.QueryRow(ctx, `INSERT INTO users (display_name) VALUES ('Alice Adams') RETURNING id`).Scan(&ig.OwnerID); err != nil {
+		t.Fatal(err)
+	}
+	ig.ID, ig.Name = pgtype.UUID{Bytes: uuid.New(), Valid: true}, "risk"
+	s := New(pool, audit.New(pool, keys), func() ([]string, error) { return append([]string{`CUST\d+`}, agentapi.DefaultRedaction...), nil })
+	s.Igloos = ig
+	return s, pool, ig
+}
+
+func typed(at time.Time, command string) agentapi.CommandEvent {
+	return agentapi.CommandEvent{ID: uuid.NewString(), At: at, TTY: "/dev/pts/0", Dir: "/home/dev/work", Command: command}
+}
+
+var reader = audit.Event{Actor: audit.Actor{Display: "Gina Gray", Roles: []string{"command_auditor"}}}
+
+func TestAReportIsStoredOnceRedactedAgain(t *testing.T) {
+	s, _, ig := setup(t)
+	now := time.Now().Truncate(time.Second)
+	b := agentapi.CommandEvents{Events: []agentapi.CommandEvent{typed(now.Add(-time.Minute), "psql --password hunter2 CUST42"), typed(now.Add(time.Hour), "make")}}
+	for range 2 { // the agent did not hear the first answer
+		if err := s.Take(t.Context(), ig.ID.String(), b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := s.Read(t.Context(), Query{User: ig.OwnerID.String(), Igloo: ig.ID.String(), From: now.Add(-time.Hour), To: now.Add(time.Minute), Limit: 10, Reason: "Case 42: unusual traffic"}, reader)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("read %d commands: %v", len(got), err)
+	}
+	// A clock that is ahead does not put a command after now.
+	if got[0].Command != "make" || got[0].At.Time.After(time.Now()) || got[1].Command != "psql --password [masked] [masked]" || got[1].UserName != "Alice Adams" || got[1].IglooName != "risk" {
+		t.Errorf("read %+v", got)
+	}
+}
+
+func TestReportsThatAreRefused(t *testing.T) {
+	s, pool, ig := setup(t)
+	good := typed(time.Now(), "make")
+	for what, e := range map[string]agentapi.CommandEvent{
+		"no id":             {At: good.At, Command: "x"},
+		"no time":           {ID: good.ID, Command: "x"},
+		"no command":        {ID: good.ID, At: good.At},
+		"a bad exit code":   {ID: good.ID, At: good.At, Command: "x", ExitCode: 256},
+		"a NUL":             {ID: good.ID, At: good.At, Command: "x\x00"},
+		"an escape":         {ID: good.ID, At: good.At, Command: "x", TTY: "\x1b[0m"},
+		"text cut in half":  {ID: good.ID, At: good.At, Command: "\xff"},
+		"a long command":    {ID: good.ID, At: good.At, Command: strings.Repeat("é", agentapi.MaxCommandLine+1)},
+		"a long folder too": {ID: good.ID, At: good.At, Command: "x", Dir: strings.Repeat("a", agentapi.MaxCommandLine+1)},
+	} {
+		var why Invalid
+		if err := s.Take(t.Context(), ig.ID.String(), agentapi.CommandEvents{Events: []agentapi.CommandEvent{good, e}}); !errors.As(err, &why) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	var why Invalid
+	if err := s.Take(t.Context(), ig.ID.String(), agentapi.CommandEvents{Events: make([]agentapi.CommandEvent, agentapi.MaxCommandEvents+1)}); !errors.As(err, &why) {
+		t.Errorf("too large a report: %v", err)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO command_events SELECT gen_random_uuid(), $1, 'risk', $2, now(), now(), '', '', 0, 'x' FROM generate_series(1, $3)`, ig.ID, ig.OwnerID, MaxPerHour); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Take(t.Context(), ig.ID.String(), agentapi.CommandEvents{Events: []agentapi.CommandEvent{good}}); !errors.Is(err, ErrTooMany) {
+		t.Errorf("over the hourly limit: %v", err)
+	}
+	ig.on = false
+	if err := s.Take(t.Context(), ig.ID.String(), agentapi.CommandEvents{Events: []agentapi.CommandEvent{good}}); !errors.Is(err, ErrOff) {
+		t.Errorf("with command audit off: %v", err)
+	}
+	var n int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM command_events WHERE command <> 'x'`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("%d refused commands were stored, %v", n, err)
+	}
+}
+
+func TestEveryReadIsAuditedFirst(t *testing.T) {
+	s, pool, ig := setup(t)
+	now := time.Now().Truncate(time.Second)
+	var events []agentapi.CommandEvent
+	for i := range 5 {
+		events = append(events, typed(now.Add(-time.Duration(i)*time.Minute), "step "+string(rune('a'+i))))
+	}
+	if err := s.Take(t.Context(), ig.ID.String(), agentapi.CommandEvents{Events: events, Lost: 7}); err != nil {
+		t.Fatal(err)
+	}
+	q := Query{User: ig.OwnerID.String(), From: now.Add(-time.Hour), To: now.Add(time.Minute), Limit: 3, Reason: "  Case 42: unusual traffic "}
+	first, err := s.Read(t.Context(), q, reader)
+	if err != nil || len(first) != 3 || first[0].Command != "step a" {
+		t.Fatalf("first page = %+v, %v", first, err)
+	}
+	q.Before = first[2].ID.String()
+	second, err := s.Read(t.Context(), q, reader)
+	if err != nil || len(second) != 2 || second[0].Command != "step d" {
+		t.Fatalf("second page = %+v, %v", second, err)
+	}
+	details := func(action string) (out []map[string]any) {
+		rows, err := pool.Query(t.Context(), `SELECT target_type || ' ' || target_id, details_json FROM audit_events WHERE action = $1 ORDER BY id`, action)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var target string
+			var raw []byte
+			if err := rows.Scan(&target, &raw); err != nil {
+				t.Fatal(err)
+			}
+			d := map[string]any{"target": target}
+			if err := json.Unmarshal(raw, &d); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, d)
+		}
+		return out
+	}
+	reads := details("command_audit.read")
+	if len(reads) != 2 || reads[0]["reason"] != "Case 42: unusual traffic" || reads[0]["target"] != "user "+q.User || reads[0]["count"] != 3.0 || reads[1]["before"] != q.Before {
+		t.Errorf("audited reads = %v", reads)
+	}
+	if lost := details("igloo.commands_lost"); len(lost) != 1 || lost[0]["count"] != 7.0 || lost[0]["target"] != "igloo "+ig.ID.String() {
+		t.Errorf("lost commands = %v", lost)
+	}
+
+	for what, change := range map[string]func(*Query){
+		"no reason":       func(q *Query) { q.Reason = "" },
+		"a short reason":  func(q *Query) { q.Reason = "   case   " },
+		"a long reason":   func(q *Query) { q.Reason = strings.Repeat("a", 501) },
+		"nobody":          func(q *Query) { q.User = "" },
+		"a bad igloo":     func(q *Query) { q.Igloo = "risk" },
+		"an empty period": func(q *Query) { q.To = q.From },
+		"too many":        func(q *Query) { q.Limit = 201 },
+	} {
+		bad := q
+		change(&bad)
+		var why Invalid
+		if got, err := s.Read(t.Context(), bad, reader); !errors.As(err, &why) || got != nil {
+			t.Errorf("%s: %d commands, %v", what, len(got), err)
+		}
+	}
+	// A read that cannot be audited shows nothing.
+	if _, err := pool.Exec(t.Context(), `ALTER TABLE audit_events RENAME TO audit_away`); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Read(t.Context(), q, reader); err == nil || got != nil {
+		t.Errorf("an unaudited read gave %d commands, %v", len(got), err)
+	}
+}

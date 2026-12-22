@@ -20,6 +20,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/api"
+	"github.com/mchrisgm/iglu-code/internal/commandaudit"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/jobs"
@@ -39,6 +40,9 @@ type Server struct {
 	// Job takes an agent's report on a run of its igloo (spec §23.3); nil
 	// takes none.
 	Job func(ctx context.Context, igloo string, e agentapi.JobEvent) error
+	// Commands takes the commands typed in an igloo (spec §12.13); nil takes
+	// none.
+	Commands func(ctx context.Context, igloo string, b agentapi.CommandEvents) error
 }
 
 type bearerKey struct{}
@@ -301,6 +305,43 @@ func (s *Server) ReportJobEvent(ctx context.Context, req ReportJobEventRequestOb
 		return nil, err
 	}
 	return ReportJobEvent204Response{}, nil
+}
+
+// ReportCommandEvents implements StrictServerInterface: the agent reports the
+// commands typed in its igloo's terminals (spec §12.13).
+func (s *Server) ReportCommandEvents(ctx context.Context, req ReportCommandEventsRequestObject) (ReportCommandEventsResponseObject, error) {
+	token, _ := ctx.Value(bearerKey{}).(string)
+	refused := ReportCommandEvents403JSONResponse{Error: "refused", Message: "Refused."}
+	if s.igloos == nil || s.Commands == nil || req.Body == nil {
+		return refused, nil
+	}
+	igloo, err := s.igloos.AgentAt(ctx, api.ClientIP(ctx), token)
+	if err != nil {
+		return nil, err
+	}
+	if igloo == "" {
+		slog.WarnContext(ctx, "command report refused to an unknown caller", "event", "command_audit.refused", "source", api.ClientIP(ctx).String())
+		return refused, nil
+	}
+	b := agentapi.CommandEvents{Events: make([]agentapi.CommandEvent, len(req.Body.Events))}
+	for i, e := range req.Body.Events {
+		b.Events[i] = agentapi.CommandEvent{ID: e.Id.String(), At: e.At, TTY: e.Tty, Dir: e.Cwd, ExitCode: e.ExitCode, Command: e.Command}
+	}
+	if req.Body.Lost != nil {
+		b.Lost = *req.Body.Lost
+	}
+	var why commandaudit.Invalid
+	switch err := s.Commands(ctx, igloo, b); {
+	case errors.As(err, &why):
+		return ReportCommandEvents400JSONResponse{ErrorJSONResponse{Error: "bad_request", Message: why.Error()}}, nil
+	case errors.Is(err, commandaudit.ErrOff):
+		return ReportCommandEvents409JSONResponse{Error: "off", Message: "Command audit is off for this igloo."}, nil
+	case errors.Is(err, commandaudit.ErrTooMany):
+		return ReportCommandEvents429JSONResponse{Error: "too_many", Message: "This igloo sent too many commands in the last hour."}, nil
+	case err != nil:
+		return nil, err
+	}
+	return ReportCommandEvents204Response{}, nil
 }
 
 // badJobEvent checks what the generated server does not: an igloo's owner

@@ -3480,6 +3480,7 @@ Keep command events for. How many days the commands recorded in igloos' terminal
 | Needs a second approver | no |
 | Sensitive | no |
 | Since | 0.1.0 |
+| First-start value from | the `COMMAND_AUDIT_RETENTION_DAYS` environment variable |
 
 ### `privacy.retention_recordings_days`
 

@@ -35,6 +35,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/capacity"
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
+	"github.com/mchrisgm/iglu-code/internal/commandaudit"
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/downloads"
@@ -796,6 +797,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// One instance: credentials kept for a session live in its memory, for the broker.
 	dataCreds := datasources.NewCredentials(pool, cfg.keys)
 	var jobsSvc *jobs.Service // nil without a cluster
+	commands := commandaudit.New(pool, auditLog, func() (rules []string, err error) {
+		err = config.Decode("audit.command_redaction", &rules)
+		return rules, err
+	})
 	// startIgloos starts the igloo workers once the service is complete
 	// (its repository source is made below, with sign-in).
 	startIgloos := func() {}
@@ -881,6 +886,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		jobsSvc = newJobs(pool, config, iglooRecords, ents, auditLog, notices)
 		internalSrv.Job = jobsSvc.Report
+		commands.Igloos = iglooRecords
+		internalSrv.Commands = commands.Take
 		go func() {
 			if err := serve(ctx, internal, internalHandler); err != nil {
 				slog.Error("the internal listener stopped", "event", "server.internal_listener_stopped", "error", err.Error())
@@ -1410,6 +1417,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Workspace:   workspaces,
 		Hosting:     sites,
 		Jobs:        jobsSvc,
+		Commands:    commands,
 		Live:        liveConsole,
 		Done:        ctx.Done(),
 		Mock:        cfg.mock,

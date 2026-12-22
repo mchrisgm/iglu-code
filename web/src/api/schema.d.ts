@@ -2652,6 +2652,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/command-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * An igloo's agent reports the commands typed in its terminals.
+         * @description Served only on the internal listener (spec §12.13). The agent sends
+         *     its token as a bearer token, from its igloo's address; anything else
+         *     is a bare 403. It reports every 10 s, or after 50 commands, and has
+         *     already hidden secrets in them; Iglu applies the redaction rules
+         *     again. A command sent twice is stored once. 409 when command audit
+         *     is not on for the igloo, on which the agent drops them, and 429 when
+         *     the igloo has sent more than 10,000 in an hour.
+         */
+        post: operations["reportCommandEvents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/internal/tutorial-events": {
         parameters: {
             query?: never;
@@ -3270,6 +3296,33 @@ export interface paths {
          *     "Former user #" and the start of their ID (spec §21.1).
          */
         get: operations["listAuditEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/command-audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the commands typed in igloos' terminals.
+         * @description Needs `command_audit.read`, which only the command auditor role has
+         *     (spec §12.13). Newest first, for one person, one igloo or both, up to
+         *     `limit` commands; pass the `next_before` of one page as `before` to
+         *     get the next. Every read is audited as `command_audit.read` with its
+         *     reason before anything is returned: a read that cannot be audited
+         *     fails. Commands are recorded only where a policy or the igloo's owner
+         *     turned command audit on, and a person can start a shell that is not
+         *     recorded, so what is missing here proves nothing.
+         */
+        get: operations["listCommandEvents"];
         put?: never;
         post?: never;
         delete?: never;
@@ -14301,6 +14354,45 @@ export interface components {
             /** @description The time zone a new schedule starts from. */
             tz: string;
         };
+        CommandReport: {
+            events: {
+                /**
+                 * Format: uuid
+                 * @description The agent's own.
+                 */
+                id: string;
+                /** Format: date-time */
+                at: string;
+                tty: string;
+                /** @description The folder it was typed in. */
+                cwd: string;
+                exit_code: number;
+                command: string;
+            }[];
+            /** @description How many commands the agent could not keep while Iglu did not answer. Audited as `igloo.commands_lost`. */
+            lost?: number;
+        };
+        CommandEvent: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            at: string;
+            /** Format: uuid */
+            igloo_id: string;
+            /** @description The igloo's name at the time. */
+            igloo_name: string;
+            /** Format: uuid */
+            user_id: string;
+            /** @description The igloo's owner at the time. */
+            user_name: string;
+            /** @description The terminal. */
+            tty: string;
+            /** @description The folder it was typed in. */
+            cwd: string;
+            exit_code: number;
+            /** @description With what the redaction rules found hidden. */
+            command: string;
+        };
         JobEvent: {
             /** Format: uuid */
             run_id: string;
@@ -18207,6 +18299,32 @@ export interface operations {
             410: components["responses"]["Error"];
         };
     };
+    reportCommandEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommandReport"];
+            };
+        };
+        responses: {
+            /** @description Stored. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
     reportTutorialEvent: {
         parameters: {
             query?: never;
@@ -19034,6 +19152,51 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    listCommandEvents: {
+        parameters: {
+            query: {
+                /** @description The user ID of the igloo's owner at the time. Needed without `igloo`. */
+                user?: string;
+                /** @description An igloo's ID, also one that is deleted. Needed without `user`. */
+                igloo?: string;
+                /** @description Commands typed at or after this time. */
+                from: string;
+                /** @description Commands typed before this time; without it, now. */
+                to?: string;
+                /** @description Only commands older than the one with this ID. */
+                before?: string;
+                limit?: number;
+            };
+            header: {
+                /** @description Why you are reading them, percent-encoded, 10 to 500 characters. In a header so that it stays out of addresses and access logs. */
+                "Iglu-Read-Reason": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The commands found. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        events: components["schemas"]["CommandEvent"][];
+                        /**
+                         * Format: uuid
+                         * @description Absent on the last page.
+                         */
+                        next_before?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     exportAuditEvents: {

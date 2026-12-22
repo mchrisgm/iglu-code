@@ -1407,6 +1407,7 @@ var globalSettings = []Definition{
 		Help:  "How many days the commands recorded in igloos' terminals are kept, where command audit applies.",
 		Type:  TypeInt, Default: 180, Min: seconds(1), Max: seconds(3650), Unit: "days",
 		Category: "privacy_records", Subcategory: "Retention", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+		EnvSeed: "COMMAND_AUDIT_RETENTION_DAYS",
 	},
 	{
 		Key:   "privacy.retention_recordings_days",

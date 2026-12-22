@@ -209,6 +209,25 @@ func (e SettingPartType) Valid() bool {
 	}
 }
 
+// CommandReport defines model for CommandReport.
+type CommandReport struct {
+	Events []struct {
+		At      time.Time `json:"at"`
+		Command string    `json:"command"`
+
+		// Cwd The folder it was typed in.
+		Cwd      string `json:"cwd"`
+		ExitCode int    `json:"exit_code"`
+
+		// Id The agent's own.
+		Id  openapi_types.UUID `json:"id"`
+		Tty string             `json:"tty"`
+	} `json:"events"`
+
+	// Lost How many commands the agent could not keep while Iglu did not answer. Audited as `igloo.commands_lost`.
+	Lost *int `json:"lost,omitempty"`
+}
+
 // DataAuthMode How a source's connections authenticate (spec §8.2). Kerberos is not offered.
 type DataAuthMode string
 
@@ -363,6 +382,9 @@ type ReportTutorialEventJSONBody struct {
 	Walkthrough string `json:"walkthrough"`
 }
 
+// ReportCommandEventsJSONRequestBody defines body for ReportCommandEvents for application/json ContentType.
+type ReportCommandEventsJSONRequestBody = CommandReport
+
 // IssueDataCredentialJSONRequestBody defines body for IssueDataCredential for application/json ContentType.
 type IssueDataCredentialJSONRequestBody IssueDataCredentialJSONBody
 
@@ -380,6 +402,9 @@ type ReportTutorialEventJSONRequestBody ReportTutorialEventJSONBody
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// ReportCommandEvents An igloo's agent reports the commands typed in its terminals.
+	// (POST /internal/command-events)
+	ReportCommandEvents(w http.ResponseWriter, r *http.Request)
 	// IssueDataCredential The data broker hands an igloo the credential of an attached source.
 	// (POST /internal/data-credential)
 	IssueDataCredential(w http.ResponseWriter, r *http.Request)
@@ -411,6 +436,20 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// ReportCommandEvents operation middleware
+func (siw *ServerInterfaceWrapper) ReportCommandEvents(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReportCommandEvents(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // IssueDataCredential operation middleware
 func (siw *ServerInterfaceWrapper) IssueDataCredential(w http.ResponseWriter, r *http.Request) {
@@ -677,6 +716,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/git-credential", wrapper.GitCredential)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/data-credential", wrapper.IssueDataCredential)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/job-events", wrapper.ReportJobEvent)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/command-events", wrapper.ReportCommandEvents)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/tutorial-events", wrapper.ReportTutorialEvent)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/internal/runtimes/{sha256}", wrapper.GetRuntimeArtifact)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/internal/starter", wrapper.GetStarter)
@@ -685,6 +725,78 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 }
 
 type ErrorJSONResponse Error
+
+type ReportCommandEventsRequestObject struct {
+	Body *ReportCommandEventsJSONRequestBody
+}
+
+type ReportCommandEventsResponseObject interface {
+	VisitReportCommandEventsResponse(w http.ResponseWriter) error
+}
+
+type ReportCommandEvents204Response struct {
+}
+
+func (response ReportCommandEvents204Response) VisitReportCommandEventsResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ReportCommandEvents400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ReportCommandEvents400JSONResponse) VisitReportCommandEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReportCommandEvents403JSONResponse Error
+
+func (response ReportCommandEvents403JSONResponse) VisitReportCommandEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReportCommandEvents409JSONResponse Error
+
+func (response ReportCommandEvents409JSONResponse) VisitReportCommandEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReportCommandEvents429JSONResponse Error
+
+func (response ReportCommandEvents429JSONResponse) VisitReportCommandEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type IssueDataCredentialRequestObject struct {
 	Body *IssueDataCredentialJSONRequestBody
@@ -1156,6 +1268,9 @@ func (response ReportTutorialEvent403JSONResponse) VisitReportTutorialEventRespo
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// ReportCommandEvents An igloo's agent reports the commands typed in its terminals.
+	// (POST /internal/command-events)
+	ReportCommandEvents(ctx context.Context, request ReportCommandEventsRequestObject) (ReportCommandEventsResponseObject, error)
 	// IssueDataCredential The data broker hands an igloo the credential of an attached source.
 	// (POST /internal/data-credential)
 	IssueDataCredential(ctx context.Context, request IssueDataCredentialRequestObject) (IssueDataCredentialResponseObject, error)
@@ -1219,6 +1334,37 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// ReportCommandEvents operation middleware
+func (sh *strictHandler) ReportCommandEvents(w http.ResponseWriter, r *http.Request) {
+	var request ReportCommandEventsRequestObject
+
+	var body ReportCommandEventsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReportCommandEvents(ctx, request.(ReportCommandEventsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReportCommandEvents")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReportCommandEventsResponseObject); ok {
+		if err := validResponse.VisitReportCommandEventsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // IssueDataCredential operation middleware

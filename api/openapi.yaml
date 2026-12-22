@@ -4058,6 +4058,37 @@ paths:
           $ref: "#/components/responses/Error"
         "410":
           $ref: "#/components/responses/Error"
+  /internal/command-events:
+    post:
+      operationId: reportCommandEvents
+      summary: An igloo's agent reports the commands typed in its terminals.
+      description: |
+        Served only on the internal listener (spec §12.13). The agent sends
+        its token as a bearer token, from its igloo's address; anything else
+        is a bare 403. It reports every 10 s, or after 50 commands, and has
+        already hidden secrets in them; Iglu applies the redaction rules
+        again. A command sent twice is stored once. 409 when command audit
+        is not on for the igloo, on which the agent drops them, and 429 when
+        the igloo has sent more than 10,000 in an hour.
+      tags: [internal]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CommandReport"
+      responses:
+        "204":
+          description: Stored.
+        "400":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /internal/tutorial-events:
     post:
       operationId: reportTutorialEvent
@@ -5010,6 +5041,89 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/command-audit:
+    get:
+      operationId: listCommandEvents
+      summary: Read the commands typed in igloos' terminals.
+      description: |
+        Needs `command_audit.read`, which only the command auditor role has
+        (spec §12.13). Newest first, for one person, one igloo or both, up to
+        `limit` commands; pass the `next_before` of one page as `before` to
+        get the next. Every read is audited as `command_audit.read` with its
+        reason before anything is returned: a read that cannot be audited
+        fails. Commands are recorded only where a policy or the igloo's owner
+        turned command audit on, and a person can start a shell that is not
+        recorded, so what is missing here proves nothing.
+      tags: [admin]
+      parameters:
+        - name: Iglu-Read-Reason
+          in: header
+          required: true
+          description: Why you are reading them, percent-encoded, 10 to 500 characters. In a header so that it stays out of addresses and access logs.
+          schema:
+            type: string
+            maxLength: 4500
+        - name: user
+          in: query
+          description: The user ID of the igloo's owner at the time. Needed without `igloo`.
+          schema:
+            type: string
+            format: uuid
+        - name: igloo
+          in: query
+          description: An igloo's ID, also one that is deleted. Needed without `user`.
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          required: true
+          description: Commands typed at or after this time.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          description: Commands typed before this time; without it, now.
+          schema:
+            type: string
+            format: date-time
+        - name: before
+          in: query
+          description: Only commands older than the one with this ID.
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 100
+      responses:
+        "200":
+          description: The commands found.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events]
+                properties:
+                  events:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CommandEvent"
+                  next_before:
+                    type: string
+                    format: uuid
+                    description: Absent on the last page.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
   /api/admin/audit/export:
     get:
@@ -23733,6 +23847,41 @@ components:
         tz:
           type: string
           description: The time zone a new schedule starts from.
+    CommandReport:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            required: [id, at, tty, cwd, exit_code, command]
+            properties:
+              id: {type: string, format: uuid, description: The agent's own.}
+              at: {type: string, format: date-time}
+              tty: {type: string, maxLength: 4096}
+              cwd: {type: string, maxLength: 4096, description: The folder it was typed in.}
+              exit_code: {type: integer, minimum: 0, maximum: 255}
+              command: {type: string, minLength: 1, maxLength: 4096}
+        lost:
+          type: integer
+          minimum: 0
+          description: How many commands the agent could not keep while Iglu did not answer. Audited as `igloo.commands_lost`.
+    CommandEvent:
+      type: object
+      required: [id, at, igloo_id, igloo_name, user_id, user_name, tty, cwd, exit_code, command]
+      properties:
+        id: {type: string, format: uuid}
+        at: {type: string, format: date-time}
+        igloo_id: {type: string, format: uuid}
+        igloo_name: {type: string, description: The igloo's name at the time.}
+        user_id: {type: string, format: uuid}
+        user_name: {type: string, description: The igloo's owner at the time.}
+        tty: {type: string, description: The terminal.}
+        cwd: {type: string, description: The folder it was typed in.}
+        exit_code: {type: integer}
+        command: {type: string, description: With what the redaction rules found hidden.}
     JobEvent:
       type: object
       additionalProperties: false

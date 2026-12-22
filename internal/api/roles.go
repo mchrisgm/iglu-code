@@ -35,6 +35,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ListAuditEvents":   "audit.read",
 	"ExportAuditEvents": "audit.export",
 	"VerifyAuditChain":  "audit.read",
+	"ListCommandEvents": "command_audit.read",
 	"ListRoles":         "roles.read",
 	"GetRole":           "roles.read",
 	"ListPermissions":   "roles.read",

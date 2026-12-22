@@ -27,6 +27,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `break_glass` | user id, TOTP secret (encrypted), password hash | The emergency account | Admins | Until break-glass is removed |
 | `change_requests` | author and decider ids, reasons, before and after | Change approval | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `code_quality_blocks` | igloo and owner ids, daily counts | Code-quality hook blocks | Igloos | Until the igloo is deleted |
+| `command_events` | user id, igloo id, command lines (redacted), folder, terminal, exit code | Command audit, where a policy or the igloo's owner turned it on; read only by command auditors, each read audited | The igloo's agent | `privacy.retention_command_events_days` |
 | `config_exports` | a user id: who made or changed it | Configuration exports | Admins | `configio.backup_retention_days` for backups; otherwise until deleted |
 | `config_imports` | a user id: who made or changed it; bundles may name people by UPN | Configuration imports | Admins | 30 days for a bundle validated and not imported; otherwise kept |
 | `data_access_grants` | user ids, approver ids | Data access grants | Approvers | Until the person is deleted (inactive viewers, suspended people, erasure) |
@@ -150,9 +151,9 @@ The last two columns are for the firm's own regulatory references and its confir
 | inactive_viewers | `privacy.retention_inactive_viewers_days` | 365 days | | |
 | suspended_users | `privacy.pseudonymise_delay_days` | 30 days | | |
 
-Command events and session recordings have their settings now; their stores come with
-command audit and session recording (P2), and the links from downloads to tickets with
-ticketing (P2). Until then the purge report lists them as `not stored yet`.
+Session recordings have their setting now; their store comes with session recording
+(P2), and the links from downloads to tickets with ticketing (P2). Until then the purge
+report lists them as `not stored yet`.
 
 ## DPIA template
 

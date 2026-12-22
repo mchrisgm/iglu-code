@@ -101,6 +101,10 @@ func TestThePurgeDeletesExpiredDataSkipsLegalHoldAndReports(t *testing.T) {
 		(gen_random_uuid(), $1, 'old.example', now() - interval '26 months'),
 		($2, $3, 'held.example', now() - interval '26 months'),
 		(gen_random_uuid(), $1, 'new.example', now()) RETURNING host`, newViewer, heldIgloo, held)
+	row(t, pool, `INSERT INTO command_events (id, igloo_id, igloo_name, user_id, at, received_at, tty, cwd, exit_code, command) VALUES
+		(gen_random_uuid(), gen_random_uuid(), 'quant', $1, now(), now() - interval '200 days', '', '', 0, 'old'),
+		(gen_random_uuid(), $2, 'kept', $3, now(), now() - interval '200 days', '', '', 0, 'held'),
+		(gen_random_uuid(), gen_random_uuid(), 'quant', $1, now(), now(), '', '', 0, 'new') RETURNING command`, newViewer, heldIgloo, held)
 	// Per-minute counts past 90 days become hourly ones that name only AI services.
 	noon := "date_trunc('day', now()) - interval '100 days' + interval '12 hours'"
 	row(t, pool, `INSERT INTO egress_usage (igloo_id, user_id, host, minute, connections, bytes_up, bytes_down) VALUES
@@ -118,13 +122,13 @@ func TestThePurgeDeletesExpiredDataSkipsLegalHoldAndReports(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]int64{InactiveViewers: 1, SuspendedUsers: 1, Notifications: 1, PlatformLogs: 1, Usage: 1, EdgeLogs: 5}
+	want := map[string]int64{InactiveViewers: 1, SuspendedUsers: 1, Notifications: 1, PlatformLogs: 1, Usage: 1, EdgeLogs: 5, CommandEvents: 1}
 	for k, n := range want {
 		if r.Counts[k] != n {
 			t.Errorf("%s: %d, want %d (report %+v)", k, r.Counts[k], n, r)
 		}
 	}
-	if r.Skipped[AuditLog] == "" || r.Skipped[CommandEvents] != "not stored yet" {
+	if r.Skipped[AuditLog] == "" || r.Skipped[SessionRecordings] != "not stored yet" {
 		t.Errorf("skipped = %v", r.Skipped)
 	}
 	for id, kept := range map[string]bool{oldViewer: false, gone: false, newViewer: true, member: true, recent: true, held: true} {
@@ -137,6 +141,9 @@ func TestThePurgeDeletesExpiredDataSkipsLegalHoldAndReports(t *testing.T) {
 	}
 	if n := count(t, pool, `SELECT count(*) FROM egress_usage WHERE host = 'held.example'`); n != 1 {
 		t.Error("usage on an igloo under legal hold was purged")
+	}
+	if got := row(t, pool, `SELECT string_agg(command, ' ' ORDER BY command) FROM command_events`); got != "held new" {
+		t.Errorf("commands left = %q", got)
 	}
 	if got := row(t, pool, `SELECT string_agg(concat_ws(' ', host, to_char(hour AT TIME ZONE 'UTC', 'HH24:MI'), connections, bytes_up, bytes_down), '; ' ORDER BY host) FROM egress_usage_hours`); got != " 12:00 3 30 300; api.ai.example 12:00 4 40 400" {
 		t.Errorf("hourly usage = %q", got)

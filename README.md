@@ -246,6 +246,7 @@ wins. A value that is not valid stops the server from starting.
 | `DATA_PROD_DENY_OPEN_NETWORK` | `true` | `data.prod_deny_open_network`: Igloos with open internet cannot attach production sources. |
 | `DATA_RW_ON_PROD_ALLOWED` | `false` | `data.rw_on_prod_allowed`: Whether any rule may give read-write access to a production source. Off caps every production rule at read. |
 | `AUDIT_RETENTION_DAYS` | `2555` | `privacy.retention_audit_days`: How many days audit events are kept. Older events are copied to an archive file, behind a signed checkpoint, and then deleted from the database. |
+| `COMMAND_AUDIT_RETENTION_DAYS` | `180` | `privacy.retention_command_events_days`: How many days the commands recorded in igloos' terminals are kept, where command audit applies. |
 | `IGLU_DOWNLOAD_REQUEST_TTL_HOURS` | `72` | `downloads.request_ttl_hours`: How many hours a download request waits for a decision before it expires and its files are deleted. A change counts for requests made after it. |
 <!-- seed-table:end -->
 

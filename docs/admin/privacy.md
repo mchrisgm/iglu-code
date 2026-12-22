@@ -14,7 +14,7 @@ Settings → Privacy & records sets how long each kind of data is kept:
 | Data | Setting | Default | What it covers |
 |---|---|---|---|
 | Audit log | `privacy.retention_audit_days` | 2555 days (7 years) | Audit events, archived to `AUDIT_ARCHIVE_DIR` before deletion |
-| Command events | `privacy.retention_command_events_days` | 180 days | Commands recorded by command audit (comes with command audit, P2) |
+| Command events | `privacy.retention_command_events_days` | 180 days | Commands recorded by [command audit](command-audit.md) |
 | Session recordings | `privacy.retention_recordings_days` | 180 days | Desktop recordings (comes with session recording, P2) |
 | Egress and edge logs | `privacy.retention_edge_logs_days` | 90 days | The connection log, the per-minute record of the hosts each igloo connected to, hosted sites' request counts and viewer lists |
 | Platform logs | `privacy.retention_platform_logs_days` | 7 days | Iglu's own log lines kept for the live console |

@@ -21,6 +21,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/capacity"
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
+	"github.com/mchrisgm/iglu-code/internal/commandaudit"
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/downloads"
@@ -216,6 +217,8 @@ type Config struct {
 	Hosting *hosting.Service
 	// Jobs runs commands and notebooks in igloos (spec §23); nil has none.
 	Jobs *jobs.Service
+	// Commands reads the commands typed in igloos' terminals (spec §12.13).
+	Commands *commandaudit.Service
 	// Live samples what the live operations console shows (spec §19.5). Nil
 	// while Proxmox is not connected.
 	Live *live.Sampler
@@ -295,6 +298,7 @@ type Server struct {
 	workspace      *workspace.Service
 	hosting        *hosting.Service
 	jobs           *jobs.Service
+	commands       *commandaudit.Service
 	live           *live.Sampler
 	liveOpened     openedConsoles
 	liveSeats      live.Seats // operations consoles
@@ -385,6 +389,7 @@ func New(cfg Config) *Server {
 		workspace:      cfg.Workspace,
 		hosting:        cfg.Hosting,
 		jobs:           cfg.Jobs,
+		commands:       cfg.Commands,
 		live:           cfg.Live,
 		liveSeats:      live.Seats{Open: metrics.LiveConsoles},
 		ownSeats:       live.Seats{Total: live.MaxOwnTotal},

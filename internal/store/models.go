@@ -271,6 +271,19 @@ type CodeQualityProfile struct {
 	UpdatedAt   pgtype.Timestamptz
 }
 
+type CommandEvent struct {
+	ID         pgtype.UUID
+	IglooID    pgtype.UUID
+	IglooName  string
+	UserID     pgtype.UUID
+	At         pgtype.Timestamptz
+	ReceivedAt pgtype.Timestamptz
+	Tty        string
+	Cwd        string
+	ExitCode   int16
+	Command    string
+}
+
 type ConfigExport struct {
 	ID            pgtype.UUID
 	SelectionJson []byte

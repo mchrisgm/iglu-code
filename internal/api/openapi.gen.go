@@ -7067,6 +7067,49 @@ type CodeQualityProfileDraft struct {
 	RuffToml   *string `json:"ruff_toml,omitempty"`
 }
 
+// CommandEvent defines model for CommandEvent.
+type CommandEvent struct {
+	At time.Time `json:"at"`
+
+	// Command With what the redaction rules found hidden.
+	Command string `json:"command"`
+
+	// Cwd The folder it was typed in.
+	Cwd      string             `json:"cwd"`
+	ExitCode int                `json:"exit_code"`
+	Id       openapi_types.UUID `json:"id"`
+	IglooId  openapi_types.UUID `json:"igloo_id"`
+
+	// IglooName The igloo's name at the time.
+	IglooName string `json:"igloo_name"`
+
+	// Tty The terminal.
+	Tty    string             `json:"tty"`
+	UserId openapi_types.UUID `json:"user_id"`
+
+	// UserName The igloo's owner at the time.
+	UserName string `json:"user_name"`
+}
+
+// CommandReport defines model for CommandReport.
+type CommandReport struct {
+	Events []struct {
+		At      time.Time `json:"at"`
+		Command string    `json:"command"`
+
+		// Cwd The folder it was typed in.
+		Cwd      string `json:"cwd"`
+		ExitCode int    `json:"exit_code"`
+
+		// Id The agent's own.
+		Id  openapi_types.UUID `json:"id"`
+		Tty string             `json:"tty"`
+	} `json:"events"`
+
+	// Lost How many commands the agent could not keep while Iglu did not answer. Audited as `igloo.commands_lost`.
+	Lost *int `json:"lost,omitempty"`
+}
+
 // ConfigBackups defines model for ConfigBackups.
 type ConfigBackups struct {
 	Backups []struct {
@@ -12868,6 +12911,28 @@ type ExportCodeQualityProfileParams struct {
 // ExportCodeQualityProfileParamsFormat defines parameters for ExportCodeQualityProfile.
 type ExportCodeQualityProfileParamsFormat string
 
+// ListCommandEventsParams defines parameters for ListCommandEvents.
+type ListCommandEventsParams struct {
+	// User The user ID of the igloo's owner at the time. Needed without `igloo`.
+	User *openapi_types.UUID `form:"user,omitempty" json:"user,omitempty"`
+
+	// Igloo An igloo's ID, also one that is deleted. Needed without `user`.
+	Igloo *openapi_types.UUID `form:"igloo,omitempty" json:"igloo,omitempty"`
+
+	// From Commands typed at or after this time.
+	From time.Time `form:"from" json:"from"`
+
+	// To Commands typed before this time; without it, now.
+	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
+
+	// Before Only commands older than the one with this ID.
+	Before *openapi_types.UUID `form:"before,omitempty" json:"before,omitempty"`
+	Limit  *int                `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// IgluReadReason Why you are reading them, percent-encoded, 10 to 500 characters. In a header so that it stays out of addresses and access logs.
+	IgluReadReason string `json:"Iglu-Read-Reason"`
+}
+
 // GetDataAccessReportParams defines parameters for GetDataAccessReport.
 type GetDataAccessReportParams struct {
 	// Owner Only sources this person owns.
@@ -16172,6 +16237,9 @@ type ServerInterface interface {
 	// GetCodeQualityReport Report commits the firm's code-quality checks blocked, by group and week.
 	// (GET /api/admin/code-quality/report)
 	GetCodeQualityReport(w http.ResponseWriter, r *http.Request)
+	// ListCommandEvents Read the commands typed in igloos' terminals.
+	// (GET /api/admin/command-audit)
+	ListCommandEvents(w http.ResponseWriter, r *http.Request, params ListCommandEventsParams)
 	// GetConfigBackups The nightly configuration backups.
 	// (GET /api/admin/config-backups)
 	GetConfigBackups(w http.ResponseWriter, r *http.Request)
@@ -19432,6 +19500,129 @@ func (siw *ServerInterfaceWrapper) GetCodeQualityReport(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetCodeQualityReport(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCommandEvents operation middleware
+func (siw *ServerInterfaceWrapper) ListCommandEvents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListCommandEventsParams
+
+	// ------------- Optional query parameter "user" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "user", r.URL.Query(), &params.User, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "user"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "igloo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "igloo", r.URL.Query(), &params.Igloo, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "igloo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "igloo", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Iglu-Read-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Read-Reason")]; found {
+		var IgluReadReason string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Read-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Read-Reason", valueList[0], &IgluReadReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Read-Reason", Err: err})
+			return
+		}
+
+		params.IgluReadReason = IgluReadReason
+
+	} else {
+		err := fmt.Errorf("Header parameter Iglu-Read-Reason is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Iglu-Read-Reason", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCommandEvents(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -33304,6 +33495,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/system-status", wrapper.GetSystemStatus)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/admins/{user}/revoke-sessions", wrapper.RevokeAdminSessions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/audit", wrapper.ListAuditEvents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/command-audit", wrapper.ListCommandEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/audit/export", wrapper.ExportAuditEvents)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/export", wrapper.ExportConfig)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/import", wrapper.ImportConfig)
@@ -38073,6 +38265,75 @@ func (response GetCodeQualityReport403JSONResponse) VisitGetCodeQualityReportRes
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCommandEventsRequestObject struct {
+	Params ListCommandEventsParams
+}
+
+type ListCommandEventsResponseObject interface {
+	VisitListCommandEventsResponse(w http.ResponseWriter) error
+}
+
+type ListCommandEvents200JSONResponse struct {
+	Events []CommandEvent `json:"events"`
+
+	// NextBefore Absent on the last page.
+	NextBefore *openapi_types.UUID `json:"next_before,omitempty"`
+}
+
+func (response ListCommandEvents200JSONResponse) VisitListCommandEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCommandEvents401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListCommandEvents401JSONResponse) VisitListCommandEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCommandEvents403JSONResponse Error
+
+func (response ListCommandEvents403JSONResponse) VisitListCommandEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCommandEvents422JSONResponse Error
+
+func (response ListCommandEvents422JSONResponse) VisitListCommandEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -67420,6 +67681,9 @@ type StrictServerInterface interface {
 	// GetCodeQualityReport Report commits the firm's code-quality checks blocked, by group and week.
 	// (GET /api/admin/code-quality/report)
 	GetCodeQualityReport(ctx context.Context, request GetCodeQualityReportRequestObject) (GetCodeQualityReportResponseObject, error)
+	// ListCommandEvents Read the commands typed in igloos' terminals.
+	// (GET /api/admin/command-audit)
+	ListCommandEvents(ctx context.Context, request ListCommandEventsRequestObject) (ListCommandEventsResponseObject, error)
 	// GetConfigBackups The nightly configuration backups.
 	// (GET /api/admin/config-backups)
 	GetConfigBackups(ctx context.Context, request GetConfigBackupsRequestObject) (GetConfigBackupsResponseObject, error)
@@ -70286,6 +70550,32 @@ func (sh *strictHandler) GetCodeQualityReport(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetCodeQualityReportResponseObject); ok {
 		if err := validResponse.VisitGetCodeQualityReportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListCommandEvents operation middleware
+func (sh *strictHandler) ListCommandEvents(w http.ResponseWriter, r *http.Request, params ListCommandEventsParams) {
+	var request ListCommandEventsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListCommandEvents(ctx, request.(ListCommandEventsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListCommandEvents")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListCommandEventsResponseObject); ok {
+		if err := validResponse.VisitListCommandEventsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

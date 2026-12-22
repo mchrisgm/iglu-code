@@ -1581,6 +1581,29 @@ The checks run on each commit.
 - `PRIMARY KEY (id)`
 - Unique index `code_quality_profiles_name`: `(lower(name))`
 
+### Table `command_events`
+
+Command audit, where a policy or the igloo's owner turned it on; read only by command auditors, each read audited.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no |  |
+| `igloo_id` | `uuid` | no |  |
+| `igloo_name` | `text` | no |  |
+| `user_id` | `uuid` | no |  |
+| `at` | `timestamp with time zone` | no |  |
+| `received_at` | `timestamp with time zone` | no |  |
+| `tty` | `text` | no |  |
+| `cwd` | `text` | no |  |
+| `exit_code` | `smallint` | no |  |
+| `command` | `text` | no |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `command_events_igloo`: `(igloo_id, at DESC, id DESC)`
+- Index `command_events_received`: `(received_at, igloo_id)`
+- Index `command_events_user`: `(user_id, at DESC, id DESC)`
+
 ### Table `config_exports`
 
 Configuration exports.

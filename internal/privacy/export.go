@@ -89,7 +89,7 @@ func (s *Service) Collect(ctx context.Context, userID string, self bool) (Export
 	}
 	sort.Slice(x.AuditEvents, func(i, j int) bool { return x.AuditEvents[i].ID < x.AuditEvents[j].ID })
 	x.NotIncluded = map[string]string{
-		CommandEvents:     "Command audit is not built yet (P2); an officer's export will include them only with a command auditor's co-approval.",
+		CommandEvents:     "Included only with a command auditor's co-approval.",
 		SessionRecordings: "Session recording is not built yet (P2); an officer's export will include them only with a command auditor's co-approval.",
 	}
 	if self {
