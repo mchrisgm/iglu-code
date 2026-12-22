@@ -124,7 +124,14 @@ func (s *Server) projectDetail(ctx context.Context, p projects.Project, session 
 	if st, ok, err := s.projects.Setup(ctx, p.ID); err != nil {
 		return ProjectDetail{}, err
 	} else if ok {
-		row["setup"] = setupRow(st)
+		setup := setupRow(st)
+		if s.repoTemplates != nil && st.TemplateID != "" {
+			// A starter since removed just suggests nothing.
+			if t, err := s.repoTemplates.Get(ctx, st.TemplateID); err == nil && t.SuggestedIglooTemplate != "" {
+				setup["igloo_template"] = t.SuggestedIglooTemplate
+			}
+		}
+		row["setup"] = setup
 	}
 	open := p.ArchivedAt == nil
 	row["repos"], row["members"], row["igloos"], row["sites"], row["activity"] = repoRows, memberRows, iglooRows, siteRows, activity

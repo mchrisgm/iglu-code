@@ -16704,6 +16704,9 @@ components:
           type: string
         template:
           type: string
+        igloo_template:
+          type: string
+          description: The igloo template the starter suggests (spec §10.1).
         provider:
           $ref: "#/components/schemas/SourceProvider"
         full_name:

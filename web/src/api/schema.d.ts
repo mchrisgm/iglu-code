@@ -9815,6 +9815,8 @@ export interface components {
         ProjectSetup: {
             location: string;
             template?: string;
+            /** @description The igloo template the starter suggests (spec §10.1). */
+            igloo_template?: string;
             provider: components["schemas"]["SourceProvider"];
             full_name: string;
             /** @enum {string} */

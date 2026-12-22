@@ -9477,7 +9477,10 @@ type ProjectSetup struct {
 	CommitStep    SetupStep `json:"commit_step"`
 	DefaultBranch string    `json:"default_branch"`
 	FullName      string    `json:"full_name"`
-	Location      string    `json:"location"`
+
+	// IglooTemplate The igloo template the starter suggests (spec §10.1).
+	IglooTemplate *string `json:"igloo_template,omitempty"`
+	Location      string  `json:"location"`
 
 	// Problem What went wrong with the last failed step.
 	Problem  string         `json:"problem"`

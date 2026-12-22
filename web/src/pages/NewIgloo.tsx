@@ -10,7 +10,7 @@ import { NewIglooData, type Picks } from './NewIglooData'
 import { mayCreateRepos, ProjectStart } from './ProjectFields'
 import { reposPath, type ProjectChoices, type ProjectDetail } from './projectView'
 import { busy, statusLabel, type Igloo } from './iglooView'
-import { changedSettings, choiceWord, progress, ruledName, sections, startOfProject, suggestName, summary, withShippedApps, type Drawn, cloneProgress } from './newIglooView'
+import { changedSettings, choiceWord, progress, ruledName, sections, startOfProject, suggestName, summary, withShippedApps, type Drawn, cloneProgress, startTemplate } from './newIglooView'
 import './new-igloo.css'
 import { chosenRuntimes, langName, pickerLabel } from './runtimeView'
 import { severityText } from './templateView'
@@ -51,7 +51,7 @@ type Props = {
   project?: ForProject
 }
 
-type ForProject = { id: string; name: string; repos: { provider: Clone['provider']; full_name: string }[] }
+type ForProject = { id: string; name: string; template?: string; repos: { provider: Clone['provider']; full_name: string }[] }
 
 type Edited = { igloo: Igloo; restart: string[] }
 
@@ -171,7 +171,7 @@ function SetUp({ loaded, taken, editing, project: given, onDirty, onCancel, onCr
   const formId = useId()
   const entValues = useMemo(() => Object.fromEntries([...ents].map(([k, e]) => [k, e.value])), [ents])
   const usable = choices.templates.filter((t) => t.allowed && t.status !== 'blocked')
-  const [template, setTemplate] = useState(usable[0]?.id ?? '')
+  const [template, setTemplate] = useState(() => startTemplate(usable, given?.template))
   const shipped = choices.templates.find((t) => t.id === (editing?.template_id ?? template))?.apps
   // The policy grants secret patterns; the dialog offers the catalogue entries they match (spec §12.10).
   // Apps are those the policy allows that the template ships (spec §12.15).
@@ -253,6 +253,7 @@ function SetUp({ loaded, taken, editing, project: given, onDirty, onCancel, onCr
     onDirty()
     const start = startOfProject(p.repos, maxRepos)
     setProject({ id: p.id, name: p.name, repos: p.repos })
+    if (p.setup?.igloo_template) setTemplate(startTemplate(usable, p.setup.igloo_template))
     setRows(start.rows.length ? start.rows : [{ id: 0, provider: 'github', repo: '' }])
     setFrom(start.from)
   }

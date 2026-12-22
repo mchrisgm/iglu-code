@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Entitlement, SettingDefinition } from '../api/client'
-import { changedSettings, chipFor, control, progress, sections, ruledName, startOfProject, suggestName, summary, withShippedApps, cloneProgress } from './newIglooView'
+import { changedSettings, chipFor, control, progress, sections, ruledName, startOfProject, suggestName, summary, withShippedApps, cloneProgress, startTemplate } from './newIglooView'
 
 const def = (over: Partial<SettingDefinition>): SettingDefinition => ({
   key: 'x.y',
@@ -228,5 +228,15 @@ describe('cloneProgress', () => {
     expect(cloneProgress('Cloning firm/app')).toBeUndefined()
     expect(cloneProgress('Copying the template (42%)')).toBeUndefined()
     expect(cloneProgress(undefined)).toBeUndefined()
+  })
+})
+
+describe('startTemplate', () => {
+  it('takes the suggestion only when it may be used', () => {
+    const usable = [{ id: 'base' }, { id: 'data-science' }]
+    expect(startTemplate(usable, 'data-science')).toBe('data-science')
+    expect(startTemplate(usable, 'gpu')).toBe('base')
+    expect(startTemplate(usable)).toBe('base')
+    expect(startTemplate([], 'base')).toBe('')
   })
 })

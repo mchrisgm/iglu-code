@@ -258,6 +258,7 @@ function ProjectView({ project: p, onChanged, onReload }: { project: ProjectDeta
           project={{
             id: p.id,
             name: p.name,
+            template: p.setup?.igloo_template,
             repos: p.repos.map((r) => ({
               provider: r.provider,
               full_name: r.full_name,

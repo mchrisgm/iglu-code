@@ -103,6 +103,12 @@ func TestProjectWithANewRepository(t *testing.T) {
 	if err := pool.QueryRow(t.Context(), `SELECT details_json->>'template' FROM audit_events WHERE action = 'project.repo_create' AND target_id = $1`, p.Id.String()).Scan(&audited); err != nil || audited != "python-package" {
 		t.Errorf("audited template = %q, %v", audited, err)
 	}
+	if _, err := pool.Exec(t.Context(), `UPDATE repo_templates SET suggested_igloo_template = 'data-science' WHERE id = 'python-package'`); err != nil {
+		t.Fatal(err)
+	}
+	if got := decode[ProjectDetail](t, send(s, http.MethodGet, "/api/projects/"+p.Id.String(), "", alice)); got.Setup.IglooTemplate == nil || *got.Setup.IglooTemplate != "data-science" {
+		t.Errorf("suggested igloo template = %+v", got.Setup)
+	}
 
 	// No starter, no team: nothing left pending.
 	rec = send(s, http.MethodPost, "/api/projects", `{"name":"Plain","new_repo":{"location":"firm"}}`, alice)

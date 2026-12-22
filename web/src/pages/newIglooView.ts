@@ -157,3 +157,6 @@ export function cloneProgress(detail: string | undefined): number | undefined {
   const m = /^Cloning .+ \((\d{1,3})%\)$/.exec(detail ?? '')
   return m ? Math.min(Number(m[1]), 100) : undefined
 }
+
+/** The template the dialog opens on: the project's starter's suggestion when the person may use it (spec §10.1). */
+export const startTemplate = (usable: { id: string }[], suggested?: string) => (usable.find((t) => t.id === suggested) ?? usable[0])?.id ?? ''
