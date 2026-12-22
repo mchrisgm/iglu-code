@@ -2,9 +2,11 @@ import { JupyterFrontEnd, JupyterFrontEndPlugin } from '@jupyterlab/application'
 import { ICommandPalette, InputDialog, Notification } from '@jupyterlab/apputils'
 import { INotebookTracker, NotebookActions } from '@jupyterlab/notebook'
 import { ServerConnection } from '@jupyterlab/services'
+import { IStatusBar } from '@jupyterlab/statusbar'
 import { LabIcon } from '@jupyterlab/ui-components'
+import { Signal } from '@lumino/signaling'
 import { Widget } from '@lumino/widgets'
-import { appsText, idleText, namePortLink, renameSiteLink, shouldWarn, sizeText, snippetsOf, stateText, templateText, type EditorInfo } from './view'
+import { appsText, idleText, namePortLink, recorded, renameSiteLink, shouldWarn, sizeText, snippetsOf, stateText, templateText, type EditorInfo } from './view'
 
 const igluIcon = new LabIcon({
   name: 'jupyterlab-iglu:igloo',
@@ -79,6 +81,8 @@ async function copySnippet(s: { name: string; snippets: Record<string, string> }
 /** The Iglu sidebar (spec §12.20): the same panels as the VS Code extension. */
 class Sidebar extends Widget {
   info: EditorInfo | undefined
+  /** Fires after each answer from Iglu. */
+  readonly told = new Signal<this, void>(this)
   constructor(
     private readonly insert: (code: string) => void,
     private readonly shortcuts: () => void,
@@ -110,6 +114,7 @@ class Sidebar extends Widget {
     this.node.replaceChildren(
       el('h2', {}, i.name),
       ...(idle ? [el('p', { className: 'iglu-Idle' }, idle)] : []),
+      ...(i.commands_recorded ? [el('p', { className: 'iglu-Recorded' }, recorded.tip)] : []),
       section(
         'Igloo',
         facts([
@@ -228,8 +233,8 @@ const plugin: JupyterFrontEndPlugin<void> = {
   id: 'jupyterlab-iglu:plugin',
   description: 'Iglu inside JupyterLab: the igloo, data snippets and the idle-stop warning.',
   autoStart: true,
-  optional: [INotebookTracker, ICommandPalette],
-  activate: (app: JupyterFrontEnd, notebooks: INotebookTracker | null, palette: ICommandPalette | null) => {
+  optional: [INotebookTracker, ICommandPalette, IStatusBar],
+  activate: (app: JupyterFrontEnd, notebooks: INotebookTracker | null, palette: ICommandPalette | null, statusBar: IStatusBar | null) => {
     const insert = (code: string) => {
       const panel = notebooks?.currentWidget
       if (!panel) {
@@ -243,6 +248,8 @@ const plugin: JupyterFrontEndPlugin<void> = {
     }
     const sidebar = new Sidebar(insert, () => void app.commands.execute('settingeditor:open', { query: 'Keyboard Shortcuts' }))
     app.shell.add(sidebar, 'left', { rank: 900 })
+    const recordedItem = new Widget({ node: el('span', { className: 'iglu-StatusItem', title: recorded.tip }, recorded.text) })
+    statusBar?.registerStatusItem('jupyterlab-iglu:recorded', { item: recordedItem, align: 'left', rank: 900, isActive: () => sidebar.info?.commands_recorded === true, activeStateChanged: sidebar.told })
 
     app.commands.addCommand('iglu:insert-snippet', {
       label: 'Iglu: Insert data snippet',
@@ -281,6 +288,7 @@ const plugin: JupyterFrontEndPlugin<void> = {
         sidebar.info = undefined
       }
       sidebar.render()
+      sidebar.told.emit()
       const i = sidebar.info
       if (i && shouldWarn(i, Date.now(), warnedFor)) {
         warnedFor = i.idle_stop_at

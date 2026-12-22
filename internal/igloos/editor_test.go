@@ -109,6 +109,19 @@ func TestEditorsAreToldAboutTheIglooAndKeepWorkingCountsAsUse(t *testing.T) {
 	if link := d.editor[len(d.editor)-1].Links.Downloads; link != page+"?tab=downloads&source=editor" {
 		t.Errorf("downloads link %q", link)
 	}
+
+	// The editors say so for as long as commands are recorded (spec §12.13).
+	if got.CommandsRecorded {
+		t.Error("the editors say commands are recorded, and they are not")
+	}
+	e["audit.command_audit"] = `"commands"`
+	f.Entitlements = e
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !d.editor[len(d.editor)-1].CommandsRecorded {
+		t.Error("the editors do not say that commands are recorded")
+	}
 }
 
 func TestEditorsListTheAttachedSourcesWithSnippetsAndNoCredential(t *testing.T) {
