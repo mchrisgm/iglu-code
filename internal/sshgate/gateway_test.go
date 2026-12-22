@@ -552,3 +552,41 @@ func TestHostKeyIsTheSeeds(t *testing.T) {
 		t.Error("a short seed was taken")
 	}
 }
+
+// oneWriter is an SSH channel as the library has it: its error stream and its
+// end are not safe to use from two goroutines, which the race detector sees.
+type oneWriter struct {
+	ssh.Channel
+	said  []byte
+	ended bool
+}
+
+func (o *oneWriter) Stderr() io.ReadWriter { return o }
+func (o *oneWriter) CloseWrite() error     { o.ended = true; return nil }
+func (o *oneWriter) Write(b []byte) (int, error) {
+	if o.ended {
+		return 0, io.EOF
+	}
+	o.said = append(o.said, b...)
+	return len(b), nil
+}
+
+// Iglu's last words come while a command still writes errors, or ends.
+func TestLastWordsWaitForTheTerminalsOwnOutput(t *testing.T) {
+	ch := &oneWriter{}
+	errs := &errorStream{ch: ch}
+	all := &terminals{open: map[*errorStream]struct{}{}}
+	defer all.add(errs)()
+	var work sync.WaitGroup
+	work.Go(func() { all.tell("Iglu closed this connection") })
+	work.Go(func() {
+		for range 50 {
+			_, _ = errs.Write([]byte("oops\n"))
+		}
+		errs.end()
+	})
+	work.Wait()
+	if !ch.ended || strings.Count(string(ch.said), "oops\n") != 50 {
+		t.Errorf("said %q, ended %v", ch.said, ch.ended)
+	}
+}
