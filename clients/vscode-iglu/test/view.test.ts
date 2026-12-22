@@ -5,20 +5,22 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { EditorInfo } from '../src/info'
-import { keepWorking, readIgloo, reportStep } from '../src/socket'
-import { dataRows, hostingRows, iglooRows, learnRows, pinWarnings, shouldWarn, statusText } from '../src/view'
+import { keepWorking, readIgloo, reportStep, testSource } from '../src/socket'
+import { dataRows, hostingRows, iglooRows, learnRows, pinWarnings, shouldWarn, snippetsOf, statusText, testText, namePortLink, renameSiteLink } from '../src/view'
 
 const now = Date.parse('2026-12-20T12:00:00Z')
 const info: EditorInfo = {
-  igloo_id: 'ig-1', name: 'risk-model', template: 'python-data', template_version: '2026.12.1', template_update: '2026.12.2',
+  igloo_id: 'ig-1', name: 'risk-model', status: 'running', template: 'python-data', template_version: '2026.12.1', template_update: '2026.12.2',
   apps: ['jupyterlab', 'vscode'], cores: 2, memory_mb: 4096, disk_gb: 20, idle_stop_at: '2026-12-20T12:25:00Z',
-  links: { igloo: 'https://iglu.example/igloos/ig-1?source=editor', finish: 'f', settings: 's', save_points: 'p' },
+  links: { igloo: 'https://iglu.example/igloos/ig-1?source=editor', finish: 'f', settings: 's', save_points: 'p', help: 'help', host_port: 'h?action=host-port', rename_site: 'r?action=rename-site' },
+  discoverable: [],
   sources: [], ports: [], sites: [], jobs: [], tutorials: [],
 }
 
 test('the status bar names the igloo and the idle stop', () => {
-  assert.equal(statusText(info, now), 'risk-model · idle stop in 25 min')
-  assert.equal(statusText({ ...info, idle_stop_at: undefined }, now), 'risk-model')
+  assert.equal(statusText(info, now), 'risk-model · running · idle stop in 25 min')
+  assert.equal(statusText({ ...info, idle_stop_at: undefined }, now), 'risk-model · running')
+  assert.equal(statusText({ ...info, status: 'quarantined', idle_stop_at: undefined }, now), 'risk-model · under review')
 })
 
 test('the idle warning comes in the last ten minutes, once per stop time', () => {
@@ -52,12 +54,27 @@ test('the igloo panel shows apps, size and the update, and links into Iglu', () 
 test('empty panels say so, and sources carry their actions', () => {
   assert.equal(dataRows(info)[0].label, 'No data sources are attached to this igloo.')
   assert.equal(hostingRows(info)[0].label, 'Nothing is listening and the igloo has no sites.')
-  const withSource = { ...info, sources: [{ name: 'demo', kind: 'postgres', environment: 'dev', mode: 'read', status: 'ok', env_vars: ['DEMO_URL'], snippets: { sql: 'select 1' } }] }
+  const withSource = { ...info, sources: [{ slug: 'demo', name: 'demo', kind: 'postgres', environment: 'dev', mode: 'read', status: 'ok', env_vars: ['DEMO_URL'], snippets: { sql: 'select 1' } }] }
   assert.deepEqual(dataRows(withSource)[0], {
     label: 'demo', description: 'dev · read · ok', tooltip: 'postgres. Environment variables: DEMO_URL', context: 'iglu.source', command: { id: 'iglu.copySnippet', args: [0] }, icon: 'database',
   })
-  const tutorials = learnRows({ ...info, tutorials: [{ id: 'a', title: 'Optional', required: false, done: true }, { id: 'b', title: 'Required', required: true, done: false }] })
+  const tutorials = learnRows({ ...info, tutorials: [{ id: 'a', title: 'Optional', required: false, done: true, url: 'u' }, { id: 'b', title: 'Required', required: true, done: false, url: 'v' }] })
   assert.deepEqual(tutorials.map((r) => r.label), ['Get started in your igloo', 'Required', 'Optional'])
+  assert.deepEqual(tutorials[1].command, { id: 'iglu.openTutorial', args: [0] })
+})
+
+test('a source offers its snippets by language', () => {
+  assert.deepEqual(snippetsOf({ snippets: { cli: 'ls', python: 'import iglu_data' } }), [{ label: 'Python', code: 'import iglu_data' }, { label: 'Command line', code: 'ls' }])
+})
+
+test('ports can be named and unentitled sources asked for, each in Iglu', () => {
+  const rows = hostingRows({ ...info, ports: [{ port: 8501, process: 'streamlit' }] })
+  assert.equal(rows[0].context, 'iglu.port')
+  assert.deepEqual(rows[0].command, { id: 'iglu.namePort', args: [0] })
+  assert.equal(namePortLink(info, 8501), 'h?action=host-port&port=8501')
+  assert.equal(renameSiteLink(info, 'my app'), 'r?action=rename-site&site=my%20app')
+  const data = dataRows({ ...info, discoverable: [{ name: 'Risk', kind: 'postgres', environment: 'uat', url: 'u' }] })
+  assert.deepEqual(data.map((r) => [r.label, r.command?.id]), [['No data sources are attached to this igloo.', undefined], ['Risk', 'iglu.requestAccess']])
 })
 
 test('the socket client reads the igloo and keeps it working', async () => {
@@ -71,6 +88,9 @@ test('the socket client reads the igloo and keeps it working', async () => {
     } else if (req.method === 'POST' && req.url === '/v1/keep-working') {
       kept++
       res.writeHead(204).end()
+    } else if (req.method === 'POST' && req.url === '/v1/data-test') {
+      req.resume()
+      res.writeHead(200).end('{"ok":true,"check":"SELECT 1","detail":"","latency_ms":12}')
     } else if (req.method === 'POST' && req.url === '/v1/tutorial-event' && req.headers['content-type'] === 'application/json') {
       let body = ''
       req.on('data', (c) => (body += c))
@@ -86,6 +106,7 @@ test('the socket client reads the igloo and keeps it working', async () => {
     ready = true
     assert.equal((await readIgloo(path))?.name, 'risk-model')
     await keepWorking(path)
+    assert.equal(testText('demo', await testSource(path, 'demo')), 'demo: SELECT 1 worked in 12 ms.')
     assert.equal(kept, 1)
     await reportStep(path, 'git')
     assert.deepEqual(JSON.parse(step), { walkthrough: 'vscode-start', step: 'git' })

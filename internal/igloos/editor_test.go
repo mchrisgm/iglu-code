@@ -3,9 +3,15 @@ package igloos
 import (
 	"context"
 	"maps"
+	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
+	"github.com/mchrisgm/iglu-code/internal/learning"
 )
 
 func TestEditorsAreToldAboutTheIglooAndKeepWorkingCountsAsUse(t *testing.T) {
@@ -26,10 +32,13 @@ func TestEditorsAreToldAboutTheIglooAndKeepWorkingCountsAsUse(t *testing.T) {
 	}
 	got := d.editor[0]
 	page := "https://iglu.example/igloos/" + id.String()
-	if got.IglooID != id.String() || got.Name == "" || got.TemplateVersion == "" || len(got.Apps) != 1 || got.Cores == 0 ||
+	if got.IglooID != id.String() || got.Name == "" || got.Status != "running" || got.TemplateVersion == "" || len(got.Apps) != 1 || got.Cores == 0 ||
 		got.IdleStopAt == nil || got.Links.Finish != page+"?action=finish&source=editor" || got.Links.Igloo != page+"?source=editor" ||
 		got.Sources == nil || got.Ports == nil {
 		t.Fatalf("editor info %+v", got)
+	}
+	if got.Links.Help != "https://iglu.example/?help=1&source=editor" {
+		t.Errorf("help link %s", got.Links.Help)
 	}
 	for _, link := range []string{got.Links.Settings, got.Links.SavePoints} {
 		if !strings.HasPrefix(link, page+"?action=") || !strings.HasSuffix(link, "&source=editor") {
@@ -71,5 +80,87 @@ func TestEditorsAreToldAboutTheIglooAndKeepWorkingCountsAsUse(t *testing.T) {
 	shown := d.editor[len(d.editor)-1]
 	if len(shown.Sites) != 1 || shown.Sites[0].URL != "https://iglu.example/sites/open?name=myriskapp" || shown.IdleStopAt != nil {
 		t.Errorf("with a site: %+v, idle stop %v", shown.Sites, shown.IdleStopAt)
+	}
+}
+
+func TestEditorsListTheAttachedSourcesWithSnippetsAndNoCredential(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20100, 20199)
+	f.BaseURL = "https://iglu.example"
+	id, d, r := f.running(t, generous)
+	allowed := func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")} }
+	catalog, access := datasources.NewCatalog(f.pool, allowed), datasources.NewAccess(f.pool)
+	src, err := catalog.Create(ctx, "trades-uat", datasources.Draft{Name: "Trades", Type: "postgres", Environment: "uat", Classification: "internal",
+		Owners: []string{f.owner}, Config: datasources.Config{Host: "10.20.1.5", Port: 5432, Database: "trades", SSLMode: "require"},
+		AuthModes: []string{"user_password"}, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := access.Attach(ctx, id.String(), src, datasources.Use{Mode: "read", AuthMode: "user_password"}); err != nil {
+		t.Fatal(err)
+	}
+	// Listed for anyone to ask for; one that is not listed stays unnamed.
+	for slug, listed := range map[string]bool{"risk-uat": true, "quiet-uat": false} {
+		if _, err := catalog.Create(ctx, slug, datasources.Draft{Name: slug, Type: "postgres", Environment: "uat", Classification: "internal",
+			Owners: []string{f.owner}, Config: datasources.Config{Host: "10.20.1.6", Database: "x", SSLMode: "require"},
+			AuthModes: []string{"user_password"}, Discoverable: &listed, Enabled: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	on := false
+	r.Data = &datasources.Delivery{Allowed: allowed,
+		Checker: &datasources.Checker{Catalog: catalog, Access: access, Fields: dataRules{&on}, Decode: func(string, any) error { return nil }}}
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	info := d.editor[len(d.editor)-1]
+	page := f.BaseURL + "/igloos/" + id.String()
+	ask := agentapi.EditorDiscoverable{Name: "risk-uat", Kind: "postgres", Environment: "uat", URL: page + "?action=request-access&data=risk-uat&source=editor"}
+	if len(info.Discoverable) != 1 || info.Discoverable[0] != ask {
+		t.Errorf("discoverable %+v", info.Discoverable)
+	}
+	if info.Links.HostPort != page+"?action=host-port&source=editor" || info.Links.RenameSite != page+"?action=rename-site&source=editor" {
+		t.Errorf("links %+v", info.Links)
+	}
+	got := info.Sources
+	if len(got) != 1 {
+		t.Fatalf("sources %+v", got)
+	}
+	s := got[0]
+	if s.Slug != "trades-uat" || s.Name != "Trades" || s.Kind != "postgres" || s.Environment != "uat" || s.Mode != "read" || s.Status != "attached" ||
+		!slices.Contains(s.EnvVars, "IGLU_DATA_TRADES_UAT_HOST") || !slices.Contains(s.EnvVars, "IGLU_DATA_TRADES_UAT_DSN") {
+		t.Errorf("source %+v", s)
+	}
+	if !strings.Contains(s.Snippets["python"], `iglu_data.read("trades-uat"`) || !strings.Contains(s.Snippets["r"], "DBI::dbConnect") ||
+		s.Snippets["sql"] != "iglu-data env trades-uat -- psql service=trades-uat" {
+		t.Errorf("snippets %+v", s.Snippets)
+	}
+}
+
+func TestEditorsListTheOwnersRequiredTutorials(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20200, 20299)
+	f.BaseURL = "https://iglu.example"
+	e := ents{"learning.required_tutorials": `[{"id":"handling-firm-data","due_days":14},{"id":"gone","due_days":1}]`}
+	maps.Copy(e, generous)
+	_, d, r := f.running(t, e)
+	r.Learning = learning.NewProgress(f.pool)
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	want := agentapi.EditorTutorial{ID: "handling-firm-data", Title: "Handling firm data in Iglu", Required: true, URL: "https://iglu.example/learn/handling-firm-data?source=editor"}
+	if got := d.editor[len(d.editor)-1].Tutorials; len(got) != 1 || got[0] != want {
+		t.Fatalf("tutorials %+v", got)
+	}
+	// Passing it in Iglu shows it done.
+	if _, err := f.pool.Exec(ctx, `INSERT INTO tutorial_progress (user_id, tutorial_id, version, status, passed_version, passed_at, completed_at)
+		VALUES ($1, 'handling-firm-data', 1, 'completed', 1, now(), now())`, f.owner); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.editor[len(d.editor)-1].Tutorials; !got[0].Done {
+		t.Errorf("after passing %+v", got)
 	}
 }

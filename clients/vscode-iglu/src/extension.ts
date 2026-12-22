@@ -1,7 +1,7 @@
 import * as vscode from 'vscode'
 import { socketPath, type EditorInfo } from './info'
-import { keepWorking, readIgloo, reportStep } from './socket'
-import { dataRows, hostingRows, iglooRows, jobRows, learnRows, pinWarnings, shouldWarn, snippetLanguages, statusText, type Row } from './view'
+import { keepWorking, readIgloo, reportStep, testSource } from './socket'
+import { dataRows, hostingRows, iglooRows, jobRows, learnRows, namePortLink, pinWarnings, renameSiteLink, shouldWarn, snippetsOf, statusText, testText, tutorialsOf, type Row } from './view'
 
 /** How often the extension asks the agent again. */
 const every = 30_000
@@ -47,7 +47,7 @@ export function activate(context: vscode.ExtensionContext) {
     'iglu.learn': new Panel(() => (info ? learnRows(info) : none())),
     'iglu.help': new Panel(() => [
       { label: 'Keyboard shortcuts', command: { id: 'iglu.shortcuts' }, icon: 'keyboard' },
-      ...(info ? [{ label: 'Open the igloo in Iglu', command: { id: 'iglu.openIgloo' }, icon: 'link-external' }] : []),
+      ...(info ? [{ label: 'Help', command: { id: 'iglu.help' }, icon: 'question' }, { label: 'Open the igloo in Iglu', command: { id: 'iglu.openIgloo' }, icon: 'link-external' }] : []),
     ]),
   }
   const views = Object.entries(panels).map(([id, panel]) => vscode.window.createTreeView(id, { treeDataProvider: panel }))
@@ -122,9 +122,9 @@ export function activate(context: vscode.ExtensionContext) {
     return picked && info.sources[picked.i]
   }
   const pickSnippet = async (s: { snippets: Record<string, string> }) => {
-    const langs = snippetLanguages.filter((l) => s.snippets[l])
-    const lang = langs.length === 1 ? langs[0] : await vscode.window.showQuickPick(langs.map((l) => ({ label: l === 'sql' ? 'SQL' : l === 'r' ? 'R' : 'Python', l })), { title: 'Which language?' }).then((p) => p?.l)
-    return lang && s.snippets[lang]
+    const all = snippetsOf(s)
+    const picked = all.length === 1 ? all[0] : await vscode.window.showQuickPick(all, { title: 'Which language?' })
+    return picked?.code
   }
 
   context.subscriptions.push(
@@ -132,6 +132,7 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('iglu.refresh', refresh),
     vscode.commands.registerCommand('iglu.finish', open((i) => i.links.finish)),
     vscode.commands.registerCommand('iglu.openIgloo', open((i) => i.links.igloo)),
+    vscode.commands.registerCommand('iglu.help', open((i) => i.links.help)),
     vscode.commands.registerCommand('iglu.settings', open((i) => i.links.settings)),
     vscode.commands.registerCommand('iglu.savePoints', open((i) => i.links.save_points)),
     vscode.commands.registerCommand('iglu.keepWorking', async () => {
@@ -158,6 +159,16 @@ export function activate(context: vscode.ExtensionContext) {
       await vscode.env.clipboard.writeText(text)
       done('data')
     }),
+    vscode.commands.registerCommand('iglu.testSource', async (i?: unknown) => {
+      const s = source(i) ?? (await pickSource())
+      if (!s) return
+      try {
+        const t = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Testing ${s.name}…` }, () => testSource(socketPath, s.slug))
+        void (t.ok ? vscode.window.showInformationMessage(testText(s.name, t)) : vscode.window.showWarningMessage(testText(s.name, t)))
+      } catch {
+        void vscode.window.showErrorMessage(`Iglu could not test ${s.name}. Try it from a terminal in the igloo.`)
+      }
+    }),
     vscode.commands.registerCommand('iglu.copyEnvVars', async (i?: unknown) => {
       const s = source(i)
       if (s) await vscode.env.clipboard.writeText(s.env_vars.join('\n'))
@@ -165,6 +176,31 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('iglu.openSite', (i?: unknown) => {
       const site = which(info?.sites, i)
       if (site?.url.startsWith('https://')) void vscode.env.openExternal(vscode.Uri.parse(site.url))
+    }),
+    vscode.commands.registerCommand('iglu.namePort', async (i?: unknown) => {
+      if (!info) return void notReady()
+      let port = typeof i === 'number' ? info.ports[i]?.port : info.ports.find((p) => `Port ${p.port}` === (i as Row | undefined)?.label)?.port
+      if (port === undefined) {
+        if (info.ports.length === 0) return void vscode.window.showInformationMessage('Nothing is listening in the igloo.')
+        const picked = await vscode.window.showQuickPick(
+          info.ports.map((p) => ({ label: `Port ${p.port}`, description: p.process, port: p.port })),
+          { title: 'Name which port?' },
+        )
+        port = picked?.port
+      }
+      if (port !== undefined) await open((x) => namePortLink(x, port))()
+    }),
+    vscode.commands.registerCommand('iglu.renameSite', (i?: unknown) => {
+      const site = which(info?.sites, i)
+      if (site) void open((x) => renameSiteLink(x, site.name))()
+    }),
+    vscode.commands.registerCommand('iglu.requestAccess', (i: number) => {
+      const url = info?.discoverable[i]?.url
+      if (url?.startsWith('https://')) void vscode.env.openExternal(vscode.Uri.parse(url))
+    }),
+    vscode.commands.registerCommand('iglu.openTutorial', (i: number) => {
+      const url = info && tutorialsOf(info)[i]?.url
+      if (url?.startsWith('https://')) void vscode.env.openExternal(vscode.Uri.parse(url))
     }),
     vscode.commands.registerCommand('iglu.shortcuts', () => vscode.commands.executeCommand('workbench.action.openGlobalKeybindings', 'iglu.')),
   )

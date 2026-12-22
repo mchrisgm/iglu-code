@@ -2,10 +2,10 @@ import { request } from 'node:http'
 import type { EditorInfo } from './info'
 
 /** Calls the agent's socket. Rejects when the agent is not there, as before the igloo has started. */
-function call(socketPath: string, method: 'GET' | 'POST', path: string, json?: unknown): Promise<{ status: number; body: string }> {
+function call(socketPath: string, method: 'GET' | 'POST', path: string, json?: unknown, timeout = 5000): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
     const headers = json === undefined ? undefined : { 'Content-Type': 'application/json' }
-    const req = request({ socketPath, method, path, timeout: 5000, headers }, (res) => {
+    const req = request({ socketPath, method, path, timeout, headers }, (res) => {
       let body = ''
       res.setEncoding('utf8')
       res.on('data', (chunk: string) => {
@@ -38,4 +38,13 @@ export async function keepWorking(socketPath: string): Promise<void> {
 export async function reportStep(socketPath: string, step: string): Promise<void> {
   const res = await call(socketPath, 'POST', '/v1/tutorial-event', { walkthrough: 'vscode-start', step })
   if (res.status !== 204) throw new Error(`the agent answered ${res.status}`)
+}
+
+export type DataTest = { ok: boolean; check: string; detail: string; latency_ms: number }
+
+/** Has the agent try an attached source as the person would use it (spec §8.4). It reads only. */
+export async function testSource(socketPath: string, source: string): Promise<DataTest> {
+  const res = await call(socketPath, 'POST', '/v1/data-test', { source }, 90_000)
+  if (res.status !== 200) throw new Error(`the agent answered ${res.status}`)
+  return JSON.parse(res.body) as DataTest
 }

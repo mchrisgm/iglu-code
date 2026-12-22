@@ -20,6 +20,8 @@ import (
 type Fake struct {
 	Version string
 	Repos   []RepoStatus
+	// Editor keeps what SetEditor receives; nil keeps none of it.
+	Editor func(EditorInfo) error
 }
 
 // ApplyConfig implements the agent's POST /apply-config.
@@ -217,8 +219,13 @@ func (f Fake) ApplyRuntimes(_ context.Context, req RuntimesRequest) (RuntimesApp
 // ApplyHooks accepts the code-quality checks and keeps none of them (spec §30).
 func (Fake) ApplyHooks(context.Context, HooksRequest) error { return nil }
 
-// SetEditor accepts the editor information and keeps none of it (spec §30).
-func (Fake) SetEditor(context.Context, EditorInfo) error { return nil }
+// SetEditor hands the editor information to Editor (spec §30).
+func (f Fake) SetEditor(_ context.Context, info EditorInfo) error {
+	if f.Editor == nil {
+		return nil
+	}
+	return f.Editor(info)
+}
 
 // ApplyApps reports every requested app running (spec §30).
 func (f Fake) ApplyApps(_ context.Context, req AppsRequest) (AppsApplied, error) {

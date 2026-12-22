@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allowedExposures, draftOf, formOf, hourly, latestEnd, line, sparkPath, suggestName, summary, words, type HostingLimits, type Site } from './hostingView'
+import { allowedExposures, draftOf, formOf, hourly, latestEnd, line, sparkPath, suggestName, summary, words, type HostingLimits, type Site, linkTarget } from './hostingView'
 
 const limits: HostingLimits = {
   enabled: true, types: ['live_port', 'static_live'], managed_processes: true, max_exposure: 'iglu_users', audience: 'same_group', audience_groups: [], ports: ['1024-65535'],
@@ -65,5 +65,20 @@ describe('sparklines', () => {
     expect(points).toHaveLength(24)
     expect(points.slice(-3)).toEqual([2, 0, 4])
     expect(sparkPath([0, 2, 4], 10, 4)).toBe('M0.0,4.0 L5.0,2.0 L10.0,0.0')
+  })
+})
+
+describe('deep links into the Hosting tab', () => {
+  const limits = { types: ['live_port'], sites: 1, max_sites: 3 } as unknown as HostingLimits
+  const site = { name: 'riskapp', port: 8501 } as unknown as Site
+  it('names a new port, pre-filled, and opens the site of a hosted one', () => {
+    expect(linkTarget({ action: 'host-port', port: 9000 }, [site], limits)).toEqual({ start: { type: 'live_port', port: '9000', name: 'app-9000' } })
+    expect(linkTarget({ action: 'host-port', port: 8501 }, [site], limits)).toEqual({ site })
+    expect(linkTarget({ action: 'rename-site', site: 'riskapp' }, [site], limits)).toEqual({ site })
+  })
+  it('says why nothing opens', () => {
+    expect(linkTarget({ action: 'rename-site', site: 'gone' }, [site], limits)).toBe('This igloo has no site named gone.')
+    expect(linkTarget({ action: 'host-port', port: 9000 }, [], { ...limits, sites: 3 })).toContain('as many sites')
+    expect(linkTarget({ action: 'host-port', port: 9000 }, [], { ...limits, types: [] })).toContain('policies')
   })
 })

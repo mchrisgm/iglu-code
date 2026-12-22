@@ -135,3 +135,10 @@ func (c *Client) SnapshotFolder(ctx context.Context, req SnapshotRequest) (io.Re
 	}
 	return resp.Body, nil
 }
+
+// Hostable says whether any site may ever use port p (spec §24.1): never SSH,
+// Iglu's own agent and app ports, the collaboration port or the relay and
+// static ranges.
+func Hostable(p int) bool {
+	return p >= 1 && p <= 65535 && p != 22 && (p < 8080 || p > 8089) && p != 8788 && (p < 40000 || p > 41999)
+}

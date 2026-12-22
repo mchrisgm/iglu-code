@@ -8083,11 +8083,14 @@ type IglooDataAttachment struct {
 	Reason string `json:"reason"`
 
 	// Rule The policy a rule came from.
-	Rule   *DataRuleOrigin           `json:"rule,omitempty"`
-	Source string                    `json:"source"`
-	Status IglooDataAttachmentStatus `json:"status"`
-	Type   DataSourceType            `json:"type"`
-	Via    IglooDataAttachmentVia    `json:"via"`
+	Rule *DataRuleOrigin `json:"rule,omitempty"`
+
+	// Snippets Ways to use the source, ready to paste; none holds a secret.
+	Snippets []IglooDataSnippet        `json:"snippets"`
+	Source   string                    `json:"source"`
+	Status   IglooDataAttachmentStatus `json:"status"`
+	Type     DataSourceType            `json:"type"`
+	Via      IglooDataAttachmentVia    `json:"via"`
 }
 
 // IglooDataAttachmentMode defines model for IglooDataAttachment.Mode.
@@ -8109,6 +8112,12 @@ type IglooDataChoice struct {
 
 // IglooDataChoiceMode defines model for IglooDataChoice.Mode.
 type IglooDataChoiceMode string
+
+// IglooDataSnippet defines model for IglooDataSnippet.
+type IglooDataSnippet struct {
+	Code  string `json:"code"`
+	Label string `json:"label"`
+}
 
 // IglooDataTest defines model for IglooDataTest.
 type IglooDataTest struct {

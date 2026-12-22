@@ -4,6 +4,7 @@ import (
 	"html/template"
 	"net/http"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -15,7 +16,7 @@ const frame = `<!doctype html>
 <style>
 body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f8fafd;color:#0b1e33;font:16px/1.5 system-ui,sans-serif}
 main{max-width:28rem;margin:1.5rem;padding:2rem;background:#fff;border:1px solid #dde5ec;border-radius:12px}
-h1{margin:0 0 .5rem;font-size:1.375rem;line-height:1.3}p{margin:0 0 1rem;color:#5e7186}
+h1{margin:0 0 .5rem;font-size:1.375rem;line-height:1.3}h2{margin:0 0 .5rem;font-size:1rem}code{overflow-wrap:anywhere}ul{margin:0 0 1rem;padding-left:1.25rem}p{margin:0 0 1rem;color:#5e7186}
 a{display:inline-block;padding:.625rem 1rem;border-radius:8px;background:#0b1e33;color:#fff;text-decoration:none;font-weight:500}
 a:focus-visible{outline:3px solid #2c8fc0;outline-offset:2px}
 </style></head><body><main>{{block "body" .}}{{end}}</main></body></html>`
@@ -45,13 +46,19 @@ var blocked = page(`{{define "title"}}Not available{{end}}{{define "body"}}<h1>N
 
 var mockPage = page(`{{define "title"}}{{.Name}}{{end}}{{define "body"}}<h1 data-tour="workspace-mock">{{.Name}}</h1>
 <p>This is mock mode, so no app runs here. A real igloo shows its {{.App}} at this address.</p>
-<p>You asked for <code>{{.Path}}</code>.</p>{{end}}`)
+<p>You asked for <code>{{.Path}}</code>.</p>
+{{with .Editor}}<h2>In the editor’s Iglu panel</h2>
+<ul>{{range .Sources}}<li>Data: {{.Name}} ({{.Environment}}, {{.Mode}}, {{.Status}})</li>{{else}}<li>No data sources are attached.</li>{{end}}
+{{range .Ports}}<li>Port {{.Port}}: {{.Process}}</li>{{end}}
+{{range .Sites}}<li>Site {{.Name}}: {{.State}}</li>{{end}}
+{{range .Tutorials}}<li>Tutorial: {{.Title}}</li>{{end}}</ul>
+<p>To try the real extension or sidebar against it, set <code>IGLU_AGENT_SOCKET={{$.Socket}}</code> where the server runs.</p>{{end}}{{end}}`)
 
 // Mock stands in for code-server in mock mode (spec §30): a page naming the
-// igloo and the path asked for.
-func Mock(ig store.Igloo, app string) http.Handler {
+// igloo and the path asked for, and what its editor socket holds, if any.
+func Mock(ig store.Igloo, app string, editor *agentapi.EditorInfo, socket string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		render(w, http.StatusOK, mockPage, map[string]string{"Name": ig.Name, "App": appNames[app], "Path": r.URL.Path})
+		render(w, http.StatusOK, mockPage, map[string]any{"Name": ig.Name, "App": appNames[app], "Path": r.URL.Path, "Editor": editor, "Socket": socket})
 	})
 }
 

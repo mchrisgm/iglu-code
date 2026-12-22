@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blocks, checklistShown, doneText, firstSection, nudgeShown, paragraphs, welcomeDue, type Help, type Onboarding, type TutorialSummary } from './onboardingView'
+import { blocks, checklistShown, doneText, firstSection, helpAsked, nudgeShown, paragraphs, welcomeDue, type Help, type Onboarding, type TutorialSummary } from './onboardingView'
 
 const base: Onboarding = {
   welcome: 'pending',
@@ -56,6 +56,11 @@ describe('onboarding', () => {
     const h: Help = { help_links: [], sections: [{ id: 'a', title: 'A', body: '' }, { id: 'b', title: 'B', body: '' }], section: 'b' }
     expect(firstSection(h)?.id).toBe('b')
     expect(firstSection({ ...h, section: undefined })?.id).toBe('a')
+  })
+
+  it('opens help from a link, then drops the flag from the address', () => {
+    expect(helpAsked(new URLSearchParams('help=1&source=editor&tab=hosting'))?.toString()).toBe('tab=hosting')
+    expect(helpAsked(new URLSearchParams('tab=hosting'))).toBeUndefined()
   })
 
   it('reads the guide’s paragraphs and lists as text', () => {

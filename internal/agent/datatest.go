@@ -27,7 +27,32 @@ func (s *Server) testData(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "name a data source by its slug", http.StatusBadRequest)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 80*time.Second)
+	writeDataTest(w, s.runDataTest(r.Context(), slug))
+}
+
+// socketDataTest is POST /v1/data-test on the editors' socket (§12.20): the
+// same try. It only reads, with the credential dev could fetch anyway.
+func (s *Server) socketDataTest(w http.ResponseWriter, r *http.Request) {
+	var req agentapi.DataCredentialRequest
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req)
+	req.Purpose = "connect"
+	if err != nil || !req.Valid() {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":"invalid","message":"Name a data source by its slug."}` + "\n"))
+		return
+	}
+	writeDataTest(w, s.runDataTest(r.Context(), req.Source))
+}
+
+func writeDataTest(w http.ResponseWriter, res agentapi.DataTest) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(res)
+}
+
+// runDataTest tries the source named by a checked slug.
+func (s *Server) runDataTest(ctx context.Context, slug string) agentapi.DataTest {
+	ctx, cancel := context.WithTimeout(ctx, 80*time.Second)
 	defer cancel()
 	start := time.Now()
 	out, err := s.Git.Run(ctx, []string{"bash", "-l", "-c", `exec "$@"`, "bash", "python3", "-I", "-c", testDataScript, slug},
@@ -40,6 +65,5 @@ func (s *Server) testData(w http.ResponseWriter, r *http.Request) {
 		res = agentapi.DataTest{Detail: "The test did not finish. Try the source from a terminal in the igloo."}
 	}
 	res.LatencyMS = time.Since(start).Milliseconds()
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(res)
+	return res
 }

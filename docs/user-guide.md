@@ -95,6 +95,11 @@ reason, what the checks found and a preview, then **Approve** or **Reject**. Say
 reject. Think about where the files are going as well as what is in them. You cannot decide
 your own request, and some need two people.
 
+VS Code and JupyterLab in your igloo have an **Iglu** panel with the same things: your data
+sources with ready snippets and **Test connection**, the ports your apps listen on, your
+sites, your required tutorials and Help. Anything that changes something, such as naming a
+port or asking for data, opens this site so you confirm it here.
+
 ## Learn
 <!-- routes: /learn -->
 

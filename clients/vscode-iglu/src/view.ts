@@ -14,10 +14,15 @@ export function idleMinutes(info: EditorInfo, now: number): number | undefined {
   return Math.max(0, Math.ceil((Date.parse(info.idle_stop_at) - now) / 60_000))
 }
 
-/** "risk-model · idle stop in 25 min" for the status bar. */
+const statusNames: Record<string, string> = { quarantined: 'under review', configuring: 'setting up' }
+
+/** The igloo's state in words; nothing from an agent that does not say. */
+export const stateText = (info: EditorInfo) => (info.status ? (statusNames[info.status] ?? info.status) : '')
+
+/** "risk-model · running · idle stop in 25 min" for the status bar. */
 export function statusText(info: EditorInfo, now: number): string {
   const mins = idleMinutes(info, now)
-  return mins === undefined ? info.name : `${info.name} · idle stop in ${mins} min`
+  return [info.name, stateText(info), mins === undefined ? '' : `idle stop in ${mins} min`].filter(Boolean).join(' · ')
 }
 
 /** Whether to warn now about the idle stop: inside the last ten minutes, once per stop time. */
@@ -57,23 +62,30 @@ export function iglooRows(info: EditorInfo): Row[] {
 
 /** The Data panel: each attached source with its environment, mode and status. */
 export function dataRows(info: EditorInfo): Row[] {
-  if (info.sources.length === 0) return [{ label: 'No data sources are attached to this igloo.' }]
-  return info.sources.map((s, i) => ({
+  const ask: Row[] = (info.discoverable ?? []).map((s, i) => ({ label: s.name, description: `${s.environment} · Request access`, tooltip: 'Ask for this data source in Iglu', command: { id: 'iglu.requestAccess', args: [i] }, icon: 'lock' }))
+  if (info.sources.length === 0) return [{ label: 'No data sources are attached to this igloo.' }, ...ask]
+  return [...info.sources.map((s, i) => ({
     label: s.name,
     description: `${s.environment} · ${s.mode} · ${s.status}`,
     tooltip: `${s.kind}. Environment variables: ${s.env_vars.join(', ') || 'none'}`,
     context: 'iglu.source',
     command: { id: 'iglu.copySnippet', args: [i] },
     icon: 'database',
-  }))
+  })), ...ask]
 }
 
 /** The Hosting panel: detected ports, then the igloo's sites. */
 export function hostingRows(info: EditorInfo): Row[] {
-  const rows: Row[] = info.ports.map((p) => ({ label: `Port ${p.port}`, description: p.process, icon: 'plug' }))
+  const rows: Row[] = info.ports.map((p, i) => ({ label: `Port ${p.port}`, description: p.process, context: 'iglu.port', command: { id: 'iglu.namePort', args: [i] }, tooltip: 'Name this port… (opens Iglu)', icon: 'plug' }))
   rows.push(...info.sites.map((s, i) => ({ label: s.name, description: s.state, context: 'iglu.site', command: { id: 'iglu.openSite', args: [i] }, icon: 'globe' })))
   return rows.length > 0 ? rows : [{ label: 'Nothing is listening and the igloo has no sites.' }]
 }
+
+/** "Name this port…": Iglu's host dialog, pre-filled with the port. */
+export const namePortLink = (info: EditorInfo, port: number) => `${info.links.host_port}&port=${port}`
+
+/** "Rename…": the site's own dialog in Iglu. */
+export const renameSiteLink = (info: EditorInfo, site: string) => `${info.links.rename_site}&site=${encodeURIComponent(site)}`
 
 /** The Jobs panel. */
 export function jobRows(info: EditorInfo, format: (iso: string) => string): Row[] {
@@ -81,14 +93,22 @@ export function jobRows(info: EditorInfo, format: (iso: string) => string): Row[
   return info.jobs.map((j) => ({ label: j.name, description: [j.next_run && `next ${format(j.next_run)}`, j.last_result && `last: ${j.last_result}`].filter(Boolean).join(' · '), icon: 'clock' }))
 }
 
-/** The Learn panel: the walkthrough, then the owner's tutorials, required ones first. */
+/** The owner's tutorials, required ones first, in the order the Learn panel shows them. */
+export const tutorialsOf = (info: EditorInfo) => [...info.tutorials].sort((a, b) => Number(b.required) - Number(a.required))
+
+/** The Learn panel: the walkthrough, then the owner's tutorials, each opening in Iglu. */
 export function learnRows(info: EditorInfo): Row[] {
-  const tutorials = [...info.tutorials].sort((a, b) => Number(b.required) - Number(a.required))
   return [
     { label: 'Get started in your igloo', command: { id: 'workbench.action.openWalkthrough', args: ['iglu.iglu#iglu.start'] }, icon: 'mortar-board' },
-    ...tutorials.map((t) => ({ label: t.title, description: [t.required && 'required', t.done && 'done'].filter(Boolean).join(' · '), icon: t.done ? 'pass' : 'circle-large-outline' })),
+    ...tutorialsOf(info).map((t, i) => ({ label: t.title, description: [t.required && 'required', t.done && 'done'].filter(Boolean).join(' · '), tooltip: 'Open this tutorial in Iglu', command: { id: 'iglu.openTutorial', args: [i] }, icon: t.done ? 'pass' : 'circle-large-outline' })),
   ]
 }
 
-/** Snippet languages in the order the picker offers them. */
-export const snippetLanguages = ['python', 'r', 'sql'] as const
+const languages = [['python', 'Python'], ['r', 'R'], ['sql', 'SQL'], ['cli', 'Command line']] as const
+
+/** The snippets a source has, in the order the picker offers them. */
+export const snippetsOf = (s: { snippets: Record<string, string> }) => languages.filter(([l]) => s.snippets[l]).map(([l, label]) => ({ label, code: s.snippets[l] }))
+
+/** What a connection test found, in words. */
+export const testText = (name: string, t: { ok: boolean; check: string; detail: string; latency_ms: number }) =>
+  t.ok ? `${name}: ${t.check} worked in ${t.latency_ms} ms.` : `${name}: the test failed. ${t.detail}`

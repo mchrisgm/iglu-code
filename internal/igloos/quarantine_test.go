@@ -54,6 +54,10 @@ func TestQuarantineCutsClearsSnapshotsHoldsAndReleasesToSaved(t *testing.T) {
 	if len(d.data) != 1 || len(d.data[0].Sources) != 0 {
 		t.Errorf("the agent was not told to drop its data credentials: %+v", d.data)
 	}
+	// The editors' status bar says it is under review (spec §12.20).
+	if n := len(d.editor); n == 0 || d.editor[n-1].Status != "quarantined" || d.editor[n-1].Sources == nil || len(d.editor[n-1].Sources) != 0 {
+		t.Errorf("the editors were not told: %+v", d.editor)
+	}
 	if len(q.Snapshots) != 2 || !strings.HasPrefix(q.Snapshots[0], "forensic-") || !strings.HasSuffix(q.Snapshots[1], "-stopped") {
 		t.Errorf("snapshots %v", q.Snapshots)
 	}

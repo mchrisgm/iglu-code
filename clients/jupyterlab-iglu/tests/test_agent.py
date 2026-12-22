@@ -23,6 +23,7 @@ class AgentTest(unittest.TestCase):
         self.server.ready = True
         self.assertEqual(agent.igloo(self.path)["name"], "risk-model")
         agent.keep_working(self.path)
+        self.assertEqual(agent.data_test("demo-market-data", self.path)["check"], "SELECT 1")
         self.assertEqual(self.server.kept, 1)
         with self.assertRaises(OSError):
             agent.igloo(self.path + ".missing")

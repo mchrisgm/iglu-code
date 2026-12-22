@@ -52,6 +52,14 @@ test('an owner names a running server, shares it, and the edge lets the audience
   expect(await overflow(page)).toBeLessThanOrEqual(0)
   await shot(page, 'hosting-tab', project)
 
+  // An editor's "Name this port" link opens the dialog pre-filled, then leaves the address clean (spec §12.20).
+  await page.goto(`${new URL(page.url()).pathname}?action=host-port&port=9000&source=editor`)
+  const linked = page.getByRole('dialog', { name: 'Host a site' })
+  await expect(linked.getByRole('textbox', { name: 'Port' })).toHaveValue('9000')
+  await expect(page).toHaveURL(/\?tab=hosting$/)
+  await linked.getByRole('button', { name: 'Cancel' }).click()
+  await expect(linked).toBeHidden()
+
   await detected.getByRole('listitem').filter({ hasText: '8501 · streamlit' }).getByRole('button', { name: 'Name it…' }).click()
   const dialog = page.getByRole('dialog', { name: 'Host a site' })
   await expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('streamlit-8501')

@@ -18,8 +18,11 @@ const SocketPath = "/run/iglu/agent.sock"
 // side effects are not offered on the socket; Links are Iglu deep links that
 // run them in the browser under the signed-in user's own session.
 type EditorInfo struct {
-	IglooID         string `json:"igloo_id"`
-	Name            string `json:"name"`
+	IglooID string `json:"igloo_id"`
+	Name    string `json:"name"`
+	// Status is the igloo's, as Iglu has it (running, quarantined); the agent
+	// says patching while it installs updates.
+	Status          string `json:"status"`
 	Template        string `json:"template"`
 	TemplateVersion string `json:"template_version"`
 	// TemplateUpdate is the template's newer current version, if any.
@@ -39,6 +42,8 @@ type EditorInfo struct {
 	Sites     []EditorSite     `json:"sites"`
 	Jobs      []EditorJob      `json:"jobs"`
 	Tutorials []EditorTutorial `json:"tutorials"`
+	// Discoverable are sources the owner may ask for access to (§8.4).
+	Discoverable []EditorDiscoverable `json:"discoverable"`
 	// Fallbacks are the repository pins an allowed version stands in for
 	// (§12.22). The agent adds them when it answers; Iglu does not send them.
 	Fallbacks []EditorFallback `json:"fallbacks,omitempty"`
@@ -59,11 +64,19 @@ type EditorLinks struct {
 	Finish     string `json:"finish"`
 	Settings   string `json:"settings"`
 	SavePoints string `json:"save_points"`
+	// HostPort opens the host dialog; clients add &port=N. RenameSite opens a
+	// site's own dialog; clients add &site=NAME.
+	// Help opens Iglu's help panel.
+	Help       string `json:"help"`
+	HostPort   string `json:"host_port"`
+	RenameSite string `json:"rename_site"`
 	// Report a problem (§13.5) joins when that feature lands.
 }
 
 // EditorSource is an attached data source: metadata and snippets only.
 type EditorSource struct {
+	// Slug names the source to POST /v1/data-test.
+	Slug        string            `json:"slug"`
 	Name        string            `json:"name"`
 	Kind        string            `json:"kind"`
 	Environment string            `json:"environment"`
@@ -71,6 +84,15 @@ type EditorSource struct {
 	Status      string            `json:"status"`
 	EnvVars     []string          `json:"env_vars"`
 	Snippets    map[string]string `json:"snippets"`
+}
+
+// EditorDiscoverable is a source that is listed but not the owner's to use;
+// URL asks for it in Iglu.
+type EditorDiscoverable struct {
+	Name        string `json:"name"`
+	Kind        string `json:"kind"`
+	Environment string `json:"environment"`
+	URL         string `json:"url"`
 }
 
 // EditorPort is a port a process in the igloo listens on.
@@ -99,6 +121,8 @@ type EditorTutorial struct {
 	Title    string `json:"title"`
 	Required bool   `json:"required"`
 	Done     bool   `json:"done"`
+	// URL opens the tutorial in Iglu.
+	URL string `json:"url"`
 }
 
 // SetEditor implements POST /editor.

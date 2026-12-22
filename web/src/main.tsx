@@ -120,6 +120,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="projects/:id" element={<ProjectPage />} />
           <Route path="profile" element={<Profile />} />
           <Route path="learn" element={<Learn />} />
+          <Route path="learn/:id" element={<Learn />} />
           <Route path="search" element={<SearchPage />} />
           <Route path="my-data" element={<MyData />} />
           <Route path="admin/privacy" element={<AdminPrivacy />} />

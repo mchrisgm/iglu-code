@@ -9,6 +9,7 @@ import {
   formOf,
   latestEnd,
   stateOf,
+  linkTarget,
   suggestName,
   summary,
   typeNames,
@@ -16,6 +17,7 @@ import {
   type DetectedPort,
   type Form,
   type HostingLimits,
+  type HostingLink,
   type Site,
   type SiteNameCheck,
 } from './hostingView'
@@ -26,9 +28,23 @@ import { Nudge } from './Nudge'
 type Sites = { sites: Site[]; limits: HostingLimits }
 
 /** The igloo page's Hosting tab (spec §24.6): detected servers, hosting a folder, and the igloo's sites. */
-export function HostingTab({ iglooId, running }: { iglooId: string; running: boolean }) {
+export function HostingTab({ iglooId, running, open, onOpened }: { iglooId: string; running: boolean; open?: HostingLink; onOpened?: () => void }) {
   const loaded = useLoad(() => getJSON<Sites>(`/api/igloos/${iglooId}/sites`))
-  const [dialog, setDialog] = useState<Partial<Form>>()
+  const [dialog, setDialog] = useState<{ start?: Partial<Form>; site?: Site }>()
+  const [refused, setRefused] = useState('')
+  // An editor's deep link (spec §12.20): name a port, or change a site. A port already hosted opens its site.
+  useEffect(() => {
+    if (!open || loaded.status !== 'ready') return
+    const target = linkTarget(open, loaded.data.sites, loaded.data.limits)
+    if (typeof target === 'string') {
+      setRefused(target)
+      onOpened?.()
+    } else setDialog(target)
+  }, [open, loaded.status])
+  const close = () => {
+    setDialog(undefined)
+    onOpened?.()
+  }
   if (loaded.status === 'loading') return <Skeleton label="Loading the igloo’s sites" lines={6} />
   if (loaded.status === 'error') {
     return (
@@ -46,13 +62,18 @@ export function HostingTab({ iglooId, running }: { iglooId: string; running: boo
   return (
     <div className="hosting" data-tour="igloo-hosting">
       <Nudge feature="hosting" tutorial="host-web-app" />
+      {refused && (
+        <p className="notice notice--error" role="alert">
+          {refused}
+        </p>
+      )}
       {!limits.zone && <p className="notice">Hosting has no web zone yet, so sites can’t get an address. An admin sets one in Settings → Hosting & web names.</p>}
-      {limits.types.includes('live_port') && <Detected iglooId={iglooId} running={running} sites={sites} full={full} onName={(p) => setDialog({ type: 'live_port', port: String(p.port), name: suggestName(p) })} />}
+      {limits.types.includes('live_port') && <Detected iglooId={iglooId} running={running} sites={sites} full={full} onName={(p) => setDialog({ start: { type: 'live_port', port: String(p.port), name: suggestName(p) } })} />}
       <section aria-labelledby="sites-title" className="hosting__section" data-tour="hosting-sites">
         <div className="igloo-page__section-head">
           <h2 id="sites-title">Sites</h2>
           {folderType && (
-            <Button onClick={() => setDialog({ type: folderType })} disabled={full} data-tour="hosting-folder">
+            <Button onClick={() => setDialog({ start: { type: folderType } })} disabled={full} data-tour="hosting-folder">
               Host a folder
             </Button>
           )}
@@ -85,8 +106,8 @@ export function HostingTab({ iglooId, running }: { iglooId: string; running: boo
           </ul>
         )}
       </section>
-      {dialog && <HostDialog iglooId={iglooId} limits={limits} start={dialog} onClose={() => setDialog(undefined)} onSaved={() => {
-            setDialog(undefined)
+      {dialog && <HostDialog iglooId={iglooId} limits={limits} start={dialog.start} site={dialog.site} onClose={close} onSaved={() => {
+            close()
             loaded.retry()
           }} />}
     </div>

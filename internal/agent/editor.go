@@ -58,9 +58,10 @@ func (s *Server) keptWorking() *time.Time {
 }
 
 // Socket returns the routes of the local socket for in-igloo clients
-// (spec §12.20). Everything on it reads, except Keep working, which only
-// counts as activity, and a tutorial step, which only records progress. Actions with side effects go through Iglu deep links
-// in the browser, never through here.
+// (spec §12.20). Everything on it reads, a connection test included, except
+// Keep working, which only counts as activity, and a tutorial step, which
+// only records progress. Actions with side effects go through Iglu deep
+// links in the browser, never through here.
 func (s *Server) Socket() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/igloo", func(w http.ResponseWriter, _ *http.Request) {
@@ -75,9 +76,14 @@ func (s *Server) Socket() http.Handler {
 		}
 		out := *info
 		out.Fallbacks = s.fallbacks()
+		out.Ports = s.hostablePorts()
+		if s.patching.Load() > 0 {
+			out.Status = "patching"
+		}
 		_ = json.NewEncoder(w).Encode(out)
 	})
 	mux.HandleFunc("POST /v1/data-credential", s.dataCredential)
+	mux.HandleFunc("POST /v1/data-test", s.socketDataTest)
 	mux.HandleFunc("POST /v1/tutorial-event", s.tutorialEvent)
 	mux.HandleFunc("POST /v1/keep-working", func(w http.ResponseWriter, _ *http.Request) {
 		s.editor.Lock()
@@ -86,6 +92,21 @@ func (s *Server) Socket() http.Handler {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	return mux
+}
+
+// hostablePorts are the ports a site could be hosted on that something
+// listens on now, with the process, as the web's Hosting tab lists them
+// (spec §12.20). They are read live, so they never wait for Iglu.
+func (s *Server) hostablePorts() []agentapi.EditorPort {
+	out := []agentapi.EditorPort{}
+	for _, l := range s.listeners() { // sorted by port; one row for each
+		if agentapi.Hostable(l.Port) && (len(out) == 0 || out[len(out)-1].Port != l.Port) {
+			out = append(out, agentapi.EditorPort{Port: l.Port, Process: l.Process})
+		} else if n := len(out); n > 0 && out[n-1].Port == l.Port && out[n-1].Process == "" {
+			out[n-1].Process = l.Process
+		}
+	}
+	return out
 }
 
 // ListenSocket makes the socket at path, mode 0660 and group gid, so only
