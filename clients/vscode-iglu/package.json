@@ -131,6 +131,11 @@
         "category": "Iglu"
       },
       {
+        "command": "iglu.hostedSites",
+        "title": "Hosted sites",
+        "category": "Iglu"
+      },
+      {
         "command": "iglu.requestAccess",
         "title": "Request access",
         "category": "Iglu"

@@ -73,6 +73,7 @@ builds `iglu.vsix`. It adds:
 
 - **Status bar**: the igloo's name, state and "idle stop in 25 min". Ten minutes before an
   idle stop it warns once, with **Keep working**, which counts as use.
+- **Hosted sites** in the status bar, while the igloo hosts any: it opens the Hosting tab.
 - **Iglu view** in the activity bar:
   - **Igloo**: apps, size, template version and any newer version, and Finish…,
     Settings and Save points (deep links).
