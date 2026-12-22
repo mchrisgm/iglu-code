@@ -1,0 +1,216 @@
+# Admin guide
+
+How IT runs Iglu day to day: who may do what, what they can reach, and what to check. It
+starts with five worked examples that cover most of the work, then lists every admin page.
+To install Iglu first, follow the [README](../README.md#setup).
+
+## How access works
+
+- **People** sign in with Microsoft or GitHub. Nobody is given anything by hand: what they
+  get comes from the groups they are in.
+- **Groups** hold people, and can sit under other groups. A member of a group also counts in
+  every group above it.
+- **Policies** are named sets of values, such as how many igloos a person may run. A *grant*
+  policy adds; a *restrict* policy caps. A policy does nothing until it is on a group.
+- Someone in several groups gets the best of every grant, then every restriction is applied,
+  then their own [override](admin/policies.md#user-overrides) if they have one, and last the
+  global ceilings in Settings. [The policy reference](policy-reference.md) says how each
+  field combines.
+- **Everyone** is the built-in group all people are in. It carries the policy `no-access`,
+  so a person who is in no other group can sign in and do nothing.
+- **Roles** are for admins, and separate from all of this: they say who may change Iglu
+  itself. [Roles and permissions](roles-and-permissions.md) lists them.
+
+Most changes on the admin pages go through [change approval](admin/change-approval.md): you
+say why, Iglu shows who it affects, and a second person approves it before it applies. Iglu
+asks you to sign in again if your last sign-in is more than ten minutes old.
+
+## Worked examples
+
+The names here are made up. Each example works in the demo too (`make demo`), where Carol
+Clark is an admin.
+
+### A new team
+
+The rates desk needs igloos: up to three each, two running at once, 8 cores at most, made
+from the Python template.
+
+1. **Admin → Groups → New group.** Name it `Rates desk`, add its lead as an owner, and choose
+   the group it sits under, such as `Trading`. Whatever `Trading` gives, the desk now has too.
+2. On the group's page, choose **Link a group** and enter the object ID of the desk's Entra
+   group. Whoever joins or leaves that group in Entra joins or leaves here. If there is no
+   such group, use **Add people** and paste their sign-in names instead.
+3. **Admin → Policies → New policy.** Call it `rates-igloos`, kind **grant**. Use **Add a
+   field** for each of these, then **Create policy**:
+
+   | Field | Value |
+   |---|---|
+   | Igloos per person | 3 |
+   | Running igloos per person | 2 |
+   | Cores per igloo | 8 |
+   | Memory per igloo | 16384 (MB) |
+   | Templates | `python-data` |
+
+4. Back on the group's page, **Attach a policy** and pick `rates-igloos`.
+5. Read **Effective settings** on the same page. It shows what a member now gets, and which
+   policy each value came from.
+
+If a value is lower than you set, a restrict policy on this group or one above it, or a
+global ceiling, is capping it; the page names it. To cap the whole team instead of each
+person, open the group's **Quotas** tab ([Groups](admin/groups.md#quotas)).
+
+### One setting for one group
+
+Contractors must not download files, and nothing else about them changes.
+
+1. **Admin → Settings**, and search for `File download`.
+2. Open **Per-group values** under it and choose **Add a value for a group**.
+3. Pick `Contractors`, choose **off**, and save.
+
+The other values are **approval**, where each download waits for someone's yes, and **on**.
+
+Iglu makes a small policy named `Contractors · File download` and puts it on the group. That
+is a *grant*, though, and grants add up: a contractor who is also in `Developers` still gets
+what `Developers` gives. To make sure that no contractor can download whatever else they are
+in, make a policy of kind **restrict** instead, with **File download** set to **off**, and
+attach it to `Contractors`.
+
+To check one person, open **Admin → Roles & admins → Check access**, or have them open their
+**Profile**, where each setting says why it has the value it has.
+
+### Packages from the firm's mirror
+
+Igloos should install Python packages from the firm's Nexus, not from PyPI.
+
+1. If the mirror's certificate comes from the firm's own CA, add it first in **Admin → CA
+   bundles**.
+2. **Admin → Package registries → New registry.** Choose the package manager **pip**, give the
+   index address (`https://nexus.firm.example/repository/pypi/simple`), and pick the CA
+   bundle. If it needs a sign-in, name the Key Vault secret that holds it. Create it, then
+   **Test connection**.
+3. **Admin → Registry profiles → New profile.** Call it `Firm Python`, and choose the registry
+   under pip. **Files this profile writes** shows the exact `pip.conf` igloos will get.
+4. Add **Package profiles** with this profile to a policy on each group that should have it,
+   or on `Everyone`.
+5. Leave **Public registries** off, so that PyPI itself stays out of reach.
+
+New igloos have it from their first start, and running ones within a few minutes. More in
+[Package registries](admin/packages.md).
+
+### A database the team may read
+
+The rates desk may read the UAT trades database without asking, and the production one only
+with its owner's approval, for 30 days at a time.
+
+1. Put each database's read-only account in Key Vault, as [Data
+   sources](admin/data-sources.md#credentials-for-igloos) describes. Use one account per
+   source: the database only ever sees that account, so sharing one makes its own logs
+   useless.
+2. In Settings, make sure the databases' addresses are inside **Networks data sources may be
+   in**. With nothing listed there, no database can be used.
+3. **Admin → Data sources → New data source**, twice: `trades-uat` (environment **uat**) and
+   `trades-prod` (environment **prod**). Give each at least one owner, who will decide the
+   requests, and the name of the Key Vault secret. **Test connection** on each.
+4. In the policy on the group, add **Data access rules**. It is a list, written as JSON:
+
+   ```json
+   [
+     {"source": "slug:trades-uat", "mode": "read", "auth_mode": "service", "requires_approval": "none"},
+     {"source": "slug:trades-prod", "mode": "read", "auth_mode": "service", "requires_approval": "owner",
+      "max_grant_days": 30, "conditions": {"network_modes": ["none", "allowlist"]}}
+   ]
+   ```
+
+   The condition keeps production data out of igloos that have open internet.
+5. The desk can now attach `trades-uat` in the new-igloo dialog, and sees **Request access**
+   beside `trades-prod`.
+
+**Who has access** on the source's page lists everyone who can use it now, and how they came
+to. Rules can also name sources by tag, environment or classification, such as
+`tag:market-data`, and then cover new sources by themselves; a *restricted* source has to be
+named by its slug.
+
+### A quarterly access review
+
+Every quarter, the owners of the trading groups confirm who still belongs.
+
+1. **Admin → Access reviews → New review.** Name it, choose **Some groups**, and tick them.
+2. **Who reviews:** the groups' owners. **How often:** quarterly.
+3. **If nobody answers:** choose **Remove the access** if the firm's rules ask for it. The
+   review then has to be due at least seven days after it starts.
+4. **Start review**, or give a later start date.
+
+Each owner gets a notice and finds their people under **Reviews** in the top bar, with when
+each last signed in and last used an igloo. Removals apply on the due date. Afterwards,
+**Report to print** is the page to file for the auditors. More in [Access
+reviews](admin/change-approval.md#access-reviews).
+
+## Every admin page
+
+### People and access
+
+| Guide | What it covers |
+|---|---|
+| [Sign in with Microsoft](admin/sign-in-microsoft.md) | The Entra app registration, conditional access, Azure DevOps |
+| [Sign in with GitHub](admin/sign-in-github.md) | The GitHub App and its permissions |
+| [Groups](admin/groups.md) | Members, links, owners, pooled quotas |
+| [Policies](admin/policies.md) | Policies, per-group values, overrides, access requests |
+| [Roles and admins](admin/roles.md) | Admin roles, scopes, eligible roles, Check access |
+| [Invitations](admin/invitations.md) | Setting people up before their first sign-in |
+| [Offboarding](admin/offboarding.md) | When someone leaves, and merging two records of one person |
+| [Information barriers](admin/barriers.md) | Keeping two sides of the firm apart |
+| [Break-glass account](admin/break-glass.md) | Getting in when sign-in is down |
+
+### What igloos get
+
+| Guide | What it covers |
+|---|---|
+| [Template versions](admin/templates.md) | Building, scanning, retiring templates |
+| [Language versions](admin/runtimes.md) | Which Python, Node or R versions igloos may use |
+| [Workspace apps](admin/workspace-apps.md) | VS Code, JupyterLab, RStudio, the terminal |
+| [Editor integrations](admin/editor-integrations.md) | What Iglu adds inside the editors |
+| [Package registries](admin/packages.md) | Mirrors, CA bundles, registry profiles |
+| [Secrets](admin/secrets.md) | Key Vault secrets and people's own secrets |
+| [Data sources](admin/data-sources.md) | The catalogue, access, credentials, network drives |
+| [Projects](admin/projects.md) | Projects, new repositories, naming rules |
+| [Git credentials](admin/git-credentials.md) | How igloos clone and push |
+| [Code quality](admin/code-quality.md) | Hooks and the firm's checks |
+| [AI assistants](admin/ai-assistants.md) | Which AI providers igloos may reach |
+
+### What may leave
+
+| Guide | What it covers |
+|---|---|
+| [Igloo network](admin/network.md) | The firewall, the egress proxy, egress sets |
+| [Download approval](admin/downloads.md) | Levels, checks, approvers |
+| [Secret scanning](admin/secret-scanning.md) | Catching secrets before they are committed |
+| [Hosted sites](admin/hosting.md) | Sharing an app from an igloo inside the firm |
+
+### Governance and records
+
+| Guide | What it covers |
+|---|---|
+| [Change approval](admin/change-approval.md) | Two-person changes, history, rolling back, access reviews |
+| [Configuration export](admin/config-export.md) | Moving and keeping Iglu's configuration |
+| [Audit log](admin/audit.md) | Reading, verifying, exporting and archiving it |
+| [Privacy and records](admin/privacy.md) | Retention, legal hold, requests from people about their data |
+| [Tutorials](admin/tutorials.md) | Onboarding, required training, your own tutorials |
+| [Notifications](admin/notifications.md) | What Iglu tells people, and which they can turn off |
+
+### Running it
+
+| Guide | What it covers |
+|---|---|
+| [Installing and upgrading](admin/installing.md) | The host, the reverse proxy, upgrades |
+| [Proxmox](admin/proxmox.md) | Connecting the cluster, how igloos are built and stopped |
+| [Cluster](admin/cluster.md) | Nodes, placement, draining, failures |
+| [iglu-hostd](admin/iglu-hostd.md) | The helper on each node |
+| [Capacity](admin/capacity.md) | How much is admitted, and the queue |
+| [Workspaces](admin/workspaces.md) | The workspace domain |
+| [Operations](admin/operations.md) | Freezes, emergency stop, quarantine |
+| [Igloo backups](admin/backups.md) and [platform backups](admin/platform-backups.md) | Backing up igloos, and Iglu itself |
+| [Encryption keys](admin/encryption-keys.md) | The key register and rotation |
+| [Live console](admin/live-console.md) and [platform logs](admin/logs.md) | What is happening now |
+| [Metrics](admin/metrics.md) | Prometheus, Grafana, alerts |
+| [Status page](admin/status-page.md) | Telling people what is down or planned |
+| [Installable app](admin/installable-app.md) | Iglu as an app from Chrome or Edge |

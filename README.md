@@ -8,6 +8,92 @@ every action is audited.
 Iglu is being built tier by tier from its specification. [STATUS.md](STATUS.md) shows
 what exists today and what comes next.
 
+## Architecture
+
+Iglu is one Go program with a Postgres database. It serves the web app, creates igloos on a
+Proxmox cluster, stands between every igloo and the outside, and records what happens.
+
+```mermaid
+flowchart LR
+    browser["Browser"] -->|HTTPS| proxy["The firm's reverse proxy"]
+    proxy -->|":8787: app, workspaces, hosted sites"| iglu["iglu-server"]
+    iglu --- db[("Postgres")]
+
+    subgraph cluster["Proxmox cluster"]
+        hostd["iglu-hostd on each node"]
+        subgraph net["Igloo network: everything not allowed is dropped"]
+            igloo["Igloo (LXC): editor and iglu-agent"]
+        end
+        gateway["Igloo gateway"]
+    end
+
+    iglu -->|API token| pve["Proxmox API"] --> igloo
+    iglu -->|mutual TLS :8790| hostd -->|mounts drives| igloo
+    iglu -->|workspace and agent| igloo
+    igloo -->|":8788: enrolment, credentials"| iglu
+    igloo -->|":3128: egress proxy, allowed hosts only"| iglu
+    igloo --> gateway -->|attached sources only| data[("Databases")]
+
+    iglu --> idp["Entra ID and Graph, GitHub"]
+    iglu --> vault["Azure Key Vault"]
+    iglu -->|for igloos| outside["GitHub, Azure DevOps, package mirrors, HTTPS data sources"]
+```
+
+An igloo never holds a password that outlives it: Iglu hands out short-lived credentials for
+git and data, and the [threat model](docs/threat-model.md) says what each boundary protects.
+
+## Setup
+
+In this order. Each guide names what it needs from the one before.
+
+1. **Install Iglu** on a host with Postgres, in containers or under systemd, behind the firm's
+   TLS reverse proxy: [Installing and upgrading](docs/admin/installing.md). It covers DNS and
+   certificates for Iglu's own address, the workspace domain and the hosting web zone; more on
+   those is in [Workspaces](docs/admin/workspaces.md) and
+   [Hosted sites](docs/admin/hosting.md), short names included.
+2. **Sign-in.** Register Iglu in Microsoft Entra: redirect URIs, API permissions, the Azure
+   DevOps scope, groups, one tenant, assignment required and conditional access
+   ([Sign in with Microsoft](docs/admin/sign-in-microsoft.md)). Make the firm's GitHub App
+   ([Sign in with GitHub](docs/admin/sign-in-github.md)). GitHub webhooks come with pull
+   request environments (P2).
+3. **Proxmox.** The pool, the token's role (`scripts/create-proxmox-role.sh`), storage and
+   backup storage: [Proxmox](docs/admin/proxmox.md).
+4. **The igloo network.** The bridge, the gateway and its nftables rules, the resolver and the
+   cluster firewall, with a script that proves an igloo cannot get out:
+   [Igloo network](docs/admin/network.md).
+5. **`iglu-hostd`** and its certificates on every node, which network drives need:
+   [iglu-hostd](docs/admin/iglu-hostd.md).
+6. **Azure Key Vault**, for the secrets igloos get: [Secrets](docs/admin/secrets.md).
+7. **Package mirrors:** [Package registries](docs/admin/packages.md), and
+   [language versions](docs/admin/runtimes.md) for igloos.
+8. **Data sources**, with notes on drivers per type, and what a network drive needs on the
+   nodes and the file server: [Data sources](docs/admin/data-sources.md).
+9. **Groups, policies and roles.** The [admin guide](docs/admin-guide.md) has worked examples.
+
+The user CLI and its device sign-in are P2.
+
+## Operations
+
+| Topic | Guide |
+|---|---|
+| Building templates, scanning them and the monthly rebuild | [Template versions](docs/admin/templates.md) |
+| Every environment variable | [Environment](#environment), below |
+| Running behind the firm's reverse proxy | [Installing](docs/admin/installing.md#behind-the-firms-reverse-proxy) |
+| Backing up and restoring Iglu: database, `IGLU_ENC_KEYS`, the backup encryption key | [Platform backups](docs/admin/platform-backups.md) |
+| Backing up and restoring igloos | [Igloo backups](docs/admin/backups.md) |
+| Upgrading Iglu, and going back | [Installing](docs/admin/installing.md#upgrading) |
+| When someone leaves | [Offboarding](docs/admin/offboarding.md) |
+| Incidents: freeze, emergency stop, quarantine, forensic export | [Operations](docs/admin/operations.md), [Break-glass account](docs/admin/break-glass.md) |
+| The encryption key register, and rotating keys | [Encryption keys](docs/admin/encryption-keys.md) |
+| Setting up a cluster: network, shared storage, gateway pair, node labels | [Cluster](docs/admin/cluster.md), [More than one node](docs/admin/network.md#more-than-one-node) |
+| Draining and patching nodes, and a node that fails | [Cluster](docs/admin/cluster.md) |
+| Monitoring and alerts | [Metrics](docs/admin/metrics.md), [Live console](docs/admin/live-console.md), [Status page](docs/admin/status-page.md) |
+| Personal data, retention, and requests from people about theirs | [Privacy pack](docs/privacy.md), [Privacy and records](docs/admin/privacy.md) |
+| The audit log and its event names | [Audit log](docs/admin/audit.md), [audit events](docs/audit-events.md) |
+
+Every admin page is listed in the [admin guide](docs/admin-guide.md). People who use igloos
+have the [user guide](docs/user-guide.md), which is also what the help panel shows.
+
 ## Development
 
 You need Go (the version in `go.mod`; older Go toolchains fetch it automatically),
@@ -150,15 +236,22 @@ wins. A value that is not valid stops the server from starting.
 <!-- seed-table:end -->
 
 `make build` also builds `bin/iglu-agent`, the agent that runs inside every igloo
-([Proxmox](docs/admin/proxmox.md#the-agent)), and `bin/iglu-admin`, the host-side tool. It reads
-`IGLU_DATABASE_URL` and `IGLU_ENC_KEYS` like the server. Its commands are
-`iglu-admin breakglass setup|enable|disable` ([Break-glass account](docs/admin/break-glass.md)),
-`iglu-admin rotate-keys` ([Encryption keys](docs/admin/encryption-keys.md)),
-`iglu-admin verify-audit-archive FILE...` ([Audit log](docs/admin/audit.md)),
-`iglu-admin status post` ([Status page](docs/admin/status-page.md#a-copy-that-outlives-iglu)),
-`iglu-admin emergency-stop` ([Operations](docs/admin/operations.md#from-the-host)), and
-`iglu-admin template register` and `iglu-admin internal-ca`
-([Proxmox](docs/admin/proxmox.md#templates-and-enrolment)).
+([Proxmox](docs/admin/proxmox.md#the-agent)), `bin/iglu-hostd`, `bin/iglu-data` for the
+templates, and `bin/iglu-admin`, the tool for the Iglu host. `iglu-admin` reads
+`IGLU_DATABASE_URL` and `IGLU_ENC_KEYS` like the server:
+
+| Command | What it does |
+|---|---|
+| `breakglass setup`, `enable`, `disable` | The [break-glass account](docs/admin/break-glass.md) |
+| `rotate-keys` | Seals stored secrets with the newest [encryption key](docs/admin/encryption-keys.md) |
+| `emergency-stop` | Stops igloos when the web app cannot ([Operations](docs/admin/operations.md#from-the-host)) |
+| `verify-audit`, `verify-audit-archive FILE...` | Checks the [audit log](docs/admin/audit.md) in the database, or in archive files |
+| `orphans` | Lists [containers without an igloo](docs/admin/proxmox.md#at-startup) |
+| `template register`, `template import-scan` | Registers a [template build](docs/admin/proxmox.md#templates-and-enrolment), and stores its [scan](docs/admin/templates.md#vulnerability-scans) |
+| `internal-ca` | Prints the certificate authority that templates must trust |
+| `resolver-config` | Writes the internal names igloos may resolve ([Igloo network](docs/admin/network.md#the-resolver)) |
+| `runtimes export` | Writes the [language versions](docs/admin/runtimes.md) for the template build |
+| `status post` | Writes the [status page](docs/admin/status-page.md#a-copy-that-outlives-iglu) somewhere that outlives Iglu |
 
 ## Contributing
 
@@ -360,6 +453,18 @@ is committed or pushed, but `git commit --no-verify` skips them. Turn on
 [GitHub push protection](https://docs.github.com/en/code-security/secret-scanning/push-protection-for-repositories-and-organizations)
 and Azure DevOps secret scanning (GitHub Advanced Security for Azure DevOps) as the hard
 control. See [Secret scanning](docs/admin/secret-scanning.md).
+
+### Other soft limits
+
+Two more limits are not policy fields, so the table cannot show them:
+
+- **Copy and paste.** Anyone who can see text in an editor or a terminal in the browser can
+  copy it out, type it out or photograph it. Iglu controls files, not the clipboard: limit
+  who can see the data in the first place.
+- **"Read" with a person's own sign-in.** When a source is reached with the person's own
+  password or Entra token, what they may change is decided by the rights the database gives
+  them; Iglu's "read" is then a label. For a source that must not change, use a service
+  account with read-only rights.
 
 ## Network limits
 
