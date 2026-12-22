@@ -116,6 +116,7 @@ const activities: Record<string, string> = {
   'project.repo_remove': 'Removed a repository',
   'project.members_change': 'Changed the collaborators',
   'project.change': 'Changed the project',
+  'project.owner_change': 'Changed the owner',
   'project.archive': 'Archived the project',
 }
 

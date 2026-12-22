@@ -458,6 +458,31 @@ export interface paths {
         patch: operations["changeProject"];
         trace?: never;
     };
+    "/api/projects/{project}/owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Give a project another owner.
+         * @description For its owner or a holder of `catalog.projects.manage`, archived or
+         *     not. The new owner must be an active user with `projects.enabled` and,
+         *     for an open project, room under `projects.max_projects` (409 `limit`),
+         *     and may not stand across an information barrier from the current
+         *     owner or a collaborator (403 `barrier`). The old owner stays as a
+         *     collaborator unless suspended or being erased.
+         */
+        put: operations["changeProjectOwner"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}/retry": {
         parameters: {
             query?: never;
@@ -10447,6 +10472,8 @@ export interface components {
             /** @description The person may link repositories, archive and (with can_share) set collaborators. */
             can_manage: boolean;
             can_share: boolean;
+            /** @description The person may give the project another owner; unlike can_manage, also once archived. */
+            can_change_owner?: boolean;
         };
         ProjectAccessWarning: {
             member: components["schemas"]["NamedRef"];
@@ -14646,6 +14673,40 @@ export interface operations {
         };
         responses: {
             /** @description The changed project. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    changeProjectOwner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    owner: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The project under its new owner. */
             200: {
                 headers: {
                     [name: string]: unknown;

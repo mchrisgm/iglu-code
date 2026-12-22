@@ -193,6 +193,38 @@ func (q *Queries) InsertRepoTemplateArchive(ctx context.Context, arg InsertRepoT
 	return err
 }
 
+const keepAsProjectMember = `-- name: KeepAsProjectMember :exec
+INSERT INTO project_members (project_id, user_id, added_by)
+SELECT $1, u.id, $2 FROM users u WHERE u.id = $3 AND u.status = 'active'
+    AND NOT EXISTS (SELECT 1 FROM privacy_erasures e WHERE e.user_id = u.id AND e.finished_at IS NULL)
+ON CONFLICT DO NOTHING
+`
+
+type KeepAsProjectMemberParams struct {
+	ProjectID pgtype.UUID
+	AddedBy   pgtype.UUID
+	UserID    pgtype.UUID
+}
+
+// A former owner stays as a collaborator, unless suspended or being erased.
+func (q *Queries) KeepAsProjectMember(ctx context.Context, arg KeepAsProjectMemberParams) error {
+	_, err := q.db.Exec(ctx, keepAsProjectMember, arg.ProjectID, arg.AddedBy, arg.UserID)
+	return err
+}
+
+const mayOwnProject = `-- name: MayOwnProject :one
+SELECT EXISTS (SELECT 1 FROM users u WHERE u.id = $1 AND u.status = 'active'
+    AND NOT EXISTS (SELECT 1 FROM privacy_erasures e WHERE e.user_id = u.id AND e.finished_at IS NULL))
+`
+
+// Active and not being erased.
+func (q *Queries) MayOwnProject(ctx context.Context, id pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, mayOwnProject, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const owedStarter = `-- name: OwedStarter :one
 SELECT p.id AS project_id, p.name AS project_name, s.provider, s.full_name, s.default_branch,
        t.id AS template_id, t.name AS template_name, t.source AS template_source, t.ref AS template_ref,
@@ -521,6 +553,20 @@ func (q *Queries) ProjectsOf(ctx context.Context, arg ProjectsOfParams) ([]Proje
 	return items, nil
 }
 
+const removeProjectMember = `-- name: RemoveProjectMember :exec
+DELETE FROM project_members WHERE project_id = $1 AND user_id = $2
+`
+
+type RemoveProjectMemberParams struct {
+	ProjectID pgtype.UUID
+	UserID    pgtype.UUID
+}
+
+func (q *Queries) RemoveProjectMember(ctx context.Context, arg RemoveProjectMemberParams) error {
+	_, err := q.db.Exec(ctx, removeProjectMember, arg.ProjectID, arg.UserID)
+	return err
+}
+
 const removeProjectRepo = `-- name: RemoveProjectRepo :execrows
 DELETE FROM project_repos WHERE project_id = $1 AND provider = $2 AND full_name = $3
 `
@@ -638,6 +684,24 @@ type SetProjectMembersParams struct {
 func (q *Queries) SetProjectMembers(ctx context.Context, arg SetProjectMembersParams) error {
 	_, err := q.db.Exec(ctx, setProjectMembers, arg.ProjectID, arg.AddedBy, arg.UserIds)
 	return err
+}
+
+const setProjectOwner = `-- name: SetProjectOwner :execrows
+UPDATE projects SET owner_id = $1 WHERE id = $2 AND owner_id = $3
+`
+
+type SetProjectOwnerParams struct {
+	OwnerID pgtype.UUID
+	ID      pgtype.UUID
+	Was     pgtype.UUID
+}
+
+func (q *Queries) SetProjectOwner(ctx context.Context, arg SetProjectOwnerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setProjectOwner, arg.OwnerID, arg.ID, arg.Was)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setProjectSetupSteps = `-- name: SetProjectSetupSteps :exec

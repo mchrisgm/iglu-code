@@ -1,7 +1,7 @@
-import { useId, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
-import { ApiError, getJSON, sendJSON } from '../api/client'
-import { Button, ButtonLink, Dialog, EmptyState, ErrorState, Select, Skeleton, TextField, StatusBadge } from '../components'
+import { useId, useRef, useState, type FormEvent } from 'react'
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
+import { ApiError, getJSON, sendJSON, type Me } from '../api/client'
+import { Button, ButtonLink, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, TextField, StatusBadge } from '../components'
 import { NewIgloo } from './NewIgloo'
 import { PersonPicker } from './PersonPicker'
 import { Choice, ProjectFields, providerName, useProjectForm } from './ProjectFields'
@@ -23,7 +23,11 @@ const back = (
 
 /** Projects (spec §10.1): the person's projects and those shared with them. */
 export function Projects() {
-  const loaded = useLoad(() => Promise.all([getJSON<{ projects: Project[] }>('/api/projects'), getJSON<ProjectChoices>('/api/projects/choices')]))
+  // Those who manage projects can reach anyone's, to change its owner.
+  const me = useOutletContext<Me | undefined>()
+  const every = useRef(false)
+  const [showAll, setShowAll] = useState(false)
+  const loaded = useLoad(() => Promise.all([getJSON<{ projects: Project[] }>(every.current ? '/api/projects?all=true' : '/api/projects'), getJSON<ProjectChoices>('/api/projects/choices')]))
   const choices = loaded.status === 'ready' ? loaded.data[1] : undefined
   const newButton = choices?.enabled && (
     <Link to="/projects/new" className="btn btn--primary" data-tour="project-new">
@@ -37,6 +41,17 @@ export function Projects() {
         {loaded.status === 'ready' && loaded.data[0].projects.length > 0 && newButton}
       </div>
       <p className="page__hint">A project keeps a piece of work’s repositories, igloos and sites together, and who works on it.</p>
+      {me?.permissions.includes('catalog.projects.manage') && (
+        <Checkbox
+          label="Show everyone’s projects"
+          checked={showAll}
+          onChange={(e) => {
+            every.current = e.target.checked
+            setShowAll(e.target.checked)
+            loaded.retry()
+          }}
+        />
+      )}
       {loaded.status === 'loading' && <Skeleton label="Loading your projects" lines={5} />}
       {loaded.status === 'error' && (
         <ErrorState title="Unable to load your projects" onRetry={loaded.retry}>
@@ -102,6 +117,8 @@ function ProjectView({ project: p, onChanged, onReload }: { project: ProjectDeta
   const [making, setMaking] = useState(false)
   const [archiving, setArchiving] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [handing, setHanding] = useState(false)
+  const [owner, setOwner] = useState('')
   const base = `/api/projects/${p.id}`
   const run = (what: string, request: Promise<ProjectDetail>) => {
     setBusy(what)
@@ -229,6 +246,11 @@ function ProjectView({ project: p, onChanged, onReload }: { project: ProjectDeta
             Edit
           </Button>
         )}
+        {p.can_change_owner && (
+          <Button onClick={() => setHanding(true)} data-tour="project-change-owner">
+            Change owner
+          </Button>
+        )}
         <ButtonLink href={`${base}/export`} download variant="ghost" data-tour="project-export">
           Export settings
         </ButtonLink>
@@ -248,6 +270,31 @@ function ProjectView({ project: p, onChanged, onReload }: { project: ProjectDeta
           }}
         />
       )}
+      <Dialog
+        open={handing}
+        onClose={() => setHanding(false)}
+        title={`Change the owner of ${p.name}`}
+        footer={
+          <>
+            <Button onClick={() => setHanding(false)}>Cancel</Button>
+            <Button
+              variant="primary"
+              disabled={!owner || owner === p.owner.id}
+              loading={busy === 'owner'}
+              onClick={() => {
+                setHanding(false)
+                setOwner('')
+                run('owner', sendJSON<ProjectDetail>('PUT', `${base}/owner`, { owner }))
+              }}
+            >
+              Change owner
+            </Button>
+          </>
+        }
+      >
+        <p>{p.owner.name} stays as a collaborator, unless their account is suspended or being erased.</p>
+        {handing && <PersonPicker label="New owner" value={owner} onChange={setOwner} find={findPeople} />}
+      </Dialog>
       <Dialog
         open={archiving}
         onClose={() => setArchiving(false)}

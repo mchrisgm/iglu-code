@@ -126,6 +126,16 @@ Everything above is audited: `project.create`, `project.repo_create`, `project.t
 `project.initial_commit`, `project.repo_add`, `project.repo_remove`,
 `project.members_change`, `project.archive`, `project.export_settings`, and the starter download.
 
+## Changing the owner
+
+On the project's page, **Change owner** gives the project to someone else. Its owner can
+do it, and so can someone with `catalog.projects.manage` (tick **Show everyone's projects**
+on the Projects page to find it), for an archived project too. The new owner must be an
+active user whose policies allow projects, with room under `projects.max_projects` if the
+project is open, and no information barrier between them and the current owner or a
+collaborator. The old owner stays as a collaborator, unless their account is suspended or
+being erased. The repositories, and who may open them at the provider, do not change.
+
 ## Mock mode
 
 `make demo` seeds two naming rules (`team-repos`, `personal-repos`), two locations

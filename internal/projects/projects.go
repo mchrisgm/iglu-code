@@ -1,6 +1,7 @@
 package projects
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -317,6 +318,55 @@ func (s *Service) Update(ctx context.Context, p Project) error {
 		return &Problem{Code: "archived", Message: "This project is archived and can no longer be changed."}
 	}
 	return nil
+}
+
+// ChangeOwner gives p to userID (spec §10.1, issue #317). max is the new
+// owner's projects.max_projects; the old owner stays as a collaborator
+// unless suspended or being erased.
+func (s *Service) ChangeOwner(ctx context.Context, p Project, userID, by string, max int) error {
+	pid, _ := pgUUID(p.ID)
+	was, _ := pgUUID(p.OwnerID)
+	byID, _ := pgUUID(by)
+	to, ok := pgUUID(userID)
+	refused := invalid("owner", "The owner must be an active user of Iglu.")
+	if !ok {
+		return refused
+	}
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		// The same lock as Create, so the count holds.
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext('projects:' || $1::text))", userID); err != nil {
+			return err
+		}
+		if active, err := q.MayOwnProject(ctx, to); err != nil || !active {
+			return cmp.Or(err, error(refused))
+		}
+		if p.ArchivedAt == nil {
+			n, err := q.CountOwnedProjects(ctx, to)
+			if err != nil {
+				return err
+			}
+			if n >= int64(max) {
+				return &Problem{Code: "limit", Message: fmt.Sprintf("They already have %d projects, the most their policies allow.", n)}
+			}
+		}
+		n, err := q.SetProjectOwner(ctx, store.SetProjectOwnerParams{ID: pid, OwnerID: to, Was: was})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return &Problem{Code: "changed", Message: "The project changed owner meanwhile. Reload and try again."}
+		}
+		if err := q.RemoveProjectMember(ctx, store.RemoveProjectMemberParams{ProjectID: pid, UserID: to}); err != nil {
+			return err
+		}
+		return q.KeepAsProjectMember(ctx, store.KeepAsProjectMemberParams{ProjectID: pid, UserID: was, AddedBy: byID})
+	})
+	var problem *Problem
+	if err != nil && !errors.As(err, &problem) {
+		return fmt.Errorf("projects: change owner: %w", err)
+	}
+	return err
 }
 
 // Archive marks a project archived; it keeps its links and history.

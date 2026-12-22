@@ -10178,6 +10178,9 @@ type ProjectDetail struct {
 	} `json:"activity"`
 	ArchivedAt *time.Time `json:"archived_at,omitempty"`
 
+	// CanChangeOwner The person may give the project another owner; unlike can_manage, also once archived.
+	CanChangeOwner *bool `json:"can_change_owner,omitempty"`
+
 	// CanManage The person may link repositories, archive and (with can_share) set collaborators.
 	CanManage bool      `json:"can_manage"`
 	CanShare  bool      `json:"can_share"`
@@ -15042,6 +15045,11 @@ type SetProjectMembersJSONBody struct {
 	Members []openapi_types.UUID `json:"members"`
 }
 
+// ChangeProjectOwnerJSONBody defines body for ChangeProjectOwner for application/json ContentType.
+type ChangeProjectOwnerJSONBody struct {
+	Owner openapi_types.UUID `json:"owner"`
+}
+
 // RemoveProjectRepoParams defines parameters for RemoveProjectRepo.
 type RemoveProjectRepoParams struct {
 	Provider SourceProvider `form:"provider" json:"provider"`
@@ -15522,6 +15530,9 @@ type ChangeProjectJSONRequestBody ChangeProjectJSONBody
 
 // SetProjectMembersJSONRequestBody defines body for SetProjectMembers for application/json ContentType.
 type SetProjectMembersJSONRequestBody SetProjectMembersJSONBody
+
+// ChangeProjectOwnerJSONRequestBody defines body for ChangeProjectOwner for application/json ContentType.
+type ChangeProjectOwnerJSONRequestBody ChangeProjectOwnerJSONBody
 
 // AddProjectRepoJSONRequestBody defines body for AddProjectRepo for application/json ContentType.
 type AddProjectRepoJSONRequestBody = RepoRef
@@ -16764,6 +16775,9 @@ type ServerInterface interface {
 	// SetProjectMembers Set a project's collaborators.
 	// (PUT /api/projects/{project}/members)
 	SetProjectMembers(w http.ResponseWriter, r *http.Request, project openapi_types.UUID)
+	// ChangeProjectOwner Give a project another owner.
+	// (PUT /api/projects/{project}/owner)
+	ChangeProjectOwner(w http.ResponseWriter, r *http.Request, project openapi_types.UUID)
 	// RemoveProjectRepo Unlink a repository.
 	// (DELETE /api/projects/{project}/repos)
 	RemoveProjectRepo(w http.ResponseWriter, r *http.Request, project openapi_types.UUID, params RemoveProjectRepoParams)
@@ -31021,6 +31035,32 @@ func (siw *ServerInterfaceWrapper) SetProjectMembers(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// ChangeProjectOwner operation middleware
+func (siw *ServerInterfaceWrapper) ChangeProjectOwner(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeProjectOwner(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RemoveProjectRepo operation middleware
 func (siw *ServerInterfaceWrapper) RemoveProjectRepo(w http.ResponseWriter, r *http.Request) {
 
@@ -32209,6 +32249,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/projects/choices", wrapper.GetProjectChoices)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/projects/{project}", wrapper.GetProject)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/projects/{project}", wrapper.ChangeProject)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/projects/{project}/owner", wrapper.ChangeProjectOwner)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/projects/{project}/retry", wrapper.RetryProjectSetup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/projects/{project}/export", wrapper.ExportProject)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/projects/{project}/archive", wrapper.ArchiveProject)
@@ -62916,6 +62957,9 @@ type SetProjectMembers200JSONResponse struct {
 	} `json:"activity"`
 	ArchivedAt *time.Time `json:"archived_at,omitempty"`
 
+	// CanChangeOwner The person may give the project another owner; unlike can_manage, also once archived.
+	CanChangeOwner *bool `json:"can_change_owner,omitempty"`
+
 	// CanManage The person may link repositories, archive and (with can_share) set collaborators.
 	CanManage bool      `json:"can_manage"`
 	CanShare  bool      `json:"can_share"`
@@ -63044,6 +63088,99 @@ func (response SetProjectMembers409JSONResponse) VisitSetProjectMembersResponse(
 type SetProjectMembers422JSONResponse Error
 
 func (response SetProjectMembers422JSONResponse) VisitSetProjectMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeProjectOwnerRequestObject struct {
+	Project openapi_types.UUID `json:"project"`
+	Body    *ChangeProjectOwnerJSONRequestBody
+}
+
+type ChangeProjectOwnerResponseObject interface {
+	VisitChangeProjectOwnerResponse(w http.ResponseWriter) error
+}
+
+type ChangeProjectOwner200JSONResponse ProjectDetail
+
+func (response ChangeProjectOwner200JSONResponse) VisitChangeProjectOwnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeProjectOwner401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeProjectOwner401JSONResponse) VisitChangeProjectOwnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeProjectOwner403JSONResponse Error
+
+func (response ChangeProjectOwner403JSONResponse) VisitChangeProjectOwnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeProjectOwner404JSONResponse Error
+
+func (response ChangeProjectOwner404JSONResponse) VisitChangeProjectOwnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeProjectOwner409JSONResponse Error
+
+func (response ChangeProjectOwner409JSONResponse) VisitChangeProjectOwnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeProjectOwner422JSONResponse Error
+
+func (response ChangeProjectOwner422JSONResponse) VisitChangeProjectOwnerResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -66285,6 +66422,9 @@ type StrictServerInterface interface {
 	// SetProjectMembers Set a project's collaborators.
 	// (PUT /api/projects/{project}/members)
 	SetProjectMembers(ctx context.Context, request SetProjectMembersRequestObject) (SetProjectMembersResponseObject, error)
+	// ChangeProjectOwner Give a project another owner.
+	// (PUT /api/projects/{project}/owner)
+	ChangeProjectOwner(ctx context.Context, request ChangeProjectOwnerRequestObject) (ChangeProjectOwnerResponseObject, error)
 	// RemoveProjectRepo Unlink a repository.
 	// (DELETE /api/projects/{project}/repos)
 	RemoveProjectRepo(ctx context.Context, request RemoveProjectRepoRequestObject) (RemoveProjectRepoResponseObject, error)
@@ -77763,6 +77903,39 @@ func (sh *strictHandler) SetProjectMembers(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetProjectMembersResponseObject); ok {
 		if err := validResponse.VisitSetProjectMembersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeProjectOwner operation middleware
+func (sh *strictHandler) ChangeProjectOwner(w http.ResponseWriter, r *http.Request, project openapi_types.UUID) {
+	var request ChangeProjectOwnerRequestObject
+
+	request.Project = project
+
+	var body ChangeProjectOwnerJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeProjectOwner(ctx, request.(ChangeProjectOwnerRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeProjectOwner")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeProjectOwnerResponseObject); ok {
+		if err := validResponse.VisitChangeProjectOwnerResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

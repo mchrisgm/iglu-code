@@ -629,6 +629,53 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/projects/{project}/owner:
+    put:
+      operationId: changeProjectOwner
+      summary: Give a project another owner.
+      description: |
+        For its owner or a holder of `catalog.projects.manage`, archived or
+        not. The new owner must be an active user with `projects.enabled` and,
+        for an open project, room under `projects.max_projects` (409 `limit`),
+        and may not stand across an information barrier from the current
+        owner or a collaborator (403 `barrier`). The old owner stays as a
+        collaborator unless suspended or being erased.
+      tags: [projects]
+      parameters:
+        - name: project
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [owner]
+              properties:
+                owner:
+                  type: string
+                  format: uuid
+      responses:
+        "200":
+          description: The project under its new owner.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/projects/{project}/retry:
     post:
       operationId: retryProjectSetup
@@ -17714,6 +17761,9 @@ components:
               description: The person may link repositories, archive and (with can_share) set collaborators.
             can_share:
               type: boolean
+            can_change_owner:
+              type: boolean
+              description: The person may give the project another owner; unlike can_manage, also once archived.
     ProjectAccessWarning:
       type: object
       required: [member, repo, message]

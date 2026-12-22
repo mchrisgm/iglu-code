@@ -37,6 +37,24 @@ RETURNING id;
 UPDATE projects SET name = @name, description = @description, group_id = @group_id
 WHERE id = @id AND archived_at IS NULL;
 
+-- name: MayOwnProject :one
+-- Active and not being erased.
+SELECT EXISTS (SELECT 1 FROM users u WHERE u.id = @id AND u.status = 'active'
+    AND NOT EXISTS (SELECT 1 FROM privacy_erasures e WHERE e.user_id = u.id AND e.finished_at IS NULL));
+
+-- name: SetProjectOwner :execrows
+UPDATE projects SET owner_id = @owner_id WHERE id = @id AND owner_id = @was;
+
+-- name: RemoveProjectMember :exec
+DELETE FROM project_members WHERE project_id = @project_id AND user_id = @user_id;
+
+-- name: KeepAsProjectMember :exec
+-- A former owner stays as a collaborator, unless suspended or being erased.
+INSERT INTO project_members (project_id, user_id, added_by)
+SELECT @project_id, u.id, @added_by FROM users u WHERE u.id = @user_id AND u.status = 'active'
+    AND NOT EXISTS (SELECT 1 FROM privacy_erasures e WHERE e.user_id = u.id AND e.finished_at IS NULL)
+ON CONFLICT DO NOTHING;
+
 -- name: ArchiveProject :execrows
 UPDATE projects SET archived_at = now() WHERE id = @id AND archived_at IS NULL;
 

@@ -115,6 +115,7 @@ works on it.
   for itself who may open it, so ask its owner if a colleague cannot.
 - **Edit** changes the project's name, description or group. Its address and its repositories
   keep the names they have.
+- **Change owner** gives the project to someone else. You stay as a collaborator.
 - **Archive project** takes it off your list. Its repositories and igloos stay as they are.
 
 ## Downloads
