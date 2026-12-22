@@ -103,6 +103,10 @@ the person, and pushed through Iglu's credential broker ([Git
 credentials](git-credentials.md)). Until then the project page says the starter is
 waiting for an igloo.
 
+An upload that no template ends up using is deleted after a day. One that a template used
+is kept while an earlier version of that template, or a change waiting for approval, names
+it.
+
 ## What happens when someone makes a project
 
 1. Iglu checks the name against the rule and, with the person's token, that it is free

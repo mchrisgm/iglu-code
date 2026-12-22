@@ -140,10 +140,20 @@ WHERE project_id = @project_id;
 -- name: InsertRepoTemplateArchive :exec
 INSERT INTO repo_template_archives (sha256, sealed, bytes, files, uploaded_by)
 VALUES (@sha256, @sealed, @bytes, @files, sqlc.narg(uploaded_by))
-ON CONFLICT (sha256) DO NOTHING;
+ON CONFLICT (sha256) DO UPDATE SET created_at = now();
 
 -- name: RepoTemplateArchive :one
 SELECT sealed FROM repo_template_archives WHERE sha256 = @sha256;
 
 -- name: RepoTemplateArchiveExists :one
 SELECT EXISTS (SELECT 1 FROM repo_template_archives WHERE sha256 = @sha256);
+
+-- name: PurgeRepoTemplateArchives :many
+-- Uploads over a day old that no template names, no change still to be
+-- applied carries and no earlier version of a template would bring back.
+DELETE FROM repo_template_archives a
+WHERE a.created_at < now() - interval '24 hours'
+  AND NOT EXISTS (SELECT 1 FROM repo_templates t WHERE t.ref = a.sha256)
+  AND NOT EXISTS (SELECT 1 FROM change_requests c WHERE c.status IN ('pending', 'approved') AND strpos(c.body::text, a.sha256) > 0)
+  AND NOT EXISTS (SELECT 1 FROM object_versions v WHERE v.object_type = 'repo_template' AND strpos(v.json::text, a.sha256) > 0)
+RETURNING a.sha256;

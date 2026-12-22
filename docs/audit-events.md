@@ -105,6 +105,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `naming_rule.create`, `naming_rule.change`, `naming_rule.delete` | naming_rule | A naming rule is made, changed or deleted. | `name`, `version`, `applies_to`, `template`, `allowed_pattern`, `user_editable`; none on a deletion |
 | `repo_location.create`, `repo_location.change`, `repo_location.delete` | repo_location | A place where people may make repositories is added, changed or deleted. | `name`, `version`, `provider`, `org`, `ado_project`, `github_team_slug`, `allowed_visibilities`, `enabled`; none on a deletion |
 | `repo_template.create`, `repo_template.change`, `repo_template.delete` | repo_template | A repository starter is added, changed or deleted. | `name`, `version`, `source`, `ref`, `enabled`; none on a deletion |
+| `repo_template.archive_purge` | none | Iglu deletes an uploaded starter that nothing has used for a day. | `ref` |
 | `repo_template.archive_upload` | none | An admin uploads a starter's files. | `ref` (their hash), `bytes`, `files` |
 | `project.export_settings` | | Someone downloads a project's settings as a file (spec §10.1). | `name`, `sha256` |
 | `project.import` | | An approved configuration import writes a project (spec §13.4). | `name`, `owner` |

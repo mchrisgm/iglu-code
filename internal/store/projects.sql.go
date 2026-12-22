@@ -175,7 +175,7 @@ func (q *Queries) InsertProjectSetup(ctx context.Context, arg InsertProjectSetup
 const insertRepoTemplateArchive = `-- name: InsertRepoTemplateArchive :exec
 INSERT INTO repo_template_archives (sha256, sealed, bytes, files, uploaded_by)
 VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT (sha256) DO NOTHING
+ON CONFLICT (sha256) DO UPDATE SET created_at = now()
 `
 
 type InsertRepoTemplateArchiveParams struct {
@@ -550,6 +550,37 @@ func (q *Queries) ProjectsOf(ctx context.Context, arg ProjectsOfParams) ([]Proje
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const purgeRepoTemplateArchives = `-- name: PurgeRepoTemplateArchives :many
+DELETE FROM repo_template_archives a
+WHERE a.created_at < now() - interval '24 hours'
+  AND NOT EXISTS (SELECT 1 FROM repo_templates t WHERE t.ref = a.sha256)
+  AND NOT EXISTS (SELECT 1 FROM change_requests c WHERE c.status IN ('pending', 'approved') AND strpos(c.body::text, a.sha256) > 0)
+  AND NOT EXISTS (SELECT 1 FROM object_versions v WHERE v.object_type = 'repo_template' AND strpos(v.json::text, a.sha256) > 0)
+RETURNING a.sha256
+`
+
+// Uploads over a day old that no template names, no change still to be
+// applied carries and no earlier version of a template would bring back.
+func (q *Queries) PurgeRepoTemplateArchives(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, purgeRepoTemplateArchives)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var sha256 string
+		if err := rows.Scan(&sha256); err != nil {
+			return nil, err
+		}
+		items = append(items, sha256)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

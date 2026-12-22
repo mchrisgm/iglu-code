@@ -1133,6 +1133,18 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	starterArchives := projects.NewArchives(pool, cfg.keys)
 	repoTemplates := projects.NewTemplates(pool)
 	repoTemplates.Archives = starterArchives
+	go monitor.Every(ctx, "starter-archives", time.Hour, nil, func(ctx context.Context) error {
+		gone, err := starterArchives.Purge(ctx)
+		if err != nil {
+			return err
+		}
+		for _, ref := range gone {
+			if err := auditLog.Write(ctx, audit.Event{Action: "repo_template.archive_purge", Outcome: audit.Success, Details: map[string]any{"ref": ref}}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 	if iglooRecords != nil {
 		iglooRecords.Repos = repos
 		starters := projects.New(pool)
