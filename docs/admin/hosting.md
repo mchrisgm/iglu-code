@@ -111,7 +111,8 @@ the igloo, each with **Preview** (the port through the owner's own workspace ses
 `/proxy/<port>/`, before anyone else can see it) and **Name it…**, the sites the igloo
 already has, and **Host a folder**. The host dialog only offers the site types, ports,
 audiences and end dates the owner's hosting settings allow, and says in one sentence who
-will be able to open the site. An owner can't find or newly name someone across an
+will be able to open the site. It also sets **Allow embedding in Iglu pages** and, for static
+sites, which of `hosting.static_csp_sources` the pages may load from. An owner can't find or newly name someone across an
 information barrier from them, and anyone already named who comes to stand across one
 can't open the site.
 

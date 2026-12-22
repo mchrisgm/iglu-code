@@ -204,7 +204,7 @@ export function HostDialog({ iglooId, limits, start = {}, site, onClose, onSaved
     setSaving(true)
     setFailure(undefined)
     try {
-      const saved = await sendJSON<Site>(site ? 'PATCH' : 'POST', site ? `/api/sites/${site.id}` : `/api/igloos/${iglooId}/sites`, draftOf(f, site))
+      const saved = await sendJSON<Site>(site ? 'PATCH' : 'POST', site ? `/api/sites/${site.id}` : `/api/igloos/${iglooId}/sites`, draftOf(f))
       onSaved(saved)
     } catch (e) {
       setFailure(e instanceof ApiError ? e : new ApiError(0))
@@ -321,7 +321,16 @@ export function HostDialog({ iglooId, limits, start = {}, site, onClose, onSaved
             onChange={(e) => set({ passIdentity: e.target.checked })}
             note="Sends an X-Iglu-Viewer header with the viewer’s sign-in name and display name."
           />
+          <Checkbox label="Allow embedding in Iglu pages" checked={f.allowEmbed} onChange={(e) => set({ allowEmbed: e.target.checked })} note="Otherwise no page may put this site in a frame." />
         </fieldset>
+        {!(f.type === 'live_port') && limits.csp_sources.length > 0 && (
+          <fieldset className="host-form__options">
+            <legend>Other places the pages may load from</legend>
+            {limits.csp_sources.map((s) => (
+              <Checkbox key={s} label={s} checked={f.csp.includes(s)} onChange={(e) => set({ csp: e.target.checked ? [...f.csp, s] : f.csp.filter((x) => x !== s) })} />
+            ))}
+          </fieldset>
+        )}
         <p className="host-form__summary" aria-live="polite" data-tour="host-summary">
           {summary(f, groupNames)}
         </p>

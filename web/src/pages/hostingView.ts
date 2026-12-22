@@ -78,6 +78,8 @@ export type Form = {
   wakeOnRequest: boolean
   healthPath: string
   passIdentity: boolean
+  allowEmbed: boolean
+  csp: string[]
   collaborators: boolean
 }
 
@@ -102,6 +104,9 @@ export function formOf(l: HostingLimits, start: Partial<Form> = {}, site?: Site)
       wakeOnRequest: site.wake_on_request,
       healthPath: site.health_path,
       passIdentity: site.pass_identity,
+      allowEmbed: site.allow_embed,
+      // A source an admin has since removed is dropped, or every save would be refused.
+      csp: (site.csp_sources ?? []).filter((s) => l.csp_sources.includes(s)),
       collaborators: !!site.include_collaborators,
     }
   }
@@ -121,6 +126,8 @@ export function formOf(l: HostingLimits, start: Partial<Form> = {}, site?: Site)
     wakeOnRequest: false,
     healthPath: '/',
     passIdentity: false,
+    allowEmbed: false,
+    csp: [],
     collaborators: false,
     ...start,
   }
@@ -139,7 +146,7 @@ export function envOf(text: string): Record<string, string> | undefined {
 }
 
 /** The draft the API takes for a form. An end date is the end of that day where the owner is. */
-export function draftOf(f: Form, site?: Site): SiteDraft {
+export function draftOf(f: Form): SiteDraft {
   const argv = words(f.command)
   return {
     name: f.name.trim(),
@@ -155,8 +162,8 @@ export function draftOf(f: Form, site?: Site): SiteDraft {
     health_path: f.healthPath || '/',
     pass_identity: f.passIdentity,
     include_collaborators: f.exposure === 'private' && f.collaborators,
-    allow_embed: site?.allow_embed,
-    csp_sources: site?.csp_sources,
+    allow_embed: f.allowEmbed,
+    csp_sources: f.type === 'live_port' ? [] : f.csp,
   }
 }
 

@@ -3,7 +3,7 @@ import { allowedExposures, keptAwake, draftOf, formOf, hourly, latestEnd, line, 
 
 const limits: HostingLimits = {
   enabled: true, types: ['live_port', 'static_live'], managed_processes: true, max_exposure: 'iglu_users', audience: 'same_group', audience_groups: [], ports: ['1024-65535'],
-  max_sites: 5, sites: 1, max_days: { iglu_users: 30 }, keep_awake: 'while_shared', in_project: false, wake_on_request: true, default_exposure: 'private', csp_sources: [], zone: 'apps.firm.internal',
+  max_sites: 5, sites: 1, max_days: { iglu_users: 30 }, keep_awake: 'while_shared', in_project: false, wake_on_request: true, default_exposure: 'private', csp_sources: ['cdn.firm.internal'], zone: 'apps.firm.internal',
 }
 
 describe('suggestName', () => {
@@ -27,6 +27,10 @@ describe('formOf and draftOf', () => {
     const f = { ...formOf(limits, { type: 'live_port', port: '8501', name: ' streamlit-8501 ' }), command: 'streamlit run app.py', keepAwake: true }
     expect(draftOf(f)).toMatchObject({ name: 'streamlit-8501', type: 'live_port', port: 8501, folder: undefined, process: { argv: ['streamlit', 'run', 'app.py'] }, exposure: 'private', keep_awake: true })
     expect(draftOf({ ...f, workdir: ' app ', env: 'PORT=8501\n\nDEBUG' }).process).toEqual({ argv: ['streamlit', 'run', 'app.py'], workdir: 'app', env: { PORT: '8501', DEBUG: '' } })
+    // Embedding and the extra sources are the owner's to set; sources are for static types only.
+    const shared = { ...formOf(limits, { type: 'static_live', folder: 'site', name: 'docs' }), allowEmbed: true, csp: ['cdn.firm.internal'] }
+    expect(draftOf(shared)).toMatchObject({ allow_embed: true, csp_sources: ['cdn.firm.internal'] })
+    expect(draftOf({ ...shared, type: 'live_port' })).toMatchObject({ csp_sources: [] })
     const folder = draftOf({ ...formOf(limits, { type: 'static_live', folder: 'site', name: 'docs' }), groups: ['g'] })
     expect(folder).toMatchObject({ port: undefined, folder: 'site', process: undefined, audience: { users: [], groups: [] } })
   })
@@ -35,7 +39,7 @@ describe('formOf and draftOf', () => {
       health_path: '/health', pass_identity: true, allow_embed: true, csp_sources: ['cdn.firm.internal'], process: { argv: ['python', 'app.py'], workdir: '/home/dev/work/fx', env: { A: '1=2' } } } as unknown as Site
     const f = formOf(limits, {}, site)
     expect(f).toMatchObject({ workdir: '/home/dev/work/fx', env: 'A=1=2', name: 'fx-dash', port: '8050', command: 'python app.py', users: ['u'], healthPath: '/health' })
-    expect(draftOf(f, site)).toMatchObject({ allow_embed: true, csp_sources: ['cdn.firm.internal'], process: { argv: ['python', 'app.py'], workdir: '/home/dev/work/fx', env: { A: '1=2' } }, audience: { users: ['u'], groups: [] } })
+    expect(draftOf(f)).toMatchObject({ allow_embed: true, csp_sources: [], process: { argv: ['python', 'app.py'], workdir: '/home/dev/work/fx', env: { A: '1=2' } }, audience: { users: ['u'], groups: [] } })
   })
 })
 
