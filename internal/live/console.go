@@ -47,8 +47,7 @@ var topics = []string{"igloos", "host", "events", "activity", "logs:platform", "
 var DefaultTopics = []string{"igloos", "host", "events"}
 
 // OwnerTopics are an owner's live view's topics, and its default: their
-// igloos' stats and events. Site status and job logs arrive with sites and
-// jobs.
+// igloos' stats, and the events of igloos and sites. Job logs arrive with jobs.
 var OwnerTopics = []string{"igloos", "events", "activity"}
 
 // ParseTopics checks a console's topics.
@@ -264,14 +263,22 @@ func (c Console) Run(ctx context.Context, control <-chan Control) error {
 				prev, sent = next, time.Now()
 				continue
 			}
-			if d := c.filter(Diff(prev, next)); !d.Empty() {
-				if err := c.Send(ctx, "delta", d); err != nil {
-					return err
+			// Comparing encodes every igloo twice, and samples come less often
+			// than ticks. A changed reach waits for the next sample in prev.
+			sampled := !next.SampledAt.Equal(prev.SampledAt)
+			if sampled {
+				if d := c.filter(Diff(prev, next)); !d.Empty() {
+					if err := c.Send(ctx, "delta", d); err != nil {
+						return err
+					}
+					sent = time.Now()
 				}
-				sent = time.Now()
 			}
 			if slices.Contains(c.Topics, "events") {
-				events := Events(prev, next)
+				var events []Event
+				if sampled {
+					events = Events(prev, next)
+				}
 				if c.Feed != nil {
 					var acts []Event
 					if acts, fed, err = c.Feed(ctx, reach, fed); err != nil {
@@ -286,7 +293,9 @@ func (c Console) Run(ctx context.Context, control <-chan Control) error {
 					sent = time.Now()
 				}
 			}
-			prev = next
+			if sampled {
+				prev = next
+			}
 			if c.Activity != nil && slices.Contains(c.Topics, "activity") {
 				var items []any
 				if items, acted, err = c.Activity(ctx, acted); err != nil {

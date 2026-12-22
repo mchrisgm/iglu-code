@@ -184,6 +184,9 @@ type config struct {
 	databaseURL string
 	// mock replaces every external system with a simulation (spec §30).
 	mock bool
+	// demo is IGLU_DEMO, mock mode only: "1" seeds the demo story, "fresh"
+	// a half-done setup wizard (demoseed.go).
+	demo string
 	// keys encrypts tokens and other secrets before they are stored (spec §3).
 	keys *keyring.Keyring
 	// baseURL is the main origin as browsers see it, with no trailing slash.
@@ -256,7 +259,7 @@ func hostdConfig(cfg *config, getenv func(string) string) []string {
 	if err != nil {
 		return []string{"iglu-hostd certificates: " + err.Error()}
 	}
-	cfg.hosts = hostapi.Dial(nodes, pool, pair)
+	cfg.hosts = hostapi.Dial(nodes, pool, pair, metrics.Count(metrics.Hostd))
 	return nil
 }
 
@@ -274,6 +277,15 @@ func loadConfig(getenv func(string) string) (config, []string) {
 		cfg.mock = true
 	default:
 		problems = append(problems, fmt.Sprintf("IGLU_MOCK is %q: use 1 for mock mode, or leave it unset", v))
+	}
+	switch v := getenv("IGLU_DEMO"); {
+	case v == "":
+	case v != "1" && v != "fresh":
+		problems = append(problems, fmt.Sprintf("IGLU_DEMO is %q: use 1 for the demo data, fresh for a half-done setup, or leave it unset", v))
+	case !cfg.mock:
+		problems = append(problems, "IGLU_DEMO seeds made-up data, so it works only with IGLU_MOCK=1")
+	default:
+		cfg.demo = v
 	}
 	cfg.insecureDev = getenv("IGLU_ALLOW_INSECURE_DEV") == "1"
 	cfg.entraClientSecret = getenv("IGLU_ENTRA_CLIENT_SECRET")
@@ -397,6 +409,9 @@ func metricsState(pool *pgxpool.Pool, records *igloos.Service, pools *quotas.Ser
 		state.Workers = map[string]time.Time{}
 		for _, w := range monitor.List() {
 			state.Workers[w.Name] = w.OkAt
+			if w.Listening && w.Connected { // it waits for something to happen, so it has no passes
+				state.Workers[w.Name] = time.Now()
+			}
 		}
 		state.Ready = map[string]bool{}
 		for name, err := range api.RunChecks(ctx, checks) {
@@ -604,6 +619,13 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	if err != nil {
 		return err
 	}
+	if fake, ok := pve.(*proxmox.Fake); ok && cfg.demo == "1" {
+		fake.AddTemplate(demoPythonTemplate)
+		fake.AddTemplate(demoBlockedTemplate)
+		if err := restoreDemoContainers(ctx, pool, fake); err != nil {
+			return err
+		}
+	}
 	var iglooNet network.Config
 	if pve != nil {
 		if iglooNet, err = loadNetwork(config.Decode); err != nil {
@@ -625,6 +647,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		return minimum
 	}
+	memberships := groups.New(pool)
+	memberships.KeepAdmins = access.KeepAdmins
 	access.ActivationLimit = func() int {
 		hours := 4 // the built-in default, if the setting cannot be read
 		if err := config.Decode("admins.activation_max_hours", &hours); err != nil {
@@ -739,7 +763,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// Access reviews (spec §13.3): campaigns start, remind and close on time.
 	reviews := accessreviews.New(pool)
 	reviews.Audit = auditLog
-	reviews.Unassign = access.Unassign
+	reviews.Unassign, reviews.KeepAdmins = access.Unassign, access.KeepAdmins
 	reviews.RemoveNow = func(context.Context) bool {
 		on := false // unreadable: removals wait for the close, as by default
 		if err := config.Decode("admins.review_remove_immediately", &on); err != nil {
@@ -757,6 +781,13 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	var sites *hosting.Service
 	var workspaces *workspace.Service
 	dataCatalog, dataAccess := datasources.NewCatalog(pool, dataNetworks(config)), datasources.NewAccess(pool)
+	if cfg.mock {
+		gateway, err := newMockGateway(ctx)
+		if err != nil {
+			return fmt.Errorf("the mock gateway: %w", err)
+		}
+		dataCatalog.Gateway = gateway.use
+	}
 	tutorialProgress := learning.NewProgress(pool)
 	dataCheck := &datasources.Checker{Catalog: dataCatalog, Access: dataAccess, Fields: ents, Decode: config.Decode, Passed: tutorialProgress.PassedNow(ents)}
 	sites = newSites(pool, cfg.keys, config, ents, auditLog, notices, dataCheck)
@@ -815,6 +846,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			iglooRecords.Drives = &datasources.Drives{Hosts: cfg.hosts, Broker: dataBroker}
 			if fake, ok := pve.(*proxmox.Fake); ok && cfg.hostFake != nil {
 				cfg.hostFake.OnBind = mockBinds(fake)
+				cfg.hostFake.OnDocker = func(d hostapi.Docker) error { return fake.SetDocker(d.VMID, d.On) }
 				cfg.hostFake.OnAdopt = func(node string, a hostapi.Adopt) error { return fake.Adopt(a.VMID, node) }
 				cfg.hostFake.Snapshots = mockSavePoints(fake)
 			}
@@ -866,6 +898,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				}
 			},
 			Limits: egressLimits(config), Never: neverProxied(iglooNet)}
+		if cfg.demo == "1" {
+			demoUpstream(ctx, proxy)
+			go runDemoTraffic(ctx, pool, proxy)
+		}
 		openData = proxy.OpenTo
 		dataActivity := datasources.NewActivity(pool, dataCheck)
 		dataActivity.Log = dataEvents
@@ -901,7 +937,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		iglooRecords.Enrolled = provisioner.Wake
 		iglooRecords.Queued = provisioner.Wake
 		// Running igloos follow their settings and their owners' entitlements
-		// (spec §12.5): every minute, and at once when entitlements change.
+		// (spec §12.5): every minute, and at once when entitlements or catalogues change.
 		iglooRecords.Admins = func(ctx context.Context) ([]string, error) { return access.Holders(ctx, "roles.manage") }
 		reconciler := igloos.NewReconciler(iglooRecords, iglooNet, ents, notices)
 		reconciler.Data = &datasources.Delivery{Checker: dataCheck, Allowed: dataNetworks(config)}
@@ -1129,6 +1165,18 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	starterArchives := projects.NewArchives(pool, cfg.keys)
 	repoTemplates := projects.NewTemplates(pool)
 	repoTemplates.Archives = starterArchives
+	go monitor.Every(ctx, "starter-archives", time.Hour, nil, func(ctx context.Context) error {
+		gone, err := starterArchives.Purge(ctx)
+		if err != nil {
+			return err
+		}
+		for _, ref := range gone {
+			if err := auditLog.Write(ctx, audit.Event{Action: "repo_template.archive_purge", Outcome: audit.Success, Details: map[string]any{"ref": ref}}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 	if iglooRecords != nil {
 		iglooRecords.Repos = repos
 		starters := projects.New(pool)
@@ -1200,9 +1248,35 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	}
 	go monitor.Every(ctx, "download-sweep", 5*time.Minute, nil, downloadRequests.Sweep)
 	exporter := &configio.Exporter{Keys: signingKeys(pool, cfg.keys, config, vault), Settings: config, Policies: policies.New(pool),
-		Versions: changeRequests, Groups: groups.New(pool), Roles: access, Pool: pool, Now: time.Now,
+		Versions: changeRequests, Groups: memberships, Roles: access, Pool: pool, Now: time.Now,
 		EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool), Profiles: packages.NewProfiles(pool),
 		CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), DataSources: dataCatalog, Reviews: reviews, Audit: auditLog, Archives: projects.NewArchives(pool, cfg.keys), Entitlements: ents, Pending: invites}
+	// The demo story (spec §30) needs the services above.
+	switch {
+	case cfg.demo == "fresh":
+		if err := seedDemoFresh(ctx, pool); err != nil {
+			return err
+		}
+	case cfg.demo == "1" && iglooRecords != nil:
+		// Sampled now, or the demo's igloos queue until the first sample.
+		if err := room.Sample(ctx, pve.Resources, proxmox.FakeStorage, time.Now()); err != nil {
+			return err
+		}
+		publish, err := seedDemo(ctx, demo{pool: pool, igloos: iglooRecords, sites: sites, access: access})
+		if err != nil {
+			return err
+		}
+		if publish != nil {
+			go func() {
+				if err := publish(ctx); err != nil && ctx.Err() == nil {
+					slog.Error("the demo snapshot was not published", "event", "mock.demo_publish_failed", "error", err.Error())
+				}
+			}()
+		}
+		if err := writeDemoBundle(ctx, exporter, "deploy/demo"); err != nil {
+			slog.Warn("the demo configuration bundle was not written", "event", "mock.demo_bundle_failed", "error", err.Error())
+		}
+	}
 	// The nightly configuration backup (spec §13.4), when a folder is set.
 	go monitor.Every(ctx, "config-backup", 15*time.Minute, nil, func(ctx context.Context) error {
 		var dir string
@@ -1226,17 +1300,16 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	statusStore := status.NewStore(pool)
 	statusNow := statusPage(pve, monitor, checks, statusStore, controls, cfg.baseURL)
 	// Each minute counts towards the page's 90 days of history (spec §19.6).
-	go monitor.Every(ctx, "status-history", time.Minute, nil, func(ctx context.Context) error {
-		st, err := statusNow.Current(ctx)
-		if err != nil {
-			return err
-		}
-		return statusStore.Record(ctx, st)
-	})
+	go monitor.Every(ctx, "status-history", 10*time.Second, nil, statusStore.EachMinute(time.Now, statusNow.Current))
 	// The static copy outlives an outage of Iglu (spec §19.6).
 	go monitor.Every(ctx, "status-export", time.Minute, nil, func(ctx context.Context) error {
 		var dir string
 		if err := config.Decode("status.static_export_path", &dir); err != nil || dir == "" {
+			return err
+		}
+		// Without the database the page has no posts or history, and iglu-admin
+		// posts into the copy itself: the last good copy stays.
+		if err := pool.Ping(ctx); err != nil {
 			return err
 		}
 		st, err := statusNow.Current(ctx)
@@ -1264,7 +1337,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Roles:          access,
 		Settings:       config,
 		Environment:    api.Environment(os.Getenv),
-		Groups:         groups.New(pool),
+		Groups:         memberships,
 		Quotas:         pools,
 		Capacity:       room,
 		Policies:       policies.New(pool),
@@ -1327,11 +1400,12 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			}
 			return allowed
 		},
-		Workspace: workspaces,
-		Hosting:   sites,
-		Live:      liveConsole,
-		Done:      ctx.Done(),
-		Mock:      cfg.mock,
+		Workspace:   workspaces,
+		Hosting:     sites,
+		Live:        liveConsole,
+		Done:        ctx.Done(),
+		Mock:        cfg.mock,
+		InsecureDev: cfg.insecureDev,
 	})
 	// Who directory sync put on both sides of a barrier, and what one cuts off
 	// that was shared before (spec §5.9).
@@ -1514,6 +1588,9 @@ func serve(ctx context.Context, ln net.Listener, handler http.Handler) error {
 	srv := &http.Server{
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
+		// Longer than reverse proxies keep an unused connection, so that they
+		// never send a request on one Iglu is just closing.
+		IdleTimeout: 3 * time.Minute,
 	}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()

@@ -104,6 +104,8 @@ type Catalog struct {
 	groups *groups.Service
 	// Allowed returns DATA_ALLOWED_CIDRS as it is now.
 	Allowed func() []netip.Prefix
+	// Gateway, set in mock mode only, changes the Probers it makes.
+	Gateway func(*Prober)
 }
 
 // NewCatalog returns a Catalog on pool.

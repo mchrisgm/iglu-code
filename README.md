@@ -106,7 +106,8 @@ installs its packages. The browser tests need Playwright's Chromium once:
 make lint test audit   # what CI runs; `test` starts Postgres for you
 make build             # static binaries in ./bin
 make generate          # after editing api/openapi.yaml, the registry, migrations/ or queries/
-make demo              # Iglu in mock mode on http://localhost:8787/; needs nothing but Docker
+make demo              # Iglu in mock mode with demo data on http://localhost:8787/; needs nothing but Docker
+make demo-fresh        # the same as a new installation, with the setup wizard half done
 make db-down           # stop Postgres and discard its data
 ```
 
@@ -146,8 +147,18 @@ In mock mode (`make demo`) both sign-in providers are simulated: open
 The first start seeds the demo organisation: All Staff, Technology, Developers
 (Alice, Kim), Research, Analysts (Bob, Kim, Maya, Sam), Trading (Pete) and
 Contractors (Hugo, through GitHub), with their policies, a secrets catalogue and
-Alice's own `OPENAI_API_KEY` under Profile → My secrets. After that they are yours to
-change.
+Alice's own `OPENAI_API_KEY` under Profile → My secrets. It also adds igloos for Alice,
+Bob and Kim, Alice's hosted sites and projects, package mirrors and egress sets, the
+`team_lead` role (Maya's) and `data_steward`, a data-handling tutorial that opens trades
+PROD, Bob's progress through it all, a status page with an incident and planned
+maintenance, and a bundle in [deploy/demo](deploy/demo/README.md) to try the import
+wizard with. The running igloos send a few made-up requests through the egress proxy, so
+the live console and their Network tabs have something to show. All of this is written
+once: after that it is yours to change, and what you delete stays deleted. To start
+again, run `make db-down`.
+
+`make demo-fresh` is the same without the demo data, on its own database, with the setup
+wizard half done. Stop `make demo` first, as both use port 8787.
 
 Every route is defined first in [api/openapi.yaml](api/openapi.yaml). After editing
 it, run `make generate`; a test fails if the code and that file disagree.
@@ -178,8 +189,9 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | `IGLU_WORKSPACE_DOMAIN` | none (required, except in mock mode and with `IGLU_ALLOW_INSECURE_DEV`) | The domain igloos' workspaces are served under, such as `ws.iglu.firm.example`: each igloo opens at `https://<short id>.ws.iglu.firm.example/`. It needs a wildcard DNS record (`*.ws.iglu.firm.example`) pointing at Iglu's reverse proxy and a wildcard TLS certificate for it. Keep it off the main address's cookie scope: not a parent of `IGLU_BASE_URL`'s host. See [Workspaces](docs/admin/workspaces.md). |
 | `IGLU_ALLOW_PATH_WORKSPACES` | off | `1` serves workspaces at `/w/<short id>/` on Iglu's own address instead. Only with `IGLU_MOCK=1` or `IGLU_ALLOW_INSECURE_DEV=1`: a workspace on the main origin runs its JavaScript next to Iglu's, so it could call Iglu's API as you. Never with real users or data. |
 | `IGLU_SHORT_NAME_ADDR` | none | Where Iglu listens on plain HTTP for bare site names, such as `:80` on the internal interface. It only redirects `http://myriskapp/` to `https://myriskapp.<web zone>/`. Unset, short names are not served. See [Hosted sites](docs/admin/hosting.md#short-names). |
-| `IGLU_ALLOW_INSECURE_DEV` | off | `1` accepts a plain-HTTP `IGLU_BASE_URL`. For local development only, never with real users or data. |
+| `IGLU_ALLOW_INSECURE_DEV` | off | `1` accepts a plain-HTTP `IGLU_BASE_URL`, and a red bar on every page says so. For local development only, never with real users or data. |
 | `IGLU_MOCK` | off | `1` simulates every external system (identity provider, Proxmox, source control and the rest). For demos and tests only, never with real users or data. |
+| `IGLU_DEMO` | off | Only with `IGLU_MOCK=1`. `1` adds the demo data: igloos, hosted sites, projects, package mirrors, roles, tutorial progress and status posts. `fresh` leaves the setup wizard half done instead. Both are written once per database. `make demo` sets `1`, `make demo-fresh` sets `fresh`. |
 | `IGLU_TEST_DATABASE_URL` | the compose database | Tests only. A Postgres server on which the tests may create and drop databases. |
 
 #### First values of settings

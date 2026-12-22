@@ -7,7 +7,9 @@ import './styles/base.css'
 import { StrictMode } from 'react'
 import { page } from './page'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Route, Routes } from 'react-router'
+import { createBrowserRouter, Route, Routes } from 'react-router'
+import { RouterProvider } from 'react-router/dom'
+import { ErrorState } from './components'
 import { DesignSystem } from './pages/DesignSystem'
 import { MockSignIn } from './pages/MockSignIn'
 import { BreakGlass } from './pages/BreakGlass'
@@ -105,137 +107,155 @@ const RepoLocations = page(() => import('./pages/RepoCatalog'), 'RepoLocations')
 const RepoTemplatePage = page(() => import('./pages/RepoCatalog'), 'RepoTemplatePage')
 const RepoTemplates = page(() => import('./pages/RepoCatalog'), 'RepoTemplates')
 
+// One catch-all route on a data router, which useBlocker needs; the routes are below.
+function App() {
+  return (
+    <>
+    <Routes>
+      <Route path="/sign-in" element={<SignIn />} />
+      <Route path="/mock/sign-in" element={<MockSignIn />} />
+      <Route path="/break-glass" element={<BreakGlass />} />
+      <Route path="/design-system" element={<DesignSystem />} />
+      <Route path="/sites/not-found" element={<SiteNotFound />} />
+      <Route element={<Shell />}>
+        <Route index element={<Dashboard />} />
+        <Route path="igloos/:id" element={<IglooPage />} />
+        <Route path="sites/:id" element={<SitePage />} />
+        <Route path="projects" element={<Projects />} />
+        <Route path="repos" element={<ReposPage />} />
+        <Route path="shared" element={<SharedPage />} />
+        <Route path="projects/new" element={<NewProject />} />
+        <Route path="projects/:id" element={<ProjectPage />} />
+        <Route path="profile" element={<Profile />} />
+        <Route path="learn" element={<Learn />} />
+        <Route path="learn/:id" element={<Learn />} />
+        <Route path="search" element={<SearchPage />} />
+        <Route path="my-data" element={<MyData />} />
+        <Route path="admin/privacy" element={<AdminPrivacy />} />
+        <Route path="requests" element={<Decide />} />
+        <Route path="reviews" element={<Reviews />} />
+        <Route path="downloads" element={<MyDownloads />} />
+        <Route path="approvals" element={<Approvals />} />
+        <Route path="approvals/downloads" element={<DownloadApprovals />} />
+        <Route path="approvals/downloads/:id" element={<DownloadApprovalPage />} />
+        <Route path="notifications" element={<Notifications />} />
+        <Route path="admin/roles" element={<Roles />} />
+        <Route path="admin/roles/new" element={<RoleEditorPage />} />
+        <Route path="admin/roles/:id" element={<RolePage />} />
+        <Route path="admin/roles/:id/history" element={<HistoryPage kind="role" />} />
+        <Route path="admin/roles/:id/edit" element={<RoleEditorPage />} />
+        <Route path="admin/assignments" element={<Assignments />} />
+        <Route path="admin/assignments/:id/history" element={<HistoryPage kind="role_assignment" />} />
+        <Route path="admin/admins" element={<Admins />} />
+        <Route path="admin/check-access" element={<CheckAccess />} />
+        <Route path="admin/users" element={<Users />} />
+        <Route path="admin/users/pending" element={<PendingUsers />} />
+        <Route path="admin/users/pending/:id" element={<PendingUserPage />} />
+        <Route path="admin/users/:id/first-day" element={<UserFirstDayPage />} />
+        <Route path="admin/groups" element={<Groups />} />
+        <Route path="admin/groups/:id" element={<GroupPage />} />
+        <Route path="admin/groups/:id/history" element={<HistoryPage kind="group" />} />
+        <Route path="admin/groups/:id/quotas" element={<GroupQuotasPage />} />
+        <Route path="admin/groups/:id/quotas/changes" element={<HistoryPage kind="group_quota" />} />
+        <Route path="admin/groups/:id/policies/history" element={<HistoryPage kind="group_policies" />} />
+        <Route path="admin/policies" element={<Policies />} />
+        <Route path="admin/policies/:id" element={<PolicyPage />} />
+        <Route path="admin/policies/:id/history" element={<HistoryPage kind="policy" />} />
+        <Route path="admin/changes" element={<ChangeRequests />} />
+        <Route path="admin/access-reviews" element={<AccessReviews />} />
+        <Route path="admin/access-reviews/:id" element={<AccessReviewPage />} />
+        <Route path="admin/barriers" element={<Barriers />} />
+        <Route path="admin/barriers/:id" element={<BarrierPage />} />
+        <Route path="admin/barriers/:id/history" element={<HistoryPage kind="barrier" />} />
+        <Route path="admin/changes/:id" element={<ChangeRequestPage />} />
+        <Route path="admin/data-sources" element={<DataSources />} />
+        <Route path="admin/data-sources/report" element={<DataAccessReport />} />
+        <Route path="admin/learning" element={<LearningReport />} />
+        <Route path="admin/learning/tutorials" element={<TutorialLibrary />} />
+        <Route path="admin/learning/tutorials/new" element={<TutorialEditor />} />
+        <Route path="admin/learning/tutorials/:id" element={<TutorialEditor />} />
+        <Route path="admin/learning/tutorials/:id/history" element={<HistoryPage kind="tutorial" />} />
+        <Route path="admin/data-sources/:slug" element={<DataSourcePage />} />
+        <Route path="admin/data-sources/:slug/history" element={<HistoryPage kind="data_source" />} />
+        <Route path="admin/egress-sets" element={<EgressSets />} />
+        <Route path="admin/egress-sets/:id" element={<EgressSetPage />} />
+        <Route path="admin/egress-sets/:id/history" element={<HistoryPage kind="egress_set" />} />
+        <Route path="admin/package-registries" element={<PackageRegistries />} />
+        <Route path="admin/package-registries/:id" element={<PackageRegistryPage />} />
+        <Route path="admin/package-registries/:id/history" element={<HistoryPage kind="package_registry" />} />
+        <Route path="admin/ca-bundles" element={<CABundles />} />
+        <Route path="admin/status" element={<StatusAdmin />} />
+        <Route path="admin/status/:id/history" element={<HistoryPage kind="status_component" />} />
+        <Route path="admin/operations" element={<Operations />} />
+        <Route path="admin/ca-bundles/:id" element={<CABundlePage />} />
+        <Route path="admin/secrets" element={<Secrets />} />
+        <Route path="admin/secrets/:id" element={<SecretPage />} />
+        <Route path="admin/secrets/:id/history" element={<HistoryPage kind="secret" />} />
+        <Route path="admin/ca-bundles/:id/history" element={<HistoryPage kind="ca_bundle" />} />
+        <Route path="admin/package-profiles" element={<PackageProfiles />} />
+        <Route path="admin/package-profiles/:id" element={<PackageProfilePage />} />
+        <Route path="admin/package-profiles/:id/history" element={<HistoryPage kind="package_profile" />} />
+        <Route path="admin/templates" element={<Templates />} />
+        <Route path="admin/templates/:id/history" element={<HistoryPage kind="template_version" />} />
+        <Route path="admin/runtimes" element={<Runtimes />} />
+        <Route path="admin/runtimes/:id/history" element={<HistoryPage kind="runtime_version" />} />
+        <Route path="admin/code-quality" element={<CodeQualityProfiles />} />
+        <Route path="admin/code-quality/report" element={<CodeQualityReport />} />
+        <Route path="admin/code-quality/:id" element={<CodeQualityProfilePage />} />
+        <Route path="admin/code-quality/:id/history" element={<HistoryPage kind="code_quality_profile" />} />
+        <Route path="admin/ai-providers" element={<AIProviders />} />
+        <Route path="admin/ai-providers/usage" element={<AIUsage />} />
+        <Route path="admin/ai-providers/:id" element={<AIProviderPage />} />
+        <Route path="admin/ai-providers/:id/history" element={<HistoryPage kind="ai_provider" />} />
+        <Route path="admin/downloads" element={<AdminDownloads />} />
+        <Route path="admin/downloads/patterns/:id" element={<DLPPatternPage />} />
+        <Route path="admin/downloads/patterns/:id/history" element={<HistoryPage kind="dlp_pattern" />} />
+        <Route path="admin/runtimes/report" element={<RuntimeReport />} />
+        <Route path="admin/naming-rules" element={<NamingRules />} />
+        <Route path="admin/naming-rules/:id" element={<NamingRulePage />} />
+        <Route path="admin/naming-rules/:id/history" element={<HistoryPage kind="naming_rule" />} />
+        <Route path="admin/repo-locations" element={<RepoLocations />} />
+        <Route path="admin/repo-locations/:id" element={<RepoLocationPage />} />
+        <Route path="admin/repo-locations/:id/history" element={<HistoryPage kind="repo_location" />} />
+        <Route path="admin/repo-templates" element={<RepoTemplates />} />
+        <Route path="admin/repo-templates/:id" element={<RepoTemplatePage />} />
+        <Route path="admin/repo-templates/:id/history" element={<HistoryPage kind="repo_template" />} />
+        <Route path="admin/overrides" element={<Overrides />} />
+        <Route path="admin/overrides/:user" element={<OverridePage />} />
+        <Route path="admin/overrides/:user/history" element={<HistoryPage kind="override" />} />
+        <Route path="admin/audit" element={<Audit />} />
+        <Route path="admin/system" element={<SystemStatus />} />
+        <Route path="admin/live" element={<Live />} />
+        <Route path="admin/capacity" element={<Capacity />} />
+        <Route path="admin/cluster" element={<Cluster />} />
+        <Route path="admin/backups" element={<AdminBackups />} />
+        <Route path="admin/hosting" element={<AdminHosting />} />
+        <Route path="admin/setup" element={<SetupWizard />} />
+        <Route path="admin/settings" element={<Settings />} />
+        <Route path="admin/settings/:category" element={<Settings />} />
+        <Route path="admin/settings/history/:key" element={<HistoryPage kind="setting" />} />
+        <Route path="admin/assignments/new" element={<GiveRolePage />} />
+        <Route path="*" element={<NotFound />} />
+      </Route>
+    </Routes>
+      <UpdateToast />
+    </>
+  )
+}
+
+// Shown instead of the router's own error page, which prints the stack.
+const broken = (
+  <main className="page">
+    <ErrorState title="This page stopped working" onRetry={() => window.location.reload()}>
+      Something in Iglu went wrong while showing it. Load it again, or go back to the page you came from.
+    </ErrorState>
+  </main>
+)
+
+const router = createBrowserRouter([{ path: '*', element: <App />, errorElement: broken }])
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <BrowserRouter>
-      <Routes>
-        <Route path="/sign-in" element={<SignIn />} />
-        <Route path="/mock/sign-in" element={<MockSignIn />} />
-        <Route path="/break-glass" element={<BreakGlass />} />
-        <Route path="/design-system" element={<DesignSystem />} />
-        <Route path="/sites/not-found" element={<SiteNotFound />} />
-        <Route element={<Shell />}>
-          <Route index element={<Dashboard />} />
-          <Route path="igloos/:id" element={<IglooPage />} />
-          <Route path="sites/:id" element={<SitePage />} />
-          <Route path="projects" element={<Projects />} />
-          <Route path="repos" element={<ReposPage />} />
-          <Route path="shared" element={<SharedPage />} />
-          <Route path="projects/new" element={<NewProject />} />
-          <Route path="projects/:id" element={<ProjectPage />} />
-          <Route path="profile" element={<Profile />} />
-          <Route path="learn" element={<Learn />} />
-          <Route path="learn/:id" element={<Learn />} />
-          <Route path="search" element={<SearchPage />} />
-          <Route path="my-data" element={<MyData />} />
-          <Route path="admin/privacy" element={<AdminPrivacy />} />
-          <Route path="requests" element={<Decide />} />
-          <Route path="reviews" element={<Reviews />} />
-          <Route path="downloads" element={<MyDownloads />} />
-          <Route path="approvals" element={<Approvals />} />
-          <Route path="approvals/downloads" element={<DownloadApprovals />} />
-          <Route path="approvals/downloads/:id" element={<DownloadApprovalPage />} />
-          <Route path="notifications" element={<Notifications />} />
-          <Route path="admin/roles" element={<Roles />} />
-          <Route path="admin/roles/new" element={<RoleEditorPage />} />
-          <Route path="admin/roles/:id" element={<RolePage />} />
-          <Route path="admin/roles/:id/history" element={<HistoryPage kind="role" />} />
-          <Route path="admin/roles/:id/edit" element={<RoleEditorPage />} />
-          <Route path="admin/assignments" element={<Assignments />} />
-          <Route path="admin/assignments/:id/history" element={<HistoryPage kind="role_assignment" />} />
-          <Route path="admin/admins" element={<Admins />} />
-          <Route path="admin/check-access" element={<CheckAccess />} />
-          <Route path="admin/users" element={<Users />} />
-          <Route path="admin/users/pending" element={<PendingUsers />} />
-          <Route path="admin/users/pending/:id" element={<PendingUserPage />} />
-          <Route path="admin/users/:id/first-day" element={<UserFirstDayPage />} />
-          <Route path="admin/groups" element={<Groups />} />
-          <Route path="admin/groups/:id" element={<GroupPage />} />
-          <Route path="admin/groups/:id/history" element={<HistoryPage kind="group" />} />
-          <Route path="admin/groups/:id/quotas" element={<GroupQuotasPage />} />
-          <Route path="admin/groups/:id/quotas/changes" element={<HistoryPage kind="group_quota" />} />
-          <Route path="admin/groups/:id/policies/history" element={<HistoryPage kind="group_policies" />} />
-          <Route path="admin/policies" element={<Policies />} />
-          <Route path="admin/policies/:id" element={<PolicyPage />} />
-          <Route path="admin/policies/:id/history" element={<HistoryPage kind="policy" />} />
-          <Route path="admin/changes" element={<ChangeRequests />} />
-          <Route path="admin/access-reviews" element={<AccessReviews />} />
-          <Route path="admin/access-reviews/:id" element={<AccessReviewPage />} />
-          <Route path="admin/barriers" element={<Barriers />} />
-          <Route path="admin/barriers/:id" element={<BarrierPage />} />
-          <Route path="admin/barriers/:id/history" element={<HistoryPage kind="barrier" />} />
-          <Route path="admin/changes/:id" element={<ChangeRequestPage />} />
-          <Route path="admin/data-sources" element={<DataSources />} />
-          <Route path="admin/data-sources/report" element={<DataAccessReport />} />
-          <Route path="admin/learning" element={<LearningReport />} />
-          <Route path="admin/learning/tutorials" element={<TutorialLibrary />} />
-          <Route path="admin/learning/tutorials/new" element={<TutorialEditor />} />
-          <Route path="admin/learning/tutorials/:id" element={<TutorialEditor />} />
-          <Route path="admin/learning/tutorials/:id/history" element={<HistoryPage kind="tutorial" />} />
-          <Route path="admin/data-sources/:slug" element={<DataSourcePage />} />
-          <Route path="admin/data-sources/:slug/history" element={<HistoryPage kind="data_source" />} />
-          <Route path="admin/egress-sets" element={<EgressSets />} />
-          <Route path="admin/egress-sets/:id" element={<EgressSetPage />} />
-          <Route path="admin/egress-sets/:id/history" element={<HistoryPage kind="egress_set" />} />
-          <Route path="admin/package-registries" element={<PackageRegistries />} />
-          <Route path="admin/package-registries/:id" element={<PackageRegistryPage />} />
-          <Route path="admin/package-registries/:id/history" element={<HistoryPage kind="package_registry" />} />
-          <Route path="admin/ca-bundles" element={<CABundles />} />
-          <Route path="admin/status" element={<StatusAdmin />} />
-          <Route path="admin/status/:id/history" element={<HistoryPage kind="status_component" />} />
-          <Route path="admin/operations" element={<Operations />} />
-          <Route path="admin/ca-bundles/:id" element={<CABundlePage />} />
-          <Route path="admin/secrets" element={<Secrets />} />
-          <Route path="admin/secrets/:id" element={<SecretPage />} />
-          <Route path="admin/secrets/:id/history" element={<HistoryPage kind="secret" />} />
-          <Route path="admin/ca-bundles/:id/history" element={<HistoryPage kind="ca_bundle" />} />
-          <Route path="admin/package-profiles" element={<PackageProfiles />} />
-          <Route path="admin/package-profiles/:id" element={<PackageProfilePage />} />
-          <Route path="admin/package-profiles/:id/history" element={<HistoryPage kind="package_profile" />} />
-          <Route path="admin/templates" element={<Templates />} />
-          <Route path="admin/templates/:id/history" element={<HistoryPage kind="template_version" />} />
-          <Route path="admin/runtimes" element={<Runtimes />} />
-          <Route path="admin/runtimes/:id/history" element={<HistoryPage kind="runtime_version" />} />
-          <Route path="admin/code-quality" element={<CodeQualityProfiles />} />
-          <Route path="admin/code-quality/report" element={<CodeQualityReport />} />
-          <Route path="admin/code-quality/:id" element={<CodeQualityProfilePage />} />
-          <Route path="admin/code-quality/:id/history" element={<HistoryPage kind="code_quality_profile" />} />
-          <Route path="admin/ai-providers" element={<AIProviders />} />
-          <Route path="admin/ai-providers/usage" element={<AIUsage />} />
-          <Route path="admin/ai-providers/:id" element={<AIProviderPage />} />
-          <Route path="admin/ai-providers/:id/history" element={<HistoryPage kind="ai_provider" />} />
-          <Route path="admin/downloads" element={<AdminDownloads />} />
-          <Route path="admin/downloads/patterns/:id" element={<DLPPatternPage />} />
-          <Route path="admin/downloads/patterns/:id/history" element={<HistoryPage kind="dlp_pattern" />} />
-          <Route path="admin/runtimes/report" element={<RuntimeReport />} />
-          <Route path="admin/naming-rules" element={<NamingRules />} />
-          <Route path="admin/naming-rules/:id" element={<NamingRulePage />} />
-          <Route path="admin/naming-rules/:id/history" element={<HistoryPage kind="naming_rule" />} />
-          <Route path="admin/repo-locations" element={<RepoLocations />} />
-          <Route path="admin/repo-locations/:id" element={<RepoLocationPage />} />
-          <Route path="admin/repo-locations/:id/history" element={<HistoryPage kind="repo_location" />} />
-          <Route path="admin/repo-templates" element={<RepoTemplates />} />
-          <Route path="admin/repo-templates/:id" element={<RepoTemplatePage />} />
-          <Route path="admin/repo-templates/:id/history" element={<HistoryPage kind="repo_template" />} />
-          <Route path="admin/overrides" element={<Overrides />} />
-          <Route path="admin/overrides/:user" element={<OverridePage />} />
-          <Route path="admin/overrides/:user/history" element={<HistoryPage kind="override" />} />
-          <Route path="admin/audit" element={<Audit />} />
-          <Route path="admin/system" element={<SystemStatus />} />
-          <Route path="admin/live" element={<Live />} />
-          <Route path="admin/capacity" element={<Capacity />} />
-          <Route path="admin/cluster" element={<Cluster />} />
-          <Route path="admin/backups" element={<AdminBackups />} />
-          <Route path="admin/hosting" element={<AdminHosting />} />
-          <Route path="admin/setup" element={<SetupWizard />} />
-          <Route path="admin/settings" element={<Settings />} />
-          <Route path="admin/settings/:category" element={<Settings />} />
-          <Route path="admin/settings/history/:key" element={<HistoryPage kind="setting" />} />
-          <Route path="admin/assignments/new" element={<GiveRolePage />} />
-          <Route path="*" element={<NotFound />} />
-        </Route>
-      </Routes>
-      <UpdateToast />
-    </BrowserRouter>
+    <RouterProvider router={router} />
   </StrictMode>,
 )

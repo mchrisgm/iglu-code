@@ -218,6 +218,34 @@ func TestForIsCachedUntilARelatedChange(t *testing.T) {
 	}
 }
 
+// The reconcile loop is woken by the same notice (spec §12.5).
+func TestCatalogueAndGrantChangesAreAnnounced(t *testing.T) {
+	s, pool := newService(t)
+	changed := make(chan struct{}, 100)
+	s.Changed = func() { changed <- struct{}{} }
+	go s.Run(t.Context())
+	eventually(t, "listening", s.cache.listening)
+	exec(t, pool, `INSERT INTO egress_sets (id, name, domains, review_due_at) VALUES ('news', 'News', '{example.com}', now())`)
+	select {
+	case <-changed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a new egress set was not announced")
+	}
+	exec(t, pool, `UPDATE egress_sets SET name = 'None' WHERE id = 'no-such-set'`)
+	select {
+	case <-changed:
+		t.Fatal("a statement that changed nothing was announced")
+	case <-time.After(200 * time.Millisecond):
+	}
+	for _, table := range []string{"templates", "runtimes", "data_sources", "data_access_grants", "egress_sets", "ca_bundles",
+		"package_registries", "package_profiles", "ai_providers", "code_quality_profiles", "secrets_catalog", "personal_secrets", "data_attachments"} {
+		var ok bool
+		if err := pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT FROM pg_trigger WHERE tgrelid = $1::regclass AND tgname = 'entitlements_' || $1)`, table).Scan(&ok); err != nil || !ok {
+			t.Errorf("changes to %s are not announced: %v", table, err)
+		}
+	}
+}
+
 func TestForGroupIsWhatAMemberGetsThroughIt(t *testing.T) {
 	s, pool := newService(t)
 	parent := sql(t, pool, `INSERT INTO groups (name) VALUES ('Parent')`)

@@ -4,7 +4,9 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -180,7 +182,7 @@ func TestRequestsForOneFileShareItsCopy(t *testing.T) {
 	got := make(chan func(), 3)
 	for range 3 {
 		go func() {
-			body, release, err := c.body("site/sum", true, load)
+			body, release, err := c.body("site/sum", largeFile, load)
 			if err != nil || string(body) != "big" {
 				t.Errorf("%q %v", body, err)
 			}
@@ -200,6 +202,75 @@ func TestRequestsForOneFileShareItsCopy(t *testing.T) {
 	}
 	if n := loads.Load(); n != 1 || len(c.open) != 0 {
 		t.Errorf("%d loads, %d copies still held", n, len(c.open))
+	}
+}
+
+// Different large files asked for at once hold a bounded amount of memory.
+func TestLargeFilesHeldAtOnceAreBounded(t *testing.T) {
+	var c snapshots
+	load := func() ([]byte, error) { return nil, nil }
+	hold := func(key string, size int64, want error) func() {
+		t.Helper()
+		_, release, err := c.body(key, size, load)
+		if !errors.Is(err, want) {
+			t.Errorf("%s: %v, want %v", key, err, want)
+		}
+		return release
+	}
+	first := hold("a", largeHeld+1, nil) // one file of any size is served
+	hold("b", largeFile, errBusy)()
+	hold("a", largeHeld+1, nil)() // a second reader shares the copy
+	hold("b", largeFile, errBusy)()
+	hold("small", largeFile-1, nil)()
+	first()
+	hold("b", largeFile, nil)()
+	if c.large != 0 || len(c.open) != 0 {
+		t.Errorf("%d bytes in %d files still counted", c.large, len(c.open))
+	}
+}
+
+// A published file on its way stops once its viewer loses the site (§24.6).
+func TestAPublishedFileBeingSentIsCutWithItsAccess(t *testing.T) {
+	keys, err := keyring.Parse("k1:" + base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := newShared(t)
+	f.svc.Keys = keys
+	body := bytes.Repeat([]byte("x"), 32<<20) // more than the sockets hold
+	sum := sha256.Sum256(body)
+	sealed, err := keys.Seal(body, blobContext(f.site.ID, sum[:]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(t.Context(), `INSERT INTO site_blobs (site_id, sha256, size, sealed) VALUES ($1, $2, $3, $4)`, f.site.ID, sum[:], len(body), sealed); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(t.Context(), `INSERT INTO site_versions (site_id, number, files, bytes, manifest) VALUES ($1, 1, 1, $2, $3)`, f.site.ID, len(body),
+		fmt.Sprintf(`[{"path": "x", "size": %d, "sha256": "%x"}]`, len(body), sum)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(t.Context(), `UPDATE sites SET type = 'static_snapshot', folder = 'public', live_version = 1 WHERE id = $1`, f.site.ID); err != nil {
+		t.Fatal(err)
+	}
+	e := f.edge(f.svc, &upstream{})
+	front := httptest.NewServer(e)
+	defer front.Close()
+	conn, rd := ask(t, front.URL, f.bob(t, e), "")
+	defer func() { _ = conn.Close() }()
+	res, err := http.ReadResponse(rd, nil)
+	if err != nil || res.StatusCode != http.StatusOK || res.ContentLength != int64(len(body)) {
+		t.Fatalf("answer: %+v %v", res, err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if _, err := f.pool.Exec(t.Context(), `DELETE FROM sessions`); err != nil {
+		t.Fatal(err)
+	}
+	delete(f.sessions, "bob-session")
+	e.recheckConns(t.Context())
+	_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+	if n, err := io.Copy(io.Discard, res.Body); !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Errorf("after the access ended: %d of %d bytes, %v; want the file cut off", n, len(body), err)
 	}
 }
 

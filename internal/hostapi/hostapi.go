@@ -121,6 +121,14 @@ func (b Bind) Check() error {
 	return err
 }
 
+// Docker is set_docker: whether a container has the feature flags docker
+// needs, nesting=1 and keyctl=1 (spec §12.2). Proxmox lets only root@pam
+// change keyctl, and applies both at the container's next start.
+type Docker struct {
+	VMID int  `json:"vmid"`
+	On   bool `json:"on"`
+}
+
 // Hold is suspend_mount and resume_mount: one drive mount point of a running
 // container, closed outside its hours window and opened again (spec §8.4).
 type Hold struct {
@@ -377,6 +385,12 @@ func (c *Client) Bind(ctx context.Context, b Binds) (bool, error) {
 	var out Bound
 	err := c.call(ctx, "bind_drives", b, &out)
 	return out.Changed, err
+}
+
+// SetDocker gives a container the feature flags docker needs, or takes them
+// away; one that has what is asked is fine.
+func (c *Client) SetDocker(ctx context.Context, d Docker) error {
+	return c.call(ctx, "set_docker", d, nil)
 }
 
 // Suspend closes a drive mount point in a running container; one already

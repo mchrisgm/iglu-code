@@ -86,6 +86,33 @@ test('a refusal is shown where it can be fixed, and nothing is lost', async ({ p
   await expect(page.getByRole('alert')).toContainText('You do not hold: audit.read.')
 })
 
+test('leaving with unsaved changes asks first', async ({ page }) => {
+  await openNewRole(page)
+  await page.getByRole('textbox', { name: 'Name' }).fill('half_done')
+  const leave = page.getByRole('dialog', { name: 'Leave without saving?' })
+  await page.goBack()
+  await expect(leave).toBeVisible()
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  await leave.getByRole('button', { name: 'Stay here' }).click()
+  await expect(leave).toHaveCount(0)
+  await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('half_done')
+  await page.goBack()
+  await leave.getByRole('button', { name: 'Leave' }).click()
+  await expect(page.getByRole('heading', { name: 'Roles & admins', level: 1 })).toBeVisible()
+  // Nothing typed, nothing asked.
+  await page.getByRole('link', { name: 'New role' }).click()
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: 'Roles & admins', level: 1 })).toBeVisible()
+  await expect(leave).toHaveCount(0)
+  // Signing out is a choice made already: it is not asked about once done.
+  await page.getByRole('link', { name: 'New role' }).click()
+  await page.getByRole('textbox', { name: 'Name' }).fill('half_done')
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect(page).toHaveURL(/\/sign-in$/)
+  await expect(leave).toHaveCount(0)
+})
+
 test('an old sign-in is renewed and the person comes back to their work', async ({ page }, testInfo) => {
   const name = unique(testInfo.project.name, 'stepup')
   await openNewRole(page)

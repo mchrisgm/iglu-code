@@ -48,7 +48,9 @@ export const test = base.extend<{ onboarding: boolean; setup: boolean }>({
 
 export { expect }
 
-export const scan = (page: Page) => new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()
+/** Checks the page against WCAG 2.2 AA, or only the parts named: a page of thousands of elements takes axe many seconds. */
+export const scan = (page: Page, ...parts: string[]) =>
+  parts.reduce((axe, part) => axe.include(part), new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])).analyze()
 export const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 
 // Loads the fonts and moves the entrance animation to its end, so scans and

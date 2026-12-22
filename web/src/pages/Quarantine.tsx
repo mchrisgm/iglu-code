@@ -56,7 +56,11 @@ function QuarantinedRow({ q, security, legal, forensics, reload }: { q: Quaranti
     setError('')
   }
   const send = (method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown) =>
-    sendJSON(method, `/api/admin/igloos/${q.igloo_id}/${path}`, body).then(reload, (e) => {
+    sendJSON(method, `/api/admin/igloos/${q.igloo_id}/${path}`, body).then(() => {
+      setDoing(undefined)
+      setNotice('')
+      reload()
+    }, (e) => {
       // A hold removal goes to a second admin; the client has already opened its request.
       if (e instanceof ApiError && e.code === 'change_proposed') setNotice('Sent for approval. The hold comes off when a second admin approves it.')
       else setError(failure(e))

@@ -60,6 +60,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/docs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * This file as one page, for reading.
+         * @description Only for a signed-in person who holds at least one admin permission
+         *     (spec §28); routes tagged internal are left out.
+         */
+        get: operations["getApiDocs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/status": {
         parameters: {
             query?: never;
@@ -427,6 +448,38 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /**
+         * Change a project's name, description or group.
+         * @description For its owner or a holder of `catalog.projects.manage`, as for
+         *     archiving. What is left out stays; an empty `group` clears it. A new
+         *     name must meet the owner's project naming rules, and a new group must
+         *     be one of the owner's. The slug does not change. 409 `archived`.
+         */
+        patch: operations["changeProject"];
+        trace?: never;
+    };
+    "/api/projects/{project}/owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Give a project another owner.
+         * @description For its owner or a holder of `catalog.projects.manage`, archived or
+         *     not. The new owner must be an active user with `projects.enabled` and,
+         *     for an open project, room under `projects.max_projects` (409 `limit`),
+         *     and may not stand across an information barrier from the current
+         *     owner or a collaborator (403 `barrier`). The old owner stays as a
+         *     collaborator unless suspended or being erased.
+         */
+        put: operations["changeProjectOwner"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -517,6 +570,31 @@ export interface paths {
          * @description The repository itself stays at the provider.
          */
         delete: operations["removeProjectRepo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/create-repo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a new repository for a project.
+         * @description For its owner or a holder of `catalog.projects.manage`, made as that
+         *     person with their policies: the checks, naming rules, starters and
+         *     retry of `POST /api/projects` with `new_repo`. The project's one setup
+         *     record follows the newest repository, so 409 `setup_unfinished` while
+         *     the last one has a failed or waiting step. 409 `name_taken` with a
+         *     `suggestion`; the project is left as it was.
+         */
+        post: operations["createProjectRepo"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2640,7 +2718,7 @@ export interface paths {
          *     `/api/admin/live`, for any signed-in person, scoped to the igloos
          *     they own. The snapshot and deltas carry only their igloos, with no
          *     host header, node or address. Topics are `igloos` and `events`
-         *     (site status and job logs arrive with sites and jobs). Needs the
+         *     (job logs arrive with jobs). Needs the
          *     session cookie and an `Origin` naming this server. Counts against
          *     the same 10 per person and 100 in all; closes with 1008 when the
          *     session ends.
@@ -6644,10 +6722,10 @@ export interface paths {
          * Store the person's own credential for a source.
          * @description The password is sealed with Iglu's keyring and never shown again; it
          *     leaves Iglu only through the data broker, into the igloo's tmpfs.
-         *     With `remember: false` nothing is stored: Iglu keeps it in memory
-         *     until this session ends. 403 `not_allowed` when the source does not
-         *     take personal credentials; 404 `not_found`; 422 `invalid` naming the
-         *     field.
+         *     With `remember: false` it is kept, sealed the same way, only until
+         *     this session ends, in a table no backup holds. 403 `not_allowed`
+         *     when the source does not take personal credentials; 404 `not_found`;
+         *     422 `invalid` naming the field.
          */
         put: operations["putMyDataCredential"];
         post?: never;
@@ -8741,7 +8819,8 @@ export interface paths {
         };
         /**
          * Every hosted site, for Admin → Hosting.
-         * @description Needs `hosting.read_all` (spec §24.8). `filter` narrows the list:
+         * @description Needs `hosting.read_all` (spec §24.8). A role limited to part of the
+         *     organisation lists the sites of the people in it. `filter` narrows the list:
          *     `firm` (shown to the whole firm), `expiring` (ends within 7 days),
          *     `down`, `keep_awake`, `sensitive_data` (the igloo has confidential or restricted
          *     data attached), or empty for all. Viewers count the people who
@@ -10241,7 +10320,7 @@ export interface components {
             username: string;
             password: string;
             /**
-             * @description False keeps it in memory for this session only.
+             * @description False keeps it only until this session ends.
              * @default true
              */
             remember: boolean;
@@ -10418,6 +10497,8 @@ export interface components {
             /** @description The person may link repositories, archive and (with can_share) set collaborators. */
             can_manage: boolean;
             can_share: boolean;
+            /** @description The person may give the project another owner; unlike can_manage, also once archived. */
+            can_change_owner?: boolean;
         };
         ProjectAccessWarning: {
             member: components["schemas"]["NamedRef"];
@@ -10653,6 +10734,8 @@ export interface components {
             }[];
             /** @description True when every external system is simulated (spec §30). */
             mock: boolean;
+            /** @description True when Iglu runs with `IGLU_ALLOW_INSECURE_DEV=1`, which every page says (spec §31). */
+            insecure_dev?: boolean;
         };
         ConfigBackups: {
             /** @description Where nightly backups go; empty when there are none. */
@@ -10818,6 +10901,8 @@ export interface components {
             emergency_changes: boolean;
             /** @description The IANA zone to show dates and times in (`system.display_tz`). */
             display_tz?: string;
+            /** @description True when Iglu runs with `IGLU_ALLOW_INSECURE_DEV=1`, which every page says (spec §31). */
+            insecure_dev?: boolean;
             /**
              * Format: date
              * @description For someone set up before their first sign-in who signed in before
@@ -11057,6 +11142,11 @@ export interface components {
             lookup: "" | "found" | "not_found" | "failed";
             /** @description Open for 60 days or more without a sign-in (spec §4.2). It expires after `identity.pending_expiry_days`. */
             flagged: boolean;
+            /**
+             * @description Whether you may edit or revoke it. A helper limited to some groups
+             *     may not when it also gives a role or a group outside theirs.
+             */
+            can_change: boolean;
             /** Format: date-time */
             last_lookup_at?: string;
             version: number;
@@ -11136,6 +11226,11 @@ export interface components {
             admin_sessions: number;
             /**
              * Format: date-time
+             * @description The newest audit event they made with a role held that changed or exported something as an admin; absent when the log holds none.
+             */
+            last_admin_action_at?: string;
+            /**
+             * Format: date-time
              * @description When one of those sessions was last used. Left out when there is none.
              */
             last_active_at?: string;
@@ -11188,6 +11283,8 @@ export interface components {
             principal_type: string;
             /** @description The group's id; absent for `user` and `emergency_list`. */
             principal_id?: string;
+            /** @description The group's name; absent when there is none to give. */
+            principal_name?: string;
             scope: components["schemas"]["AssignmentScope"];
             /** @description The same in words, as Check access explains it. */
             how: string;
@@ -14141,6 +14238,28 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    getApiDocs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
     getStatusPage: {
         parameters: {
             query?: never;
@@ -14569,6 +14688,76 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    changeProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    description?: string;
+                    /** @description A group's id, or empty for none. */
+                    group?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The changed project. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    changeProjectOwner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    owner: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The project under its new owner. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     retryProjectSetup: {
         parameters: {
             query?: never;
@@ -14704,6 +14893,38 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    createProjectRepo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewProjectRepo"];
+            };
+        };
+        responses: {
+            /** @description The project with its new repository and setup steps. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            502: components["responses"]["Error"];
         };
     };
     setProjectMembers: {

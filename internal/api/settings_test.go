@@ -207,9 +207,11 @@ func TestAnAdminChangesSettings(t *testing.T) {
 	rec = send(s, http.MethodPatch, path, `{"changes":[
 		{"key":"system.auto_migrate","value":false},
 		{"key":"admins.min_admins","value":0},
+		{"key":"IGLU_BASE_URL","value":"https://elsewhere.example"},
 		{"key":"no.such.key","value":1}]}`, carol)
 	got := decode[Error](t, rec)
-	if rec.Code != http.StatusUnprocessableEntity || got.Error != "invalid" || got.Details == nil || len(*got.Details) != 2 ||
+	if rec.Code != http.StatusUnprocessableEntity || got.Error != "invalid" || got.Details == nil || len(*got.Details) != 3 ||
+		(*got.Details)["IGLU_BASE_URL"] != "There is no such setting." || // what the host sets is read only here (§6.3)
 		(*got.Details)["no.such.key"] != "There is no such setting." || (*got.Details)["admins.min_admins"] == nil {
 		t.Errorf("a wrong change = %d %+v (details %v)", rec.Code, got, got.Details)
 	}
@@ -360,8 +362,11 @@ func TestEnvironmentValuesAreListedWithoutTheirValues(t *testing.T) {
 		}
 	}
 	want := []string{
-		"IGLU_BASE_URL", "IGLU_DATABASE_URL", "IGLU_ENC_KEYS", "IGLU_ENTRA_CLIENT_SECRET", "IGLU_GITHUB_CLIENT_SECRET", "IGLU_PVE_TOKEN_SECRET",
-		"IGLU_BOOTSTRAP_ADMIN_UPNS", "ROLE_MAP", "IGLU_WORKSPACE_DOMAIN", "IGLU_ALLOW_PATH_WORKSPACES", "IGLU_SHORT_NAME_ADDR", "IGLU_MOCK", "IGLU_ALLOW_INSECURE_DEV",
+		"IGLU_BASE_URL", "IGLU_DATABASE_URL", "IGLU_ENC_KEYS", "IGLU_ENTRA_CLIENT_SECRET", "IGLU_ENTRA_PUSH_CLIENT_SECRET", "IGLU_GITHUB_CLIENT_SECRET", "IGLU_PVE_TOKEN_SECRET",
+		"IGLU_HOSTD_NODES", "IGLU_HOSTD_CA", "IGLU_HOSTD_CERT", "IGLU_HOSTD_KEY", "IGLU_DATA_AWS_ACCESS_KEY_ID", "IGLU_DATA_AWS_SECRET_ACCESS_KEY",
+		"AZURE_KEYVAULT_URL", "AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET", "AZURE_CLIENT_CERTIFICATE_PATH",
+		"IGLU_BOOTSTRAP_ADMIN_UPNS", "ROLE_MAP", "AUDIT_LOG_FILE", "AUDIT_ARCHIVE_DIR", "IGLU_FORENSIC_EXPORT_PATH", "IGLU_DOWNLOAD_STAGING_PATH",
+		"METRICS_TOKEN", "METRICS_ALLOW_CIDRS", "IGLU_WORKSPACE_DOMAIN", "IGLU_ALLOW_PATH_WORKSPACES", "IGLU_SHORT_NAME_ADDR", "IGLU_MOCK", "IGLU_DEMO", "IGLU_ALLOW_INSECURE_DEV",
 	}
 	if !slices.Equal(names, want) {
 		t.Errorf("names = %v, want %v", names, want)

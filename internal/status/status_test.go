@@ -169,3 +169,13 @@ func TestHistoryCountsUnmeasuredMinutesAgainstUptime(t *testing.T) {
 		t.Fatal("no uptime before anything was measured")
 	}
 }
+
+// The page is kept for everyone, so one reader who leaves must not decide it.
+func TestAReaderWhoLeavesDoesNotChangeThePage(t *testing.T) {
+	p := New(Sources{Checks: func(ctx context.Context) map[string]error { return map[string]error{"database": ctx.Err()} }})
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	if got := must(p.Current(gone)); got.State != Operational {
+		t.Fatalf("state = %s", got.State)
+	}
+}

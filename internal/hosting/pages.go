@@ -43,6 +43,9 @@ var (
 	pageDown = page(`{{define "title"}}{{.Name}} is down{{end}}{{define "head"}}<meta http-equiv="refresh" content="15">{{end}}
 {{define "body"}}<h1>{{.Name}} is not answering</h1><p>Its igloo runs, but nothing answers on the site's port. Its owner has been shown this too.</p>{{end}}`)
 
+	pageBusy = page(`{{define "title"}}{{.Name}} is busy{{end}}{{define "head"}}<meta http-equiv="refresh" content="30">{{end}}
+{{define "body"}}<h1>This file is large, and others are being sent</h1><p>This page tries again in 30 seconds.</p>{{end}}`)
+
 	pagePaused = page(`{{define "title"}}{{.Name}} is paused{{end}}{{define "body"}}<h1>{{.Name}} is paused</h1>
 <p>Its owner has taken it offline for now.</p>{{end}}`)
 

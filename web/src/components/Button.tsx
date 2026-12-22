@@ -17,7 +17,7 @@ export function Button({ variant = 'secondary', icon, loading = false, className
       className={`btn btn--${variant} ${children ? '' : 'btn--icon'} ${className}`}
       aria-busy={loading || undefined}
       aria-disabled={loading || undefined}
-      onClick={loading ? undefined : onClick}
+      onClick={loading ? (e) => e.preventDefault() : onClick} // so a form is not sent twice either
       {...rest}
     >
       {loading ? <Icon name="spinner" className="icon--spin" /> : icon && <Icon name={icon} />}

@@ -1,8 +1,9 @@
 import { clientAddress, expect, overflow, scan, settled, signInAs, test } from './helpers'
 
 // Suspending someone ends their sessions in every test, so each project
-// suspends someone no other test uses.
-const people: Record<string, string> = { desktop: 'Gina Gray', 'phone-360': 'Ivan Iyer' }
+// suspends someone no test near it uses. This spec runs last of its project, so
+// on desktop its neighbours are the first phone specs too.
+const people: Record<string, string> = { desktop: 'Nina Nash', 'phone-360': 'Ivan Iyer' }
 
 test('helpdesk finds a person, suspends them and reinstates them', async ({ page, browser }, testInfo) => {
   const person = people[testInfo.project.name]

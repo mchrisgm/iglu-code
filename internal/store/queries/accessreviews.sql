@@ -153,7 +153,11 @@ WHERE campaign_id = @campaign_id AND decision IS NULL AND subject_type <> 'exter
 SELECT * FROM access_review_items WHERE campaign_id = @campaign_id AND decision = 'remove' AND applied_at IS NULL ORDER BY id;
 
 -- name: MarkReviewItemApplied :exec
-UPDATE access_review_items SET applied_at = now(), apply_error = @apply_error WHERE id = @id;
+-- With again, the removal is not over: the next sweep makes it.
+UPDATE access_review_items SET applied_at = CASE WHEN @again::bool THEN NULL ELSE now() END, apply_error = @apply_error WHERE id = @id;
+
+-- name: ReviewCloseRecorded :one
+SELECT EXISTS (SELECT 1 FROM audit_events WHERE action = 'access_review.close' AND target_id = @campaign_id::text);
 
 -- name: ReviewDueReviewers :many
 -- Who still has undecided items in a campaign: named reviewers, and the

@@ -86,6 +86,7 @@ func parse(raw []byte, now time.Time) Line {
 	if len(raw) > maxLine {
 		raw = raw[:maxLine]
 	}
+	raw = storable(raw)
 	var f struct {
 		TS    time.Time `json:"ts"`
 		Level string    `json:"level"`
@@ -101,6 +102,23 @@ func parse(raw []byte, now time.Time) Line {
 		f.TS = now
 	}
 	return Line{TS: f.TS, Level: strings.ToUpper(f.Level), Event: f.Event, Msg: f.Msg, Raw: append(json.RawMessage(nil), raw...), Igloo: f.Igloo}
+}
+
+// storable is raw without what PostgreSQL's text and jsonb refuse, broken
+// UTF-8 and NULs, written out or escaped: one refused line would hold up the
+// whole archive.
+func storable(raw []byte) []byte {
+	out := bytes.ReplaceAll(bytes.ToValidUTF8(raw, []byte("\uFFFD")), []byte{0}, []byte("\uFFFD"))
+	for i := 0; i < len(out)-1; i++ {
+		if out[i] != '\\' {
+			continue
+		}
+		if bytes.HasPrefix(out[i:], []byte(`\u0000`)) {
+			copy(out[i:], `\ufffd`)
+		}
+		i++ // the escaped character, which may be a backslash itself
+	}
+	return out
 }
 
 // at is the i-th line from the oldest.

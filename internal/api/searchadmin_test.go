@@ -43,4 +43,16 @@ func TestAdminsFindSuspendedPeopleSitesAndHeldNames(t *testing.T) {
 	if got := find(dave, "zebra"); len(got) != 0 {
 		t.Errorf("someone else's site found without hosting.read_all: %+v", got)
 	}
+
+	// A scoped admin finds what is in their scope and nothing beyond it.
+	signIn(t, s, "microsoft", "nina")
+	made(t, s, carol, `{"name":"desk_hosting","permissions":["hosting.read_all"]}`)
+	exec(`UPDATE users SET cost_centre = CASE display_name WHEN 'Alice Adams' THEN 'CC-1' ELSE 'CC-2' END`)
+	exec(`WITH ig AS (INSERT INTO igloos (owner_id, name, status) VALUES ($1, 'host', 'running') RETURNING id)
+		INSERT INTO sites (igloo_id, owner_id, name, type, port, exposure) SELECT id, $1, 'zebranina', 'live_port', 8501, 'private' FROM ig`, userID(t, pool, "Nina Nash"))
+	exec(`INSERT INTO role_assignments (role_id, principal_type, principal_id, scope_json)
+		SELECT id, 'user', $1, '{"type":"cost_centres","values":["CC-1"]}'::jsonb FROM roles WHERE name = 'desk_hosting'`, userID(t, pool, "Dave Diaz"))
+	if got := find(signIn(t, s, "microsoft", "dave"), "zebra"); len(got["site"]) != 1 || got["site"][0].Title != "zebrasite" || len(got["site_name"]) != 0 {
+		t.Errorf("a scoped admin found %+v, want Alice's site only", got)
+	}
 }

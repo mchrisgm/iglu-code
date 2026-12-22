@@ -65,6 +65,32 @@ func (s *Service) Suspend(ctx context.Context, actorID, userID string) error {
 	return nil
 }
 
+// KeepAdmins runs change, which takes people out of a group, inside tx. It
+// refuses when the group gave the admin role to one of the last admins (spec
+// §4.1), and the caller then rolls tx back.
+func (s *Service) KeepAdmins(ctx context.Context, tx pgx.Tx, change func() error) error {
+	// One at a time, so two changes cannot each leave "enough" admins.
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", syncLock); err != nil {
+		return fmt.Errorf("roles: keep admins: %w", err)
+	}
+	q := store.New(tx)
+	before, err := s.admins(ctx, q, pgtype.UUID{})
+	if err != nil {
+		return err
+	}
+	if err := change(); err != nil {
+		return err
+	}
+	after, err := s.admins(ctx, q, pgtype.UUID{})
+	if err != nil {
+		return err
+	}
+	if minimum := s.minAdmins(); len(after) < minimum && len(after) < len(before) {
+		return &Problem{"min_admins", fmt.Sprintf("Iglu needs at least %d people with the admin role (MIN_ADMINS), and this would leave %d. Give the admin role to someone else first.", minimum, len(after))}
+	}
+	return nil
+}
+
 // Reinstate lets a person suspended by hand back in (spec §4). Someone a
 // sign-in provider stopped vouching for comes back by signing in.
 func (s *Service) Reinstate(ctx context.Context, userID string) error {

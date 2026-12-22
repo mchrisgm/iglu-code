@@ -88,7 +88,16 @@ type Sampler struct {
 	slowAt   time.Time
 	denied   []denials
 	snapshot Snapshot
+	// failed is why the last sample failed, at failedAt; nil after a good one.
+	failed   error
+	failedAt time.Time
 }
+
+// stale is how old the last sample may be for the next to carry on from it.
+const stale = time.Minute
+
+// sampleTimeout bounds one sample.
+const sampleTimeout = 15 * time.Second
 
 // NewSampler returns a sampler reading from src.
 func NewSampler(src Sources) *Sampler {
@@ -101,6 +110,9 @@ func NewSampler(src Sources) *Sampler {
 // Sample asks Proxmox once for every container and returns the snapshot.
 func (s *Sampler) Sample(ctx context.Context) (Snapshot, error) {
 	now := s.src.Now()
+	if now.Sub(s.snapshot.SampledAt) > stale { // nobody watched: old samples say nothing about now
+		s.last, s.history, s.denied = map[int]counters{}, map[string]History{}, nil
+	}
 	guests, err := s.src.Resources(ctx, "vm")
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("live: containers: %w", err)
@@ -259,14 +271,23 @@ func appendLast[T any](values []T, v T) []T {
 }
 
 // Fresh returns a snapshot no older than Every, sampling only when the last
-// one is older, so many open consoles cost one Proxmox call per tick.
+// one is older, so many open consoles cost one Proxmox call per tick. A
+// failure is kept as long: with Proxmox hanging, each console would otherwise
+// wait for the calls of all before it.
 func (s *Sampler) Fresh(ctx context.Context) (Snapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.snapshot.SampledAt.IsZero() && s.src.Now().Sub(s.snapshot.SampledAt) < Every {
 		return s.snapshot, nil
 	}
-	return s.Sample(ctx)
+	if s.failed != nil && s.src.Now().Sub(s.failedAt) < Every {
+		return Snapshot{}, s.failed
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sampleTimeout) // the answer is everyone's
+	defer cancel()
+	snap, err := s.Sample(ctx)
+	s.failed, s.failedAt = err, s.src.Now()
+	return snap, err
 }
 
 // For is Fresh limited to the igloos of the people reach covers.

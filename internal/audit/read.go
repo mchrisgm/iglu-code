@@ -171,7 +171,7 @@ func (o *opener) entries(ctx context.Context, rows []store.AuditEvent) ([]Entry,
 		}
 		e.ActorUserID = r.ActorUserID.String()
 		key, err := o.key(ctx, r.ActorUserID)
-		if errors.Is(err, keyring.ErrOpen) || errors.Is(err, keyring.ErrUnknownKey) {
+		if unreadable(err) {
 			// The keyring lost the key that sealed this person's: the event still counts.
 			e.ActorName = "Unreadable #" + e.ActorUserID[:8]
 			out = append(out, e)

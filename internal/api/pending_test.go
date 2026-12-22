@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -118,6 +119,20 @@ func TestPeopleAreSetUpBeforeTheirFirstSignIn(t *testing.T) {
 	}
 	if actions != "pending_user.invite,pending_user.invite,pending_user.invite,pending_user.change,pending_user.lookup,pending_user.revoke" {
 		t.Errorf("audited %q", actions)
+	}
+
+	// Dave may see an invitation that also reaches past his groups, not change it.
+	rec = send(s, http.MethodPost, path, fmt.Sprintf(`{"email":"both@firm.example","groups":[{"group_id":%q},{"group_id":%q}]}`, analysts, trading), carol)
+	both := decode[PendingUser](t, rec)
+	if rec.Code != http.StatusCreated || !both.CanChange {
+		t.Fatalf("invite into both = %d %s", rec.Code, rec.Body)
+	}
+	both = decode[PendingUser](t, call(s, http.MethodGet, path+"/"+both.Id.String(), dave))
+	if both.Email != "both@firm.example" || both.CanChange {
+		t.Errorf("Dave reads %+v", both)
+	}
+	if rec := send(s, http.MethodDelete, path+"/"+both.Id.String(), "", dave); rec.Code != http.StatusForbidden {
+		t.Errorf("Dave revokes it = %d %s", rec.Code, rec.Body)
 	}
 }
 
@@ -398,6 +413,20 @@ func TestTheFirstDayFollowsTheGroupsOnboarding(t *testing.T) {
 	mine := decode[FirstDay](t, call(s, http.MethodGet, "/api/me/first-day", session))
 	if mine.Persona != "analyst" || mine.PersonaFrom != "user" || mine.WelcomeNote != "Hi Sam." || len(mine.Welcome) != 1 {
 		t.Errorf("Sam's first day = %+v", mine)
+	}
+	// What the admin was shown is what Sam gets, step for step.
+	if got, want := mustJSON(t, mine.Tutorials), mustJSON(t, preview.Tutorials); got != want {
+		t.Errorf("Sam's steps = %s\nthe preview said %s", got, want)
+	}
+	values := func(e Entitlements) map[string]string {
+		out := map[string]string{}
+		for _, f := range e.Fields {
+			out[f.Key] = mustJSON(t, f.Value)
+		}
+		return out
+	}
+	if got, want := values(mine.Entitlements), values(preview.Entitlements); !maps.Equal(got, want) {
+		t.Errorf("Sam's entitlements = %v\nthe preview said %v", got, want)
 	}
 	if rec := call(s, http.MethodGet, "/api/admin/users/"+userID(t, pool, "Sam Singh")+"/first-day", carol); rec.Code != http.StatusOK {
 		t.Errorf("user preview = %d %s", rec.Code, rec.Body)

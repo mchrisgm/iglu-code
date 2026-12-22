@@ -274,3 +274,12 @@ SELECT id::text FROM down ORDER BY 1;
 
 -- name: GroupsForScope :many
 SELECT id::text, is_builtin FROM groups WHERE id = ANY(sqlc.arg(groups)::uuid[]);
+
+-- name: PrincipalGroupName :one
+-- The name of the group a role was given to: an Iglu group's, or what Entra
+-- called its own at someone's sign-in.
+SELECT coalesce(
+    (SELECT g.name FROM groups g WHERE @kind::text = 'iglu_group' AND g.id::text = @id::text),
+    (SELECT e.name FROM external_groups e WHERE @kind::text = 'entra_group' AND e.provider = 'microsoft'
+        AND e.group_id = @id::text AND e.name <> '' ORDER BY e.name LIMIT 1),
+    '')::text;

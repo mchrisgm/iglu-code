@@ -50,7 +50,6 @@ type Uploaded struct {
 
 // Save checks an uploaded starter and stores it sealed, by its SHA-256.
 // The same archive twice is stored once.
-// shortcut: an archive no template names is never purged; add a purge when uploads are frequent enough to matter (#309).
 func (a *Archives) Save(ctx context.Context, archive []byte, by string) (Uploaded, error) {
 	files, err := CheckArchive(archive)
 	if err != nil {
@@ -70,6 +69,16 @@ func (a *Archives) Save(ctx context.Context, archive []byte, by string) (Uploade
 		return Uploaded{}, fmt.Errorf("projects: save archive: %w", err)
 	}
 	return Uploaded{Ref: ref, Bytes: len(archive), Files: files}, nil
+}
+
+// Purge deletes the uploads nothing uses any more (#309) and returns their
+// refs.
+func (a *Archives) Purge(ctx context.Context) ([]string, error) {
+	gone, err := store.New(a.pool).PurgeRepoTemplateArchives(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("projects: purge archives: %w", err)
+	}
+	return gone, nil
 }
 
 // Open is the uploaded starter ref, unsealed.

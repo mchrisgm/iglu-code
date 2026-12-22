@@ -112,5 +112,10 @@ func (k *Keys) fromVault(ctx context.Context, ref string) (Key, error) {
 	}
 	private := ed25519.NewKeyFromSeed(seed)
 	public := private.Public().(ed25519.PublicKey)
+	// Once the vault's key is rotated, what this one signed is still Iglu's own.
+	err = store.New(k.pool).RememberSigningKey(ctx, store.RememberSigningKeyParams{ID: KeyID(public), PublicKey: public})
+	if err != nil {
+		return Key{}, fmt.Errorf("configio: remember signing key: %w", err)
+	}
 	return Key{ID: KeyID(public), Public: public, private: private}, nil
 }

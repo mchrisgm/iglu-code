@@ -7,6 +7,12 @@ SELECT * FROM config_signing_keys WHERE retired_at IS NULL;
 INSERT INTO config_signing_keys (id, public_key, private_key_sealed) VALUES (@id, @public_key, @private_key_sealed)
 ON CONFLICT DO NOTHING;
 
+-- name: RememberSigningKey :exec
+-- The public half of a Key Vault key, kept as a retired key: Iglu never signs
+-- with this row, and the private half stays in the vault.
+INSERT INTO config_signing_keys (id, public_key, private_key_sealed, retired_at) VALUES (@id, @public_key, '', now())
+ON CONFLICT DO NOTHING;
+
 -- name: UserPrincipalNames :many
 -- How a bundle names people: the Microsoft sign-in name, else the address.
 SELECT u.id, coalesce((SELECT i.login FROM identities i WHERE i.user_id = u.id AND i.provider = 'microsoft' ORDER BY i.linked_at LIMIT 1),

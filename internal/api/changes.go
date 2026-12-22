@@ -579,7 +579,8 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	emergency := !direct && strings.EqualFold(r.Header.Get("Iglu-Change-Emergency"), "true")
 	// An import can rewrite all of governance, so it is always four-eyes
 	// (spec §13.4). Not g.always: bootstrap mode still applies it (D-222).
-	if emergency && (g.always || g.kind == "config_import") {
+	waits := g.always || g.kind == "config_import"
+	if emergency && waits {
 		WriteError(w, http.StatusForbidden, "forbidden", "Denied: this change always waits for a second approver, so it cannot be an emergency change.", nil)
 		return true
 	}
@@ -601,7 +602,7 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		reason, err = changes.CheckText("a reason for this change", reason, mode == changes.FourEyes || mode == changes.Emergency)
 	}
 	if p, ok := errors.AsType[*changes.Problem](err); ok {
-		WriteError(w, http.StatusUnprocessableEntity, p.Code, p.Message+" A second person reads it.", nil)
+		WriteError(w, http.StatusUnprocessableEntity, p.Code, p.Message+" A second person reads it.", map[string]any{"emergency": !waits}) // whether the prompt may offer one
 		return true
 	} else if err != nil {
 		WriteError(w, http.StatusUnprocessableEntity, "invalid", "The reason is not percent-encoded text.", nil)

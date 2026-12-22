@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ApiError, getJSON, sendJSON, type Entitlement, type SettingCategory, type SettingDefinition } from '../api/client'
+import { ApiError, getJSON, sendJSON, sendOnce, type Entitlement, type SettingCategory, type SettingDefinition } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, Checkbox, Dialog, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { estimateText, type CapacityEstimate } from './capacityView'
@@ -222,7 +222,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
   const [asked, setAsked] = useState('')
   const [dataPicks, setDataPicks] = useState<Picks>({})
   const repos = useRepos(project?.id)
-  const attempt = useRef<{ body: string; key: string }>(undefined)
+  const [sendCreate] = useState(sendOnce)
 
   const changed =
     <T,>(set: (v: T) => void) =>
@@ -234,13 +234,17 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
 
   // Check the settings a moment after the last change (spec §6: debounced, 300 ms).
   useEffect(() => {
+    let current = true // an answer about older settings must not replace a newer one
     const timer = setTimeout(() => {
       sendJSON<Checked>('POST', '/api/igloos/validate-settings', { settings: chosen() }).then(
-        (r) => setViolations(r.violations),
+        (r) => current && setViolations(r.violations),
         () => undefined, // Create checks again and says what is wrong
       )
     }, checkAfter)
-    return () => clearTimeout(timer)
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
   }, [settings])
 
   // Whether an igloo this size would start now or wait for capacity (spec §12.9), checked as the settings are.
@@ -248,13 +252,17 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
   const [cores, memory, disk] = ['igloos.cores', 'igloos.memory_mb', 'igloos.disk_gb'].map((k) => Number(settings[k]) || 0)
   useEffect(() => {
     if (editing) return
+    let current = true
     const timer = setTimeout(() => {
       getJSON<CapacityEstimate>(`/api/capacity/estimate?cores=${cores}&memory_mb=${memory}&disk_gb=${disk}`).then(
-        (e) => setEstimate(estimateText(e)),
-        () => setEstimate(''), // create admits or queues it either way
+        (e) => current && setEstimate(estimateText(e)),
+        () => current && setEstimate(''), // create admits or queues it either way
       )
     }, checkAfter)
-    return () => clearTimeout(timer)
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
   }, [editing, cores, memory, disk])
 
   const cloning = from === 'clone'
@@ -307,7 +315,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
     e.preventDefault()
     if (stopped) return
     if (editing) return save()
-    const body = JSON.stringify({
+    const body = {
       name,
       description: description.trim() || undefined,
       template_id: template,
@@ -316,12 +324,10 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, on
       settings: chosen(),
       runtimes: chosenRuntimes(langs),
       data: Object.entries(dataPicks).map(([source, mode]) => ({ source, mode })),
-    })
-    // The same request keeps its key, so a retry after a lost answer makes one igloo.
-    if (attempt.current?.body !== body) attempt.current = { body, key: crypto.randomUUID() }
+    }
     setSending(true)
     setProblem({})
-    sendJSON<Igloo>('POST', '/api/igloos', JSON.parse(body), { 'Idempotency-Key': attempt.current.key }).then(onCreated, (err: unknown) => {
+    sendCreate<Igloo>('POST', '/api/igloos', body).then(onCreated, (err: unknown) => {
       setSending(false)
       const { status, code, detail, details } = err instanceof ApiError ? err : new ApiError(0)
       if (code === 'settings_not_allowed' && Array.isArray(details.violations)) return setViolations(details.violations as Violation[])
@@ -1132,10 +1138,14 @@ function RepoRow({
     if (!chosen) return setBranches(undefined)
     setBranches('loading')
     const q = new URLSearchParams({ provider: chosen.provider, repo: chosen.full_name })
+    let current = true
     getJSON<{ branches: string[] }>(`/api/repos/branches?${q}`).then(
-      (r) => setBranches(r.branches),
-      () => setBranches('error'),
+      (r) => current && setBranches(r.branches),
+      () => current && setBranches('error'),
     )
+    return () => {
+      current = false
+    }
   }, [chosen?.provider, chosen?.full_name])
   const providers = [...new Set(repos.map((r) => r.provider))]
   const label = n === 1 ? 'Repository' : `Repository ${n}`

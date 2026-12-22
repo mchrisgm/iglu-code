@@ -10,7 +10,7 @@ export type Control =
   | { kind: 'pick'; options: string[]; locked: boolean }
   | { kind: 'hidden' }
 
-// shortcut: objects (VM sizes, runtimes) and data access rules take their defaults; their controls land with VMs, runtimes and data sources (P1).
+// Languages and data access have their own parts of the dialog. shortcut: VM sizes take their defaults until VM igloos exist (§12.18, P2).
 const drawn = (def: SettingDefinition) => def.type !== 'object' && def.elem !== 'object' && def.key !== 'igloos.allowed_templates'
 
 export function control(def: SettingDefinition, ent: unknown): Control {

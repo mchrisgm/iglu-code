@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
+	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/naming"
 	"github.com/mchrisgm/iglu-code/internal/projects"
@@ -144,6 +145,7 @@ func (s *Server) projectDetail(ctx context.Context, p projects.Project, session 
 	open := p.ArchivedAt == nil
 	row["repos"], row["members"], row["igloos"], row["sites"], row["activity"] = repoRows, memberRows, iglooRows, siteRows, activity
 	row["can_manage"] = open && (acc.Owner || manager)
+	row["can_change_owner"] = acc.Owner || manager
 	row["can_share"] = false
 	if open && (manager || acc.Owner && s.entitledBool(ctx, session.UserID, "projects.collaborators")) {
 		row["can_share"] = true
@@ -254,7 +256,7 @@ func (s *Server) CreateProject(ctx context.Context, request CreateProjectRequest
 		return nil, err
 	}
 	if plan != nil {
-		if refusal, err := s.createRepo(ctx, session.UserID, p, *plan); refusal != nil || err != nil {
+		if refusal, err := s.createRepo(ctx, session.UserID, p, *plan, true); refusal != nil || err != nil {
 			return refusalOrNil(refusal), err
 		}
 	}
@@ -367,6 +369,147 @@ func (s *Server) ExportProject(ctx context.Context, request ExportProjectRequest
 	}
 	s.record(ctx, audit.Event{Action: "project.export_settings", TargetType: "project", TargetID: p.ID, Outcome: audit.Success, Details: map[string]any{"name": p.Name, "sha256": hashOf(body)}})
 	return objectFile{format: "yaml", name: p.Name + ".yaml", body: body}, nil
+}
+
+// ChangeProject changes a project's name, description and group (spec §28).
+func (s *Server) ChangeProject(ctx context.Context, request ChangeProjectRequestObject) (ChangeProjectResponseObject, error) {
+	if _, ok := currentSession(ctx); !ok {
+		return ChangeProject401JSONResponse{unauthenticated}, nil
+	}
+	p, session, acc, manager, ref, err := s.managedProject(ctx, request.Project.String())
+	if ref != nil {
+		return ref, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	before, after, b := p, p, request.Body
+	if b.Name != nil {
+		after.Name = strings.TrimSpace(*b.Name)
+	}
+	if b.Description != nil {
+		after.Description = *b.Description
+	}
+	if b.Group != nil && *b.Group != p.GroupID {
+		after.GroupID = *b.Group
+		// The project is the owner's, whoever edits it, so its group and
+		// name are held to what the owner may have.
+		if after.GroupID != "" {
+			_, groups, err := s.namingRules.Person(ctx, p.OwnerID)
+			if err != nil {
+				return nil, err
+			}
+			if !slices.ContainsFunc(groups, func(g naming.Group) bool { return g.ID == after.GroupID }) {
+				return projectRefused(http.StatusUnprocessableEntity, "invalid", "Choose one of the owner's groups."), nil
+			}
+		}
+	}
+	if after.Name != before.Name && after.Name != "" {
+		ents, err := s.entitlements.For(ctx, p.OwnerID)
+		if err != nil {
+			return nil, err
+		}
+		why, err := s.namingRules.Problem(ctx, entitled[[]string](ents, "projects.naming_rules"), "project", p.OwnerID, after.Name, time.Now())
+		if err != nil {
+			return nil, err
+		}
+		if why != "" {
+			return invalidField("name", why), nil
+		}
+	}
+	changed := map[string]any{}
+	for field, v := range map[string][2]string{"name": {before.Name, after.Name}, "description": {before.Description, after.Description}, "group": {before.GroupID, after.GroupID}} {
+		if v[0] != v[1] {
+			changed[field] = map[string]string{"before": v[0], "after": v[1]}
+		}
+	}
+	if len(changed) > 0 {
+		if err := s.projects.Update(ctx, after); err != nil {
+			if ref, ok := projectsRefusal(err); ok {
+				return ref, nil
+			}
+			return nil, err
+		}
+		s.record(ctx, audit.Event{Action: "project.change", TargetType: "project", TargetID: p.ID, Outcome: audit.Success, Details: changed})
+		if p, err = s.projects.Get(ctx, p.ID); err != nil {
+			return nil, err
+		}
+	}
+	out, err := s.projectDetail(ctx, p, session, acc, manager)
+	return ChangeProject200JSONResponse(out), err
+}
+
+// ChangeProjectOwner gives a project to someone else (spec §10.1). An
+// archived one too: its owner may still need to be erased.
+func (s *Server) ChangeProjectOwner(ctx context.Context, request ChangeProjectOwnerRequestObject) (ChangeProjectOwnerResponseObject, error) {
+	if _, ok := currentSession(ctx); !ok {
+		return ChangeProjectOwner401JSONResponse{unauthenticated}, nil
+	}
+	p, session, acc, manager, err := s.projectFor(ctx, request.Project.String())
+	if ref, ok := projectsRefusal(err); ok {
+		return ref, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !acc.Owner && !manager {
+		return projectRefused(http.StatusForbidden, "forbidden", "Only the project's owner may give it to someone else."), nil
+	}
+	to := request.Body.Owner.String()
+	if to != p.OwnerID {
+		members, err := s.projects.Members(ctx, p.ID)
+		if err != nil {
+			return nil, err
+		}
+		// The new owner may not stand across a barrier from the old one or
+		// a collaborator (spec §5.9), as a collaborator being added may not.
+		others := []string{p.OwnerID}
+		for _, m := range members {
+			others = append(others, m.UserID)
+		}
+		for _, other := range others {
+			if other == to {
+				continue
+			}
+			var stop *barriers.Stop
+			on := barriers.Resource{Kind: barriers.Project, ID: p.ID}
+			if other == session.UserID {
+				stop, err = s.barrierStop(ctx, session, to, barriers.Membership, on)
+			} else if s.barriers != nil {
+				stop, err = s.barriers.Check(ctx, other, to, on)
+			}
+			if err != nil {
+				return nil, err
+			}
+			if stop != nil {
+				return projectRefused(http.StatusForbidden, "barrier", "An information barrier ("+stop.Name+") keeps this person from the project."), nil
+			}
+		}
+		ents, err := s.entitlements.For(ctx, to)
+		var unknown *groups.Problem // ChangeOwner answers for a person who does not exist
+		if err != nil && !errors.As(err, &unknown) {
+			return nil, err
+		}
+		if err != nil || !entitled[bool](ents, "projects.enabled") {
+			return projectRefused(http.StatusUnprocessableEntity, "invalid", "Their policies do not let them have projects."), nil
+		}
+		if err := s.projects.ChangeOwner(ctx, p, to, session.UserID, entitled[int](ents, "projects.max_projects")); err != nil {
+			if ref, ok := projectsRefusal(err); ok {
+				return ref, nil
+			}
+			return nil, err
+		}
+		s.record(ctx, audit.Event{Action: "project.owner_change", TargetType: "project", TargetID: p.ID, Outcome: audit.Success,
+			Details: map[string]any{"name": p.Name, "before": p.OwnerID, "after": to}})
+		if p, err = s.projects.Get(ctx, p.ID); err != nil {
+			return nil, err
+		}
+		if acc, err = s.projects.AccessOf(ctx, p, session.UserID); err != nil {
+			return nil, err
+		}
+	}
+	out, err := s.projectDetail(ctx, p, session, acc, manager)
+	return ChangeProjectOwner200JSONResponse(out), err
 }
 
 // ArchiveProject archives a project.
@@ -570,11 +713,15 @@ func refusedP(status int, code, msg string) *refused {
 	return &r
 }
 
-func (r refused) VisitListProjectsResponse(w http.ResponseWriter) error      { return r.write(w) }
-func (r refused) VisitCreateProjectResponse(w http.ResponseWriter) error     { return r.write(w) }
-func (r refused) VisitGetProjectResponse(w http.ResponseWriter) error        { return r.write(w) }
-func (r refused) VisitExportProjectResponse(w http.ResponseWriter) error     { return r.write(w) }
+func (r refused) VisitListProjectsResponse(w http.ResponseWriter) error  { return r.write(w) }
+func (r refused) VisitCreateProjectResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitGetProjectResponse(w http.ResponseWriter) error    { return r.write(w) }
+func (r refused) VisitExportProjectResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitChangeProjectOwnerResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
 func (r refused) VisitArchiveProjectResponse(w http.ResponseWriter) error    { return r.write(w) }
+func (r refused) VisitChangeProjectResponse(w http.ResponseWriter) error     { return r.write(w) }
 func (r refused) VisitAddProjectRepoResponse(w http.ResponseWriter) error    { return r.write(w) }
 func (r refused) VisitRemoveProjectRepoResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitSetProjectMembersResponse(w http.ResponseWriter) error { return r.write(w) }
@@ -590,7 +737,16 @@ func (s *Server) FindProjectPeople(ctx context.Context, request FindProjectPeopl
 	if err != nil {
 		return nil, err
 	}
-	if !manager && !s.entitledBool(ctx, session.UserID, "projects.collaborators") {
+	may := manager || s.entitledBool(ctx, session.UserID, "projects.collaborators")
+	if !may {
+		// An owner looks for a successor (Change owner) without it.
+		list, err := s.projects.List(ctx, session.UserID, false)
+		if err != nil {
+			return nil, err
+		}
+		may = slices.ContainsFunc(list, func(p projects.Project) bool { return p.OwnerID == session.UserID })
+	}
+	if !may {
 		return projectRefused(http.StatusForbidden, "forbidden", "Your policies do not let you add collaborators."), nil
 	}
 	q := strings.TrimSpace(request.Params.Q)

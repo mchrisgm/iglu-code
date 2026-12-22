@@ -146,6 +146,24 @@ func TestHaltStopsTheRunningContainerOfAnIglooInError(t *testing.T) {
 	}
 }
 
+// Nothing is known of a container on a node that is offline, so a stop must not
+// call it stopped.
+func TestHaltFailsForAnIglooInErrorOnAnOfflineNode(t *testing.T) {
+	f := newFixture(t, 20000, 20099)
+	f.fake.AddNode("pve2", 16, 64)
+	id := f.igloo(t, "lost", "error", 20001, 0)
+	f.container(t, 20001, "")
+	f.exec(t, `UPDATE igloos SET node = 'pve2' WHERE id = $1`, id)
+	halt := func() (bool, error) { return f.Halt(t.Context(), id.String(), HardStop, audit.Event{}) }
+	if did, err := halt(); err != nil || did {
+		t.Errorf("node online, container stopped: %v %v", did, err)
+	}
+	f.fake.SetNodeStatus("pve2", "offline")
+	if did, err := halt(); err == nil || did || !strings.Contains(err.Error(), "pve2 is offline") {
+		t.Errorf("node offline: %v %v, want a failure that names it", did, err)
+	}
+}
+
 // A stop's list leaves out an igloo still being built, so the build worker
 // asks about the freeze itself (spec §15.1).
 func TestABuildStopsAtAFreeze(t *testing.T) {

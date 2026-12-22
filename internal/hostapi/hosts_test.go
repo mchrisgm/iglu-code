@@ -22,7 +22,7 @@ func TestParseNodesReadsNamesAndManagementAddresses(t *testing.T) {
 }
 
 func TestHostsRefuseANodeWithNoHelper(t *testing.T) {
-	hosts := Dial(map[string]string{"pve1": "10.0.10.11:8790"}, nil, nil)
+	hosts := Dial(map[string]string{"pve1": "10.0.10.11:8790"}, nil, nil, nil)
 	if h, err := hosts("pve1"); err != nil || h == nil {
 		t.Fatalf("pve1 = %v, %v", h, err)
 	}

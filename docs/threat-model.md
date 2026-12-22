@@ -148,8 +148,8 @@ tenant. Each of those can do everything Iglu can.
   settings, and refuses the public registries at the network unless a policy opens them.
 - Everything Iglu unpacks is checked entry by entry: no absolute paths, no `..`, no links that
   leave the folder, and limits on the number of files, their size and how far they expand.
-- Text people write (tutorials, site descriptions) is turned into HTML on the server through an
-  allowlist, and pictures are encoded again.
+- Text people write is turned into HTML on the server through an allowlist (status posts), or
+  shown as text and safe links only (tutorials, help, notes). Pictures are encoded again.
 - Iglu's own dependencies are pinned and checked by `make audit` on every pull request.
 
 ### Hiding what happened
@@ -168,6 +168,43 @@ tenant. Each of those can do everything Iglu can.
 - An igloo's connections and bandwidth through the proxy are capped.
 - [Freeze and emergency stop](admin/operations.md) act in one step, and can be used from the
   host when the web app cannot.
+
+## Security checklist
+
+Each point Iglu has to meet, where it is met, and a test that fails when it stops being met.
+A test checks that the tests named here exist.
+
+| Point | Where | Test |
+|---|---|---|
+| Secrets come from the environment or Key Vault; stored tokens are sealed and their key can be changed | `internal/keyring`, `internal/secrets` | `TestSignInStoresTheRefreshTokenSealed`, `TestRotateKeysSealsEverythingTheOldKeySealed`, `TestEveryBinaryColumnIsRotatedOrIsNotSealed` |
+| Security headers on every answer, and a limit on request bodies | `internal/api/middleware.go` | `TestEveryResponseCarriesTheSecurityHeaders`, `TestBodyLimitRejectsMoreThanOneMegabyte` |
+| `X-Forwarded-For` counts only from a listed proxy | `internal/api/clientip.go` | `TestClientIP`, `TestServerLimitsByTheForwardedClientBehindATrustedProxy` |
+| Text people write becomes HTML through an allowlist; pictures are encoded again | `internal/status/markdown.go`, `internal/learning/images.go` | `TestMarkdownIsSanitised`, `TestAnUploadIsDrawnAgain`, `TestTutorialImagesAreUploadedCheckedAndServedSafely` |
+| Archives are checked entry by entry | `internal/projects/archive.go`, `internal/agent/work.go`, `internal/configio/bundle.go`, `internal/downloads/inspect.go` | `TestRestoreRefusesUnsafeArchives`, `TestInitRepoRefusesStartersThatLeadOutside`, `TestChecksReachIntoNestedArchivesAndOfficeFiles` |
+| Rate limits per address, on sign-in, per igloo, and on egress connections | `internal/api/clientip.go`, `internal/internalapi`, `internal/egress/limits.go` | `TestServerAnswers429InTheErrorShapeWithRetryAfter`, `TestLinkStartSharesTheSignInLimit`, `TestEachIglooAddressIsRateLimited`, `TestAnIglooHasAConnectionLimit` |
+| Workspaces and sites have their own origins and cookies | `internal/workspace`, `internal/hosting/edge.go` | `TestEachAppHasItsOwnHostTicketAndCookie`, `TestOpeningTakesATicketToTheWorkspaceAndSetsItsCookie` |
+| Commands are fixed argument lists; paths, names and addresses are checked | `internal/agent`, `internal/hostd` | `TestCloneRequestsAreChecked`, `TestMountSourceRefusesWhatCouldEscapeOrInjectOptions`, `TestBindDrivesRefusesWhatItCannotCheck` |
+| The agent checks the address, the token and the time of each call; Iglu checks its certificate | `internal/agent`, `internal/agentapi` | `TestAuthorizeChecksAddressTokenAndTime`, `TestIgluCallsTheAgentThroughThePinnedCertificate` |
+| Iglu refuses to start without HTTPS and a workspace domain; development mode shows a red bar | `cmd/iglu-server/main.go` | `TestLoadConfigChecksTheBaseURL`, `TestWorkspaceConfigNeedsADomainOutsideDevelopment` |
+| When a check cannot be made, the answer is no | `internal/roles`, `internal/entitlements` | `TestAnAdminAccountRuleThatCannotBeReadMatchesNobody`, `TestSessionLimitsFailWhenRolesCannotBeRead`, `TestAScopeIgluDoesNotUnderstandMatchesNothing` |
+| Nobody approves their own request, or a change they gain from | `internal/changes`, `internal/api/changes.go` | `TestNobodyApprovesTheirOwnChange`, `TestNobodyApprovesTheirWayIntoAGroupWithARole` |
+| Log reading, investigation exports, break-glass and emergency changes are reasoned, limited in time and audited | `internal/api/workspacelogs.go`, `internal/forensics`, `internal/identity/breakglass.go` | `TestWorkspaceLogsAreASessionWithAReason`, `TestSecurityWritesASignedForensicBundleOfAQuarantinedIgloo`, `TestAnAdminMakesAnEmergencyChangeThatAnotherReviews` |
+| Accounts are never matched by e-mail or name | `internal/identity`, `internal/pending/claim.go` | `TestSignInNeverLinksAccountsByEmail`, `TestTheFirstSignInClaimsTheInvitation` |
+| Nobody gives more than they hold, and the last admins stay | `internal/roles` | `TestAssignRefusesWhatTheSpecRefuses`, `TestNobodyCanAssignBeyondTheirOwnScope`, `TestAnAdminTakesARoleAwayButNotFromTheLastAdmins`, `TestAGroupChangeCannotTakeTheAdminRoleFromTheLastAdmins` |
+| Hosted sites answer only their audience, on the internal listener | `internal/hosting/edge.go` | `TestTheEdgeLetsInOnlyTheAudience` |
+| Configuration bundles hold no secrets, are signed, and are imported by two people | `internal/configio` | `TestCataloguesExportByIDWithoutSecretsOrDisks`, `TestAnExportIsASignedBundleOfOneFilePerObject`, `TestAnImportIsOneChangeRequestThatPutsTheBundleBack` |
+| Every check on another person also checks barriers | `internal/barriers`, `internal/api` | `TestEveryCheckOnAnotherPersonAlsoChecksBarriers`, `TestSearchFindsOnlyWhatTheCallerMaySee` |
+| Destroying a person's key hides them in the audit log and leaves the chain whole | `internal/audit` | `TestShreddingKeepsTheChainButHidesThePerson` |
+| Runtimes need the right checksum, and come only from Iglu's store | `internal/runtimes` | `TestImportKeepsOnlyAVerifiedArtifact`, `TestOnlyPublishedUnblockedArtifactsAreServed` |
+| The installed app keeps only static files, and forgets them at sign-out | `web/src/pwa.ts` | `web/e2e/pwa.spec.ts` |
+| Editor extensions ask through the browser, never through the agent's socket | `internal/agent/editor.go`, `clients/` | `TestEditorsReadWhatIgluSentOnTheSocketAndKeepWorkingCounts` |
+| Data credentials come only from the broker, into memory; `iglu-hostd` takes only Iglu's certificate and its own folders | `internal/datasources/broker.go`, `internal/hostd` | `TestTheDataBrokerChecksEverythingAgainAndAuditsEachIssue`, `TestSecretsNeverReachADisk`, `TestOnlyIglusClientCertificateGetsIn` |
+| Log streams are checked per source, and injected secrets are masked | `internal/api/live.go`, `internal/agent/logs.go` | `TestLogPagesNeedTheirPermission`, `TestTheConsoleFollowsLogsItsViewerMayRead`, `TestLogStreamReadsAnAllowedUnitAndMasksSecrets` |
+| Dependencies are pinned and checked | `go.sum`, `web/package-lock.json` | `make audit`, on every pull request |
+
+Not met yet, because the feature comes later: refusing to start without encrypted storage, signed
+updates of the agent and of `iglu-hostd`, Windows desktop passwords, `iglu mcp`, support access and
+command logs. Builds are reproducible (`-trimpath`, no C code), and there are no releases to sign yet.
 
 ## What is left over
 

@@ -95,6 +95,8 @@ The API: `POST /api/admin/users/{id}/merge` with `{"into": "<id of the person ke
 
 ## Good to know
 
+- A leaver's projects stay theirs until someone gives them another owner with
+  [Change owner](projects.md#changing-the-owner).
 - Resetting someone's password or revoking their sessions in Entra also makes
   Microsoft answer `invalid_grant`. Iglu suspends them until they next sign in, which
   takes them a few seconds.

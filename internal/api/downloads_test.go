@@ -131,6 +131,11 @@ func TestTheOwnerBrowsesTheWorkFolderAndAsksForFiles(t *testing.T) {
 	if rec := call(s, http.MethodGet, "/api/downloads/"+got.Id.String(), dave); rec.Code != http.StatusOK {
 		t.Errorf("the approver reads = %d", rec.Code)
 	}
+	// The approver sees what the scan found, without the secret itself.
+	rec = call(s, http.MethodGet, "/api/downloads/"+secret.Id.String(), dave)
+	if seen := decode[DownloadRequest](t, rec); len(seen.Findings) != 1 || seen.Findings[0].Rule != "github-pat" || seen.Findings[0].Masked == "" || strings.Contains(rec.Body.String(), "8kQ2") {
+		t.Errorf("findings as the approver sees them: %+v", seen.Findings)
+	}
 	if todo := decode[ListDownloadApprovals200JSONResponse](t, call(s, http.MethodGet, "/api/approvals/downloads", dave)); len(todo.Requests) != 2 || todo.Requests[0].DecidedByMe == nil || *todo.Requests[0].DecidedByMe {
 		t.Errorf("Dave's approvals %+v", todo)
 	}
@@ -296,6 +301,12 @@ func TestAMissingStagedFileDoesNotSpendTheLink(t *testing.T) {
 	if rec := send(s, http.MethodPost, at+"/decision", `{"approve":true}`, dave); rec.Code != http.StatusOK {
 		t.Fatalf("approve = %d %s", rec.Code, rec.Body)
 	}
+	// Past its time the link is refused, though it was never used (§16.2).
+	s.downloads.Now = func() time.Time { return time.Now().Add(25 * time.Hour) }
+	if rec := call(s, http.MethodGet, at+"/file", bob); rec.Code != http.StatusGone {
+		t.Errorf("an expired link = %d", rec.Code)
+	}
+	s.downloads.Now = time.Now
 	here, away := filepath.Join(staging, req.Id.String()), filepath.Join(staging, "elsewhere")
 	if err := os.Rename(here, away); err != nil {
 		t.Fatal(err)

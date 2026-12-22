@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/changes"
+	"time"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
@@ -30,6 +31,12 @@ func (s *Server) ListAdmins(ctx context.Context, _ ListAdminsRequestObject) (Lis
 	if err != nil {
 		return nil, err
 	}
+	var acted map[string]time.Time
+	if s.audit != nil {
+		if acted, err = s.audit.LastAdminActions(ctx, people); err != nil {
+			return nil, err
+		}
+	}
 	out := make([]Admin, len(admins))
 	for i, a := range admins {
 		row := Admin{Name: a.Name, Login: a.Login, Providers: make([]ProviderID, len(a.Providers)), Roles: make([]AdminRole, len(a.Roles))}
@@ -41,6 +48,9 @@ func (s *Server) ListAdmins(ctx context.Context, _ ListAdminsRequestObject) (Lis
 		}
 		if l, ok := live[a.UserID]; ok {
 			row.AdminSessions, row.LastActiveAt = l.Count, &l.LastActiveAt
+		}
+		if at, ok := acted[a.UserID]; ok {
+			row.LastAdminActionAt = &at
 		}
 		for j, r := range a.Roles {
 			role := AdminRole{

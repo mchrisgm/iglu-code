@@ -47,11 +47,8 @@ type Entitlements interface {
 
 // Reconciler keeps running igloos as their settings and their owners'
 // entitlements say (spec §12.5).
-// shortcut: settings re-clamping, the agent configuration, the baseline
-// firewall, resources waiting for a restart, lifetime, suspended owners,
-// blocked templates, autosave intervals, data delivery and drive health
-// only. Idle stop (row 18), budgets, PR cleanup and the rest join the loop
-// with their own features.
+// shortcut: budgets (§14), jobs (§23), VM igloos (§12.18) and pull request
+// clean-up (§11.2) join the loop with their own features in P2.
 type Reconciler struct {
 	svc     *Service
 	network network.Config
@@ -257,8 +254,8 @@ func NewReconciler(svc *Service, net network.Config, ents Entitlements, notices 
 // Woken receives when a pass is wanted now.
 func (r *Reconciler) Woken() <-chan struct{} { return r.wake }
 
-// Wake runs a pass now, for a change to groups, policies, overrides, grants
-// or settings.
+// Wake runs a pass now, for a change to groups, policies, overrides, grants,
+// templates, catalogues, registries, settings or an igloo's own choices.
 func (r *Reconciler) Wake() {
 	select {
 	case r.wake <- struct{}{}:

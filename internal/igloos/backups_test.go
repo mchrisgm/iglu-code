@@ -130,6 +130,41 @@ func TestBackupJobsFollowThePolicyAndABackupRestoresInPlaceOrAsNew(t *testing.T)
 	}
 }
 
+// A backup taken on one node restores the igloo on the node it lives on now.
+func TestABackupRestoresInPlaceAfterTheIglooMovedToAnotherNode(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20100, 20199)
+	id := f.built(t, &dialled{})
+	f.fake.ShareStorage()
+	f.fake.AddNode("pve2", 32, 128)
+	f.exec(t, `INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, last_seen, storage_ids, shared_storage_ids)
+		VALUES ('pve-mock', true, 4, 16384, 1000, 0, now(), now(), '{local-zfs}', '{local-zfs}'),
+		       ('pve2', true, 32, 131072, 1000, 0, now(), now(), '{local-zfs}', '{local-zfs}')`)
+	f.Entitlements = ents{"backup.schedule": `"daily"`, "backup.retention": `{"keep_daily": 7}`}
+	f.Settings = settingsMap{"cluster.pve_storage": "local-zfs", "backup.window": "01:00-03:00", "backup.storage": "pbs"}
+	if err := f.SyncBackupJobs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	ig, _ := f.Get(ctx, id.String())
+	backups, err := f.Backups(ctx, ig)
+	if err != nil || len(backups) != 1 {
+		t.Fatalf("backups before the move %+v, %v", backups, err)
+	}
+	if _, err := f.MoveOff(ctx, id.String(), audit.Event{}); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+
+	if _, err := f.RestoreBackup(ctx, id.String(), backups[0].Volid, audit.Event{Actor: audit.Actor{UserID: f.owner}}); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	status, reason := f.statusOf(t, id)
+	if c, _ := f.fake.Container(f.vmidOf(t, id)); status != "starting" || c.Node != "pve2" || c.Status != "running" {
+		t.Fatalf("after the restore: igloo %s (%s), container %s on %q", status, reason, c.Status, c.Node)
+	}
+}
+
 // perOwner is each owner's own entitlements.
 type perOwner map[string]ents
 

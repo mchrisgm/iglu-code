@@ -33,6 +33,28 @@ ON CONFLICT (slug) DO UPDATE SET name = excluded.name, description = excluded.de
     owner_id = excluded.owner_id, group_id = excluded.group_id
 RETURNING id;
 
+-- name: UpdateProject :execrows
+UPDATE projects SET name = @name, description = @description, group_id = @group_id
+WHERE id = @id AND archived_at IS NULL;
+
+-- name: MayOwnProject :one
+-- Active and not being erased.
+SELECT EXISTS (SELECT 1 FROM users u WHERE u.id = @id AND u.status = 'active'
+    AND NOT EXISTS (SELECT 1 FROM privacy_erasures e WHERE e.user_id = u.id AND e.finished_at IS NULL));
+
+-- name: SetProjectOwner :execrows
+UPDATE projects SET owner_id = @owner_id WHERE id = @id AND owner_id = @was;
+
+-- name: RemoveProjectMember :exec
+DELETE FROM project_members WHERE project_id = @project_id AND user_id = @user_id;
+
+-- name: KeepAsProjectMember :exec
+-- A former owner stays as a collaborator, unless suspended or being erased.
+INSERT INTO project_members (project_id, user_id, added_by)
+SELECT @project_id, u.id, @added_by FROM users u WHERE u.id = @user_id AND u.status = 'active'
+    AND NOT EXISTS (SELECT 1 FROM privacy_erasures e WHERE e.user_id = u.id AND e.finished_at IS NULL)
+ON CONFLICT DO NOTHING;
+
 -- name: ArchiveProject :execrows
 UPDATE projects SET archived_at = now() WHERE id = @id AND archived_at IS NULL;
 
@@ -84,7 +106,11 @@ DELETE FROM projects WHERE id = @id;
 INSERT INTO project_setups (project_id, location_id, naming_rule_id, template_id, provider, full_name, visibility,
     default_branch, repo_step, team_step, commit_step, problem)
 VALUES (@project_id, @location_id, @naming_rule_id, @template_id, @provider, @full_name, @visibility,
-    @default_branch, @repo_step, @team_step, @commit_step, @problem);
+    @default_branch, @repo_step, @team_step, @commit_step, @problem)
+ON CONFLICT (project_id) DO UPDATE SET location_id = excluded.location_id, naming_rule_id = excluded.naming_rule_id,
+    template_id = excluded.template_id, provider = excluded.provider, full_name = excluded.full_name,
+    visibility = excluded.visibility, default_branch = excluded.default_branch, repo_step = excluded.repo_step,
+    team_step = excluded.team_step, commit_step = excluded.commit_step, problem = excluded.problem, updated_at = now();
 
 -- name: ProjectSetup :one
 SELECT * FROM project_setups WHERE project_id = @project_id;
@@ -114,10 +140,20 @@ WHERE project_id = @project_id;
 -- name: InsertRepoTemplateArchive :exec
 INSERT INTO repo_template_archives (sha256, sealed, bytes, files, uploaded_by)
 VALUES (@sha256, @sealed, @bytes, @files, sqlc.narg(uploaded_by))
-ON CONFLICT (sha256) DO NOTHING;
+ON CONFLICT (sha256) DO UPDATE SET created_at = now();
 
 -- name: RepoTemplateArchive :one
 SELECT sealed FROM repo_template_archives WHERE sha256 = @sha256;
 
 -- name: RepoTemplateArchiveExists :one
 SELECT EXISTS (SELECT 1 FROM repo_template_archives WHERE sha256 = @sha256);
+
+-- name: PurgeRepoTemplateArchives :many
+-- Uploads over a day old that no template names, no change still to be
+-- applied carries and no earlier version of a template would bring back.
+DELETE FROM repo_template_archives a
+WHERE a.created_at < now() - interval '24 hours'
+  AND NOT EXISTS (SELECT 1 FROM repo_templates t WHERE t.ref = a.sha256)
+  AND NOT EXISTS (SELECT 1 FROM change_requests c WHERE c.status IN ('pending', 'approved') AND strpos(c.body::text, a.sha256) > 0)
+  AND NOT EXISTS (SELECT 1 FROM object_versions v WHERE v.object_type = 'repo_template' AND strpos(v.json::text, a.sha256) > 0)
+RETURNING a.sha256;

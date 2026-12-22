@@ -283,6 +283,11 @@
   padding: var(--space-3) var(--space-4) 0;
 }
 
+/* No footer below it to keep the edge away. */
+.dialog__body:last-child {
+  padding-bottom: var(--space-4);
+}
+
 .dialog__footer {
   flex-wrap: wrap;
   justify-content: flex-end;

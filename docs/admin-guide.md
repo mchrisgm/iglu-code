@@ -28,7 +28,8 @@ asks you to sign in again if your last sign-in is more than ten minutes old.
 ## Worked examples
 
 The names here are made up. Each example works in the demo too (`make demo`), where Carol
-Clark is an admin.
+Clark is an admin. `make demo-fresh` shows Iglu as a new installation, with the setup wizard
+half done.
 
 ### A new team
 
@@ -148,6 +149,11 @@ each last signed in and last used an igloo. Removals apply on the due date. Afte
 reviews](admin/change-approval.md#access-reviews).
 
 ## Every admin page
+
+The API itself is documented at `/api/docs` (also linked from **System status**). Only people
+who hold an admin permission, signed in with Microsoft, can open it.
+
+**Admin → Settings** and the role editor ask before you leave with changes you have not saved.
 
 ### People and access
 

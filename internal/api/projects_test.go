@@ -3,9 +3,11 @@ package api
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/mchrisgm/iglu-code/internal/privacy"
 	"github.com/mchrisgm/iglu-code/internal/source"
 )
 
@@ -181,6 +183,12 @@ func TestProjectMembersAcrossABarrierAreRefused(t *testing.T) {
 	if rec := send(s, http.MethodPut, path, `{"members":["`+erinID+`"]}`, alice); rec.Code != http.StatusOK {
 		t.Errorf("someone on no side: %d %s", rec.Code, rec.Body)
 	}
+	for who, c := range map[string]*http.Cookie{"the owner": alice, "a manager": signIn(t, s, "microsoft", "carol")} {
+		rec := send(s, http.MethodPut, "/api/projects/"+p.Id.String()+"/owner", `{"owner":"`+daveID+`"}`, c)
+		if e := decode[Error](t, rec); rec.Code != http.StatusForbidden || e.Error != "barrier" {
+			t.Errorf("%s giving it across the barrier: %d %s", who, rec.Code, rec.Body)
+		}
+	}
 	// A collaborator already in when a barrier comes to stand between them
 	// and the owner keeps no access.
 	erin := signIn(t, s, "microsoft", "erin")
@@ -196,5 +204,129 @@ func TestProjectMembersAcrossABarrierAreRefused(t *testing.T) {
 	}
 	if list := decode[ListProjects200JSONResponse](t, send(s, http.MethodGet, "/api/projects", "", erin)); len(list.Projects) != 0 {
 		t.Errorf("still listed: %+v", list.Projects)
+	}
+}
+
+func TestEditingAProject(t *testing.T) {
+	s, pool := authServer(t)
+	alice := signIn(t, s, "microsoft", "alice")
+	dave := signIn(t, s, "microsoft", "dave")
+	carol := signIn(t, s, "microsoft", "carol") // admin: manages every project
+	daveID := userID(t, pool, "Dave Diaz")
+	if _, err := pool.Exec(t.Context(), `INSERT INTO policies (name, kind, fields) VALUES ('Proj', 'grant', '{"projects.enabled": true, "projects.max_projects": 2, "projects.collaborators": true}');
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, policies p WHERE g.name = 'Everyone' AND p.name = 'Proj'`); err != nil {
+		t.Fatal(err)
+	}
+	p := decode[ProjectDetail](t, send(s, http.MethodPost, "/api/projects", `{"name":"Risk Dashboard"}`, alice))
+	path := "/api/projects/" + p.Id.String()
+	if rec := send(s, http.MethodPut, path+"/members", `{"members":["`+daveID+`"]}`, alice); rec.Code != http.StatusOK {
+		t.Fatalf("members = %d %s", rec.Code, rec.Body)
+	}
+	var group string
+	if err := pool.QueryRow(t.Context(), `WITH g AS (INSERT INTO groups (name) VALUES ('Risk') RETURNING id),
+		m AS (INSERT INTO group_members (group_id, user_id) SELECT g.id, u.id FROM g, users u WHERE u.display_name = 'Alice Adams')
+		SELECT id::text FROM g`).Scan(&group); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := send(s, http.MethodPatch, path, `{"name":" Exposure Board ","description":"Daily exposure","group":"`+group+`"}`, alice)
+	got := decode[ProjectDetail](t, rec)
+	if rec.Code != http.StatusOK || got.Name != "Exposure Board" || got.Description != "Daily exposure" || got.Group == nil || got.Slug != "risk-dashboard" {
+		t.Fatalf("PATCH = %d %s", rec.Code, rec.Body)
+	}
+	if len(got.Activity) == 0 || got.Activity[0].Action != "project.change" {
+		t.Errorf("activity = %+v", got.Activity)
+	}
+	// What is not sent stays; an empty group clears it.
+	got = decode[ProjectDetail](t, send(s, http.MethodPatch, path, `{"group":""}`, carol))
+	if got.Name != "Exposure Board" || got.Description != "Daily exposure" || got.Group != nil {
+		t.Errorf("after a manager cleared the group = %+v", got)
+	}
+	for what, c := range map[string]struct {
+		body   string
+		who    *http.Cookie
+		status int
+	}{
+		"a collaborator":     {`{"name":"Mine now"}`, dave, http.StatusForbidden},
+		"an empty name":      {`{"name":"  "}`, alice, http.StatusUnprocessableEntity},
+		"a long description": {`{"description":"` + strings.Repeat("x", 501) + `"}`, alice, http.StatusUnprocessableEntity},
+		"a group not theirs": {`{"group":"7b0c7a52-93f4-4d53-8b0c-4e2f6d1a9c11"}`, alice, http.StatusUnprocessableEntity},
+	} {
+		if rec := send(s, http.MethodPatch, path, c.body, c.who); rec.Code != c.status {
+			t.Errorf("%s: %d %s, want %d", what, rec.Code, rec.Body, c.status)
+		}
+	}
+	if rec := send(s, http.MethodPost, path+"/archive", "", alice); rec.Code != http.StatusOK {
+		t.Fatalf("archive = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPatch, path, `{"name":"Late"}`, alice); rec.Code != http.StatusConflict {
+		t.Errorf("an archived project: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// Issue #317: a project can be given to someone else, so that erasing its
+// first owner is no longer stuck.
+func TestChangingAProjectsOwner(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	alice := signIn(t, s, "microsoft", "alice")
+	dave := signIn(t, s, "microsoft", "dave")
+	signIn(t, s, "microsoft", "erin")
+	carol := signIn(t, s, "microsoft", "carol") // admin: manages every project
+	aliceID, daveID, erinID := userID(t, pool, "Alice Adams"), userID(t, pool, "Dave Diaz"), userID(t, pool, "Erin Evans")
+	if _, err := pool.Exec(ctx, `INSERT INTO policies (name, kind, fields) VALUES ('Proj', 'grant', '{"projects.enabled": true, "projects.max_projects": 1}');
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, policies p WHERE g.name = 'Everyone' AND p.name = 'Proj'`); err != nil {
+		t.Fatal(err)
+	}
+	p := decode[ProjectDetail](t, send(s, http.MethodPost, "/api/projects", `{"name":"Desk"}`, alice))
+	path := "/api/projects/" + p.Id.String()
+	to := func(who *http.Cookie, user string) *httptest.ResponseRecorder {
+		return send(s, http.MethodPut, path+"/owner", `{"owner":"`+user+`"}`, who)
+	}
+	// An owner who may not add collaborators can still find a successor.
+	if rec := send(s, http.MethodGet, "/api/projects/people?q=dav", "", alice); rec.Code != http.StatusOK {
+		t.Errorf("the owner looking for a successor = %d %s", rec.Code, rec.Body)
+	}
+	if rec := to(dave, daveID); rec.Code != http.StatusNotFound {
+		t.Errorf("a stranger = %d %s", rec.Code, rec.Body)
+	}
+	if rec := to(alice, "7b0c7a52-93f4-4d53-8b0c-4e2f6d1a9c11"); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("to nobody = %d %s", rec.Code, rec.Body)
+	}
+	other := decode[ProjectDetail](t, send(s, http.MethodPost, "/api/projects", `{"name":"Dave's"}`, dave))
+	if rec := to(alice, daveID); rec.Code != http.StatusConflict {
+		t.Errorf("to someone at their limit = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, "/api/projects/"+other.Id.String()+"/archive", "", dave); rec.Code != http.StatusOK {
+		t.Fatalf("archive = %d", rec.Code)
+	}
+
+	rec := to(alice, daveID)
+	got := decode[ProjectDetail](t, rec)
+	if rec.Code != http.StatusOK || got.Owner.Id.String() != daveID || got.Mine || len(got.Members) != 1 || got.Members[0].Id.String() != aliceID ||
+		len(got.Activity) == 0 || got.Activity[0].Action != "project.owner_change" || got.CanChangeOwner == nil || *got.CanChangeOwner {
+		t.Fatalf("PUT owner = %d %s", rec.Code, rec.Body)
+	}
+	if rec := to(alice, erinID); rec.Code != http.StatusForbidden {
+		t.Errorf("the former owner changing it back = %d %s", rec.Code, rec.Body)
+	}
+	if blocked, err := privacy.New(pool, s.audit, nil).Blockers(ctx, aliceID); err != nil || len(blocked) != 0 {
+		t.Errorf("the former owner's erasure blockers = %+v, %v", blocked, err)
+	}
+
+	// A manager moves an archived project from a suspended owner, who is not kept.
+	if rec := send(s, http.MethodPost, path+"/archive", "", dave); rec.Code != http.StatusOK {
+		t.Fatalf("archive = %d", rec.Code)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE users SET status = 'suspended', suspended_reason = 'manual' WHERE id = $1`, daveID); err != nil {
+		t.Fatal(err)
+	}
+	rec = to(carol, erinID)
+	got = decode[ProjectDetail](t, rec)
+	if rec.Code != http.StatusOK || got.Owner.Id.String() != erinID || len(got.Members) != 1 || got.Members[0].Id.String() != aliceID {
+		t.Fatalf("a manager = %d %s", rec.Code, rec.Body)
+	}
+	if rec := to(carol, daveID); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("to a suspended person = %d %s", rec.Code, rec.Body)
 	}
 }

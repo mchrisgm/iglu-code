@@ -249,16 +249,18 @@ func (q *Queries) LockReviewItem(ctx context.Context, id pgtype.UUID) (AccessRev
 }
 
 const markReviewItemApplied = `-- name: MarkReviewItemApplied :exec
-UPDATE access_review_items SET applied_at = now(), apply_error = $1 WHERE id = $2
+UPDATE access_review_items SET applied_at = CASE WHEN $1::bool THEN NULL ELSE now() END, apply_error = $2 WHERE id = $3
 `
 
 type MarkReviewItemAppliedParams struct {
+	Again      bool
 	ApplyError string
 	ID         pgtype.UUID
 }
 
+// With again, the removal is not over: the next sweep makes it.
 func (q *Queries) MarkReviewItemApplied(ctx context.Context, arg MarkReviewItemAppliedParams) error {
-	_, err := q.db.Exec(ctx, markReviewItemApplied, arg.ApplyError, arg.ID)
+	_, err := q.db.Exec(ctx, markReviewItemApplied, arg.Again, arg.ApplyError, arg.ID)
 	return err
 }
 
@@ -441,6 +443,17 @@ func (q *Queries) ReviewCampaignsToStart(ctx context.Context, now pgtype.Timesta
 		return nil, err
 	}
 	return items, nil
+}
+
+const reviewCloseRecorded = `-- name: ReviewCloseRecorded :one
+SELECT EXISTS (SELECT 1 FROM audit_events WHERE action = 'access_review.close' AND target_id = $1::text)
+`
+
+func (q *Queries) ReviewCloseRecorded(ctx context.Context, campaignID string) (bool, error) {
+	row := q.db.QueryRow(ctx, reviewCloseRecorded, campaignID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const reviewCrossings = `-- name: ReviewCrossings :many

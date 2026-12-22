@@ -84,3 +84,15 @@ SELECT audit_purge(@upto)::bigint;
 
 -- name: TryAuditPurgeLock :one
 SELECT pg_try_advisory_xact_lock(@key::bigint);
+
+-- name: LastAdminActions :many
+-- Each person's newest successful event made with a role held whose action
+-- matches. One walk back along audit_events_actor per person, so it costs
+-- no more than that person's own events.
+SELECT p.id::uuid AS actor_id, e.ts
+FROM unnest(@actors::uuid[]) AS p(id)
+CROSS JOIN LATERAL (
+    SELECT a.ts FROM audit_events a
+    WHERE a.actor_user_id = p.id AND a.actor_roles <> '{}' AND a.outcome = 'success' AND a.action ~ @pattern::text
+    ORDER BY a.ts DESC LIMIT 1
+) e;

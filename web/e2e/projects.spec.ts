@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test'
 import { expect, overflow, scan, settled, signInAs, test } from './helpers'
 
-const shot = async (page: Page, name: string, project: string) => {
-  if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/${name}-${project}.png`, fullPage: true })
+const shot = async (page: Page, name: string, project: string, fullPage = true) => {
+  if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/${name}-${project}.png`, fullPage })
 }
 
 const tidy = async (page: Page) => {
@@ -11,11 +11,8 @@ const tidy = async (page: Page) => {
   expect(await overflow(page)).toBe(0)
 }
 
-test('a developer makes a project with a new repository from a starter', async ({ page }, testInfo) => {
-  const project = testInfo.project.name
-  const name = `Risk ${project} ${Date.now()}`
-  await signInAs(page, 'Microsoft', 'Alice Adams')
-  // Making an Azure DevOps repository needs her consent to the push app.
+/** Making an Azure DevOps repository needs Alice's consent to the push app. */
+const allowPushing = async (page: Page) => {
   await page.goto('/profile')
   const ado = page.locator('[data-tour="profile-ado-push"]')
   const allow = ado.getByRole('button', { name: /^(Allow pushing|Link again)$/ })
@@ -25,6 +22,13 @@ test('a developer makes a project with a new repository from a starter', async (
     await page.getByRole('link', { name: 'Alice Adams' }).click()
   }
   await expect(ado).toContainText('Pushing allowed since')
+}
+
+test('a developer makes a project with a new repository from a starter', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  const name = `Risk ${project} ${Date.now()}`
+  await signInAs(page, 'Microsoft', 'Alice Adams')
+  await allowPushing(page)
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Projects' }).click()
   await expect(page.getByRole('heading', { name: 'Projects', level: 1 })).toBeVisible()
   await page.getByRole('link', { name: 'New project' }).click()
@@ -78,6 +82,61 @@ test('a developer makes a project with a new repository from a starter', async (
   await page.getByRole('dialog').getByRole('button', { name: 'Archive project' }).click()
   await expect(page.getByText(/^Archived [A-Z][a-z]{2} /)).toBeVisible()
   await expect(page.getByRole('button', { name: 'New igloo for this project' })).toHaveCount(0)
+})
+
+test('a project is edited, gets another repository and changes hands', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  const name = `Ledger ${project} ${Date.now()}`
+  await signInAs(page, 'Microsoft', 'Alice Adams')
+  await allowPushing(page)
+  const id = await page.evaluate(
+    (name) =>
+      fetch('/api/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: `${name} draft` }) })
+        .then((r) => r.json())
+        .then((p: { id: string }) => p.id),
+    name,
+  )
+  await page.goto(`/projects/${id}`)
+
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  const edit = page.getByRole('dialog', { name: 'Edit project' })
+  await edit.getByRole('textbox', { name: 'Name' }).fill(name)
+  await edit.getByRole('textbox', { name: 'Description' }).fill('Month-end ledger checks.')
+  await edit.getByRole('combobox', { name: 'Group' }).selectOption({ label: 'Developers' })
+  await tidy(page)
+  await shot(page, 'project-edit', project, false)
+  await edit.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+  await expect(page.getByRole('main')).toContainText('Month-end ledger checks.')
+
+  // A new repository, named by the group's rule and checked as when a project is made.
+  await page.getByRole('button', { name: 'New repository' }).click()
+  const repo = page.getByRole('dialog', { name: `New repository for ${name}` })
+  await repo.getByRole('combobox', { name: 'Where' }).selectOption({ label: 'Quant Research (ADO: firm / QuantResearch)' })
+  await expect(repo.getByText(/Repository name: developers-ledger-/)).toBeVisible()
+  await tidy(page)
+  await shot(page, 'project-new-repository', project, false)
+  await repo.getByRole('button', { name: 'Create repository' }).click()
+  await expect(repo).toHaveCount(0)
+  await expect(page.getByRole('list', { name: 'Repositories of this project' })).toContainText('developers-ledger-')
+
+  // Someone who manages projects finds it among everyone's and gives it to Kim, who has signed in before.
+  await signInAs(page, 'Microsoft', 'Kim Khan')
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.goto('/projects')
+  await page.getByRole('checkbox', { name: 'Show everyone’s projects' }).check()
+  await page.getByRole('list', { name: 'Projects' }).getByRole('link', { name }).click()
+  await page.getByRole('button', { name: 'Change owner' }).click()
+  const hand = page.getByRole('dialog', { name: `Change the owner of ${name}` })
+  await hand.getByRole('searchbox', { name: 'Find a person' }).fill('kim')
+  await hand.getByRole('combobox', { name: 'New owner' }).selectOption({ label: 'Kim Khan' })
+  await tidy(page)
+  await shot(page, 'project-change-owner', project, false)
+  await hand.getByRole('button', { name: 'Change owner' }).click()
+  await expect(page.getByRole('list', { name: 'Collaborators' })).toContainText('Alice Adams')
+  await page.getByRole('button', { name: 'Archive project' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Archive project' }).click()
+  await expect(page.getByText(/^Archived [A-Z][a-z]{2} /)).toBeVisible()
 })
 
 test('an admin writes a naming rule and checks it on an example', async ({ page }, testInfo) => {

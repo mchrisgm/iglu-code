@@ -19,6 +19,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/aiproviders"
 	"github.com/mchrisgm/iglu-code/internal/egress"
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/packages"
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -77,16 +78,16 @@ type Dialer func(addr netip.AddrPort, pin, control string) Agent
 
 // DialAgent reaches a real agent over pinned TLS.
 func DialAgent(addr netip.AddrPort, pin, control string) Agent {
-	return agentapi.NewClient(addr, pin, control)
+	return agentapi.NewClient(addr, pin, control).Wrap(metrics.Count(metrics.Agent))
 }
 
 // configure is an enrolled igloo's first configure (spec §12.2 step 7): it
 // checks the agent answers through its pinned certificate, records the
 // agent's version, takes the base snapshot and marks the igloo running.
 // The chosen repositories are cloned after the snapshot, in status cloning.
-// shortcut: only the agent configuration, language versions and repos are pushed; registries,
-// secrets, data, sites, settings sync and repo setup steps come with their
-// own features (§9, §12.10, §8.6, §24, §26, §11.1), each adding a step here.
+// Registries, secrets, data and sites reach the igloo from the reconcile loop.
+// shortcut: settings sync and repo setup steps come with their own features
+// (§26, §11.1, P2), each adding a step here.
 func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) error {
 	svc, pve := b.p.svc, b.p.svc.pve
 	if !row.Vmid.Valid || row.Node == "" {

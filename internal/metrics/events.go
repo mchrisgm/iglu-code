@@ -100,7 +100,8 @@ func events() []prometheus.Collector {
 		CredentialsIssued, SecretsFetched, Downloads, SiteRequests, SearchLatency, LiveConsoles}
 }
 
-// The external systems of spec §19.2.
+// The external systems of spec §19.2, whose error rates the status page reads,
+// then the others whose failures §33 wants counted.
 const (
 	Entra       = "entra"
 	Graph       = "graph"
@@ -108,6 +109,12 @@ const (
 	AzureDevOps = "ado"
 	Proxmox     = "proxmox"
 	KeyVault    = "keyvault"
+
+	Agent    = "agent"    // igloos' agents
+	Hostd    = "hostd"    // the nodes' iglu-hostd
+	Registry = "registry" // package registries, when Iglu tests one
+	Runtimes = "runtimes" // where language versions are downloaded from
+	STS      = "sts"      // temporary keys for S3 data sources
 )
 
 // Transport times every request an HTTP client sends to an external system
@@ -117,6 +124,11 @@ type Transport struct {
 	Next http.RoundTripper
 	// System names the system a request goes to.
 	System func(*http.Request) string
+}
+
+// Count wraps a client's transport in a Transport for one system.
+func Count(system string) func(http.RoundTripper) http.RoundTripper {
+	return func(next http.RoundTripper) http.RoundTripper { return Transport{Next: next, System: To(system)} }
 }
 
 // To is a Transport.System for a client that talks to one system.
@@ -138,6 +150,13 @@ func (t Transport) RoundTrip(r *http.Request) (*http.Response, error) {
 		externalErrors.WithLabelValues(system).Inc()
 	}
 	return resp, err
+}
+
+// CloseIdleConnections passes on http.Client's call of the same name.
+func (t Transport) CloseIdleConnections() {
+	if c, ok := t.Next.(interface{ CloseIdleConnections() }); ok {
+		c.CloseIdleConnections()
+	}
 }
 
 // Sum is the sum of a collector's counters and gauges, plus the number of

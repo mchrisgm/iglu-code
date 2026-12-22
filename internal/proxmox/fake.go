@@ -89,9 +89,16 @@ func NewFake(templates ...int) *Fake {
 		jobs:       map[string]url.Values{},
 	}
 	for _, id := range templates {
-		f.containers[id] = &FakeContainer{VMID: id, Node: FakeNode, Name: "template-" + strconv.Itoa(id), Status: "stopped", Template: true, Config: url.Values{"unprivileged": {"1"}}, Disks: map[string]string{"rootfs": "8G"}}
+		f.AddTemplate(id)
 	}
 	return f
+}
+
+// AddTemplate adds a template container on the first node.
+func (f *Fake) AddTemplate(id int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.containers[id] = &FakeContainer{VMID: id, Node: FakeNode, Name: "template-" + strconv.Itoa(id), Status: "stopped", Template: true, Config: url.Values{"unprivileged": {"1"}}, Disks: map[string]string{"rootfs": "8G"}}
 }
 
 // AddNode adds a node with the same storages as the first, holding no
@@ -158,6 +165,22 @@ func (f *Fake) Adopt(vmid int, node string) error {
 		return fmt.Errorf("CT %d does not exist", vmid)
 	}
 	c.Node, c.Status = node, "stopped"
+	return nil
+}
+
+// SetDocker sets or clears a container's nesting and keyctl flags, as
+// iglu-hostd does as root on the node (spec §12.2).
+func (f *Fake) SetDocker(vmid int, on bool) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, ok := f.containers[vmid]
+	if !ok {
+		return fmt.Errorf("CT %d does not exist", vmid)
+	}
+	c.Config.Del("features")
+	if on {
+		c.Config.Set("features", "nesting=1,keyctl=1")
+	}
 	return nil
 }
 
@@ -296,6 +319,9 @@ func (f *Fake) Configure(_ context.Context, node string, vmid int, values url.Va
 		if name, _, _ := strings.Cut(flag, "="); flag != "" && name != "nesting" {
 			return &Error{Kind: Denied, Op: "PUT config", Status: http.StatusForbidden, Message: "changing feature flags (except nesting) is only allowed for root@pam"}
 		}
+	}
+	if slices.Contains(values["delete"], "features") && strings.Contains(c.Config.Get("features"), "keyctl=1") {
+		return &Error{Kind: Denied, Op: "PUT config", Status: http.StatusForbidden, Message: "changing feature flags (except nesting) is only allowed for root@pam"}
 	}
 	for k, v := range values {
 		if k == "delete" {

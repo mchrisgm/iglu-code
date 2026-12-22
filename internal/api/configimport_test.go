@@ -110,6 +110,9 @@ func TestAnImportIsOneChangeRequestThatPutsTheBundleBack(t *testing.T) {
 
 	body := `{"import_id":"` + v.Id.String() + `","strategy":"overwrite"}`
 	// An import is always four-eyes: an admin cannot push it through alone.
+	if rec := propose(s, http.MethodPost, "/api/admin/import", body, "", carol); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"emergency":false`) {
+		t.Errorf("without a reason = %d %s", rec.Code, rec.Body)
+	}
 	if rec := emergency(s, http.MethodPost, "/api/admin/import", body, "Outage", carol); rec.Code != http.StatusForbidden {
 		t.Fatalf("an emergency import = %d %s", rec.Code, rec.Body)
 	}

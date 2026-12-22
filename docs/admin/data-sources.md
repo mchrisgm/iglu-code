@@ -227,18 +227,18 @@ out; detaching a source deletes its cached credential at once.
 
 ## How attached data reaches an igloo
 
-Every minute the reconcile loop checks each attachment again and opens the
-igloo's firewall to the source's servers: one outgoing rule per address and
-port, marked `iglu:<igloo>:data-<slug>`. Host names are resolved and looked
-up again every five minutes. A name that does not resolve, or an address
-outside the **data networks**, opens nothing: the Data section shows the
-attachment as an error with the reason. When access ends (detached, expired,
-a rule or condition gone, outside its hours, or the source disabled) the
-rule goes within a minute and the owner is told. Connections already open
-are ended through `iglu-hostd` on the igloo's node (see
-[iglu-hostd](iglu-hostd.md#connecting-iglu)); without it they last until they
-close. An igloo whose agent does not answer still loses the rule and its
-drives; only its connection files wait until the agent answers again.
+Every minute, and at once when an attachment, a grant or a source changes, the reconcile
+loop checks each attachment again and opens the igloo's firewall to the source's
+servers: one outgoing rule per address and port, marked `iglu:<igloo>:data-<slug>`. Host
+names are resolved and looked up again every five minutes. A name that does not resolve,
+or an address outside the **data networks**, opens nothing: the Data section shows the
+attachment as an error with the reason. When access ends (detached, expired, a rule or
+condition gone, outside its hours, or the source disabled) the rule goes at once, or
+within a minute when only time has passed, and the owner is told. Connections already
+open are ended through `iglu-hostd` on the igloo's node (see
+[iglu-hostd](iglu-hostd.md#connecting-iglu)); without it they last until they close. An
+igloo whose agent does not answer still loses the rule and its drives; only its
+connection files wait until the agent answers again.
 
 Sources reached over HTTPS (Snowflake, Databricks, Azure storage, HTTPS
 APIs) open no firewall rule: the igloo's egress proxy allows their hosts in
@@ -261,6 +261,24 @@ connection files, which never hold a password or token:
 | S3 | AWS profile `iglu-<slug>` in `/etc/iglu/data/aws-config`, credentials through `iglu-data` |
 | Snowflake, Databricks, Azure storage | `~/.iglu/data/<slug>.json` |
 | Every type | `IGLU_DATA_<SLUG>_*` variables in `/etc/profile.d/iglu-data.sh`, and a section in `~/data/README.md` |
+
+### Encryption to databases
+
+These files, and `iglu_data`, apply the source's own encryption setting and check
+certificates against the igloo's trust store, which holds the firm's CA bundles. A
+connection that does not meet the setting fails instead of falling back:
+
+| Setting | ODBC and the `mysql` and `psql` commands | `iglu_data` (`connect`, `engine`, `read`) |
+|---|---|---|
+| PostgreSQL `verify-full`, `verify-ca`, `require` | As named. | As named. |
+| MySQL `VERIFY_IDENTITY` | Checks the certificate and the host name. | The same. |
+| MySQL `VERIFY_CA` | Checks the host name too: the MariaDB clients in the templates cannot check one without the other. | Checks the certificate only. |
+| MySQL `REQUIRED` | Encrypts without checking the certificate, and goes on **without encryption** when the server offers none. | Encrypts without checking the certificate; refuses a server that offers none. |
+
+So prefer `VERIFY_IDENTITY`, the default. `iglu_data.url()` gives a URL for tools that
+need one, but PyMySQL 1.0 follows it to a MySQL server without encryption; use
+`iglu_data.engine()` where you can. SQL Server follows `encrypt`. The Oracle entry is
+plain TCP, so turn on Oracle's native network encryption at the server.
 
 The README marks PROD, confidential and restricted sources and shows how to
 connect. Shared drives are listed there and mounted at the next restart.

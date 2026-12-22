@@ -70,8 +70,14 @@ export function previewBody(d: ProjectDraft) {
   return { rule: d.rule || undefined, project: d.name.trim(), name: d.name.trim(), location: d.location, edited: d.name_edit.trim() || undefined, group: d.group || undefined }
 }
 
+/** The form field a refusal's field names: the server says new_repo.location, the form location. */
+export const formField = (field: string) => (field === 'new_repo.name' ? 'repo_name' : field.replace(/^new_repo\./, ''))
+
+/** The fields the new-repository part of the form shows an error beside; the rest are shown under it. */
+export const shownFields = ['location', 'naming_rule', 'repo_name', 'template']
+
 /** The POST /api/projects body for a draft: only what the person chose. */
-export function newProjectBody(d: ProjectDraft) {
+export function newProjectBody(d: ProjectDraft): Record<string, unknown> {
   const body: Record<string, unknown> = { name: d.name.trim() }
   if (d.description.trim()) body.description = d.description.trim()
   if (d.group) body.group = d.group
@@ -115,11 +121,24 @@ const activities: Record<string, string> = {
   'project.repo_add': 'Added a repository',
   'project.repo_remove': 'Removed a repository',
   'project.members_change': 'Changed the collaborators',
+  'project.change': 'Changed the project',
+  'project.owner_change': 'Changed the owner',
   'project.archive': 'Archived the project',
 }
 
 /** What an audited action on a project reads as in its Activity list; an unknown one as itself. */
 export const activityText = (action: string) => activities[action] ?? action
+
+export type ProjectEdit = { name: string; description: string; group: string }
+
+/** The PATCH /api/projects/{id} body: only what changed; null when nothing did. */
+export function editProjectBody(p: Pick<ProjectDetail, 'name' | 'description' | 'group'>, e: ProjectEdit) {
+  const body: Partial<ProjectEdit> = {}
+  if (e.name.trim() !== p.name) body.name = e.name.trim()
+  if (e.description !== p.description) body.description = e.description
+  if (e.group !== (p.group?.id ?? '')) body.group = e.group
+  return Object.keys(body).length > 0 ? body : null
+}
 
 /** The person's repository list; refresh skips the server's five-minute copy (spec §10). */
 export const reposPath = (refresh: boolean) => (refresh ? '/api/repos?refresh=true' : '/api/repos')

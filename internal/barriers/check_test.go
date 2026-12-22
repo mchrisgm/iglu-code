@@ -156,22 +156,29 @@ func TestEveryBarrierBetweenTwoPeopleCanBeAskedFor(t *testing.T) {
 	f.join("Bob", "Research", "Deal team")
 	f.join("Pete", "Trading")
 	f.join("Cora")
-	var asked []string
+	asked := map[string]string{} // both at once: the second waits beside the first
 	for range 2 {
 		c, err := f.s.Request(f.t.Context(), f.ids["Bob"], f.ids["Pete"], "a joint review", 7)
 		if err != nil {
 			t.Fatalf("after %v: %v", asked, err)
 		}
-		if _, err := f.s.Decide(t.Context(), c.ID, f.ids["Cora"], true, ""); err != nil {
+		asked[c.Barrier] = c.ID
+	}
+	again := func(when string) {
+		t.Helper()
+		_, err := f.s.Request(f.t.Context(), f.ids["Bob"], f.ids["Pete"], "a joint review", 7)
+		if p, ok := errors.AsType[*Problem](err); !ok || p.Code != "duplicate" {
+			t.Fatalf("%s = %v", when, err)
+		}
+	}
+	again("with both waiting")
+	for _, id := range asked {
+		if _, err := f.s.Decide(t.Context(), id, f.ids["Cora"], true, ""); err != nil {
 			t.Fatal(err)
 		}
-		asked = append(asked, c.Barrier)
 	}
 	f.expect("Bob", "Pete", "")
-	_, err := f.s.Request(f.t.Context(), f.ids["Bob"], f.ids["Pete"], "a joint review", 7)
-	if p, ok := errors.AsType[*Problem](err); !ok || p.Code != "duplicate" {
-		t.Fatalf("with both crossed = %v", err)
-	}
+	again("with both crossed")
 }
 
 // A block barrier cannot be crossed, so no crossing of another is worth

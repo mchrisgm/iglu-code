@@ -36,7 +36,7 @@ export function SitePage() {
       </main>
     )
   }
-  return <SiteView detail={loaded.data} reload={loaded.retry} />
+  return <SiteView detail={loaded.data} reload={loaded.refresh} />
 }
 
 function SiteView({ detail, reload }: { detail: SiteDetail; reload: () => void }) {
@@ -53,6 +53,7 @@ function SiteView({ detail, reload }: { detail: SiteDetail; reload: () => void }
   const act = async (name: string, run: () => Promise<unknown>) => {
     setBusy(name)
     setFailure(undefined)
+    setWarnings([])
     try {
       await run()
       reload()

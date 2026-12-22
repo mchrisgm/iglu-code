@@ -93,6 +93,51 @@ func TestGivingARoleAnswersEachRefusalWithItsOwnCode(t *testing.T) {
 	}
 }
 
+// A group can give the admin role, so leaving it is guarded as an assignment is.
+func TestAGroupChangeCannotTakeTheAdminRoleFromTheLastAdmins(t *testing.T) {
+	s, pool := authServer(t)
+	dave := signIn(t, s, "microsoft", "dave")
+	signIn(t, s, "microsoft", "erin")
+	var top, under string
+	if err := pool.QueryRow(t.Context(), `INSERT INTO groups (name) VALUES ('Platform') RETURNING id::text`).Scan(&top); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(t.Context(), `INSERT INTO groups (name) VALUES ('Platform on call') RETURNING id::text`).Scan(&under); err != nil {
+		t.Fatal(err)
+	}
+	daveID, erinID := userID(t, pool, "Dave Diaz"), userID(t, pool, "Erin Evans")
+	for _, stmt := range []struct {
+		sql  string
+		args []any
+	}{
+		{`DELETE FROM role_assignments`, nil}, // the cast's admins
+		{`INSERT INTO role_assignments (role_id, principal_type, principal_id) SELECT id, 'iglu_group', $1 FROM roles WHERE name = 'admin'`, []any{top}},
+		{`INSERT INTO group_parents (group_id, parent_group_id) VALUES ($1, $2)`, []any{under, top}},
+		{`INSERT INTO group_owners (group_id, user_id) VALUES ($1, $2)`, []any{under, daveID}},
+		{`INSERT INTO group_members (group_id, user_id) VALUES ($1, $2), ($3, $4)`, []any{top, daveID, under, erinID}},
+	} {
+		if _, err := pool.Exec(t.Context(), stmt.sql, stmt.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	member := "/api/admin/groups/" + under + "/members/" + erinID
+	for what, req := range map[string][3]string{
+		"removing the member":     {http.MethodDelete, member, ""},
+		"moving their group away": {http.MethodPatch, "/api/admin/groups/" + under, `{"name":"Platform on call","owners":["` + daveID + `"],"parents":[],"version":1}`},
+		"deleting their group":    {http.MethodDelete, "/api/admin/groups/" + under, ""},
+	} {
+		if rec := send(s, req[0], req[1], req[2], dave); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "min_admins" {
+			t.Errorf("%s = %d %s", what, rec.Code, rec.Body)
+		}
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO group_members (group_id, user_id) SELECT $1, id FROM users WHERE id = $2 ON CONFLICT DO NOTHING`, top, erinID); err != nil {
+		t.Fatal(err)
+	}
+	if rec := send(s, http.MethodDelete, member, "", dave); rec.Code != http.StatusNoContent {
+		t.Errorf("removing someone who stays an admin = %d %s", rec.Code, rec.Body)
+	}
+}
+
 func TestAnAdminTakesARoleAwayButNotFromTheLastAdmins(t *testing.T) {
 	s, pool := authServer(t)
 	carol := signIn(t, s, "microsoft", "carol")

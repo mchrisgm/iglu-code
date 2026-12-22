@@ -275,7 +275,7 @@ func TestParseSeedTurnsEnvironmentTextIntoAValidatedValue(t *testing.T) {
 // bootstrap are spec §5.7's names that stay outside the dashboard.
 var bootstrap = map[string]bool{
 	"IGLU_DATABASE_URL": true, "IGLU_ENC_KEYS": true, "IGLU_BASE_URL": true, "IGLU_BOOTSTRAP_ADMIN_UPNS": true,
-	"ROLE_MAP": true, "IGLU_MOCK": true, "IGLU_ALLOW_INSECURE_DEV": true,
+	"ROLE_MAP": true, "IGLU_MOCK": true, "IGLU_DEMO": true, "IGLU_ALLOW_INSECURE_DEV": true,
 }
 
 func TestEnvironmentSeedNamesAreUniqueAndUpperCase(t *testing.T) {

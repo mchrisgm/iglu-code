@@ -26,14 +26,15 @@ export class ApiError extends Error {
 /** What a governed change carries when it is saved (spec §13.1): the author's reason, and for an admin whether it applies now as an emergency. */
 export type ChangeReason = { reason: string; emergency: boolean }
 
-let askReason: (() => Promise<ChangeReason | undefined>) | undefined
+let askReason: ((emergency: boolean) => Promise<ChangeReason | undefined>) | undefined
 let proposed: ((changeRequestID: string) => void) | undefined
 
 /**
  * Lets the page ask for a reason when the server needs one, and hear when a
- * change was sent for approval instead of applied. Returns the undo.
+ * change was sent for approval instead of applied. `ask` is told whether the
+ * change may be an emergency: some always wait. Returns the undo.
  */
-export function handleChangeApproval(ask: () => Promise<ChangeReason | undefined>, sent: (changeRequestID: string) => void): () => void {
+export function handleChangeApproval(ask: (emergency: boolean) => Promise<ChangeReason | undefined>, sent: (changeRequestID: string) => void): () => void {
   askReason = ask
   proposed = sent
   return () => {
@@ -56,6 +57,9 @@ export function tagSource(from: string): () => void {
   }
 }
 
+/** Heard on the window when the server answers that the session has ended, so the frame can say it once for every page. */
+export const sessionEnded = 'iglu:session-ended'
+
 const fetched = (path: string, init?: RequestInit) => {
   const tagged = source && init?.method && init.method !== 'GET' ? { ...init, headers: { ...(init.headers as Record<string, string> | undefined), 'Iglu-Source': source } } : init
   return fetch(path, tagged).catch(() => {
@@ -66,8 +70,9 @@ const fetched = (path: string, init?: RequestInit) => {
 async function call(path: string, init?: RequestInit): Promise<Response> {
   let res = await fetched(path, init)
   // A change that needs a second person needs a reason: ask, then send it again with one.
-  if (res.status === 422 && askReason && (await res.clone().json().catch(() => undefined))?.error === 'reason_required') {
-    const given = await askReason()
+  const refusal = res.status === 422 && askReason ? ((await res.clone().json().catch(() => undefined)) as { error?: string; details?: { emergency?: boolean } } | undefined) : undefined
+  if (askReason && refusal?.error === 'reason_required') {
+    const given = await askReason(refusal.details?.emergency !== false)
     if (given) {
       const headers: Record<string, string> = { ...(init?.headers as Record<string, string> | undefined), 'Iglu-Change-Reason': encodeURIComponent(given.reason) }
       if (given.emergency) headers['Iglu-Change-Emergency'] = 'true'
@@ -83,6 +88,7 @@ async function call(path: string, init?: RequestInit): Promise<Response> {
   if (!res.ok) {
     // Errors carry a code and text a person can read (api/openapi.yaml, Error); a proxy's error page does not.
     const body = ((await res.json().catch(() => undefined)) ?? {}) as { error?: unknown; message?: unknown; details?: unknown }
+    if (res.status === 401 && body.error === 'unauthenticated' && typeof window !== 'undefined') window.dispatchEvent(new Event(sessionEnded))
     throw new ApiError(
       res.status,
       typeof body.message === 'string' ? body.message : '',
@@ -115,6 +121,23 @@ export async function sendJSON<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', p
   const res = await call(path, { method, headers: { 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) })
   return (res.status === 204 ? undefined : await res.json()) as T
 }
+
+/**
+ * Sends a request that must not happen twice. Until it succeeds, sending the
+ * same request again keeps its Idempotency-Key, so a retry after a lost answer
+ * is not a second igloo. The server forgets the keys of requests it refused.
+ */
+export function sendOnce() {
+  let last: { request: string; key: string } | undefined
+  return async <T>(method: 'POST' | 'PUT', path: string, body?: unknown): Promise<T> => {
+    const request = JSON.stringify([method, path, body])
+    if (last?.request !== request) last = { request, key: crypto.randomUUID() }
+    const answer = await sendJSON<T>(method, path, body, { 'Idempotency-Key': last.key })
+    last = undefined
+    return answer
+  }
+}
+
 export type AssignmentScope = components['schemas']['AssignmentScope']
 export type RoleAssignment = components['schemas']['RoleAssignment']
 export type Group = components['schemas']['Group']

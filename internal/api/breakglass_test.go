@@ -68,5 +68,9 @@ func TestBreakGlassSignsInAsAnAdminAndTellsTheAdmins(t *testing.T) {
 	if denied != 1 || success != 1 {
 		t.Errorf("audit: %d denied, %d success; want 1 and 1", denied, success)
 	}
-	_ = carol
+	// The emergency way in is not offered for suspending or merging, which are refused.
+	listed := decode[ListUsers200JSONResponse](t, call(s, http.MethodGet, "/api/admin/users?q=break-glass", carol)).Users
+	if len(listed) != 1 || listed[0].CanSuspend || listed[0].CanMerge {
+		t.Errorf("listed %+v", listed)
+	}
 }

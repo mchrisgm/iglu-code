@@ -98,6 +98,9 @@ func (s DataSource) Vars() [][2]string {
 	switch s.Type {
 	case "mssql", "postgres", "mysql", "odbc_generic":
 		all = append(all, [2]string{"DSN", "IGLU_" + strings.ToUpper(strings.ReplaceAll(s.Slug, "-", "_"))})
+		if s.Type == "mysql" {
+			all = append(all, [2]string{"TLS_MODE", s.Settings["tls_mode"]}) // PyMySQL reads no settings file
+		}
 	case "s3":
 		all = append(all, [2]string{"BUCKET", s.Settings["bucket"]}, [2]string{"PREFIX", s.Settings["prefix"]}, [2]string{"PROFILE", "iglu-" + s.Slug})
 	case "snowflake", "databricks", "azure_blob", "adls":

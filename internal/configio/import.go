@@ -126,7 +126,7 @@ func (e *Exporter) Validate(ctx context.Context, bundle []byte, by string) (Vali
 }
 
 // signedByVaultKey reports whether public is the key named by
-// configio.signing_key_ref, which the database does not hold. Without a name
+// configio.signing_key_ref, which this Iglu may not have used yet. Without a name
 // it asks for no key, since Current would make one. A vault that cannot be
 // read leaves the bundle foreign.
 func (e *Exporter) signedByVaultKey(ctx context.Context, public string) bool {

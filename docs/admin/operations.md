@@ -33,7 +33,8 @@ An emergency stop reaches every igloo with a container in its scope. It needs
      keep running, so they can be investigated.
 
    An igloo in error whose container still runs (a failed action can leave it up) is
-   shut down or stopped too. It stays in error, and no save point is taken.
+   shut down or stopped too. It stays in error, and no save point is taken. If its node
+   is offline the stop lists it as failed, since it may still run there.
 3. Give a **reason** and press **Review the stop**. Iglu says how many igloos and people
    the stop reaches and what to type: `STOP ALL`, the tag, the one target's name, or
    `STOP 3 GROUPS` (and so on) for several.
@@ -46,7 +47,8 @@ the server working on it is gone, another one takes the stop over after 15 minut
 progress.
 
 An igloo still being built when a freeze or stop begins is not started: it ends in error
-with the freeze's message.
+with the freeze's message. It has no Proxmox tag yet, so a stop by tag does not count it: use
+another scope when builds must stop too.
 
 After a stop:
 

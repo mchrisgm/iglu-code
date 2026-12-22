@@ -53,8 +53,7 @@ type Credentials struct {
 }
 
 // Status is GET /status (spec §12.4).
-// shortcut: no running jobs or listening ports yet; they arrive with jobs
-// (§23) and hosting (§24).
+// shortcut: no running jobs yet; they arrive with jobs (§23).
 type Status struct {
 	Version       string `json:"version"`
 	UptimeSeconds int64  `json:"uptime_s"`
@@ -112,10 +111,8 @@ const TopFolders = 10
 // Config is POST /apply-config (spec §12.4): what the igloo's settings say
 // about code-server and the dev user. The agent decides which files that
 // means; Iglu never names a path or a command.
-// shortcut: code-server flags and sudo only. The extension gallery and
-// allowlist, proxy variables, registry files and CA bundles join it with
-// registries and the egress proxy (§9, §7, P1); the command-audit hook,
-// secret scanning and settings sync with their features (§12.13, §12.12, §26).
+// shortcut: the command-audit hook and settings sync join it with their
+// features (§12.13, §26, P2).
 type Config struct {
 	FileDownloads bool `json:"file_downloads"`
 	FileUploads   bool `json:"file_uploads"`
@@ -315,11 +312,21 @@ func NewClient(addr netip.AddrPort, pin, control string) *Client {
 			},
 		},
 		ForceAttemptHTTP2: true,
+		// Each operation makes its own client, so an idle connection is one
+		// nobody will use again.
+		IdleConnTimeout: 2 * time.Second,
 	}
 	return &Client{
 		base: "https://" + addr.String(), control: control,
 		hc: &http.Client{Transport: tr, Timeout: 30 * time.Second}, Now: time.Now,
 	}
+}
+
+// Wrap puts wrap around the client's transport, as the server does to count
+// failures (the agent shares this package, and has no use for that).
+func (c *Client) Wrap(wrap func(http.RoundTripper) http.RoundTripper) *Client {
+	c.hc.Transport = wrap(c.hc.Transport)
+	return c
 }
 
 // Status implements GET /status.

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
@@ -284,29 +285,37 @@ func (s *Service) Close(ctx context.Context, id string) error {
 	}
 	// The campaign stays locked while its removals are made, so two servers
 	// sweeping at once never make one twice.
-	var removals []store.AccessReviewItem
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		locked, err := q.LockReviewCampaign(ctx, key)
 		if err != nil || locked.Status != "closed" {
 			return err
 		}
-		if removals, err = q.ReviewRemovalsToApply(ctx, key); err != nil {
+		removals, err := q.ReviewRemovalsToApply(ctx, key)
+		if err != nil || !closed && len(removals) == 0 {
 			return err
 		}
 		for _, item := range removals {
 			s.apply(ctx, item, idOf(c.CreatedBy))
 		}
+		// Once, also when another server, or a later sweep, finishes the job.
+		if done, err := q.ReviewCloseRecorded(ctx, id); err != nil || done {
+			return err
+		}
+		s.recordClose(ctx, c, len(removals))
 		return nil
 	})
 	if err != nil {
 		return fmt.Errorf("accessreviews: close: %w", err)
 	}
-	if !closed && len(removals) == 0 {
-		return nil
-	}
+	return nil
+}
+
+// recordClose audits the end of a campaign with its summary.
+func (s *Service) recordClose(ctx context.Context, c store.AccessReviewCampaign, removals int) {
+	id := c.ID.String()
 	// The report's summary is kept with the audit log (§13.3).
-	details := map[string]any{"removals": len(removals), "auto_action": c.AutoActionOnNoResponse}
+	details := map[string]any{"removals": removals, "auto_action": c.AutoActionOnNoResponse}
 	if items, err := s.Items(ctx, id); err != nil {
 		slog.ErrorContext(ctx, "access review summary not recorded", "event", "access_review.summary_failed", "review_id", id, "error", err.Error())
 	} else {
@@ -316,17 +325,27 @@ func (s *Service) Close(ctx context.Context, id string) error {
 		details["applied"], details["failed"], details["overdue_reviewers"] = sum.Applied, sum.Failed, sum.Overdue
 	}
 	s.record(ctx, audit.Event{Action: "access_review.close", TargetType: "access_review", TargetID: id, Outcome: audit.Success, Details: details})
-	return nil
 }
 
 // apply takes away one removed access and records how it went. fallback
-// acts for a removal nobody decided (the campaign's creator).
+// acts for a removal nobody decided (the campaign's creator). A refusal is
+// final and stays on the item; what the database could not do now is tried
+// again at each sweep once the review has closed.
 func (s *Service) apply(ctx context.Context, item store.AccessReviewItem, fallback string) {
 	q := store.New(s.pool)
 	var err error
 	switch item.SubjectType {
 	case "membership":
-		_, err = q.RemoveReviewedMembership(ctx, store.RemoveReviewedMembershipParams{GroupID: item.GroupID, UserID: item.UserID})
+		err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+			remove := func() error {
+				_, err := store.New(tx).RemoveReviewedMembership(ctx, store.RemoveReviewedMembershipParams{GroupID: item.GroupID, UserID: item.UserID})
+				return err
+			}
+			if s.KeepAdmins == nil {
+				return remove()
+			}
+			return s.KeepAdmins(ctx, tx, remove)
+		})
 	case "pending_member":
 		pendingID, _, _ := strings.Cut(item.SubjectID, ":")
 		var n int64
@@ -376,15 +395,24 @@ func (s *Service) apply(ctx context.Context, item store.AccessReviewItem, fallba
 		}
 	}
 	msg, outcome := "", audit.Success
+	again := false
 	if err != nil {
 		msg, outcome = "Not removed: "+err.Error(), audit.Failure
+		var refused *pgconn.PgError
+		var away *pgconn.ConnectError
+		if errors.As(err, &refused) || errors.As(err, &away) || pgconn.Timeout(err) {
+			msg, again = "Not removed yet: Iglu could not save it, and tries again.", true
+		}
 		slog.WarnContext(ctx, "access review removal failed", "event", "access_review.remove_failed", "item_id", item.ID.String(), "error", err.Error())
 	}
 	if len(msg) > 1000 {
 		msg = msg[:1000]
 	}
-	if err := q.MarkReviewItemApplied(ctx, store.MarkReviewItemAppliedParams{ApplyError: msg, ID: item.ID}); err != nil {
+	if err := q.MarkReviewItemApplied(ctx, store.MarkReviewItemAppliedParams{Again: again, ApplyError: msg, ID: item.ID}); err != nil {
 		slog.ErrorContext(ctx, "access review removal not marked", "event", "access_review.mark_failed", "item_id", item.ID.String(), "error", err.Error())
+	}
+	if again && item.ApplyError != "" {
+		return // recorded the first time
 	}
 	s.record(ctx, audit.Event{Actor: audit.Actor{UserID: idOf(item.DecidedBy)}, Action: "access_review.remove", TargetType: item.SubjectType,
 		TargetID: item.SubjectID, Outcome: outcome, Details: map[string]any{"item_id": item.ID.String(), "campaign_id": item.CampaignID.String(),

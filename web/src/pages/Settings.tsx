@@ -6,7 +6,7 @@ import { stepUp } from './roleDraft'
 import { GroupValues } from './GroupValues'
 import { ceilingOf, counted, EditSetting, newValue, ReviewChanges } from './SettingsEdit'
 import { draftKey, restored, withCeiling, withChange, type Change, type Draft } from './settingsEdit'
-import { catalogueLinks, found, otherScopes, settingsHome, showValue } from './settingsView'
+import { catalogueLinks, found, onSettings, otherScopes, settingsHome, showValue } from './settingsView'
 import { historyPath } from './historyView'
 import { ExportLinks } from './History'
 import { TeamQuotas } from './GroupQuotas'
@@ -14,6 +14,7 @@ import { ConfigTransfer } from './ConfigTransfer'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
+import { useLeaveGuard } from './useLeaveGuard'
 import { Nudge } from './Nudge'
 import { dateFormat } from '../time'
 
@@ -48,11 +49,13 @@ export function Settings() {
     ])
     return { categories, registry, values, environment }
   })
+  const guard = useLeaveGuard(Object.keys(changes ?? (back as object | undefined) ?? {}).length > 0, onSettings)
 
   if (loaded.status !== 'ready') {
     return (
       <main className="page">
         <h1>Settings</h1>
+        {guard.dialog}
         {loaded.status === 'loading' ? (
           <Skeleton label="Loading settings" lines={6} />
         ) : loaded.error.status === 403 ? (
@@ -347,6 +350,7 @@ export function Settings() {
         <ReviewChanges registry={registry} values={values} draft={draft} saving={!!review.saving} error={review.error} onClose={() => setReview(undefined)} onSave={save} />
       )}
       <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} />
+      {guard.dialog}
     </main>
   )
 }

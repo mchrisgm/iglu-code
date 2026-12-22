@@ -220,6 +220,8 @@ type Config struct {
 	Done <-chan struct{}
 	// Mock is true when every external system is simulated (spec §30).
 	Mock bool
+	// InsecureDev is true with IGLU_ALLOW_INSECURE_DEV=1; every page says so (spec §31).
+	InsecureDev bool
 }
 
 // Server serves every route in api/openapi.yaml.
@@ -299,6 +301,7 @@ type Server struct {
 	providers      map[identity.Provider]identity.Authenticator
 	allowed        func() []identity.Provider
 	mock           bool
+	insecureDev    bool
 	// webZoneProbe tests the web zone's DNS and TLS (setup wizard); nil is the real lookup.
 	webZoneProbe func(ctx context.Context, zone string) (ok bool, message string)
 	loginLimiter *rateLimiter
@@ -386,6 +389,7 @@ func New(cfg Config) *Server {
 		providers:      cfg.Providers,
 		allowed:        cfg.AllowedProviders,
 		mock:           cfg.Mock,
+		insecureDev:    cfg.InsecureDev,
 		loginLimiter:   newRateLimiter(loginRatePerMinute),
 		mux:            http.NewServeMux(),
 	}
@@ -517,9 +521,10 @@ func RunChecks(ctx context.Context, checks map[string]Check) map[string]error {
 }
 
 // runCheck runs one check with a timeout and turns a panic into a failure, so
-// one broken check cannot take /readyz down.
+// one broken check cannot take /readyz down. The check outlives the request
+// that asked for it: its answer is kept for others.
 func runCheck(ctx context.Context, check Check) (err error) {
-	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), checkTimeout)
 	defer cancel()
 	defer func() {
 		if p := recover(); p != nil {

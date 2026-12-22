@@ -24,6 +24,17 @@ describe('change approval in the API client', () => {
     undo()
   })
 
+  it('says whether the change may be an emergency', async () => {
+    const ask = vi.fn().mockResolvedValue(undefined)
+    const undo = handleChangeApproval(ask, () => {})
+    for (const emergency of [true, false]) {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(answer(422, { error: 'reason_required', message: 'A reason', details: { emergency } })))
+      await sendJSON('POST', '/x', {}).catch(() => {})
+    }
+    expect(ask.mock.calls).toEqual([[true], [false]])
+    undo()
+  })
+
   it('keeps the refusal when the reason is not given', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(answer(422, { error: 'reason_required', message: 'A reason' })))
     const undo = handleChangeApproval(

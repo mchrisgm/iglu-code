@@ -110,3 +110,38 @@ func TestSomeoneReadsWhatTheyMayDoAndWhy(t *testing.T) {
 		t.Errorf("from the emergency list = %+v", h)
 	}
 }
+
+// Issue #81: a role given through a group names the group, not only its id.
+func TestMyPermissionsNameTheGroup(t *testing.T) {
+	s, pool := authServer(t)
+	alice := signIn(t, s, "microsoft", "alice")
+	aliceID := userID(t, pool, "Alice Adams")
+	var group string
+	if err := pool.QueryRow(t.Context(), `WITH g AS (INSERT INTO groups (name) VALUES ('Desk') RETURNING id),
+		m AS (INSERT INTO group_members (group_id, user_id) SELECT g.id, $1 FROM g),
+		a AS (INSERT INTO role_assignments (role_id, principal_type, principal_id, scope_json)
+			SELECT r.id, 'iglu_group', g.id::text, '{"type":"global"}' FROM g, roles r WHERE r.name = 'auditor')
+		SELECT id::text FROM g`, aliceID).Scan(&group); err != nil {
+		t.Fatal(err)
+	}
+	held := func(who *http.Cookie) HeldWay {
+		t.Helper()
+		got := decode[MyPermissions](t, call(s, http.MethodGet, "/api/me/permissions", who))
+		if len(got.Categories) == 0 {
+			t.Fatal("no permissions")
+		}
+		return got.Categories[0].Permissions[0].Held[0]
+	}
+	if h := held(alice); h.PrincipalName == nil || *h.PrincipalName != "Desk" || h.PrincipalId == nil || *h.PrincipalId != group {
+		t.Errorf("an Iglu group = %+v", h)
+	}
+	// Entra's name for its group, when it gave one.
+	carol := signIn(t, s, "microsoft", "carol")
+	if _, err := pool.Exec(t.Context(), `UPDATE external_groups SET name = 'Iglu Admins' WHERE provider = 'microsoft'
+		AND subject IN (SELECT subject FROM identities WHERE user_id = $1)`, userID(t, pool, "Carol Clark")); err != nil {
+		t.Fatal(err)
+	}
+	if h := held(carol); h.PrincipalType != "entra_group" || h.PrincipalName == nil || *h.PrincipalName != "Iglu Admins" {
+		t.Errorf("an Entra group = %+v", h)
+	}
+}

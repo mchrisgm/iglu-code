@@ -72,6 +72,25 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/docs:
+    get:
+      operationId: getApiDocs
+      summary: This file as one page, for reading.
+      description: |
+        Only for a signed-in person who holds at least one admin permission
+        (spec §28); routes tagged internal are left out.
+      tags: [admin]
+      responses:
+        "200":
+          description: The page.
+          content:
+            text/html:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /status:
     get:
       operationId: getStatusPage
@@ -563,6 +582,100 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+    patch:
+      operationId: changeProject
+      summary: Change a project's name, description or group.
+      description: |
+        For its owner or a holder of `catalog.projects.manage`, as for
+        archiving. What is left out stays; an empty `group` clears it. A new
+        name must meet the owner's project naming rules, and a new group must
+        be one of the owner's. The slug does not change. 409 `archived`.
+      tags: [projects]
+      parameters:
+        - name: project
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                description:
+                  type: string
+                group:
+                  type: string
+                  description: A group's id, or empty for none.
+      responses:
+        "200":
+          description: The changed project.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/projects/{project}/owner:
+    put:
+      operationId: changeProjectOwner
+      summary: Give a project another owner.
+      description: |
+        For its owner or a holder of `catalog.projects.manage`, archived or
+        not. The new owner must be an active user with `projects.enabled` and,
+        for an open project, room under `projects.max_projects` (409 `limit`),
+        and may not stand across an information barrier from the current
+        owner or a collaborator (403 `barrier`). The old owner stays as a
+        collaborator unless suspended or being erased.
+      tags: [projects]
+      parameters:
+        - name: project
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [owner]
+              properties:
+                owner:
+                  type: string
+                  format: uuid
+      responses:
+        "200":
+          description: The project under its new owner.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/projects/{project}/retry:
     post:
       operationId: retryProjectSetup
@@ -732,6 +845,50 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+  /api/projects/{project}/create-repo:
+    post:
+      operationId: createProjectRepo
+      summary: Make a new repository for a project.
+      description: |
+        For its owner or a holder of `catalog.projects.manage`, made as that
+        person with their policies: the checks, naming rules, starters and
+        retry of `POST /api/projects` with `new_repo`. The project's one setup
+        record follows the newest repository, so 409 `setup_unfinished` while
+        the last one has a failed or waiting step. 409 `name_taken` with a
+        `suggestion`; the project is left as it was.
+      tags: [projects]
+      parameters:
+        - name: project
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewProjectRepo"
+      responses:
+        "201":
+          description: The project with its new repository and setup steps.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "502":
           $ref: "#/components/responses/Error"
   /api/projects/{project}/members:
     put:
@@ -3966,7 +4123,7 @@ paths:
         `/api/admin/live`, for any signed-in person, scoped to the igloos
         they own. The snapshot and deltas carry only their igloos, with no
         host header, node or address. Topics are `igloos` and `events`
-        (site status and job logs arrive with sites and jobs). Needs the
+        (job logs arrive with jobs). Needs the
         session cookie and an `Origin` naming this server. Counts against
         the same 10 per person and 100 in all; closes with 1008 when the
         session ends.
@@ -11279,10 +11436,10 @@ paths:
       description: |
         The password is sealed with Iglu's keyring and never shown again; it
         leaves Iglu only through the data broker, into the igloo's tmpfs.
-        With `remember: false` nothing is stored: Iglu keeps it in memory
-        until this session ends. 403 `not_allowed` when the source does not
-        take personal credentials; 404 `not_found`; 422 `invalid` naming the
-        field.
+        With `remember: false` it is kept, sealed the same way, only until
+        this session ends, in a table no backup holds. 403 `not_allowed`
+        when the source does not take personal credentials; 404 `not_found`;
+        422 `invalid` naming the field.
       tags: [me]
       parameters:
         - name: source
@@ -14654,7 +14811,8 @@ paths:
       operationId: listAdminSites
       summary: Every hosted site, for Admin → Hosting.
       description: |
-        Needs `hosting.read_all` (spec §24.8). `filter` narrows the list:
+        Needs `hosting.read_all` (spec §24.8). A role limited to part of the
+        organisation lists the sites of the people in it. `filter` narrows the list:
         `firm` (shown to the whole firm), `expiring` (ends within 7 days),
         `down`, `keep_awake`, `sensitive_data` (the igloo has confidential or restricted
         data attached), or empty for all. Viewers count the people who
@@ -17338,7 +17496,7 @@ components:
         remember:
           type: boolean
           default: true
-          description: False keeps it in memory for this session only.
+          description: False keeps it only until this session ends.
     DataCredentialSource:
       type: object
       required: [slug, name, type, environment, classification]
@@ -17647,6 +17805,9 @@ components:
               description: The person may link repositories, archive and (with can_share) set collaborators.
             can_share:
               type: boolean
+            can_change_owner:
+              type: boolean
+              description: The person may give the project another owner; unlike can_manage, also once archived.
     ProjectAccessWarning:
       type: object
       required: [member, repo, message]
@@ -17971,6 +18132,9 @@ components:
         mock:
           type: boolean
           description: True when every external system is simulated (spec §30).
+        insecure_dev:
+          type: boolean
+          description: True when Iglu runs with `IGLU_ALLOW_INSECURE_DEV=1`, which every page says (spec §31).
     ConfigBackups:
       type: object
       required: [path, retention_days, backups]
@@ -18253,6 +18417,9 @@ components:
         display_tz:
           type: string
           description: The IANA zone to show dates and times in (`system.display_tz`).
+        insecure_dev:
+          type: boolean
+          description: True when Iglu runs with `IGLU_ALLOW_INSECURE_DEV=1`, which every page says (spec §31).
         access_starts_on:
           type: string
           format: date
@@ -18592,7 +18759,7 @@ components:
                 description: Why it is left out; empty when included.
     PendingUser:
       type: object
-      required: [id, email, github_login, display_name, department, persona, welcome_note, note, invited_by_name, status, match_method, lookup, flagged, version, created_at, groups, roles]
+      required: [id, email, github_login, display_name, department, persona, welcome_note, note, invited_by_name, status, match_method, lookup, flagged, can_change, version, created_at, groups, roles]
       properties:
         id:
           type: string
@@ -18639,6 +18806,11 @@ components:
         flagged:
           type: boolean
           description: Open for 60 days or more without a sign-in (spec §4.2). It expires after `identity.pending_expiry_days`.
+        can_change:
+          type: boolean
+          description: |
+            Whether you may edit or revoke it. A helper limited to some groups
+            may not when it also gives a role or a group outside theirs.
         last_lookup_at:
           type: string
           format: date-time
@@ -18782,6 +18954,12 @@ components:
         admin_sessions:
           type: integer
           description: Their live sessions signed in with Microsoft, the only ones roles count in.
+        last_admin_action_at:
+          type: string
+          format: date-time
+          description: >-
+            The newest audit event they made with a role held that changed or
+            exported something as an admin; absent when the log holds none.
         last_active_at:
           type: string
           format: date-time
@@ -18878,6 +19056,9 @@ components:
         principal_id:
           type: string
           description: The group's id; absent for `user` and `emergency_list`.
+        principal_name:
+          type: string
+          description: The group's name; absent when there is none to give.
         scope:
           $ref: "#/components/schemas/AssignmentScope"
         how:

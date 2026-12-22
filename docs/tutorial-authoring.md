@@ -92,8 +92,9 @@ data_access.any(source.type == 'smb')
 'groups.manage' in permissions
 ```
 
-A setting whose options have an order compares by it, as in the second line. An expression that
-cannot be worked out counts as false. Give a tutorial for admins the permission it teaches, so
+A setting whose options have an order compares by it, as in the second line. Compare a setting
+that is not simply on or off with a value: `hosting.max_exposure` alone is refused when you save.
+An expression that cannot be worked out for a person counts as false. Give a tutorial for admins the permission it teaches, so
 that only people who can do the task see it.
 
 ## Variables
@@ -175,7 +176,7 @@ ids of their own that are not listed.
 | Admin Downloads | `dlp-pattern-edit`, `dlp-pattern-form`, `dlp-pattern-new`, `dlp-pattern-save`, `dlp-patterns`, `downloads-report` |
 | Admin Hosting | `admin-hosting`, `hosting-action-confirm`, `hosting-admin-list`, `hosting-filters`, `hosting-names-tab`, `hosting-names` |
 | Admin Privacy | `privacy-blockers`, `privacy-erase-result`, `privacy-erase-submit`, `privacy-erase`, `privacy-erasures`, `privacy-export`, `privacy-person`, `privacy-purges`, `privacy-search` |
-| Admins | `admins-list` |
+| Admins | `admins-last-action`, `admins-list` |
 | Ado Push | `ado-push-allow-button`, `ado-push-stop-button`, `ado-push-stop-confirm`, `profile-ado-push` |
 | Approvals | `approvals` |
 | Ask For Data | `ask-data-folders`, `ask-data-igloos`, `ask-data-send` |
@@ -216,6 +217,7 @@ ids of their own that are not listed.
 | Hosting | `host-audience`, `host-dialog`, `host-name`, `host-save`, `host-summary`, `hosting-detected`, `hosting-folder`, `hosting-sites`, `igloo-hosting` |
 | Igloo Data | `igloo-data-ask`, `igloo-data-attach`, `igloo-data-pending`, `igloo-data-restart`, `igloo-data-snippet`, `igloo-data-test`, `igloo-data` |
 | Igloo Page | `igloo-charts`, `igloo-clean-up`, `igloo-crossing`, `igloo-disk-usage`, `igloo-downloads-tab`, `igloo-export-settings`, `igloo-host-unavailable`, `igloo-hosting-tab`, `igloo-now`, `igloo-page`, `igloo-practice`, `igloo-tabs`, `igloo-timeframe`, `igloo-timeline`, `igloo-under-review` |
+| Insecure Bar | `insecure-bar` |
 | Languages | `igloo-change-languages`, `igloo-check-pins`, `igloo-languages`, `igloo-upgrade-confirm` |
 | Learn | `learn-tutorials`, `learn-workspace` |
 | Learning Report | `learning-report-csv`, `learning-report`, `learning-tutorials` |
@@ -243,7 +245,7 @@ ids of their own that are not listed.
 | Policies | `policies-list`, `policies-new`, `policy-edit`, `policy-form`, `policy-save` |
 | Profile | `activate-role-confirm`, `confirm-unlink-button`, `profile-account`, `profile-accounts`, `profile-eligible-roles`, `profile-export-button`, `profile-export`, `profile-import-igloo`, `profile-my-data-link`, `profile-my-data`, `profile-permissions`, `profile-sessions`, `refresh-groups-button`, `sign-out-others-button` |
 | Project Fields | `new-igloo-project-create`, `new-igloo-project`, `project-default-branch`, `project-existing-repos`, `project-name-preview`, `project-new-repo` |
-| Projects | `project-activity`, `project-add-member`, `project-add-repo`, `project-archive`, `project-create`, `project-crossing`, `project-export`, `project-form`, `project-igloos`, `project-list`, `project-members`, `project-new-igloo`, `project-new`, `project-repos`, `project-retry`, `project-setup`, `project-start-from` |
+| Projects | `project-activity`, `project-add-member`, `project-add-repo`, `project-archive`, `project-change-owner`, `project-create-repo-save`, `project-create-repo`, `project-create`, `project-crossing`, `project-edit-save`, `project-edit`, `project-export`, `project-form`, `project-igloos`, `project-list`, `project-members`, `project-new-igloo`, `project-new`, `project-repos`, `project-retry`, `project-setup`, `project-start-from` |
 | Quarantine | `ops-forensic-export`, `ops-quarantine-person`, `ops-quarantine-retry`, `ops-quarantine-stop`, `ops-quarantined-row`, `ops-quarantined`, `ops-release`, `ops-remove-hold`, `ops-view-files` |
 | Repo Catalog | `naming-rule-preview`, `repo-template-upload` |
 | Repos Page | `repos-list`, `repos-providers`, `repos-refresh`, `repos-search` |
@@ -262,7 +264,7 @@ ids of their own that are not listed.
 | Settings Edit | `settings-save` |
 | Setup Wizard | `setup-demo-data`, `setup-progress` |
 | Shared Page | `shared-list` |
-| Shell | `admin-link`, `admin-mode-bar`, `admin-sections`, `approvals-link`, `break-glass-bar`, `freeze-banner`, `learn-link`, `notifications-bell`, `profile-link`, `projects-link`, `repos-link`, `requests-link`, `reviews-link`, `setup-card`, `shared-link`, `sign-out-button`, `status-dot`, `status-incident-banner`, `user-menu` |
+| Shell | `admin-link`, `admin-mode-bar`, `admin-sections`, `approvals-link`, `break-glass-bar`, `freeze-banner`, `learn-link`, `notifications-bell`, `profile-link`, `projects-link`, `repos-link`, `requests-link`, `reviews-link`, `session-ended`, `setup-card`, `shared-link`, `sign-out-button`, `status-dot`, `status-incident-banner`, `user-menu` |
 | Site Not Found | `site-not-found` |
 | Site Page | `site-actions`, `site-address`, `site-ask-publish`, `site-logs`, `site-page`, `site-publish`, `site-qr`, `site-requests`, `site-traffic`, `site-versions`, `site-viewers`, `site-waiting` |
 | Status Admin | `status-admin-components`, `status-admin-new`, `status-admin-override`, `status-admin-posts` |
@@ -275,6 +277,7 @@ ids of their own that are not listed.
 | User Definitions | `users-build-saved` |
 | Users | `users-invitations`, `users-list`, `users-merge`, `users-saved-igloos`, `users-search` |
 | Workspace Logs | `live-workspace-logs` |
+| use Leave Guard | `leave-unsaved` |
 <!-- targets:end -->
 
 ## Checking a tutorial

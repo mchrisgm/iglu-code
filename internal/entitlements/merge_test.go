@@ -3,6 +3,7 @@ package entitlements
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mchrisgm/iglu-code/internal/registry"
@@ -320,4 +321,28 @@ func TestACapSetsAPartWhereMissingMeansUnlimited(t *testing.T) {
 		Restricts: []Source{src("R", "R", 1, `{"hosting.max_days":{"firm":7}}`)},
 	})
 	want(t, got, "hosting.max_days", `{"firm":7,"iglu_users":30}`)
+}
+
+// The example of spec §5.7: default 1, global 2, a policy's 4, ceiling 6.
+func TestTheLayersResolveAsTheSpecsExample(t *testing.T) {
+	running := def("igloos.max_running_igloos", registry.TypeInt, registry.MergeMax, 1)
+	got, err := Compute([]registry.Definition{running}, Input{
+		Global:   raws(`{"igloos.max_running_igloos":2}`),
+		Grants:   []Source{src("Quant Developers", "Quants", 0, `{"igloos.max_running_igloos":4}`)},
+		Ceilings: raws(`{"igloos.max_running_igloos":6}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want(t, got, running.Key, "4")
+	var steps []string
+	for _, s := range got[running.Key].Steps {
+		steps = append(steps, string(s.Layer)+" "+string(s.Value))
+	}
+	if have := strings.Join(steps, ", "); have != "default 1, global 2, grant 4, ceiling 6" {
+		t.Errorf("steps = %s", have)
+	}
+	if from := got[running.Key].From(); from.Policy != "Quant Developers" {
+		t.Errorf("4 comes from %+v", from)
+	}
 }

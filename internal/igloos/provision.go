@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
@@ -342,7 +343,7 @@ func (b *build) run(ctx context.Context) error {
 			values.Set("hostname", "iglu-"+plan.Name)
 			values.Set("description", description(b.id, plan.Upn))
 		}
-		return pve.Configure(ctx, node, vmid, values)
+		return svc.setSize(ctx, node, vmid, size, have, values)
 	})
 	if err != nil {
 		return err
@@ -433,14 +434,46 @@ func sizeConfig(size sizes, have map[string]string) url.Values {
 		}
 	}
 	switch {
-	case size.Docker && have["features"] != "nesting=1":
-		// Proxmox lets only root@pam change feature flags other than nesting.
-		// shortcut: no keyctl=1 yet (spec §12.2 asks for it with docker, #128); it
-		// needs iglu-hostd, which runs as root on the node and arrives with
-		// drive mounts (§8.5, P1). Until then docker gets nesting only.
+	case size.Docker && !strings.Contains(have["features"], "nesting=1"):
+		// keyctl=1 is setSize's: Proxmox lets only root@pam change it.
 		v.Set("features", "nesting=1")
 	case !size.Docker && have["features"] != "":
 		v.Set("delete", "features")
 	}
 	return v
+}
+
+// setSize applies values, made for size from what the container has, and has
+// the node's iglu-hostd set or clear keyctl=1, which docker needs and Proxmox
+// lets no API token change (spec §12.2). On a node without a helper docker
+// gets nesting=1 alone, which is logged. The container must be stopped.
+func (s *Service) setSize(ctx context.Context, node string, vmid int, size sizes, have map[string]string, values url.Values) error {
+	keyctl := strings.Contains(have["features"], "keyctl=1")
+	setDocker := func() error {
+		if s.Drives == nil {
+			return hostapi.ErrNoHelper
+		}
+		host, err := s.Drives.Hosts.For(node)
+		if err != nil {
+			return err
+		}
+		return host.SetDocker(ctx, hostapi.Docker{VMID: vmid, On: size.Docker})
+	}
+	if keyctl && !size.Docker {
+		if err := setDocker(); err != nil {
+			return fmt.Errorf("docker could not be turned off: %w", err)
+		}
+		values.Del("delete") // the helper removed the flags, the only key ever deleted here
+	}
+	if len(values) > 0 {
+		if err := s.pve.Configure(ctx, node, vmid, values); err != nil {
+			return err
+		}
+	}
+	if size.Docker && !keyctl {
+		if err := setDocker(); err != nil {
+			slog.WarnContext(ctx, "docker may not start containers in an igloo: its node's iglu-hostd did not set keyctl", "event", "igloo.keyctl_missing", "node", node, "vmid", vmid, "error", err.Error())
+		}
+	}
+	return nil
 }

@@ -192,3 +192,11 @@ func mustJSON(t *testing.T, v any) string {
 	}
 	return string(b)
 }
+
+func TestACheckOutlivesTheRequestThatAskedForIt(t *testing.T) {
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := runCheck(gone, func(ctx context.Context) error { return ctx.Err() }); err != nil {
+		t.Fatalf("err = %v", err)
+	}
+}

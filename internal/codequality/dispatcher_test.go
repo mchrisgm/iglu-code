@@ -216,3 +216,57 @@ echo '[]' >"$report"
 		t.Error("off still ran gitleaks")
 	}
 }
+
+// The real pre-commit and nbstripout take a notebook's outputs out before
+// they are committed (spec §12.12).
+func TestNotebookOutputsAreTakenOutBeforeACommit(t *testing.T) {
+	for _, tool := range []string{"git", "sh", "pre-commit", "nbstripout"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip("needs " + tool) // CI installs both at the template's versions
+		}
+	}
+	dispatcher, err := filepath.Abs("../../deploy/template/iglu-hooks")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, repo := t.TempDir(), t.TempDir()
+	write := func(path, text string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	profile := Profile{Hooks: []string{"nbstripout"}}
+	write(filepath.Join(cfg, "pre-commit-config.yaml"), PreCommitConfig(profile))
+	write(filepath.Join(cfg, "fixes"), Fixes(profile))
+	write(filepath.Join(cfg, "mode"), "enforce\n")
+	write(filepath.Join(repo, "pnl.ipynb"), `{"cells": [{"cell_type": "code", "execution_count": 3, "id": "a1", "metadata": {}, "source": ["print(pnl)"],
+		"outputs": [{"name": "stdout", "output_type": "stream", "text": ["desk 7 lost 41 million\n"]}]}],
+		"metadata": {}, "nbformat": 4, "nbformat_minor": 5}`)
+	git := func(args ...string) (string, error) {
+		cmd := exec.Command("git", args...) //nolint:gosec // fixed git commands in a test repository
+		cmd.Dir = repo
+		cmd.Env = append(os.Environ(), "IGLU_CODE_QUALITY="+cfg, "IGLU_HOOKS_SPOOL="+t.TempDir(), "PRE_COMMIT_HOME="+t.TempDir(),
+			"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	for _, args := range [][]string{{"init", "-q"}, {"config", "user.email", "t@example.invalid"}, {"config", "user.name", "t"},
+		{"config", "core.hooksPath", dispatcher}, {"add", "pnl.ipynb"}} {
+		if out, err := git(args...); err != nil {
+			t.Fatal(out)
+		}
+	}
+	if out, err := git("commit", "-qm", "with outputs"); err == nil || !strings.Contains(out, "nbstripout removed their outputs") {
+		t.Fatalf("a notebook with outputs was committed: %v %s", err, out)
+	}
+	if out, err := git("add", "pnl.ipynb"); err != nil {
+		t.Fatal(out)
+	}
+	if out, err := git("commit", "-qm", "without"); err != nil {
+		t.Fatalf("the cleaned notebook: %v %s", err, out)
+	}
+	if out, err := git("show", "HEAD:pnl.ipynb"); err != nil || strings.Contains(out, "41 million") || !strings.Contains(out, "print(pnl)") {
+		t.Errorf("committed %s, %v", out, err)
+	}
+}

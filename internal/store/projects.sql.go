@@ -133,6 +133,10 @@ INSERT INTO project_setups (project_id, location_id, naming_rule_id, template_id
     default_branch, repo_step, team_step, commit_step, problem)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
     $8, $9, $10, $11, $12)
+ON CONFLICT (project_id) DO UPDATE SET location_id = excluded.location_id, naming_rule_id = excluded.naming_rule_id,
+    template_id = excluded.template_id, provider = excluded.provider, full_name = excluded.full_name,
+    visibility = excluded.visibility, default_branch = excluded.default_branch, repo_step = excluded.repo_step,
+    team_step = excluded.team_step, commit_step = excluded.commit_step, problem = excluded.problem, updated_at = now()
 `
 
 type InsertProjectSetupParams struct {
@@ -171,7 +175,7 @@ func (q *Queries) InsertProjectSetup(ctx context.Context, arg InsertProjectSetup
 const insertRepoTemplateArchive = `-- name: InsertRepoTemplateArchive :exec
 INSERT INTO repo_template_archives (sha256, sealed, bytes, files, uploaded_by)
 VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT (sha256) DO NOTHING
+ON CONFLICT (sha256) DO UPDATE SET created_at = now()
 `
 
 type InsertRepoTemplateArchiveParams struct {
@@ -191,6 +195,38 @@ func (q *Queries) InsertRepoTemplateArchive(ctx context.Context, arg InsertRepoT
 		arg.UploadedBy,
 	)
 	return err
+}
+
+const keepAsProjectMember = `-- name: KeepAsProjectMember :exec
+INSERT INTO project_members (project_id, user_id, added_by)
+SELECT $1, u.id, $2 FROM users u WHERE u.id = $3 AND u.status = 'active'
+    AND NOT EXISTS (SELECT 1 FROM privacy_erasures e WHERE e.user_id = u.id AND e.finished_at IS NULL)
+ON CONFLICT DO NOTHING
+`
+
+type KeepAsProjectMemberParams struct {
+	ProjectID pgtype.UUID
+	AddedBy   pgtype.UUID
+	UserID    pgtype.UUID
+}
+
+// A former owner stays as a collaborator, unless suspended or being erased.
+func (q *Queries) KeepAsProjectMember(ctx context.Context, arg KeepAsProjectMemberParams) error {
+	_, err := q.db.Exec(ctx, keepAsProjectMember, arg.ProjectID, arg.AddedBy, arg.UserID)
+	return err
+}
+
+const mayOwnProject = `-- name: MayOwnProject :one
+SELECT EXISTS (SELECT 1 FROM users u WHERE u.id = $1 AND u.status = 'active'
+    AND NOT EXISTS (SELECT 1 FROM privacy_erasures e WHERE e.user_id = u.id AND e.finished_at IS NULL))
+`
+
+// Active and not being erased.
+func (q *Queries) MayOwnProject(ctx context.Context, id pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, mayOwnProject, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const owedStarter = `-- name: OwedStarter :one
@@ -521,6 +557,51 @@ func (q *Queries) ProjectsOf(ctx context.Context, arg ProjectsOfParams) ([]Proje
 	return items, nil
 }
 
+const purgeRepoTemplateArchives = `-- name: PurgeRepoTemplateArchives :many
+DELETE FROM repo_template_archives a
+WHERE a.created_at < now() - interval '24 hours'
+  AND NOT EXISTS (SELECT 1 FROM repo_templates t WHERE t.ref = a.sha256)
+  AND NOT EXISTS (SELECT 1 FROM change_requests c WHERE c.status IN ('pending', 'approved') AND strpos(c.body::text, a.sha256) > 0)
+  AND NOT EXISTS (SELECT 1 FROM object_versions v WHERE v.object_type = 'repo_template' AND strpos(v.json::text, a.sha256) > 0)
+RETURNING a.sha256
+`
+
+// Uploads over a day old that no template names, no change still to be
+// applied carries and no earlier version of a template would bring back.
+func (q *Queries) PurgeRepoTemplateArchives(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, purgeRepoTemplateArchives)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var sha256 string
+		if err := rows.Scan(&sha256); err != nil {
+			return nil, err
+		}
+		items = append(items, sha256)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const removeProjectMember = `-- name: RemoveProjectMember :exec
+DELETE FROM project_members WHERE project_id = $1 AND user_id = $2
+`
+
+type RemoveProjectMemberParams struct {
+	ProjectID pgtype.UUID
+	UserID    pgtype.UUID
+}
+
+func (q *Queries) RemoveProjectMember(ctx context.Context, arg RemoveProjectMemberParams) error {
+	_, err := q.db.Exec(ctx, removeProjectMember, arg.ProjectID, arg.UserID)
+	return err
+}
+
 const removeProjectRepo = `-- name: RemoveProjectRepo :execrows
 DELETE FROM project_repos WHERE project_id = $1 AND provider = $2 AND full_name = $3
 `
@@ -640,6 +721,24 @@ func (q *Queries) SetProjectMembers(ctx context.Context, arg SetProjectMembersPa
 	return err
 }
 
+const setProjectOwner = `-- name: SetProjectOwner :execrows
+UPDATE projects SET owner_id = $1 WHERE id = $2 AND owner_id = $3
+`
+
+type SetProjectOwnerParams struct {
+	OwnerID pgtype.UUID
+	ID      pgtype.UUID
+	Was     pgtype.UUID
+}
+
+func (q *Queries) SetProjectOwner(ctx context.Context, arg SetProjectOwnerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setProjectOwner, arg.OwnerID, arg.ID, arg.Was)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setProjectSetupSteps = `-- name: SetProjectSetupSteps :exec
 UPDATE project_setups SET team_step = $1, commit_step = $2, problem = $3, updated_at = now()
 WHERE project_id = $4
@@ -660,4 +759,29 @@ func (q *Queries) SetProjectSetupSteps(ctx context.Context, arg SetProjectSetupS
 		arg.ProjectID,
 	)
 	return err
+}
+
+const updateProject = `-- name: UpdateProject :execrows
+UPDATE projects SET name = $1, description = $2, group_id = $3
+WHERE id = $4 AND archived_at IS NULL
+`
+
+type UpdateProjectParams struct {
+	Name        string
+	Description string
+	GroupID     pgtype.UUID
+	ID          pgtype.UUID
+}
+
+func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateProject,
+		arg.Name,
+		arg.Description,
+		arg.GroupID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

@@ -29,6 +29,8 @@ test('an admin sees who holds a role and signs one of them out everywhere', asyn
   await expect(mine).toContainText('Whole organisation')
   await expect(mine).toContainText('Signs in with Microsoft')
   await expect(row).toContainText(/\d+ admin sessions?, last active/)
+  // When they last acted as an admin (issue 59).
+  await expect(row).toContainText(/Last admin action|No admin action on record/)
   // You sign yourself out from Profile, not here.
   await expect(mine.getByRole('button')).toHaveCount(0)
   await settled(page)

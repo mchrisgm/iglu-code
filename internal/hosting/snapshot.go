@@ -300,10 +300,22 @@ func blobContext(site pgtype.UUID, sum []byte) []byte {
 	return append(append([]byte("iglu-site-blob:"), site.Bytes[:]...), sum...)
 }
 
-// largeFile and up is read and decrypted at most len(largeLoads) at a time.
-const largeFile = 8 << 20
+const (
+	// largeFile and up is read and decrypted at most len(largeLoads) at a time,
+	// and is part of largeHeld.
+	largeFile = 8 << 20
+	// largeHeld is how much of different large files is held in memory at once:
+	// one file of any size, or several up to this.
+	largeHeld = 1 << 30
+	// stalled ends an answer whose browser takes nothing for this long, so it
+	// does not hold a file for ever.
+	stalled = time.Minute
+)
 
-var largeLoads = make(chan struct{}, 2)
+var (
+	largeLoads = make(chan struct{}, 2)
+	errBusy    = errors.New("hosting: too many large files are being served")
+)
 
 // snapshots caches the live manifest of each snapshot site, and holds the
 // files being served now.
@@ -311,6 +323,8 @@ type snapshots struct {
 	mu   sync.Mutex
 	byID map[[16]byte]snapshotFiles
 	open map[string]*sharedBody // by site and content
+	// large is the total size of the large files in open.
+	large int64
 }
 
 // sharedBody is one file's content in memory, for every request serving it.
@@ -323,10 +337,19 @@ type sharedBody struct {
 
 // body returns a file's content, loading it only if no request is serving it
 // now. Call release once the response is written.
-func (c *snapshots) body(key string, large bool, load func() ([]byte, error)) (data []byte, release func(), err error) {
+func (c *snapshots) body(key string, size int64, load func() ([]byte, error)) (data []byte, release func(), err error) {
+	large := size >= largeFile
+	if !large {
+		size = 0
+	}
 	c.mu.Lock()
 	b := c.open[key]
 	if b == nil {
+		if large && c.large > 0 && c.large+size > largeHeld {
+			c.mu.Unlock()
+			return nil, func() {}, errBusy
+		}
+		c.large += size
 		if c.open == nil {
 			c.open = map[string]*sharedBody{}
 		}
@@ -347,8 +370,25 @@ func (c *snapshots) body(key string, large bool, load func() ([]byte, error)) (d
 		defer c.mu.Unlock()
 		if b.users--; b.users == 0 {
 			delete(c.open, key)
+			c.large -= size
 		}
 	}, b.err
+}
+
+// answer is a published file on its way to a browser. It ends once the request
+// does, so a viewer who loses the site gets no more of it (spec §24.6).
+type answer struct {
+	io.ReadSeeker
+	ctx  context.Context //nolint:containedctx // it lives as long as the request
+	conn *http.ResponseController
+}
+
+func (a answer) Read(p []byte) (int, error) {
+	if err := a.ctx.Err(); err != nil {
+		return 0, err
+	}
+	_ = a.conn.SetWriteDeadline(time.Now().Add(stalled)) // a test's recorder has none
+	return a.ReadSeeker.Read(p)
 }
 
 // has says whether an If-None-Match header names etag (RFC 9110 §13.1.2).
@@ -426,7 +466,7 @@ func (s *Service) Snapshot(site store.Site) http.Handler {
 		raw, _ := hex.DecodeString(entry.SHA256)
 		// Others may wait on this load, so it outlives the request that began it.
 		ctx := context.WithoutCancel(r.Context())
-		body, release, err := s.snaps.body(string(site.ID.Bytes[:])+string(raw), entry.Size >= largeFile, func() ([]byte, error) {
+		body, release, err := s.snaps.body(string(site.ID.Bytes[:])+string(raw), entry.Size, func() ([]byte, error) {
 			sealed, err := store.New(s.pool).SiteBlob(ctx, store.SiteBlobParams{SiteID: site.ID, Sha256: raw})
 			if err != nil {
 				return nil, err
@@ -434,12 +474,20 @@ func (s *Service) Snapshot(site store.Site) http.Handler {
 			return s.Keys.Open(sealed, blobContext(site.ID, raw))
 		})
 		defer release()
+		if errors.Is(err, errBusy) {
+			w.Header().Del("ETag")
+			w.Header().Set("Retry-After", "30")
+			render(w, http.StatusServiceUnavailable, pageBusy, map[string]string{"Name": site.Name})
+			return
+		}
 		if err != nil {
 			w.Header().Del("ETag")
 			render(w, http.StatusBadGateway, pageDown, map[string]string{"Name": site.Name})
 			return
 		}
-		http.ServeContent(w, r, path.Base(served), files.at, bytes.NewReader(body))
+		conn := http.NewResponseController(w)
+		defer func() { _ = conn.SetWriteDeadline(time.Time{}) }() // the connection may serve another request
+		http.ServeContent(w, r, path.Base(served), files.at, answer{bytes.NewReader(body), r.Context(), conn})
 	})
 }
 

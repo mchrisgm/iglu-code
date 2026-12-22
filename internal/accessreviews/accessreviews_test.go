@@ -1,15 +1,19 @@
 package accessreviews
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/store/storetest"
@@ -281,6 +285,33 @@ func TestARemovalCanTakeEffectAtOnce(t *testing.T) {
 	}
 }
 
+func TestARemovalThatLeavesTooFewAdminsIsRefused(t *testing.T) {
+	pool := newPool(t)
+	ctx := t.Context()
+	owner, member := person(t, pool, "Owner"), person(t, pool, "Member")
+	group := row(t, pool, `INSERT INTO groups (name) VALUES ('Platform') RETURNING id::text`)
+	sqlDo(t, pool, `INSERT INTO group_owners (group_id, user_id) VALUES ($1, $2)`, group, owner)
+	sqlDo(t, pool, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, group, member)
+	s := New(pool)
+	s.Now = func() time.Time { return day0 }
+	s.RemoveNow = func(context.Context) bool { return true }
+	s.KeepAdmins = func(_ context.Context, _ pgx.Tx, change func() error) error {
+		if err := change(); err != nil {
+			return err
+		}
+		return errors.New("too few admins")
+	}
+	if _, err := s.Create(ctx, Draft{Name: "Platform", GroupIDs: []string{group}, ReviewerRule: "group_owners", Cadence: "one_off",
+		StartAt: day0, DueAt: day0.AddDate(0, 0, 7), AutoAction: "keep"}, owner); err != nil {
+		t.Fatal(err)
+	}
+	items, _ := s.Mine(ctx, Reviewer{UserID: owner})
+	got, err := s.Decide(ctx, items[0].ID, Reviewer{UserID: owner}, Action{Decision: "remove", Reason: "Moved team"})
+	if err != nil || got.ApplyError != "Not removed: too few admins" || count(t, pool, `SELECT count(*) FROM group_members`) != 1 {
+		t.Fatalf("remove = %+v, %v", got, err)
+	}
+}
+
 func TestTheSweepStartsRemindsAndClosesRecurringReviews(t *testing.T) {
 	pool := newPool(t)
 	ctx := t.Context()
@@ -457,12 +488,36 @@ func TestTheSweeperAppliesRemovalsACloseLeftBehind(t *testing.T) {
 	sqlDo(t, pool, `UPDATE access_review_items SET decision = 'remove', decided_at = now() WHERE campaign_id = $1`, c.ID)
 	sqlDo(t, pool, `UPDATE access_review_campaigns SET status = 'closed', closed_at = now() WHERE id = $1`, c.ID)
 
+	keys, err := keyring.Parse("k1:" + base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Audit = audit.New(pool, keys)
 	w := Sweeper{Reviews: s, Notify: notify.New(pool), Holders: func(context.Context, string) ([]string, error) { return nil, nil }}
+	// The database refuses for a while: the item says so and is tried again.
+	sqlDo(t, pool, `CREATE FUNCTION busy() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'busy'; END $$`)
+	sqlDo(t, pool, `CREATE TRIGGER busy BEFORE DELETE ON group_members FOR EACH ROW EXECUTE FUNCTION busy()`)
+	for range 2 {
+		if err := w.Once(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := count(t, pool, `SELECT count(*) FROM access_review_items WHERE campaign_id = $1 AND applied_at IS NULL AND apply_error LIKE 'Not removed yet%'`, c.ID); n != 1 {
+		t.Fatalf("items waiting = %d", n)
+	}
+	sqlDo(t, pool, `DROP TRIGGER busy ON group_members`)
 	if err := w.Once(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if n := count(t, pool, `SELECT count(*) FROM group_members WHERE group_id = $1`, group); n != 0 {
 		t.Fatalf("members left = %d", n)
+	}
+	// One close, one failure and one success are on record, however many sweeps it took.
+	for what, want := range map[string]int{"action = 'access_review.close'": 1, "action = 'access_review.remove' AND outcome = 'failure'": 1,
+		"action = 'access_review.remove' AND outcome = 'success'": 1} {
+		if n := count(t, pool, `SELECT count(*) FROM audit_events WHERE `+what); n != want {
+			t.Errorf("%s: %d events, want %d", what, n, want)
+		}
 	}
 	if n := count(t, pool, `SELECT count(*) FROM access_review_items WHERE campaign_id = $1 AND applied_at IS NOT NULL`, c.ID); n != 1 {
 		t.Fatalf("items applied = %d", n)

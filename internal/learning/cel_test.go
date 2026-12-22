@@ -40,9 +40,16 @@ func TestExpressionsReadTheEntitlements(t *testing.T) {
 }
 
 func TestBadExpressionsAreRefusedWhenSaved(t *testing.T) {
-	for _, expr := range []string{"nope.field", "igloos.max_igloos +", "1 + 2", "'x'", "size('" + string(make([]byte, 600)) + "')"} {
+	for _, expr := range []string{"nope.field", "igloos.max_igloos +", "1 + 2", "'x'", "size('" + string(make([]byte, 600)) + "')",
+		// A field alone that is not on or off never holds, and neither does one that is not there.
+		"hosting.max_exposure", "igloos.max_igloos", "hosting.nope"} {
 		if checkExpr(expr) == nil {
 			t.Errorf("%q accepted", expr)
+		}
+	}
+	for _, expr := range []string{"hosting.enabled", "!hosting.enabled", "hosting.max_exposure == 'firm'"} {
+		if err := checkExpr(expr); err != nil {
+			t.Errorf("%q refused: %v", expr, err)
 		}
 	}
 }

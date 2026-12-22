@@ -47,8 +47,8 @@ type counterpart struct {
 
 // Request asks for user to cross the barrier between them and other for
 // days, for reason; with on, only to reach that resource of other's. The
-// barrier is the first between them that no crossing in force opens; it
-// must allow crossings.
+// barrier is the first between them with no crossing in force or waiting, so
+// several barriers can be asked for at once; it must allow crossings.
 func (s *Service) Request(ctx context.Context, user, other, reason string, days int, on ...Resource) (Crossing, error) {
 	reason = strings.TrimSpace(reason)
 	if n := utf8.RuneCountInString(reason); n < 10 || n > 1000 {
@@ -61,12 +61,22 @@ func (s *Service) Request(ctx context.Context, user, other, reason string, days 
 	if u.Scan(user) != nil || o.Scan(other) != nil || user == other {
 		return Crossing{}, invalid("counterpart", "Choose the person on the other side.")
 	}
-	stop, err := s.between(ctx, user, other, true, on)
+	q := store.New(s.pool)
+	target, resource := counterpart{Type: "user", ID: other}, ""
+	if len(on) > 0 {
+		target, resource = counterpart{Type: "resource", Kind: on[0].Kind, ID: on[0].ID, Owner: other}, on[0].key()
+	}
+	stop, err := s.between(ctx, user, other, func(b pgtype.UUID) (bool, error) {
+		if open, err := q.ActiveCrossing(ctx, store.ActiveCrossingParams{BarrierID: b, A: user, B: other, Resources: keys(on)}); err != nil || open {
+			return open, err
+		}
+		return q.OpenCrossing(ctx, store.OpenCrossingParams{BarrierID: b, A: user, B: other, Resource: resource})
+	})
 	if err == nil && stop == nil {
-		// Either nothing is between them, or crossings open all of it.
+		// Either nothing is between them, or every barrier has its crossing.
 		var crossed *Stop
-		if crossed, err = s.between(ctx, user, other, false, nil); crossed != nil {
-			return Crossing{}, &Problem{Code: "duplicate", Message: "A crossing between you is already in force."}
+		if crossed, err = s.between(ctx, user, other, nil); crossed != nil {
+			return Crossing{}, &Problem{Code: "duplicate", Message: "A crossing between you is already waiting or in force."}
 		}
 	}
 	if _, unknown := errors.AsType[*groups.Problem](err); unknown {
@@ -81,20 +91,8 @@ func (s *Service) Request(ctx context.Context, user, other, reason string, days 
 	case stop.Mode == Block:
 		return Crossing{}, &Problem{Code: "not_crossable", Message: fmt.Sprintf("The barrier %q blocks outright and cannot be crossed.", stop.Name)}
 	}
-	q := store.New(s.pool)
 	var barrier pgtype.UUID
 	_ = barrier.Scan(stop.BarrierID)
-	target, resource := counterpart{Type: "user", ID: other}, ""
-	if len(on) > 0 {
-		target, resource = counterpart{Type: "resource", Kind: on[0].Kind, ID: on[0].ID, Owner: other}, on[0].key()
-	}
-	open, err := q.OpenCrossing(ctx, store.OpenCrossingParams{BarrierID: barrier, A: user, B: other, Resource: resource})
-	if err != nil {
-		return Crossing{}, fmt.Errorf("barriers: crossing: %w", err)
-	}
-	if open {
-		return Crossing{}, &Problem{Code: "duplicate", Message: "A crossing between you is already waiting or in force."}
-	}
 	who, _ := json.Marshal(target) // always marshals
 	id, err := q.InsertBarrierCrossing(ctx, store.InsertBarrierCrossingParams{BarrierID: barrier, UserID: u, CounterpartJson: who,
 		Reason: reason, Days: int32(days)}) //nolint:gosec // G115: 1 to 30
