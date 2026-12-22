@@ -2184,12 +2184,15 @@ func (e LiveIglooSiteExposure) Valid() bool {
 // Defines values for LiveSessionKind.
 const (
 	Browser LiveSessionKind = "browser"
+	Tunnel  LiveSessionKind = "tunnel"
 )
 
 // Valid indicates whether the value is a known member of the LiveSessionKind enum.
 func (e LiveSessionKind) Valid() bool {
 	switch e {
 	case Browser:
+		return true
+	case Tunnel:
 		return true
 	default:
 		return false
@@ -9082,7 +9085,10 @@ type LiveHeader struct {
 	SitesDown int `json:"sitesDown"`
 
 	// SitesUp Hosted sites that answer.
-	SitesUp int           `json:"sitesUp"`
+	SitesUp int `json:"sitesUp"`
+
+	// Tunnels Ports and sites the iglu command has open.
+	Tunnels int           `json:"tunnels"`
 	Workers *[]LiveWorker `json:"workers"`
 }
 
@@ -9237,11 +9243,15 @@ type LiveNode struct {
 
 // LiveSession Someone using an igloo now.
 type LiveSession struct {
-	App    string             `json:"app"`
-	Kind   LiveSessionKind    `json:"kind"`
-	Since  time.Time          `json:"since"`
-	User   string             `json:"user"`
-	UserId openapi_types.UUID `json:"userId"`
+	// App The workspace app, or for a tunnel its port or site.
+	App string `json:"app"`
+
+	// Id A tunnel's id, for ending it. Browser sessions have none.
+	Id     *openapi_types.UUID `json:"id,omitempty"`
+	Kind   LiveSessionKind     `json:"kind"`
+	Since  time.Time           `json:"since"`
+	User   string              `json:"user"`
+	UserId openapi_types.UUID  `json:"userId"`
 }
 
 // LiveSessionKind defines model for LiveSession.Kind.
@@ -16749,6 +16759,9 @@ type ServerInterface interface {
 	// GetIglooTimeline What happened to an igloo, newest first.
 	// (GET /api/igloos/{id}/timeline)
 	GetIglooTimeline(w http.ResponseWriter, r *http.Request, id IglooId, params GetIglooTimelineParams)
+	// KillTunnel Close a tunnel the iglu command has into an igloo.
+	// (DELETE /api/igloos/{id}/tunnels/{tunnel})
+	KillTunnel(w http.ResponseWriter, r *http.Request, id IglooId, tunnel openapi_types.UUID)
 	// GetUnsavedWork Repositories in a running igloo holding work on no remote.
 	// (GET /api/igloos/{id}/unsaved-work)
 	GetUnsavedWork(w http.ResponseWriter, r *http.Request, id IglooId)
@@ -16998,6 +17011,9 @@ type ServerInterface interface {
 	// RollbackSite Serve an earlier published version again.
 	// (POST /api/sites/{site}/versions/{number}/rollback)
 	RollbackSite(w http.ResponseWriter, r *http.Request, site SiteId, number int)
+	// OpenTunnel The iglu command's tunnel (WebSocket).
+	// (GET /api/tunnel)
+	OpenTunnel(w http.ResponseWriter, r *http.Request)
 	// GetTutorialImage A tutorial step's picture.
 	// (GET /api/tutorial-images/{image})
 	GetTutorialImage(w http.ResponseWriter, r *http.Request, image string)
@@ -30178,6 +30194,41 @@ func (siw *ServerInterfaceWrapper) GetIglooTimeline(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// KillTunnel operation middleware
+func (siw *ServerInterfaceWrapper) KillTunnel(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "tunnel" -------------
+	var tunnel openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tunnel", r.PathValue("tunnel"), &tunnel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tunnel", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.KillTunnel(w, r, id, tunnel)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetUnsavedWork operation middleware
 func (siw *ServerInterfaceWrapper) GetUnsavedWork(w http.ResponseWriter, r *http.Request) {
 
@@ -32018,6 +32069,20 @@ func (siw *ServerInterfaceWrapper) RollbackSite(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// OpenTunnel operation middleware
+func (siw *ServerInterfaceWrapper) OpenTunnel(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OpenTunnel(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetTutorialImage operation middleware
 func (siw *ServerInterfaceWrapper) GetTutorialImage(w http.ResponseWriter, r *http.Request) {
 
@@ -32692,6 +32757,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/device/requests/{user_code}/approve", wrapper.ApproveDeviceRequest)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/device/requests/{user_code}/deny", wrapper.DenyDeviceRequest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/cli/igloos", wrapper.ListCliIgloos)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/tunnel", wrapper.OpenTunnel)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/igloos/{id}/tunnels/{tunnel}", wrapper.KillTunnel)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/roles", wrapper.ListRoles)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/roles", wrapper.CreateRole)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/roles/{id}", wrapper.DeleteRole)
@@ -60498,6 +60565,65 @@ func (response GetIglooTimeline404JSONResponse) VisitGetIglooTimelineResponse(w 
 	return err
 }
 
+type KillTunnelRequestObject struct {
+	Id     IglooId            `json:"id"`
+	Tunnel openapi_types.UUID `json:"tunnel"`
+}
+
+type KillTunnelResponseObject interface {
+	VisitKillTunnelResponse(w http.ResponseWriter) error
+}
+
+type KillTunnel204Response struct {
+}
+
+func (response KillTunnel204Response) VisitKillTunnelResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type KillTunnel401JSONResponse struct{ ErrorJSONResponse }
+
+func (response KillTunnel401JSONResponse) VisitKillTunnelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KillTunnel403JSONResponse Error
+
+func (response KillTunnel403JSONResponse) VisitKillTunnelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KillTunnel404JSONResponse Error
+
+func (response KillTunnel404JSONResponse) VisitKillTunnelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetUnsavedWorkRequestObject struct {
 	Id IglooId `json:"id"`
 }
@@ -65490,6 +65616,77 @@ func (response RollbackSite409JSONResponse) VisitRollbackSiteResponse(w http.Res
 	return err
 }
 
+type OpenTunnelRequestObject struct {
+}
+
+type OpenTunnelResponseObject interface {
+	VisitOpenTunnelResponse(w http.ResponseWriter) error
+}
+
+type OpenTunnel101Response struct {
+}
+
+func (response OpenTunnel101Response) VisitOpenTunnelResponse(w http.ResponseWriter) error {
+	w.WriteHeader(101)
+	return nil
+}
+
+type OpenTunnel401JSONResponse struct{ ErrorJSONResponse }
+
+func (response OpenTunnel401JSONResponse) VisitOpenTunnelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenTunnel403JSONResponse Error
+
+func (response OpenTunnel403JSONResponse) VisitOpenTunnelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenTunnel429JSONResponse Error
+
+func (response OpenTunnel429JSONResponse) VisitOpenTunnelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenTunnel503JSONResponse Error
+
+func (response OpenTunnel503JSONResponse) VisitOpenTunnelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetTutorialImageRequestObject struct {
 	Image string `json:"image"`
 }
@@ -67248,6 +67445,9 @@ type StrictServerInterface interface {
 	// GetIglooTimeline What happened to an igloo, newest first.
 	// (GET /api/igloos/{id}/timeline)
 	GetIglooTimeline(ctx context.Context, request GetIglooTimelineRequestObject) (GetIglooTimelineResponseObject, error)
+	// KillTunnel Close a tunnel the iglu command has into an igloo.
+	// (DELETE /api/igloos/{id}/tunnels/{tunnel})
+	KillTunnel(ctx context.Context, request KillTunnelRequestObject) (KillTunnelResponseObject, error)
 	// GetUnsavedWork Repositories in a running igloo holding work on no remote.
 	// (GET /api/igloos/{id}/unsaved-work)
 	GetUnsavedWork(ctx context.Context, request GetUnsavedWorkRequestObject) (GetUnsavedWorkResponseObject, error)
@@ -67497,6 +67697,9 @@ type StrictServerInterface interface {
 	// RollbackSite Serve an earlier published version again.
 	// (POST /api/sites/{site}/versions/{number}/rollback)
 	RollbackSite(ctx context.Context, request RollbackSiteRequestObject) (RollbackSiteResponseObject, error)
+	// OpenTunnel The iglu command's tunnel (WebSocket).
+	// (GET /api/tunnel)
+	OpenTunnel(ctx context.Context, request OpenTunnelRequestObject) (OpenTunnelResponseObject, error)
 	// GetTutorialImage A tutorial step's picture.
 	// (GET /api/tutorial-images/{image})
 	GetTutorialImage(ctx context.Context, request GetTutorialImageRequestObject) (GetTutorialImageResponseObject, error)
@@ -77574,6 +77777,33 @@ func (sh *strictHandler) GetIglooTimeline(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// KillTunnel operation middleware
+func (sh *strictHandler) KillTunnel(w http.ResponseWriter, r *http.Request, id IglooId, tunnel openapi_types.UUID) {
+	var request KillTunnelRequestObject
+
+	request.Id = id
+	request.Tunnel = tunnel
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.KillTunnel(ctx, request.(KillTunnelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "KillTunnel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(KillTunnelResponseObject); ok {
+		if err := validResponse.VisitKillTunnelResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetUnsavedWork operation middleware
 func (sh *strictHandler) GetUnsavedWork(w http.ResponseWriter, r *http.Request, id IglooId) {
 	var request GetUnsavedWorkRequestObject
@@ -79826,6 +80056,30 @@ func (sh *strictHandler) RollbackSite(w http.ResponseWriter, r *http.Request, si
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RollbackSiteResponseObject); ok {
 		if err := validResponse.VisitRollbackSiteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// OpenTunnel operation middleware
+func (sh *strictHandler) OpenTunnel(w http.ResponseWriter, r *http.Request) {
+	var request OpenTunnelRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.OpenTunnel(ctx, request.(OpenTunnelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "OpenTunnel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(OpenTunnelResponseObject); ok {
+		if err := validResponse.VisitOpenTunnelResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

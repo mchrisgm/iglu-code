@@ -1464,6 +1464,22 @@ type TrainingDue struct {
 	CreatedAt  pgtype.Timestamptz
 }
 
+type Tunnel struct {
+	ID          pgtype.UUID
+	UserID      pgtype.UUID
+	IglooID     pgtype.UUID
+	TokenID     pgtype.UUID
+	SiteID      pgtype.UUID
+	Port        pgtype.Int4
+	OpenedAt    pgtype.Timestamptz
+	SeenAt      pgtype.Timestamptz
+	ClosedAt    pgtype.Timestamptz
+	CloseReason string
+	BytesIn     int64
+	BytesOut    int64
+	KilledAt    pgtype.Timestamptz
+}
+
 type TutorialImage struct {
 	ID          string
 	ContentType string

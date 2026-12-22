@@ -113,6 +113,7 @@ var Tables = map[string]Table{
 	"search_pins":              {"user id, pinned results", "Pinned search results", "The person", withAccount},
 	"search_recent":            {"user id, recently opened results", "Recent search results", "The person", withAccount},
 	"training_due":             {"user id, tutorials due and when", "Required training", "Policies", withAccount},
+	"tunnels":                  {"user id, igloo id, port, bytes", "Connections the iglu command opened into igloos", "The person's iglu command", "privacy.retention_usage_months"},
 	"tutorial_progress":        {"user id, tutorial steps, quiz answers and scores", "Tutorial progress and training records", "The person", withAccount},
 	"status_incident_updates":  {actorOnly, "Status page updates", "Admins", withObject},
 	"status_incidents":         {actorOnly, "Status page incidents", "Admins", withObject},

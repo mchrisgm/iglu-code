@@ -3569,6 +3569,34 @@ Required training.
 - `PRIMARY KEY (user_id, tutorial_id)`
 - `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
 
+### Table `tunnels`
+
+Connections the iglu command opened into igloos.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `user_id` | `uuid` | no |  |
+| `igloo_id` | `uuid` | no |  |
+| `token_id` | `uuid` | yes |  |
+| `site_id` | `uuid` | yes |  |
+| `port` | `integer` | yes |  |
+| `opened_at` | `timestamp with time zone` | no |  |
+| `seen_at` | `timestamp with time zone` | no |  |
+| `closed_at` | `timestamp with time zone` | yes |  |
+| `close_reason` | `text` | no | `''::text` |
+| `bytes_in` | `bigint` | no | `0` |
+| `bytes_out` | `bigint` | no | `0` |
+| `killed_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE SET NULL`
+- `FOREIGN KEY (token_id) REFERENCES cli_tokens(id) ON DELETE SET NULL`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `tunnels_opened_at`: `(opened_at)`
+- Index `tunnels_open`: `(igloo_id) WHERE (closed_at IS NULL)`
+- Index `tunnels_user_id`: `(user_id)`
+
 ### Table `tutorial_images`
 
 Pictures in custom tutorials.

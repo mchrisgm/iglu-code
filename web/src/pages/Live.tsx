@@ -158,6 +158,8 @@ function HeaderStrip({ header }: { header: Header }) {
           <dd>{header.queue === 1 ? '1 igloo waiting' : `${header.queue} igloos waiting`}</dd>
           <dt>Browser sessions</dt>
           <dd>{header.browserSessions} open</dd>
+          <dt>Tunnels</dt>
+          <dd>{header.tunnels} open</dd>
           <dt>Hosted sites</dt>
           <dd>{`${header.sitesUp} up, ${header.sitesDown} down`}</dd>
           <dt>Egress refused</dt>

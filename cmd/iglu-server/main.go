@@ -1240,6 +1240,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		return access.Holders(ctx, roles.Permission(p))
 	}}.Once)
 	siteEdge := newEdge(ctx, cfg, sites, sessions, iglooRecords, monitor, edgeLogs)
+	tunnels := newTunnels(ctx, pool, siteEdge, iglooRecords, auditLog, monitor)
 	catalogue := runtimes.New(pool)
 	catalogue.Scanner = scanRuntime
 	if cfg.mock {
@@ -1337,6 +1338,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		UI:             webui.Files(),
 		Identity:       sessions,
 		CLITokens:      cliTokens,
+		Tunnels:        tunnels,
 		BaseURL:        cfg.baseURL,
 		Roles:          access,
 		Settings:       config,

@@ -53,6 +53,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/source"
 	"github.com/mchrisgm/iglu-code/internal/status"
+	"github.com/mchrisgm/iglu-code/internal/tunnel"
 	"github.com/mchrisgm/iglu-code/internal/workers"
 	"github.com/mchrisgm/iglu-code/internal/workspace"
 )
@@ -93,6 +94,9 @@ type Config struct {
 	Identity *identity.Service
 	// CLITokens signs the iglu command in (spec §24.7). Nil refuses it.
 	CLITokens *clitoken.Service
+	// Tunnels are the iglu command's connections into igloos (spec §24.7).
+	// Nil refuses them.
+	Tunnels *tunnel.Service
 	// BaseURL is the main origin as browsers see it, for the address the
 	// iglu command shows.
 	BaseURL string
@@ -244,6 +248,7 @@ type Server struct {
 	ui             fs.FS
 	identity       *identity.Service
 	cliTokens      *clitoken.Service
+	tunnels        *tunnel.Service
 	baseURL        string
 	stepUpWindow   func() time.Duration
 	roles          *roles.Service
@@ -339,6 +344,7 @@ func New(cfg Config) *Server {
 		metricsAccess:  cfg.MetricsAccess,
 		identity:       cfg.Identity,
 		cliTokens:      cfg.CLITokens,
+		tunnels:        cfg.Tunnels,
 		baseURL:        cfg.BaseURL,
 		roles:          cfg.Roles,
 		settings:       cfg.Settings,

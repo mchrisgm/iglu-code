@@ -2366,6 +2366,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tunnel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The iglu command's tunnel (WebSocket).
+         * @description One WebSocket for each `iglu forward` or `iglu up` (spec §24.7),
+         *     opened with a CLI token that has the `tunnel` scope; a browser's
+         *     session gets 403. Inside its binary messages runs HTTP/2, where
+         *     `PUT /igloos/{igloo}/ports/{port}` or `PUT /sites/{site}` asks
+         *     whether the person may reach the port or site (204), and `POST` to
+         *     the same address is one TCP connection: the request's body goes in
+         *     and the answer's comes out. A refusal is a 4xx or 5xx with the usual
+         *     error shape. Only the igloo's owner may, while it runs, is not
+         *     quarantined or under an emergency stop, its policies have
+         *     `hosting.local_forward` on and `hosting.ports` names the port. All
+         *     of it is checked again every few seconds. The server closes with
+         *     4401 when the sign-in has ended; after any other code the command
+         *     connects again.
+         */
+        get: operations["openTunnel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/tunnels/{tunnel}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Close a tunnel the iglu command has into an igloo.
+         * @description The live console's Kill (spec §19.5). For the igloo's owner, or with
+         *     `igloos.control` for the owner's part of the organisation. The tunnel
+         *     closes within 5 seconds, and that run of the command cannot open it
+         *     again. Audited as `tunnel.kill`.
+         */
+        delete: operations["killTunnel"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/roles": {
         parameters: {
             query?: never;
@@ -9825,6 +9880,8 @@ export interface components {
             runningCap: number;
             /** @description Open workspace tabs and editors. */
             browserSessions: number;
+            /** @description Ports and sites the iglu command has open. */
+            tunnels: number;
             /** @description Hosted sites that answer. */
             sitesUp: number;
             /** @description Hosted sites whose igloo or port does not answer. */
@@ -10020,11 +10077,17 @@ export interface components {
         };
         /** @description Someone using an igloo now. */
         LiveSession: {
+            /**
+             * Format: uuid
+             * @description A tunnel's id, for ending it. Browser sessions have none.
+             */
+            id?: string;
             /** @enum {string} */
-            kind: "browser";
+            kind: "browser" | "tunnel";
             /** Format: uuid */
             userId: string;
             user: string;
+            /** @description The workspace app, or for a tunnel its port or site. */
             app: string;
             /** Format: date-time */
             since: string;
@@ -17525,6 +17588,52 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+        };
+    };
+    openTunnel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Switched to the WebSocket protocol. */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    killTunnel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+                tunnel: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tunnel is closing. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listRoles: {

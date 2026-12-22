@@ -25,6 +25,7 @@ const cliProvider identity.Provider = "cli"
 var cliOperations = map[string]string{
 	"ListCliIgloos": cliapi.ScopeIgloosRead,
 	"StartIgloo":    cliapi.ScopeTunnel,
+	"OpenTunnel":    cliapi.ScopeTunnel,
 }
 
 // cliBearer is the CLI token a request carries, or "". Another kind of

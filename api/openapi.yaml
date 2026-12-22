@@ -3515,6 +3515,63 @@ paths:
                     description: The `hosting.cli_local_port` setting.
         "401":
           $ref: "#/components/responses/Error"
+  /api/tunnel:
+    get:
+      operationId: openTunnel
+      summary: The iglu command's tunnel (WebSocket).
+      description: |
+        One WebSocket for each `iglu forward` or `iglu up` (spec §24.7),
+        opened with a CLI token that has the `tunnel` scope; a browser's
+        session gets 403. Inside its binary messages runs HTTP/2, where
+        `PUT /igloos/{igloo}/ports/{port}` or `PUT /sites/{site}` asks
+        whether the person may reach the port or site (204), and `POST` to
+        the same address is one TCP connection: the request's body goes in
+        and the answer's comes out. A refusal is a 4xx or 5xx with the usual
+        error shape. Only the igloo's owner may, while it runs, is not
+        quarantined or under an emergency stop, its policies have
+        `hosting.local_forward` on and `hosting.ports` names the port. All
+        of it is checked again every few seconds. The server closes with
+        4401 when the sign-in has ended; after any other code the command
+        connects again.
+      tags: [cli]
+      security:
+        - cliToken: []
+      responses:
+        "101":
+          description: Switched to the WebSocket protocol.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/tunnels/{tunnel}:
+    delete:
+      operationId: killTunnel
+      summary: Close a tunnel the iglu command has into an igloo.
+      description: |
+        The live console's Kill (spec §19.5). For the igloo's owner, or with
+        `igloos.control` for the owner's part of the organisation. The tunnel
+        closes within 5 seconds, and that run of the command cannot open it
+        again. Audited as `tunnel.kill`.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - name: tunnel
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "204":
+          description: The tunnel is closing.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/roles:
     get:
       operationId: listRoles
@@ -16677,7 +16734,7 @@ components:
     LiveHeader:
       type: object
       additionalProperties: false
-      required: [nodes, queue, workers, egressDeniesPerMinute, loginsLastHour, running, runningCap, browserSessions, sitesUp, sitesDown, halts]
+      required: [nodes, queue, workers, egressDeniesPerMinute, loginsLastHour, running, runningCap, browserSessions, tunnels, sitesUp, sitesDown, halts]
       properties:
         nodes:
           type: array
@@ -16706,6 +16763,9 @@ components:
         browserSessions:
           type: integer
           description: Open workspace tabs and editors.
+        tunnels:
+          type: integer
+          description: Ports and sites the iglu command has open.
         sitesUp:
           type: integer
           description: Hosted sites that answer.
@@ -17018,9 +17078,13 @@ components:
       description: Someone using an igloo now.
       required: [kind, userId, user, app, since]
       properties:
+        id:
+          type: string
+          format: uuid
+          description: A tunnel's id, for ending it. Browser sessions have none.
         kind:
           type: string
-          enum: [browser]
+          enum: [browser, tunnel]
         userId:
           type: string
           format: uuid
@@ -17028,6 +17092,7 @@ components:
           type: string
         app:
           type: string
+          description: The workspace app, or for a tunnel its port or site.
         since:
           type: string
           format: date-time

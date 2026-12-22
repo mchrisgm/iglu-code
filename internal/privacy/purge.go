@@ -212,6 +212,9 @@ func (s *Service) Run(ctx context.Context) (Report, error) {
 			func(ctx context.Context, q *store.Queries, b pgtype.Timestamptz, m int32) (int64, error) {
 				return q.PurgeDataIssues(ctx, store.PurgeDataIssuesParams{Before: b, MaxRows: m})
 			},
+			func(ctx context.Context, q *store.Queries, b pgtype.Timestamptz, m int32) (int64, error) {
+				return q.PurgeTunnels(ctx, store.PurgeTunnelsParams{Before: b, MaxRows: m})
+			},
 		}},
 	} {
 		for _, t := range job.tables {
