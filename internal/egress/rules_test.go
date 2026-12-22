@@ -110,3 +110,21 @@ func TestAnIPLiteralPassesOnlyWhenListedExactly(t *testing.T) {
 		}
 	}
 }
+
+// §19.5: a connection is counted against the data source whose target it is.
+func TestATargetBelongsToItsDataSource(t *testing.T) {
+	r := Rules{Mode: "open", Data: []string{"api.firm.example", "10.20.1.5:8443"},
+		DataSource: map[string]string{"api.firm.example": "prices", "10.20.1.5:8443": "ticks"}}
+	for _, tc := range []struct {
+		host string
+		port int
+		want string
+	}{
+		{"API.firm.example.", 443, "prices"}, {"10.20.1.5", 8443, "ticks"},
+		{"api.firm.example", 8443, ""}, {"10.20.1.5", 443, ""}, {"github.com", 443, ""},
+	} {
+		if got := r.Source(tc.host, tc.port); got != tc.want {
+			t.Errorf("%s:%d = %q, want %q", tc.host, tc.port, got, tc.want)
+		}
+	}
+}

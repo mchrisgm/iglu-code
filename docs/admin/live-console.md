@@ -106,14 +106,21 @@ and not buffer `/api/admin/live/stream` (Iglu sends `X-Accel-Buffering: no` for 
 
 ## Logs
 
-Four log sources follow on the same connection, from the moment of subscribing:
+Six log sources follow on the same connection, from the moment of subscribing:
 
 | Topic | What it carries | Needs |
 |---|---|---|
 | `logs:platform` | Iglu's own JSON log lines | `ops.logs.read`, granted globally |
 | `logs:provisioning` | The platform lines whose event starts `provision.`: each step of building or updating an igloo, its start, finish and failure | `ops.logs.read`, granted globally |
 | `logs:egress` | The egress proxy's allow and deny decisions (refusals are WARN), written at most 200 a second; the server keeps the last 10,000 in memory | `ops.logs.read`, granted globally |
+| `logs:data` | Each data credential issued or refused (never its value), each connection through the egress proxy to an attached data source, and every minute how many new connections the igloo gateway counted to sources reached directly. At most 200 a second; the last 10,000 are kept in memory | `ops.logs.read`, granted globally |
+| `logs:edge` | Each request to a hosted site: method, site, path without its query string, status, time taken and who asked (answers from 500 up are WARN). At most 200 a second; the last 10,000 are kept in memory | `ops.logs.read`, granted globally |
 | `logs:audit` | Audit events as lines (actor, action, target, outcome; no IP or user agent) | `audit.read`, granted globally |
+
+Add an igloo's id to follow only the lines about it, such as
+`logs:egress:3f0c…`. For that, the permission may also come from a role scoped to the
+igloo's owner, their group or their cost centre. For your own igloo it must be the whole
+organisation: the lines can say who is looking into it.
 
 A connection that asks for a topic its role does not grant gets one `error` message
 (`forbidden`, with the topic) and nothing more for that topic. Each tick sends at most
@@ -130,8 +137,12 @@ The server keeps its last 50,000 log lines in memory, and copies them to the
   Provisioning source.
 - `GET /api/admin/logs/egress?before=&until=&level=&q=&limit=`: egress decisions from
   memory, with `next_before`. Decisions over the 200-a-second limit are not kept.
+- `GET /api/admin/logs/data` and `GET /api/admin/logs/edge`: the same for the Data and
+  Edge sources.
 - `GET /api/admin/logs/audit?before=&until=&q=&limit=`: the audit log as lines, with
   `next_before`.
+
+Each takes `igloo=` for the lines about one igloo.
 
 ### The Logs section
 
@@ -152,7 +163,8 @@ lines, then follows new ones.
 The viewer keeps the newest 2,000 lines. When the page has fallen back to polling, it
 reads the newest lines every 5 seconds instead of following them.
 
-Data and Edge logs come with data sources and hosted sites.
+An igloo's drawer has the same viewer as **Logs about the igloo**, with only the lines
+that name it, for people who may read them (see the table above).
 
 ### Logs inside an igloo
 

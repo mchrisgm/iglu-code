@@ -26,6 +26,8 @@ type Traffic struct {
 type Activity struct {
 	pool    *store.DB
 	checker *Checker
+	// Log, if set, writes the igloo gateways' counts to the live console.
+	Log *EventLog
 }
 
 // NewActivity returns Activity on pool; checker finds an igloo's proxied

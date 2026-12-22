@@ -185,6 +185,9 @@ type Config struct {
 	// DataLogs are the data broker's answers and connections to data sources,
 	// EdgeLogs the requests to hosted sites (spec §19.5).
 	DataLogs, EdgeLogs *platformlog.Ring
+	// OpenData counts an igloo's open connections to its proxied data sources,
+	// by slug; nil when no igloo runs here (spec §19.5).
+	OpenData func(igloo string) map[string]int
 	// Igloos keeps igloo records in step with Proxmox (spec §12). Nil while
 	// Proxmox is not connected.
 	Igloos *igloos.Service
@@ -280,6 +283,7 @@ type Server struct {
 	egressLogs     *platformlog.Ring
 	dataLogs       *platformlog.Ring
 	edgeLogs       *platformlog.Ring
+	openData       func(igloo string) map[string]int
 	igloos         *igloos.Service
 	source         *source.Service
 	pushApp        PushApp
@@ -366,6 +370,7 @@ func New(cfg Config) *Server {
 		platformLogs:   cfg.PlatformLogs,
 		egressLogs:     cfg.EgressLogs,
 		dataLogs:       cfg.DataLogs,
+		openData:       cfg.OpenData,
 		edgeLogs:       cfg.EdgeLogs,
 		igloos:         cfg.Igloos,
 		source:         cfg.Source,

@@ -158,8 +158,8 @@ var noLogs = Error{Error: "forbidden", Message: "Denied: these logs need ops.log
 
 // mayReadLogs says whether the session's roles let it read a source that
 // needs permission: of the whole organisation, as lines name anyone, or of
-// one igloo when its id is given. Owning the igloo gives nothing: its lines
-// can say who is looking into it.
+// one igloo when its id is given. For one's own igloo only the whole
+// organisation will do: its lines can say who is looking into it.
 func (s *Server) mayReadLogs(ctx context.Context, permission, igloo string) (bool, error) {
 	session, ok := currentSession(ctx)
 	if !ok {
@@ -169,22 +169,18 @@ func (s *Server) mayReadLogs(ctx context.Context, permission, igloo string) (boo
 }
 
 func (s *Server) sessionReadsLogs(ctx context.Context, session identity.Session, permission, igloo string) (bool, error) {
-	held, err := s.roles.Effective(ctx, session.UserID, session.Admin())
-	if err != nil {
-		return false, err
-	}
-	var on roles.Resource
 	if igloo != "" {
-		// Its owner's place in the organisation, and no barrier between.
-		ig, see, _, err := s.iglooFor(ctx, session, igloo, permission)
-		if err != nil || !see {
+		// iglooFor asks about the owner's place in the organisation and barriers.
+		ig, _, may, err := s.iglooFor(ctx, session, igloo, permission)
+		if err != nil || !may {
 			return false, err
 		}
-		if on, err = s.roles.ResourceOf(ctx, ig.OwnerID.String()); err != nil {
-			return false, err
+		if ig.OwnerID.String() != session.UserID {
+			return true, nil
 		}
 	}
-	return held.Authorize(roles.Permission(permission), on).Allowed, nil
+	held, err := s.roles.Effective(ctx, session.UserID, session.Admin())
+	return err == nil && held.Authorize(roles.Permission(permission), roles.Resource{}).Allowed, err
 }
 
 func iglooParam(id *LogIgloo) string {

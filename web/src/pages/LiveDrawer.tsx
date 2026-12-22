@@ -6,8 +6,10 @@ import { DrawerDataAndSites, DrawerSessions } from './LiveDrawerParts'
 import { DrawerCharts, DrawerProcesses } from './DrawerStats'
 import { Disk, Events } from './IglooPage'
 import { statusTone, type IglooStatus } from './iglooView'
+import { LiveLogs } from './LiveLogs'
 import { kindText, liveStatus, primaryGroup, type LiveIgloo } from './liveView'
 import { StepUp } from './StepUp'
+import type { LogChannel, Transport } from './useLive'
 import { WorkspaceLogs } from './WorkspaceLogs'
 import './igloo-page.css'
 
@@ -24,7 +26,7 @@ const confirmText: Record<Exclude<Action, 'message' | 'quarantine' | 'hold'>, { 
 }
 
 /** One igloo in the live console: its facts, row actions, charts, disk, events and logs (spec §19.5). */
-export function LiveDrawer({ igloo: ig, permissions, onClose }: { igloo: LiveIgloo; permissions: string[]; onClose: () => void }) {
+export function LiveDrawer({ igloo: ig, permissions, logs, transport, onClose }: { igloo: LiveIgloo; permissions: string[]; logs: LogChannel; transport: Transport; onClose: () => void }) {
   const [doing, setDoing] = useState<Action>()
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string>()
@@ -248,6 +250,7 @@ export function LiveDrawer({ igloo: ig, permissions, onClose }: { igloo: LiveIgl
           <Events id={ig.id} />
         </div>
         {running && permissions.includes('ops.logs.read_workspace') && <DrawerProcesses id={ig.id} />}
+        <LiveLogs logs={logs} transport={transport} permissions={permissions} igloo={ig.id} />
         {permissions.includes('ops.logs.read_workspace') && <WorkspaceLogs igloo={ig} permissions={permissions} />}
       </div>
     </Dialog>

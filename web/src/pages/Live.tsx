@@ -113,7 +113,7 @@ export function Live() {
             <EventsFeed events={live.events} />
           </div>
           <LiveLogs logs={live.logs} transport={live.transport} permissions={me.permissions} />
-          {openedIgloo && <LiveDrawer key={openedIgloo.id} igloo={openedIgloo} permissions={me.permissions} onClose={() => setOpened(undefined)} />}
+          {openedIgloo && <LiveDrawer key={openedIgloo.id} igloo={openedIgloo} permissions={me.permissions} logs={live.logs} transport={live.transport} onClose={() => setOpened(undefined)} />}
         </>
       )}
     </main>

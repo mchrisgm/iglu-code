@@ -66,7 +66,8 @@ export function DrawerDataAndSites({ igloo: ig, permissions }: { igloo: LiveIglo
                   </span>
                 </div>
                 <div className="rows__meta">
-                  {d.mode === 'write' ? 'Read and write' : 'Read only'} · {d.connections} {d.connections === 1 ? 'connection' : 'connections'} this hour
+                  {d.mode === 'read_write' ? 'Read and write' : 'Read only'} · {d.connections} {d.connections === 1 ? 'connection' : 'connections'} this hour
+                  {d.open !== undefined && `, ${d.open} open now`}
                 </div>
               </li>
             ))}

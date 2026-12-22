@@ -358,6 +358,7 @@ func (d *Drives) mount(ctx context.Context, host hostapi.Host, t DriveTarget, sr
 	var file string
 	if src.Type == "smb" {
 		c, err := d.Broker.mountCredential(ctx, t, src, use)
+		d.Broker.Log.answered(Requester{IglooID: t.IglooID, Owner: t.Owner}, src.Slug, "mount", c, err)
 		if err != nil {
 			return nil, err
 		}

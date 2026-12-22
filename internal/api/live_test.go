@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"strings"
 	"testing"
@@ -17,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/hosting"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/live"
@@ -401,11 +403,12 @@ func TestTheLiveDrawerShowsConnectionsTrafficAndTheAccessLog(t *testing.T) {
 	signIn(t, s, "microsoft", "bob")
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO igloos (owner_id, name, status) SELECT id, 'bobs', 'stopped' FROM users WHERE display_name = 'Bob Brown';
-		INSERT INTO data_sources (slug, name, type, owner_user_ids, environment, classification, auth_modes_allowed, discoverable)
-			VALUES ('trades', 'Trades', 'postgres', '{}', 'prod', 'internal', '{service}', true);
+		INSERT INTO data_sources (slug, name, type, owner_user_ids, environment, classification, auth_modes_allowed, discoverable, config_json)
+			VALUES ('trades', 'Trades', 'postgres', '{}', 'prod', 'internal', '{service}', true, '{"host":"db.firm.example","port":5432,"database":"trades"}'),
+			       ('prices', 'Prices', 'http_api', '{}', 'dev', 'internal', '{service}', true, '{"base_urls":["https://prices.firm.example/"],"auth_style":"none"}');
 		INSERT INTO data_attachments (igloo_id, source_id, mode, auth_mode) SELECT i.id, d.id, 'read', 'service' FROM igloos i, data_sources d;
 		INSERT INTO data_usage (igloo_id, user_id, source_id, hour, connections)
-			SELECT i.id, i.owner_id, d.id, date_trunc('hour', now()), 7 FROM igloos i, data_sources d
+			SELECT i.id, i.owner_id, d.id, date_trunc('hour', now()), 7 FROM igloos i, data_sources d WHERE d.slug = 'trades'
 			UNION ALL SELECT i.id, i.owner_id, d.id, date_trunc('hour', now()) - interval '1 hour', 50 FROM igloos i, data_sources d;
 		INSERT INTO sites (igloo_id, owner_id, name, type, port, exposure, keep_awake)
 			SELECT id, owner_id, 'riskapp', 'live_port', 8501, 'firm', false FROM igloos;
@@ -426,6 +429,14 @@ func TestTheLiveDrawerShowsConnectionsTrafficAndTheAccessLog(t *testing.T) {
 	s.live = live.NewSampler(live.Sources{Resources: proxmox.NewFake(9000).Resources, Workers: func() []live.Worker { return nil },
 		SiteAddress: func(name string) string { return "https://" + name + ".iglu.test/" }}.WithDatabase(store.New(pool)))
 
+	s.dataSources = datasources.NewCatalog(pool, func() []netip.Prefix { return nil })
+	s.openData = func(igloo string) map[string]int {
+		if igloo != iglooID(t, pool, "bobs") {
+			t.Errorf("asked for %s", igloo)
+		}
+		return map[string]int{"prices": 2}
+	}
+
 	path := "/api/admin/igloos/" + iglooID(t, pool, "bobs") + "/live"
 	get := func(who *http.Cookie) LiveIglooDetail {
 		t.Helper()
@@ -442,8 +453,12 @@ func TestTheLiveDrawerShowsConnectionsTrafficAndTheAccessLog(t *testing.T) {
 		return d
 	}
 	d := get(jane)
-	if len(d.Data) != 1 || d.Data[0].Connections != 7 || !d.Data[0].Prod || d.Data[0].Mode != "read" {
+	if len(d.Data) != 2 || d.Data[1].Connections != 7 || !d.Data[1].Prod || d.Data[1].Mode != "read" {
 		t.Errorf("data = %+v, want Trades with this hour's 7 connections", d.Data)
+	}
+	// Only the egress proxy counts open connections; Trades is reached directly.
+	if d.Data[0].Open == nil || *d.Data[0].Open != 2 || d.Data[1].Open != nil {
+		t.Errorf("open = %v and %v, want 2 for Prices and none for Trades", d.Data[0].Open, d.Data[1].Open)
 	}
 	if len(d.Sites) != 1 || d.Sites[0].Requests != 12 || d.Sites[0].Errors != 2 || d.Sites[0].Address != "https://riskapp.iglu.test/" {
 		t.Errorf("sites = %+v", d.Sites)

@@ -8425,9 +8425,14 @@ type LiveIglooData struct {
 	// Connections Connections counted this hour.
 	Connections int64 `json:"connections"`
 
-	// Mode read or write.
+	// Mode read or read_write.
 	Mode string `json:"mode"`
 	Name string `json:"name"`
+
+	// Open Connections open now through the egress proxy. Left out for a
+	// source igloos reach directly, whose open connections only the
+	// gateway sees.
+	Open *int   `json:"open,omitempty"`
 	Prod bool   `json:"prod"`
 	Slug string `json:"slug"`
 }

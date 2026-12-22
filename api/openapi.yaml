@@ -15826,11 +15826,17 @@ components:
           type: boolean
         mode:
           type: string
-          description: read or write.
+          description: read or read_write.
         connections:
           type: integer
           format: int64
           description: Connections counted this hour.
+        open:
+          type: integer
+          description: |
+            Connections open now through the egress proxy. Left out for a
+            source igloos reach directly, whose open connections only the
+            gateway sees.
     LiveIglooSite:
       type: object
       required: [id, name, exposure, state, address, requests, errors]

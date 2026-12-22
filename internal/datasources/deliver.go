@@ -279,15 +279,18 @@ func (a *Access) setStatus(ctx context.Context, iglooID, sourceID, status, reaso
 	return nil
 }
 
-// Proxied lists the HTTPS targets of the igloo's attached sources as egress
-// allowlist entries: the host, with its port when that is not 443. It goes
+// Proxied gives the HTTPS targets of the igloo's attached sources as egress
+// allowlist entries: the host, with its port when that is not 443, each with
+// its source's slug (the first one's, when sources share a target). It goes
 // by the status the reconcile loop last recorded, so an attachment that
 // ended stops working within a pass.
-func (c *Checker) Proxied(ctx context.Context, iglooID string) ([]string, error) {
+func (c *Checker) Proxied(ctx context.Context, iglooID string) (map[string]string, error) {
 	targets, err := c.proxied(ctx, iglooID)
-	out := make([]string, 0, len(targets))
+	out := make(map[string]string, len(targets))
 	for _, t := range targets {
-		out = append(out, t.entry)
+		if _, ok := out[t.entry]; !ok {
+			out[t.entry] = t.slug
+		}
 	}
 	return out, err
 }

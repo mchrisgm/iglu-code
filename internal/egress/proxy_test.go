@@ -33,8 +33,9 @@ type harness struct {
 	p      *Proxy
 	// domains is what the igloo is allowed now; a test may change it.
 	domains []string
-	// data is its attached data sources' HTTPS targets.
-	data []string
+	// data is its attached data sources' HTTPS targets, sources the slug of each.
+	data    []string
+	sources map[string]string
 }
 
 func newHarness(t *testing.T, upstream string, addrs ...string) *harness {
@@ -53,7 +54,7 @@ func newLimitedHarness(t *testing.T, maxConns int, upstream string, addrs ...str
 			}
 			h.mu.Lock()
 			defer h.mu.Unlock()
-			return Igloo{ID: "igloo-1", Owner: "user-1", Rules: Rules{Mode: "allowlist", Domains: h.domains, Data: h.data,
+			return Igloo{ID: "igloo-1", Owner: "user-1", Rules: Rules{Mode: "allowlist", Domains: h.domains, Data: h.data, DataSource: h.sources,
 				DataNetworks: []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")}}}, nil
 		},
 		Resolve: func(_ context.Context, host string) ([]netip.Addr, error) {
@@ -357,9 +358,13 @@ func TestAnIglooHasAConnectionLimit(t *testing.T) {
 
 func TestAnOpenTunnelEndsWhenItIsNoLongerAllowed(t *testing.T) {
 	h := newHarness(t, echoServer(t), "93.184.216.34")
+	h.data, h.sources = []string{"allowed.example"}, map[string]string{"allowed.example": "prices"}
 	kept, keptReader, status := h.connect(t, "allowed.example:443")
 	if status != http.StatusOK {
 		t.Fatalf("status %d", status)
+	}
+	if got := h.p.OpenTo("igloo-1"); len(got) != 1 || got["prices"] != 1 || len(h.p.OpenTo("igloo-2")) != 0 {
+		t.Errorf("open to data sources %v", got)
 	}
 	// Still allowed: the recheck leaves it alone.
 	if err := h.p.Recheck(t.Context()); err != nil {
@@ -374,7 +379,7 @@ func TestAnOpenTunnelEndsWhenItIsNoLongerAllowed(t *testing.T) {
 
 	// The settings change: the next recheck ends it, and says why.
 	h.mu.Lock()
-	h.domains = []string{"other.example"}
+	h.domains, h.data = []string{"other.example"}, nil
 	h.mu.Unlock()
 	if err := h.p.Recheck(t.Context()); err != nil {
 		t.Fatal(err)

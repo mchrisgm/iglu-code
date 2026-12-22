@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bufferMax, highlight, jumpTime, merge, sourceOf, splitLines, toJSONLines, visibleLines, type Buffered } from './liveLogs'
+import { bufferMax, highlight, jumpTime, merge, sourceOf, splitLines, toJSONLines, topicOf, visibleLines, type Buffered } from './liveLogs'
 
 const line = (over: Partial<Buffered>): Buffered => ({
   source: 'platform', seq: 1, ts: '2026-12-20T10:00:00Z', level: 'INFO', msg: 'started', line: { msg: 'started' }, ...over,
@@ -55,7 +55,13 @@ describe('highlight', () => {
 describe('helpers', () => {
   it('names the source of a topic', () => {
     expect(sourceOf('logs:audit')).toBe('audit')
-    expect(sourceOf('logs:data')).toBeUndefined()
+    expect(sourceOf('logs:other')).toBeUndefined()
+  })
+  it('keeps one igloo’s lines apart from everyone’s', () => {
+    expect(topicOf('data', 'ig-1')).toBe('logs:data:ig-1')
+    expect(sourceOf('logs:data:ig-1', 'ig-1')).toBe('data')
+    expect(sourceOf('logs:data', 'ig-1')).toBeUndefined()
+    expect(sourceOf('logs:data:ig-1')).toBeUndefined()
   })
   it('writes JSON lines with the source', () => {
     expect(toJSONLines([line({})])).toBe('{"source":"platform","msg":"started"}\n')

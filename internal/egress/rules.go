@@ -51,6 +51,8 @@ type Rules struct {
 	// inside DataNetworks (DATA_ALLOWED_CIDRS).
 	Data         []string
 	DataNetworks []netip.Prefix
+	// DataSource is the slug of the source each entry of Data belongs to.
+	DataSource map[string]string
 	// Internal is the igloo's own registry and AI provider hosts, which may
 	// resolve to internal addresses inside InternalNetworks
 	// (network.internal_service_cidrs). It allows nothing by itself.
@@ -146,13 +148,26 @@ func (r Rules) internalAllowed(host string, port int, a netip.Addr) bool {
 	within := func(networks []netip.Prefix) bool {
 		return slices.ContainsFunc(networks, func(p netip.Prefix) bool { return p.Contains(a.Unmap()) })
 	}
-	names := func(entries []string) bool {
-		if l, ok := literal(host); ok {
-			return listed(entries, l, port)
+	return covers(r.Data, host, port) && within(r.DataNetworks) || covers(r.Internal, host, port) && within(r.InternalNetworks)
+}
+
+// Source is the slug of the attached data source at host:port, or nothing.
+func (r Rules) Source(host string, port int) string {
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	for _, e := range r.Data {
+		if covers([]string{e}, host, port) {
+			return r.DataSource[e]
 		}
-		return matchAny(entries, host, port, false)
 	}
-	return names(r.Data) && within(r.DataNetworks) || names(r.Internal) && within(r.InternalNetworks)
+	return ""
+}
+
+// covers reports whether an entry is host:port, a name or an address.
+func covers(entries []string, host string, port int) bool {
+	if a, ok := literal(host); ok {
+		return listed(entries, a, port)
+	}
+	return matchAny(entries, host, port, false)
 }
 
 // literal reads host as an IP address, with or without brackets.

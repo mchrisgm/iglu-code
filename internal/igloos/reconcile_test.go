@@ -543,7 +543,7 @@ func TestReconcileOpensTheFirewallToAttachedDataAndClosesItWhenAccessEnds(t *tes
 		t.Fatalf("the data rule %+v", x)
 	}
 	// An HTTPS API goes through the egress proxy, not the firewall.
-	if hosts, err := r.Data.Checker.Proxied(ctx, id.String()); err != nil || !slices.Equal(hosts, []string{"prices.firm.example", "ticks.firm.example:8443"}) {
+	if hosts, err := r.Data.Checker.Proxied(ctx, id.String()); err != nil || !maps.Equal(hosts, map[string]string{"prices.firm.example": "prices", "ticks.firm.example:8443": "prices"}) {
 		t.Errorf("proxied %v %v", hosts, err)
 	}
 	if got := f.fixes(t, id); slices.Contains(got, "firewall") || slices.Contains(got, "data") {

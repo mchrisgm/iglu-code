@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -31,9 +33,9 @@ type Entitlements interface {
 	For(ctx context.Context, userID string) (map[string]entitlements.Field, error)
 }
 
-// DataHosts gives the HTTPS targets of an igloo's attached data sources, as
-// allowlist entries.
-type DataHosts func(ctx context.Context, iglooID string) ([]string, error)
+// DataHosts gives the HTTPS targets of an igloo's attached data sources:
+// allowlist entries, each with its source's slug.
+type DataHosts func(ctx context.Context, iglooID string) (map[string]string, error)
 
 // providerHosts are each repository provider's hosts.
 var providerHosts = map[string][]string{
@@ -118,9 +120,10 @@ func Lookup(q *store.Queries, global Settings, ents Entitlements, data DataHosts
 			return Igloo{}, err
 		}
 		if data != nil {
-			if ig.Rules.Data, err = data(ctx, ig.ID); err != nil {
+			if ig.Rules.DataSource, err = data(ctx, ig.ID); err != nil {
 				return Igloo{}, fmt.Errorf("egress: data of %s: %w", ig.ID, err)
 			}
+			ig.Rules.Data = slices.Sorted(maps.Keys(ig.Rules.DataSource))
 			if ig.Rules.DataNetworks, err = Networks(global, "data.allowed_cidrs"); err != nil {
 				return Igloo{}, err
 			}

@@ -525,11 +525,11 @@ func main() {
 	}
 }
 
-// The live console's Egress source keeps this many lines, written at most
-// egressLogRate a second (spec §19.5).
+// The live console's Egress, Data and Edge sources each keep this many
+// lines, written at most consoleLogRate a second (spec §19.5).
 const (
-	egressLogLines = 10_000
-	egressLogRate  = 200
+	consoleLogLines = 10_000
+	consoleLogRate  = 200
 )
 
 func run(ctx context.Context, ring *platformlog.Ring) error {
@@ -595,8 +595,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	monitor := workers.New()
 	go monitor.Every(ctx, "settings", settingsReload, nil, config.Load)
 	platformLogs := platformlog.NewArchive(ring, pool)
-	// The egress proxy's decisions, for the live console only (spec §19.5).
-	egressLogs := platformlog.New(egressLogLines)
+	// The egress proxy's decisions, the data broker's answers and requests to
+	// hosted sites, for the live console only (spec §19.5).
+	egressLogs, dataLogs, edgeLogs := platformlog.New(consoleLogLines), platformlog.New(consoleLogLines), platformlog.New(consoleLogLines)
+	dataEvents := datasources.NewEventLog(api.NewLogger(dataLogs), consoleLogRate)
 	go monitor.Every(ctx, "platform-logs", 5*time.Second, nil, platformLogs.Flush)
 	pve, err := connectProxmox(ctx, cfg.mock, cfg.pveTokenSecret, config.Decode)
 	if err != nil {
@@ -733,6 +735,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	}}.Once)
 	var iglooRecords *igloos.Service
 	var dataBroker *datasources.Broker // the igloos' data broker, once they are set up
+	var openData func(igloo string) map[string]int
 	var liveConsole *live.Sampler
 	// sites and workspaces are made further down; the console asks them for
 	// addresses and sessions only once the HTTP server, started after, serves it.
@@ -785,7 +788,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		sts := dataCatalog.Prober(nil) // STS is asked at the source's endpoint
 		sts.Timeout = 15 * time.Second
 		iglooRecords.Data = &datasources.Broker{Checker: dataCheck, Credentials: dataCreds, Vault: vault,
-			Roles: datasources.STS{Client: sts.HTTPClient(datasources.Target{})}, AWS: cfg.dataAWS}
+			Roles: datasources.STS{Client: sts.HTTPClient(datasources.Target{})}, AWS: cfg.dataAWS, Log: dataEvents}
 		if cfg.mock {
 			iglooRecords.Data.Roles = mockRoles{}
 			iglooRecords.Data.AWS = mockAWS
@@ -836,14 +839,19 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			return err
 		}
 		usage, connections := &egress.Usage{}, &egress.Connections{}
-		logDecision := egress.DecisionLog(api.NewLogger(egressLogs), egressLogRate)
+		logDecision := egress.DecisionLog(api.NewLogger(egressLogs), consoleLogRate)
 		proxy := &egress.Proxy{Igloo: egress.Lookup(store.New(pool), config, ents, dataCheck.Proxied), Denied: egress.AuditDenied(auditLog), Usage: usage,
 			Decided: func(ig egress.Igloo, host string, port int, reason string) {
 				logDecision(ig, host, port, reason)
 				connections.Decided(ig, host, port, reason)
+				if slug := ig.Rules.Source(host, port); slug != "" {
+					dataEvents.Proxied(ig.ID, ig.Owner, slug, host, port, reason)
+				}
 			},
 			Limits: egressLimits(config), Never: neverProxied(iglooNet)}
+		openData = proxy.OpenTo
 		dataActivity := datasources.NewActivity(pool, dataCheck)
+		dataActivity.Log = dataEvents
 		writeUsage := egress.WriteUsage(store.New(pool))
 		flushUsage := usage.Flush(func(ctx context.Context, rows []egress.UsageRow) error {
 			if err := writeUsage(ctx, rows); err != nil {
@@ -1145,7 +1153,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		return barredFor(ctx, barrierSvc, access, viewer, owner, on...)
 	}
 	sites.Blocked = siteBlocked(pool, barrierSvc, access, auditLog, notices)
-	siteEdge := newEdge(ctx, cfg, sites, sessions, iglooRecords, monitor)
+	siteEdge := newEdge(ctx, cfg, sites, sessions, iglooRecords, monitor, edgeLogs)
 	catalogue := runtimes.New(pool)
 	catalogue.Scanner = scanRuntime
 	if cfg.mock {
@@ -1269,6 +1277,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Notify:          notices,
 		PlatformLogs:    platformLogs,
 		EgressLogs:      egressLogs,
+		DataLogs:        dataLogs,
+		EdgeLogs:        edgeLogs,
+		OpenData:        openData,
 		Entitlements:    ents,
 		StepUpWindow:    func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
 		Providers:       providers,

@@ -9284,13 +9284,19 @@ export interface components {
             slug: string;
             name: string;
             prod: boolean;
-            /** @description read or write. */
+            /** @description read or read_write. */
             mode: string;
             /**
              * Format: int64
              * @description Connections counted this hour.
              */
             connections: number;
+            /**
+             * @description Connections open now through the egress proxy. Left out for a
+             *     source igloos reach directly, whose open connections only the
+             *     gateway sees.
+             */
+            open?: number;
         };
         LiveIglooSite: {
             /** Format: uuid */

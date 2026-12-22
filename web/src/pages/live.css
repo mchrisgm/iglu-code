@@ -285,7 +285,7 @@
   margin-block-start: var(--space-5);
 }
 
-.live-logs h2 {
+.live-logs :is(h2, h3) {
   margin: 0;
 }
 
