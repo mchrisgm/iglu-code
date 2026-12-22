@@ -90,7 +90,7 @@ func (g *GitHubProvider) ReadFile(ctx context.Context, token string, repo Repo, 
 	if err != nil {
 		return nil, fmt.Errorf("github: %w", err)
 	}
-	req.Header = g.header(token)
+	req.Header = githubHeader(token)
 	req.Header.Set("Accept", "application/vnd.github.raw+json")
 	b, kind, err := readFile(g.client, req, path)
 	// A folder comes back as its JSON listing instead of raw bytes.
@@ -146,7 +146,7 @@ func (a *AzureDevOpsProvider) ReadFile(ctx context.Context, token string, repo R
 	if err != nil {
 		return nil, fmt.Errorf("azure devops: %w", err)
 	}
-	req.Header = a.header(token)
+	req.Header = adoHeader(token)
 	req.Header.Set("Accept", "application/octet-stream")
 	b, _, err := readFile(a.client, req, path)
 	if err != nil {
