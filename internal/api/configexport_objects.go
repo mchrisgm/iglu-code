@@ -28,7 +28,7 @@ func (s *Server) exportObject(ctx context.Context, kind, slug string, o configio
 	}
 	s.record(ctx, audit.Event{Action: "config.export_object", Outcome: audit.Success, Details: map[string]any{
 		"kind": kind, "slug": slug, "format": o.Format, "group_members": o.GroupMembers, "entitlements": o.Entitlements,
-		"scoped": o.Within != nil}})
+		"scoped": o.Within != nil, "sha256": hashOf(body)}})
 	return exportAnswer{objectFile{format: o.Format, name: name, body: body}}, nil
 }
 

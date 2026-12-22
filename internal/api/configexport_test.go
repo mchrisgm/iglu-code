@@ -2,6 +2,8 @@ package api
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"image"
 	"image/png"
 	"net/http"
@@ -84,7 +86,7 @@ func TestAnAuditorExportsOneObjectAsYAML(t *testing.T) {
 		t.Fatalf("a missing object = %d", rec.Code)
 	}
 	var n int
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'config.export_object'`).Scan(&n); err != nil || n != 2 {
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'config.export_object' AND length(details_json->>'sha256') = 64`).Scan(&n); err != nil || n != 2 {
 		t.Fatalf("audited exports = %d, %v", n, err)
 	}
 }
@@ -145,6 +147,11 @@ func TestAPersonExportsTheirOwnIglooSettings(t *testing.T) {
 	if rec.Code != http.StatusOK || rec.Header().Get("Content-Disposition") != `attachment; filename=daves-lab.yaml` ||
 		!strings.Contains(rec.Body.String(), "version: 1") || !strings.Contains(rec.Body.String(), "cores: 2") {
 		t.Fatalf("own igloo = %d %v %s", rec.Code, rec.Header(), rec.Body)
+	}
+	var hash string
+	sum := sha256.Sum256(rec.Body.Bytes())
+	if err := pool.QueryRow(t.Context(), `SELECT details_json->>'sha256' FROM audit_events WHERE action = 'igloo.export_settings'`).Scan(&hash); err != nil || hash != hex.EncodeToString(sum[:]) {
+		t.Fatalf("the audited hash = %q, %v", hash, err)
 	}
 	if rec := call(s, http.MethodGet, path, nina); rec.Code != http.StatusNotFound {
 		t.Fatalf("someone else's igloo = %d", rec.Code)
