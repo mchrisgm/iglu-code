@@ -158,8 +158,10 @@ var secretFile = regexp.MustCompile(`(?s)export [A-Z][A-Z0-9_]*='((?:[^']|'\\'')
 
 // secretValues are the values in the secrets file, read at each stream so a
 // restart or a new secret is masked at once.
-func (s *Server) secretValues() []string {
-	raw, err := os.ReadFile(filepath.Join(s.Files.Root, agentapi.SecretsFile))
+func (s *Server) secretValues() []string { return secretValues(s.Files.Root) }
+
+func secretValues(root string) []string {
+	raw, err := os.ReadFile(filepath.Join(root, agentapi.SecretsFile)) //nolint:gosec // a fixed path under root
 	if err != nil {
 		return nil
 	}
@@ -174,7 +176,7 @@ func (s *Server) secretValues() []string {
 // ordinary words and numbers everywhere in the log.
 const minMasked = 4
 
-const masked = "[masked]"
+const masked = agentapi.Masked
 
 var tokenPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]+`), // JWT

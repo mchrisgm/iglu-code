@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -156,15 +155,6 @@ func (s *Server) procTimes() map[int]procTime {
 	return out
 }
 
-// commandSecrets are the command-audit redaction rules (spec §12.13):
-// password=, token= and --password style arguments keep their name and lose
-// their value.
-// shortcut: built in, not yet admin-editable; the setting comes with command auditing (§12.13, P2).
-var commandSecrets = []*regexp.Regexp{
-	regexp.MustCompile(`(?i)(--?(?:password|passwd|pwd|token|secret|api[-_]?key|access[-_]?key)(?:=|\s+))(\S+)()`),
-	regexp.MustCompile(`(?i)(\b(?:password|passwd|pwd|token|secret|api[-_]?key|access[-_]?key)=)(\S+)()`),
-}
-
 // commandLine is a process's arguments joined by spaces, redacted, then cut
 // to MaxCommand characters; a kernel thread shows its name in brackets.
 func commandLine(raw []byte, comm string, mask func(string) string) string {
@@ -173,9 +163,6 @@ func commandLine(raw []byte, comm string, mask func(string) string) string {
 		return "[" + comm + "]"
 	}
 	cmd = mask(cmd)
-	for _, p := range commandSecrets {
-		cmd = p.ReplaceAllString(cmd, "${1}"+masked+"${3}")
-	}
 	if utf8.RuneCountInString(cmd) > agentapi.MaxCommand {
 		cmd = string([]rune(cmd)[:agentapi.MaxCommand-1]) + "…"
 	}
@@ -188,7 +175,7 @@ func commandLine(raw []byte, comm string, mask func(string) string) string {
 // top lists the busiest processes between two readings window apart.
 func (s *Server) top(before, after map[int]procTime, window time.Duration) []agentapi.Process {
 	proc := cmp.Or(s.ProcRoot, "/proc")
-	mask := masker(s.secretValues())
+	mask := s.Commands.mask(s.secretValues())
 	names := map[string]string{}
 	out := make([]agentapi.Process, 0, len(after))
 	for pid, t := range after {

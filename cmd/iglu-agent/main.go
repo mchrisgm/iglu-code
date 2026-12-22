@@ -109,6 +109,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		HooksSpool:  agentapi.HooksSpool,
 		Sites:       agent.DefaultSites(igluIP),
 		Jobs:        agent.DefaultJobs(*iglu, *state, &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
+		Commands:    agent.DefaultCommands(*iglu, *state, &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
 		// The internal CA is in the template's system trust store (spec §12.3).
 		Broker:    agent.DefaultBroker(*iglu, *state, &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
 		Tutorials: agent.DefaultTutorials(*iglu, *state, &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
@@ -146,11 +147,15 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}()
 	srv.Sites.Restore(ctx)
 	srv.Jobs.Restore(ctx)
+	if err := srv.Commands.Listen(ctx); err != nil {
+		slog.Error("typed commands cannot be recorded", "error", err.Error())
+	}
 	sock := serveSocket(srv)
 	go func() {
 		<-ctx.Done()
 		shut, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
+		srv.Commands.Flush(shut)
 		_ = hs.Shutdown(shut)
 		_ = gs.Shutdown(shut)
 		if sock != nil {
