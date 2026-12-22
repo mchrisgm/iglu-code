@@ -236,6 +236,8 @@ None.
 - [#377](https://github.com/mchrisgm/iglu-code/pull/377) P1 close, part 3: the should-fix audit issues ([#349](https://github.com/mchrisgm/iglu-code/issues/349) to [#356](https://github.com/mchrisgm/iglu-code/issues/356)), row 31's leftovers ([#372](https://github.com/mchrisgm/iglu-code/issues/372)) and the quiz test ([#373](https://github.com/mchrisgm/iglu-code/issues/373)) traced; the real findings fixed with tests (D-187 to D-193). What stays open is one issue ([#376](https://github.com/mchrisgm/iglu-code/issues/376)).
 - [#378](https://github.com/mchrisgm/iglu-code/pull/378) P1 close, part 4: the reported spec gaps ([#357](https://github.com/mchrisgm/iglu-code/issues/357) to [#370](https://github.com/mchrisgm/iglu-code/issues/370)).
 - [#379](https://github.com/mchrisgm/iglu-code/pull/379) P1 close, part 5: the rest of the audit ([#371](https://github.com/mchrisgm/iglu-code/issues/371)), the small things ([#376](https://github.com/mchrisgm/iglu-code/issues/376)) and the end of the tier.
+- [#380](https://github.com/mchrisgm/iglu-code/pull/380) P2 planned as 24 rows, with the groups that can run side by side.
+- [#381](https://github.com/mchrisgm/iglu-code/pull/381) CI runs the Go tests, the browser tests and lint with audit side by side.
 
 ## P0 order of work
 
