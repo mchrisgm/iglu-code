@@ -23,12 +23,12 @@ import (
 // repoPlan is a new repository checked against the person's policies and
 // the naming rule, ready to create (spec §10.1).
 type repoPlan struct {
-	loc        projects.Location
-	ruleID     string
-	rule       naming.Rule
-	vars       naming.Vars
-	template   *projects.Template
-	name       string
+	loc      projects.Location
+	ruleID   string
+	rule     naming.Rule
+	vars     naming.Vars
+	template *projects.Template
+	name     string
 	// numbered says the name is generated with {seq}, so a taken one moves on.
 	numbered   bool
 	visibility string
