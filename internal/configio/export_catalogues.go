@@ -231,7 +231,7 @@ func (e *Exporter) catalogueFiles(ctx context.Context, kind string, r refs, only
 	}
 	skip := func(id string) bool { return only != "" && id != only }
 	switch kind {
-	case "naming_rules", "repo_locations", "repo_templates":
+	case "naming_rules", "branch_protection_profiles", "repo_locations", "repo_templates":
 		return e.projectCatalogueFiles(ctx, kind, only)
 	case "egress_sets":
 		list, err := e.EgressSets.List(ctx)

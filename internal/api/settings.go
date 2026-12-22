@@ -305,6 +305,7 @@ var environment = []EnvironmentSetting{
 	{Name: "IGLU_ENTRA_CLIENT_SECRET", Label: "Microsoft client secret", Help: "The secret of Iglu's app registration in Microsoft Entra. Microsoft sign-in needs it."},
 	{Name: "IGLU_ENTRA_PUSH_CLIENT_SECRET", Label: "Azure DevOps push secret", Help: "The secret of the second app registration, which lets igloos push to Azure DevOps. Unset, nobody can push there."},
 	{Name: "IGLU_GITHUB_CLIENT_SECRET", Label: "GitHub App client secret", Help: "The client secret of the firm's GitHub App. GitHub sign-in needs it."},
+	{Name: "IGLU_GITHUB_APP_KEY_FILE", Label: "GitHub App private key", Help: "The file with a private key of the firm's GitHub App, unless source.github_app_key_ref names one in Key Vault. Iglu protects new repositories' branches with it."},
 	{Name: "IGLU_PVE_TOKEN_SECRET", Label: "Proxmox token secret", Help: "The secret of the Proxmox API token Iglu creates and runs igloos with."},
 	{Name: "IGLU_HOSTD_NODES", Label: "Node helpers", Help: "Each Proxmox node's iglu-hostd and its management address. Network drives and Docker igloos need it."},
 	{Name: "IGLU_HOSTD_CA", Label: "Node helper certificate authority", Help: "The file with the certificate authority iglu-hostd is checked against."},

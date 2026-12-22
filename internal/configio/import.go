@@ -28,7 +28,7 @@ import (
 // folders maps a bundle's folders to the kind of object each file holds.
 var folders = map[string]string{"settings": "settings", "policies": "policies", "groups": "groups", "roles": "roles",
 	"role-assignments": "role_assignments", "egress-sets": "egress_sets", "package-registries": "package_registries",
-	"package-profiles": "package_profiles", "ca-bundles": "ca_bundles", "secrets": "secrets", "data-sources": "data_sources", "code-quality-profiles": "code_quality_profiles", "dlp-patterns": "dlp_patterns", "naming-rules": "naming_rules", "repo-locations": "repo_locations", "repo-templates": "repo_templates", "ai-providers": "ai_providers", "templates": "templates", "runtimes": "runtimes",
+	"package-profiles": "package_profiles", "ca-bundles": "ca_bundles", "secrets": "secrets", "data-sources": "data_sources", "code-quality-profiles": "code_quality_profiles", "dlp-patterns": "dlp_patterns", "naming-rules": "naming_rules", "branch-protection-profiles": "branch_protection_profiles", "repo-locations": "repo_locations", "repo-templates": "repo_templates", "ai-providers": "ai_providers", "templates": "templates", "runtimes": "runtimes",
 	"access-reviews": "access_reviews", "pending-users": "pending_users", "igloos": "igloos", "presets": "presets",
 	"tutorials": "tutorials", "tutorial-images": "tutorial_images", "projects": "projects",
 	"status-components":      "status_components",
@@ -335,6 +335,8 @@ func newObject(kind string) any {
 		return &codeQualityFile{}
 	case "naming_rules":
 		return &namingRuleFile{}
+	case "branch_protection_profiles":
+		return &protectionFile{}
 	case "repo_locations":
 		return &repoLocationFile{}
 	case "repo_templates":

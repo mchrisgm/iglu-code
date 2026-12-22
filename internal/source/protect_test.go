@@ -82,7 +82,7 @@ func at(v any, path ...any) any {
 }
 
 func githubAnswers() map[string]string {
-	return map[string]string{
+	return map[string]string{ //nolint:gosec // G101: a made-up token for the fake GitHub
 		"GET /orgs/firm-ds/installation":           `200 {"id":42}`,
 		"POST /app/installations/42/access_tokens": `201 {"token":"ghs_one"}`,
 		"GET /repos/firm-ds/risk/branches":         `200 [{"name":"main"}]`,
@@ -201,7 +201,7 @@ func (e entra) GetToken(_ context.Context, o policy.TokenRequestOptions) (azcore
 }
 
 func adoAnswers() map[string]string {
-	return map[string]string{
+	return map[string]string{ //nolint:gosec // G101: a made-up token for the fake GitHub
 		"GET /firm/Quant Research/_apis/git/repositories/risk":        `200 {"id":"repo-1"}`,
 		"GET /firm/Quant Research/_apis/git/repositories/repo-1/refs": `200 {"value":[{"name":"refs/heads/main-old"},{"name":"refs/heads/main"}]}`,
 		"GET /firm/Quant Research/_apis/policy/types":                 `200 {"value":[{"id":"build-type","displayName":"Build"},{"id":"status-type","displayName":"Status"}]}`,

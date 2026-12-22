@@ -121,7 +121,11 @@ type Config struct {
 	// RepoLocations and RepoTemplates are where new repositories are made
 	// and what they start from (spec §10.1).
 	RepoLocations *projects.Locations
-	RepoTemplates *projects.Templates
+	// BranchProtections are what new repositories' default branches ask
+	// for, and BranchGuard puts them there (spec §10.1).
+	BranchProtections *projects.Protections
+	BranchGuard       *projects.BranchGuard
+	RepoTemplates     *projects.Templates
 	// Projects keeps projects (spec §10.1).
 	Projects *projects.Service
 	// Barriers keeps information barriers (spec §5.9).
@@ -264,6 +268,8 @@ type Server struct {
 	egressSets     *egress.Sets
 	namingRules    *naming.Rules
 	repoLocations  *projects.Locations
+	protections    *projects.Protections
+	branchGuard    *projects.BranchGuard
 	repoTemplates  *projects.Templates
 	projects       *projects.Service
 	barriers       *barriers.Service
@@ -359,6 +365,8 @@ func New(cfg Config) *Server {
 		egressSets:     cfg.EgressSets,
 		namingRules:    cfg.NamingRules,
 		repoLocations:  cfg.RepoLocations,
+		protections:    cfg.BranchProtections,
+		branchGuard:    cfg.BranchGuard,
 		repoTemplates:  cfg.RepoTemplates,
 		projects:       cfg.Projects,
 		barriers:       cfg.Barriers,

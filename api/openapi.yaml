@@ -5945,6 +5945,28 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/branch-protection-profiles/{slug}/export:
+    get:
+      operationId: exportBranchProtectionProfile
+      summary: Export a branch protection profile as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/repo-locations/{slug}/export:
     get:
       operationId: exportRepoLocation
@@ -10239,6 +10261,185 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/branch-protection-profiles:
+    get:
+      operationId: listBranchProtectionProfiles
+      summary: List branch protection profiles.
+      description: |
+        Needs `policies.read` for any part of the organisation, so editors
+        of locations can choose them (spec §10.1). By name.
+      tags: [admin]
+      responses:
+        "200":
+          description: The branch protection profiles.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profiles, identities]
+                properties:
+                  profiles:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/BranchProtectionProfile"
+                  identities:
+                    type: object
+                    description: |
+                      Where Iglu has an identity to protect branches with. A
+                      new repository elsewhere is left unprotected, with a
+                      warning on its project.
+                    required: [github, azure_devops]
+                    properties:
+                      github:
+                        type: boolean
+                      azure_devops:
+                        type: boolean
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createBranchProtectionProfile
+      summary: Create a branch protection profile.
+      description: |
+        Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+        422 `invalid` names the field in `details.field`; 409
+        `id_taken` or `name_taken` when another has the id or the name.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/BranchProtectionProfileDraft"
+                - type: object
+                  required: [id]
+                  properties:
+                    id:
+                      type: string
+                      description: 2 to 64 lower-case letters, digits and dashes; locations name it by it.
+      responses:
+        "201":
+          description: The branch protection profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BranchProtectionProfile"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/branch-protection-profiles/{profile}:
+    get:
+      operationId: getBranchProtectionProfile
+      summary: One branch protection profile.
+      description: Needs `policies.read` for any part of the organisation.
+      tags: [admin]
+      parameters:
+        - name: profile
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The branch protection profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BranchProtectionProfile"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: changeBranchProtectionProfile
+      summary: Replace a branch protection profile.
+      description: |
+        Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+        Repositories already protected keep the rules they got. 409 `stale` when it changed
+        since `version` was read; 422 `invalid` as for create.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: profile
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/BranchProtectionProfileDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      description: The version when it was read.
+      responses:
+        "200":
+          description: The branch protection profile after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BranchProtectionProfile"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteBranchProtectionProfile
+      summary: Delete a branch protection profile.
+      description: |
+        Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+        409 `in_use` while a location names it.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: profile
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
           $ref: "#/components/responses/Error"
   /api/admin/repo-locations:
     get:
@@ -18515,7 +18716,7 @@ components:
     ProjectSetup:
       type: object
       description: How the project's new repository was set up, step by step.
-      required: [location, provider, full_name, visibility, default_branch, repo_step, team_step, commit_step, problem, updated_at]
+      required: [location, provider, full_name, visibility, default_branch, repo_step, team_step, commit_step, problem, protect_step, protect_problem, updated_at]
       properties:
         location:
           type: string
@@ -18542,13 +18743,23 @@ components:
         problem:
           type: string
           description: What went wrong with the last failed step.
+        protection_profile:
+          type: string
+          description: The branch protection profile the repository gets; absent for none.
+        protect_step:
+          $ref: "#/components/schemas/SetupStep"
+        protect_problem:
+          type: string
+          description: |
+            Why the default branch is not protected: the step failed, or it was
+            skipped for want of an identity at the provider. Retry runs it again.
         updated_at:
           type: string
           format: date-time
     SetupStep:
       type: string
       enum: [done, failed, pending, skipped]
-      description: pending waits on the first igloo for the project.
+      description: pending waits on the first igloo for the project; protection waits on the first commit.
     ProjectDetail:
       allOf:
         - $ref: "#/components/schemas/Project"
@@ -19269,7 +19480,7 @@ components:
           description: Object types to include.
           items:
             type: string
-            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, dlp_patterns, naming_rules, repo_locations, repo_templates, ai_providers, templates, runtimes, access_reviews, pending_users, igloos, tutorials, projects, status_components, barriers, overrides]
+            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, dlp_patterns, naming_rules, branch_protection_profiles, repo_locations, repo_templates, ai_providers, templates, runtimes, access_reviews, pending_users, igloos, tutorials, projects, status_components, barriers, overrides]
         group_members:
           type: boolean
           description: With `groups`, add each group's members added by hand.
@@ -22960,6 +23171,54 @@ components:
           enum: [pattern, too_short, too_long, case, reserved, provider, prefix, locked]
         message:
           type: string
+    BranchProtectionProfile:
+      allOf:
+        - $ref: "#/components/schemas/BranchProtectionProfileDraft"
+        - type: object
+          required: [id, version, updated_at]
+          properties:
+            id:
+              type: string
+            version:
+              type: integer
+            updated_at:
+              type: string
+              format: date-time
+    BranchProtectionProfileDraft:
+      type: object
+      description: What a new repository's default branch asks for (spec §10.1). At least one rule is on.
+      required: [name, require_pull_requests, min_reviewers, block_force_push]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+          maxLength: 500
+        require_pull_requests:
+          type: boolean
+          description: Changes reach the branch only through a pull request.
+        min_reviewers:
+          type: integer
+          minimum: 0
+          maximum: 6
+          description: |
+            Approvals a pull request needs; 0 unless pull requests are
+            required. Azure DevOps counts to one at least, so 0 there lets
+            the author's own approval count.
+        block_force_push:
+          type: boolean
+          description: |
+            Azure DevOps does this only for a branch that takes pull requests,
+            so a profile with this alone cannot be used there.
+        required_checks:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 200
+          description: |
+            Status checks that must pass, by name: a GitHub job's name, or
+            `genre/name` of a pull request status on Azure DevOps.
     RepoLocation:
       allOf:
         - $ref: "#/components/schemas/RepoLocationDraft"
@@ -23004,6 +23263,9 @@ components:
             enum: [private, internal]
         default_branch:
           type: string
+        branch_protection_profile_id:
+          type: string
+          description: The branch protection profile each new repository gets; empty for none.
         enabled:
           type: boolean
     RepoTemplate:

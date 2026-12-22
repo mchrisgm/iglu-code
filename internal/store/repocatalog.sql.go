@@ -9,6 +9,102 @@ import (
 	"context"
 )
 
+const branchProtection = `-- name: BranchProtection :one
+SELECT id, name, description, require_pull_requests, min_reviewers, block_force_push, required_checks, version, created_at, updated_at FROM branch_protection_profiles WHERE id = $1
+`
+
+func (q *Queries) BranchProtection(ctx context.Context, id string) (BranchProtectionProfile, error) {
+	row := q.db.QueryRow(ctx, branchProtection, id)
+	var i BranchProtectionProfile
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Description,
+		&i.RequirePullRequests,
+		&i.MinReviewers,
+		&i.BlockForcePush,
+		&i.RequiredChecks,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const branchProtectionProviders = `-- name: BranchProtectionProviders :many
+SELECT DISTINCT provider FROM repo_locations WHERE branch_protection_profile_id = $1
+`
+
+// The providers of the locations that name a profile.
+func (q *Queries) BranchProtectionProviders(ctx context.Context, id string) ([]string, error) {
+	rows, err := q.db.Query(ctx, branchProtectionProviders, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var provider string
+		if err := rows.Scan(&provider); err != nil {
+			return nil, err
+		}
+		items = append(items, provider)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const branchProtections = `-- name: BranchProtections :many
+SELECT id, name, description, require_pull_requests, min_reviewers, block_force_push, required_checks, version, created_at, updated_at FROM branch_protection_profiles ORDER BY lower(name)
+`
+
+func (q *Queries) BranchProtections(ctx context.Context) ([]BranchProtectionProfile, error) {
+	rows, err := q.db.Query(ctx, branchProtections)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BranchProtectionProfile
+	for rows.Next() {
+		var i BranchProtectionProfile
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Description,
+			&i.RequirePullRequests,
+			&i.MinReviewers,
+			&i.BlockForcePush,
+			&i.RequiredChecks,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteBranchProtection = `-- name: DeleteBranchProtection :execrows
+DELETE FROM branch_protection_profiles p WHERE p.id = $1
+  AND NOT EXISTS (SELECT 1 FROM repo_locations l WHERE l.branch_protection_profile_id = p.id)
+`
+
+// Deletes a profile only while no location names it.
+func (q *Queries) DeleteBranchProtection(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteBranchProtection, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteRepoLocation = `-- name: DeleteRepoLocation :execrows
 DELETE FROM repo_locations l WHERE l.id = $1
   AND NOT EXISTS (SELECT 1 FROM policies p WHERE p.fields->'projects.repo_locations' @> to_jsonb(l.id))
@@ -38,25 +134,54 @@ func (q *Queries) DeleteRepoTemplate(ctx context.Context, id string) (int64, err
 	return result.RowsAffected(), nil
 }
 
+const insertBranchProtection = `-- name: InsertBranchProtection :exec
+INSERT INTO branch_protection_profiles (id, name, description, require_pull_requests, min_reviewers, block_force_push, required_checks)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+`
+
+type InsertBranchProtectionParams struct {
+	ID                  string
+	Name                string
+	Description         string
+	RequirePullRequests bool
+	MinReviewers        int32
+	BlockForcePush      bool
+	RequiredChecks      []string
+}
+
+func (q *Queries) InsertBranchProtection(ctx context.Context, arg InsertBranchProtectionParams) error {
+	_, err := q.db.Exec(ctx, insertBranchProtection,
+		arg.ID,
+		arg.Name,
+		arg.Description,
+		arg.RequirePullRequests,
+		arg.MinReviewers,
+		arg.BlockForcePush,
+		arg.RequiredChecks,
+	)
+	return err
+}
+
 const insertRepoLocation = `-- name: InsertRepoLocation :exec
 INSERT INTO repo_locations (id, name, provider, org, ado_project, github_team_slug, default_visibility,
-    allowed_visibilities, default_branch, description, enabled)
+    allowed_visibilities, default_branch, branch_protection_profile_id, description, enabled)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
-    $8, $9, $10, $11)
+    $8, $9, $10, $11, $12)
 `
 
 type InsertRepoLocationParams struct {
-	ID                  string
-	Name                string
-	Provider            string
-	Org                 string
-	AdoProject          string
-	GithubTeamSlug      string
-	DefaultVisibility   string
-	AllowedVisibilities []string
-	DefaultBranch       string
-	Description         string
-	Enabled             bool
+	ID                        string
+	Name                      string
+	Provider                  string
+	Org                       string
+	AdoProject                string
+	GithubTeamSlug            string
+	DefaultVisibility         string
+	AllowedVisibilities       []string
+	DefaultBranch             string
+	BranchProtectionProfileID string
+	Description               string
+	Enabled                   bool
 }
 
 func (q *Queries) InsertRepoLocation(ctx context.Context, arg InsertRepoLocationParams) error {
@@ -70,6 +195,7 @@ func (q *Queries) InsertRepoLocation(ctx context.Context, arg InsertRepoLocation
 		arg.DefaultVisibility,
 		arg.AllowedVisibilities,
 		arg.DefaultBranch,
+		arg.BranchProtectionProfileID,
 		arg.Description,
 		arg.Enabled,
 	)
@@ -232,28 +358,66 @@ func (q *Queries) RepoTemplates(ctx context.Context) ([]RepoTemplate, error) {
 	return items, nil
 }
 
+const updateBranchProtection = `-- name: UpdateBranchProtection :one
+UPDATE branch_protection_profiles SET name = $1, description = $2, require_pull_requests = $3,
+    min_reviewers = $4, block_force_push = $5, required_checks = $6,
+    version = version + 1, updated_at = now()
+WHERE id = $7 AND version = $8
+RETURNING id
+`
+
+type UpdateBranchProtectionParams struct {
+	Name                string
+	Description         string
+	RequirePullRequests bool
+	MinReviewers        int32
+	BlockForcePush      bool
+	RequiredChecks      []string
+	ID                  string
+	Version             int32
+}
+
+// Changes a profile only at the version the caller read.
+func (q *Queries) UpdateBranchProtection(ctx context.Context, arg UpdateBranchProtectionParams) (string, error) {
+	row := q.db.QueryRow(ctx, updateBranchProtection,
+		arg.Name,
+		arg.Description,
+		arg.RequirePullRequests,
+		arg.MinReviewers,
+		arg.BlockForcePush,
+		arg.RequiredChecks,
+		arg.ID,
+		arg.Version,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const updateRepoLocation = `-- name: UpdateRepoLocation :one
 UPDATE repo_locations SET name = $1, provider = $2, org = $3, ado_project = $4,
     github_team_slug = $5, default_visibility = $6,
-    allowed_visibilities = $7, default_branch = $8, description = $9,
-    enabled = $10, version = version + 1, updated_at = now()
-WHERE id = $11 AND version = $12
+    allowed_visibilities = $7, default_branch = $8,
+    branch_protection_profile_id = $9, description = $10,
+    enabled = $11, version = version + 1, updated_at = now()
+WHERE id = $12 AND version = $13
 RETURNING id
 `
 
 type UpdateRepoLocationParams struct {
-	Name                string
-	Provider            string
-	Org                 string
-	AdoProject          string
-	GithubTeamSlug      string
-	DefaultVisibility   string
-	AllowedVisibilities []string
-	DefaultBranch       string
-	Description         string
-	Enabled             bool
-	ID                  string
-	Version             int32
+	Name                      string
+	Provider                  string
+	Org                       string
+	AdoProject                string
+	GithubTeamSlug            string
+	DefaultVisibility         string
+	AllowedVisibilities       []string
+	DefaultBranch             string
+	BranchProtectionProfileID string
+	Description               string
+	Enabled                   bool
+	ID                        string
+	Version                   int32
 }
 
 // Changes a location only at the version the caller read.
@@ -267,6 +431,7 @@ func (q *Queries) UpdateRepoLocation(ctx context.Context, arg UpdateRepoLocation
 		arg.DefaultVisibility,
 		arg.AllowedVisibilities,
 		arg.DefaultBranch,
+		arg.BranchProtectionProfileID,
 		arg.Description,
 		arg.Enabled,
 		arg.ID,

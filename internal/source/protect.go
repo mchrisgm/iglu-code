@@ -297,7 +297,7 @@ func (a *AzureIdentity) Protect(ctx context.Context, t Target, r Rules) error {
 	}
 	signed, err := cred.GetToken(ctx, policy.TokenRequestOptions{Scopes: []string{azureDevOpsScope}})
 	if err != nil {
-		return errors.New("Microsoft Entra does not sign the Azure DevOps service identity in: check its client ID and secret")
+		return errors.New("the Azure DevOps service identity cannot sign in with Microsoft Entra: check its client ID and secret")
 	}
 	token := signed.Token
 	base := a.api + "/" + url.PathEscape(t.Org) + "/" + url.PathEscape(t.Project)

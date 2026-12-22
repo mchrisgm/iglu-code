@@ -2229,6 +2229,54 @@ Azure DevOps organisations. The firm's Azure DevOps organisations. People who si
 | Since | 0.1.0 |
 | First-start value from | the `ADO_ORGS` environment variable |
 
+### `source.ado_identity_client_id`
+
+Azure DevOps service identity. The application (client) ID of a Microsoft Entra app registration that Iglu protects the branches of new Azure DevOps repositories with. Add its service principal to each organisation with a Basic licence, and give it the Edit policies permission on the repositories. Leave empty to leave new branches there unprotected, with a warning on the project.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Azure DevOps |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `source.ado_identity_secret_ref`
+
+Azure DevOps service identity's secret. The name of the Key Vault secret holding the service identity's client secret.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Azure DevOps |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `source.github_app_key_ref`
+
+GitHub App private key. The name of the Key Vault secret holding a private key of the firm's GitHub App, in the PEM form GitHub downloads. Iglu protects the branches of new repositories with it, so the app needs the Administration (write) permission. Leave empty to use the file in IGLU_GITHUB_APP_KEY_FILE; with neither, new branches stay unprotected, with a warning on the project.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | GitHub |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `source.providers`
 
 Source providers. The source control providers a person may connect igloos to.
