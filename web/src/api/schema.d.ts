@@ -2264,6 +2264,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/settings-sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The person's editor settings that new igloos start with.
+         * @description Profile → Editor settings (spec §26.1): the versions Iglu keeps, the
+         *     newest first. New igloos start with the first. `allowed` is the
+         *     person's `sync.settings_sync`; `can_download` is whether their
+         *     `features.file_download` is `on`.
+         */
+        get: operations["getMySettingsSync"];
+        /**
+         * Make an earlier version the one new igloos start with.
+         * @description Igloos that exist keep the settings they have. 403 `not_entitled`
+         *     without `sync.settings_sync`.
+         */
+        put: operations["useMySettingsSync"];
+        post?: never;
+        /**
+         * Delete every version of the person's editor settings.
+         * @description Igloos that exist keep the settings they have, and one whose
+         *     settings change later saves them again.
+         */
+        delete: operations["clearMySettingsSync"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/dotfiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The repository the person's new igloos get their dotfiles from.
+         * @description Profile → Dotfiles (spec §26.2). `allowed` is the person's
+         *     `sync.dotfiles`; `dotfiles` is absent until they choose a repository.
+         */
+        get: operations["getMyDotfiles"];
+        /**
+         * Choose the dotfiles repository.
+         * @description It is applied to igloos made from now on. 403 `not_entitled` without
+         *     `sync.dotfiles`; 422 naming the field for a repository the person may
+         *     not clone (`no_repo`, `sign_in`, `bad_clone`) or a script outside the
+         *     repository (`bad_script`).
+         */
+        put: operations["setMyDotfiles"];
+        post?: never;
+        /** Stop applying dotfiles to new igloos. */
+        delete: operations["clearMyDotfiles"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/device/code": {
         parameters: {
             query?: never;
@@ -9781,7 +9843,7 @@ export interface components {
             /** Format: date-time */
             at: string;
             /** @enum {string} */
-            kind: "created" | "action.start" | "action.stop" | "action.restart" | "action.finish" | "action.park" | "action.autosave" | "action.snapshot" | "action.save_point.delete" | "action.restore" | "action.reset" | "action.clone" | "action.delete" | "action.done" | "action.failed" | "provision.failed" | "agent.enrolled" | "settings.edited" | "reconcile.fixed" | "clone.done" | "clone.failed" | "recovery.error" | "action.runtime.upgrade" | "placement" | "moved" | "action.move_off";
+            kind: "created" | "action.start" | "action.stop" | "action.restart" | "action.finish" | "action.park" | "action.autosave" | "action.snapshot" | "action.save_point.delete" | "action.restore" | "action.reset" | "action.clone" | "action.delete" | "action.done" | "action.failed" | "provision.failed" | "agent.enrolled" | "settings.edited" | "reconcile.fixed" | "clone.done" | "clone.failed" | "recovery.error" | "action.runtime.upgrade" | "placement" | "moved" | "action.move_off" | "settings.imported" | "settings.extensions" | "settings.not_saved" | "settings.failed" | "dotfiles.applied" | "dotfiles.failed";
             /** @description Who asked, for an action or a settings edit. */
             by?: string;
             /** @description The action that a done or failed event ends. */
@@ -9792,6 +9854,22 @@ export interface components {
             keys?: string[];
             /** @description What the reconcile loop put right. */
             what?: string;
+            /** @description The owner's editor extensions that were installed. */
+            installed?: string[];
+            /** @description The owner's editor extensions that the igloo's extension policy does not allow. */
+            skipped?: string[];
+            /** @description The owner's editor extensions that did not install. */
+            not_installed?: components["schemas"]["ExtensionProblem"][];
+            /** @description The dotfiles script that ran. Absent when the repository has none. */
+            script?: string;
+            /** @description The dotfiles linked into the home folder, when there is no script. */
+            linked?: string[];
+            /** @description The end of what the dotfiles script printed. */
+            output?: string;
+        };
+        ExtensionProblem: {
+            id: string;
+            error: string;
         };
         DiskUsage: {
             checked: boolean;
@@ -10931,6 +11009,31 @@ export interface components {
             last_used_at: string;
             /** Format: date-time */
             expires_at: string;
+        };
+        EditorSettingsVersion: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: date-time
+             * @description When an igloo saved it, or the person went back to it.
+             */
+            updated_at: string;
+            /** @description The igloo it came from, while that exists. */
+            igloo?: string;
+            files: components["schemas"]["EditorSettingsFile"][];
+            extensions: string[];
+        };
+        EditorSettingsFile: {
+            /** @description `settings.json`, `keybindings.json` or a file under `snippets/`. */
+            name: string;
+            text: string;
+        };
+        Dotfiles: {
+            provider: components["schemas"]["SourceProvider"];
+            repo: string;
+            script: string;
+            /** Format: date-time */
+            updated_at: string;
         };
         SshKey: {
             /** Format: uuid */
@@ -17536,6 +17639,158 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    getMySettingsSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The versions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        allowed: boolean;
+                        can_download: boolean;
+                        /** @description How many versions Iglu keeps. */
+                        keeps: number;
+                        versions: components["schemas"]["EditorSettingsVersion"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    useMySettingsSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    version_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description New igloos start with it. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    clearMySettingsSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Iglu holds none. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getMyDotfiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The choice. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        allowed: boolean;
+                        /** @description The script that runs when the person names none. */
+                        default_script: string;
+                        dotfiles?: components["schemas"]["Dotfiles"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    setMyDotfiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    provider: components["schemas"]["SourceProvider"];
+                    /** @description The full name, such as `acme/dotfiles`. */
+                    repo: string;
+                    /** @description A path inside the repository. Empty is `install.sh`. */
+                    script?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description New igloos get it. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    clearMyDotfiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description None is chosen. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     startDeviceLogin: {

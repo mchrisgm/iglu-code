@@ -3395,6 +3395,139 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/me/settings-sync:
+    get:
+      operationId: getMySettingsSync
+      summary: The person's editor settings that new igloos start with.
+      description: |
+        Profile → Editor settings (spec §26.1): the versions Iglu keeps, the
+        newest first. New igloos start with the first. `allowed` is the
+        person's `sync.settings_sync`; `can_download` is whether their
+        `features.file_download` is `on`.
+      tags: [me]
+      responses:
+        "200":
+          description: The versions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [allowed, can_download, keeps, versions]
+                properties:
+                  allowed: {type: boolean}
+                  can_download: {type: boolean}
+                  keeps: {type: integer, description: How many versions Iglu keeps.}
+                  versions:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/EditorSettingsVersion"
+        "401":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: useMySettingsSync
+      summary: Make an earlier version the one new igloos start with.
+      description: |
+        Igloos that exist keep the settings they have. 403 `not_entitled`
+        without `sync.settings_sync`.
+      tags: [me]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version_id]
+              properties:
+                version_id: {type: string, format: uuid}
+      responses:
+        "204":
+          description: New igloos start with it.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: clearMySettingsSync
+      summary: Delete every version of the person's editor settings.
+      description: |
+        Igloos that exist keep the settings they have, and one whose
+        settings change later saves them again.
+      tags: [me]
+      responses:
+        "204":
+          description: Iglu holds none.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/me/dotfiles:
+    get:
+      operationId: getMyDotfiles
+      summary: The repository the person's new igloos get their dotfiles from.
+      description: |
+        Profile → Dotfiles (spec §26.2). `allowed` is the person's
+        `sync.dotfiles`; `dotfiles` is absent until they choose a repository.
+      tags: [me]
+      responses:
+        "200":
+          description: The choice.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [allowed, default_script]
+                properties:
+                  allowed: {type: boolean}
+                  default_script: {type: string, description: The script that runs when the person names none.}
+                  dotfiles:
+                    $ref: "#/components/schemas/Dotfiles"
+        "401":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: setMyDotfiles
+      summary: Choose the dotfiles repository.
+      description: |
+        It is applied to igloos made from now on. 403 `not_entitled` without
+        `sync.dotfiles`; 422 naming the field for a repository the person may
+        not clone (`no_repo`, `sign_in`, `bad_clone`) or a script outside the
+        repository (`bad_script`).
+      tags: [me]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [provider, repo]
+              properties:
+                provider:
+                  $ref: "#/components/schemas/SourceProvider"
+                repo: {type: string, maxLength: 500, description: "The full name, such as `acme/dotfiles`."}
+                script: {type: string, maxLength: 500, description: "A path inside the repository. Empty is `install.sh`."}
+      responses:
+        "204":
+          description: New igloos get it.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: clearMyDotfiles
+      summary: Stop applying dotfiles to new igloos.
+      tags: [me]
+      responses:
+        "204":
+          description: None is chosen.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/device/code:
     post:
       operationId: startDeviceLogin
@@ -16591,7 +16724,8 @@ components:
           enum: [created, action.start, action.stop, action.restart, action.finish, action.park, action.autosave,
             action.snapshot, action.save_point.delete, action.restore, action.reset, action.clone, action.delete,
             action.done, action.failed, provision.failed, agent.enrolled, settings.edited, reconcile.fixed,
-            clone.done, clone.failed, recovery.error, action.runtime.upgrade, placement, moved, action.move_off]
+            clone.done, clone.failed, recovery.error, action.runtime.upgrade, placement, moved, action.move_off,
+            settings.imported, settings.extensions, settings.not_saved, settings.failed, dotfiles.applied, dotfiles.failed]
         by:
           type: string
           description: Who asked, for an action or a settings edit.
@@ -16610,6 +16744,31 @@ components:
         what:
           type: string
           description: What the reconcile loop put right.
+        installed:
+          type: array
+          items: {type: string}
+          description: The owner's editor extensions that were installed.
+        skipped:
+          type: array
+          items: {type: string}
+          description: The owner's editor extensions that the igloo's extension policy does not allow.
+        not_installed:
+          type: array
+          description: The owner's editor extensions that did not install.
+          items:
+            $ref: "#/components/schemas/ExtensionProblem"
+        script: {type: string, description: The dotfiles script that ran. Absent when the repository has none.}
+        linked:
+          type: array
+          items: {type: string}
+          description: The dotfiles linked into the home folder, when there is no script.
+        output: {type: string, description: The end of what the dotfiles script printed.}
+    ExtensionProblem:
+      type: object
+      required: [id, error]
+      properties:
+        id: {type: string}
+        error: {type: string}
     DiskUsage:
       type: object
       additionalProperties: false
@@ -18408,6 +18567,35 @@ components:
         created_at: {type: string, format: date-time}
         last_used_at: {type: string, format: date-time}
         expires_at: {type: string, format: date-time}
+    EditorSettingsVersion:
+      type: object
+      required: [id, updated_at, files, extensions]
+      properties:
+        id: {type: string, format: uuid}
+        updated_at: {type: string, format: date-time, description: "When an igloo saved it, or the person went back to it."}
+        igloo: {type: string, description: "The igloo it came from, while that exists."}
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/EditorSettingsFile"
+        extensions:
+          type: array
+          items: {type: string}
+    EditorSettingsFile:
+      type: object
+      required: [name, text]
+      properties:
+        name: {type: string, description: "`settings.json`, `keybindings.json` or a file under `snippets/`."}
+        text: {type: string}
+    Dotfiles:
+      type: object
+      required: [provider, repo, script, updated_at]
+      properties:
+        provider:
+          $ref: "#/components/schemas/SourceProvider"
+        repo: {type: string}
+        script: {type: string}
+        updated_at: {type: string, format: date-time}
     SshKey:
       type: object
       required: [id, label, type, fingerprint, created_at, expires_at, expired]

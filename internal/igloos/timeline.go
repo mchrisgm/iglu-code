@@ -18,6 +18,7 @@ var TimelineKinds = []string{
 	"action.snapshot", "action.save_point.delete", "action.restore", "action.reset", "action.clone", "action.delete",
 	"action.done", "action.failed", "provision.failed", "agent.enrolled", "settings.edited", "reconcile.fixed",
 	"clone.done", "clone.failed", "recovery.error", "action.runtime.upgrade", "placement", "moved", "action.move_off",
+	"settings.imported", "settings.extensions", "settings.not_saved", "settings.failed", "dotfiles.applied", "dotfiles.failed",
 }
 
 // TimelineEntry is one event on an igloo's timeline. Only the fields its
@@ -38,7 +39,21 @@ type TimelineEntry struct {
 	Keys []string
 	// What is what the reconcile loop put right.
 	What string
+	// Installed and Skipped are the owner's editor extensions that an igloo
+	// took and those its policy does not allow (spec §26.1).
+	Installed, Skipped []string
+	// NotInstalled are the extensions that did not install, with why.
+	NotInstalled []ExtensionProblem
+	// Script is the dotfiles script that ran, empty when the repository has
+	// none, and Linked the files linked instead (spec §26.2).
+	Script string
+	Linked []string
+	// Output is the end of what the script printed.
+	Output string
 }
+
+// ExtensionProblem says why an extension did not install.
+type ExtensionProblem struct{ ID, Error string }
 
 // Timeline lists an igloo's events, newest first: at most limit, older than
 // the event before (0 for the newest). The last page ends with a "created"
@@ -53,11 +68,13 @@ func (s *Service) Timeline(ctx context.Context, ig Igloo, before int64, limit in
 	out := make([]TimelineEntry, len(rows))
 	for i, r := range rows {
 		var d struct {
-			Action, Error, Repo, What string
-			Keys                      []string
+			Action, Error, Repo, What, Script, Output string
+			Keys, Installed, Skipped, Linked          []string
+			Failed                                    []ExtensionProblem
 		}
 		_ = json.Unmarshal(r.DataJson, &d) // Iglu writes these; a field it lacks stays empty
-		e := TimelineEntry{ID: r.ID, At: r.Ts.Time, Kind: r.Kind, Action: d.Action, Error: d.Error, Repo: d.Repo, Keys: d.Keys, What: d.What}
+		e := TimelineEntry{ID: r.ID, At: r.Ts.Time, Kind: r.Kind, Action: d.Action, Error: d.Error, Repo: d.Repo, Keys: d.Keys, What: d.What,
+			Installed: d.Installed, Skipped: d.Skipped, NotInstalled: d.Failed, Script: d.Script, Linked: d.Linked, Output: d.Output}
 		if strings.HasPrefix(r.Kind, "action.") && r.Kind != "action.done" && r.Kind != "action.failed" || r.Kind == "settings.edited" {
 			e.By = r.ByName
 		}

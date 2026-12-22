@@ -3892,12 +3892,18 @@ const (
 	CloneDone             TimelineEventKind = "clone.done"
 	CloneFailed           TimelineEventKind = "clone.failed"
 	Created               TimelineEventKind = "created"
+	DotfilesApplied       TimelineEventKind = "dotfiles.applied"
+	DotfilesFailed        TimelineEventKind = "dotfiles.failed"
 	Moved                 TimelineEventKind = "moved"
 	Placement             TimelineEventKind = "placement"
 	ProvisionFailed       TimelineEventKind = "provision.failed"
 	ReconcileFixed        TimelineEventKind = "reconcile.fixed"
 	RecoveryError         TimelineEventKind = "recovery.error"
 	SettingsEdited        TimelineEventKind = "settings.edited"
+	SettingsExtensions    TimelineEventKind = "settings.extensions"
+	SettingsFailed        TimelineEventKind = "settings.failed"
+	SettingsImported      TimelineEventKind = "settings.imported"
+	SettingsNotSaved      TimelineEventKind = "settings.not_saved"
 )
 
 // Valid indicates whether the value is a known member of the TimelineEventKind enum.
@@ -3943,6 +3949,10 @@ func (e TimelineEventKind) Valid() bool {
 		return true
 	case Created:
 		return true
+	case DotfilesApplied:
+		return true
+	case DotfilesFailed:
+		return true
 	case Moved:
 		return true
 	case Placement:
@@ -3954,6 +3964,14 @@ func (e TimelineEventKind) Valid() bool {
 	case RecoveryError:
 		return true
 	case SettingsEdited:
+		return true
+	case SettingsExtensions:
+		return true
+	case SettingsFailed:
+		return true
+	case SettingsImported:
+		return true
+	case SettingsNotSaved:
 		return true
 	default:
 		return false
@@ -7528,6 +7546,14 @@ type DiskUsage struct {
 	RestBytes int64 `json:"restBytes"`
 }
 
+// Dotfiles defines model for Dotfiles.
+type Dotfiles struct {
+	Provider  SourceProvider `json:"provider"`
+	Repo      string         `json:"repo"`
+	Script    string         `json:"script"`
+	UpdatedAt time.Time      `json:"updated_at"`
+}
+
 // DownloadDecision defines model for DownloadDecision.
 type DownloadDecision struct {
 	Approve      bool      `json:"approve"`
@@ -7643,6 +7669,26 @@ type DownloadRequest struct {
 
 // DownloadRequestStatus defines model for DownloadRequest.Status.
 type DownloadRequestStatus string
+
+// EditorSettingsFile defines model for EditorSettingsFile.
+type EditorSettingsFile struct {
+	// Name `settings.json`, `keybindings.json` or a file under `snippets/`.
+	Name string `json:"name"`
+	Text string `json:"text"`
+}
+
+// EditorSettingsVersion defines model for EditorSettingsVersion.
+type EditorSettingsVersion struct {
+	Extensions []string             `json:"extensions"`
+	Files      []EditorSettingsFile `json:"files"`
+	Id         openapi_types.UUID   `json:"id"`
+
+	// Igloo The igloo it came from, while that exists.
+	Igloo *string `json:"igloo,omitempty"`
+
+	// UpdatedAt When an igloo saved it, or the person went back to it.
+	UpdatedAt time.Time `json:"updated_at"`
+}
 
 // EffectivePermission defines model for EffectivePermission.
 type EffectivePermission struct {
@@ -7916,6 +7962,12 @@ type ExportSelectionKinds string
 
 // ExportSelectionPolicyVersions Each policy's current version only, or its whole history.
 type ExportSelectionPolicyVersions string
+
+// ExtensionProblem defines model for ExtensionProblem.
+type ExtensionProblem struct {
+	Error string `json:"error"`
+	Id    string `json:"id"`
+}
 
 // FirstDay What a person sees on their first day (spec §4.2, §29.1).
 type FirstDay struct {
@@ -11801,10 +11853,28 @@ type TimelineEvent struct {
 	// Id Absent on the `created` entry.
 	Id *int64 `json:"id,omitempty"`
 
+	// Installed The owner's editor extensions that were installed.
+	Installed *[]string `json:"installed,omitempty"`
+
 	// Keys The settings an edit changed.
 	Keys *[]string         `json:"keys,omitempty"`
 	Kind TimelineEventKind `json:"kind"`
-	Repo *string           `json:"repo,omitempty"`
+
+	// Linked The dotfiles linked into the home folder, when there is no script.
+	Linked *[]string `json:"linked,omitempty"`
+
+	// NotInstalled The owner's editor extensions that did not install.
+	NotInstalled *[]ExtensionProblem `json:"not_installed,omitempty"`
+
+	// Output The end of what the dotfiles script printed.
+	Output *string `json:"output,omitempty"`
+	Repo   *string `json:"repo,omitempty"`
+
+	// Script The dotfiles script that ran. Absent when the repository has none.
+	Script *string `json:"script,omitempty"`
+
+	// Skipped The owner's editor extensions that the igloo's extension policy does not allow.
+	Skipped *[]string `json:"skipped,omitempty"`
 
 	// What What the reconcile loop put right.
 	What *string `json:"what,omitempty"`
@@ -15126,6 +15196,17 @@ type RequestBarrierCrossingJSONBody struct {
 	Reason      string `json:"reason"`
 }
 
+// SetMyDotfilesJSONBody defines body for SetMyDotfiles for application/json ContentType.
+type SetMyDotfilesJSONBody struct {
+	Provider SourceProvider `json:"provider"`
+
+	// Repo The full name, such as `acme/dotfiles`.
+	Repo string `json:"repo"`
+
+	// Script A path inside the repository. Empty is `install.sh`.
+	Script *string `json:"script,omitempty"`
+}
+
 // ExportMyConfigurationParams defines parameters for ExportMyConfiguration.
 type ExportMyConfigurationParams struct {
 	Format *ExportMyConfigurationParamsFormat `form:"format,omitempty" json:"format,omitempty"`
@@ -15143,6 +15224,11 @@ type ActivateMyRoleJSONBody struct {
 
 	// Reason Required. Why the role is needed now.
 	Reason *string `json:"reason,omitempty"`
+}
+
+// UseMySettingsSyncJSONBody defines body for UseMySettingsSync for application/json ContentType.
+type UseMySettingsSyncJSONBody struct {
+	VersionId openapi_types.UUID `json:"version_id"`
 }
 
 // AddMySshKeyJSONBody defines body for AddMySshKey for application/json ContentType.
@@ -15679,6 +15765,9 @@ type RequestBarrierCrossingJSONRequestBody RequestBarrierCrossingJSONBody
 // PutMyDataCredentialJSONRequestBody defines body for PutMyDataCredential for application/json ContentType.
 type PutMyDataCredentialJSONRequestBody = DataCredentialDraft
 
+// SetMyDotfilesJSONRequestBody defines body for SetMyDotfiles for application/json ContentType.
+type SetMyDotfilesJSONRequestBody SetMyDotfilesJSONBody
+
 // SaveIglooPresetJSONRequestBody defines body for SaveIglooPreset for application/json ContentType.
 type SaveIglooPresetJSONRequestBody = NewIglooPreset
 
@@ -15693,6 +15782,9 @@ type CreatePersonalSecretJSONRequestBody = PersonalSecretDraft
 
 // ChangePersonalSecretJSONRequestBody defines body for ChangePersonalSecret for application/json ContentType.
 type ChangePersonalSecretJSONRequestBody = PersonalSecretDraft
+
+// UseMySettingsSyncJSONRequestBody defines body for UseMySettingsSync for application/json ContentType.
+type UseMySettingsSyncJSONRequestBody UseMySettingsSyncJSONBody
 
 // AddMySshKeyJSONRequestBody defines body for AddMySshKey for application/json ContentType.
 type AddMySshKeyJSONRequestBody AddMySshKeyJSONBody
@@ -16878,6 +16970,15 @@ type ServerInterface interface {
 	// ExportMyData Export everything Iglu holds about me.
 	// (POST /api/me/data/export)
 	ExportMyData(w http.ResponseWriter, r *http.Request)
+	// ClearMyDotfiles Stop applying dotfiles to new igloos.
+	// (DELETE /api/me/dotfiles)
+	ClearMyDotfiles(w http.ResponseWriter, r *http.Request)
+	// GetMyDotfiles The repository the person's new igloos get their dotfiles from.
+	// (GET /api/me/dotfiles)
+	GetMyDotfiles(w http.ResponseWriter, r *http.Request)
+	// SetMyDotfiles Choose the dotfiles repository.
+	// (PUT /api/me/dotfiles)
+	SetMyDotfiles(w http.ResponseWriter, r *http.Request)
 	// ExportMyConfiguration Export my igloo configurations, presets and projects as a signed bundle.
 	// (GET /api/me/export)
 	ExportMyConfiguration(w http.ResponseWriter, r *http.Request, params ExportMyConfigurationParams)
@@ -16944,6 +17045,15 @@ type ServerInterface interface {
 	// ListMySessions The signed-in person's live sessions.
 	// (GET /api/me/sessions)
 	ListMySessions(w http.ResponseWriter, r *http.Request)
+	// ClearMySettingsSync Delete every version of the person's editor settings.
+	// (DELETE /api/me/settings-sync)
+	ClearMySettingsSync(w http.ResponseWriter, r *http.Request)
+	// GetMySettingsSync The person's editor settings that new igloos start with.
+	// (GET /api/me/settings-sync)
+	GetMySettingsSync(w http.ResponseWriter, r *http.Request)
+	// UseMySettingsSync Make an earlier version the one new igloos start with.
+	// (PUT /api/me/settings-sync)
+	UseMySettingsSync(w http.ResponseWriter, r *http.Request)
 	// ListMySshKeys The person's SSH public keys, for their own editor.
 	// (GET /api/me/ssh-keys)
 	ListMySshKeys(w http.ResponseWriter, r *http.Request)
@@ -30657,6 +30767,48 @@ func (siw *ServerInterfaceWrapper) ExportMyData(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// ClearMyDotfiles operation middleware
+func (siw *ServerInterfaceWrapper) ClearMyDotfiles(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ClearMyDotfiles(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMyDotfiles operation middleware
+func (siw *ServerInterfaceWrapper) GetMyDotfiles(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyDotfiles(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetMyDotfiles operation middleware
+func (siw *ServerInterfaceWrapper) SetMyDotfiles(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetMyDotfiles(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ExportMyConfiguration operation middleware
 func (siw *ServerInterfaceWrapper) ExportMyConfiguration(w http.ResponseWriter, r *http.Request) {
 
@@ -31059,6 +31211,48 @@ func (siw *ServerInterfaceWrapper) ListMySessions(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListMySessions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ClearMySettingsSync operation middleware
+func (siw *ServerInterfaceWrapper) ClearMySettingsSync(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ClearMySettingsSync(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMySettingsSync operation middleware
+func (siw *ServerInterfaceWrapper) GetMySettingsSync(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMySettingsSync(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UseMySettingsSync operation middleware
+func (siw *ServerInterfaceWrapper) UseMySettingsSync(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UseMySettingsSync(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -32869,6 +33063,12 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/ssh-keys", wrapper.ListMySshKeys)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/ssh-keys", wrapper.AddMySshKey)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/ssh-keys/{id}", wrapper.RemoveMySshKey)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/settings-sync", wrapper.ClearMySettingsSync)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/settings-sync", wrapper.GetMySettingsSync)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/me/settings-sync", wrapper.UseMySettingsSync)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/dotfiles", wrapper.ClearMyDotfiles)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/dotfiles", wrapper.GetMyDotfiles)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/me/dotfiles", wrapper.SetMyDotfiles)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/device/code", wrapper.StartDeviceLogin)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/device/token", wrapper.GetDeviceToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/device/revoke", wrapper.RevokeDeviceToken)
@@ -61788,6 +61988,148 @@ func (response ExportMyData503JSONResponse) VisitExportMyDataResponse(w http.Res
 	return err
 }
 
+type ClearMyDotfilesRequestObject struct {
+}
+
+type ClearMyDotfilesResponseObject interface {
+	VisitClearMyDotfilesResponse(w http.ResponseWriter) error
+}
+
+type ClearMyDotfiles204Response struct {
+}
+
+func (response ClearMyDotfiles204Response) VisitClearMyDotfilesResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ClearMyDotfiles401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ClearMyDotfiles401JSONResponse) VisitClearMyDotfilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClearMyDotfiles403JSONResponse Error
+
+func (response ClearMyDotfiles403JSONResponse) VisitClearMyDotfilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyDotfilesRequestObject struct {
+}
+
+type GetMyDotfilesResponseObject interface {
+	VisitGetMyDotfilesResponse(w http.ResponseWriter) error
+}
+
+type GetMyDotfiles200JSONResponse struct {
+	Allowed bool `json:"allowed"`
+
+	// DefaultScript The script that runs when the person names none.
+	DefaultScript string    `json:"default_script"`
+	Dotfiles      *Dotfiles `json:"dotfiles,omitempty"`
+}
+
+func (response GetMyDotfiles200JSONResponse) VisitGetMyDotfilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyDotfiles401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetMyDotfiles401JSONResponse) VisitGetMyDotfilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetMyDotfilesRequestObject struct {
+	Body *SetMyDotfilesJSONRequestBody
+}
+
+type SetMyDotfilesResponseObject interface {
+	VisitSetMyDotfilesResponse(w http.ResponseWriter) error
+}
+
+type SetMyDotfiles204Response struct {
+}
+
+func (response SetMyDotfiles204Response) VisitSetMyDotfilesResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SetMyDotfiles401JSONResponse struct{ ErrorJSONResponse }
+
+func (response SetMyDotfiles401JSONResponse) VisitSetMyDotfilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetMyDotfiles403JSONResponse Error
+
+func (response SetMyDotfiles403JSONResponse) VisitSetMyDotfilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetMyDotfiles422JSONResponse Error
+
+func (response SetMyDotfiles422JSONResponse) VisitSetMyDotfilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ExportMyConfigurationRequestObject struct {
 	Params ExportMyConfigurationParams
 }
@@ -63061,6 +63403,149 @@ func (response ListMySessions401JSONResponse) VisitListMySessionsResponse(w http
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClearMySettingsSyncRequestObject struct {
+}
+
+type ClearMySettingsSyncResponseObject interface {
+	VisitClearMySettingsSyncResponse(w http.ResponseWriter) error
+}
+
+type ClearMySettingsSync204Response struct {
+}
+
+func (response ClearMySettingsSync204Response) VisitClearMySettingsSyncResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ClearMySettingsSync401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ClearMySettingsSync401JSONResponse) VisitClearMySettingsSyncResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClearMySettingsSync403JSONResponse Error
+
+func (response ClearMySettingsSync403JSONResponse) VisitClearMySettingsSyncResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMySettingsSyncRequestObject struct {
+}
+
+type GetMySettingsSyncResponseObject interface {
+	VisitGetMySettingsSyncResponse(w http.ResponseWriter) error
+}
+
+type GetMySettingsSync200JSONResponse struct {
+	Allowed     bool `json:"allowed"`
+	CanDownload bool `json:"can_download"`
+
+	// Keeps How many versions Iglu keeps.
+	Keeps    int                     `json:"keeps"`
+	Versions []EditorSettingsVersion `json:"versions"`
+}
+
+func (response GetMySettingsSync200JSONResponse) VisitGetMySettingsSyncResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMySettingsSync401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetMySettingsSync401JSONResponse) VisitGetMySettingsSyncResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UseMySettingsSyncRequestObject struct {
+	Body *UseMySettingsSyncJSONRequestBody
+}
+
+type UseMySettingsSyncResponseObject interface {
+	VisitUseMySettingsSyncResponse(w http.ResponseWriter) error
+}
+
+type UseMySettingsSync204Response struct {
+}
+
+func (response UseMySettingsSync204Response) VisitUseMySettingsSyncResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UseMySettingsSync401JSONResponse struct{ ErrorJSONResponse }
+
+func (response UseMySettingsSync401JSONResponse) VisitUseMySettingsSyncResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UseMySettingsSync403JSONResponse Error
+
+func (response UseMySettingsSync403JSONResponse) VisitUseMySettingsSyncResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UseMySettingsSync404JSONResponse Error
+
+func (response UseMySettingsSync404JSONResponse) VisitUseMySettingsSyncResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -67813,6 +68298,15 @@ type StrictServerInterface interface {
 	// ExportMyData Export everything Iglu holds about me.
 	// (POST /api/me/data/export)
 	ExportMyData(ctx context.Context, request ExportMyDataRequestObject) (ExportMyDataResponseObject, error)
+	// ClearMyDotfiles Stop applying dotfiles to new igloos.
+	// (DELETE /api/me/dotfiles)
+	ClearMyDotfiles(ctx context.Context, request ClearMyDotfilesRequestObject) (ClearMyDotfilesResponseObject, error)
+	// GetMyDotfiles The repository the person's new igloos get their dotfiles from.
+	// (GET /api/me/dotfiles)
+	GetMyDotfiles(ctx context.Context, request GetMyDotfilesRequestObject) (GetMyDotfilesResponseObject, error)
+	// SetMyDotfiles Choose the dotfiles repository.
+	// (PUT /api/me/dotfiles)
+	SetMyDotfiles(ctx context.Context, request SetMyDotfilesRequestObject) (SetMyDotfilesResponseObject, error)
 	// ExportMyConfiguration Export my igloo configurations, presets and projects as a signed bundle.
 	// (GET /api/me/export)
 	ExportMyConfiguration(ctx context.Context, request ExportMyConfigurationRequestObject) (ExportMyConfigurationResponseObject, error)
@@ -67879,6 +68373,15 @@ type StrictServerInterface interface {
 	// ListMySessions The signed-in person's live sessions.
 	// (GET /api/me/sessions)
 	ListMySessions(ctx context.Context, request ListMySessionsRequestObject) (ListMySessionsResponseObject, error)
+	// ClearMySettingsSync Delete every version of the person's editor settings.
+	// (DELETE /api/me/settings-sync)
+	ClearMySettingsSync(ctx context.Context, request ClearMySettingsSyncRequestObject) (ClearMySettingsSyncResponseObject, error)
+	// GetMySettingsSync The person's editor settings that new igloos start with.
+	// (GET /api/me/settings-sync)
+	GetMySettingsSync(ctx context.Context, request GetMySettingsSyncRequestObject) (GetMySettingsSyncResponseObject, error)
+	// UseMySettingsSync Make an earlier version the one new igloos start with.
+	// (PUT /api/me/settings-sync)
+	UseMySettingsSync(ctx context.Context, request UseMySettingsSyncRequestObject) (UseMySettingsSyncResponseObject, error)
 	// ListMySshKeys The person's SSH public keys, for their own editor.
 	// (GET /api/me/ssh-keys)
 	ListMySshKeys(ctx context.Context, request ListMySshKeysRequestObject) (ListMySshKeysResponseObject, error)
@@ -78659,6 +79162,85 @@ func (sh *strictHandler) ExportMyData(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ClearMyDotfiles operation middleware
+func (sh *strictHandler) ClearMyDotfiles(w http.ResponseWriter, r *http.Request) {
+	var request ClearMyDotfilesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ClearMyDotfiles(ctx, request.(ClearMyDotfilesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ClearMyDotfiles")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ClearMyDotfilesResponseObject); ok {
+		if err := validResponse.VisitClearMyDotfilesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMyDotfiles operation middleware
+func (sh *strictHandler) GetMyDotfiles(w http.ResponseWriter, r *http.Request) {
+	var request GetMyDotfilesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMyDotfiles(ctx, request.(GetMyDotfilesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyDotfiles")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyDotfilesResponseObject); ok {
+		if err := validResponse.VisitGetMyDotfilesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetMyDotfiles operation middleware
+func (sh *strictHandler) SetMyDotfiles(w http.ResponseWriter, r *http.Request) {
+	var request SetMyDotfilesRequestObject
+
+	var body SetMyDotfilesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetMyDotfiles(ctx, request.(SetMyDotfilesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetMyDotfiles")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetMyDotfilesResponseObject); ok {
+		if err := validResponse.VisitSetMyDotfilesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ExportMyConfiguration operation middleware
 func (sh *strictHandler) ExportMyConfiguration(w http.ResponseWriter, r *http.Request, params ExportMyConfigurationParams) {
 	var request ExportMyConfigurationRequestObject
@@ -79231,6 +79813,85 @@ func (sh *strictHandler) ListMySessions(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListMySessionsResponseObject); ok {
 		if err := validResponse.VisitListMySessionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ClearMySettingsSync operation middleware
+func (sh *strictHandler) ClearMySettingsSync(w http.ResponseWriter, r *http.Request) {
+	var request ClearMySettingsSyncRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ClearMySettingsSync(ctx, request.(ClearMySettingsSyncRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ClearMySettingsSync")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ClearMySettingsSyncResponseObject); ok {
+		if err := validResponse.VisitClearMySettingsSyncResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMySettingsSync operation middleware
+func (sh *strictHandler) GetMySettingsSync(w http.ResponseWriter, r *http.Request) {
+	var request GetMySettingsSyncRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMySettingsSync(ctx, request.(GetMySettingsSyncRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMySettingsSync")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMySettingsSyncResponseObject); ok {
+		if err := validResponse.VisitGetMySettingsSyncResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UseMySettingsSync operation middleware
+func (sh *strictHandler) UseMySettingsSync(w http.ResponseWriter, r *http.Request) {
+	var request UseMySettingsSyncRequestObject
+
+	var body UseMySettingsSyncJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UseMySettingsSync(ctx, request.(UseMySettingsSyncRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UseMySettingsSync")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UseMySettingsSyncResponseObject); ok {
+		if err := validResponse.VisitUseMySettingsSyncResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
