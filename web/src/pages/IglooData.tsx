@@ -3,6 +3,7 @@ import { ApiError, getJSON, sendJSON } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, Card, EmptyState, ErrorState, Select, Skeleton, StatusBadge } from '../components'
 import { AskForData } from './AskForData'
+import { snippets, type Snippet } from './dataSnippets'
 import { askable, attachable, modeStrength, modeText, statusLabel, statusTone, testLine, viaText, waitsForRestart, type Attachment, type DataTest, type MySource } from './iglooDataView'
 import { useLoad } from './useLoad'
 import { Nudge } from './Nudge'
@@ -101,6 +102,7 @@ function DataBody({ id, data, reload, running, justAttached, setJustAttached }: 
                   Restart now
                 </Button>
               )}
+              {a.status === 'attached' && <CopySnippet attachment={a} />}
               {running && data.sources && a.status === 'attached' && <TestFromIgloo id={id} attachment={a} />}
               <Button variant="ghost" loading={busy === a.source} onClick={() => detach(a)} aria-label={`Detach ${a.name}`}>
                 Detach
@@ -148,6 +150,45 @@ function DataBody({ id, data, reload, running, justAttached, setJustAttached }: 
         />
       )}
     </div>
+  )
+}
+
+/** Copy snippet (spec §8.4): ways to use the source, without its secrets. */
+function CopySnippet({ attachment }: { attachment: Attachment }) {
+  const [copied, setCopied] = useState('')
+  const [shown, setShown] = useState<Snippet>()
+  const copy = (s: Snippet) => {
+    setCopied('')
+    setShown(undefined)
+    navigator.clipboard.writeText(s.code).then(
+      () => setCopied(s.label),
+      () => setShown(s),
+    )
+  }
+  return (
+    <details data-tour="igloo-data-snippet">
+      <summary>Copy snippet</summary>
+      <ul className="data-list" aria-label={`Snippets for ${attachment.name}`}>
+        {snippets(attachment.type, attachment.source, attachment.auth_mode).map((s) => (
+          <li key={s.label}>
+            <Button variant="ghost" onClick={() => copy(s)}>
+              {s.label}
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {copied && (
+        <p className="notice" role="status">
+          Copied {copied}.
+        </p>
+      )}
+      {shown && (
+        <>
+          <p role="alert">Your browser did not allow copying. Select the text below.</p>
+          <pre style={{ overflowX: 'auto' }}>{shown.code}</pre>
+        </>
+      )}
+    </details>
   )
 }
 
