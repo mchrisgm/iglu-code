@@ -622,6 +622,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	if fake, ok := pve.(*proxmox.Fake); ok && cfg.demo == "1" {
 		fake.AddTemplate(demoPythonTemplate)
 		fake.AddTemplate(demoBlockedTemplate)
+		if err := restoreDemoContainers(ctx, pool, fake); err != nil {
+			return err
+		}
 	}
 	var iglooNet network.Config
 	if pve != nil {

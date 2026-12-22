@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -37,6 +38,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/packages"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/projects"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/status"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -622,4 +624,43 @@ func seedDemoFresh(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	return store.New(pool).SaveSetupStep(ctx, store.SaveSetupStepParams{Step: "storage",
 		Entry: []byte(`{"state":"done","at":"` + time.Now().UTC().Format(time.RFC3339) + `"}`)})
+}
+
+// restoreDemoContainers puts back the igloos' containers after a restart: mock
+// Proxmox is in memory, and recovery would otherwise mark every demo igloo
+// failed. The reconciler then restores their firewalls.
+func restoreDemoContainers(ctx context.Context, pool *pgxpool.Pool, pve *proxmox.Fake) error {
+	rows, err := pool.Query(ctx, `SELECT i.vmid, t.vmid, i.name, i.node, i.status = 'running'
+		FROM igloos i JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
+		WHERE i.vmid IS NOT NULL AND i.status IN ('running', 'stopped')`)
+	if err != nil {
+		return err
+	}
+	type container struct {
+		vmid, template int
+		name, node     string
+		running        bool
+	}
+	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (c container, err error) {
+		return c, row.Scan(&c.vmid, &c.template, &c.name, &c.node, &c.running)
+	})
+	if err != nil {
+		return err
+	}
+	for _, c := range all {
+		if _, err := pve.Clone(ctx, proxmox.CloneRequest{Node: proxmox.FakeNode, Template: c.template, NewID: c.vmid, Hostname: "iglu-" + c.name}); err != nil {
+			return err
+		}
+		if c.running {
+			if _, err := pve.Start(ctx, proxmox.FakeNode, c.vmid); err != nil {
+				return err
+			}
+		}
+		if c.node != "" && c.node != proxmox.FakeNode {
+			if err := pve.Adopt(c.vmid, c.node); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

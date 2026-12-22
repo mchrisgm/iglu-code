@@ -93,24 +93,35 @@ func TestTheDemoStoryIsSeededOnceAndItsIgloosRun(t *testing.T) {
 		return n
 	}
 	for query, want := range map[string]int{
-		`SELECT count(*) FROM igloos WHERE status = 'running'`:                             4,
-		`SELECT count(*) FROM sites WHERE ended_at IS NULL`:                                3,
-		`SELECT count(*) FROM sites WHERE name = 'ops-docs' AND state = 'live'`:            1,
-		`SELECT count(*) FROM site_names WHERE name = 'old-report' AND kind = 'cooldown'`:  1,
-		`SELECT count(*) FROM projects`:                                                    2,
-		`SELECT count(*) FROM templates WHERE status = 'blocked'`:                          1,
-		`SELECT count(*) FROM roles WHERE name IN ('team_lead', 'data_steward')`:           2,
-		`SELECT count(*) FROM status_incidents WHERE resolved_at IS NOT NULL`:              1,
-		`SELECT count(*) FROM status_incidents WHERE kind = 'maintenance'`:                 1,
-		`SELECT count(*) FROM tutorial_progress`:                                           4,
-		`SELECT count(*) FROM egress_sets`:                                                 3,
-		`SELECT count(*) FROM package_registries`:                                          4,
-		`SELECT count(*) FROM package_profiles`:                                            2,
-		`SELECT count(*) FROM naming_rules WHERE id IN ('quant-repos', 'site-names')`:      2,
+		`SELECT count(*) FROM igloos WHERE status = 'running'`:                            4,
+		`SELECT count(*) FROM sites WHERE ended_at IS NULL`:                               3,
+		`SELECT count(*) FROM sites WHERE name = 'ops-docs' AND state = 'live'`:           1,
+		`SELECT count(*) FROM site_names WHERE name = 'old-report' AND kind = 'cooldown'`: 1,
+		`SELECT count(*) FROM projects`:                                                   2,
+		`SELECT count(*) FROM templates WHERE status = 'blocked'`:                         1,
+		`SELECT count(*) FROM roles WHERE name IN ('team_lead', 'data_steward')`:          2,
+		`SELECT count(*) FROM status_incidents WHERE resolved_at IS NOT NULL`:             1,
+		`SELECT count(*) FROM status_incidents WHERE kind = 'maintenance'`:                1,
+		`SELECT count(*) FROM tutorial_progress`:                                          4,
+		`SELECT count(*) FROM egress_sets`:                                                3,
+		`SELECT count(*) FROM package_registries`:                                         4,
+		`SELECT count(*) FROM package_profiles`:                                           2,
+		`SELECT count(*) FROM naming_rules WHERE id IN ('quant-repos', 'site-names')`:     2,
 	} {
 		if got := count(query); got != want {
 			t.Errorf("%s = %d, want %d", query, got, want)
 		}
+	}
+
+	// Mock Proxmox is in memory: after a restart the containers are put back, so
+	// recovery does not find the demo's igloos missing.
+	restarted := proxmox.NewFake(mockTemplate, demoPythonTemplate, demoBlockedTemplate)
+	must(restoreDemoContainers(ctx, pool, restarted))
+	after := igloos.New(pool, restarted, log, keys, 20000, 20099)
+	recovered, err := after.Recover(ctx)
+	must(err)
+	if len(recovered.Missing) != 0 || count(`SELECT count(*) FROM igloos WHERE status = 'running'`) != 4 {
+		t.Errorf("after a restart: %d missing", len(recovered.Missing))
 	}
 
 	// The proxy judges the mock igloos' requests by their own rules.
