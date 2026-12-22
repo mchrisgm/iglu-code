@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	pathpkg "path"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -23,6 +25,61 @@ type Fake struct {
 	Repos   []RepoStatus
 	// Editor keeps what SetEditor receives; nil keeps none of it.
 	Editor func(EditorInfo) error
+	// Own is the person's editor settings in this igloo; nil forgets them.
+	Own *FakeSettings
+}
+
+// FakeSettings are the editor settings in a mock igloo: some a person made,
+// until others are imported.
+type FakeSettings struct {
+	mu  sync.Mutex
+	now EditorSettings
+}
+
+// NewFakeSettings are the settings a mock igloo starts with.
+func NewFakeSettings() *FakeSettings {
+	return &FakeSettings{now: EditorSettings{Files: map[string]string{
+		"settings.json":        "{\n  \"editor.fontSize\": 14,\n  \"editor.rulers\": [100],\n  \"files.autoSave\": \"onFocusChange\"\n}\n",
+		"keybindings.json":     "[\n  { \"key\": \"ctrl+shift+t\", \"command\": \"workbench.action.terminal.new\" }\n]\n",
+		"snippets/python.json": "{\n  \"Read a curve\": { \"prefix\": \"curve\", \"body\": [\"pd.read_parquet('$1')\"] }\n}\n",
+	}, Extensions: []string{"redhat.vscode-yaml", "vscodevim.vim"}}}
+}
+
+// ExportSettings implements the agent's POST /settings-sync/export.
+func (f Fake) ExportSettings(context.Context) (EditorSettings, error) {
+	if f.Own == nil {
+		return EditorSettings{}, nil
+	}
+	f.Own.mu.Lock()
+	defer f.Own.mu.Unlock()
+	return EditorSettings{Files: maps.Clone(f.Own.now.Files), Extensions: slices.Clone(f.Own.now.Extensions)}, nil
+}
+
+// ImportSettings implements the agent's POST /settings-sync/import, in an
+// igloo that has no extensions yet.
+func (f Fake) ImportSettings(_ context.Context, files map[string]string) error {
+	if f.Own != nil {
+		f.Own.mu.Lock()
+		defer f.Own.mu.Unlock()
+		f.Own.now = EditorSettings{Files: maps.Clone(files)}
+	}
+	return nil
+}
+
+// InstallExtension implements the agent's POST /settings-sync/extension.
+func (f Fake) InstallExtension(_ context.Context, id string) error {
+	if f.Own != nil {
+		f.Own.mu.Lock()
+		defer f.Own.mu.Unlock()
+		f.Own.now.Extensions = append(f.Own.now.Extensions, id)
+	}
+	return nil
+}
+
+// ApplyDotfiles implements the agent's POST /dotfiles: the script always
+// works.
+func (f Fake) ApplyDotfiles(_ context.Context, req DotfilesRequest) (DotfilesResult, error) {
+	return DotfilesResult{Script: req.Script, Output: "Linking .bashrc\nLinking .vimrc\nDone."}, nil
 }
 
 // ApplyConfig implements the agent's POST /apply-config.

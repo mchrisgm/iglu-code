@@ -76,6 +76,9 @@ type Server struct {
 	Starter func(ctx context.Context) ([]byte, error)
 	// Sites serves hosted sites (spec §24).
 	Sites *Sites
+	// Dev runs a program as the dev user in dir (AsDev outside tests), for
+	// the person's editor settings and dotfiles (spec §26.1, §26.2).
+	Dev func(ctx context.Context, dir string, argv []string) ([]byte, error)
 	// SSH is the igloo's SSH server for Iglu's gateway (spec §26.3).
 	SSH *SSH
 	// CodeQuality is where the firm's code-quality checks are written
@@ -162,6 +165,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /ports", s.listeningPorts)
 	mux.HandleFunc("POST /tunnel", s.tunnel)
 	mux.HandleFunc("POST /ssh/session", s.sshSession)
+	mux.HandleFunc("POST /settings-sync/export", s.exportSettings)
+	mux.HandleFunc("POST /settings-sync/import", s.importSettings)
+	mux.HandleFunc("POST /settings-sync/extension", s.installExtension)
+	mux.HandleFunc("POST /dotfiles", s.dotfiles)
 	mux.HandleFunc("POST /sites/apply", s.applySites)
 	mux.HandleFunc("POST /sites/snapshot", s.snapshot)
 	mux.HandleFunc("POST /downloads/stage", s.stage)
