@@ -312,11 +312,21 @@ func NewClient(addr netip.AddrPort, pin, control string) *Client {
 			},
 		},
 		ForceAttemptHTTP2: true,
+		// Each operation makes its own client, so an idle connection is one
+		// nobody will use again.
+		IdleConnTimeout: 2 * time.Second,
 	}
 	return &Client{
 		base: "https://" + addr.String(), control: control,
 		hc: &http.Client{Transport: tr, Timeout: 30 * time.Second}, Now: time.Now,
 	}
+}
+
+// Wrap puts wrap around the client's transport, as the server does to count
+// failures (the agent shares this package, and has no use for that).
+func (c *Client) Wrap(wrap func(http.RoundTripper) http.RoundTripper) *Client {
+	c.hc.Transport = wrap(c.hc.Transport)
+	return c
 }
 
 // Status implements GET /status.

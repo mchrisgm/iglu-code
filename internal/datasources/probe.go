@@ -152,7 +152,7 @@ func (p Prober) dial(t Target) func(ctx context.Context, network, address string
 // for t and follows no redirect.
 func (p Prober) HTTPClient(t Target) *http.Client {
 	return &http.Client{Timeout: cmpDuration(p.Timeout, 5*time.Second), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		Transport: &http.Transport{DialContext: p.dial(t), TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: p.Roots}}}
+		Transport: &http.Transport{DisableKeepAlives: true, DialContext: p.dial(t), TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: p.Roots}}}
 }
 
 // SignIn is Test connection's optional signed-in check (spec §8.1): it signs

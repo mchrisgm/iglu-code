@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -38,6 +39,35 @@ func serve(t *testing.T, iglu netip.Addr) (netip.AddrPort, string, *int) {
 	ts.StartTLS()
 	t.Cleanup(ts.Close)
 	return netip.MustParseAddrPort(ts.Listener.Addr().String()), agentapi.Fingerprint(cert.Certificate[0]), &syncs
+}
+
+// Iglu makes a client for each thing it does with an igloo, so one that kept
+// its connection would leave a connection behind every minute.
+func TestAnAgentClientLeavesNoConnectionBehind(t *testing.T) {
+	cert, err := Certificate(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{ControlHash: agentapi.Hash(control), Started: time.Now(), Root: t.TempDir(), Now: time.Now, Iglu: netip.MustParseAddr("127.0.0.1")}
+	ts := httptest.NewUnstartedServer(s.Handler())
+	ts.TLS = &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}}
+	closed := make(chan struct{}, 10)
+	ts.Config.ConnState = func(_ net.Conn, st http.ConnState) {
+		if st == http.StateClosed {
+			closed <- struct{}{}
+		}
+	}
+	ts.StartTLS()
+	t.Cleanup(ts.Close)
+	c := agentapi.NewClient(netip.MustParseAddrPort(ts.Listener.Addr().String()), agentapi.Fingerprint(cert.Certificate[0]), control)
+	if _, err := c.Status(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-closed:
+	case <-time.After(10 * time.Second):
+		t.Error("the connection is still open ten seconds after the only call")
+	}
 }
 
 func TestIgluCallsTheAgentThroughThePinnedCertificate(t *testing.T) {

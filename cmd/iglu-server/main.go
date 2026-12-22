@@ -259,7 +259,7 @@ func hostdConfig(cfg *config, getenv func(string) string) []string {
 	if err != nil {
 		return []string{"iglu-hostd certificates: " + err.Error()}
 	}
-	cfg.hosts = hostapi.Dial(nodes, pool, pair)
+	cfg.hosts = hostapi.Dial(nodes, pool, pair, metrics.Count(metrics.Hostd))
 	return nil
 }
 
@@ -1588,6 +1588,9 @@ func serve(ctx context.Context, ln net.Listener, handler http.Handler) error {
 	srv := &http.Server{
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
+		// Longer than reverse proxies keep an unused connection, so that they
+		// never send a request on one Iglu is just closing.
+		IdleTimeout: 3 * time.Minute,
 	}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()

@@ -103,7 +103,7 @@ per person are in Iglu itself.
 | `iglu_egress_bytes_total{direction}` | counter | Bytes through the egress proxy: `out` from igloos to destinations, `in` back from them. |
 | `iglu_reconcile_corrections_total{kind}` | counter | What the reconcile loop put right: `firewall`, `settings`, `agent_config`, `restart_needed`. |
 | `iglu_reconcile_duration_seconds` | histogram | How long each reconcile pass over the running igloos took. |
-| `iglu_external_request_duration_seconds{system,op}` | histogram | How long requests to `entra`, `graph`, `github`, `ado`, `proxmox` and `keyvault` took. `op` is the HTTP method in lower case. |
+| `iglu_external_request_duration_seconds{system,op}` | histogram | How long requests to external systems took: `entra`, `graph`, `github`, `ado`, `proxmox`, `keyvault`, `agent` (igloos’ agents), `hostd` (the nodes’ `iglu-hostd`), `runtimes` (language downloads), `registry` (package registry tests) and `sts` (keys for S3 data sources). `op` is the HTTP method in lower case. |
 | `iglu_external_errors_total{system}` | counter | Requests to those systems that got no answer or a 5xx answer. A 4xx is an answer and is not counted. |
 | `iglu_logins_total{provider,outcome}` | counter | Sign-in attempts. `provider` is `microsoft`, `github`, `breakglass` or `unknown`; `outcome` is `success`, `denied` or `failure`. |
 | `iglu_data_credentials_issued_total{type,auth_mode}` | counter | Credentials the data broker gave igloos, by source type and auth mode (`service`, `user_password`, `entra_token`, `anonymous`). |

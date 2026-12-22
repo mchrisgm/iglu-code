@@ -143,7 +143,7 @@ func emergencyStop(ctx context.Context, args []string, getenv func(string) strin
 			say(stderr, "IGLU_HOSTD_CA, IGLU_HOSTD_CERT, IGLU_HOSTD_KEY: %v", err)
 			return 1
 		}
-		records.Drives = &datasources.Drives{Hosts: hostapi.Dial(nodes, cas, pair)}
+		records.Drives = &datasources.Drives{Hosts: hostapi.Dial(nodes, cas, pair, nil)}
 	}
 	controls := ops.New(pool)
 	controls.Audit, controls.Halt, controls.Notices = log, records.Halt, notify.New(pool)

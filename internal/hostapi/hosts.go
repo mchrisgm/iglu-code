@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"regexp"
 	"slices"
@@ -94,15 +95,21 @@ func LoadTLS(caFile, certFile, keyFile string) (*x509.CertPool, *tls.Certificate
 	return pool, &cert, nil
 }
 
-// Dial returns Hosts for the listed nodes, one client each, made once.
-func Dial(nodes map[string]string, ca *x509.CertPool, cert *tls.Certificate) Hosts {
+// Dial returns Hosts for the listed nodes, one client each, made once. wrap,
+// when set, goes around each client's transport, as the server does to count
+// failures.
+func Dial(nodes map[string]string, ca *x509.CertPool, cert *tls.Certificate, wrap func(http.RoundTripper) http.RoundTripper) Hosts {
 	clients := map[string]Host{}
 	for name, addr := range nodes {
 		var c tls.Certificate
 		if cert != nil {
 			c = *cert
 		}
-		clients[name] = NewClient(addr, ca, c)
+		client := NewClient(addr, ca, c)
+		if wrap != nil {
+			client.http.Transport = wrap(client.http.Transport)
+		}
+		clients[name] = client
 	}
 	return func(node string) (Host, error) {
 		if h, ok := clients[node]; ok {

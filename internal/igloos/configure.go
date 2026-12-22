@@ -19,6 +19,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/aiproviders"
 	"github.com/mchrisgm/iglu-code/internal/egress"
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/packages"
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -77,7 +78,7 @@ type Dialer func(addr netip.AddrPort, pin, control string) Agent
 
 // DialAgent reaches a real agent over pinned TLS.
 func DialAgent(addr netip.AddrPort, pin, control string) Agent {
-	return agentapi.NewClient(addr, pin, control)
+	return agentapi.NewClient(addr, pin, control).Wrap(metrics.Count(metrics.Agent))
 }
 
 // configure is an enrolled igloo's first configure (spec §12.2 step 7): it
