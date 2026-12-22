@@ -217,7 +217,7 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 			return err
 		}
 		by.Action, by.TargetType, by.TargetID, by.Outcome = "igloo.create", "igloo", id.String(), audit.Success
-		by.Details = map[string]any{"name": n.Name, "template": template.ID, "version": template.Version, "repos": len(n.Repos), "runtimes": n.Runtimes}
+		by.Details = map[string]any{"name": n.Name, "owner": n.Owner, "template": template.ID, "version": template.Version, "repos": len(n.Repos), "runtimes": n.Runtimes}
 		if n.MovedFrom != "" {
 			by.Details["moved_from"] = n.MovedFrom
 		}

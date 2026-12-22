@@ -326,6 +326,14 @@ as for any new igloo: one the owner may not attach answers 422
 `data_not_allowed` and the definition stays. A definition named like one of the owner's igloos cannot be
 provisioned until that igloo is renamed or deleted.
 
+An admin can build one for them. With `igloos.control` for the person's part
+of the organisation, **Admin → Users** shows **Saved igloos** beside someone
+who has any; **Build** (`POST
+/api/admin/users/{id}/igloo-definitions/{id}/provision`) does what their own
+Provision would, by the person's entitlements and limits, never the admin's.
+The igloo is theirs, a notice tells them, and the audit log names the admin
+on `igloo_definition.provision` and `igloo.create`.
+
 The Dashboard lists a person's saved definitions under its igloos, each with
 **Provision** and **Delete**; Profile → Your configuration has **Import an
 igloo file**.

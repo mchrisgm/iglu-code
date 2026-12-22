@@ -10376,6 +10376,86 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/admin/users/{user}/igloo-definitions:
+    get:
+      operationId: listUserIglooDefinitions
+      summary: A person's saved igloo definitions, by name.
+      description: |
+        Needs `igloos.control` for the person's part of the organisation.
+        Igloo configurations imported and not built yet (spec §13.4).
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The definitions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [definitions]
+                properties:
+                  definitions:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/IglooDefinition"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/users/{user}/igloo-definitions/{id}/provision:
+    post:
+      operationId: provisionUserIglooDefinition
+      summary: Make an igloo for a person from one of their saved definitions.
+      description: |
+        Needs `igloos.control` for the person's part of the organisation, and
+        a recent sign-in. Works and answers as
+        `POST /api/me/igloo-definitions/{id}/provision` does for the person:
+        their entitlements, limits and naming rule decide, not yours. The
+        igloo is theirs, they get a notice, and the audit log names you. 409
+        `suspended` when the person is suspended.
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "202":
+          description: The igloo, queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProvisionedIgloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
   /api/admin/users/{user}/suspend:
     post:
       operationId: suspendUser
@@ -11595,20 +11675,7 @@ paths:
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: "#/components/schemas/Igloo"
-                  - type: object
-                    properties:
-                      sites_not_hosted:
-                        type: array
-                        items:
-                          type: object
-                          required: [name, message]
-                          properties:
-                            name:
-                              type: string
-                            message:
-                              type: string
+                $ref: "#/components/schemas/ProvisionedIgloo"
         "400":
           $ref: "#/components/responses/Error"
         "401":
@@ -18814,9 +18881,24 @@ components:
           type: string
         user_agent:
           type: string
+    ProvisionedIgloo:
+      allOf:
+        - $ref: "#/components/schemas/Igloo"
+        - type: object
+          properties:
+            sites_not_hosted:
+              type: array
+              items:
+                type: object
+                required: [name, message]
+                properties:
+                  name:
+                    type: string
+                  message:
+                    type: string
     AdminUser:
       type: object
-      required: [id, name, status, accounts, can_suspend, can_merge]
+      required: [id, name, status, accounts, can_suspend, can_merge, saved_definitions]
       properties:
         id:
           type: string
@@ -18859,6 +18941,11 @@ components:
           description: |
             Whether you may merge this person into someone else. For showing
             the button only: the route checks again, for both people.
+        saved_definitions:
+          type: integer
+          description: |
+            How many saved igloo definitions of theirs you may build for them;
+            0 when you may not.
     SystemStatus:
       type: object
       required: [version, checks, workers, agents, templates]

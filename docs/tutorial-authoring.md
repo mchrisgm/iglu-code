@@ -257,7 +257,8 @@ ids of their own that are not listed.
 | Tutorial Editor | `tutorial-add-step`, `tutorial-delete-confirm`, `tutorial-delete`, `tutorial-duplicate`, `tutorial-form`, `tutorial-history`, `tutorial-preview`, `tutorial-save` |
 | Tutorial Library | `tutorials-list`, `tutorials-new` |
 | Tutorial Player | `tutorial-answer`, `tutorial-back`, `tutorial-done`, `tutorial-exit`, `tutorial-next`, `tutorial-panel`, `tutorial-pause`, `tutorial-practice-status`, `tutorial-practice`, `tutorial-quiz`, `tutorial-result`, `tutorial-resume`, `tutorial-retry`, `tutorial-skip`, `tutorial-take-back` |
-| Users | `users-invitations`, `users-list`, `users-merge`, `users-search` |
+| User Definitions | `users-build-saved` |
+| Users | `users-invitations`, `users-list`, `users-merge`, `users-saved-igloos`, `users-search` |
 | Workspace Logs | `live-workspace-logs` |
 <!-- targets:end -->
 

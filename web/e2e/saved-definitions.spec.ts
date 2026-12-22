@@ -1,6 +1,6 @@
-import { expect, overflow, scan, settled, signInAs, test } from './helpers'
+import { clientAddress, expect, overflow, scan, settled, signInAs, test } from './helpers'
 
-test('a person brings back an igloo file as a saved definition', async ({ page }, testInfo) => {
+test('a person brings back an igloo file as a saved definition', async ({ page, browser }, testInfo) => {
   const project = testInfo.project.name
   const name = `kept-${project}`
   await signInAs(page, 'Microsoft', 'Pete Park')
@@ -20,6 +20,25 @@ test('a person brings back an igloo file as a saved definition', async ({ page }
   expect((await scan(page)).violations).toEqual([])
   expect(await overflow(page)).toBe(0)
   if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/saved-definitions-${project}.png`, fullPage: true })
+
+  // An admin with igloos.control can build it for them.
+  const theirs = await browser.newContext({
+    baseURL: testInfo.project.use.baseURL,
+    viewport: testInfo.project.use.viewport,
+    extraHTTPHeaders: { 'X-Forwarded-For': clientAddress(`other browser of ${testInfo.testId}`) },
+  })
+  const admin = await theirs.newPage()
+  await signInAs(admin, 'Microsoft', 'Carol Clark')
+  await expect(admin.getByRole('button', { name: 'Sign out' })).toBeVisible()
+  await admin.goto('/admin/users?q=pete')
+  await admin.getByRole('button', { name: 'Saved igloos of Pete Park' }).click()
+  await expect(admin.getByRole('dialog').getByRole('button', { name: `Build ${name} for Pete Park` })).toBeVisible()
+  await settled(admin)
+  expect((await scan(admin)).violations).toEqual([])
+  expect(await overflow(admin)).toBe(0)
+  if (process.env.IGLU_SCREENSHOTS === '1') await admin.screenshot({ path: `../docs/screenshots/saved-igloos-admin-${project}.png` })
+  await theirs.close()
+
   await list.getByRole('button', { name: `Delete the definition ${name}` }).click()
   await expect(page.getByText(name, { exact: true })).toBeHidden() // the other project may keep one of its own a moment longer
 })

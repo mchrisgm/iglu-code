@@ -46,8 +46,12 @@ func (s *Server) record(ctx context.Context, e audit.Event) {
 }
 
 // auditActor describes the person behind session, with the roles they hold
-// now and where they called from.
+// now and where they called from. For a request an admin makes in someone
+// else's name, that is the admin.
 func (s *Server) auditActor(ctx context.Context, session identity.Session) audit.Actor {
+	if rp, ok := ctx.Value(replayKey{}).(replay); ok && rp.by != nil {
+		session = *rp.by
+	}
 	a := audit.Actor{
 		UserID: session.UserID, Display: session.DisplayName, Provider: string(session.AuthProvider),
 		SessionID: session.Ref, Roles: []string{},

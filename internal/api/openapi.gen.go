@@ -2898,6 +2898,69 @@ func (e ProviderID) Valid() bool {
 	}
 }
 
+// Defines values for ProvisionedIglooStatus.
+const (
+	ProvisionedIglooStatusArchived    ProvisionedIglooStatus = "archived"
+	ProvisionedIglooStatusCloning     ProvisionedIglooStatus = "cloning"
+	ProvisionedIglooStatusConfiguring ProvisionedIglooStatus = "configuring"
+	ProvisionedIglooStatusCreating    ProvisionedIglooStatus = "creating"
+	ProvisionedIglooStatusDeleting    ProvisionedIglooStatus = "deleting"
+	ProvisionedIglooStatusError       ProvisionedIglooStatus = "error"
+	ProvisionedIglooStatusMoving      ProvisionedIglooStatus = "moving"
+	ProvisionedIglooStatusQuarantined ProvisionedIglooStatus = "quarantined"
+	ProvisionedIglooStatusQueued      ProvisionedIglooStatus = "queued"
+	ProvisionedIglooStatusRestoring   ProvisionedIglooStatus = "restoring"
+	ProvisionedIglooStatusRunning     ProvisionedIglooStatus = "running"
+	ProvisionedIglooStatusSaved       ProvisionedIglooStatus = "saved"
+	ProvisionedIglooStatusSaving      ProvisionedIglooStatus = "saving"
+	ProvisionedIglooStatusStarting    ProvisionedIglooStatus = "starting"
+	ProvisionedIglooStatusStopped     ProvisionedIglooStatus = "stopped"
+	ProvisionedIglooStatusStopping    ProvisionedIglooStatus = "stopping"
+	ProvisionedIglooStatusWaiting     ProvisionedIglooStatus = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the ProvisionedIglooStatus enum.
+func (e ProvisionedIglooStatus) Valid() bool {
+	switch e {
+	case ProvisionedIglooStatusArchived:
+		return true
+	case ProvisionedIglooStatusCloning:
+		return true
+	case ProvisionedIglooStatusConfiguring:
+		return true
+	case ProvisionedIglooStatusCreating:
+		return true
+	case ProvisionedIglooStatusDeleting:
+		return true
+	case ProvisionedIglooStatusError:
+		return true
+	case ProvisionedIglooStatusMoving:
+		return true
+	case ProvisionedIglooStatusQuarantined:
+		return true
+	case ProvisionedIglooStatusQueued:
+		return true
+	case ProvisionedIglooStatusRestoring:
+		return true
+	case ProvisionedIglooStatusRunning:
+		return true
+	case ProvisionedIglooStatusSaved:
+		return true
+	case ProvisionedIglooStatusSaving:
+		return true
+	case ProvisionedIglooStatusStarting:
+		return true
+	case ProvisionedIglooStatusStopped:
+		return true
+	case ProvisionedIglooStatusStopping:
+		return true
+	case ProvisionedIglooStatusWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReadinessChecks.
 const (
 	ReadinessChecksFailing ReadinessChecks = "failing"
@@ -5604,69 +5667,6 @@ func (e ExportMyConfigurationParamsFormat) Valid() bool {
 	}
 }
 
-// Defines values for ProvisionIglooDefinition202JSONResponseBodyStatus.
-const (
-	ProvisionIglooDefinition202JSONResponseBodyStatusArchived    ProvisionIglooDefinition202JSONResponseBodyStatus = "archived"
-	ProvisionIglooDefinition202JSONResponseBodyStatusCloning     ProvisionIglooDefinition202JSONResponseBodyStatus = "cloning"
-	ProvisionIglooDefinition202JSONResponseBodyStatusConfiguring ProvisionIglooDefinition202JSONResponseBodyStatus = "configuring"
-	ProvisionIglooDefinition202JSONResponseBodyStatusCreating    ProvisionIglooDefinition202JSONResponseBodyStatus = "creating"
-	ProvisionIglooDefinition202JSONResponseBodyStatusDeleting    ProvisionIglooDefinition202JSONResponseBodyStatus = "deleting"
-	ProvisionIglooDefinition202JSONResponseBodyStatusError       ProvisionIglooDefinition202JSONResponseBodyStatus = "error"
-	ProvisionIglooDefinition202JSONResponseBodyStatusMoving      ProvisionIglooDefinition202JSONResponseBodyStatus = "moving"
-	ProvisionIglooDefinition202JSONResponseBodyStatusQuarantined ProvisionIglooDefinition202JSONResponseBodyStatus = "quarantined"
-	ProvisionIglooDefinition202JSONResponseBodyStatusQueued      ProvisionIglooDefinition202JSONResponseBodyStatus = "queued"
-	ProvisionIglooDefinition202JSONResponseBodyStatusRestoring   ProvisionIglooDefinition202JSONResponseBodyStatus = "restoring"
-	ProvisionIglooDefinition202JSONResponseBodyStatusRunning     ProvisionIglooDefinition202JSONResponseBodyStatus = "running"
-	ProvisionIglooDefinition202JSONResponseBodyStatusSaved       ProvisionIglooDefinition202JSONResponseBodyStatus = "saved"
-	ProvisionIglooDefinition202JSONResponseBodyStatusSaving      ProvisionIglooDefinition202JSONResponseBodyStatus = "saving"
-	ProvisionIglooDefinition202JSONResponseBodyStatusStarting    ProvisionIglooDefinition202JSONResponseBodyStatus = "starting"
-	ProvisionIglooDefinition202JSONResponseBodyStatusStopped     ProvisionIglooDefinition202JSONResponseBodyStatus = "stopped"
-	ProvisionIglooDefinition202JSONResponseBodyStatusStopping    ProvisionIglooDefinition202JSONResponseBodyStatus = "stopping"
-	ProvisionIglooDefinition202JSONResponseBodyStatusWaiting     ProvisionIglooDefinition202JSONResponseBodyStatus = "waiting"
-)
-
-// Valid indicates whether the value is a known member of the ProvisionIglooDefinition202JSONResponseBodyStatus enum.
-func (e ProvisionIglooDefinition202JSONResponseBodyStatus) Valid() bool {
-	switch e {
-	case ProvisionIglooDefinition202JSONResponseBodyStatusArchived:
-		return true
-	case ProvisionIglooDefinition202JSONResponseBodyStatusCloning:
-		return true
-	case ProvisionIglooDefinition202JSONResponseBodyStatusConfiguring:
-		return true
-	case ProvisionIglooDefinition202JSONResponseBodyStatusCreating:
-		return true
-	case ProvisionIglooDefinition202JSONResponseBodyStatusDeleting:
-		return true
-	case ProvisionIglooDefinition202JSONResponseBodyStatusError:
-		return true
-	case ProvisionIglooDefinition202JSONResponseBodyStatusMoving:
-		return true
-	case ProvisionIglooDefinition202JSONResponseBodyStatusQuarantined:
-		return true
-	case ProvisionIglooDefinition202JSONResponseBodyStatusQueued:
-		return true
-	case ProvisionIglooDefinition202JSONResponseBodyStatusRestoring:
-		return true
-	case ProvisionIglooDefinition202JSONResponseBodyStatusRunning:
-		return true
-	case ProvisionIglooDefinition202JSONResponseBodyStatusSaved:
-		return true
-	case ProvisionIglooDefinition202JSONResponseBodyStatusSaving:
-		return true
-	case ProvisionIglooDefinition202JSONResponseBodyStatusStarting:
-		return true
-	case ProvisionIglooDefinition202JSONResponseBodyStatusStopped:
-		return true
-	case ProvisionIglooDefinition202JSONResponseBodyStatusStopping:
-		return true
-	case ProvisionIglooDefinition202JSONResponseBodyStatusWaiting:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for GetProjectChoices200JSONResponseBodyAllowedVisibility.
 const (
 	GetProjectChoices200JSONResponseBodyAllowedVisibilityInternal GetProjectChoices200JSONResponseBodyAllowedVisibility = "internal"
@@ -6097,9 +6097,13 @@ type AdminUser struct {
 	LastLoginAt *time.Time         `json:"last_login_at,omitempty"`
 
 	// MergedInto For someone merged, the name of the person they were merged into.
-	MergedInto *string         `json:"merged_into,omitempty"`
-	Name       string          `json:"name"`
-	Status     AdminUserStatus `json:"status"`
+	MergedInto *string `json:"merged_into,omitempty"`
+	Name       string  `json:"name"`
+
+	// SavedDefinitions How many saved igloo definitions of theirs you may build for them;
+	// 0 when you may not.
+	SavedDefinitions int             `json:"saved_definitions"`
+	Status           AdminUserStatus `json:"status"`
 
 	// SuspendedBy For someone suspended: `person` when it was done by hand,
 	// `provider` when a sign-in provider stopped vouching for them,
@@ -10160,6 +10164,87 @@ type ProjectSetupVisibility string
 
 // ProviderID defines model for ProviderID.
 type ProviderID string
+
+// ProvisionedIgloo defines model for ProvisionedIgloo.
+type ProvisionedIgloo struct {
+	// Apps The workspace apps the igloo runs, its default first (spec
+	// §12.15), as its agent was last asked: code-server before the
+	// first push. `state` is what systemd last reported in the igloo:
+	// `not_reported` until the agent answers.
+	Apps      []IglooApp `json:"apps"`
+	CreatedAt time.Time  `json:"created_at"`
+
+	// Crossing On one igloo read by someone other than its owner: the wall crossing
+	// (spec §5.9) that lets them reach it across an information barrier,
+	// shown as a badge.
+	Crossing    *BarrierCrossing `json:"crossing,omitempty"`
+	Description string           `json:"description"`
+
+	// Error Why the igloo is in error; empty otherwise.
+	Error string `json:"error"`
+
+	// HostUnavailable On the igloo lists and pages: its Proxmox node has not been seen
+	// online for 2 minutes (spec §15.3 "Host unavailable"). Its status is
+	// the last one Iglu knew.
+	HostUnavailable *bool              `json:"host_unavailable,omitempty"`
+	Id              openapi_types.UUID `json:"id"`
+
+	// MovedFrom The igloo whose work folder was copied into this one by "Move to new template" (spec §12.7), while that igloo still exists and once the copy is done; the Dashboard offers to delete it.
+	MovedFrom *openapi_types.UUID `json:"moved_from,omitempty"`
+	Name      string              `json:"name"`
+	OwnerId   openapi_types.UUID  `json:"owner_id"`
+
+	// PolicyVersions The policy versions that shaped its owner's entitlements at the
+	// igloo's last reconcile (spec §13.2), sorted by name. Empty until a
+	// running igloo is first reconciled.
+	PolicyVersions []PolicyVersionRef `json:"policy_versions"`
+
+	// Practice Only on a practice igloo (spec §29.3): the tutorial it was made
+	// for and when it is deleted. Shown as a "Practice" label.
+	Practice *struct {
+		DeletesAt  time.Time `json:"deletes_at"`
+		TutorialId string    `json:"tutorial_id"`
+	} `json:"practice,omitempty"`
+
+	// ProjectId The project the igloo was made for, if any (spec §10.1).
+	ProjectId *openapi_types.UUID `json:"project_id,omitempty"`
+
+	// Repos The repositories it was made with, cloned at its first start.
+	Repos []CloneRequest `json:"repos"`
+
+	// Settings Its igloo settings, as stored (key → value).
+	Settings       map[string]any `json:"settings"`
+	SitesNotHosted *[]struct {
+		Message string `json:"message"`
+		Name    string `json:"name"`
+	} `json:"sites_not_hosted,omitempty"`
+
+	// Status `waiting` is a new igloo waiting for capacity (see `waiting`).
+	Status ProvisionedIglooStatus `json:"status"`
+
+	// StatusAt When the status last changed.
+	StatusAt time.Time `json:"status_at"`
+
+	// StatusDetail What the igloo is doing within its status; empty when nothing.
+	StatusDetail string `json:"status_detail"`
+
+	// TemplateBlockedUntil Its template version is blocked; when the grace period ends and it is saved and stopped (spec §12.7). Absent unless blocked.
+	TemplateBlockedUntil *time.Time `json:"template_blocked_until,omitempty"`
+
+	// TemplateDeprecated Its template version is deprecated, so the Dashboard says so (spec §12.7); absent unless deprecated.
+	TemplateDeprecated *bool  `json:"template_deprecated,omitempty"`
+	TemplateId         string `json:"template_id"`
+
+	// TemplateUpdate A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none.
+	TemplateUpdate  *string `json:"template_update,omitempty"`
+	TemplateVersion string  `json:"template_version"`
+
+	// Waiting A create, start or resume waiting for capacity (spec §5.8, §12.9); absent when it does not wait.
+	Waiting *IglooWait `json:"waiting,omitempty"`
+}
+
+// ProvisionedIglooStatus `waiting` is a new igloo waiting for capacity (see `waiting`).
+type ProvisionedIglooStatus string
 
 // PurgeRun defines model for PurgeRun.
 type PurgeRun struct {
@@ -14732,9 +14817,6 @@ type ExportMyConfigurationParams struct {
 // ExportMyConfigurationParamsFormat defines parameters for ExportMyConfiguration.
 type ExportMyConfigurationParamsFormat string
 
-// ProvisionIglooDefinition202JSONResponseBodyStatus defines model for ProvisionIglooDefinition202JSONResponseBody.Status.
-type ProvisionIglooDefinition202JSONResponseBodyStatus string
-
 // ActivateMyRoleJSONBody defines body for ActivateMyRole for application/json ContentType.
 type ActivateMyRoleJSONBody struct {
 	AssignmentId openapi_types.UUID `json:"assignment_id"`
@@ -16103,6 +16185,12 @@ type ServerInterface interface {
 	// PreviewUserFirstDay Preview what a person's first day shows them.
 	// (GET /api/admin/users/{user}/first-day)
 	PreviewUserFirstDay(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
+	// ListUserIglooDefinitions A person's saved igloo definitions, by name.
+	// (GET /api/admin/users/{user}/igloo-definitions)
+	ListUserIglooDefinitions(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
+	// ProvisionUserIglooDefinition Make an igloo for a person from one of their saved definitions.
+	// (POST /api/admin/users/{user}/igloo-definitions/{id}/provision)
+	ProvisionUserIglooDefinition(w http.ResponseWriter, r *http.Request, user openapi_types.UUID, id openapi_types.UUID)
 	// MergeUser Merge a person into someone else.
 	// (POST /api/admin/users/{user}/merge)
 	MergeUser(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
@@ -27007,6 +27095,67 @@ func (siw *ServerInterfaceWrapper) PreviewUserFirstDay(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// ListUserIglooDefinitions operation middleware
+func (siw *ServerInterfaceWrapper) ListUserIglooDefinitions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user" -------------
+	var user openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user", r.PathValue("user"), &user, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListUserIglooDefinitions(w, r, user)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ProvisionUserIglooDefinition operation middleware
+func (siw *ServerInterfaceWrapper) ProvisionUserIglooDefinition(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user" -------------
+	var user openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user", r.PathValue("user"), &user, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ProvisionUserIglooDefinition(w, r, user, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // MergeUser operation middleware
 func (siw *ServerInterfaceWrapper) MergeUser(w http.ResponseWriter, r *http.Request) {
 
@@ -32082,6 +32231,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/personal-data", wrapper.ExportPersonalData)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/users/{user}/erasure", wrapper.CheckErasure)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/erasure", wrapper.ErasePerson)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/users/{user}/igloo-definitions", wrapper.ListUserIglooDefinitions)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/igloo-definitions/{id}/provision", wrapper.ProvisionUserIglooDefinition)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/suspend", wrapper.SuspendUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/reinstate", wrapper.ReinstateUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/merge", wrapper.MergeUser)
@@ -53491,6 +53642,193 @@ func (response PreviewUserFirstDay404JSONResponse) VisitPreviewUserFirstDayRespo
 	return err
 }
 
+type ListUserIglooDefinitionsRequestObject struct {
+	User openapi_types.UUID `json:"user"`
+}
+
+type ListUserIglooDefinitionsResponseObject interface {
+	VisitListUserIglooDefinitionsResponse(w http.ResponseWriter) error
+}
+
+type ListUserIglooDefinitions200JSONResponse struct {
+	Definitions []IglooDefinition `json:"definitions"`
+}
+
+func (response ListUserIglooDefinitions200JSONResponse) VisitListUserIglooDefinitionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUserIglooDefinitions401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListUserIglooDefinitions401JSONResponse) VisitListUserIglooDefinitionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUserIglooDefinitions403JSONResponse Error
+
+func (response ListUserIglooDefinitions403JSONResponse) VisitListUserIglooDefinitionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUserIglooDefinitions404JSONResponse Error
+
+func (response ListUserIglooDefinitions404JSONResponse) VisitListUserIglooDefinitionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProvisionUserIglooDefinitionRequestObject struct {
+	User openapi_types.UUID `json:"user"`
+	Id   openapi_types.UUID `json:"id"`
+}
+
+type ProvisionUserIglooDefinitionResponseObject interface {
+	VisitProvisionUserIglooDefinitionResponse(w http.ResponseWriter) error
+}
+
+type ProvisionUserIglooDefinition202JSONResponse ProvisionedIgloo
+
+func (response ProvisionUserIglooDefinition202JSONResponse) VisitProvisionUserIglooDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProvisionUserIglooDefinition400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ProvisionUserIglooDefinition400JSONResponse) VisitProvisionUserIglooDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProvisionUserIglooDefinition401JSONResponse Error
+
+func (response ProvisionUserIglooDefinition401JSONResponse) VisitProvisionUserIglooDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProvisionUserIglooDefinition403JSONResponse Error
+
+func (response ProvisionUserIglooDefinition403JSONResponse) VisitProvisionUserIglooDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProvisionUserIglooDefinition404JSONResponse Error
+
+func (response ProvisionUserIglooDefinition404JSONResponse) VisitProvisionUserIglooDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProvisionUserIglooDefinition409JSONResponse Error
+
+func (response ProvisionUserIglooDefinition409JSONResponse) VisitProvisionUserIglooDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProvisionUserIglooDefinition422JSONResponse Error
+
+func (response ProvisionUserIglooDefinition422JSONResponse) VisitProvisionUserIglooDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProvisionUserIglooDefinition503JSONResponse Error
+
+func (response ProvisionUserIglooDefinition503JSONResponse) VisitProvisionUserIglooDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type MergeUserRequestObject struct {
 	User openapi_types.UUID `json:"user"`
 	Body *MergeUserJSONRequestBody
@@ -60240,82 +60578,7 @@ type ProvisionIglooDefinitionResponseObject interface {
 	VisitProvisionIglooDefinitionResponse(w http.ResponseWriter) error
 }
 
-type ProvisionIglooDefinition202JSONResponse struct {
-	// Apps The workspace apps the igloo runs, its default first (spec
-	// §12.15), as its agent was last asked: code-server before the
-	// first push. `state` is what systemd last reported in the igloo:
-	// `not_reported` until the agent answers.
-	Apps      []IglooApp `json:"apps"`
-	CreatedAt time.Time  `json:"created_at"`
-
-	// Crossing On one igloo read by someone other than its owner: the wall crossing
-	// (spec §5.9) that lets them reach it across an information barrier,
-	// shown as a badge.
-	Crossing    *BarrierCrossing `json:"crossing,omitempty"`
-	Description string           `json:"description"`
-
-	// Error Why the igloo is in error; empty otherwise.
-	Error string `json:"error"`
-
-	// HostUnavailable On the igloo lists and pages: its Proxmox node has not been seen
-	// online for 2 minutes (spec §15.3 "Host unavailable"). Its status is
-	// the last one Iglu knew.
-	HostUnavailable *bool              `json:"host_unavailable,omitempty"`
-	Id              openapi_types.UUID `json:"id"`
-
-	// MovedFrom The igloo whose work folder was copied into this one by "Move to new template" (spec §12.7), while that igloo still exists and once the copy is done; the Dashboard offers to delete it.
-	MovedFrom *openapi_types.UUID `json:"moved_from,omitempty"`
-	Name      string              `json:"name"`
-	OwnerId   openapi_types.UUID  `json:"owner_id"`
-
-	// PolicyVersions The policy versions that shaped its owner's entitlements at the
-	// igloo's last reconcile (spec §13.2), sorted by name. Empty until a
-	// running igloo is first reconciled.
-	PolicyVersions []PolicyVersionRef `json:"policy_versions"`
-
-	// Practice Only on a practice igloo (spec §29.3): the tutorial it was made
-	// for and when it is deleted. Shown as a "Practice" label.
-	Practice *struct {
-		DeletesAt  time.Time `json:"deletes_at"`
-		TutorialId string    `json:"tutorial_id"`
-	} `json:"practice,omitempty"`
-
-	// ProjectId The project the igloo was made for, if any (spec §10.1).
-	ProjectId *openapi_types.UUID `json:"project_id,omitempty"`
-
-	// Repos The repositories it was made with, cloned at its first start.
-	Repos []CloneRequest `json:"repos"`
-
-	// Settings Its igloo settings, as stored (key → value).
-	Settings       map[string]any `json:"settings"`
-	SitesNotHosted *[]struct {
-		Message string `json:"message"`
-		Name    string `json:"name"`
-	} `json:"sites_not_hosted,omitempty"`
-
-	// Status `waiting` is a new igloo waiting for capacity (see `waiting`).
-	Status ProvisionIglooDefinition202JSONResponseBodyStatus `json:"status"`
-
-	// StatusAt When the status last changed.
-	StatusAt time.Time `json:"status_at"`
-
-	// StatusDetail What the igloo is doing within its status; empty when nothing.
-	StatusDetail string `json:"status_detail"`
-
-	// TemplateBlockedUntil Its template version is blocked; when the grace period ends and it is saved and stopped (spec §12.7). Absent unless blocked.
-	TemplateBlockedUntil *time.Time `json:"template_blocked_until,omitempty"`
-
-	// TemplateDeprecated Its template version is deprecated, so the Dashboard says so (spec §12.7); absent unless deprecated.
-	TemplateDeprecated *bool  `json:"template_deprecated,omitempty"`
-	TemplateId         string `json:"template_id"`
-
-	// TemplateUpdate A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none.
-	TemplateUpdate  *string `json:"template_update,omitempty"`
-	TemplateVersion string  `json:"template_version"`
-
-	// Waiting A create, start or resume waiting for capacity (spec §5.8, §12.9); absent when it does not wait.
-	Waiting *IglooWait `json:"waiting,omitempty"`
-}
+type ProvisionIglooDefinition202JSONResponse ProvisionedIgloo
 
 func (response ProvisionIglooDefinition202JSONResponse) VisitProvisionIglooDefinitionResponse(w http.ResponseWriter) error {
 
@@ -65071,6 +65334,12 @@ type StrictServerInterface interface {
 	// PreviewUserFirstDay Preview what a person's first day shows them.
 	// (GET /api/admin/users/{user}/first-day)
 	PreviewUserFirstDay(ctx context.Context, request PreviewUserFirstDayRequestObject) (PreviewUserFirstDayResponseObject, error)
+	// ListUserIglooDefinitions A person's saved igloo definitions, by name.
+	// (GET /api/admin/users/{user}/igloo-definitions)
+	ListUserIglooDefinitions(ctx context.Context, request ListUserIglooDefinitionsRequestObject) (ListUserIglooDefinitionsResponseObject, error)
+	// ProvisionUserIglooDefinition Make an igloo for a person from one of their saved definitions.
+	// (POST /api/admin/users/{user}/igloo-definitions/{id}/provision)
+	ProvisionUserIglooDefinition(ctx context.Context, request ProvisionUserIglooDefinitionRequestObject) (ProvisionUserIglooDefinitionResponseObject, error)
 	// MergeUser Merge a person into someone else.
 	// (POST /api/admin/users/{user}/merge)
 	MergeUser(ctx context.Context, request MergeUserRequestObject) (MergeUserResponseObject, error)
@@ -73225,6 +73494,59 @@ func (sh *strictHandler) PreviewUserFirstDay(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PreviewUserFirstDayResponseObject); ok {
 		if err := validResponse.VisitPreviewUserFirstDayResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListUserIglooDefinitions operation middleware
+func (sh *strictHandler) ListUserIglooDefinitions(w http.ResponseWriter, r *http.Request, user openapi_types.UUID) {
+	var request ListUserIglooDefinitionsRequestObject
+
+	request.User = user
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListUserIglooDefinitions(ctx, request.(ListUserIglooDefinitionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListUserIglooDefinitions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListUserIglooDefinitionsResponseObject); ok {
+		if err := validResponse.VisitListUserIglooDefinitionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ProvisionUserIglooDefinition operation middleware
+func (sh *strictHandler) ProvisionUserIglooDefinition(w http.ResponseWriter, r *http.Request, user openapi_types.UUID, id openapi_types.UUID) {
+	var request ProvisionUserIglooDefinitionRequestObject
+
+	request.User = user
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ProvisionUserIglooDefinition(ctx, request.(ProvisionUserIglooDefinitionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ProvisionUserIglooDefinition")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ProvisionUserIglooDefinitionResponseObject); ok {
+		if err := validResponse.VisitProvisionUserIglooDefinitionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

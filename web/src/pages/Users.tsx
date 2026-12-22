@@ -6,13 +6,14 @@ import { SignOut } from './Admins'
 import { providerName } from './profileCopy'
 import './shell.css'
 import { StepUp } from './StepUp'
+import { UserDefinitions } from './UserDefinitions'
 import { MergeUser } from './MergeUser'
 import { about, standing, usersPath } from './userView'
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 type Found = { users: AdminUser[]; more: boolean }
-type Doing = { what: 'suspend' | 'sign-out' | 'merge' | 'step-up'; user: AdminUser }
+type Doing = { what: 'suspend' | 'sign-out' | 'merge' | 'saved' | 'step-up'; user: AdminUser }
 
 /** Admin → Users: find a person, see their accounts and standing, suspend, reinstate or sign them out (spec §4). */
 export function Users() {
@@ -169,6 +170,11 @@ export function Users() {
                 <Link to={`/admin/users/${u.id}/first-day`} className="btn btn--ghost" aria-label={`Preview ${u.name}'s first day`}>
                   First day
                 </Link>
+                {u.saved_definitions > 0 && (
+                  <Button aria-label={`Saved igloos of ${u.name}`} onClick={() => setDoing({ what: 'saved', user: u })} data-tour="users-saved-igloos">
+                    Saved igloos
+                  </Button>
+                )}
                 {u.status === 'active' && (u.can_suspend || u.can_merge) && (
                   <div className="page__actions">
                     {u.can_suspend && (
@@ -206,6 +212,7 @@ export function Users() {
         <SignOut key={doing.user.id} person={doing.user} onClose={() => setDoing(undefined)} onDone={() => done(`${doing.user.name} is signed out everywhere.`)} />
       )}
       {doing?.what === 'merge' && <MergeUser key={doing.user.id} user={doing.user} onClose={() => setDoing(undefined)} onDone={done} />}
+      {doing?.what === 'saved' && <UserDefinitions key={doing.user.id} user={doing.user} onClose={() => setDoing(undefined)} onDone={done} />}
       {doing?.what === 'step-up' && <StepUp open onClose={() => setDoing(undefined)} />}
     </main>
   )

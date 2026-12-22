@@ -6087,6 +6087,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/users/{user}/igloo-definitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A person's saved igloo definitions, by name.
+         * @description Needs `igloos.control` for the person's part of the organisation.
+         *     Igloo configurations imported and not built yet (spec §13.4).
+         */
+        get: operations["listUserIglooDefinitions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user}/igloo-definitions/{id}/provision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make an igloo for a person from one of their saved definitions.
+         * @description Needs `igloos.control` for the person's part of the organisation, and
+         *     a recent sign-in. Works and answers as
+         *     `POST /api/me/igloo-definitions/{id}/provision` does for the person:
+         *     their entitlements, limits and naming rule decide, not yours. The
+         *     igloo is theirs, they get a notice, and the audit log names you. 409
+         *     `suspended` when the person is suspended.
+         */
+        post: operations["provisionUserIglooDefinition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users/{user}/suspend": {
         parameters: {
             query?: never;
@@ -11159,6 +11205,12 @@ export interface components {
             ip?: string;
             user_agent?: string;
         };
+        ProvisionedIgloo: components["schemas"]["Igloo"] & {
+            sites_not_hosted?: {
+                name: string;
+                message: string;
+            }[];
+        };
         AdminUser: {
             /** Format: uuid */
             id: string;
@@ -11190,6 +11242,11 @@ export interface components {
              *     the button only: the route checks again, for both people.
              */
             can_merge: boolean;
+            /**
+             * @description How many saved igloo definitions of theirs you may build for them;
+             *     0 when you may not.
+             */
+            saved_definitions: number;
         };
         SystemStatus: {
             /** @description Iglu's version, as built. */
@@ -23622,6 +23679,63 @@ export interface operations {
             409: components["responses"]["Error"];
         };
     };
+    listUserIglooDefinitions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The definitions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        definitions: components["schemas"]["IglooDefinition"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    provisionUserIglooDefinition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo, queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvisionedIgloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     suspendUser: {
         parameters: {
             query?: never;
@@ -24711,12 +24825,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Igloo"] & {
-                        sites_not_hosted?: {
-                            name: string;
-                            message: string;
-                        }[];
-                    };
+                    "application/json": components["schemas"]["ProvisionedIgloo"];
                 };
             };
             400: components["responses"]["Error"];

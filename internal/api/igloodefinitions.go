@@ -6,11 +6,14 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/notify"
 )
 
 // Saved igloo definitions (spec §13.4): igloo configurations imported but
@@ -111,21 +114,33 @@ func (s *Server) DeleteIglooDefinition(ctx context.Context, request DeleteIglooD
 	return DeleteIglooDefinition204Response{}, nil
 }
 
-// ProvisionIglooDefinition makes an igloo from a saved definition by sending
-// it through the create route as the caller, so every check of that route
-// applies now; the definition goes once the igloo is queued.
+// ProvisionIglooDefinition makes an igloo from one of the caller's saved
+// definitions.
 func (s *Server) ProvisionIglooDefinition(ctx context.Context, request ProvisionIglooDefinitionRequestObject) (ProvisionIglooDefinitionResponseObject, error) {
 	session, ok := currentSession(ctx)
 	if !ok {
 		return ProvisionIglooDefinition401JSONResponse(unauthenticated), nil
 	}
-	if s.igloos == nil {
-		return ProvisionIglooDefinition404JSONResponse{Error: "not_found", Message: "There is no such saved definition."}, nil
-	}
-	d, err := s.igloos.Definition(ctx, session.UserID, request.Id.String())
+	rec, err := s.provisionDefinition(ctx, replay{session: session}, request.Id.String())
 	if no := (*igloos.Refusal)(nil); errors.As(err, &no) {
 		return ProvisionIglooDefinition404JSONResponse{Error: no.Code, Message: no.Message}, nil
 	}
+	if err != nil {
+		return nil, err
+	}
+	return passOn{rec}, nil
+}
+
+// provisionDefinition makes an igloo from the saved definition id of
+// rp.session's person by sending it through the create route as them, so
+// every check of that route applies now; the definition goes once the igloo
+// is queued. An *igloos.Refusal means they have no such definition.
+func (s *Server) provisionDefinition(ctx context.Context, rp replay, id string) (*recorded, error) {
+	if s.igloos == nil {
+		return nil, &igloos.Refusal{Code: "not_found", Message: "There is no such saved definition."}
+	}
+	owner := rp.session.UserID
+	d, err := s.igloos.Definition(ctx, owner, id)
 	if err != nil {
 		return nil, err
 	}
@@ -138,21 +153,79 @@ func (s *Server) ProvisionIglooDefinition(ctx context.Context, request Provision
 	if err != nil {
 		return nil, err
 	}
-	rec := s.run(ctx, replay{session: session}, http.MethodPost, "/api/igloos", body)
+	rec := s.run(ctx, rp, http.MethodPost, "/api/igloos", body)
 	if rec.status == http.StatusAccepted {
-		if err := s.igloos.DeleteDefinition(ctx, session.UserID, d.ID); err != nil {
+		if err := s.igloos.DeleteDefinition(ctx, owner, d.ID); err != nil {
 			return nil, err
 		}
 		s.record(ctx, definitionEvent("igloo_definition.provision", d))
-		s.hostAgain(ctx, session, d, rec)
+		s.hostAgain(ctx, rp, d, rec)
+	}
+	return rec, nil
+}
+
+// ListUserIglooDefinitions answers with a person's saved definitions.
+func (s *Server) ListUserIglooDefinitions(ctx context.Context, request ListUserIglooDefinitionsRequestObject) (ListUserIglooDefinitionsResponseObject, error) {
+	out := ListUserIglooDefinitions200JSONResponse{Definitions: []IglooDefinition{}}
+	if s.igloos == nil {
+		return out, nil
+	}
+	list, err := s.igloos.Definitions(ctx, request.User.String())
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range list {
+		out.Definitions = append(out.Definitions, iglooDefinition(d))
+	}
+	return out, nil
+}
+
+// ProvisionUserIglooDefinition makes an igloo for a person from a definition
+// of theirs (spec §13.4: "the user or admin then provisions it"). It is
+// checked as if they had done it, so an admin gives them nothing they could
+// not have; the audit log names the admin, and the person is told.
+func (s *Server) ProvisionUserIglooDefinition(ctx context.Context, request ProvisionUserIglooDefinitionRequestObject) (ProvisionUserIglooDefinitionResponseObject, error) {
+	me, _ := currentSession(ctx)
+	owner := request.User.String()
+	name, status, login, err := s.changes.Author(ctx, owner)
+	switch {
+	case errors.Is(err, changes.ErrNotFound):
+		return ProvisionUserIglooDefinition404JSONResponse{Error: "not_found", Message: "There is no such person."}, nil
+	case err != nil:
+		return nil, err
+	case status != "active":
+		return ProvisionUserIglooDefinition409JSONResponse{Error: "suspended", Message: name + " is suspended, so no igloo can be made for them."}, nil
+	}
+	rp := replay{by: &me, session: identity.Session{UserID: owner, DisplayName: name, Email: login, AuthenticatedAt: time.Now()}}
+	rec, err := s.provisionDefinition(ctx, rp, request.Id.String())
+	if no := (*igloos.Refusal)(nil); errors.As(err, &no) {
+		return ProvisionUserIglooDefinition404JSONResponse{Error: no.Code, Message: no.Message}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if rec.status == http.StatusAccepted && owner != me.UserID {
+		var made struct{ ID, Name string }
+		_ = json.Unmarshal(rec.body.Bytes(), &made) // our own answer
+		s.tell(ctx, []string{owner}, notify.Notice{
+			Kind: notify.IglooAdminMessage, Severity: "info", Link: "/?igloo=" + made.ID,
+			Title: me.DisplayName + " built your igloo " + made.Name,
+			Body:  "It comes from your saved definition of the same name, and you will hear when it is ready to open.",
+		})
 	}
 	return passOn{rec}, nil
+}
+
+// VisitProvisionUserIglooDefinitionResponse passes on the create route's answer.
+func (a passOn) VisitProvisionUserIglooDefinitionResponse(w http.ResponseWriter) error {
+	a.rec.copyTo(w)
+	return nil
 }
 
 // hostAgain hosts the definition's sites from the new igloo through their
 // route, and names in the answer those it refused: the definition is gone by
 // now, so this is the owner's one notice of them.
-func (s *Server) hostAgain(ctx context.Context, session identity.Session, d igloos.Definition, rec *recorded) {
+func (s *Server) hostAgain(ctx context.Context, rp replay, d igloos.Definition, rec *recorded) {
 	var made map[string]any
 	if len(d.Sites) == 0 || json.Unmarshal(rec.body.Bytes(), &made) != nil {
 		return
@@ -161,7 +234,7 @@ func (s *Server) hostAgain(ctx context.Context, session identity.Session, d iglo
 	var refusedSites []map[string]string
 	for _, c := range definitionSitesOut(d.Sites) {
 		body, _ := json.Marshal(SiteDraft{Name: c.Name, Type: c.Type, Port: c.Port, Folder: c.Folder, Exposure: &c.Exposure}) // our own type
-		got := s.run(ctx, replay{session: session}, http.MethodPost, "/api/igloos/"+id+"/sites", body)
+		got := s.run(ctx, rp, http.MethodPost, "/api/igloos/"+id+"/sites", body)
 		if got.ok() {
 			continue
 		}
