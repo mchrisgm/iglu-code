@@ -190,12 +190,18 @@ func TestOnlyKnownScopesAreGiven(t *testing.T) {
 	f, ctx := newFixture(t), context.Background()
 	_, err := f.Begin(ctx, laptop, []string{"tunnel", "admin"})
 	refused(t, err, "invalid_scope")
-	d, err := f.Begin(ctx, laptop, []string{"igloos:read", "igloos:read"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if r, err := f.Pending(ctx, d.UserCode); err != nil || !slices.Equal(r.Scopes, []string{"igloos:read"}) {
-		t.Errorf("scopes = %v, %v", r.Scopes, err)
+	for asked, want := range map[string][]string{
+		"igloos:read igloos:read": {"igloos:read"},
+		"igloos:read tunnel mcp":  {"igloos:read", "mcp", "tunnel"},
+		"":                        {"igloos:read", "tunnel"}, // AI tools only when asked for
+	} {
+		d, err := f.Begin(ctx, laptop, strings.Fields(asked))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r, err := f.Pending(ctx, d.UserCode); err != nil || !slices.Equal(r.Scopes, want) {
+			t.Errorf("asked for %q, scopes = %v, %v", asked, r.Scopes, err)
+		}
 	}
 }
 
