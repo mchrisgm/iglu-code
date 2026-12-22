@@ -393,7 +393,7 @@ func loadConfig(getenv func(string) string) (config, []string) {
 }
 
 // metricsState reads what the /metrics gauges show (spec §19.2).
-func metricsState(records *igloos.Service, pools *quotas.Service, room *capacity.Service, limits func() capacity.Limits, monitor *workers.Monitor, checks map[string]api.Check) func(context.Context) (metrics.State, error) {
+func metricsState(pool *pgxpool.Pool, records *igloos.Service, pools *quotas.Service, room *capacity.Service, limits func() capacity.Limits, monitor *workers.Monitor, checks map[string]api.Check) func(context.Context) (metrics.State, error) {
 	return func(ctx context.Context) (metrics.State, error) {
 		var state metrics.State
 		if records != nil {
@@ -401,6 +401,18 @@ func metricsState(records *igloos.Service, pools *quotas.Service, room *capacity
 			if state, err = records.Counts(ctx); err != nil {
 				return state, err
 			}
+			state.OldestBackup = records.OldestBackup()
+		}
+		if err := featureCounts(ctx, store.New(pool), &state); err != nil {
+			return state, err
+		}
+		nodes, err := room.Nodes(ctx, time.Now())
+		if err != nil {
+			return state, err
+		}
+		state.Nodes = make(map[string]string, len(nodes))
+		for _, n := range nodes {
+			state.Nodes[n.Node] = n.State
 		}
 		state.Workers = map[string]time.Time{}
 		for _, w := range monitor.List() {
@@ -410,7 +422,6 @@ func metricsState(records *igloos.Service, pools *quotas.Service, room *capacity
 		for name, err := range api.RunChecks(ctx, checks) {
 			state.Ready[name] = err == nil
 		}
-		var err error
 		if state.GroupQuotas, err = pools.GroupRatios(ctx); err != nil {
 			return state, err
 		}
@@ -418,6 +429,33 @@ func metricsState(records *igloos.Service, pools *quotas.Service, room *capacity
 		state.CapacityCommitted, state.HostUsage = now.Ratios()
 		return state, err
 	}
+}
+
+// featureCounts reads the gauges of change requests, drives and sites.
+func featureCounts(ctx context.Context, q *store.Queries, state *metrics.State) error {
+	changes, err := q.ChangeRequestCounts(ctx)
+	if err != nil {
+		return err
+	}
+	drives, err := q.DriveCounts(ctx)
+	if err != nil {
+		return err
+	}
+	sites, err := q.SiteCounts(ctx)
+	if err != nil {
+		return err
+	}
+	state.ChangeRequests, state.Drives = map[string]int{}, map[string]int{}
+	for _, r := range changes {
+		state.ChangeRequests[r.Status] = int(r.Requests)
+	}
+	for _, r := range drives {
+		state.Drives[r.State] = int(r.Drives)
+	}
+	for _, r := range sites {
+		state.Sites = append(state.Sites, metrics.SiteCount{Exposure: r.Exposure, State: r.State, Sites: int(r.Sites)})
+	}
+	return nil
 }
 
 // statusPage reads what the status page shows (spec §19.6): the readiness
@@ -737,7 +775,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		if err != nil {
 			return fmt.Errorf("the Key Vault identity: %w", err)
 		}
-		if vault, err = secrets.NewKeyVault(cfg.keyVaultURL, cred, nil); err != nil {
+		if vault, err = secrets.NewKeyVault(cfg.keyVaultURL, cred, secrets.Timed(nil)); err != nil {
 			return err
 		}
 	}
@@ -912,7 +950,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 					return room.Sample(ctx, pve.Resources, sampled, time.Now())
 				})
 				// The cluster's backup jobs follow who may have backups (spec §15.3).
-				go monitor.Every(ctx, "backup-jobs", 10*time.Minute, nil, iglooRecords.SyncBackupJobs)
+				go monitor.Every(ctx, "backup-jobs", 10*time.Minute, nil, func(ctx context.Context) error {
+					return errors.Join(iglooRecords.SyncBackupJobs(ctx), iglooRecords.MeasureBackups(ctx))
+				})
 				// Save points count against disk quotas (spec §5.8).
 				go monitor.Every(ctx, "save-points", 15*time.Minute, nil, reconciler.MeasureSavePoints)
 				provisioner.Run(ctx)
@@ -1181,7 +1221,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Ops:            controls,
 		Checks:         checks,
 		Workers:        monitor,
-		Metrics:        metrics.New(metricsState(iglooRecords, pools, room, func() capacity.Limits { return capacity.LimitsFrom(config) }, monitor, checks)).Handler(),
+		Metrics:        metrics.New(metricsState(pool, iglooRecords, pools, room, func() capacity.Limits { return capacity.LimitsFrom(config) }, monitor, checks)).Handler(),
 		MetricsAccess:  cfg.metrics,
 		TrustedProxies: func() []netip.Prefix { return trustedProxies(config) },
 		UI:             webui.Files(),

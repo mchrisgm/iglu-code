@@ -13,6 +13,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/source"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -127,6 +128,11 @@ func (s *Service) GitCredential(ctx context.Context, r GitRequest) (GitCredentia
 	if err := s.audit.Write(ctx, ev); err != nil {
 		return GitCredential{}, err
 	}
+	mode := "read"
+	if write {
+		mode = "write"
+	}
+	metrics.CredentialsIssued.WithLabelValues(provider, mode).Inc()
 	return GitCredential{GitToken: token, Provider: provider, Repo: found.FullName, Write: write}, nil
 }
 

@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -108,6 +109,9 @@ func (s *Service) Decide(ctx context.Context, id, approver string, approve bool,
 	})
 	if err != nil {
 		return Request{}, err
+	}
+	if settled != "" {
+		metrics.Downloads.WithLabelValues(settled).Inc()
 	}
 	// The decision is saved; the rest must not depend on the caller staying connected.
 	ctx = context.WithoutCancel(ctx)
@@ -238,6 +242,7 @@ func (s *Service) Sweep(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("downloads: expire: %w", err)
 	}
+	metrics.Downloads.WithLabelValues("expired").Add(float64(len(expired)))
 	for _, e := range expired {
 		if s.Notify != nil {
 			_, _ = s.Notify.Send(ctx, []string{e.RequesterID.String()}, notify.Notice{Kind: notify.DownloadDecided, Title: "Your download request expired",

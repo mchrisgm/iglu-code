@@ -186,7 +186,7 @@ func (s *Server) GetOwnLiveSocket(ctx context.Context, _ GetOwnLiveSocketRequest
 	if s.live == nil {
 		return GetOwnLiveSocket503JSONResponse{Error: "statistics_unavailable", Message: "Live figures need Proxmox, which is not connected."}, nil
 	}
-	leave, err := s.liveSeats.Take(session.UserID)
+	leave, err := s.ownSeats.Take(session.UserID)
 	if err != nil {
 		return GetOwnLiveSocket429JSONResponse(tooManyConsoles), nil
 	}

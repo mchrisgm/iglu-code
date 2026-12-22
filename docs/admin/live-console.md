@@ -97,7 +97,8 @@ The console keeps one live connection per tab:
 - **Polling** `GET /api/admin/live/snapshot` every 5 seconds, when neither works.
 
 A person may have 10 consoles open and everyone together 100; more are refused until
-one closes. Each connection checks every minute that its session and permission still
+one closes. People watching their own igloo's page are counted apart (10 each, 2,000
+together), so they never keep an operator out. Each connection checks every minute that its session and permission still
 hold, and closes when they do not.
 
 If a reverse proxy sits in front of Iglu, let it upgrade WebSockets on `/api/admin/live`

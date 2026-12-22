@@ -10,6 +10,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/prometheus/client_golang/prometheus"
+
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -129,7 +132,8 @@ func TestConsoleFilterAndTopics(t *testing.T) {
 }
 
 func TestSeatsCapConsoles(t *testing.T) {
-	s := Seats{PerUser: 2, Total: 3}
+	open := prometheus.NewGauge(prometheus.GaugeOpts{Name: "open"})
+	s := Seats{PerUser: 2, Total: 3, Open: open}
 	a1, _ := s.Take("a")
 	if _, err := s.Take("a"); err != nil {
 		t.Fatal(err)
@@ -150,6 +154,9 @@ func TestSeatsCapConsoles(t *testing.T) {
 	}
 	if _, err := s.Take("c"); !errors.Is(err, ErrTooMany) {
 		t.Fatal("a seat was freed twice")
+	}
+	if got := metrics.Sum(open); got != 3 {
+		t.Errorf("the open gauge says %v, want 3", got)
 	}
 }
 

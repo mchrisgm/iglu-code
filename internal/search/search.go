@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 	"unicode"
 
 	"github.com/jackc/pgx/v5"
@@ -17,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/learning"
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -108,6 +110,7 @@ func (s *Service) Find(ctx context.Context, a Access, typed, only string, perTyp
 	if tsq == "" {
 		return []Hit{}, nil
 	}
+	defer func(start time.Time) { metrics.SearchLatency.Observe(time.Since(start).Seconds()) }(time.Now())
 	if err := s.sync(ctx); err != nil {
 		return nil, err
 	}

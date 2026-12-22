@@ -418,4 +418,20 @@ func TestBackupCoverageFlagsIgloosWithNoRecentBackup(t *testing.T) {
 	if len(got.Igloos) != 3 || missing["fresh"] || !missing["stale"] || !missing["never"] || got.Size != 4<<30 || len(got.Unreachable) != 0 {
 		t.Errorf("coverage = %+v", got)
 	}
+
+	// /metrics says since when the worst of them has gone without a backup:
+	// "never" since it was made (spec §19.2).
+	if !f.OldestBackup().IsZero() {
+		t.Error("a backup age before it was measured")
+	}
+	if err := f.MeasureBackups(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if age := f.Now().Sub(f.OldestBackup()); age < 29*24*time.Hour || age > 31*24*time.Hour {
+		t.Errorf("the oldest backup's age = %s, want about 30 days", age)
+	}
+	f.Entitlements = ents{"backup.schedule": `"off"`}
+	if err := f.MeasureBackups(ctx); err != nil || !f.OldestBackup().IsZero() {
+		t.Errorf("with backups off: %v %v, want none", f.OldestBackup(), err)
+	}
 }

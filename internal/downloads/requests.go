@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -172,6 +173,7 @@ func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, er
 	}
 	blocked, findings, err := s.check(ctx, dir, files, rules)
 	if err == nil && len(blocked) > 0 {
+		metrics.Downloads.WithLabelValues("blocked").Inc()
 		err = &Problem{Code: "blocked", Message: "Some files cannot be downloaded: " + blocked[0].File + ". " + blocked[0].Reason, Field: "paths", Blocked: blocked}
 	}
 	if err != nil {
@@ -231,6 +233,9 @@ func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, er
 	if err != nil {
 		_ = os.RemoveAll(dir)
 		return Request{}, fmt.Errorf("downloads: store the request: %w", err)
+	}
+	if auto {
+		metrics.Downloads.WithLabelValues("auto_approved").Inc()
 	}
 	req, err := s.Get(ctx, id.String())
 	if err == nil && !auto && s.Notify != nil {

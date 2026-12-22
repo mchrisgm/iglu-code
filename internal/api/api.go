@@ -33,6 +33,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/live"
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/naming"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/ops"
@@ -277,7 +278,8 @@ type Server struct {
 	hosting        *hosting.Service
 	live           *live.Sampler
 	liveOpened     openedConsoles
-	liveSeats      live.Seats
+	liveSeats      live.Seats // operations consoles
+	ownSeats       live.Seats // owners watching their own igloos
 	liveDone       <-chan struct{}
 	liveEvery      time.Duration // zero is live.DeltaEvery; tests shorten it
 	liveRecheck    time.Duration // zero is a minute; tests shorten it
@@ -359,6 +361,8 @@ func New(cfg Config) *Server {
 		workspace:      cfg.Workspace,
 		hosting:        cfg.Hosting,
 		live:           cfg.Live,
+		liveSeats:      live.Seats{Open: metrics.LiveConsoles},
+		ownSeats:       live.Seats{Total: live.MaxOwnTotal},
 		liveDone:       cfg.Done,
 		environment:    cfg.Environment,
 		stepUpWindow:   cfg.StepUpWindow,

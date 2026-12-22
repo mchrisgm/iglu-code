@@ -279,6 +279,12 @@ func TestOwnersWatchOnlyTheirOwnIgloos(t *testing.T) {
 		t.Errorf("another site: want 403, got %d", status)
 	}
 
+	// Every operations console is taken, which is no reason to refuse an
+	// owner, and an owner's view takes none of them (spec §19.5).
+	s.liveSeats = live.Seats{Total: 1}
+	if _, err := s.liveSeats.Take("an-admin"); err != nil {
+		t.Fatal(err)
+	}
 	conn, _, err := dial(srv.URL)
 	if err != nil {
 		t.Fatal(err)

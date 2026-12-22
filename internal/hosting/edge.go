@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -283,6 +285,7 @@ func (e *Edge) proxy(w http.ResponseWriter, r *http.Request, site store.Site, v 
 	}
 	// Deferred: a cut or abandoned answer ends in a panic (http.ErrAbortHandler).
 	defer func() {
+		metrics.SiteRequests.WithLabelValues(site.Exposure, strconv.Itoa(rec.status/100)+"xx").Inc()
 		e.Sites.Count(site.ID, v.user, Request{At: start, Method: r.Method, Path: truncate(r.URL.Path, 300), Status: rec.status,
 			Ms: int(e.now().Sub(start).Milliseconds()), Viewer: v.user.String()})
 	}()

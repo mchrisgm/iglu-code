@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
 )
 
@@ -22,6 +24,9 @@ const (
 	MaxPerUser = 10
 	// MaxTotal caps everyone's consoles together.
 	MaxTotal = 100
+	// MaxOwnTotal caps everyone's views of their own igloos together, so a
+	// flood of them cannot take the server down.
+	MaxOwnTotal = 2000
 	// recheckEvery is how often a console checks its viewer may still watch.
 	recheckEvery = time.Minute
 	// heartbeatEvery keeps proxies from closing a quiet connection.
@@ -342,13 +347,17 @@ func (c Console) filter(d Delta) Delta {
 // consoles open.
 var ErrTooMany = errors.New("live: too many consoles open")
 
-// Seats counts open consoles against MaxPerUser and MaxTotal.
+// Seats counts open consoles against MaxPerUser and MaxTotal. Owners' views
+// of their own igloos have their own Seats, so neither can use up the
+// other's (spec §19.5: 100 consoles, not 100 open igloo pages).
 type Seats struct {
 	mu      sync.Mutex
 	total   int
 	perUser map[string]int
-	// PerUser and Total override the limits (tests).
+	// PerUser and Total override the limits.
 	PerUser, Total int
+	// Open follows how many are held, for the metrics; nil follows nothing.
+	Open prometheus.Gauge
 }
 
 // Take holds a seat for user until the returned func is called.
@@ -364,12 +373,18 @@ func (s *Seats) Take(user string) (func(), error) {
 	}
 	s.total++
 	s.perUser[user]++
+	if s.Open != nil {
+		s.Open.Inc()
+	}
 	var once sync.Once
 	return func() {
 		once.Do(func() {
 			s.mu.Lock()
 			defer s.mu.Unlock()
 			s.total--
+			if s.Open != nil {
+				s.Open.Dec()
+			}
 			if s.perUser[user]--; s.perUser[user] == 0 {
 				delete(s.perUser, user)
 			}

@@ -236,6 +236,7 @@ type Covered struct {
 	Newest            time.Time // zero when there is none
 	Verification      string    // of the newest
 	Missing           bool      // none in the last 48 hours
+	Created           time.Time // when the igloo was made
 }
 
 // Coverage is Admin → Backups: with no Storage, backups are off.
@@ -297,7 +298,7 @@ func (s *Service) BackupCoverage(ctx context.Context) (Coverage, error) {
 			}
 			schedules[r.OwnerID] = schedule
 		}
-		c := Covered{ID: r.ID, Name: r.Name, Owner: r.OwnerName, Node: r.Node, Schedule: schedule}
+		c := Covered{ID: r.ID, Name: r.Name, Owner: r.OwnerName, Node: r.Node, Schedule: schedule, Created: r.CreatedAt.Time}
 		for _, b := range byVMID[int(r.Vmid)] {
 			if b.Time.Before(r.CreatedAt.Time) { // an earlier igloo's, as in Backups
 				continue
@@ -313,6 +314,39 @@ func (s *Service) BackupCoverage(ctx context.Context) (Coverage, error) {
 		out.Igloos = append(out.Igloos, c)
 	}
 	return out, nil
+}
+
+// MeasureBackups remembers since when the igloo longest without a new backup
+// has gone without one, for iglu_backup_age_seconds_max (spec §19.2). It
+// counts igloos whose policy asks for backups, from when they were made until
+// their first; those on a node that did not answer are left out.
+func (s *Service) MeasureBackups(ctx context.Context) error {
+	cov, err := s.BackupCoverage(ctx)
+	if err != nil {
+		return err
+	}
+	var oldest time.Time
+	for _, c := range cov.Igloos {
+		if c.Schedule == "off" || slices.Contains(cov.Unreachable, c.Node) {
+			continue
+		}
+		since := c.Newest
+		if since.IsZero() {
+			since = c.Created
+		}
+		if oldest.IsZero() || since.Before(oldest) {
+			oldest = since
+		}
+	}
+	s.oldestBackup.Store(oldest)
+	return nil
+}
+
+// OldestBackup is what MeasureBackups last found; zero before it ran and
+// when no igloo should have backups.
+func (s *Service) OldestBackup() time.Time {
+	at, _ := s.oldestBackup.Load().(time.Time)
+	return at
 }
 
 // backup finds one of the igloo's own backups by its volume id: a restore

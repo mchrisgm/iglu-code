@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -47,7 +48,9 @@ type Service struct {
 	keys  *keyring.Keyring
 	// First and Last bound the container ids igloos may use.
 	First, Last int
-	Now         func() time.Time
+	// oldestBackup is a time.Time: what MeasureBackups last found.
+	oldestBackup atomic.Value
+	Now          func() time.Time
 	// Queued, if set, is called after an igloo is queued, so a provisioner
 	// takes it at once.
 	Queued func()

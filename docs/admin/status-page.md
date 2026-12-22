@@ -24,12 +24,12 @@ any component.
 |---|---|---|
 | Sign-in | the Entra readiness check fails | the `sessions` or `entitlements` worker is silent or failing; Entra or Graph calls fail often |
 | Workspaces | the Proxmox check fails, or every compute node is offline | `provisioner` or `reconciler` is silent or failing; Proxmox calls fail often; a node is offline |
-| Hosting | as Workspaces | `reconciler` is silent or failing; Proxmox calls fail often; a node is offline |
-| Data access | | (its workers join when data sources arrive) |
+| Hosting | as Workspaces | `reconciler`, `site-lifecycle` or `site-health` is silent or failing; Proxmox calls fail often; a node is offline |
+| Data access | | `reconciler`, which checks and delivers data sources, is silent or failing; Key Vault calls fail often |
 | Git access | | `token-refresh` is silent or failing; GitHub or Azure DevOps calls fail often |
 | Package downloads | the egress proxy is not listening | `egress-recheck` is silent or failing |
 | Egress | the egress proxy is not listening | `egress-recheck` or `egress-usage` is silent or failing |
-| Backups | | (its worker joins when igloo backups arrive) |
+| Backups | | `backup-jobs` is silent or failing; Proxmox calls fail often |
 | Compute node 1…N | that node is offline | |
 
 Every component is down while the database check fails. "Fail often" means at least 3
