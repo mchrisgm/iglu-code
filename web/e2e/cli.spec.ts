@@ -89,6 +89,7 @@ test('the iglu command reaches a site and a port, until an admin closes the tunn
     const sessions = admin.getByRole('dialog').getByRole('list', { name: 'Open sessions' })
     await expect(sessions).toContainText('Wes Wong reaches port 8000')
     await expect(sessions).toContainText(`Wes Wong reaches ${site}`)
+    if (process.env.IGLU_SCREENSHOTS === '1') await admin.screenshot({ path: `../docs/screenshots/live-drawer-tunnels-${testInfo.project.name}.png` })
     await sessions.getByRole('button', { name: 'Close tunnel to port 8000' }).click()
     await expect(sessions).not.toContainText('port 8000', { timeout: 15_000 }) // the console samples every 5 s
     await expect(fetch('http://localhost:7792/')).rejects.toThrow()

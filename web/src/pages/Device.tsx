@@ -151,7 +151,7 @@ function Request({ code, onOther }: { code: string; onOther: () => void }) {
           <li key={s}>{scopeWords(s)}</li>
         ))}
       </ul>
-      <p className="page__hint">It can’t change anything else, and it can’t use your admin rights. The sign-in ends 30 days after its last use.</p>
+      <p className="page__hint">It can’t change anything else, and it can’t use your admin rights. The sign-in ends after 30 days.</p>
       {failed && (
         <p className="notice notice--error" role="alert">
           {failed}
