@@ -230,3 +230,35 @@ func TestServersShareOneHealthCheckPerInterval(t *testing.T) {
 		t.Errorf("after three intervals: %d probes, %d failures, %s", probes, got.HealthFailures, got.State)
 	}
 }
+
+// Spec §24.4, §24.6: names stay held after the igloo's row, and so its
+// sites', are gone, the old names of a renamed site included.
+func TestADeletedIglooKeepsItsSitesNamesHeld(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	a, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "old-name", Type: "live_port", Port: 8501})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Update(ctx, alice, a.ID.String(), Draft{Name: "new-name", Port: 8501}); err != nil {
+		t.Fatal(err)
+	}
+	b, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "revoked-earlier", Type: "live_port", Port: 8502})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.Revoke(ctx, alice, b.ID.String(), "done"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.EndIgloo(ctx, f.igloo); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `DELETE FROM igloos WHERE id = $1`, f.igloo); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"new-name", "old-name", "revoked-earlier"} {
+		if n, err := f.svc.CheckName(ctx, f.other, "", name); err != nil || n.Available {
+			t.Errorf("%s is free at once after its igloo was deleted (%v)", name, err)
+		}
+	}
+}

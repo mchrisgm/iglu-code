@@ -390,8 +390,12 @@ func (s *Service) end(ctx context.Context, q *store.Queries, tx pgx.Tx, by audit
 		return err
 	}
 	if days > 0 {
-		if err := q.PutSiteName(ctx, store.PutSiteNameParams{Name: old.Name, Kind: "cooldown", SiteID: old.ID,
-			Reason: "the site ended", Until: at(s.Now().AddDate(0, 0, days))}); err != nil {
+		// No site_id: the row must survive its igloo's deletion, which cascades to the site.
+		until := at(s.Now().AddDate(0, 0, days))
+		if err := q.PutSiteName(ctx, store.PutSiteNameParams{Name: old.Name, Kind: "cooldown", Reason: "the site ended", Until: until}); err != nil {
+			return err
+		}
+		if err := q.CoolSiteRedirects(ctx, store.CoolSiteRedirectsParams{SiteID: old.ID, Until: until}); err != nil {
 			return err
 		}
 	}

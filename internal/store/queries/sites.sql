@@ -60,6 +60,11 @@ DELETE FROM site_names WHERE name = @name;
 -- A name taken into use stops redirecting. An admin's reservation stays.
 DELETE FROM site_names WHERE name = @name AND kind = 'redirect';
 
+-- name: CoolSiteRedirects :exec
+-- An ending site's old names are held like its own, and outlive its row.
+UPDATE site_names SET kind = 'cooldown', site_id = NULL, until = GREATEST(until, @until::timestamptz), reason = 'the site ended'
+WHERE site_id = @site_id AND kind = 'redirect';
+
 -- name: DeleteEndedSiteNames :exec
 -- Redirects and cooldowns past their end free the name.
 DELETE FROM site_names WHERE kind <> 'reserved' AND until <= @now;

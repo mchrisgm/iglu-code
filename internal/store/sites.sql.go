@@ -127,6 +127,22 @@ func (q *Queries) ClaimSiteHealth(ctx context.Context, arg ClaimSiteHealthParams
 	return result.RowsAffected(), nil
 }
 
+const coolSiteRedirects = `-- name: CoolSiteRedirects :exec
+UPDATE site_names SET kind = 'cooldown', site_id = NULL, until = GREATEST(until, $1::timestamptz), reason = 'the site ended'
+WHERE site_id = $2 AND kind = 'redirect'
+`
+
+type CoolSiteRedirectsParams struct {
+	Until  pgtype.Timestamptz
+	SiteID pgtype.UUID
+}
+
+// An ending site's old names are held like its own, and outlive its row.
+func (q *Queries) CoolSiteRedirects(ctx context.Context, arg CoolSiteRedirectsParams) error {
+	_, err := q.db.Exec(ctx, coolSiteRedirects, arg.Until, arg.SiteID)
+	return err
+}
+
 const countActiveUsersIn = `-- name: CountActiveUsersIn :one
 SELECT count(*) FROM users WHERE id = ANY($1::uuid[]) AND status = 'active'
 `
