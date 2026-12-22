@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"path"
 	"slices"
 	"strings"
@@ -331,7 +332,11 @@ func (s *Service) send(ctx context.Context, o store.OpenJobRunsRow) error {
 	err = agent.StartJob(ctx, req)
 	var no *agentapi.Refused
 	if errors.As(err, &no) {
-		return s.stop(ctx, o, "failed", "The igloo did not take the job: "+no.Message)
+		why := "The igloo did not take the job: " + no.Message + "."
+		if no.Status == http.StatusNotFound { // its agent has no such route
+			why = "The igloo was made before Iglu ran jobs. Move it to the newest version of its template."
+		}
+		return s.stop(ctx, o, "failed", why)
 	}
 	if err != nil {
 		return fmt.Errorf("the run is sent again: %w", err)

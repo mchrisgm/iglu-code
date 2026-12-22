@@ -76,6 +76,8 @@ type Server struct {
 	Starter func(ctx context.Context) ([]byte, error)
 	// Sites serves hosted sites (spec §24).
 	Sites *Sites
+	// Jobs runs jobs (spec §23).
+	Jobs *Jobs
 	// CodeQuality is where the firm's code-quality checks are written
 	// (agentapi.CodeQualityDir outside tests).
 	CodeQuality string
@@ -161,6 +163,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /sites/apply", s.applySites)
 	mux.HandleFunc("POST /sites/snapshot", s.snapshot)
 	mux.HandleFunc("POST /downloads/stage", s.stage)
+	mux.HandleFunc("POST /jobs/start", s.startJob)
+	mux.HandleFunc("POST /jobs/{id}/cancel", s.cancelJob)
+	mux.HandleFunc("POST /jobs/freeze", s.freezeJobs)
+	mux.HandleFunc("GET /jobs/{id}/log", s.jobLog)
 	if s.Dir != "" {
 		if raw, err := os.ReadFile(filepath.Join(s.Dir, prevControlFile)); err == nil && len(raw) == 32 {
 			s.prevHash = raw
@@ -184,6 +190,9 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 	st.Apps = s.Apps.lastStates(r.Context())
 	st.KeptWorkingAt, st.EditorHash, st.HooksHash, st.HookBlocks = s.keptWorking(), s.editorHash(), s.hooksHash(), s.hookBlocks()
 	st.SecretEvents = s.secretEvents()
+	if s.Jobs != nil {
+		st.Jobs = s.Jobs.going()
+	}
 	var fs syscall.Statfs_t
 	if err := syscall.Statfs(s.Root, &fs); err == nil {
 		bsize := uint64(fs.Bsize) //nolint:gosec // block sizes are positive

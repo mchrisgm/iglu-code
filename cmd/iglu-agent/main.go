@@ -108,6 +108,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		CodeQuality: agentapi.CodeQualityDir,
 		HooksSpool:  agentapi.HooksSpool,
 		Sites:       agent.DefaultSites(igluIP),
+		Jobs:        agent.DefaultJobs(*iglu, *state, &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
 		// The internal CA is in the template's system trust store (spec §12.3).
 		Broker:    agent.DefaultBroker(*iglu, *state, &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
 		Tutorials: agent.DefaultTutorials(*iglu, *state, &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
@@ -144,6 +145,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		}
 	}()
 	srv.Sites.Restore(ctx)
+	srv.Jobs.Restore(ctx)
 	sock := serveSocket(srv)
 	go func() {
 		<-ctx.Done()
