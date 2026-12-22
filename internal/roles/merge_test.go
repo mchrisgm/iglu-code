@@ -46,6 +46,10 @@ func TestMergeMovesEverythingToTheUserKept(t *testing.T) {
 		SELECT id, owner_id, 'nightly', 'run_now', '["true"]', '/home/dev/work', 60 FROM igloos WHERE name = 'thesis'`)
 	exec(t, f.pool, "INSERT INTO job_runs (job_id, igloo_id, owner_id, trigger, igloo_was) SELECT id, igloo_id, owner_id, 'manual', 'running' FROM jobs")
 
+	// Only the merged user has editor settings, and both have dotfiles.
+	exec(t, f.pool, `INSERT INTO user_settings_sync (id, user_id, files_enc, extensions_json, hash, updated_at) VALUES (gen_random_uuid(), $1, '\x01', '[]', '', now())`, gone)
+	exec(t, f.pool, "INSERT INTO user_dotfiles (user_id, provider, repo, script, updated_at) VALUES ($1, 'github', 'maya/mine', '', now()), ($2, 'github', 'maya-gh/other', '', now())", kept, gone)
+
 	renamed, err := f.Merge(ctx, admin, gone, kept)
 	if err != nil {
 		t.Fatalf("Merge: %v", err)
@@ -67,6 +71,8 @@ func TestMergeMovesEverythingToTheUserKept(t *testing.T) {
 		"SELECT count(*) FROM data_access_requests WHERE user_id = $1 AND status = 'withdrawn'":                    1,
 		"SELECT count(*) FROM data_access_grants WHERE user_id = $1":                                               1,
 		"SELECT sum(connections) FROM egress_usage_hours WHERE user_id = $1":                                       5,
+		"SELECT count(*) FROM user_settings_sync WHERE user_id = $1":                                               1,
+		"SELECT count(*) FROM user_dotfiles WHERE user_id = $1 AND repo = 'maya/mine'":                             1,
 		"SELECT count(*) FROM jobs j JOIN job_runs r ON r.job_id = j.id WHERE j.owner_id = $1 AND r.owner_id = $1": 1,
 	} {
 		if got := f.count(t, sql, kept); got != want {
