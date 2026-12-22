@@ -240,7 +240,7 @@ func (s *Server) TestIglooData(ctx context.Context, request TestIglooDataRequest
 	}
 	res, err := s.igloos.TestData(ctx, ig, request.Source)
 	if err != nil {
-		slog.Warn("a data source was not tested", "igloo", ig.ID.String(), "source", request.Source, "error", err)
+		slog.WarnContext(ctx, "a data source was not tested", "event", "data.test_failed", "igloo", ig.ID.String(), "source", request.Source, "error", err)
 		res = agentapi.DataTest{Detail: "The igloo's agent did not answer. An igloo from an older template cannot test sources."}
 	}
 	outcome := audit.Success
