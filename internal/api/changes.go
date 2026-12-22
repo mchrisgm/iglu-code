@@ -158,6 +158,10 @@ var governedOperations = map[string]governedOp{
 	"AddGroupLink":    {kind: "group", target: 4, view: first(4)},
 	"RemoveGroupLink": {kind: "group", target: 4, view: first(4)},
 	"PutGroupQuotas":  {kind: "group_quota", target: 4, view: own, pick: withoutUsage},
+	"AddUsageRates":   {kind: "usage_rates"},
+	"RemoveUsageRates": {kind: "usage_rates", target: 4, view: first(3), pick: func(view []byte, path string) json.RawMessage {
+		return inList(view, "rates", segment(path, 4), "id")
+	}},
 	// Members are in scope only with admins.membership_changes_need_approval.
 	"AddGroupMembers":     {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
 	"InvitePendingMember": {kind: "pending_user", when: membershipNeedsApproval},
@@ -738,7 +742,7 @@ func changeEvent(action string, cr changes.Request) audit.Event {
 var kindNames = map[string]string{ //nolint:gosec // G101: names of kinds of objects, not credentials
 	"policy": "a policy", "group_policies": "a group's policies", "override": "a person's override",
 	"group_value": "a setting's value for a group", "settings": "settings", "role": "a role",
-	"role_assignment": "a role assignment", "group": "a group", "group_members": "a group's members", "group_quota": "a group's quotas",
+	"role_assignment": "a role assignment", "group": "a group", "group_members": "a group's members", "group_quota": "a group's quotas", "usage_rates": "usage rates",
 	"egress_set": "an egress set", "naming_rule": "a naming rule", "repo_location": "a repository location", "repo_template": "a repository template", "package_registry": "a package registry", "package_profile": "a package profile", "ca_bundle": "a CA bundle", "pending_user": "an invitation", "ai_provider": "an AI provider", "secret": "a secrets catalogue entry", "data_source": "a data source", "template_version": "a template version",
 	"runtime_version": "a runtime version", "status_component": "a component's state on the status page", "barrier": "an information barrier", "code_quality_profile": "a code-quality profile", "dlp_pattern": "a DLP pattern", "tutorial": "a tutorial", "legal_hold": "a legal hold",
 	"config_import": "a configuration import",

@@ -2891,6 +2891,91 @@ paths:
           $ref: "#/components/responses/Error"
         "401":
           $ref: "#/components/responses/Error"
+  /api/usage:
+    get:
+      operationId: getUsage
+      summary: What igloos used and what it cost.
+      description: |
+        Usage and cost added up by one thing (spec §14.5). Everyone sees their
+        own (`mine`); owners of a group see what is billed to it and to the
+        groups below it (`groups`); `usage.read_all` opens the rest of the
+        organisation, or the part the role is for (`all`). `scopes` says which
+        the signed-in person may ask for. A scope they may not use answers 403.
+        Each hour is priced at the rates in force when it began, and costs
+        nothing before the first rates. Months and days are those of
+        `system.display_tz`. The current hour counts up to the last minute.
+      tags: [usage]
+      parameters:
+        - name: group_by
+          in: query
+          description: What to add up by; `month` by default.
+          schema:
+            type: string
+            enum: [month, day, igloo, user, group, cost_centre, template]
+        - $ref: "#/components/parameters/UsageScope"
+        - $ref: "#/components/parameters/UsageFrom"
+        - $ref: "#/components/parameters/UsageTo"
+        - $ref: "#/components/parameters/UsageUser"
+        - $ref: "#/components/parameters/UsageGroup"
+        - $ref: "#/components/parameters/UsageIgloo"
+        - $ref: "#/components/parameters/UsageCostCentre"
+        - $ref: "#/components/parameters/UsageTemplate"
+      responses:
+        "200":
+          description: The report.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UsageReport"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/usage/export:
+    get:
+      operationId: exportUsage
+      summary: Usage and cost as a CSV file.
+      description: |
+        The same usage as `GET /api/usage`, to the same people (spec §14.5).
+        `month` has a row per person, cost centre and month, in whole pence;
+        `hour` has a row per igloo and hour, with everything measured. The
+        export is audited.
+      tags: [usage]
+      parameters:
+        - name: detail
+          in: query
+          description: A row per month, or per hour; `month` by default.
+          schema:
+            type: string
+            enum: [month, hour]
+        - $ref: "#/components/parameters/UsageScope"
+        - $ref: "#/components/parameters/UsageFrom"
+        - $ref: "#/components/parameters/UsageTo"
+        - $ref: "#/components/parameters/UsageUser"
+        - $ref: "#/components/parameters/UsageGroup"
+        - $ref: "#/components/parameters/UsageIgloo"
+        - $ref: "#/components/parameters/UsageCostCentre"
+        - $ref: "#/components/parameters/UsageTemplate"
+      responses:
+        "200":
+          description: The rows, as a file to save.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/me/first-day:
     get:
       operationId: getMyFirstDay
@@ -9090,6 +9175,151 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/chargeback:
+    get:
+      operationId: getChargeback
+      summary: A month's chargeback, a statement per cost centre.
+      description: |
+        Needs `usage.read_all` for any part of the organisation, and covers that
+        part (spec §14.5). A statement has a line per person, in whole pence, and
+        its total is the sum of its lines. `html` is a page to print or save as
+        PDF, each statement on its own page; saving one is audited.
+      tags: [usage]
+      parameters:
+        - name: month
+          in: query
+          required: true
+          description: The month, such as 2026-12.
+          schema:
+            type: string
+            pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+        - name: cost_centre
+          in: query
+          description: Only this cost centre's statement.
+          schema:
+            type: string
+            maxLength: 200
+        - name: format
+          in: query
+          description: "`json` by default."
+          schema:
+            type: string
+            enum: [json, html]
+      responses:
+        "200":
+          description: The statements.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Chargeback"
+            text/html:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/usage-rates:
+    get:
+      operationId: listUsageRates
+      summary: What usage costs, by date.
+      description: |
+        Needs `usage.read_all` for any part of the organisation, or
+        `rates.propose`. The newest first; the set in force has `in_force`.
+      tags: [usage]
+      responses:
+        "200":
+          description: Every set of rates.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rates]
+                properties:
+                  rates:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/UsageRates"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: addUsageRates
+      summary: Add rates from a date on.
+      description: |
+        Needs `rates.propose` and a sign-in from the last few minutes; goes
+        through change approval (spec §13.1, §14.3). Rates are never changed: new
+        ones take over from their first hour. A time that has passed, or none,
+        means the next full hour, so approving late never rewrites what an hour
+        cost. A new currency has to begin on the first of a month. 409 `conflict`
+        when other rates begin then; 422 `invalid` names the field.
+      tags: [usage]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UsageRatesDraft"
+      responses:
+        "201":
+          description: The rates.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UsageRates"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/usage-rates/{id}:
+    delete:
+      operationId: removeUsageRates
+      summary: Remove rates that have not begun.
+      description: |
+        Needs `rates.propose` and a sign-in from the last few minutes; goes
+        through change approval. 409 `in_force` once they have begun.
+      tags: [usage]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "204":
+          description: Removed.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
   /api/admin/barriers:
     get:
@@ -15717,13 +15947,68 @@ components:
       schema:
         type: boolean
         default: false
+    UsageScope:
+      name: scope
+      in: query
+      description: Whose usage; `mine` by default.
+      schema:
+        type: string
+        enum: [mine, groups, all]
+    UsageFrom:
+      name: from
+      in: query
+      description: The first day; the first of this month by default.
+      schema:
+        type: string
+        format: date
+    UsageTo:
+      name: to
+      in: query
+      description: The last day; today by default. At most 1100 days after `from`.
+      schema:
+        type: string
+        format: date
+    UsageUser:
+      name: user
+      in: query
+      description: Only this person's igloos.
+      schema:
+        type: string
+        format: uuid
+    UsageGroup:
+      name: group
+      in: query
+      description: Only what is billed to this group itself.
+      schema:
+        type: string
+        format: uuid
+    UsageIgloo:
+      name: igloo
+      in: query
+      description: Only this igloo, which may be deleted since.
+      schema:
+        type: string
+        format: uuid
+    UsageCostCentre:
+      name: cost_centre
+      in: query
+      schema:
+        type: string
+        maxLength: 200
+    UsageTemplate:
+      name: template
+      in: query
+      description: Only igloos built from this template.
+      schema:
+        type: string
+        maxLength: 63
     VersionedKind:
       name: kind
       in: path
       required: true
       schema:
         type: string
-        enum: [policy, egress_set, naming_rule, repo_location, repo_template, package_registry, ca_bundle, package_profile, code_quality_profile, ai_provider, role, group, override, secret, data_source, setting, barrier, dlp_pattern, tutorial, group_quota, group_policies, role_assignment, template_version, runtime_version, status_component]
+        enum: [policy, egress_set, naming_rule, repo_location, repo_template, package_registry, ca_bundle, package_profile, code_quality_profile, ai_provider, role, group, override, secret, data_source, setting, barrier, dlp_pattern, tutorial, group_quota, group_policies, role_assignment, usage_rates, template_version, runtime_version, status_component]
     VersionedObject:
       name: object
       in: path
@@ -20989,6 +21274,307 @@ components:
                 type: string
                 enum: [cpu, memory, disk]
               days: {type: integer}
+    UsageAmounts:
+      type: object
+      description: What was used. A GB is 2^30 bytes.
+      required: [core_hours, core_hours_used, memory_gb_hours, memory_gb_hours_used, disk_gb_hours, snapshot_gb_hours, archive_gb_hours, backup_gb_hours, published_gb_hours, egress_gb, data_gb, ai_requests, ai_gb, site_requests, site_gb, job_hours, gpu_hours, windows_vm_hours]
+      properties:
+        core_hours:
+          type: number
+          format: double
+          description: Cores given × hours running.
+        core_hours_used:
+          type: number
+          format: double
+          description: Cores in use × hours, as Proxmox reports them.
+        memory_gb_hours:
+          type: number
+          format: double
+        memory_gb_hours_used:
+          type: number
+          format: double
+        disk_gb_hours:
+          type: number
+          format: double
+          description: Disk given × hours, running or not.
+        snapshot_gb_hours:
+          type: number
+          format: double
+          description: Save points × hours.
+        archive_gb_hours:
+          type: number
+          format: double
+        backup_gb_hours:
+          type: number
+          format: double
+        published_gb_hours:
+          type: number
+          format: double
+          description: Published site snapshots × hours.
+        egress_gb:
+          type: number
+          format: double
+          description: Through the egress proxy, both ways.
+        data_gb:
+          type: number
+          format: double
+          description: Through the data gateway, both ways.
+        ai_requests:
+          type: number
+          format: double
+        ai_gb:
+          type: number
+          format: double
+        site_requests:
+          type: number
+          format: double
+        site_gb:
+          type: number
+          format: double
+        job_hours:
+          type: number
+          format: double
+        gpu_hours:
+          type: number
+          format: double
+        windows_vm_hours:
+          type: number
+          format: double
+    UsageCost:
+      type: object
+      description: What it cost, by what is charged for.
+      required: [cpu, memory, disk, snapshots, archive, backups, egress, ai, gpu, windows, total]
+      properties:
+        cpu:
+          type: number
+          format: double
+        memory:
+          type: number
+          format: double
+        disk:
+          type: number
+          format: double
+        snapshots:
+          type: number
+          format: double
+          description: Save points and published site snapshots.
+        archive:
+          type: number
+          format: double
+        backups:
+          type: number
+          format: double
+        egress:
+          type: number
+          format: double
+        ai:
+          type: number
+          format: double
+        gpu:
+          type: number
+          format: double
+        windows:
+          type: number
+          format: double
+        total:
+          type: number
+          format: double
+    UsageRow:
+      type: object
+      required: [key, label, currency, igloos, used, cost]
+      properties:
+        key:
+          type: string
+          description: The month, day, id or cost centre. Empty for igloos billed to no group.
+        label:
+          type: string
+          description: A name to show. Empty when there is none, such as for a deleted group.
+        currency:
+          type: string
+          description: Such as GBP. Empty for usage from before the first rates, which has no price.
+        igloos:
+          type: integer
+          description: How many igloos it adds up.
+        used:
+          $ref: "#/components/schemas/UsageAmounts"
+        cost:
+          $ref: "#/components/schemas/UsageCost"
+    UsageReport:
+      type: object
+      required: [scope, scopes, group_by, from, to, rows]
+      properties:
+        scope:
+          type: string
+          enum: [mine, groups, all]
+        scopes:
+          type: array
+          description: The scopes the signed-in person may ask for.
+          items:
+            type: string
+            enum: [mine, groups, all]
+        group_by:
+          type: string
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        rows:
+          type: array
+          description: Months and days in order; the rest by cost, the largest first. A key has a row per currency.
+          items:
+            $ref: "#/components/schemas/UsageRow"
+    ChargebackLine:
+      type: object
+      required: [user, name, igloos, used, cost]
+      properties:
+        user:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: Empty when the account is gone.
+        igloos:
+          type: integer
+        used:
+          $ref: "#/components/schemas/UsageAmounts"
+        cost:
+          $ref: "#/components/schemas/UsageCost"
+    ChargebackStatement:
+      type: object
+      required: [cost_centre, currency, lines, total]
+      properties:
+        cost_centre:
+          type: string
+        currency:
+          type: string
+          description: Empty for usage from before the first rates, which has no price.
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChargebackLine"
+        total:
+          $ref: "#/components/schemas/UsageCost"
+    Chargeback:
+      type: object
+      required: [month, complete, statements, rates]
+      properties:
+        month:
+          type: string
+        complete:
+          type: boolean
+          description: Whether the month is over.
+        statements:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChargebackStatement"
+        rates:
+          type: array
+          description: The rates the month was priced at, oldest first.
+          items:
+            $ref: "#/components/schemas/UsageRates"
+    UsageRatesDraft:
+      type: object
+      description: What usage costs. A price left out is 0.
+      required: [currency, basis]
+      properties:
+        effective_from:
+          type: string
+          format: date-time
+          description: The first hour they hold for; the next full hour when left out or passed.
+        currency:
+          type: string
+          description: An ISO 4217 code such as GBP.
+          pattern: '^[A-Z]{3}$'
+        basis:
+          type: string
+          enum: [allocated, used]
+          description: Whether running time is charged for the cores and memory an igloo was given, or for what it used.
+        per_vcpu_hour_running:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1000000
+          description: For each core and hour an igloo runs.
+        per_gb_ram_hour_running:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1000000
+          description: For each GB of memory and hour an igloo runs.
+        per_gb_day_disk:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1000000
+          description: For each GB of disk and day, running or not.
+        per_gb_day_snapshot:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1000000
+          description: For each GB of save points and published sites, and day.
+        per_gb_day_archive:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1000000
+          description: For each GB archived, and day.
+        per_gb_day_backup:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1000000
+          description: For each GB of backups, and day.
+        per_gb_egress:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1000000
+          description: For each GB through the egress proxy, either way.
+        per_windows_vm_hour:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1000000
+          description: For each hour a Windows VM runs.
+        per_ai_request:
+          type: object
+          description: For each request, by AI provider name; one not named is free.
+          maxProperties: 200
+          additionalProperties:
+            type: number
+            format: double
+        per_gpu_hour:
+          type: object
+          description: For each GPU and hour, by model; one not named is free.
+          maxProperties: 200
+          additionalProperties:
+            type: number
+            format: double
+    UsageRates:
+      allOf:
+        - $ref: "#/components/schemas/UsageRatesDraft"
+        - type: object
+          required: [id, effective_from, in_force, created_at]
+          properties:
+            id:
+              type: string
+              format: uuid
+            effective_from:
+              type: string
+              format: date-time
+            in_force:
+              type: boolean
+            created_at:
+              type: string
+              format: date-time
+            created_by:
+              $ref: "#/components/schemas/NamedRef"
+            change_request:
+              type: string
+              format: uuid
     NamedRef:
       type: object
       description: A group or a person, by id and name.

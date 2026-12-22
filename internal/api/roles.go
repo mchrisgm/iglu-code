@@ -29,6 +29,7 @@ var alsoAllowed = map[string]roles.Permission{
 	"QuarantineIgloo":      "igloos.control",
 	"QuarantineUserIgloos": "igloos.control",
 	"ListQuarantined":      "igloos.control",
+	"ListUsageRates":       "rates.propose", // who sets rates may read them
 }
 
 var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: operation names such as ExportCatalogSecret, not credentials
@@ -313,6 +314,10 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ListAIProviders":          "policies.read",
 	"GetAIProvider":            "policies.read",
 	"GetAIUsage":               "igloos.read_all",
+	"GetChargeback":            "usage.read_all",
+	"ListUsageRates":           "usage.read_all",
+	"AddUsageRates":            "rates.propose",
+	"RemoveUsageRates":         "rates.propose",
 	"ListPendingUsers":         "users.preprovision",
 	"GetPendingUser":           "users.preprovision",
 	"PreviewPendingFirstDay":   "users.preprovision",
@@ -357,7 +362,7 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ListDataSources": true, "GetDataSource": true,
 	"ListTemplates": true, "ListRuntimes": true, "GetRuntimeReport": true, "ListRuntimeRollouts": true,
 	"ListPackageProfiles": true, "GetPackageProfile": true, "GetPackageProfileFiles": true,
-	"ListCodeQualityProfiles": true, "GetCodeQualityProfile": true, "ListAIProviders": true, "GetLearningReport": true, "GetAIProvider": true, "GetAIUsage": true, "ListPendingUsers": true, "GetPendingUser": true, "PreviewPendingFirstDay": true, "CreatePendingUser": true, "ChangePendingUser": true, "RevokePendingUser": true, "LookUpPendingUser": true, "ImportPendingUsers": true, "GetCodeQualityReport": true, "GetDownloadReport": true, "ListDLPPatterns": true, "GetDLPPattern": true,
+	"ListCodeQualityProfiles": true, "GetCodeQualityProfile": true, "ListAIProviders": true, "GetLearningReport": true, "GetAIProvider": true, "GetAIUsage": true, "GetChargeback": true, "ListUsageRates": true, "ListPendingUsers": true, "GetPendingUser": true, "PreviewPendingFirstDay": true, "CreatePendingUser": true, "ChangePendingUser": true, "RevokePendingUser": true, "LookUpPendingUser": true, "ImportPendingUsers": true, "GetCodeQualityReport": true, "GetDownloadReport": true, "ListDLPPatterns": true, "GetDLPPattern": true,
 	"ListChangeRequests": true, "GetChangeRequest": true, "WithdrawChangeRequest": true,
 	"ListObjectVersions": true, "GetObjectVersion": true, "RollBackObjectVersion": true,
 	"GetLiveSnapshot": true, "GetLiveSocket": true, "GetLiveStream": true, "StreamIglooStats": true,

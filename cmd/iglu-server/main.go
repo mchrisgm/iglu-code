@@ -1417,6 +1417,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Workspace:   workspaces,
 		Hosting:     sites,
 		Jobs:        jobsSvc,
+		Metering:    meter,
 		Live:        liveConsole,
 		Done:        ctx.Done(),
 		Mock:        cfg.mock,

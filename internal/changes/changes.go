@@ -612,6 +612,10 @@ func (s *Service) Stamp(ctx context.Context, r Request) error {
 		if err := q.StampRuntime(ctx, store.StampRuntimeParams{ChangeRequestID: id, Lang: parts[len(parts)-3], Version: version}); err != nil {
 			return fmt.Errorf("changes: stamp: %w", err)
 		}
+	case r.Kind == "usage_rates" && r.Method == "POST" && r.TargetID != "":
+		if err := q.StampUsageRates(ctx, store.StampUsageRatesParams{ChangeRequestID: id, ID: r.TargetID}); err != nil {
+			return fmt.Errorf("changes: stamp: %w", err)
+		}
 	case r.Kind == "role_assignment" && r.Method == "POST" && r.TargetID != "":
 		if err := q.StampRoleAssignment(ctx, store.StampRoleAssignmentParams{ChangeRequestID: id, ID: r.TargetID}); err != nil {
 			return fmt.Errorf("changes: stamp: %w", err)

@@ -196,12 +196,12 @@ func (s *Service) Monthly(ctx context.Context, f Filter) ([]Line, error) {
 
 // HourRow is one hour of one igloo.
 type HourRow struct {
-	Hour                                                                                      time.Time
+	Hour                                                                                        time.Time
 	IglooID, IglooName, TemplateID, UserID, UserName, UserEmail, GroupID, GroupName, CostCentre string
-	Currency                                                                                  string
-	Used                                                                                      Used
-	Cost                                                                                      Cost
-	AIRequests, GPUHours                                                                      map[string]float64
+	Currency                                                                                    string
+	Used                                                                                        Used
+	Cost                                                                                        Cost
+	AIRequests, GPUHours                                                                        map[string]float64
 }
 
 const hoursPage = 5000
@@ -249,4 +249,81 @@ func hourOf(r store.UsageHoursRow) HourRow {
 		out.Used.GPUHours += h
 	}
 	return out
+}
+
+// Days is the time from the beginning of the first day to the end of the last
+// in the organisation's time zone. Without a first day it is this month's, and
+// without a last one today.
+func (s *Service) Days(first, last *time.Time) (from, to time.Time, err error) {
+	zone, err := s.zone()
+	if err != nil {
+		return from, to, err
+	}
+	today := s.Now().In(zone)
+	day := func(t time.Time) time.Time { return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, zone) }
+	from, to = time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, zone), day(today)
+	if first != nil {
+		from = day(*first)
+	}
+	if last != nil {
+		to = day(*last)
+	}
+	to = to.AddDate(0, 0, 1)
+	if !from.Before(to) || to.Sub(from) > 1101*24*time.Hour {
+		return from, to, &Problem{"invalid", "Choose a last day on or after the first, and at most 1100 days in all.", "to"}
+	}
+	return from, to, nil
+}
+
+// Statement is what one cost centre owes for a month.
+type Statement struct {
+	CostCentre, Currency string
+	Lines                []Line
+	Total                Cost
+}
+
+// Statements is the chargeback of the filter's month, a statement per cost
+// centre and currency; usage from before the first rates has no currency.
+func (s *Service) Statements(ctx context.Context, f Filter) ([]Statement, error) {
+	lines, err := s.Monthly(ctx, f)
+	if err != nil {
+		return nil, err
+	}
+	var out []Statement
+	at := map[[2]string]int{}
+	for _, l := range lines {
+		k := [2]string{l.CostCentre, l.Currency}
+		i, ok := at[k]
+		if !ok {
+			i = len(out)
+			at[k] = i
+			out = append(out, Statement{CostCentre: l.CostCentre, Currency: l.Currency})
+		}
+		out[i].Lines = append(out[i].Lines, l)
+		t := &out[i].Total
+		c := l.Cost
+		*t = Cost{CPU: t.CPU + c.CPU, Memory: t.Memory + c.Memory, Disk: t.Disk + c.Disk, Snapshots: t.Snapshots + c.Snapshots, Archive: t.Archive + c.Archive,
+			Backups: t.Backups + c.Backups, Egress: t.Egress + c.Egress, AI: t.AI + c.AI, GPU: t.GPU + c.GPU, Windows: t.Windows + c.Windows}.pence()
+	}
+	return out, nil
+}
+
+// RatesBetween are the rates in force at any time from one moment to another,
+// oldest first.
+func (s *Service) RatesBetween(ctx context.Context, from, to time.Time) ([]Rates, error) {
+	all, err := s.AllRates(ctx) // newest first
+	if err != nil {
+		return nil, err
+	}
+	var out []Rates
+	for _, r := range all {
+		if r.EffectiveFrom.Before(to) {
+			out = append(out, r)
+			if !r.EffectiveFrom.After(from) {
+				break
+			}
+		}
+	}
+	slices.Reverse(out)
+	return out, nil
 }

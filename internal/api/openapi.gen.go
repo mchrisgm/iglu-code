@@ -4170,6 +4170,84 @@ func (e TutorialSummaryAudience) Valid() bool {
 	}
 }
 
+// Defines values for UsageRatesBasis.
+const (
+	UsageRatesBasisAllocated UsageRatesBasis = "allocated"
+	UsageRatesBasisUsed      UsageRatesBasis = "used"
+)
+
+// Valid indicates whether the value is a known member of the UsageRatesBasis enum.
+func (e UsageRatesBasis) Valid() bool {
+	switch e {
+	case UsageRatesBasisAllocated:
+		return true
+	case UsageRatesBasisUsed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UsageRatesDraftBasis.
+const (
+	UsageRatesDraftBasisAllocated UsageRatesDraftBasis = "allocated"
+	UsageRatesDraftBasisUsed      UsageRatesDraftBasis = "used"
+)
+
+// Valid indicates whether the value is a known member of the UsageRatesDraftBasis enum.
+func (e UsageRatesDraftBasis) Valid() bool {
+	switch e {
+	case UsageRatesDraftBasisAllocated:
+		return true
+	case UsageRatesDraftBasisUsed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UsageReportScope.
+const (
+	UsageReportScopeAll    UsageReportScope = "all"
+	UsageReportScopeGroups UsageReportScope = "groups"
+	UsageReportScopeMine   UsageReportScope = "mine"
+)
+
+// Valid indicates whether the value is a known member of the UsageReportScope enum.
+func (e UsageReportScope) Valid() bool {
+	switch e {
+	case UsageReportScopeAll:
+		return true
+	case UsageReportScopeGroups:
+		return true
+	case UsageReportScopeMine:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UsageReportScopes.
+const (
+	UsageReportScopesAll    UsageReportScopes = "all"
+	UsageReportScopesGroups UsageReportScopes = "groups"
+	UsageReportScopesMine   UsageReportScopes = "mine"
+)
+
+// Valid indicates whether the value is a known member of the UsageReportScopes enum.
+func (e UsageReportScopes) Valid() bool {
+	switch e {
+	case UsageReportScopesAll:
+		return true
+	case UsageReportScopesGroups:
+		return true
+	case UsageReportScopesMine:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExportFormat.
 const (
 	ExportFormatJson ExportFormat = "json"
@@ -4182,6 +4260,27 @@ func (e ExportFormat) Valid() bool {
 	case ExportFormatJson:
 		return true
 	case ExportFormatYaml:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UsageScope.
+const (
+	UsageScopeAll    UsageScope = "all"
+	UsageScopeGroups UsageScope = "groups"
+	UsageScopeMine   UsageScope = "mine"
+)
+
+// Valid indicates whether the value is a known member of the UsageScope enum.
+func (e UsageScope) Valid() bool {
+	switch e {
+	case UsageScopeAll:
+		return true
+	case UsageScopeGroups:
+		return true
+	case UsageScopeMine:
 		return true
 	default:
 		return false
@@ -4215,6 +4314,7 @@ const (
 	VersionedKindStatusComponent    VersionedKind = "status_component"
 	VersionedKindTemplateVersion    VersionedKind = "template_version"
 	VersionedKindTutorial           VersionedKind = "tutorial"
+	VersionedKindUsageRates         VersionedKind = "usage_rates"
 )
 
 // Valid indicates whether the value is a known member of the VersionedKind enum.
@@ -4269,6 +4369,8 @@ func (e VersionedKind) Valid() bool {
 	case VersionedKindTemplateVersion:
 		return true
 	case VersionedKindTutorial:
+		return true
+	case VersionedKindUsageRates:
 		return true
 	default:
 		return false
@@ -4485,6 +4587,24 @@ func (e ListChangeRequestsParamsQueue) Valid() bool {
 	case ListChangeRequestsParamsQueueMine:
 		return true
 	case ListChangeRequestsParamsQueueReview:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetChargebackParamsFormat.
+const (
+	GetChargebackParamsFormatHtml GetChargebackParamsFormat = "html"
+	GetChargebackParamsFormatJson GetChargebackParamsFormat = "json"
+)
+
+// Valid indicates whether the value is a known member of the GetChargebackParamsFormat enum.
+func (e GetChargebackParamsFormat) Valid() bool {
+	switch e {
+	case GetChargebackParamsFormatHtml:
+		return true
+	case GetChargebackParamsFormatJson:
 		return true
 	default:
 		return false
@@ -4779,6 +4899,7 @@ const (
 	ListObjectVersionsParamsKindStatusComponent    ListObjectVersionsParamsKind = "status_component"
 	ListObjectVersionsParamsKindTemplateVersion    ListObjectVersionsParamsKind = "template_version"
 	ListObjectVersionsParamsKindTutorial           ListObjectVersionsParamsKind = "tutorial"
+	ListObjectVersionsParamsKindUsageRates         ListObjectVersionsParamsKind = "usage_rates"
 )
 
 // Valid indicates whether the value is a known member of the ListObjectVersionsParamsKind enum.
@@ -4834,6 +4955,8 @@ func (e ListObjectVersionsParamsKind) Valid() bool {
 		return true
 	case ListObjectVersionsParamsKindTutorial:
 		return true
+	case ListObjectVersionsParamsKindUsageRates:
+		return true
 	default:
 		return false
 	}
@@ -4866,6 +4989,7 @@ const (
 	GetObjectVersionParamsKindStatusComponent    GetObjectVersionParamsKind = "status_component"
 	GetObjectVersionParamsKindTemplateVersion    GetObjectVersionParamsKind = "template_version"
 	GetObjectVersionParamsKindTutorial           GetObjectVersionParamsKind = "tutorial"
+	GetObjectVersionParamsKindUsageRates         GetObjectVersionParamsKind = "usage_rates"
 )
 
 // Valid indicates whether the value is a known member of the GetObjectVersionParamsKind enum.
@@ -4921,6 +5045,8 @@ func (e GetObjectVersionParamsKind) Valid() bool {
 		return true
 	case GetObjectVersionParamsKindTutorial:
 		return true
+	case GetObjectVersionParamsKindUsageRates:
+		return true
 	default:
 		return false
 	}
@@ -4953,6 +5079,7 @@ const (
 	RollBackObjectVersionParamsKindStatusComponent    RollBackObjectVersionParamsKind = "status_component"
 	RollBackObjectVersionParamsKindTemplateVersion    RollBackObjectVersionParamsKind = "template_version"
 	RollBackObjectVersionParamsKindTutorial           RollBackObjectVersionParamsKind = "tutorial"
+	RollBackObjectVersionParamsKindUsageRates         RollBackObjectVersionParamsKind = "usage_rates"
 )
 
 // Valid indicates whether the value is a known member of the RollBackObjectVersionParamsKind enum.
@@ -5007,6 +5134,8 @@ func (e RollBackObjectVersionParamsKind) Valid() bool {
 	case RollBackObjectVersionParamsKindTemplateVersion:
 		return true
 	case RollBackObjectVersionParamsKindTutorial:
+		return true
+	case RollBackObjectVersionParamsKindUsageRates:
 		return true
 	default:
 		return false
@@ -5892,6 +6021,99 @@ func (e ListSharedSites200JSONResponseBodySitesExposure) Valid() bool {
 	case ListSharedSites200JSONResponseBodySitesExposureIgluUsers:
 		return true
 	case ListSharedSites200JSONResponseBodySitesExposurePrivate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetUsageParamsGroupBy.
+const (
+	GetUsageParamsGroupByCostCentre GetUsageParamsGroupBy = "cost_centre"
+	GetUsageParamsGroupByDay        GetUsageParamsGroupBy = "day"
+	GetUsageParamsGroupByGroup      GetUsageParamsGroupBy = "group"
+	GetUsageParamsGroupByIgloo      GetUsageParamsGroupBy = "igloo"
+	GetUsageParamsGroupByMonth      GetUsageParamsGroupBy = "month"
+	GetUsageParamsGroupByTemplate   GetUsageParamsGroupBy = "template"
+	GetUsageParamsGroupByUser       GetUsageParamsGroupBy = "user"
+)
+
+// Valid indicates whether the value is a known member of the GetUsageParamsGroupBy enum.
+func (e GetUsageParamsGroupBy) Valid() bool {
+	switch e {
+	case GetUsageParamsGroupByCostCentre:
+		return true
+	case GetUsageParamsGroupByDay:
+		return true
+	case GetUsageParamsGroupByGroup:
+		return true
+	case GetUsageParamsGroupByIgloo:
+		return true
+	case GetUsageParamsGroupByMonth:
+		return true
+	case GetUsageParamsGroupByTemplate:
+		return true
+	case GetUsageParamsGroupByUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetUsageParamsScope.
+const (
+	GetUsageParamsScopeAll    GetUsageParamsScope = "all"
+	GetUsageParamsScopeGroups GetUsageParamsScope = "groups"
+	GetUsageParamsScopeMine   GetUsageParamsScope = "mine"
+)
+
+// Valid indicates whether the value is a known member of the GetUsageParamsScope enum.
+func (e GetUsageParamsScope) Valid() bool {
+	switch e {
+	case GetUsageParamsScopeAll:
+		return true
+	case GetUsageParamsScopeGroups:
+		return true
+	case GetUsageParamsScopeMine:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportUsageParamsDetail.
+const (
+	ExportUsageParamsDetailHour  ExportUsageParamsDetail = "hour"
+	ExportUsageParamsDetailMonth ExportUsageParamsDetail = "month"
+)
+
+// Valid indicates whether the value is a known member of the ExportUsageParamsDetail enum.
+func (e ExportUsageParamsDetail) Valid() bool {
+	switch e {
+	case ExportUsageParamsDetailHour:
+		return true
+	case ExportUsageParamsDetailMonth:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportUsageParamsScope.
+const (
+	ExportUsageParamsScopeAll    ExportUsageParamsScope = "all"
+	ExportUsageParamsScopeGroups ExportUsageParamsScope = "groups"
+	ExportUsageParamsScopeMine   ExportUsageParamsScope = "mine"
+)
+
+// Valid indicates whether the value is a known member of the ExportUsageParamsScope enum.
+func (e ExportUsageParamsScope) Valid() bool {
+	switch e {
+	case ExportUsageParamsScopeAll:
+		return true
+	case ExportUsageParamsScopeGroups:
+		return true
+	case ExportUsageParamsScopeMine:
 		return true
 	default:
 		return false
@@ -6950,6 +7172,43 @@ type ChangeRequestMode string
 
 // ChangeRequestStatus defines model for ChangeRequestStatus.
 type ChangeRequestStatus string
+
+// Chargeback defines model for Chargeback.
+type Chargeback struct {
+	// Complete Whether the month is over.
+	Complete bool   `json:"complete"`
+	Month    string `json:"month"`
+
+	// Rates The rates the month was priced at, oldest first.
+	Rates      []UsageRates          `json:"rates"`
+	Statements []ChargebackStatement `json:"statements"`
+}
+
+// ChargebackLine defines model for ChargebackLine.
+type ChargebackLine struct {
+	// Cost What it cost, by what is charged for.
+	Cost   UsageCost `json:"cost"`
+	Igloos int       `json:"igloos"`
+
+	// Name Empty when the account is gone.
+	Name string `json:"name"`
+
+	// Used What was used. A GB is 2^30 bytes.
+	Used UsageAmounts       `json:"used"`
+	User openapi_types.UUID `json:"user"`
+}
+
+// ChargebackStatement defines model for ChargebackStatement.
+type ChargebackStatement struct {
+	CostCentre string `json:"cost_centre"`
+
+	// Currency Empty for usage from before the first rates, which has no price.
+	Currency string           `json:"currency"`
+	Lines    []ChargebackLine `json:"lines"`
+
+	// Total What it cost, by what is charged for.
+	Total UsageCost `json:"total"`
+}
 
 // CloneRequest defines model for CloneRequest.
 type CloneRequest struct {
@@ -12280,6 +12539,195 @@ type UnsavedWork struct {
 	Repos   []UnsavedRepo `json:"repos"`
 }
 
+// UsageAmounts What was used. A GB is 2^30 bytes.
+type UsageAmounts struct {
+	AiGb           float64 `json:"ai_gb"`
+	AiRequests     float64 `json:"ai_requests"`
+	ArchiveGbHours float64 `json:"archive_gb_hours"`
+	BackupGbHours  float64 `json:"backup_gb_hours"`
+
+	// CoreHours Cores given × hours running.
+	CoreHours float64 `json:"core_hours"`
+
+	// CoreHoursUsed Cores in use × hours, as Proxmox reports them.
+	CoreHoursUsed float64 `json:"core_hours_used"`
+
+	// DataGb Through the data gateway, both ways.
+	DataGb float64 `json:"data_gb"`
+
+	// DiskGbHours Disk given × hours, running or not.
+	DiskGbHours float64 `json:"disk_gb_hours"`
+
+	// EgressGb Through the egress proxy, both ways.
+	EgressGb          float64 `json:"egress_gb"`
+	GpuHours          float64 `json:"gpu_hours"`
+	JobHours          float64 `json:"job_hours"`
+	MemoryGbHours     float64 `json:"memory_gb_hours"`
+	MemoryGbHoursUsed float64 `json:"memory_gb_hours_used"`
+
+	// PublishedGbHours Published site snapshots × hours.
+	PublishedGbHours float64 `json:"published_gb_hours"`
+	SiteGb           float64 `json:"site_gb"`
+	SiteRequests     float64 `json:"site_requests"`
+
+	// SnapshotGbHours Save points × hours.
+	SnapshotGbHours float64 `json:"snapshot_gb_hours"`
+	WindowsVmHours  float64 `json:"windows_vm_hours"`
+}
+
+// UsageCost What it cost, by what is charged for.
+type UsageCost struct {
+	Ai      float64 `json:"ai"`
+	Archive float64 `json:"archive"`
+	Backups float64 `json:"backups"`
+	Cpu     float64 `json:"cpu"`
+	Disk    float64 `json:"disk"`
+	Egress  float64 `json:"egress"`
+	Gpu     float64 `json:"gpu"`
+	Memory  float64 `json:"memory"`
+
+	// Snapshots Save points and published site snapshots.
+	Snapshots float64 `json:"snapshots"`
+	Total     float64 `json:"total"`
+	Windows   float64 `json:"windows"`
+}
+
+// UsageRates defines model for UsageRates.
+type UsageRates struct {
+	// Basis Whether running time is charged for the cores and memory an igloo was given, or for what it used.
+	Basis         UsageRatesBasis     `json:"basis"`
+	ChangeRequest *openapi_types.UUID `json:"change_request,omitempty"`
+	CreatedAt     time.Time           `json:"created_at"`
+
+	// CreatedBy A group or a person, by id and name.
+	CreatedBy *NamedRef `json:"created_by,omitempty"`
+
+	// Currency An ISO 4217 code such as GBP.
+	Currency      string             `json:"currency"`
+	EffectiveFrom time.Time          `json:"effective_from"`
+	Id            openapi_types.UUID `json:"id"`
+	InForce       bool               `json:"in_force"`
+
+	// PerAiRequest For each request, by AI provider name; one not named is free.
+	PerAiRequest *map[string]float64 `json:"per_ai_request,omitempty"`
+
+	// PerGbDayArchive For each GB archived, and day.
+	PerGbDayArchive *float64 `json:"per_gb_day_archive,omitempty"`
+
+	// PerGbDayBackup For each GB of backups, and day.
+	PerGbDayBackup *float64 `json:"per_gb_day_backup,omitempty"`
+
+	// PerGbDayDisk For each GB of disk and day, running or not.
+	PerGbDayDisk *float64 `json:"per_gb_day_disk,omitempty"`
+
+	// PerGbDaySnapshot For each GB of save points and published sites, and day.
+	PerGbDaySnapshot *float64 `json:"per_gb_day_snapshot,omitempty"`
+
+	// PerGbEgress For each GB through the egress proxy, either way.
+	PerGbEgress *float64 `json:"per_gb_egress,omitempty"`
+
+	// PerGbRamHourRunning For each GB of memory and hour an igloo runs.
+	PerGbRamHourRunning *float64 `json:"per_gb_ram_hour_running,omitempty"`
+
+	// PerGpuHour For each GPU and hour, by model; one not named is free.
+	PerGpuHour *map[string]float64 `json:"per_gpu_hour,omitempty"`
+
+	// PerVcpuHourRunning For each core and hour an igloo runs.
+	PerVcpuHourRunning *float64 `json:"per_vcpu_hour_running,omitempty"`
+
+	// PerWindowsVmHour For each hour a Windows VM runs.
+	PerWindowsVmHour *float64 `json:"per_windows_vm_hour,omitempty"`
+}
+
+// UsageRatesBasis Whether running time is charged for the cores and memory an igloo was given, or for what it used.
+type UsageRatesBasis string
+
+// UsageRatesDraft What usage costs. A price left out is 0.
+type UsageRatesDraft struct {
+	// Basis Whether running time is charged for the cores and memory an igloo was given, or for what it used.
+	Basis UsageRatesDraftBasis `json:"basis"`
+
+	// Currency An ISO 4217 code such as GBP.
+	Currency string `json:"currency"`
+
+	// EffectiveFrom The first hour they hold for; the next full hour when left out or passed.
+	EffectiveFrom *time.Time `json:"effective_from,omitempty"`
+
+	// PerAiRequest For each request, by AI provider name; one not named is free.
+	PerAiRequest *map[string]float64 `json:"per_ai_request,omitempty"`
+
+	// PerGbDayArchive For each GB archived, and day.
+	PerGbDayArchive *float64 `json:"per_gb_day_archive,omitempty"`
+
+	// PerGbDayBackup For each GB of backups, and day.
+	PerGbDayBackup *float64 `json:"per_gb_day_backup,omitempty"`
+
+	// PerGbDayDisk For each GB of disk and day, running or not.
+	PerGbDayDisk *float64 `json:"per_gb_day_disk,omitempty"`
+
+	// PerGbDaySnapshot For each GB of save points and published sites, and day.
+	PerGbDaySnapshot *float64 `json:"per_gb_day_snapshot,omitempty"`
+
+	// PerGbEgress For each GB through the egress proxy, either way.
+	PerGbEgress *float64 `json:"per_gb_egress,omitempty"`
+
+	// PerGbRamHourRunning For each GB of memory and hour an igloo runs.
+	PerGbRamHourRunning *float64 `json:"per_gb_ram_hour_running,omitempty"`
+
+	// PerGpuHour For each GPU and hour, by model; one not named is free.
+	PerGpuHour *map[string]float64 `json:"per_gpu_hour,omitempty"`
+
+	// PerVcpuHourRunning For each core and hour an igloo runs.
+	PerVcpuHourRunning *float64 `json:"per_vcpu_hour_running,omitempty"`
+
+	// PerWindowsVmHour For each hour a Windows VM runs.
+	PerWindowsVmHour *float64 `json:"per_windows_vm_hour,omitempty"`
+}
+
+// UsageRatesDraftBasis Whether running time is charged for the cores and memory an igloo was given, or for what it used.
+type UsageRatesDraftBasis string
+
+// UsageReport defines model for UsageReport.
+type UsageReport struct {
+	From    openapi_types.Date `json:"from"`
+	GroupBy string             `json:"group_by"`
+
+	// Rows Months and days in order; the rest by cost, the largest first. A key has a row per currency.
+	Rows  []UsageRow       `json:"rows"`
+	Scope UsageReportScope `json:"scope"`
+
+	// Scopes The scopes the signed-in person may ask for.
+	Scopes []UsageReportScopes `json:"scopes"`
+	To     openapi_types.Date  `json:"to"`
+}
+
+// UsageReportScope defines model for UsageReport.Scope.
+type UsageReportScope string
+
+// UsageReportScopes defines model for UsageReport.Scopes.
+type UsageReportScopes string
+
+// UsageRow defines model for UsageRow.
+type UsageRow struct {
+	// Cost What it cost, by what is charged for.
+	Cost UsageCost `json:"cost"`
+
+	// Currency Such as GBP. Empty for usage from before the first rates, which has no price.
+	Currency string `json:"currency"`
+
+	// Igloos How many igloos it adds up.
+	Igloos int `json:"igloos"`
+
+	// Key The month, day, id or cost centre. Empty for igloos billed to no group.
+	Key string `json:"key"`
+
+	// Label A name to show. Empty when there is none, such as for a deleted group.
+	Label string `json:"label"`
+
+	// Used What was used. A GB is 2^30 bytes.
+	Used UsageAmounts `json:"used"`
+}
+
 // UserOverride defines model for UserOverride.
 type UserOverride struct {
 	// Active It has not ended.
@@ -12399,6 +12847,30 @@ type StatusComponentId = string
 
 // TutorialID defines model for TutorialID.
 type TutorialID = string
+
+// UsageCostCentre defines model for UsageCostCentre.
+type UsageCostCentre = string
+
+// UsageFrom defines model for UsageFrom.
+type UsageFrom = openapi_types.Date
+
+// UsageGroup defines model for UsageGroup.
+type UsageGroup = openapi_types.UUID
+
+// UsageIgloo defines model for UsageIgloo.
+type UsageIgloo = openapi_types.UUID
+
+// UsageScope defines model for UsageScope.
+type UsageScope string
+
+// UsageTemplate defines model for UsageTemplate.
+type UsageTemplate = string
+
+// UsageTo defines model for UsageTo.
+type UsageTo = openapi_types.Date
+
+// UsageUser defines model for UsageUser.
+type UsageUser = openapi_types.UUID
 
 // VersionNumber defines model for VersionNumber.
 type VersionNumber = int
@@ -12775,6 +13247,21 @@ type RejectChangeRequestJSONBody struct {
 type ReviewChangeRequestJSONBody struct {
 	Comment *string `json:"comment,omitempty"`
 }
+
+// GetChargebackParams defines parameters for GetChargeback.
+type GetChargebackParams struct {
+	// Month The month, such as 2026-12.
+	Month string `form:"month" json:"month"`
+
+	// CostCentre Only this cost centre's statement.
+	CostCentre *string `form:"cost_centre,omitempty" json:"cost_centre,omitempty"`
+
+	// Format `json` by default.
+	Format *GetChargebackParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// GetChargebackParamsFormat defines parameters for GetChargeback.
+type GetChargebackParamsFormat string
 
 // ChangeClusterNodeJSONBody defines body for ChangeClusterNode for application/json ContentType.
 type ChangeClusterNodeJSONBody struct {
@@ -14967,6 +15454,38 @@ type ChangeTutorialParams struct {
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
 }
 
+// AddUsageRatesParams defines parameters for AddUsageRates.
+type AddUsageRatesParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// RemoveUsageRatesParams defines parameters for RemoveUsageRates.
+type RemoveUsageRatesParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
 // ListUsersParams defines parameters for ListUsers.
 type ListUsersParams struct {
 	Q      *string                `form:"q,omitempty" json:"q,omitempty"`
@@ -15529,6 +16048,74 @@ type PublishSiteJSONBody struct {
 	Justification *string `json:"justification,omitempty"`
 }
 
+// GetUsageParams defines parameters for GetUsage.
+type GetUsageParams struct {
+	// GroupBy What to add up by; `month` by default.
+	GroupBy *GetUsageParamsGroupBy `form:"group_by,omitempty" json:"group_by,omitempty"`
+
+	// Scope Whose usage; `mine` by default.
+	Scope *GetUsageParamsScope `form:"scope,omitempty" json:"scope,omitempty"`
+
+	// From The first day; the first of this month by default.
+	From *UsageFrom `form:"from,omitempty" json:"from,omitempty"`
+
+	// To The last day; today by default. At most 1100 days after `from`.
+	To *UsageTo `form:"to,omitempty" json:"to,omitempty"`
+
+	// User Only this person's igloos.
+	User *UsageUser `form:"user,omitempty" json:"user,omitempty"`
+
+	// Group Only what is billed to this group itself.
+	Group *UsageGroup `form:"group,omitempty" json:"group,omitempty"`
+
+	// Igloo Only this igloo, which may be deleted since.
+	Igloo      *UsageIgloo      `form:"igloo,omitempty" json:"igloo,omitempty"`
+	CostCentre *UsageCostCentre `form:"cost_centre,omitempty" json:"cost_centre,omitempty"`
+
+	// Template Only igloos built from this template.
+	Template *UsageTemplate `form:"template,omitempty" json:"template,omitempty"`
+}
+
+// GetUsageParamsGroupBy defines parameters for GetUsage.
+type GetUsageParamsGroupBy string
+
+// GetUsageParamsScope defines parameters for GetUsage.
+type GetUsageParamsScope string
+
+// ExportUsageParams defines parameters for ExportUsage.
+type ExportUsageParams struct {
+	// Detail A row per month, or per hour; `month` by default.
+	Detail *ExportUsageParamsDetail `form:"detail,omitempty" json:"detail,omitempty"`
+
+	// Scope Whose usage; `mine` by default.
+	Scope *ExportUsageParamsScope `form:"scope,omitempty" json:"scope,omitempty"`
+
+	// From The first day; the first of this month by default.
+	From *UsageFrom `form:"from,omitempty" json:"from,omitempty"`
+
+	// To The last day; today by default. At most 1100 days after `from`.
+	To *UsageTo `form:"to,omitempty" json:"to,omitempty"`
+
+	// User Only this person's igloos.
+	User *UsageUser `form:"user,omitempty" json:"user,omitempty"`
+
+	// Group Only what is billed to this group itself.
+	Group *UsageGroup `form:"group,omitempty" json:"group,omitempty"`
+
+	// Igloo Only this igloo, which may be deleted since.
+	Igloo      *UsageIgloo      `form:"igloo,omitempty" json:"igloo,omitempty"`
+	CostCentre *UsageCostCentre `form:"cost_centre,omitempty" json:"cost_centre,omitempty"`
+
+	// Template Only igloos built from this template.
+	Template *UsageTemplate `form:"template,omitempty" json:"template,omitempty"`
+}
+
+// ExportUsageParamsDetail defines parameters for ExportUsage.
+type ExportUsageParamsDetail string
+
+// ExportUsageParamsScope defines parameters for ExportUsage.
+type ExportUsageParamsScope string
+
 // FinishAdoPushParams defines parameters for FinishAdoPush.
 type FinishAdoPushParams struct {
 	Code  *string `form:"code,omitempty" json:"code,omitempty"`
@@ -15837,6 +16424,9 @@ type PreviewTutorialJSONRequestBody PreviewTutorialJSONBody
 // ChangeTutorialJSONRequestBody defines body for ChangeTutorial for application/json ContentType.
 type ChangeTutorialJSONRequestBody ChangeTutorialJSONBody
 
+// AddUsageRatesJSONRequestBody defines body for AddUsageRates for application/json ContentType.
+type AddUsageRatesJSONRequestBody = UsageRatesDraft
+
 // MergeUserJSONRequestBody defines body for MergeUser for application/json ContentType.
 type MergeUserJSONRequestBody = MergeUser
 
@@ -16133,6 +16723,9 @@ type ServerInterface interface {
 	// WithdrawChangeRequest Take back one's own pending change.
 	// (POST /api/admin/change-requests/{change}/withdraw)
 	WithdrawChangeRequest(w http.ResponseWriter, r *http.Request, change ChangeRequestId)
+	// GetChargeback A month's chargeback, a statement per cost centre.
+	// (GET /api/admin/chargeback)
+	GetChargeback(w http.ResponseWriter, r *http.Request, params GetChargebackParams)
 	// CheckAccess Can this person do this, and why?
 	// (POST /api/admin/check-access)
 	CheckAccess(w http.ResponseWriter, r *http.Request)
@@ -16799,6 +17392,15 @@ type ServerInterface interface {
 	// ChangeTutorial Publish a new version of a custom tutorial.
 	// (PUT /api/admin/tutorials/{tutorial})
 	ChangeTutorial(w http.ResponseWriter, r *http.Request, tutorial string, params ChangeTutorialParams)
+	// ListUsageRates What usage costs, by date.
+	// (GET /api/admin/usage-rates)
+	ListUsageRates(w http.ResponseWriter, r *http.Request)
+	// AddUsageRates Add rates from a date on.
+	// (POST /api/admin/usage-rates)
+	AddUsageRates(w http.ResponseWriter, r *http.Request, params AddUsageRatesParams)
+	// RemoveUsageRates Remove rates that have not begun.
+	// (DELETE /api/admin/usage-rates/{id})
+	RemoveUsageRates(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params RemoveUsageRatesParams)
 	// ListUsers List people.
 	// (GET /api/admin/users)
 	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
@@ -17333,6 +17935,12 @@ type ServerInterface interface {
 	// SaveTutorialProgress Record where the signed-in person is in a tutorial.
 	// (PUT /api/tutorials/{id}/progress)
 	SaveTutorialProgress(w http.ResponseWriter, r *http.Request, id TutorialID)
+	// GetUsage What igloos used and what it cost.
+	// (GET /api/usage)
+	GetUsage(w http.ResponseWriter, r *http.Request, params GetUsageParams)
+	// ExportUsage Usage and cost as a CSV file.
+	// (GET /api/usage/export)
+	ExportUsage(w http.ResponseWriter, r *http.Request, params ExportUsageParams)
 	// FinishAdoPush Microsoft sends the browser back here after consenting to the Azure DevOps push app.
 	// (GET /auth/ado-push/callback)
 	FinishAdoPush(w http.ResponseWriter, r *http.Request, params FinishAdoPushParams)
@@ -19049,6 +19657,65 @@ func (siw *ServerInterfaceWrapper) WithdrawChangeRequest(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.WithdrawChangeRequest(w, r, change)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetChargeback operation middleware
+func (siw *ServerInterfaceWrapper) GetChargeback(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetChargebackParams
+
+	// ------------- Required query parameter "month" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "month", r.URL.Query(), &params.Month, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "month"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "month", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cost_centre" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cost_centre", r.URL.Query(), &params.CostCentre, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cost_centre"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cost_centre", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetChargeback(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -27668,6 +28335,149 @@ func (siw *ServerInterfaceWrapper) ChangeTutorial(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListUsageRates operation middleware
+func (siw *ServerInterfaceWrapper) ListUsageRates(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListUsageRates(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddUsageRates operation middleware
+func (siw *ServerInterfaceWrapper) AddUsageRates(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AddUsageRatesParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddUsageRates(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveUsageRates operation middleware
+func (siw *ServerInterfaceWrapper) RemoveUsageRates(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RemoveUsageRatesParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveUsageRates(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListUsers operation middleware
 func (siw *ServerInterfaceWrapper) ListUsers(w http.ResponseWriter, r *http.Request) {
 
@@ -32689,6 +33499,280 @@ func (siw *ServerInterfaceWrapper) SaveTutorialProgress(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// GetUsage operation middleware
+func (siw *ServerInterfaceWrapper) GetUsage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetUsageParams
+
+	// ------------- Optional query parameter "group_by" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "group_by", r.URL.Query(), &params.GroupBy, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "group_by"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group_by", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "scope" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "scope", r.URL.Query(), &params.Scope, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "scope"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "user" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "user", r.URL.Query(), &params.User, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "user"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "group" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "group", r.URL.Query(), &params.Group, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "group"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "igloo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "igloo", r.URL.Query(), &params.Igloo, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "igloo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "igloo", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cost_centre" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cost_centre", r.URL.Query(), &params.CostCentre, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cost_centre"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cost_centre", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "template" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "template", r.URL.Query(), &params.Template, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "template"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "template", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetUsage(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportUsage operation middleware
+func (siw *ServerInterfaceWrapper) ExportUsage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportUsageParams
+
+	// ------------- Optional query parameter "detail" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "detail", r.URL.Query(), &params.Detail, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "detail"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "detail", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "scope" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "scope", r.URL.Query(), &params.Scope, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "scope"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "user" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "user", r.URL.Query(), &params.User, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "user"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "group" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "group", r.URL.Query(), &params.Group, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "group"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "igloo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "igloo", r.URL.Query(), &params.Igloo, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "igloo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "igloo", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cost_centre" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cost_centre", r.URL.Query(), &params.CostCentre, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cost_centre"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cost_centre", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "template" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "template", r.URL.Query(), &params.Template, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "template"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "template", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportUsage(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // FinishAdoPush operation middleware
 func (siw *ServerInterfaceWrapper) FinishAdoPush(w http.ResponseWriter, r *http.Request) {
 
@@ -33247,6 +34331,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/move", wrapper.MoveIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/clone", wrapper.CloneIntoIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/validate-settings", wrapper.ValidateSettings)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/usage", wrapper.GetUsage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/usage/export", wrapper.ExportUsage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/first-day", wrapper.GetMyFirstDay)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/data", wrapper.GetMyData)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/data/export", wrapper.ExportMyData)
@@ -33425,6 +34511,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/barrier-crossings/export", wrapper.ExportBarrierCrossings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/barrier-crossings/{id}/{decision}", wrapper.DecideBarrierCrossing)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/barrier-events", wrapper.ListBarrierEvents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/chargeback", wrapper.GetChargeback)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/usage-rates", wrapper.ListUsageRates)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/usage-rates", wrapper.AddUsageRates)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/usage-rates/{id}", wrapper.RemoveUsageRates)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/barriers", wrapper.ListBarriers)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/barriers", wrapper.CreateBarrier)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/barriers/{id}", wrapper.GetBarrier)
@@ -37061,6 +38151,116 @@ func (response WithdrawChangeRequest409JSONResponse) VisitWithdrawChangeRequestR
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetChargebackRequestObject struct {
+	Params GetChargebackParams
+}
+
+type GetChargebackResponseObject interface {
+	VisitGetChargebackResponse(w http.ResponseWriter) error
+}
+
+type GetChargeback200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type GetChargeback200JSONResponse struct {
+	Body    Chargeback
+	Headers GetChargeback200ResponseHeaders
+}
+
+func (response GetChargeback200JSONResponse) VisitGetChargebackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetChargeback200TexthtmlResponse struct {
+	Body          io.Reader
+	Headers       GetChargeback200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetChargeback200TexthtmlResponse) VisitGetChargebackResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/html")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetChargeback400JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetChargeback400JSONResponse) VisitGetChargebackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetChargeback401JSONResponse Error
+
+func (response GetChargeback401JSONResponse) VisitGetChargebackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetChargeback403JSONResponse Error
+
+func (response GetChargeback403JSONResponse) VisitGetChargebackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -54690,6 +55890,251 @@ func (response ChangeTutorial422JSONResponse) VisitChangeTutorialResponse(w http
 	return err
 }
 
+type ListUsageRatesRequestObject struct {
+}
+
+type ListUsageRatesResponseObject interface {
+	VisitListUsageRatesResponse(w http.ResponseWriter) error
+}
+
+type ListUsageRates200JSONResponse struct {
+	Rates []UsageRates `json:"rates"`
+}
+
+func (response ListUsageRates200JSONResponse) VisitListUsageRatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUsageRates401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListUsageRates401JSONResponse) VisitListUsageRatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUsageRates403JSONResponse Error
+
+func (response ListUsageRates403JSONResponse) VisitListUsageRatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddUsageRatesRequestObject struct {
+	Params AddUsageRatesParams
+	Body   *AddUsageRatesJSONRequestBody
+}
+
+type AddUsageRatesResponseObject interface {
+	VisitAddUsageRatesResponse(w http.ResponseWriter) error
+}
+
+type AddUsageRates201JSONResponse UsageRates
+
+func (response AddUsageRates201JSONResponse) VisitAddUsageRatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddUsageRates202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response AddUsageRates202JSONResponse) VisitAddUsageRatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddUsageRates401JSONResponse struct{ ErrorJSONResponse }
+
+func (response AddUsageRates401JSONResponse) VisitAddUsageRatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddUsageRates403JSONResponse Error
+
+func (response AddUsageRates403JSONResponse) VisitAddUsageRatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddUsageRates409JSONResponse Error
+
+func (response AddUsageRates409JSONResponse) VisitAddUsageRatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddUsageRates422JSONResponse Error
+
+func (response AddUsageRates422JSONResponse) VisitAddUsageRatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveUsageRatesRequestObject struct {
+	Id     openapi_types.UUID `json:"id"`
+	Params RemoveUsageRatesParams
+}
+
+type RemoveUsageRatesResponseObject interface {
+	VisitRemoveUsageRatesResponse(w http.ResponseWriter) error
+}
+
+type RemoveUsageRates202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response RemoveUsageRates202JSONResponse) VisitRemoveUsageRatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveUsageRates204Response struct {
+}
+
+func (response RemoveUsageRates204Response) VisitRemoveUsageRatesResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveUsageRates401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RemoveUsageRates401JSONResponse) VisitRemoveUsageRatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveUsageRates403JSONResponse Error
+
+func (response RemoveUsageRates403JSONResponse) VisitRemoveUsageRatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveUsageRates404JSONResponse Error
+
+func (response RemoveUsageRates404JSONResponse) VisitRemoveUsageRatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveUsageRates409JSONResponse Error
+
+func (response RemoveUsageRates409JSONResponse) VisitRemoveUsageRatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveUsageRates422JSONResponse Error
+
+func (response RemoveUsageRates422JSONResponse) VisitRemoveUsageRatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListUsersRequestObject struct {
 	Params ListUsersParams
 }
@@ -66761,6 +68206,154 @@ func (response SaveTutorialProgress404JSONResponse) VisitSaveTutorialProgressRes
 	return err
 }
 
+type GetUsageRequestObject struct {
+	Params GetUsageParams
+}
+
+type GetUsageResponseObject interface {
+	VisitGetUsageResponse(w http.ResponseWriter) error
+}
+
+type GetUsage200JSONResponse UsageReport
+
+func (response GetUsage200JSONResponse) VisitGetUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUsage400JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetUsage400JSONResponse) VisitGetUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUsage401JSONResponse Error
+
+func (response GetUsage401JSONResponse) VisitGetUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUsage403JSONResponse Error
+
+func (response GetUsage403JSONResponse) VisitGetUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportUsageRequestObject struct {
+	Params ExportUsageParams
+}
+
+type ExportUsageResponseObject interface {
+	VisitExportUsageResponse(w http.ResponseWriter) error
+}
+
+type ExportUsage200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type ExportUsage200TextcsvResponse struct {
+	Body          io.Reader
+	Headers       ExportUsage200ResponseHeaders
+	ContentLength int64
+}
+
+func (response ExportUsage200TextcsvResponse) VisitExportUsageResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/csv")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportUsage400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportUsage400JSONResponse) VisitExportUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportUsage401JSONResponse Error
+
+func (response ExportUsage401JSONResponse) VisitExportUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportUsage403JSONResponse Error
+
+func (response ExportUsage403JSONResponse) VisitExportUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type FinishAdoPushRequestObject struct {
 	Params FinishAdoPushParams
 }
@@ -67381,6 +68974,9 @@ type StrictServerInterface interface {
 	// WithdrawChangeRequest Take back one's own pending change.
 	// (POST /api/admin/change-requests/{change}/withdraw)
 	WithdrawChangeRequest(ctx context.Context, request WithdrawChangeRequestRequestObject) (WithdrawChangeRequestResponseObject, error)
+	// GetChargeback A month's chargeback, a statement per cost centre.
+	// (GET /api/admin/chargeback)
+	GetChargeback(ctx context.Context, request GetChargebackRequestObject) (GetChargebackResponseObject, error)
 	// CheckAccess Can this person do this, and why?
 	// (POST /api/admin/check-access)
 	CheckAccess(ctx context.Context, request CheckAccessRequestObject) (CheckAccessResponseObject, error)
@@ -68047,6 +69643,15 @@ type StrictServerInterface interface {
 	// ChangeTutorial Publish a new version of a custom tutorial.
 	// (PUT /api/admin/tutorials/{tutorial})
 	ChangeTutorial(ctx context.Context, request ChangeTutorialRequestObject) (ChangeTutorialResponseObject, error)
+	// ListUsageRates What usage costs, by date.
+	// (GET /api/admin/usage-rates)
+	ListUsageRates(ctx context.Context, request ListUsageRatesRequestObject) (ListUsageRatesResponseObject, error)
+	// AddUsageRates Add rates from a date on.
+	// (POST /api/admin/usage-rates)
+	AddUsageRates(ctx context.Context, request AddUsageRatesRequestObject) (AddUsageRatesResponseObject, error)
+	// RemoveUsageRates Remove rates that have not begun.
+	// (DELETE /api/admin/usage-rates/{id})
+	RemoveUsageRates(ctx context.Context, request RemoveUsageRatesRequestObject) (RemoveUsageRatesResponseObject, error)
 	// ListUsers List people.
 	// (GET /api/admin/users)
 	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
@@ -68581,6 +70186,12 @@ type StrictServerInterface interface {
 	// SaveTutorialProgress Record where the signed-in person is in a tutorial.
 	// (PUT /api/tutorials/{id}/progress)
 	SaveTutorialProgress(ctx context.Context, request SaveTutorialProgressRequestObject) (SaveTutorialProgressResponseObject, error)
+	// GetUsage What igloos used and what it cost.
+	// (GET /api/usage)
+	GetUsage(ctx context.Context, request GetUsageRequestObject) (GetUsageResponseObject, error)
+	// ExportUsage Usage and cost as a CSV file.
+	// (GET /api/usage/export)
+	ExportUsage(ctx context.Context, request ExportUsageRequestObject) (ExportUsageResponseObject, error)
 	// FinishAdoPush Microsoft sends the browser back here after consenting to the Azure DevOps push app.
 	// (GET /auth/ado-push/callback)
 	FinishAdoPush(ctx context.Context, request FinishAdoPushRequestObject) (FinishAdoPushResponseObject, error)
@@ -69912,6 +71523,32 @@ func (sh *strictHandler) WithdrawChangeRequest(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(WithdrawChangeRequestResponseObject); ok {
 		if err := validResponse.VisitWithdrawChangeRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetChargeback operation middleware
+func (sh *strictHandler) GetChargeback(w http.ResponseWriter, r *http.Request, params GetChargebackParams) {
+	var request GetChargebackRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetChargeback(ctx, request.(GetChargebackRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetChargeback")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetChargebackResponseObject); ok {
+		if err := validResponse.VisitGetChargebackResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -76210,6 +77847,90 @@ func (sh *strictHandler) ChangeTutorial(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// ListUsageRates operation middleware
+func (sh *strictHandler) ListUsageRates(w http.ResponseWriter, r *http.Request) {
+	var request ListUsageRatesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListUsageRates(ctx, request.(ListUsageRatesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListUsageRates")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListUsageRatesResponseObject); ok {
+		if err := validResponse.VisitListUsageRatesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddUsageRates operation middleware
+func (sh *strictHandler) AddUsageRates(w http.ResponseWriter, r *http.Request, params AddUsageRatesParams) {
+	var request AddUsageRatesRequestObject
+
+	request.Params = params
+
+	var body AddUsageRatesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AddUsageRates(ctx, request.(AddUsageRatesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddUsageRates")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddUsageRatesResponseObject); ok {
+		if err := validResponse.VisitAddUsageRatesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveUsageRates operation middleware
+func (sh *strictHandler) RemoveUsageRates(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params RemoveUsageRatesParams) {
+	var request RemoveUsageRatesRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RemoveUsageRates(ctx, request.(RemoveUsageRatesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveUsageRates")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveUsageRatesResponseObject); ok {
+		if err := validResponse.VisitRemoveUsageRatesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListUsers operation middleware
 func (sh *strictHandler) ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams) {
 	var request ListUsersRequestObject
@@ -81138,6 +82859,58 @@ func (sh *strictHandler) SaveTutorialProgress(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SaveTutorialProgressResponseObject); ok {
 		if err := validResponse.VisitSaveTutorialProgressResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetUsage operation middleware
+func (sh *strictHandler) GetUsage(w http.ResponseWriter, r *http.Request, params GetUsageParams) {
+	var request GetUsageRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetUsage(ctx, request.(GetUsageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetUsage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetUsageResponseObject); ok {
+		if err := validResponse.VisitGetUsageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportUsage operation middleware
+func (sh *strictHandler) ExportUsage(w http.ResponseWriter, r *http.Request, params ExportUsageParams) {
+	var request ExportUsageRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportUsage(ctx, request.(ExportUsageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportUsage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportUsageResponseObject); ok {
+		if err := validResponse.VisitExportUsageResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

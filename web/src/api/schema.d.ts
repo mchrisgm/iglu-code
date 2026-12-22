@@ -1902,6 +1902,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What igloos used and what it cost.
+         * @description Usage and cost added up by one thing (spec §14.5). Everyone sees their
+         *     own (`mine`); owners of a group see what is billed to it and to the
+         *     groups below it (`groups`); `usage.read_all` opens the rest of the
+         *     organisation, or the part the role is for (`all`). `scopes` says which
+         *     the signed-in person may ask for. A scope they may not use answers 403.
+         *     Each hour is priced at the rates in force when it began, and costs
+         *     nothing before the first rates. Months and days are those of
+         *     `system.display_tz`. The current hour counts up to the last minute.
+         */
+        get: operations["getUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/usage/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Usage and cost as a CSV file.
+         * @description The same usage as `GET /api/usage`, to the same people (spec §14.5).
+         *     `month` has a row per person, cost centre and month, in whole pence;
+         *     `hour` has a row per igloo and hour, with everything measured. The
+         *     export is audited.
+         */
+        get: operations["exportUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/first-day": {
         parameters: {
             query?: never;
@@ -5554,6 +5604,80 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/chargeback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A month's chargeback, a statement per cost centre.
+         * @description Needs `usage.read_all` for any part of the organisation, and covers that
+         *     part (spec §14.5). A statement has a line per person, in whole pence, and
+         *     its total is the sum of its lines. `html` is a page to print or save as
+         *     PDF, each statement on its own page; saving one is audited.
+         */
+        get: operations["getChargeback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/usage-rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What usage costs, by date.
+         * @description Needs `usage.read_all` for any part of the organisation, or
+         *     `rates.propose`. The newest first; the set in force has `in_force`.
+         */
+        get: operations["listUsageRates"];
+        put?: never;
+        /**
+         * Add rates from a date on.
+         * @description Needs `rates.propose` and a sign-in from the last few minutes; goes
+         *     through change approval (spec §13.1, §14.3). Rates are never changed: new
+         *     ones take over from their first hour. A time that has passed, or none,
+         *     means the next full hour, so approving late never rewrites what an hour
+         *     cost. A new currency has to begin on the first of a month. 409 `conflict`
+         *     when other rates begin then; 422 `invalid` names the field.
+         */
+        post: operations["addUsageRates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/usage-rates/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove rates that have not begun.
+         * @description Needs `rates.propose` and a sign-in from the last few minutes; goes
+         *     through change approval. 409 `in_force` once they have begun.
+         */
+        delete: operations["removeUsageRates"];
         options?: never;
         head?: never;
         patch?: never;
@@ -12504,6 +12628,218 @@ export interface components {
                 days: number;
             }[];
         };
+        /** @description What was used. A GB is 2^30 bytes. */
+        UsageAmounts: {
+            /**
+             * Format: double
+             * @description Cores given × hours running.
+             */
+            core_hours: number;
+            /**
+             * Format: double
+             * @description Cores in use × hours, as Proxmox reports them.
+             */
+            core_hours_used: number;
+            /** Format: double */
+            memory_gb_hours: number;
+            /** Format: double */
+            memory_gb_hours_used: number;
+            /**
+             * Format: double
+             * @description Disk given × hours, running or not.
+             */
+            disk_gb_hours: number;
+            /**
+             * Format: double
+             * @description Save points × hours.
+             */
+            snapshot_gb_hours: number;
+            /** Format: double */
+            archive_gb_hours: number;
+            /** Format: double */
+            backup_gb_hours: number;
+            /**
+             * Format: double
+             * @description Published site snapshots × hours.
+             */
+            published_gb_hours: number;
+            /**
+             * Format: double
+             * @description Through the egress proxy, both ways.
+             */
+            egress_gb: number;
+            /**
+             * Format: double
+             * @description Through the data gateway, both ways.
+             */
+            data_gb: number;
+            /** Format: double */
+            ai_requests: number;
+            /** Format: double */
+            ai_gb: number;
+            /** Format: double */
+            site_requests: number;
+            /** Format: double */
+            site_gb: number;
+            /** Format: double */
+            job_hours: number;
+            /** Format: double */
+            gpu_hours: number;
+            /** Format: double */
+            windows_vm_hours: number;
+        };
+        /** @description What it cost, by what is charged for. */
+        UsageCost: {
+            /** Format: double */
+            cpu: number;
+            /** Format: double */
+            memory: number;
+            /** Format: double */
+            disk: number;
+            /**
+             * Format: double
+             * @description Save points and published site snapshots.
+             */
+            snapshots: number;
+            /** Format: double */
+            archive: number;
+            /** Format: double */
+            backups: number;
+            /** Format: double */
+            egress: number;
+            /** Format: double */
+            ai: number;
+            /** Format: double */
+            gpu: number;
+            /** Format: double */
+            windows: number;
+            /** Format: double */
+            total: number;
+        };
+        UsageRow: {
+            /** @description The month, day, id or cost centre. Empty for igloos billed to no group. */
+            key: string;
+            /** @description A name to show. Empty when there is none, such as for a deleted group. */
+            label: string;
+            /** @description Such as GBP. Empty for usage from before the first rates, which has no price. */
+            currency: string;
+            /** @description How many igloos it adds up. */
+            igloos: number;
+            used: components["schemas"]["UsageAmounts"];
+            cost: components["schemas"]["UsageCost"];
+        };
+        UsageReport: {
+            /** @enum {string} */
+            scope: "mine" | "groups" | "all";
+            /** @description The scopes the signed-in person may ask for. */
+            scopes: ("mine" | "groups" | "all")[];
+            group_by: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** @description Months and days in order; the rest by cost, the largest first. A key has a row per currency. */
+            rows: components["schemas"]["UsageRow"][];
+        };
+        ChargebackLine: {
+            /** Format: uuid */
+            user: string;
+            /** @description Empty when the account is gone. */
+            name: string;
+            igloos: number;
+            used: components["schemas"]["UsageAmounts"];
+            cost: components["schemas"]["UsageCost"];
+        };
+        ChargebackStatement: {
+            cost_centre: string;
+            /** @description Empty for usage from before the first rates, which has no price. */
+            currency: string;
+            lines: components["schemas"]["ChargebackLine"][];
+            total: components["schemas"]["UsageCost"];
+        };
+        Chargeback: {
+            month: string;
+            /** @description Whether the month is over. */
+            complete: boolean;
+            statements: components["schemas"]["ChargebackStatement"][];
+            /** @description The rates the month was priced at, oldest first. */
+            rates: components["schemas"]["UsageRates"][];
+        };
+        /** @description What usage costs. A price left out is 0. */
+        UsageRatesDraft: {
+            /**
+             * Format: date-time
+             * @description The first hour they hold for; the next full hour when left out or passed.
+             */
+            effective_from?: string;
+            /** @description An ISO 4217 code such as GBP. */
+            currency: string;
+            /**
+             * @description Whether running time is charged for the cores and memory an igloo was given, or for what it used.
+             * @enum {string}
+             */
+            basis: "allocated" | "used";
+            /**
+             * Format: double
+             * @description For each core and hour an igloo runs.
+             */
+            per_vcpu_hour_running?: number;
+            /**
+             * Format: double
+             * @description For each GB of memory and hour an igloo runs.
+             */
+            per_gb_ram_hour_running?: number;
+            /**
+             * Format: double
+             * @description For each GB of disk and day, running or not.
+             */
+            per_gb_day_disk?: number;
+            /**
+             * Format: double
+             * @description For each GB of save points and published sites, and day.
+             */
+            per_gb_day_snapshot?: number;
+            /**
+             * Format: double
+             * @description For each GB archived, and day.
+             */
+            per_gb_day_archive?: number;
+            /**
+             * Format: double
+             * @description For each GB of backups, and day.
+             */
+            per_gb_day_backup?: number;
+            /**
+             * Format: double
+             * @description For each GB through the egress proxy, either way.
+             */
+            per_gb_egress?: number;
+            /**
+             * Format: double
+             * @description For each hour a Windows VM runs.
+             */
+            per_windows_vm_hour?: number;
+            /** @description For each request, by AI provider name; one not named is free. */
+            per_ai_request?: {
+                [key: string]: number;
+            };
+            /** @description For each GPU and hour, by model; one not named is free. */
+            per_gpu_hour?: {
+                [key: string]: number;
+            };
+        };
+        UsageRates: components["schemas"]["UsageRatesDraft"] & {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            effective_from: string;
+            in_force: boolean;
+            /** Format: date-time */
+            created_at: string;
+            created_by?: components["schemas"]["NamedRef"];
+            /** Format: uuid */
+            change_request?: string;
+        };
         /** @description A group or a person, by id and name. */
         NamedRef: {
             /** Format: uuid */
@@ -14620,7 +14956,22 @@ export interface components {
          *     organisation may (403 `forbidden`), and only with a reason.
          */
         ChangeEmergency: boolean;
-        VersionedKind: "policy" | "egress_set" | "naming_rule" | "repo_location" | "repo_template" | "package_registry" | "ca_bundle" | "package_profile" | "code_quality_profile" | "ai_provider" | "role" | "group" | "override" | "secret" | "data_source" | "setting" | "barrier" | "dlp_pattern" | "tutorial" | "group_quota" | "group_policies" | "role_assignment" | "template_version" | "runtime_version" | "status_component";
+        /** @description Whose usage; `mine` by default. */
+        UsageScope: "mine" | "groups" | "all";
+        /** @description The first day; the first of this month by default. */
+        UsageFrom: string;
+        /** @description The last day; today by default. At most 1100 days after `from`. */
+        UsageTo: string;
+        /** @description Only this person's igloos. */
+        UsageUser: string;
+        /** @description Only what is billed to this group itself. */
+        UsageGroup: string;
+        /** @description Only this igloo, which may be deleted since. */
+        UsageIgloo: string;
+        UsageCostCentre: string;
+        /** @description Only igloos built from this template. */
+        UsageTemplate: string;
+        VersionedKind: "policy" | "egress_set" | "naming_rule" | "repo_location" | "repo_template" | "package_registry" | "ca_bundle" | "package_profile" | "code_quality_profile" | "ai_provider" | "role" | "group" | "override" | "secret" | "data_source" | "setting" | "barrier" | "dlp_pattern" | "tutorial" | "group_quota" | "group_policies" | "role_assignment" | "usage_rates" | "template_version" | "runtime_version" | "status_component";
         /**
          * @description The object's id. For an override it is the person's, for a setting its
          *     key, for a group's policies or quotas the group's, and for a template
@@ -17143,6 +17494,89 @@ export interface operations {
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
+        };
+    };
+    getUsage: {
+        parameters: {
+            query?: {
+                /** @description What to add up by; `month` by default. */
+                group_by?: "month" | "day" | "igloo" | "user" | "group" | "cost_centre" | "template";
+                /** @description Whose usage; `mine` by default. */
+                scope?: components["parameters"]["UsageScope"];
+                /** @description The first day; the first of this month by default. */
+                from?: components["parameters"]["UsageFrom"];
+                /** @description The last day; today by default. At most 1100 days after `from`. */
+                to?: components["parameters"]["UsageTo"];
+                /** @description Only this person's igloos. */
+                user?: components["parameters"]["UsageUser"];
+                /** @description Only what is billed to this group itself. */
+                group?: components["parameters"]["UsageGroup"];
+                /** @description Only this igloo, which may be deleted since. */
+                igloo?: components["parameters"]["UsageIgloo"];
+                cost_centre?: components["parameters"]["UsageCostCentre"];
+                /** @description Only igloos built from this template. */
+                template?: components["parameters"]["UsageTemplate"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageReport"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    exportUsage: {
+        parameters: {
+            query?: {
+                /** @description A row per month, or per hour; `month` by default. */
+                detail?: "month" | "hour";
+                /** @description Whose usage; `mine` by default. */
+                scope?: components["parameters"]["UsageScope"];
+                /** @description The first day; the first of this month by default. */
+                from?: components["parameters"]["UsageFrom"];
+                /** @description The last day; today by default. At most 1100 days after `from`. */
+                to?: components["parameters"]["UsageTo"];
+                /** @description Only this person's igloos. */
+                user?: components["parameters"]["UsageUser"];
+                /** @description Only what is billed to this group itself. */
+                group?: components["parameters"]["UsageGroup"];
+                /** @description Only this igloo, which may be deleted since. */
+                igloo?: components["parameters"]["UsageIgloo"];
+                cost_centre?: components["parameters"]["UsageCostCentre"];
+                /** @description Only igloos built from this template. */
+                template?: components["parameters"]["UsageTemplate"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rows, as a file to save. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     getMyFirstDay: {
@@ -23019,6 +23453,149 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    getChargeback: {
+        parameters: {
+            query: {
+                /** @description The month, such as 2026-12. */
+                month: string;
+                /** @description Only this cost centre's statement. */
+                cost_centre?: string;
+                /** @description `json` by default. */
+                format?: "json" | "html";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The statements. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Chargeback"];
+                    "text/html": string;
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listUsageRates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every set of rates. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        rates: components["schemas"]["UsageRates"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    addUsageRates: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UsageRatesDraft"];
+            };
+        };
+        responses: {
+            /** @description The rates. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageRates"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    removeUsageRates: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ChangeProposed"];
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     listBarriers: {
