@@ -262,3 +262,7 @@ export function pendingItems(approvals: number, reviewsDue: string[], now: Date)
 /** Who a card's site chip says may open the site, for people who cannot see its icon. */
 export const chipReach = (v: { exposure: string; include_collaborators: boolean }) =>
   v.exposure === 'firm' ? 'everyone at the firm' : v.exposure === 'iglu_users' ? 'people you name' : v.include_collaborators ? 'you and your project' : 'only you'
+
+/** What people are told where commands are recorded (spec §12.13), in the setup dialog and on the igloo's page. */
+export const recordingText = (days: number) =>
+  `Commands typed in this igloo’s terminals are recorded, with known secrets hidden. Command auditors can read them for ${days} ${days === 1 ? 'day' : 'days'}, and have to give a reason each time.`

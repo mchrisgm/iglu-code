@@ -215,3 +215,22 @@ func TestCommandsJoinAnExportOnlyWithAnAuditorsYes(t *testing.T) {
 		}
 	}
 }
+
+func TestAnIgloosPageSaysThatItsCommandsAreRecorded(t *testing.T) {
+	s, pool := authServer(t)
+	alice := signIn(t, s, "microsoft", "alice")
+	id := hostingIgloo(t, s, pool)
+	kept := func() *int { return decode[Igloo](t, call(s, http.MethodGet, "/api/igloos/"+id, alice)).CommandsKeptDays }
+	if got := kept(); got != nil {
+		t.Errorf("command audit is off, but commands are kept %d days", *got)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE igloos SET settings_json = settings_json || '{"audit.command_audit": "commands"}'`); err != nil {
+		t.Fatal(err)
+	}
+	if got := kept(); got == nil || *got != 180 {
+		t.Errorf("command audit is on, and the page has %v", got)
+	}
+	if got := decode[IglooChoices](t, call(s, http.MethodGet, "/api/igloos/choices", alice)).CommandsKeptDays; got != 180 {
+		t.Errorf("the dialog has %d days", got)
+	}
+}

@@ -8643,8 +8643,13 @@ type Igloo struct {
 	// §12.15), as its agent was last asked: code-server before the
 	// first push. `state` is what systemd last reported in the igloo:
 	// `not_reported` until the agent answers.
-	Apps      []IglooApp `json:"apps"`
-	CreatedAt time.Time  `json:"created_at"`
+	Apps []IglooApp `json:"apps"`
+
+	// CommandsKeptDays On one igloo's page only: the commands typed in its terminals are
+	// recorded (spec §12.13), by its own setting or its owner's
+	// policies, and kept this many days. Absent when they are not.
+	CommandsKeptDays *int      `json:"commands_kept_days,omitempty"`
+	CreatedAt        time.Time `json:"created_at"`
 
 	// Crossing On one igloo read by someone other than its owner: the wall crossing
 	// (spec §5.9) that lets them reach it across an information barrier,
@@ -8770,7 +8775,10 @@ type IglooChoices struct {
 	// through the gateway. By name.
 	AiProviders []AIProviderChoice `json:"ai_providers"`
 	Categories  []SettingCategory  `json:"categories"`
-	Counts      struct {
+
+	// CommandsKeptDays How long the commands typed in an igloo with command audit are kept, for the dialog's notice (spec §12.13).
+	CommandsKeptDays int `json:"commands_kept_days"`
+	Counts           struct {
 		Igloos     int `json:"igloos"`
 		MaxIgloos  int `json:"max_igloos"`
 		MaxRunning int `json:"max_running"`
@@ -10738,8 +10746,13 @@ type ProvisionedIgloo struct {
 	// §12.15), as its agent was last asked: code-server before the
 	// first push. `state` is what systemd last reported in the igloo:
 	// `not_reported` until the agent answers.
-	Apps      []IglooApp `json:"apps"`
-	CreatedAt time.Time  `json:"created_at"`
+	Apps []IglooApp `json:"apps"`
+
+	// CommandsKeptDays On one igloo's page only: the commands typed in its terminals are
+	// recorded (spec §12.13), by its own setting or its owner's
+	// policies, and kept this many days. Absent when they are not.
+	CommandsKeptDays *int      `json:"commands_kept_days,omitempty"`
+	CreatedAt        time.Time `json:"created_at"`
 
 	// Crossing On one igloo read by someone other than its owner: the wall crossing
 	// (spec §5.9) that lets them reach it across an information barrier,

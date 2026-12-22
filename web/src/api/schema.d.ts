@@ -10671,6 +10671,8 @@ export interface components {
             ai_providers: components["schemas"]["AIProviderChoice"][];
             /** @description What the person ticks, once per provider, before choosing it. */
             ai_ack_text: string;
+            /** @description How long the commands typed in an igloo with command audit are kept, for the dialog's notice (spec §12.13). */
+            commands_kept_days: number;
             /** @description The languages and versions the person may give an igloo (spec §12.22), in catalogue order. */
             languages: components["schemas"]["LanguageChoice"][];
             /**
@@ -11146,6 +11148,12 @@ export interface components {
             jobs_running?: number;
             /** @description It finishes once its jobs have ended (`POST /api/igloos/{id}/finish` with `jobs` as `wait`); absent otherwise. */
             finish_after_jobs?: boolean;
+            /**
+             * @description On one igloo's page only: the commands typed in its terminals are
+             *     recorded (spec §12.13), by its own setting or its owner's
+             *     policies, and kept this many days. Absent when they are not.
+             */
+            commands_kept_days?: number;
             /** @description A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none. */
             template_update?: string;
             /** @description Its template version is deprecated, so the Dashboard says so (spec §12.7); absent unless deprecated. */

@@ -18111,7 +18111,7 @@ components:
           additionalProperties: true
     IglooChoices:
       type: object
-      required: [categories, fields, templates, egress_sets, package_profiles, languages, secrets, ai_providers, ai_ack_text, counts]
+      required: [categories, fields, templates, egress_sets, package_profiles, languages, secrets, ai_providers, ai_ack_text, commands_kept_days, counts]
       properties:
         naming_rule:
           $ref: "#/components/schemas/NamingRule"
@@ -18126,6 +18126,9 @@ components:
         ai_ack_text:
           type: string
           description: What the person ticks, once per provider, before choosing it.
+        commands_kept_days:
+          type: integer
+          description: How long the commands typed in an igloo with command audit are kept, for the dialog's notice (spec §12.13).
         languages:
           type: array
           description: The languages and versions the person may give an igloo (spec §12.22), in catalogue order.
@@ -18894,6 +18897,12 @@ components:
         finish_after_jobs:
           type: boolean
           description: It finishes once its jobs have ended (`POST /api/igloos/{id}/finish` with `jobs` as `wait`); absent otherwise.
+        commands_kept_days:
+          type: integer
+          description: |
+            On one igloo's page only: the commands typed in its terminals are
+            recorded (spec §12.13), by its own setting or its owner's
+            policies, and kept this many days. Absent when they are not.
         template_update:
           type: string
           description: A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none.
