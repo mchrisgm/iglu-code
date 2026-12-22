@@ -1432,6 +1432,7 @@ const (
 	ExportSelectionKindsPackageRegistries   ExportSelectionKinds = "package_registries"
 	ExportSelectionKindsPendingUsers        ExportSelectionKinds = "pending_users"
 	ExportSelectionKindsPolicies            ExportSelectionKinds = "policies"
+	ExportSelectionKindsProjects            ExportSelectionKinds = "projects"
 	ExportSelectionKindsRepoLocations       ExportSelectionKinds = "repo_locations"
 	ExportSelectionKindsRepoTemplates       ExportSelectionKinds = "repo_templates"
 	ExportSelectionKindsRoleAssignments     ExportSelectionKinds = "role_assignments"
@@ -1472,6 +1473,8 @@ func (e ExportSelectionKinds) Valid() bool {
 	case ExportSelectionKindsPendingUsers:
 		return true
 	case ExportSelectionKindsPolicies:
+		return true
+	case ExportSelectionKindsProjects:
 		return true
 	case ExportSelectionKindsRepoLocations:
 		return true
@@ -15905,7 +15908,7 @@ type ServerInterface interface {
 	// ExportMyData Download everything Iglu holds about me.
 	// (GET /api/me/data/export)
 	ExportMyData(w http.ResponseWriter, r *http.Request)
-	// ExportMyConfiguration Export my igloo configurations and presets as a signed bundle.
+	// ExportMyConfiguration Export my igloo configurations, presets and projects as a signed bundle.
 	// (GET /api/me/export)
 	ExportMyConfiguration(w http.ResponseWriter, r *http.Request, params ExportMyConfigurationParams)
 	// GetMyFirstDay What the signed-in person's first day shows them.
@@ -64334,7 +64337,7 @@ type StrictServerInterface interface {
 	// ExportMyData Download everything Iglu holds about me.
 	// (GET /api/me/data/export)
 	ExportMyData(ctx context.Context, request ExportMyDataRequestObject) (ExportMyDataResponseObject, error)
-	// ExportMyConfiguration Export my igloo configurations and presets as a signed bundle.
+	// ExportMyConfiguration Export my igloo configurations, presets and projects as a signed bundle.
 	// (GET /api/me/export)
 	ExportMyConfiguration(ctx context.Context, request ExportMyConfigurationRequestObject) (ExportMyConfigurationResponseObject, error)
 	// GetMyFirstDay What the signed-in person's first day shows them.

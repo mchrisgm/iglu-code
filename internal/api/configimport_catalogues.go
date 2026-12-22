@@ -3,6 +3,8 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/projects"
 	"maps"
 	"net/http"
 	"net/url"
@@ -516,6 +518,55 @@ func (im *importer) pendingUsers(objects []configio.Object) error {
 			return err
 		}
 		im.note(o.Path, ImportResultAppliedActionCreate)
+	}
+	return nil
+}
+
+// projects restores project records (spec §13.4). No route makes a project
+// for another person, so this writes them directly, inside an approved import.
+func (im *importer) projects(objects []configio.Object) error {
+	for _, o := range objects {
+		action := im.decide(o.Path)
+		if action == "" {
+			continue
+		}
+		f := o.Value.(*configio.ProjectFile)
+		owner, ok := im.person(f.Owner)
+		if !ok {
+			im.note(o.Path, ImportResultAppliedActionSkip)
+			continue
+		}
+		r := projects.Record{Slug: f.Slug, OwnerID: owner, Draft: projects.Draft{Name: f.Name, Description: f.Description, GroupID: im.id("groups", f.Group)}}
+		for _, upn := range f.Collaborators {
+			id, ok := im.person(upn)
+			if !ok {
+				continue
+			}
+			if im.s.barriers != nil {
+				stop, err := im.s.barriers.Check(im.ctx, owner, id)
+				if err != nil {
+					return err
+				}
+				if stop != nil {
+					return &stepRefused{o.Path, "An information barrier (" + stop.Name + ") keeps " + upn + " from the project."}
+				}
+			}
+			r.Members = append(r.Members, id)
+		}
+		for _, x := range f.Repos {
+			r.Repos = append(r.Repos, projects.Repo{Provider: x.Provider, FullName: x.FullName, WebURL: x.WebURL, CloneURL: x.CloneURL, Created: x.Created})
+		}
+		id, err := im.s.projects.Restore(im.ctx, r, action == ImportResultAppliedActionKeepBoth, im.rp.session.UserID)
+		var p *projects.Problem
+		if errors.As(err, &p) {
+			return &stepRefused{o.Path, p.Message}
+		}
+		if err != nil {
+			return err
+		}
+		im.s.record(im.ctx, audit.Event{Action: "project.import", TargetType: "project", TargetID: id, Outcome: audit.Success,
+			Details: map[string]any{"name": f.Name, "owner": f.Owner}})
+		im.note(o.Path, action)
 	}
 	return nil
 }

@@ -12,7 +12,7 @@ for the whole organisation). Its JSON body chooses what goes in:
 | Field | Values |
 |---|---|
 | `settings` | Settings category ids, or `all` |
-| `kinds` | `policies`, `groups`, `roles`, `role_assignments`, `egress_sets`, `package_registries`, `package_profiles`, `ca_bundles`, `secrets`, `data_sources`, `code_quality_profiles`, `naming_rules`, `repo_locations`, `repo_templates`, `ai_providers`, `templates`, `runtimes`, `access_reviews`, `pending_users`, `igloos`, `tutorials` |
+| `kinds` | `policies`, `groups`, `roles`, `role_assignments`, `egress_sets`, `package_registries`, `package_profiles`, `ca_bundles`, `secrets`, `data_sources`, `code_quality_profiles`, `naming_rules`, `repo_locations`, `repo_templates`, `ai_providers`, `templates`, `runtimes`, `access_reviews`, `pending_users`, `igloos`, `tutorials`, `projects` |
 | `group_members` | `true` adds each group's members added by hand |
 | `policy_versions` | `current` (default) or `all`, which adds every policy's history |
 | `format` | `yaml` (default) or `json` |
@@ -147,7 +147,22 @@ are never exported.
 Anyone can export their own: **Export settings** on an igloo's page
 (`GET /api/igloos/{id}/export-settings`) gives that igloo's file, and
 **Export my configuration** on Profile (`GET /api/me/export`) a signed bundle
-of their igloos and presets, its manifest naming them as `owner`.
+of their igloos, their presets and the projects they own, its manifest naming
+them as `owner`.
+
+## Projects
+
+The `projects` object type is one file per open project,
+`projects/<slug>.yaml`: name, description, owner and collaborators by UPN,
+group by slug, and the linked repositories. Archived projects, a project's
+igloos and its sites are not in it.
+
+An import writes the project record, its collaborators and its repository
+links exactly as the file says. It makes no repository at the provider and
+gives nobody access there. The owner's project limit and naming rules are not
+applied, so a restore brings back every project. An information barrier
+between the owner and a collaborator stops the import. Mirror mode never
+deletes a project. Each project written is audited as `project.import`.
 
 ## The admin page
 
@@ -187,7 +202,7 @@ which only a global admin holds. It reports:
   `update` or `unchanged`. A policy's version number and history do not count
   as a change. Objects here but not in the bundle are listed as `delete`;
   only mirror mode applies those, and never for settings, templates, igloo
-  configurations or presets, nor for a scoped or personal bundle, which holds
+  configurations, presets or projects, nor for a scoped or personal bundle, which holds
   only part of each kind.
 - **Redacted**: sensitive settings the bundle could not carry, to fill in.
 
@@ -244,7 +259,7 @@ less than 7 days left to answer.
 Invitations come back through the invitation routes, with every check, the
 directory lookup and change approval; one already open for the email is
 changed. Mirror mode never deletes settings, templates, runtimes, access
-reviews, invitations, igloos or presets.
+reviews, invitations, igloos, presets or projects.
 
 The **runtime catalogue** is one file per language, `runtimes/<lang>.yaml`:
 version, status, checksum, signature result, end-of-life date and notes,

@@ -1876,10 +1876,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Export my igloo configurations and presets as a signed bundle.
+         * Export my igloo configurations, presets and projects as a signed bundle.
          * @description Spec §13.4: a zip like an admin's configuration bundle, holding only
          *     the caller's igloo configurations (`igloos/<owner>/<name>.yaml`) and
-         *     new-igloo presets (`presets/<owner>/<name>.yaml`), with a signed
+         *     new-igloo presets (`presets/<owner>/<name>.yaml`) and the projects they
+         *     own (`projects/<slug>.yaml`), with a signed
          *     manifest whose selection names the owner.
          */
         get: operations["exportMyConfiguration"];
@@ -10569,7 +10570,7 @@ export interface components {
             /** @description Settings categories to include, by id, or `all`. */
             settings?: string[];
             /** @description Object types to include. */
-            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "dlp_patterns" | "naming_rules" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "runtimes" | "access_reviews" | "pending_users" | "igloos" | "tutorials")[];
+            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "dlp_patterns" | "naming_rules" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "runtimes" | "access_reviews" | "pending_users" | "igloos" | "tutorials" | "projects")[];
             /** @description With `groups`, add each group's members added by hand. */
             group_members?: boolean;
             /**

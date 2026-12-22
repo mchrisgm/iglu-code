@@ -30,7 +30,7 @@ var folders = map[string]string{"settings": "settings", "policies": "policies", 
 	"role-assignments": "role_assignments", "egress-sets": "egress_sets", "package-registries": "package_registries",
 	"package-profiles": "package_profiles", "ca-bundles": "ca_bundles", "secrets": "secrets", "data-sources": "data_sources", "code-quality-profiles": "code_quality_profiles", "dlp-patterns": "dlp_patterns", "naming-rules": "naming_rules", "repo-locations": "repo_locations", "repo-templates": "repo_templates", "ai-providers": "ai_providers", "templates": "templates", "runtimes": "runtimes",
 	"access-reviews": "access_reviews", "pending-users": "pending_users", "igloos": "igloos", "presets": "presets",
-	"tutorials": "tutorials", "tutorial-images": "tutorial_images"}
+	"tutorials": "tutorials", "tutorial-images": "tutorial_images", "projects": "projects"}
 
 // kept are the kinds mirror mode never deletes (a tutorial image is named
 // by its hash and harmless to keep): settings always have a
@@ -38,7 +38,7 @@ var folders = map[string]string{"settings": "settings", "policies": "policies", 
 // created, an invitation is revoked only by hand, and igloos carry disks
 // (spec §13.4: imports never touch igloo disks). Repository templates hold
 // the built-in starters, which cannot be removed.
-var kept = []string{"settings", "code_quality_profiles", "repo_templates", "ai_providers", "dlp_patterns", "templates", "runtimes", "access_reviews", "pending_users", "igloos", "presets", "tutorial_images"}
+var kept = []string{"settings", "code_quality_profiles", "repo_templates", "ai_providers", "dlp_patterns", "templates", "runtimes", "access_reviews", "pending_users", "igloos", "presets", "tutorial_images", "projects"}
 
 // Signature says whether a bundle can be trusted: "trusted" is signed by one
 // of Iglu's own keys, "foreign" by a key Iglu does not hold, and "unsigned"
@@ -356,6 +356,8 @@ func newObject(kind string) any {
 		return &presetFile{}
 	case "tutorials":
 		return &tutorialFile{}
+	case "projects":
+		return &projectFile{}
 	case "tutorial_images":
 		return &tutorialImageFile{}
 	}
@@ -492,6 +494,10 @@ func references(o object) []reference {
 		for _, d := range f.Data {
 			add("data_sources", d.Source)
 		}
+	case *projectFile:
+		add("user", f.Owner)
+		add("user", f.Collaborators...)
+		add("groups", f.Group)
 	case *presetFile:
 		add("user", f.Owner)
 		add("templates", f.Template)

@@ -214,5 +214,5 @@ func (e *Exporter) IglooSettings(ctx context.Context, id, format string) (name s
 // Personal is a signed bundle of one person's igloo configurations and
 // presets (spec §13.4, `GET /api/me/export`).
 func (e *Exporter) Personal(ctx context.Context, person string, format string, by Person) ([]byte, Manifest, error) {
-	return e.export(ctx, Selection{Kinds: []string{"igloos"}, Owner: by.UPN}, format, by, nil, person)
+	return e.export(ctx, Selection{Kinds: []string{"igloos", "projects"}, Owner: by.UPN}, format, by, nil, person)
 }

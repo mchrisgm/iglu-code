@@ -15,6 +15,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/policies"
+	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 )
@@ -618,5 +619,59 @@ func TestAnImportPutsBackCeilings(t *testing.T) {
 	ceilings, err := s.settings.Ceilings(t.Context())
 	if err != nil || len(ceilings) != 1 || string(ceilings["igloos.cores"]) != "16" {
 		t.Fatalf("ceilings = %s, %v", ceilings, err)
+	}
+}
+
+func TestAnImportPutsBackProjects(t *testing.T) {
+	s, pool := changeServer(t)
+	s.projects = projects.New(pool)
+	carol := signIn(t, s, "microsoft", "carol") // the only approver: bootstrap mode applies at once
+	signIn(t, s, "microsoft", "nina")
+	ctx := t.Context()
+	idOf := func(name string) (id string) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT id::text FROM users WHERE display_name = $1`, name).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	nina := idOf("Nina Nash")
+	p, err := s.projects.Create(ctx, nina, projects.Draft{Name: "Pricing", Description: "Curves"}, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.projects.SetMembers(ctx, p, []string{idOf("Carol Clark")}, nina); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.projects.AddRepo(ctx, p.ID, projects.Repo{Provider: "github", FullName: "desk/pricing",
+		WebURL: "https://github.test/desk/pricing", CloneURL: "https://github.test/desk/pricing.git"}, nina); err != nil {
+		t.Fatal(err)
+	}
+	bundle := send(s, http.MethodPost, "/api/admin/export", `{"kinds":["projects"]}`, carol).Body.Bytes()
+
+	if err := s.projects.Delete(ctx, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	v := decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol))
+	if len(v.Objects) != 1 || v.Objects[0].Path != "projects/pricing" || v.Objects[0].Action != "create" {
+		t.Fatalf("diff = %+v, problems %v", v.Objects, v.Problems)
+	}
+	rec := propose(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+v.Id.String()+`","strategy":"overwrite"}`, "Bring the project back", carol)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("import = %d %s", rec.Code, rec.Body)
+	}
+	got, err := s.projects.List(ctx, nina, false)
+	if err != nil || len(got) != 1 || got[0].Slug != "pricing" || got[0].OwnerID != nina || got[0].Description != "Curves" {
+		t.Fatalf("projects = %+v, %v", got, err)
+	}
+	members, _ := s.projects.Members(ctx, got[0].ID)
+	repos, _ := s.projects.Repos(ctx, got[0].ID)
+	if len(members) != 1 || members[0].UserID != idOf("Carol Clark") || len(repos) != 1 || repos[0].FullName != "desk/pricing" {
+		t.Fatalf("members %+v, repos %+v", members, repos)
+	}
+	// A second validation of the same bundle finds nothing to do.
+	v = decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol))
+	if len(v.Objects) != 1 || v.Objects[0].Action != "unchanged" {
+		t.Fatalf("diff after = %+v", v.Objects)
 	}
 }

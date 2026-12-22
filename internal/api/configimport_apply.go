@@ -160,7 +160,7 @@ func (im *importer) run(objects []configio.Object) error {
 		{"repo_templates", im.catalogues("repo_templates")},
 		{"settings", im.settings}, {"tutorial_images", im.tutorialImages}, {"tutorials", im.tutorials}, {"policies", im.policies}, {"roles", im.roles}, {"groups", im.groups},
 		{"data_sources", im.catalogues("data_sources")}, {"role_assignments", im.assignments},
-		{"templates", im.templates}, {"runtimes", im.runtimes}, {"access_reviews", im.accessReviews}, {"pending_users", im.pendingUsers}, {"igloos", im.igloos}, {"presets", im.presets}} {
+		{"templates", im.templates}, {"runtimes", im.runtimes}, {"access_reviews", im.accessReviews}, {"pending_users", im.pendingUsers}, {"igloos", im.igloos}, {"presets", im.presets}, {"projects", im.projects}} {
 		if err := step.apply(byKind[step.kind]); err != nil {
 			return err
 		}
