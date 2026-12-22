@@ -40,6 +40,12 @@ func TestSourcesAreKeptCheckedAndVersioned(t *testing.T) {
 		Config: Config{Host: "10.30.1.9", Database: "Trades"}, AuthModes: []string{"service", "entra_token"},
 		Secrets: SecretRefs{Read: "trades-uat-ro", ReadWrite: "trades-uat-rw"}, Tags: []string{"Market-Data"}, Enabled: true}
 
+	lost := trades
+	lost.Config.CABundle = "no-such-ca"
+	var refusal *Problem
+	if _, err := c.Create(ctx, "lost-ca", lost); !errors.As(err, &refusal) || refusal.Code != "invalid" {
+		t.Errorf("a CA bundle that does not exist: %v", err)
+	}
 	s, err := c.Create(ctx, "trades-uat", trades)
 	if err != nil {
 		t.Fatal(err)

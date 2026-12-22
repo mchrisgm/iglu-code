@@ -57,6 +57,10 @@ read answers carry `people`, the names of the owners and steward by id.
 | `s3` | `endpoint` (https), `bucket`, `region`, `prefix`, `role_arn` |
 | `http_api` | `base_urls` (https), `auth_style` (bearer, header or none), `header`, `token_scope` (with `entra_token`) |
 
+`ca_bundle` names a CA bundle from the package registries' catalogue. It must exist
+when the source is saved, and its certificates go into the trust store of every
+igloo with the source attached.
+
 ### The data networks
 
 The global setting `data.allowed_cidrs` (environment `DATA_ALLOWED_CIDRS`) lists the

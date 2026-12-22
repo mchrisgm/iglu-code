@@ -10,6 +10,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
+	"github.com/mchrisgm/iglu-code/internal/packages"
 )
 
 // ListDataSources lists the data source catalogue (spec §8.1).
@@ -208,7 +209,8 @@ func (s *Server) TestDataSource(ctx context.Context, request TestDataSourceReque
 	}
 	if src.Config.CABundle != "" {
 		b, err := s.caBundles.Get(ctx, src.Config.CABundle)
-		if err != nil {
+		// A bundle deleted since leaves the system's roots: the probe says why it fails.
+		if gone := (*packages.Problem)(nil); err != nil && !(errors.As(err, &gone) && gone.Code == "not_found") {
 			return nil, err
 		}
 		roots.AppendCertsFromPEM([]byte(b.PEM))

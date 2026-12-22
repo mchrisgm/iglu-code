@@ -322,6 +322,32 @@ func (c *Checker) Direct(ctx context.Context, iglooID string) ([]string, error) 
 	return slices.Compact(out), nil
 }
 
+// CABundles are the CA bundles of the igloo's attached sources, which its
+// trust store needs for their TLS (spec §8.1).
+func (c *Checker) CABundles(ctx context.Context, iglooID string) ([]string, error) {
+	attached, err := c.Access.Attachments(ctx, iglooID)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, at := range attached {
+		if at.Status != "attached" {
+			continue
+		}
+		src, err := c.Catalog.Get(ctx, at.Source)
+		if errors.Is(err, errNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if src.Enabled && src.Config.CABundle != "" {
+			out = append(out, src.Config.CABundle)
+		}
+	}
+	return out, nil
+}
+
 // proxiedTarget is one allowlist entry of an attached source.
 type proxiedTarget struct{ entry, host, slug string }
 
