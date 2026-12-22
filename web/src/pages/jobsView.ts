@@ -83,6 +83,10 @@ export function timingOf(cron: string): Timing {
   return custom
 }
 
+const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' })
+/** A time field's "07:00" as the person's own clock writes it. */
+export const clockText = (time: string) => clock.format(new Date(`2026-01-01T${time}Z`))
+
 /** A cron line in words, or the line itself where no preset says it. */
 export function scheduleText(cron: string): string {
   const t = timingOf(cron)
@@ -90,13 +94,13 @@ export function scheduleText(cron: string): string {
     case 'hourly':
       return t.minute === '0' ? 'Every hour, on the hour' : `Every hour, ${t.minute} ${t.minute === '1' ? 'minute' : 'minutes'} past`
     case 'daily':
-      return `Every day at ${t.time}`
+      return `Every day at ${clockText(t.time)}`
     case 'weekdays':
-      return `Every weekday at ${t.time}`
+      return `Every weekday at ${clockText(t.time)}`
     case 'weekly':
-      return `Every ${weekdays[Number(t.weekday)]} at ${t.time}`
+      return `Every ${weekdays[Number(t.weekday)]} at ${clockText(t.time)}`
     case 'monthly':
-      return `Day ${t.monthday} of each month at ${t.time}`
+      return `Day ${t.monthday} of each month at ${clockText(t.time)}`
     default:
       return `Cron ${cron}`
   }
@@ -114,13 +118,13 @@ export function daysText(j: Pick<Job, 'starts_on' | 'ends_on'>): string {
   return j.starts_on ? `From ${dayText(j.starts_on)}` : j.ends_on ? `Until ${dayText(j.ends_on)}` : ''
 }
 
-/** A moment of a schedule on the clock of its own zone: "Wed, 23 Dec, 07:00". */
+/** A moment of a schedule on the clock of its own zone: "Wed 23 Dec, 07:00". */
 export function clockIn(tz: string, at: string): string {
-  const options: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }
+  const options: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }
   try {
-    return new Intl.DateTimeFormat('en-GB', { ...options, timeZone: tz }).format(new Date(at))
+    return new Intl.DateTimeFormat(undefined, { ...options, timeZone: tz }).format(new Date(at))
   } catch {
-    return dateFormat(options, 'en-GB')(at)
+    return dateFormat(options)(at)
   }
 }
 

@@ -255,7 +255,7 @@ function RunButtons({ job: j, act, canRun, primary }: { job: Job; act: JobAction
       )}
       {canRun && (!open || j.concurrency === 'queue') && (
         <Button variant={primary ? 'primary' : 'secondary'} icon="play" loading={act.busy === `run:${j.id}`} onClick={() => act.run(j)} data-tour="job-run">
-          Run now<span className="visually-hidden">: {j.name}</span>
+          Run now<span className="visually-hidden"> ({j.name})</span>
         </Button>
       )}
     </div>
@@ -304,9 +304,9 @@ function JobDetails({ job: j, owner, off, running, downloads, act, run, onRun, o
   ]
   return (
     <section aria-labelledby="job-title" className="jobs__section" data-tour="job-page">
-      <Button variant="ghost" className="jobs__back" onClick={onBack}>
+      <Link to="?tab=jobs" className="page__back jobs__back">
         All jobs in this igloo
-      </Button>
+      </Link>
       <div className="igloo-page__section-head">
         <h2 id="job-title" className="rows__long">
           {j.name}
@@ -517,7 +517,10 @@ function RunLog({ run, running, downloads }: { run: JobRun; running: boolean; do
   }, [view])
   return (
     <section aria-label="Log" className="jobs__log" data-tour="job-log">
-      <h4>Log</h4>
+      <div className="jobs__log-head">
+        <h4>Log</h4>
+        {(lines || live) && !failed && <p aria-live={q.trim() ? 'polite' : 'off'}>{view.words}</p>}
+      </div>
       {failed ? (
         <p className="notice" role="status">
           {failed}{' '}
@@ -530,7 +533,7 @@ function RunLog({ run, running, downloads }: { run: JobRun; running: boolean; do
       ) : (
         <>
           <div className="filters">
-            <TextField label="Search the log" type="search" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" spellCheck={false} maxLength={200} help={view.words} />
+            <TextField label="Search the log" type="search" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" spellCheck={false} maxLength={200} />
             <div className="page__actions">
               <Button aria-pressed={wrap} onClick={() => setWrap(!wrap)}>
                 Wrap lines

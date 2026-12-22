@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { commandText, cronOf, draftOf, formOf, jobTarget, lastText, logView, nextText, ranFor, runWords, scheduleText, timingOf, whenText, type Job, type JobLimits, type JobRun } from './jobsView'
+import { clockText, commandText, cronOf, draftOf, formOf, jobTarget, lastText, logView, nextText, ranFor, runWords, scheduleText, timingOf, whenText, type Job, type JobLimits, type JobRun } from './jobsView'
 
 const limits: JobLimits = { jobs: 'scheduled', max_concurrent: 2, max_hours: 8, max_schedules: 5, schedules: 1, tz: 'Europe/London' }
 const job = {
@@ -24,18 +24,18 @@ describe('the cron helper', () => {
     for (const cron of ['*/10 9-17 * * 1-5', '0 7 * 1 *', '0 7 1 * 1', '0 7,19 * * *', '99 7 * * *', '0 7 * * 8', 'nonsense']) expect(timingOf(cron)).toMatchObject({ every: 'custom', cron })
   })
   it('says a schedule in words', () => {
-    expect(scheduleText('0 7 * * 1-5')).toBe('Every weekday at 07:00')
-    expect(scheduleText('30 18 * * *')).toBe('Every day at 18:30')
-    expect(scheduleText('0 6 * * 0')).toBe('Every Sunday at 06:00')
-    expect(scheduleText('0 6 * * 7')).toBe('Every Sunday at 06:00')
-    expect(scheduleText('0 6 31 * *')).toBe('Day 31 of each month at 06:00')
+    expect(scheduleText('0 7 * * 1-5')).toBe(`Every weekday at ${clockText('07:00')}`)
+    expect(scheduleText('30 18 * * *')).toBe(`Every day at ${clockText('18:30')}`)
+    expect(scheduleText('0 6 * * 0')).toBe(`Every Sunday at ${clockText('06:00')}`)
+    expect(scheduleText('0 6 * * 7')).toBe(`Every Sunday at ${clockText('06:00')}`)
+    expect(scheduleText('0 6 31 * *')).toBe(`Day 31 of each month at ${clockText('06:00')}`)
     expect(scheduleText('0 * * * *')).toBe('Every hour, on the hour')
     expect(scheduleText('5 * * * *')).toBe('Every hour, 5 minutes past')
     expect(scheduleText('*/10 9-17 * * 1-5')).toBe('Cron */10 9-17 * * 1-5')
   })
   it('says when a job runs, with its time zone', () => {
-    expect(whenText(job)).toBe('Every weekday at 07:00, Europe/London')
-    expect(whenText({ ...job, enabled: false })).toBe('Every weekday at 07:00, Europe/London (switched off)')
+    expect(whenText(job)).toBe(`Every weekday at ${clockText('07:00')}, Europe/London`)
+    expect(whenText({ ...job, enabled: false })).toBe(`Every weekday at ${clockText('07:00')}, Europe/London (switched off)`)
     expect(whenText({ ...job, cron: '' })).toBe('Only when you run it')
   })
 })
