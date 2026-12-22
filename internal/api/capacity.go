@@ -39,7 +39,7 @@ func (s *Server) queued(ctx context.Context, id string) (igloos.Igloo, audit.Eve
 	if !held.Authorize(roles.Permission("ops.queue.manage"), on).Allowed {
 		return ig, audit.Event{}, &noIgloo, nil
 	}
-	if stop, err := s.barrierStop(ctx, session, ig.OwnerID.String(), barriers.Inspect); err != nil || stop != nil {
+	if stop, err := s.barrierStop(ctx, session, ig.OwnerID.String(), barriers.Inspect, barriers.Resource{Kind: barriers.Igloo, ID: ig.ID.String()}); err != nil || stop != nil {
 		return ig, audit.Event{}, &noIgloo, err
 	}
 	if time.Since(session.AuthenticatedAt) > s.stepUpWindow() {

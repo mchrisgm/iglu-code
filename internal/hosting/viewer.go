@@ -77,7 +77,7 @@ func (s *Service) MayView(ctx context.Context, site store.Site, user string) (bo
 		return false, err
 	}
 	if s.Barred != nil {
-		if barred, err := s.Barred(ctx, site.OwnerID.String(), user); err != nil || barred {
+		if barred, err := s.Barred(ctx, site.OwnerID.String(), user, site.ID.String()); err != nil || barred {
 			return false, err
 		}
 	}

@@ -50,7 +50,7 @@ func (s *Server) projectFor(ctx context.Context, id string) (projects.Project, i
 	// Across an information barrier from the owner a collaborator, or an
 	// admin looking in, has no such project (spec §5.9).
 	if !acc.Owner {
-		stop, err := s.barrierStop(ctx, session, p.OwnerID, barriers.Inspect)
+		stop, err := s.barrierStop(ctx, session, p.OwnerID, barriers.Inspect, barriers.Resource{Kind: barriers.Project, ID: p.ID})
 		if err != nil {
 			return p, session, projects.Access{}, manager, err
 		}
@@ -92,6 +92,14 @@ func (s *Server) projectDetail(ctx context.Context, p projects.Project, session 
 	if err != nil {
 		return ProjectDetail{}, err
 	}
+	// Two collaborators may stand across a barrier the owner is on neither
+	// side of: they do not see each other, or each other's igloos (spec §5.9).
+	barred, err := s.barredThings(ctx, session)
+	if err != nil {
+		return ProjectDetail{}, err
+	}
+	members = slices.DeleteFunc(members, func(m projects.Member) bool { return barred(m.UserID, "", "") })
+	igloos = slices.DeleteFunc(igloos, func(i projects.Igloo) bool { return barred(i.OwnerID, barriers.Igloo, i.ID) })
 	p.RepoCount, p.IglooCount = len(repos), len(igloos)
 	row := projectRow(p, session.UserID)
 	repoRows, memberRows, iglooRows, siteRows, activity := []any{}, []any{}, []any{}, []any{}, []any{}
@@ -156,13 +164,13 @@ func (s *Server) ListProjects(ctx context.Context, request ListProjectsRequestOb
 	if err != nil {
 		return nil, err
 	}
-	barred, err := s.barred(ctx, session)
+	barred, err := s.barredThings(ctx, session)
 	if err != nil {
 		return nil, err
 	}
 	rows := make([]any, 0, len(list))
 	for _, p := range list {
-		if !barred[p.OwnerID] {
+		if !barred(p.OwnerID, barriers.Project, p.ID) {
 			rows = append(rows, projectRow(p, session.UserID))
 		}
 	}
@@ -268,7 +276,7 @@ func (s *Server) GetProject(ctx context.Context, request GetProjectRequestObject
 	out, err := s.projectDetail(ctx, p, session, acc, manager)
 	if err == nil && s.barriers != nil && !acc.Owner {
 		var c *barriers.Crossing
-		if c, err = s.barriers.Between(ctx, session.UserID, p.OwnerID); c != nil {
+		if c, err = s.barriers.Between(ctx, session.UserID, p.OwnerID, barriers.Resource{Kind: barriers.Project, ID: p.ID}); c != nil {
 			row := crossingRow(*c)
 			out.Crossing = &row
 		}
@@ -405,9 +413,9 @@ func (s *Server) SetProjectMembers(ctx context.Context, request SetProjectMember
 		}
 		var stop *barriers.Stop
 		if session.UserID == p.OwnerID {
-			stop, err = s.barrierStop(ctx, session, id, barriers.Membership)
+			stop, err = s.barrierStop(ctx, session, id, barriers.Membership, barriers.Resource{Kind: barriers.Project, ID: p.ID})
 		} else if s.barriers != nil { // a manager: the barrier is the owner's, nothing for them to record
-			stop, err = s.barriers.Check(ctx, p.OwnerID, id)
+			stop, err = s.barriers.Check(ctx, p.OwnerID, id, barriers.Resource{Kind: barriers.Project, ID: p.ID})
 		}
 		if err != nil {
 			return nil, err

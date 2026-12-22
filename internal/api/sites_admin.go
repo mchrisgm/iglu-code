@@ -8,6 +8,7 @@ import (
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
+	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/hosting"
 )
 
@@ -25,13 +26,13 @@ func (s *Server) ListAdminSites(ctx context.Context, request ListAdminSitesReque
 		return nil, err
 	}
 	session, _ := currentSession(ctx)
-	barred, err := s.barred(ctx, session)
+	barred, err := s.barredThings(ctx, session)
 	if err != nil {
 		return nil, err
 	}
 	out := ListAdminSites200JSONResponse{Sites: []AdminSite{}}
 	for _, a := range all {
-		if barred[a.OwnerID.String()] { // admin inspection needs a crossing (spec §5.9)
+		if barred(a.OwnerID.String(), barriers.Site, a.ID.String()) { // admin inspection needs a crossing (spec §5.9)
 			continue
 		}
 		out.Sites = append(out.Sites, s.adminSite(ctx, a))

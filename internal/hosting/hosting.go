@@ -46,7 +46,8 @@ type Service struct {
 	Groups func(ctx context.Context, userID string) ([]GroupRef, error)
 	// Barred says whether an information barrier stands between a site's
 	// owner and a viewer (spec §5.9); nil means there are no barriers.
-	Barred func(ctx context.Context, owner, viewer string) (bool, error)
+	// A crossing to one of sites opens it.
+	Barred func(ctx context.Context, owner, viewer string, sites ...string) (bool, error)
 	// Blocked records an attempt a barrier stopped: actor tried to reach
 	// other through a site (spec §5.9). Nil records nothing.
 	Blocked func(ctx context.Context, actor, other, purpose string)

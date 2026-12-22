@@ -23,7 +23,8 @@ delivery are not part of Iglu.
 | `igloo.emergency_stop` | Each owner of an igloo an emergency stop reaches | An emergency stop is saving and stopping, stopping, or cutting off their igloos (warning, critical so it cannot be muted). Names no reason |
 | `alert.group_quota` | The group's owners | A group has used 90% or more of one of its pooled limits for the last hour; once a day for each limit (warning) |
 | `alert.barrier_attempts` | `barriers.manage` holders other than the person stopped | Someone was stopped by information barriers a fourth time in a day (warning) |
-| `barrier.report` | `barriers.manage` holders and the barrier's owner | A barrier comes into force while people are on both sides, naming them (warning) |
+| `barrier.report` | `barriers.manage` holders and the barrier's owner | People are on both sides of a barrier in force, naming them, or it cuts off something shared before (warning) |
+| `barrier.suspended` | The owner of the site or project, or the owners of the data source | An information barrier newly keeps people from it (warning) |
 | `barrier.crossing_pending` | `barriers.cross_approve` holders other than the person crossing | Someone asks to cross an information barrier, with whom, for how long and why (info) |
 | `barrier.crossing_decided` | The person who asked | Their crossing is approved (info), rejected or revoked (warning), with the note |
 | `role.activated` | Everyone holding the `admin` role (`roles.manage`), apart from the person who activated | Someone activates an eligible role |

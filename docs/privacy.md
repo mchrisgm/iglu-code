@@ -22,6 +22,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `audit_events` | user ids, name, IP and user agent (encrypted with the person's data key), UPN HMAC, roles | The audit log | Every action | `privacy.retention_audit_days`; personal fields shredded with the data key |
 | `barrier_crossings` | user ids, reasons | Approved crossings of information barriers | The person; approvers | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `barrier_events` | user ids of both sides | Crossings and blocked attempts | Iglu | Until the person is deleted (inactive viewers, suspended people, erasure) |
+| `barrier_suspensions` | user ids of owners and those kept out | What a barrier cuts off that was shared before | Iglu | Until it no longer crosses the barrier |
 | `barriers` | a user id: who made or changed it (owner) | Information barriers | Compliance | Until the object is deleted; the id stays a bare id once the person is gone |
 | `break_glass` | user id, TOTP secret (encrypted), password hash | The emergency account | Admins | Until break-glass is removed |
 | `change_requests` | author and decider ids, reasons, before and after | Change approval | Admins | Until the object is deleted; the id stays a bare id once the person is gone |

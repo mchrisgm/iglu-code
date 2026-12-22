@@ -28,9 +28,10 @@ func (q *Queries) AutoDecideReviewItems(ctx context.Context, arg AutoDecideRevie
 }
 
 const crossingCounterpart = `-- name: CrossingCounterpart :one
-SELECT coalesce(counterpart_json->>'id', '')::text FROM barrier_crossings WHERE id::text = $1::text
+SELECT coalesce(counterpart_json->>'owner', counterpart_json->>'id', '')::text FROM barrier_crossings WHERE id::text = $1::text
 `
 
+// The other person in a crossing: a resource's owner for one to a resource.
 func (q *Queries) CrossingCounterpart(ctx context.Context, id string) (string, error) {
 	row := q.db.QueryRow(ctx, crossingCounterpart, id)
 	var column_1 string
@@ -582,9 +583,10 @@ SELECT i.id, i.campaign_id, i.subject_type, i.subject_id, i.group_id, i.user_id,
        (SELECT max(gi.last_active_at) FROM igloos gi WHERE gi.owner_id = i.user_id)::timestamptz AS last_igloo_activity_at,
        coalesce((SELECT jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'version', p.version) ORDER BY p.name)
                  FROM group_policies gp JOIN policies p ON p.id = gp.policy_id WHERE gp.group_id = i.group_id), '[]')::jsonb AS group_policies,
-       coalesce((SELECT coalesce(cu.display_name, 'someone') || ', across ' || b.name
+       coalesce((SELECT coalesce(cu.display_name, 'someone') || CASE WHEN bc.counterpart_json->>'type' = 'resource'
+                     THEN ' (one ' || (bc.counterpart_json->>'kind') || ' only)' ELSE '' END || ', across ' || b.name
                  FROM barrier_crossings bc JOIN barriers b ON b.id = bc.barrier_id
-                 LEFT JOIN users cu ON cu.id::text = bc.counterpart_json->>'id'
+                 LEFT JOIN users cu ON cu.id::text = coalesce(bc.counterpart_json->>'owner', bc.counterpart_json->>'id')
                  WHERE i.subject_type = 'barrier_crossing' AND bc.id::text = i.subject_id), '')::text AS crossing_detail
 FROM access_review_items i
 JOIN access_review_campaigns c ON c.id = i.campaign_id
@@ -599,7 +601,7 @@ WHERE ($1::uuid IS NULL OR i.campaign_id = $1::uuid)
        AND i.user_id IS DISTINCT FROM $3::uuid
        -- Neither person in a crossing reviews it.
        AND NOT EXISTS (SELECT 1 FROM barrier_crossings bc WHERE i.subject_type = 'barrier_crossing' AND bc.id::text = i.subject_id
-                       AND bc.counterpart_json->>'id' = $3::uuid::text)
+                       AND coalesce(bc.counterpart_json->>'owner', bc.counterpart_json->>'id') = $3::uuid::text)
        AND (i.reviewer_id = $3::uuid OR i.reviewer_id IS NULL AND i.reviewer_pool = ANY ($4::text[]))))
 ORDER BY c.due_at, g.name NULLS LAST, u.display_name, i.subject_type, i.id
 `

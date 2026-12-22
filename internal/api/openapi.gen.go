@@ -402,6 +402,27 @@ func (e BarrierMode) Valid() bool {
 	}
 }
 
+// Defines values for BarrierCrossingResourceKind.
+const (
+	BarrierCrossingResourceKindIgloo   BarrierCrossingResourceKind = "igloo"
+	BarrierCrossingResourceKindProject BarrierCrossingResourceKind = "project"
+	BarrierCrossingResourceKindSite    BarrierCrossingResourceKind = "site"
+)
+
+// Valid indicates whether the value is a known member of the BarrierCrossingResourceKind enum.
+func (e BarrierCrossingResourceKind) Valid() bool {
+	switch e {
+	case BarrierCrossingResourceKindIgloo:
+		return true
+	case BarrierCrossingResourceKindProject:
+		return true
+	case BarrierCrossingResourceKindSite:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BarrierCrossingStatus.
 const (
 	BarrierCrossingStatusApproved BarrierCrossingStatus = "approved"
@@ -471,6 +492,27 @@ func (e BarrierEventPurpose) Valid() bool {
 	case BarrierEventPurposeSiteShare:
 		return true
 	case BarrierEventPurposeSiteView:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BarrierSuspensionKind.
+const (
+	BarrierSuspensionKindDataSource BarrierSuspensionKind = "data_source"
+	BarrierSuspensionKindProject    BarrierSuspensionKind = "project"
+	BarrierSuspensionKindSite       BarrierSuspensionKind = "site"
+)
+
+// Valid indicates whether the value is a known member of the BarrierSuspensionKind enum.
+func (e BarrierSuspensionKind) Valid() bool {
+	switch e {
+	case BarrierSuspensionKindDataSource:
+		return true
+	case BarrierSuspensionKindProject:
+		return true
+	case BarrierSuspensionKindSite:
 		return true
 	default:
 		return false
@@ -5826,28 +5868,40 @@ type Barrier struct {
 // BarrierMode block denies outright; crossing_required denies unless an approved crossing is active.
 type BarrierMode string
 
-// BarrierCrossing A time-boxed crossing of an information barrier between two people (spec §5.9).
+// BarrierCrossing A time-boxed crossing of an information barrier between two people, or by one to a resource of the other's (spec §5.9).
 type BarrierCrossing struct {
 	// Barrier A group or a person, by id and name.
 	Barrier NamedRef `json:"barrier"`
 
-	// Counterpart A group or a person, by id and name.
+	// Counterpart The person on the other side; for a crossing to a resource, its owner.
 	Counterpart NamedRef   `json:"counterpart"`
 	CreatedAt   time.Time  `json:"created_at"`
 	Days        int        `json:"days"`
 	DecidedAt   *time.Time `json:"decided_at,omitempty"`
 
 	// DecidedBy A group or a person, by id and name.
-	DecidedBy *NamedRef             `json:"decided_by,omitempty"`
-	ExpiresAt *time.Time            `json:"expires_at,omitempty"`
-	Id        openapi_types.UUID    `json:"id"`
-	Note      string                `json:"note"`
-	Reason    string                `json:"reason"`
-	Status    BarrierCrossingStatus `json:"status"`
+	DecidedBy *NamedRef          `json:"decided_by,omitempty"`
+	ExpiresAt *time.Time         `json:"expires_at,omitempty"`
+	Id        openapi_types.UUID `json:"id"`
+	Note      string             `json:"note"`
+	Reason    string             `json:"reason"`
+
+	// Resource The one igloo, hosted site or project the crossing opens. Left out for a crossing between the two people.
+	Resource *struct {
+		Id   openapi_types.UUID          `json:"id"`
+		Kind BarrierCrossingResourceKind `json:"kind"`
+
+		// Name Empty once the resource is gone.
+		Name string `json:"name"`
+	} `json:"resource,omitempty"`
+	Status BarrierCrossingStatus `json:"status"`
 
 	// User A group or a person, by id and name.
 	User NamedRef `json:"user"`
 }
+
+// BarrierCrossingResourceKind defines model for BarrierCrossing.Resource.Kind.
+type BarrierCrossingResourceKind string
 
 // BarrierCrossingStatus defines model for BarrierCrossing.Status.
 type BarrierCrossingStatus string
@@ -5887,6 +5941,25 @@ type BarrierEvent struct {
 
 // BarrierEventPurpose defines model for BarrierEvent.Purpose.
 type BarrierEventPurpose string
+
+// BarrierSuspension Something shared before a barrier stood in the way, and the people it now keeps out (spec §5.9).
+type BarrierSuspension struct {
+	Id   openapi_types.UUID    `json:"id"`
+	Kind BarrierSuspensionKind `json:"kind"`
+	Name string                `json:"name"`
+
+	// Owners Names of the people it belongs to.
+	Owners []string `json:"owners"`
+
+	// People Names of the people the barrier keeps from it.
+	People []string `json:"people"`
+
+	// Since When Iglu first found it crossing the barrier.
+	Since time.Time `json:"since"`
+}
+
+// BarrierSuspensionKind defines model for BarrierSuspension.Kind.
+type BarrierSuspensionKind string
 
 // BreakGlassSignIn defines model for BreakGlassSignIn.
 type BreakGlassSignIn struct {
@@ -9404,7 +9477,7 @@ type ProjectDetail struct {
 	CanShare  bool      `json:"can_share"`
 	CreatedAt time.Time `json:"created_at"`
 
-	// Crossing A time-boxed crossing of an information barrier between two people (spec §5.9).
+	// Crossing A time-boxed crossing of an information barrier between two people, or by one to a resource of the other's (spec §5.9).
 	Crossing    *BarrierCrossing `json:"crossing,omitempty"`
 	Description string           `json:"description"`
 
@@ -14404,6 +14477,9 @@ type ServerInterface interface {
 	// GetBarrierMembers Who is on each side of a barrier.
 	// (GET /api/admin/barriers/{id}/members)
 	GetBarrierMembers(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// ListBarrierSuspensions What a barrier suspends that was shared before it stood in the way.
+	// (GET /api/admin/barriers/{id}/suspended)
+	ListBarrierSuspensions(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// ListCABundles List CA bundles.
 	// (GET /api/admin/ca-bundles)
 	ListCABundles(w http.ResponseWriter, r *http.Request)
@@ -15334,7 +15410,7 @@ type ServerInterface interface {
 	// ListMyBarrierCrossings The crossings the signed-in person is part of.
 	// (GET /api/me/barrier-crossings)
 	ListMyBarrierCrossings(w http.ResponseWriter, r *http.Request)
-	// RequestBarrierCrossing Ask to cross an information barrier to work with someone.
+	// RequestBarrierCrossing Ask to cross an information barrier to work with someone, or to reach one thing of theirs.
 	// (POST /api/me/barrier-crossings)
 	RequestBarrierCrossing(w http.ResponseWriter, r *http.Request)
 	// GetMyData What Iglu holds about the signed-in person.
@@ -16684,6 +16760,32 @@ func (siw *ServerInterfaceWrapper) GetBarrierMembers(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetBarrierMembers(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBarrierSuspensions operation middleware
+func (siw *ServerInterfaceWrapper) ListBarrierSuspensions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBarrierSuspensions(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -30075,6 +30177,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/barriers/{id}", wrapper.GetBarrier)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/barriers/{id}", wrapper.ChangeBarrier)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/barriers/{id}/members", wrapper.GetBarrierMembers)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/barriers/{id}/suspended", wrapper.ListBarrierSuspensions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/data-access-report", wrapper.GetDataAccessReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/data-sources", wrapper.ListDataSources)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/data-sources", wrapper.CreateDataSource)
@@ -32416,6 +32519,72 @@ func (response GetBarrierMembers403JSONResponse) VisitGetBarrierMembersResponse(
 type GetBarrierMembers404JSONResponse Error
 
 func (response GetBarrierMembers404JSONResponse) VisitGetBarrierMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBarrierSuspensionsRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type ListBarrierSuspensionsResponseObject interface {
+	VisitListBarrierSuspensionsResponse(w http.ResponseWriter) error
+}
+
+type ListBarrierSuspensions200JSONResponse struct {
+	Suspended []BarrierSuspension `json:"suspended"`
+}
+
+func (response ListBarrierSuspensions200JSONResponse) VisitListBarrierSuspensionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBarrierSuspensions401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListBarrierSuspensions401JSONResponse) VisitListBarrierSuspensionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBarrierSuspensions403JSONResponse Error
+
+func (response ListBarrierSuspensions403JSONResponse) VisitListBarrierSuspensionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBarrierSuspensions404JSONResponse Error
+
+func (response ListBarrierSuspensions404JSONResponse) VisitListBarrierSuspensionsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -58586,7 +58755,7 @@ type SetProjectMembers200JSONResponse struct {
 	CanShare  bool      `json:"can_share"`
 	CreatedAt time.Time `json:"created_at"`
 
-	// Crossing A time-boxed crossing of an information barrier between two people (spec §5.9).
+	// Crossing A time-boxed crossing of an information barrier between two people, or by one to a resource of the other's (spec §5.9).
 	Crossing    *BarrierCrossing `json:"crossing,omitempty"`
 	Description string           `json:"description"`
 
@@ -60750,6 +60919,9 @@ type StrictServerInterface interface {
 	// GetBarrierMembers Who is on each side of a barrier.
 	// (GET /api/admin/barriers/{id}/members)
 	GetBarrierMembers(ctx context.Context, request GetBarrierMembersRequestObject) (GetBarrierMembersResponseObject, error)
+	// ListBarrierSuspensions What a barrier suspends that was shared before it stood in the way.
+	// (GET /api/admin/barriers/{id}/suspended)
+	ListBarrierSuspensions(ctx context.Context, request ListBarrierSuspensionsRequestObject) (ListBarrierSuspensionsResponseObject, error)
 	// ListCABundles List CA bundles.
 	// (GET /api/admin/ca-bundles)
 	ListCABundles(ctx context.Context, request ListCABundlesRequestObject) (ListCABundlesResponseObject, error)
@@ -61680,7 +61852,7 @@ type StrictServerInterface interface {
 	// ListMyBarrierCrossings The crossings the signed-in person is part of.
 	// (GET /api/me/barrier-crossings)
 	ListMyBarrierCrossings(ctx context.Context, request ListMyBarrierCrossingsRequestObject) (ListMyBarrierCrossingsResponseObject, error)
-	// RequestBarrierCrossing Ask to cross an information barrier to work with someone.
+	// RequestBarrierCrossing Ask to cross an information barrier to work with someone, or to reach one thing of theirs.
 	// (POST /api/me/barrier-crossings)
 	RequestBarrierCrossing(ctx context.Context, request RequestBarrierCrossingRequestObject) (RequestBarrierCrossingResponseObject, error)
 	// GetMyData What Iglu holds about the signed-in person.
@@ -62754,6 +62926,32 @@ func (sh *strictHandler) GetBarrierMembers(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetBarrierMembersResponseObject); ok {
 		if err := validResponse.VisitGetBarrierMembersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListBarrierSuspensions operation middleware
+func (sh *strictHandler) ListBarrierSuspensions(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request ListBarrierSuspensionsRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListBarrierSuspensions(ctx, request.(ListBarrierSuspensionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListBarrierSuspensions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListBarrierSuspensionsResponseObject); ok {
+		if err := validResponse.VisitListBarrierSuspensionsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

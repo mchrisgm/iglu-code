@@ -8640,6 +8640,42 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/admin/barriers/{id}/suspended:
+    get:
+      operationId: listBarrierSuspensions
+      summary: What a barrier suspends that was shared before it stood in the way.
+      description: |
+        Needs `barriers.manage` (spec §5.9). The hosted sites, projects and
+        data sources whose audience, collaborators or users the barrier now
+        cuts, newest first. Worked out when a barrier is saved and every 15
+        minutes; an entry goes once nothing of it crosses the barrier.
+      tags: [admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: What is suspended.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [suspended]
+                properties:
+                  suspended:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/BarrierSuspension"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/data-access-report:
     get:
       operationId: getDataAccessReport
@@ -10834,10 +10870,12 @@ paths:
           $ref: "#/components/responses/Error"
     post:
       operationId: requestBarrierCrossing
-      summary: Ask to cross an information barrier to work with someone.
+      summary: Ask to cross an information barrier to work with someone, or to reach one thing of theirs.
       description: |
         Spec §5.9. `counterpart` is the other person's email address, UPN or
-        sign-in name, since people across a barrier are hidden from pickers.
+        sign-in name, since people across a barrier are hidden from pickers;
+        or the link to one igloo, hosted site or project of theirs, and the
+        crossing then opens only that.
         The crossing waits for a `barriers.cross_approve` holder. 409
         `not_needed`, `not_crossable` or `duplicate` as for the admin route;
         422 `invalid` names the field.
@@ -10852,7 +10890,7 @@ paths:
               properties:
                 counterpart:
                   type: string
-                  maxLength: 320
+                  maxLength: 2000
                 reason:
                   type: string
                   maxLength: 1000
@@ -20509,7 +20547,7 @@ components:
           format: date-time
     BarrierCrossing:
       type: object
-      description: A time-boxed crossing of an information barrier between two people (spec §5.9).
+      description: A time-boxed crossing of an information barrier between two people, or by one to a resource of the other's (spec §5.9).
       required: [id, barrier, user, counterpart, reason, status, days, created_at, note]
       properties:
         id:
@@ -20520,7 +20558,23 @@ components:
         user:
           $ref: "#/components/schemas/NamedRef"
         counterpart:
-          $ref: "#/components/schemas/NamedRef"
+          description: The person on the other side; for a crossing to a resource, its owner.
+          allOf:
+            - $ref: "#/components/schemas/NamedRef"
+        resource:
+          type: object
+          description: The one igloo, hosted site or project the crossing opens. Left out for a crossing between the two people.
+          required: [kind, id, name]
+          properties:
+            kind:
+              type: string
+              enum: [igloo, site, project]
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+              description: Empty once the resource is gone.
         reason:
           type: string
         status:
@@ -20574,6 +20628,33 @@ components:
         updated_at:
           type: string
           format: date-time
+    BarrierSuspension:
+      type: object
+      description: Something shared before a barrier stood in the way, and the people it now keeps out (spec §5.9).
+      required: [kind, id, name, owners, people, since]
+      properties:
+        kind:
+          type: string
+          enum: [site, project, data_source]
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        owners:
+          type: array
+          description: Names of the people it belongs to.
+          items:
+            type: string
+        people:
+          type: array
+          description: Names of the people the barrier keeps from it.
+          items:
+            type: string
+        since:
+          type: string
+          format: date-time
+          description: When Iglu first found it crossing the barrier.
     BarrierDraft:
       type: object
       required: [name, mode, owner, enabled, side_a, side_b]

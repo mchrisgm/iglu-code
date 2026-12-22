@@ -276,7 +276,7 @@ func TestAViewerAcrossABarrierFromTheOwnerMayNotView(t *testing.T) {
 	if ok, err := f.svc.MayView(ctx, site, f.other); err != nil || !ok {
 		t.Fatalf("a named viewer with no barrier: %v, %v", ok, err)
 	}
-	f.svc.Barred = func(_ context.Context, owner, viewer string) (bool, error) {
+	f.svc.Barred = func(_ context.Context, owner, viewer string, _ ...string) (bool, error) {
 		return owner == f.owner && viewer == f.other, nil
 	}
 	var stopped []string

@@ -1,4 +1,4 @@
-import type { Barrier, BarrierCrossing, BarrierEvent } from '../api/client'
+import type { Barrier, BarrierCrossing, BarrierEvent, BarrierSuspension } from '../api/client'
 
 /** What the barrier editor holds: the body of POST and PATCH without the version. */
 export type BarrierDraft = {
@@ -43,6 +43,22 @@ export const modeHelp: Record<Barrier['mode'], string> = {
   crossing_required: 'People on opposite sides can work together only through a wall crossing compliance approves.',
   block: 'Nobody crosses this barrier, not even with approval.',
 }
+
+/** What a crossing opens: "Bob Brown with Pete Park", or "Bob Brown to Pete Park’s site margins". */
+export const crossingWords = (c: Pick<BarrierCrossing, 'user' | 'counterpart' | 'resource'>) =>
+  c.resource
+    ? `${c.user.name} to ${c.counterpart.name}’s ${c.resource.kind} ${c.resource.name || '(gone)'}`
+    : `${c.user.name} with ${c.counterpart.name}`
+
+const kindWords: Record<BarrierSuspension['kind'], string> = { site: 'Hosted site', project: 'Project', data_source: 'Data source' }
+
+/** "Hosted site margins of Pete Park". */
+export const suspensionTitle = (s: Pick<BarrierSuspension, 'kind' | 'name' | 'owners'>) =>
+  `${kindWords[s.kind]} ${s.name}${s.owners.length > 0 ? ` of ${s.owners.join(', ')}` : ''}`
+
+/** The people kept out by name, at most `most` of them. */
+export const suspendedPeople = (people: string[], most = 10) =>
+  people.length > most ? `${people.slice(0, most).join(', ')} and ${people.length - most} more` : people.join(', ')
 
 type Tone = 'running' | 'info' | 'danger' | 'neutral'
 

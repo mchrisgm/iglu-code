@@ -12,6 +12,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/forensics"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -95,9 +96,17 @@ func (s *Server) ListQuarantined(ctx context.Context, _ ListQuarantinedRequestOb
 	if err != nil {
 		return nil, err
 	}
+	session, _ := currentSession(ctx)
+	barred, err := s.barredThings(ctx, session)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]QuarantinedIgloo, len(all))
 	for i, r := range all {
 		out[i] = quarantinedOf(r)
+		if barred(r.OwnerID.String(), barriers.Igloo, r.ID.String()) {
+			out[i].Name, out[i].OwnerName, out[i].Reason = barrierHidden, barrierHidden, barrierHidden
+		}
 	}
 	return ListQuarantined200JSONResponse{Igloos: out, StopByDefault: stop}, nil
 }

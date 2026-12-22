@@ -134,7 +134,7 @@ func (s *Server) GetIgloo(ctx context.Context, request GetIglooRequestObject) (G
 	}
 	out = one[0]
 	if s.barriers != nil && ig.OwnerID.String() != session.UserID {
-		c, err := s.barriers.Between(ctx, session.UserID, ig.OwnerID.String())
+		c, err := s.barriers.Between(ctx, session.UserID, ig.OwnerID.String(), barriers.Resource{Kind: barriers.Igloo, ID: ig.ID.String()})
 		if err != nil {
 			return nil, err
 		}
@@ -672,7 +672,7 @@ func (s *Server) iglooFor(ctx context.Context, session identity.Session, id, per
 	if see {
 		// Admin inspection across an information barrier needs a crossing
 		// (spec §5.9); the igloo is then not there for them.
-		stop, err := s.barrierStop(ctx, session, ig.OwnerID.String(), barriers.Inspect)
+		stop, err := s.barrierStop(ctx, session, ig.OwnerID.String(), barriers.Inspect, barriers.Resource{Kind: barriers.Igloo, ID: ig.ID.String()})
 		if err != nil {
 			return ig, false, false, err
 		}

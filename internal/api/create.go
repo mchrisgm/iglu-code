@@ -221,7 +221,7 @@ func (s *Server) CreateIgloo(ctx context.Context, request CreateIglooRequestObje
 		}
 		if err == nil && acc.Member {
 			// A collaborator across a barrier from the owner has no access (spec §5.9).
-			stop, berr := s.barrierStop(ctx, session, p.OwnerID, barriers.Membership)
+			stop, berr := s.barrierStop(ctx, session, p.OwnerID, barriers.Membership, barriers.Resource{Kind: barriers.Project, ID: p.ID})
 			if berr != nil {
 				return nil, berr
 			}

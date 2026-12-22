@@ -3,6 +3,8 @@ package barriers
 import (
 	"context"
 	"errors"
+	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/mchrisgm/iglu-code/internal/groups"
@@ -185,5 +187,171 @@ func TestABlockBarrierComesBeforeACrossableOne(t *testing.T) {
 		if p, ok := errors.AsType[*Problem](err); !ok || p.Code != "not_crossable" {
 			t.Fatalf("request = %v", err)
 		}
+	}
+}
+
+// site gives owner a hosted site in an igloo of its own.
+func (f *firm) site(owner, name, exposure, audience string) string {
+	f.t.Helper()
+	igloo := f.id(`INSERT INTO igloos (owner_id, name) VALUES ($1, $2) RETURNING id::text`, f.ids[owner], name)
+	f.ids[name] = f.id(`INSERT INTO sites (igloo_id, owner_id, name, type, port, exposure, audience_json) VALUES ($1, $2, $3, 'live_port', 8501, $4, $5) RETURNING id::text`,
+		igloo, f.ids[owner], name, exposure, audience)
+	return f.ids[name]
+}
+
+func (f *firm) project(owner, name string, members ...string) string {
+	f.t.Helper()
+	f.ids[name] = f.id(`INSERT INTO projects (name, slug, owner_id) VALUES ($1, $1, $2) RETURNING id::text`, name, f.ids[owner])
+	for _, m := range members {
+		f.id(`INSERT INTO project_members (project_id, user_id) VALUES ($1, $2) RETURNING user_id::text`, f.ids[name], f.ids[m])
+	}
+	return f.ids[name]
+}
+
+func TestACrossingToAResourceOpensOnlyThat(t *testing.T) {
+	f := newFirm(t)
+	f.join("Rita", "Research")
+	f.join("Tom", "Trading")
+	f.join("Quinn")
+	margins := f.site("Tom", "margins", "iglu_users", `{"users": [], "groups": []}`)
+	limits := f.site("Tom", "limits", "iglu_users", `{"users": [], "groups": []}`)
+	f.barrier("wall", CrossingRequired, "Research", "Trading")
+	ctx, on := t.Context(), Resource{Site, margins}
+	c, err := f.s.Request(ctx, f.ids["Rita"], f.ids["Tom"], "We agree the margins together", 7, on)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Resource != on || c.ResourceName != "margins" || c.Counterpart != f.ids["Tom"] || c.CounterpartName != "Tom" {
+		t.Errorf("request = %+v", c)
+	}
+	if _, err := f.s.Request(ctx, f.ids["Rita"], f.ids["Tom"], "We agree the margins together", 7, on); err == nil {
+		t.Error("the same crossing was asked for twice")
+	}
+	if _, err := f.s.Decide(ctx, c.ID, f.ids["Tom"], true, ""); err == nil {
+		t.Error("the site's owner approved a crossing to it")
+	}
+	stopped := func(actor, other string, on ...Resource) bool {
+		t.Helper()
+		stop, err := f.s.Check(ctx, f.ids[actor], f.ids[other], on...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return stop != nil
+	}
+	if !stopped("Rita", "Tom", on) {
+		t.Error("a crossing opened before it was approved")
+	}
+	if _, err := f.s.Decide(ctx, c.ID, f.ids["Quinn"], true, ""); err != nil {
+		t.Fatal(err)
+	}
+	if stopped("Rita", "Tom", on) || stopped("Tom", "Rita", on) {
+		t.Error("the approved crossing does not open its site")
+	}
+	if !stopped("Rita", "Tom") || !stopped("Rita", "Tom", Resource{Site, limits}) || !stopped("Rita", "Tom", Resource{Project, margins}) {
+		t.Error("a crossing to one site opened something else")
+	}
+	if barred, err := f.s.Barred(ctx, f.ids["Rita"]); err != nil || !slices.Contains(barred, f.ids["Tom"]) {
+		t.Errorf("barred = %v, %v: a crossing to a site shows its owner", barred, err)
+	}
+	if opened, err := f.s.Opened(ctx, f.ids["Rita"]); err != nil || len(opened) != 1 || !opened[on] {
+		t.Errorf("opened = %v, %v", opened, err)
+	}
+	if badge, err := f.s.Between(ctx, f.ids["Rita"], f.ids["Tom"], on); err != nil || badge == nil || badge.ID != c.ID {
+		t.Errorf("badge on the site = %+v, %v", badge, err)
+	}
+	if badge, err := f.s.Between(ctx, f.ids["Rita"], f.ids["Tom"], Resource{Site, limits}); err != nil || badge != nil {
+		t.Errorf("badge on another site = %+v, %v", badge, err)
+	}
+	// A crossing between the two can still be asked for, and opens all of it.
+	if _, err := f.s.Request(ctx, f.ids["Rita"], f.ids["Tom"], "We now work on all of it", 7); err != nil {
+		t.Errorf("a crossing between the two after one to a site: %v", err)
+	}
+	if _, err := f.s.Revoke(ctx, c.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if !stopped("Rita", "Tom", on) {
+		t.Error("a revoked crossing still opens its site")
+	}
+}
+
+func TestANewBarrierReportsWhatItCutsOff(t *testing.T) {
+	f := newFirm(t)
+	ctx := t.Context()
+	f.join("Rita", "Research")
+	f.join("Ravi", "Research")
+	f.join("Tom", "Trading", "Desk")
+	f.join("Tess", "Trading", "Desk")
+	f.join("Quinn") // compliance: on no side, and exempt
+	f.site("Rita", "named", "iglu_users", `{"users": ["`+f.ids["Tom"]+`", "`+f.ids["Ravi"]+`"], "groups": []}`)
+	f.site("Rita", "grouped", "iglu_users", `{"users": [], "groups": ["`+f.ids["Desk"]+`"]}`)
+	f.site("Rita", "alone", "private", `{"users": ["`+f.ids["Tom"]+`"], "groups": []}`)
+	f.site("Ravi", "within", "iglu_users", `{"users": ["`+f.ids["Rita"]+`"], "groups": []}`)
+	model := f.project("Tom", "model", "Rita", "Tess", "Quinn")
+	f.project("Tom", "desk-only", "Tess")
+	prices := f.id(`INSERT INTO data_sources (slug, name, type, environment, classification, auth_modes_allowed, discoverable, barrier_side, owner_user_ids)
+		VALUES ('prices', 'Prices', 'postgres', 'prod', 'internal', '{service}', true, $1, ARRAY[$2::uuid]) RETURNING id::text`, f.ids["Trading"], f.ids["Quinn"])
+	for _, who := range []string{"Rita", "Tess"} {
+		f.id(`INSERT INTO data_access_grants (user_id, source_id, mode, auth_mode, expires_at) VALUES ($1, $2, 'read', 'service', now() + interval '7 days') RETURNING id::text`,
+			f.ids[who], prices)
+	}
+	f.barrier("wall", CrossingRequired, "Research", "Trading")
+	scan := func(exempt ...string) map[string][]string {
+		t.Helper()
+		b, err := f.s.Get(ctx, f.ids["wall"])
+		if err != nil {
+			t.Fatal(err)
+		}
+		fresh, err := f.s.Suspend(ctx, b, exempt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string][]string{}
+		for _, x := range fresh {
+			for _, p := range x.People {
+				for name, id := range f.ids {
+					if id == p {
+						out[x.Name] = append(out[x.Name], name)
+					}
+				}
+			}
+			slices.Sort(out[x.Name])
+		}
+		return out
+	}
+	want := map[string][]string{"named": {"Tom"}, "grouped": {"Tess", "Tom"}, "model": {"Rita"}, "Prices": {"Rita"}}
+	if got := scan(f.ids["Quinn"]); !reflect.DeepEqual(got, want) {
+		t.Errorf("cut off = %v, want %v", got, want)
+	}
+	if got := scan(f.ids["Quinn"]); len(got) != 0 {
+		t.Errorf("reported again: %v", got)
+	}
+	all, err := f.s.Suspended(ctx, f.ids["wall"])
+	if err != nil || len(all) != 4 {
+		t.Fatalf("the report = %+v, %v", all, err)
+	}
+	for _, x := range all {
+		if x.ID == model && (!slices.Equal(x.OwnerNames, []string{"Tom"}) || !slices.Equal(x.PeopleNames, []string{"Rita"}) || x.Kind != Project) {
+			t.Errorf("the project's line = %+v", x)
+		}
+	}
+	// Someone new to the group is reported alone; a crossing and a change of
+	// groups take lines away.
+	f.join("Theo", "Trading", "Desk")
+	if got := scan(); !reflect.DeepEqual(got, map[string][]string{"grouped": {"Theo"}}) {
+		t.Errorf("after Theo joined: %v", got)
+	}
+	f.crossing("wall", "Rita", "Tom", "7 days")
+	f.crossing("wall", "Rita", "Tess", "7 days")
+	f.crossing("wall", "Theo", "Rita", "7 days")
+	if got := scan(); len(got) != 0 {
+		t.Errorf("after the crossings: %v", got)
+	}
+	if all, err = f.s.Suspended(ctx, f.ids["wall"]); err != nil || len(all) != 1 || all[0].Name != "Prices" {
+		t.Errorf("after the crossings the report = %+v, %v; no crossing opens a data source", all, err)
+	}
+	f.id(`UPDATE barriers SET enabled = false WHERE id = $1 RETURNING id::text`, f.ids["wall"])
+	scan()
+	if all, err = f.s.Suspended(ctx, f.ids["wall"]); err != nil || len(all) != 0 {
+		t.Errorf("a barrier switched off still suspends %+v, %v", all, err)
 	}
 }

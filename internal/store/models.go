@@ -151,6 +151,16 @@ type BarrierSide struct {
 	GroupID   pgtype.UUID
 }
 
+type BarrierSuspension struct {
+	BarrierID pgtype.UUID
+	Kind      string
+	ObjectID  pgtype.UUID
+	Name      string
+	Owners    []pgtype.UUID
+	People    []pgtype.UUID
+	FoundAt   pgtype.Timestamptz
+}
+
 type BreakGlass struct {
 	OnlyRow       bool
 	UserID        pgtype.UUID

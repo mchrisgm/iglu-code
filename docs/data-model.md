@@ -951,7 +951,8 @@ and the rows go with their barrier.
 ### `barrier_crossings`
 
 Time-boxed crossings of a barrier (migration `00109`): who asked (`user_id`), the person
-or resource on the other side (`counterpart_json`), `reason`, `days` (1 to 30),
+or resource on the other side (`counterpart_json`: `{"type": "user", "id"}`, or
+`{"type": "resource", "kind", "id", "owner"}` with the kind `igloo`, `site` or `project`), `reason`, `days` (1 to 30),
 `status` (`pending`, `approved`, `rejected`, `revoked`), who decided (`approved_by`),
 `decided_at`, `decision_note` and `expires_at`, set on approval.
 
@@ -960,6 +961,13 @@ or resource on the other side (`counterpart_json`), `reason`, `days` (1 to 30),
 Each attempt a barrier stopped (migration `00109`): `barrier_id`, `actor_id`,
 `other_id`, `purpose` and `created_at`, for the barriers page's last 30 days and the
 anomaly rule.
+
+### `barrier_suspensions`
+
+What a barrier cuts off that was shared before it (migration `00570`): the `kind` (`site`,
+`project` or `data_source`), `object_id` and `name`, its `owners`, the `people` kept from
+it and when it was first found (`found_at`). A report, rebuilt by each scan; access is
+refused by the check at each door, never from this table.
 
 ## Operations
 

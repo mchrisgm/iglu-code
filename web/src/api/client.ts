@@ -204,4 +204,5 @@ export async function downloadJSON(path: string, body: unknown): Promise<{ blob:
 }
 export type Barrier = components['schemas']['Barrier']
 export type BarrierCrossing = components['schemas']['BarrierCrossing']
+export type BarrierSuspension = components['schemas']['BarrierSuspension']
 export type BarrierEvent = components['schemas']['BarrierEvent']

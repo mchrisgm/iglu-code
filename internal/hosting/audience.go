@@ -92,7 +92,7 @@ func (s *Service) barredAdditions(ctx context.Context, owner string, old store.S
 		if slices.Contains(had.Users, u) {
 			continue
 		}
-		barred, err := s.Barred(ctx, owner, u)
+		barred, err := s.Barred(ctx, owner, u, old.ID.String())
 		if err != nil {
 			return err
 		}
@@ -186,6 +186,14 @@ func (s *Service) Candidates(ctx context.Context, iglooID pgtype.UUID, q string,
 			out = append(out, Candidate{ID: id, Name: g.Name, Kind: "group"})
 		}
 	}
+	mine, err := db.SitesOfIgloo(ctx, ig.ID)
+	if err != nil {
+		return nil, err
+	}
+	sites := make([]string, len(mine))
+	for i, site := range mine {
+		sites[i] = site.ID.String()
+	}
 	people, err := db.ListUsers(ctx, store.ListUsersParams{Everywhere: l.Audience == "any_user", Groups: uuids(pool), Status: "active", Query: q, MaxRows: maxCandidates})
 	if err != nil {
 		return nil, err
@@ -195,7 +203,7 @@ func (s *Service) Candidates(ctx context.Context, iglooID pgtype.UUID, q string,
 			continue
 		}
 		if s.Barred != nil { // hidden, not refused: finding someone is no attempt (D-228)
-			if barred, err := s.Barred(ctx, ig.OwnerID.String(), p.ID.String()); err != nil {
+			if barred, err := s.Barred(ctx, ig.OwnerID.String(), p.ID.String(), sites...); err != nil {
 				return nil, err
 			} else if barred {
 				continue

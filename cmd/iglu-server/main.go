@@ -1103,8 +1103,12 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		return string(held["hosting.enabled"].Value) == "true"
 	}
 	sites = newSites(pool, cfg.keys, config, ents, auditLog, notices, dataCheck)
-	sites.Barred = func(ctx context.Context, owner, viewer string) (bool, error) {
-		return barredFor(ctx, barrierSvc, access, viewer, owner)
+	sites.Barred = func(ctx context.Context, owner, viewer string, ids ...string) (bool, error) {
+		on := make([]barriers.Resource, len(ids))
+		for i, id := range ids {
+			on[i] = barriers.Resource{Kind: barriers.Site, ID: id}
+		}
+		return barredFor(ctx, barrierSvc, access, viewer, owner, on...)
 	}
 	sites.Blocked = siteBlocked(pool, barrierSvc, access, auditLog, notices)
 	siteEdge := newEdge(ctx, cfg, sites, sessions, iglooRecords, monitor)
@@ -1237,8 +1241,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Done:      ctx.Done(),
 		Mock:      cfg.mock,
 	})
-	// Who directory sync put on both sides of a barrier (spec §5.9).
-	go monitor.Every(ctx, "barrier-report", 15*time.Minute, nil, app.ReportDualSided)
+	// Who directory sync put on both sides of a barrier, and what one cuts off
+	// that was shared before (spec §5.9).
+	go monitor.Every(ctx, "barrier-report", 15*time.Minute, nil, app.ReportBarriers)
 	// Workspace hosts never reach the API's routes, only the edge of its
 	// middleware: request ID, access log, recovery, rate limit (spec §20).
 	edge := api.Edge(workspaces, workspaceRatePerMinute, func() []netip.Prefix { return trustedProxies(config) })
@@ -1284,12 +1289,12 @@ func repoTokens(sessions *identity.Service, refreshers map[identity.Provider]ide
 
 // barredFor says whether an information barrier stands between actor and
 // other (spec §5.9). Holders of barriers.exempt are never stopped.
-func barredFor(ctx context.Context, b *barriers.Service, access *roles.Service, actor, other string) (bool, error) {
+func barredFor(ctx context.Context, b *barriers.Service, access *roles.Service, actor, other string, on ...barriers.Resource) (bool, error) {
 	held, err := access.Effective(ctx, actor, true)
 	if err != nil || slices.Contains(held.Names(), "barriers.exempt") {
 		return false, err
 	}
-	stop, err := b.Check(ctx, actor, other)
+	stop, err := b.Check(ctx, actor, other, on...)
 	return stop != nil, err
 }
 

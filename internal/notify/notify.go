@@ -64,6 +64,7 @@ const (
 	CrossingDecided       = "barrier.crossing_decided"
 	BarrierAttempts       = "alert.barrier_attempts"
 	BarrierReport         = "barrier.report"
+	BarrierSuspended      = "barrier.suspended"
 	DownloadPending       = "download.pending"
 	DownloadDecided       = "download.decided"
 	DownloadTaken         = "download.taken"
@@ -124,7 +125,8 @@ var Kinds = []Kind{
 	{CrossingPending, "Barrier crossings waiting for your decision", false},
 	{CrossingDecided, "Decisions on your barrier crossings", false},
 	{BarrierAttempts, "Someone stopped by information barriers more than 3 times in a day", false},
-	{BarrierReport, "People on both sides of a barrier when it is switched on", false},
+	{BarrierReport, "People on both sides of a barrier, and what a barrier cuts off that was shared before", false},
+	{BarrierSuspended, "Something of yours a new information barrier keeps people from", false},
 	{GroupQuotaHigh, "A team you look after using 90% of a pooled quota for an hour", false},
 	{TrainingDue, "Required training due to be taken again", false},
 	{TrainingOverdue, "Your required training, or a team member's, overdue", false},

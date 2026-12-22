@@ -10019,3 +10019,29 @@ real. D-180 to D-186 record what the fixes decided.
   does not update.
 - The file stays the person's, because extensions save machine settings there. One with
   comments, which Go's JSON reader does not take, is put aside as `.before-iglu`.
+
+## D-604: What a barrier cuts off, and crossings to one thing (§5.9)
+
+- **"Suspends them" is the check at each door, not a stored state.** A site, project or
+  data source shared before a barrier refuses the people across it the moment the barrier
+  is in force, and opens again when it is not. Changing the audience or the members would
+  lose what the owner set up, and a second switch could disagree with the barrier. So the
+  reconcile step keeps a report (`barrier_suspensions`) and tells the owners and
+  compliance about what is new. This settles what D-231 left open.
+- The report covers sites (named people, groups, the whole firm), project members, and
+  data grants and attachments. A policy rule that offers a tagged source to the wrong side
+  is not listed: evaluating every rule for everyone would be slow, and nobody across the
+  barrier gets anything from it. Shares and live collaboration come with P2.
+- Owners are told how many people the barrier keeps out, not who, because a group's
+  members may be news to them. Compliance sees the names.
+- **A crossing may open one igloo, site or project** (settles the rest of D-230 and
+  D-232). It is asked for by link, since the thing is hidden from whoever asks. It opens
+  that thing only, for the person who asked only, and its owner may not approve it. The
+  answer to a link that leads nowhere is the same as to one Iglu does not know.
+- No crossing opens a data source. §5.9's "with whom or which resource" is held back by
+  its own rule that a tagged source is never entitled to the other side.
+- The node and quarantine lists show an igloo across a barrier without its name, owner or
+  reason, instead of leaving it out: whoever empties the node must know it is there. Log
+  tails and the audit log are not filtered.
+- Left as they are: a request whose every approver is across a barrier waits until one is
+  not, or until someone with an organisation-wide role decides it.

@@ -218,6 +218,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ListBarriers":              "barriers.manage",
 	"GetBarrier":                "barriers.manage",
 	"GetBarrierMembers":         "barriers.manage",
+	"ListBarrierSuspensions":    "barriers.manage",
 	"ListBarrierEvents":         "barriers.manage",
 	"CreateBarrier":             "barriers.manage",
 	"ChangeBarrier":             "barriers.manage",
@@ -421,7 +422,8 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	// An operation on a person ({user} in its path) is about their part of
 	// the organisation, so a role limited to that part is enough for it.
 	var on roles.Resource
-	var person, what string // whom the operation is about, for barrier_check
+	var person, what string       // whom the operation is about, for barrier_check
+	var thing []barriers.Resource // and what of theirs, which a crossing may open
 	if target := r.PathValue("user"); target != "" {
 		person, what = target, "person"
 		if on, err = s.roles.ResourceOf(ctx, target); err != nil {
@@ -434,7 +436,7 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	if target := r.PathValue("igloo"); target != "" && s.igloos != nil {
 		ig, err := s.igloos.Get(ctx, target)
 		if err == nil {
-			person, what = ig.OwnerID.String(), "igloo"
+			person, what, thing = ig.OwnerID.String(), "igloo", []barriers.Resource{{Kind: barriers.Igloo, ID: ig.ID.String()}}
 			on, err = s.roles.ResourceOf(ctx, person)
 		}
 		if err != nil && !errors.Is(err, igloos.ErrNotFound) {
@@ -448,7 +450,7 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	if target := r.PathValue("site"); target != "" && s.hosting != nil {
 		site, _, err := s.hosting.Get(ctx, target)
 		if err == nil {
-			person, what = site.OwnerID.String(), "site"
+			person, what, thing = site.OwnerID.String(), "site", []barriers.Resource{{Kind: barriers.Site, ID: site.ID.String()}}
 			on, err = s.roles.ResourceOf(ctx, person)
 		}
 		if err != nil && !errors.Is(err, hosting.ErrNotFound) {
@@ -501,7 +503,7 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	// barrier_check of spec §5.9, after the permission: across a barrier the
 	// thing is not there. Taking access away still works across one.
 	if person != "" && !barrierLess[operation] {
-		stop, err := s.barrierStop(ctx, session, person, barriers.Inspect)
+		stop, err := s.barrierStop(ctx, session, person, barriers.Inspect, thing...)
 		var unknown *groups.Problem // the handler answers for a person who does not exist
 		if err != nil && !errors.As(err, &unknown) {
 			slog.ErrorContext(ctx, "permission check failed", "event", "authz.check_failed", "error", err.Error())

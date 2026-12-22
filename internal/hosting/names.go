@@ -191,6 +191,19 @@ func (s *Service) origin(name, zone string) string {
 	return scheme + "://" + host
 }
 
+// At is the site hosted at a host name, or ErrNotFound.
+func (s *Service) At(ctx context.Context, host string) (store.Site, error) {
+	name, ok := strings.CutSuffix(strings.ToLower(host), "."+s.zone())
+	if !ok {
+		return store.Site{}, ErrNotFound
+	}
+	site, err := store.New(s.pool).SiteByName(ctx, name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return site, err
+}
+
 func (s *Service) zone() string {
 	var zone string
 	_ = s.Settings.Decode("hosting.web_zone", &zone) // empty when unreadable: nothing is hosted

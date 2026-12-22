@@ -1,14 +1,18 @@
 package api
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/capacity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/projects"
@@ -354,7 +358,7 @@ func TestBarrierStopsAreListedAlertedAndBothSidesReported(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 {
-		if err := s.ReportDualSided(ctx); err != nil {
+		if err := s.ReportBarriers(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -474,5 +478,147 @@ func TestAdminListsLeaveOutOwnersAcrossABarrier(t *testing.T) {
 	}
 	if people, named := seen(); people != 0 || named != 0 {
 		t.Errorf("across the barrier: %d top people, Pete named %d times", people, named)
+	}
+}
+
+// Someone may cross to one site or project by its link, which opens only
+// that; and a new barrier reports what it cuts off (spec §5.9).
+func TestACrossingByLinkOpensOneThingAndANewBarrierIsReported(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	signIn(t, s, "microsoft", "alice")
+	bob := signIn(t, s, "microsoft", "bob")
+	carol := signIn(t, s, "microsoft", "carol") // admin: may inspect sites and see quarantined igloos
+	quinn := signIn(t, s, "microsoft", "quinn")
+	research, trading := twoGroups(t, pool)
+	aliceID, bobID, carolID, quinnID := userID(t, pool, "Alice Adams"), userID(t, pool, "Bob Brown"), userID(t, pool, "Carol Clark"), userID(t, pool, "Quinn Quist")
+	igloo := hostingIgloo(t, s, pool) // Alice's
+	s.projects = projects.New(pool)
+	one := func(sql string, args ...any) (id string) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, sql, args...).Scan(&id); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+		return id
+	}
+	site := one(`INSERT INTO sites (igloo_id, owner_id, name, type, port, exposure, audience_json, state)
+		VALUES ($1, $2, 'margins', 'live_port', 8501, 'iglu_users', jsonb_build_object('users', jsonb_build_array($3::text), 'groups', '[]'::jsonb), 'live') RETURNING id::text`, igloo, aliceID, bobID)
+	project := one(`INSERT INTO projects (name, slug, owner_id) VALUES ('Model', 'model', $1) RETURNING id::text`, aliceID)
+	one(`INSERT INTO project_members (project_id, user_id) VALUES ($1, $2) RETURNING user_id::text`, project, bobID)
+	one(`INSERT INTO group_members (group_id, user_id) VALUES ($1, $2) RETURNING user_id::text`, trading, aliceID)
+	for _, who := range []string{bobID, carolID} {
+		one(`INSERT INTO group_members (group_id, user_id) VALUES ($1, $2) RETURNING user_id::text`, research, who)
+	}
+
+	rec := send(s, http.MethodPost, "/api/admin/barriers", `{"name":"Research and Trading","mode":"crossing_required","owner":"`+quinnID+
+		`","enabled":true,"side_a":["`+research+`"],"side_b":["`+trading+`"]}`, quinn)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("barrier = %d %s", rec.Code, rec.Body)
+	}
+	barrier := decode[Barrier](t, rec).Id.String()
+	suspended := func() string {
+		t.Helper()
+		rec := call(s, http.MethodGet, "/api/admin/barriers/"+barrier+"/suspended", quinn)
+		var out []string
+		for _, x := range decode[ListBarrierSuspensions200JSONResponse](t, rec).Suspended {
+			out = append(out, string(x.Kind)+" "+x.Name+" of "+strings.Join(x.Owners, "+")+" from "+strings.Join(x.People, "+"))
+		}
+		slices.Sort(out)
+		return strings.Join(out, "; ")
+	}
+	if got := suspended(); got != "project Model of Alice Adams from Bob Brown; site margins of Alice Adams from Bob Brown" {
+		t.Errorf("suspended = %q", got)
+	}
+	if n := one(`SELECT count(*)::text FROM notifications WHERE user_id = $1 AND kind = 'barrier.suspended'`, aliceID); n != "2" {
+		t.Errorf("Alice was told %s times, want 2", n)
+	}
+	if n := one(`SELECT count(*)::text FROM notifications WHERE user_id = $1 AND kind = 'barrier.report'`, quinnID); n != "1" {
+		t.Errorf("compliance was told %s times, want 1", n)
+	}
+	if err := s.ReportBarriers(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := one(`SELECT count(*)::text FROM notifications WHERE kind IN ('barrier.suspended', 'barrier.report')`); n != "3" {
+		t.Errorf("%s notices after a second look, want 3", n)
+	}
+
+	// Bob asks for the site and the project by their links.
+	mine := "/api/me/barrier-crossings"
+	ask := func(link string) (int, BarrierCrossing) {
+		t.Helper()
+		body, _ := json.Marshal(map[string]any{"counterpart": link, "reason": "We agree the margins together", "days": 7})
+		rec := send(s, http.MethodPost, mine, string(body), bob)
+		return rec.Code, decode[BarrierCrossing](t, rec)
+	}
+	for _, link := range []string{"https://nothing.apps.firm.internal/", "https://example.com/margins", "/igloos/" + project, "/projects/not-an-id"} {
+		if code, _ := ask(link); code != http.StatusUnprocessableEntity {
+			t.Errorf("a link to nothing, %s = %d", link, code)
+		}
+	}
+	code, c := ask("https://margins.apps.firm.internal/today?day=1")
+	if code != http.StatusCreated || c.Resource == nil || c.Resource.Kind != BarrierCrossingResourceKindSite || c.Resource.Name != "margins" || c.Counterpart.Name != "Alice Adams" {
+		t.Fatalf("asking for the site = %d %+v", code, c)
+	}
+	see := func() (viewsSite bool, projectCode int) {
+		t.Helper()
+		row, _, err := s.hosting.Get(ctx, site)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if viewsSite, err = s.hosting.MayView(ctx, row.Site, bobID); err != nil {
+			t.Fatal(err)
+		}
+		return viewsSite, call(s, http.MethodGet, "/api/projects/"+project, bob).Code
+	}
+	s.hosting.Barred = func(ctx context.Context, owner, viewer string, sites ...string) (bool, error) {
+		on := make([]barriers.Resource, len(sites))
+		for i, id := range sites {
+			on[i] = barriers.Resource{Kind: barriers.Site, ID: id}
+		}
+		stop, err := s.barriers.Check(ctx, viewer, owner, on...)
+		return stop != nil, err
+	}
+	if site, project := see(); site || project != http.StatusNotFound {
+		t.Errorf("before the decision: site %t, project %d", site, project)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/barrier-crossings/"+c.Id.String()+"/approve", `{}`, quinn); rec.Code != http.StatusOK {
+		t.Fatalf("approving = %d %s", rec.Code, rec.Body)
+	}
+	if site, project := see(); !site || project != http.StatusNotFound {
+		t.Errorf("with a crossing to the site: site %t, project %d", site, project)
+	}
+	if err := s.ReportBarriers(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := suspended(); got != "project Model of Alice Adams from Bob Brown" {
+		t.Errorf("suspended with the crossing = %q", got)
+	}
+	code, c = ask("https://iglu.firm.example/projects/" + project)
+	if code != http.StatusCreated || c.Resource == nil || c.Resource.Kind != BarrierCrossingResourceKindProject {
+		t.Fatalf("asking for the project = %d %+v", code, c)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/barrier-crossings/"+c.Id.String()+"/approve", `{}`, quinn); rec.Code != http.StatusOK {
+		t.Fatalf("approving = %d %s", rec.Code, rec.Body)
+	}
+	got := decode[ProjectDetail](t, call(s, http.MethodGet, "/api/projects/"+project, bob))
+	if got.Crossing == nil || got.Crossing.Resource == nil || got.Crossing.Resource.Name != "Model" {
+		t.Errorf("the project's badge = %+v", got.Crossing)
+	}
+	if rec := call(s, http.MethodGet, "/api/projects", bob); !strings.Contains(rec.Body.String(), `"Model"`) {
+		t.Errorf("Bob's projects = %s", rec.Body)
+	}
+	if rec := call(s, http.MethodGet, "/api/admin/barrier-crossings/export", quinn); !strings.Contains(rec.Body.String(), ",Alice Adams,site,margins,") {
+		t.Errorf("export = %s", rec.Body)
+	}
+
+	// Carol, on the other side, may not look into the site, and sees a
+	// quarantined igloo without whose it is.
+	if rec := send(s, http.MethodPost, "/api/admin/sites/"+site+"/inspect", `{"reason":"A complaint about it"}`, carol); rec.Code != http.StatusNotFound {
+		t.Errorf("inspecting across the barrier = %d %s", rec.Code, rec.Body)
+	}
+	one(`UPDATE igloos SET status = 'quarantined', quarantine_json = '{"reason":"odd traffic from Alice"}' WHERE id = $1 RETURNING id::text`, igloo)
+	list := call(s, http.MethodGet, "/api/admin/quarantine", carol)
+	if q := decode[ListQuarantined200JSONResponse](t, list); len(q.Igloos) != 1 || q.Igloos[0].Name != barrierHidden || strings.Contains(list.Body.String(), "Alice") {
+		t.Errorf("quarantined = %d %s", list.Code, list.Body)
 	}
 }

@@ -5177,6 +5177,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/barriers/{id}/suspended": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a barrier suspends that was shared before it stood in the way.
+         * @description Needs `barriers.manage` (spec §5.9). The hosted sites, projects and
+         *     data sources whose audience, collaborators or users the barrier now
+         *     cuts, newest first. Worked out when a barrier is saved and every 15
+         *     minutes; an entry goes once nothing of it crosses the barrier.
+         */
+        get: operations["listBarrierSuspensions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/data-access-report": {
         parameters: {
             query?: never;
@@ -6272,9 +6295,11 @@ export interface paths {
         get: operations["listMyBarrierCrossings"];
         put?: never;
         /**
-         * Ask to cross an information barrier to work with someone.
+         * Ask to cross an information barrier to work with someone, or to reach one thing of theirs.
          * @description Spec §5.9. `counterpart` is the other person's email address, UPN or
-         *     sign-in name, since people across a barrier are hidden from pickers.
+         *     sign-in name, since people across a barrier are hidden from pickers;
+         *     or the link to one igloo, hosted site or project of theirs, and the
+         *     crossing then opens only that.
          *     The crossing waits for a `barriers.cross_approve` holder. 409
          *     `not_needed`, `not_crossable` or `duplicate` as for the admin route;
          *     422 `invalid` names the field.
@@ -12311,13 +12336,23 @@ export interface components {
             /** Format: date-time */
             at: string;
         };
-        /** @description A time-boxed crossing of an information barrier between two people (spec §5.9). */
+        /** @description A time-boxed crossing of an information barrier between two people, or by one to a resource of the other's (spec §5.9). */
         BarrierCrossing: {
             /** Format: uuid */
             id: string;
             barrier: components["schemas"]["NamedRef"];
             user: components["schemas"]["NamedRef"];
+            /** @description The person on the other side; for a crossing to a resource, its owner. */
             counterpart: components["schemas"]["NamedRef"];
+            /** @description The one igloo, hosted site or project the crossing opens. Left out for a crossing between the two people. */
+            resource?: {
+                /** @enum {string} */
+                kind: "igloo" | "site" | "project";
+                /** Format: uuid */
+                id: string;
+                /** @description Empty once the resource is gone. */
+                name: string;
+            };
             reason: string;
             /** @enum {string} */
             status: "pending" | "approved" | "expired" | "rejected" | "revoked";
@@ -12349,6 +12384,23 @@ export interface components {
             version: number;
             /** Format: date-time */
             updated_at: string;
+        };
+        /** @description Something shared before a barrier stood in the way, and the people it now keeps out (spec §5.9). */
+        BarrierSuspension: {
+            /** @enum {string} */
+            kind: "site" | "project" | "data_source";
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description Names of the people it belongs to. */
+            owners: string[];
+            /** @description Names of the people the barrier keeps from it. */
+            people: string[];
+            /**
+             * Format: date-time
+             * @description When Iglu first found it crossing the barrier.
+             */
+            since: string;
         };
         BarrierDraft: {
             /** @description 1 to 100 characters, unique whatever the case. */
@@ -21129,6 +21181,33 @@ export interface operations {
                         side_a: components["schemas"]["NamedRef"][];
                         side_b: components["schemas"]["NamedRef"][];
                         both: components["schemas"]["NamedRef"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listBarrierSuspensions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What is suspended. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        suspended: components["schemas"]["BarrierSuspension"][];
                     };
                 };
             };
