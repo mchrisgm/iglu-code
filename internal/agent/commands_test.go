@@ -171,7 +171,7 @@ func TestCommandsTypedInZshAreReported(t *testing.T) {
 	}
 	hook, _ := os.ReadFile(filepath.Join(c.Root, hookFile))
 	home := t.TempDir()
-	if err := os.WriteFile(filepath.Join(home, ".zshrc"), []byte("setopt HIST_IGNORE_SPACE\n"+strings.ReplaceAll(string(hook), agentapi.CommandSocket, c.Socket)), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(home, ".zshrc"), []byte("setopt HIST_IGNORE_SPACE\n"+strings.ReplaceAll(string(hook), agentapi.CommandSocket, c.Socket)), 0o600); err != nil { //nolint:gosec // the test's own folder
 		t.Fatal(err)
 	}
 	sh := exec.CommandContext(ctx, "zsh", "-i")

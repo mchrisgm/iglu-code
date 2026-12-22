@@ -9,7 +9,7 @@ of them can run side by side are under "P2 order of work".
 
 ## Open pull requests
 
-- P2 row 3: command auditing (§12.13), from `feat/p2-12.13-command-auditing`.
+- [#390](https://github.com/mchrisgm/iglu-code/pull/390) P2 row 3: command auditing (§12.13).
 
 ## Merged pull requests
 
@@ -888,7 +888,7 @@ Mock mode, tests and docs land with the row. The issues named in a row close wit
 |---|---|---|---|---|
 | 1 | Scheduled and long-running jobs: definitions, runs, the scheduler, the agent's job units, admission, after-run, the Jobs tab and My jobs; jobs in search, bundles and the live console ([#295](https://github.com/mchrisgm/iglu-code/issues/295), part of [#315](https://github.com/mchrisgm/iglu-code/issues/315) and [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §23, §12.9 | none | done ([#385](https://github.com/mchrisgm/iglu-code/pull/385)); D-623 to D-627 |
 | 2 | Usage metering and chargeback: samples, hourly rows, billing group choice, rates, budgets with hard stop and top-ups, My usage, finance reports, the Dashboard widget, always-on sites and usage in access reviews ([#290](https://github.com/mchrisgm/iglu-code/issues/290), part of [#285](https://github.com/mchrisgm/iglu-code/issues/285)); a budget's hard stop also holds job starts (§23.3, [#383](https://github.com/mchrisgm/iglu-code/issues/383)) | §14, §24.5 | 1 | done ([#387](https://github.com/mchrisgm/iglu-code/pull/387)); D-628 to D-631. Archive storage stays 0 until row 8; GPU hours and Windows hours fill in with rows 20 and 21 |
-| 3 | Command auditing: the shell hook, redaction, `command_events` with its own retention, audited reads for `command_auditor`, the notices, commands in the privacy tools | §12.13 | none | in review; D-632 to D-635. The person behind a command in a shared session comes with row 22 |
+| 3 | Command auditing: the shell hook, redaction, `command_events` with its own retention, audited reads for `command_auditor`, the notices, commands in the privacy tools | §12.13 | none | in review ([#390](https://github.com/mchrisgm/iglu-code/pull/390)); D-632 to D-635. The person behind a command in a shared session comes with row 22 |
 | 4 | Encryption-at-rest checks: the host script, `iglu-admin storage import-check`, the status card, `REQUIRE_ENCRYPTED_STORAGE`, the staging-volume check, key management docs | §18 | none | |
 | 5 | Anomaly detection and alerts: rules under change approval, evaluator and baselines, actions, the Alerts page, the webhook; alerts in search and the live console (rest of [#315](https://github.com/mchrisgm/iglu-code/issues/315), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §17 | 1, 2, 3 | |
 | 6 | Read-only sharing and support access: shares, the file viewer, "Shared with me", reasoned and time-limited support access (part of [#280](https://github.com/mchrisgm/iglu-code/issues/280) and [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.14, §20 | none | |
