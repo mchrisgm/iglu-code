@@ -378,7 +378,7 @@ func TestBakeUnpacksExportedRuntimesWithTheMarker(t *testing.T) {
 	if err := rt.Bake(t.Context(), dir); err != nil {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile(filepath.Join(root, "python", "3.12.8", marker))
+	got, err := os.ReadFile(filepath.Join(root, "python", "3.12.8", marker)) //nolint:gosec // a test folder
 	if err != nil || strings.TrimSpace(string(got)) != sum(art) {
 		t.Fatalf("marker %q %v", got, err)
 	}
