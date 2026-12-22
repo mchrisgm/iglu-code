@@ -703,6 +703,7 @@ type IglooDefinition struct {
 	CreatedBy    pgtype.UUID
 	CreatedAt    pgtype.Timestamptz
 	DataJson     []byte
+	SitesJson    []byte
 }
 
 type IglooEvent struct {

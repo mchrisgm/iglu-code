@@ -107,7 +107,8 @@ SELECT sqlc.embed(i), c.name AS campaign_name, c.due_at, c.status AS campaign_st
                  WHERE i.subject_type = 'barrier_crossing' AND bc.id::text = i.subject_id), '')::text AS crossing_detail,
        coalesce((SELECT ds.name || ' (' || replace(dg.mode, '_', '-') || ')'
                  FROM data_access_grants dg JOIN data_sources ds ON ds.id = dg.source_id
-                 WHERE i.subject_type = 'data_grant' AND dg.id::text = i.subject_id), '')::text AS data_detail
+                 WHERE i.subject_type = 'data_grant' AND dg.id::text = i.subject_id), '')::text AS data_detail,
+       coalesce((SELECT s.name FROM sites s WHERE i.subject_type = 'site' AND s.id::text = i.subject_id), '')::text AS site_detail
 FROM access_review_items i
 JOIN access_review_campaigns c ON c.id = i.campaign_id
 LEFT JOIN groups g ON g.id = i.group_id
@@ -119,10 +120,18 @@ WHERE (sqlc.narg(campaign)::uuid IS NULL OR i.campaign_id = sqlc.narg(campaign):
   AND (sqlc.narg(item)::uuid IS NULL OR i.id = sqlc.narg(item)::uuid)
   AND (sqlc.narg(reviewer)::uuid IS NULL OR (c.status = 'open'
        AND i.user_id IS DISTINCT FROM sqlc.narg(reviewer)::uuid
+       -- Nobody reviews a role they hold through its group.
+       AND NOT (i.subject_type = 'role_assignment' AND i.group_id IS NOT NULL
+                AND i.group_id IN (SELECT g FROM role_groups_of(sqlc.narg(reviewer)::uuid) AS g))
        -- Neither person in a crossing reviews it.
        AND NOT EXISTS (SELECT 1 FROM barrier_crossings bc WHERE i.subject_type = 'barrier_crossing' AND bc.id::text = i.subject_id
                        AND coalesce(bc.counterpart_json->>'owner', bc.counterpart_json->>'id') = sqlc.narg(reviewer)::uuid::text)
-       AND (i.reviewer_id = sqlc.narg(reviewer)::uuid OR i.reviewer_id IS NULL AND i.reviewer_pool = ANY (@pools::text[]))))
+       AND (i.reviewer_id = sqlc.narg(reviewer)::uuid OR i.reviewer_id IS NULL AND i.reviewer_pool = ANY (@pools::text[])
+            -- A linked group's members are shown to whoever reviews the group.
+            OR i.subject_type = 'external_member' AND EXISTS (SELECT 1 FROM access_review_items m
+                WHERE m.campaign_id = i.campaign_id AND m.group_id = i.group_id AND m.subject_type <> 'external_member'
+                  AND m.user_id IS DISTINCT FROM sqlc.narg(reviewer)::uuid
+                  AND (m.reviewer_id = sqlc.narg(reviewer)::uuid OR m.reviewer_id IS NULL AND m.reviewer_pool = ANY (@pools::text[]))))))
 ORDER BY c.due_at, g.name NULLS LAST, u.display_name, i.subject_type, i.id;
 
 -- name: LockReviewItem :one
@@ -202,3 +211,14 @@ WHERE g.revoked_at IS NULL AND g.expires_at > now() ORDER BY s.name, g.approved_
 -- name: RevokeReviewedDataGrant :execrows
 UPDATE data_access_grants SET revoked_at = now(), revoked_by = sqlc.narg(revoked_by)::uuid
 WHERE id::text = @id::text AND revoked_at IS NULL AND expires_at > now();
+
+-- name: ReviewFirmSites :many
+-- Sites shared firm-wide that are older than the given time.
+SELECT id, owner_id FROM sites
+WHERE ended_at IS NULL AND exposure = 'firm' AND (expires_at IS NULL OR expires_at > now())
+  AND created_at < @before
+ORDER BY name;
+
+-- name: HoldsRolesThrough :one
+-- Whether the person holds the roles given to this group.
+SELECT EXISTS (SELECT 1 FROM role_groups_of(@person::uuid) AS g WHERE g = @group_id::uuid);

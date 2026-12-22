@@ -1,9 +1,11 @@
 import { useId, useState, type FormEvent } from 'react'
 import { ApiError, getJSON, sendJSON, type GroupDetail } from '../api/client'
 import { Button, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
-import { byGroup, decidable, trainingWords, decisionWords, dueWords, filtered, howWords, inactive, noFilter, progress, type Filter, type ReviewItem } from './reviewView'
+import { byGroup, decidable, trainingWords, decisionWords, dueWords, filtered, givesWords, howWords, inactive, noFilter, progress, removalWords, type Filter, type ReviewItem } from './reviewView'
 import './shell.css'
 import { useLoad } from './useLoad'
+
+type Mine = { items: ReviewItem[]; removes_at_once: boolean }
 
 const date = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' }) : 'Never')
 
@@ -14,13 +16,13 @@ type Asking = { kind: 'remove'; items: ReviewItem[] } | { kind: 'delegate'; item
  * by group, with what each person did lately and what the group gives them.
  */
 export function Reviews() {
-  const load = useLoad(() => getJSON<{ items: ReviewItem[] }>('/api/reviews/mine'))
+  const load = useLoad(() => getJSON<Mine>('/api/reviews/mine'))
   return (
     <main className="page">
       <h1>Access reviews</h1>
       <p className="page__hint">
-        Confirm that each person still needs their access. Removals take effect when the review closes on its due date, so you can change your mind until then. Anything
-        you leave undecided follows the review’s rule.
+        Confirm that each person still needs their access. {load.status === 'ready' && removalWords(load.data.removes_at_once).hint} Anything you leave undecided follows the
+        review’s rule.
       </p>
       {load.status === 'loading' ? (
         <Skeleton label="Loading your reviews" lines={6} />
@@ -31,13 +33,13 @@ export function Reviews() {
       ) : load.data.items.length === 0 ? (
         <EmptyState title="Nothing to review">When an access review asks you to confirm people’s access, it appears here.</EmptyState>
       ) : (
-        <ReviewList initial={load.data.items} />
+        <ReviewList initial={load.data.items} atOnce={load.data.removes_at_once} />
       )}
     </main>
   )
 }
 
-function ReviewList({ initial }: { initial: ReviewItem[] }) {
+function ReviewList({ initial, atOnce }: { initial: ReviewItem[]; atOnce: boolean }) {
   // Reloaded in place after each decision, so the filters, the notice and the scroll stay.
   const [items, setItems] = useState(initial)
   const [filter, setFilter] = useState<Filter>(noFilter)
@@ -157,7 +159,7 @@ function ReviewList({ initial }: { initial: ReviewItem[] }) {
       )}
 
       {asking?.kind === 'remove' && (
-        <RemoveDialog items={asking.items} busy={busy} onClose={() => setAsking(undefined)} onRemove={(reason) => void decide(asking.items, { decision: 'remove', reason })} />
+        <RemoveDialog items={asking.items} atOnce={atOnce} busy={busy} onClose={() => setAsking(undefined)} onRemove={(reason) => void decide(asking.items, { decision: 'remove', reason })} />
       )}
       {asking?.kind === 'delegate' && (
         <DelegateDialog item={asking.item} busy={busy} onClose={() => setAsking(undefined)} onDelegate={(to) => void decide([asking.item], { decision: 'delegate', delegate_to: to })} />
@@ -196,6 +198,16 @@ function Row({ item: i, busy, chosen, onChoose, onKeep, onRemove, onDelegate }: 
           {policies.length > 0 && <span>Gives {policies.map((p) => `${p.name} v${p.version}`).join(', ')}</span>}
           {i.decision && i.reason && <span>“{i.reason}”</span>}
         </div>
+        {givesWords(i).length > 0 && (
+          <details data-tour="review-item-gives">
+            <summary>What this group changes ({givesWords(i).length})</summary>
+            <ul>
+              {givesWords(i).map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </details>
+        )}
       </div>
       {decidable(i) && !i.applied_at && (
         <div className="page__actions">
@@ -216,7 +228,7 @@ function Row({ item: i, busy, chosen, onChoose, onKeep, onRemove, onDelegate }: 
   )
 }
 
-function RemoveDialog({ items, busy, onClose, onRemove }: { items: ReviewItem[]; busy: boolean; onClose: () => void; onRemove: (reason: string) => void }) {
+function RemoveDialog({ items, atOnce, busy, onClose, onRemove }: { items: ReviewItem[]; atOnce: boolean; busy: boolean; onClose: () => void; onRemove: (reason: string) => void }) {
   const formId = useId()
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string>()
@@ -240,7 +252,7 @@ function RemoveDialog({ items, busy, onClose, onRemove }: { items: ReviewItem[];
         </>
       }
     >
-      <p>The access ends when the review closes. Until then you can keep it instead.</p>
+      <p>{removalWords(atOnce).dialog}</p>
       <form id={formId} className="page__form" onSubmit={submit} noValidate>
         <TextField label="Reason" value={reason} error={error} onChange={(e) => setReason(e.target.value)} maxLength={1000} required />
       </form>

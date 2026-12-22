@@ -179,7 +179,7 @@ ids of their own that are not listed.
 | Cluster | `cluster-drain-progress`, `cluster-drain`, `cluster-labels-save`, `cluster-labels`, `cluster-nodes`, `cluster-orphans`, `cluster-recover-all`, `cluster-recover-progress`, `cluster-recover`, `cluster-return` |
 | Code Quality Profiles | `code-quality-checks`, `code-quality-edit`, `code-quality-form`, `code-quality-list`, `code-quality-new`, `code-quality-report-link`, `code-quality-save` |
 | Code Quality Report | `code-quality-report` |
-| Config Transfer | `config-backups`, `config-export`, `config-import-mappings`, `config-import-objects`, `config-import-propose`, `config-import-review`, `config-import` |
+| Config Transfer | `config-backups`, `config-export-categories`, `config-export`, `config-import-mappings`, `config-import-objects`, `config-import-propose`, `config-import-review`, `config-import` |
 | Dashboard | `access-starts`, `dashboard-project`, `igloo-cancel-wait`, `igloo-card`, `igloo-cards`, `igloo-delete-confirm`, `igloo-delete-old`, `igloo-delete`, `igloo-details`, `igloo-downloads-link`, `igloo-edit`, `igloo-finish-confirm`, `igloo-finish-replace`, `igloo-finish`, `igloo-host-unavailable`, `igloo-move-confirm`, `igloo-move`, `igloo-moved`, `igloo-open-apps`, `igloo-open`, `igloo-patch`, `igloo-policies`, `igloo-practice`, `igloo-refresh-secrets`, `igloo-restart-needed`, `igloo-restart`, `igloo-retry`, `igloo-save-points`, `igloo-start`, `igloo-stop`, `igloo-template-blocked`, `igloo-under-review`, `igloo-waiting`, `new-igloo` |
 | Data Access Report | `data-report-csv`, `data-report-filters`, `data-report-rows` |
 | Data Credentials | `data-credentials-confirm-delete`, `data-credentials-delete`, `data-credentials-list`, `data-credentials-password`, `data-credentials-remember`, `data-credentials-save`, `data-credentials-set`, `data-credentials-username`, `profile-data-credentials` |
@@ -198,7 +198,7 @@ ids of their own that are not listed.
 | Group Policies | `group-attach`, `group-effective`, `group-policies` |
 | Group Quotas | `quota-bars`, `quota-changes`, `quota-history`, `quotas-edit`, `quotas-save`, `team-ask-send`, `team-ask`, `team-igloos`, `team-quotas`, `team-save-stop` |
 | Group Values | `settings-add-group-value`, `settings-group-values` |
-| Groups | `group-add`, `group-delete`, `group-edit`, `group-facts`, `group-invite`, `group-link`, `group-members`, `group-pending`, `groups-list`, `groups-new`, `groups-search` |
+| Groups | `group-add`, `group-delete`, `group-edit`, `group-facts`, `group-invite`, `group-link`, `group-members-csv`, `group-members`, `group-pending`, `groups-list`, `groups-new`, `groups-search` |
 | History | `export-yaml`, `history-compare`, `history-diff`, `history-rollback-confirm`, `history-rollback`, `history-versions`, `object-history`, `object-quotas`, `object-tabs` |
 | Hosting | `host-audience`, `host-dialog`, `host-name`, `host-save`, `host-summary`, `hosting-detected`, `hosting-folder`, `hosting-sites`, `igloo-hosting` |
 | Igloo Data | `igloo-data-ask`, `igloo-data-attach`, `igloo-data-pending`, `igloo-data-restart`, `igloo-data-snippet`, `igloo-data-test`, `igloo-data` |
@@ -233,7 +233,7 @@ ids of their own that are not listed.
 | Projects | `project-activity`, `project-add-member`, `project-add-repo`, `project-archive`, `project-create`, `project-crossing`, `project-export`, `project-form`, `project-igloos`, `project-list`, `project-members`, `project-new-igloo`, `project-new`, `project-repos`, `project-retry`, `project-setup`, `project-start-from` |
 | Quarantine | `ops-forensic-export`, `ops-quarantine-person`, `ops-quarantine-retry`, `ops-quarantine-stop`, `ops-quarantined-row`, `ops-quarantined`, `ops-release`, `ops-remove-hold`, `ops-view-files` |
 | Repo Catalog | `naming-rule-preview`, `repo-template-upload` |
-| Reviews | `review-item-training`, `review-item`, `review-remove-confirm`, `reviews-bulk`, `reviews-filters`, `reviews-progress` |
+| Reviews | `review-item-gives`, `review-item-training`, `review-item`, `review-remove-confirm`, `reviews-bulk`, `reviews-filters`, `reviews-progress` |
 | Role Editor | `role-checklist`, `role-gives`, `role-graph`, `role-impact`, `role-name`, `role-parents`, `role-save` |
 | Roles | `new-role`, `role-delete`, `role-edit`, `role-facts`, `role-map-banner`, `role-permissions`, `roles-list`, `roles-tabs` |
 | Runtime Import | `runtimes-import` |

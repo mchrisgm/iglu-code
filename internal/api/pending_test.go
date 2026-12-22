@@ -288,7 +288,7 @@ func TestGroupOwnersInviteIntoTheirGroup(t *testing.T) {
 	if got := decode[PendingUser](t, rec); rec.Code != http.StatusCreated || len(got.Groups) != 2 {
 		t.Fatalf("Dave adds Research to Sam's invitation = %d %s", rec.Code, rec.Body)
 	}
-	members := decode[ListGroupMembers200JSONResponse](t, call(s, http.MethodGet, "/api/admin/groups/"+research+"/members", dave))
+	members := decode[struct{ Pending []PendingMember }](t, call(s, http.MethodGet, "/api/admin/groups/"+research+"/members", dave))
 	if len(members.Pending) != 2 || members.Pending[0].Email != "sam@firm.example" || members.Pending[0].DisplayName != "Sam Singh" ||
 		members.Pending[0].ExpiresAt == nil || members.Pending[1].ActiveFrom == nil {
 		t.Errorf("pending members %+v", members.Pending)

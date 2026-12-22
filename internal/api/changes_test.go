@@ -279,6 +279,11 @@ func TestBootstrapModeAppliesAtOnceUntilTwoCanApprove(t *testing.T) {
 		modes != "bootstrap:applied,four_eyes:pending,four_eyes:pending" {
 		t.Errorf("requests = %q (%v)", modes, err)
 	}
+	// Applying without a second person is in the audit log (spec §13.1).
+	var applied string
+	if err := pool.QueryRow(t.Context(), `SELECT string_agg(details_json->>'mode', ',') FROM audit_events WHERE action = 'change_request.apply'`).Scan(&applied); err != nil || applied != "bootstrap" {
+		t.Errorf("applied without a second person = %q (%v)", applied, err)
+	}
 }
 
 // Every admin operation that changes something is either governed or named

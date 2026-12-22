@@ -2793,11 +2793,12 @@ paths:
   /api/me/export:
     get:
       operationId: exportMyConfiguration
-      summary: Export my igloo configurations and presets as a signed bundle.
+      summary: Export my igloo configurations, presets and projects as a signed bundle.
       description: |
         Spec §13.4: a zip like an admin's configuration bundle, holding only
         the caller's igloo configurations (`igloos/<owner>/<name>.yaml`) and
-        new-igloo presets (`presets/<owner>/<name>.yaml`), with a signed
+        new-igloo presets (`presets/<owner>/<name>.yaml`) and the projects they
+        own (`projects/<slug>.yaml`), with a signed
         manifest whose selection names the owner.
       tags: [me]
       parameters:
@@ -5351,6 +5352,116 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/naming-rules/{slug}/export:
+    get:
+      operationId: exportNamingRule
+      summary: Export a naming rule as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/repo-locations/{slug}/export:
+    get:
+      operationId: exportRepoLocation
+      summary: Export a repository location as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/repo-templates/{slug}/export:
+    get:
+      operationId: exportRepoTemplate
+      summary: Export a repository template as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/tutorials/{slug}/export:
+    get:
+      operationId: exportTutorial
+      summary: Export a custom tutorial as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/pending-users/{slug}/export:
+    get:
+      operationId: exportPendingUser
+      summary: Export an invitation as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/ai-providers/{slug}/export:
     get:
       operationId: exportAIProvider
@@ -6889,10 +7000,25 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: format
+          in: query
+          description: "`csv` downloads name, UPN, membership (direct, derived or invited) and expiry."
+          schema:
+            type: string
+            enum: [json, csv]
+            default: json
       responses:
         "200":
           description: The members.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
           content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
             application/json:
               schema:
                 type: object
@@ -11409,8 +11535,9 @@ paths:
         person, so it is checked against their entitlements now and answered
         as that route answers (422 `settings_not_allowed`, 409 `name_taken`,
         `igloo_limit`, `template_blocked` …). Once the igloo is queued the
-        definition is deleted. 404 `not_found` when the person has no
-        definition with that id.
+        definition is deleted, and its sites are hosted through the site
+        route; any it refuses are listed in `sites_not_hosted`. 404
+        `not_found` when the person has no definition with that id.
       tags: [me]
       parameters:
         - name: id
@@ -11425,7 +11552,20 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Igloo"
+                allOf:
+                  - $ref: "#/components/schemas/Igloo"
+                  - type: object
+                    properties:
+                      sites_not_hosted:
+                        type: array
+                        items:
+                          type: object
+                          required: [name, message]
+                          properties:
+                            name:
+                              type: string
+                            message:
+                              type: string
         "400":
           $ref: "#/components/responses/Error"
         "401":
@@ -11531,8 +11671,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [items]
+                required: [items, removes_at_once]
                 properties:
+                  removes_at_once:
+                    type: boolean
+                    description: A removal takes effect when it is decided (`admins.review_remove_immediately`), not when the review closes.
                   items:
                     type: array
                     items:
@@ -15319,6 +15462,17 @@ components:
               type: integer
             removed:
               type: integer
+    GroupEntitlement:
+      type: object
+      required: [key, label, value]
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        unit:
+          type: string
+        value: {}
     AccessReviewItem:
       type: object
       required: [id, review_id, review_name, due_at, subject_type, subject_id]
@@ -15336,17 +15490,25 @@ components:
           format: date-time
         subject_type:
           type: string
-          enum: [membership, external_member, override, grant, role_assignment, barrier_crossing, pending_member, data_grant]
+          enum: [membership, external_member, override, grant, role_assignment, barrier_crossing, pending_member, data_grant, site]
           description: How the person has the access. `external_member` is for information only. `pending_member` is someone invited into the group who never signed in; `user_name` is then their email.
         subject_id:
           type: string
-          description: The group of a membership, the person of an override, or the grant, role assignment, wall crossing or data access grant. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`; with no group, the item is the roles the invitation pre-assigns.
+          description: The group of a membership, the person of an override, or the grant, role assignment, wall crossing, data access grant or hosted site. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`; with no group, the item is the roles the invitation pre-assigns.
         crossing_detail:
           type: string
           description: For a wall crossing (spec §5.9), with whom and across which barrier.
         data_detail:
           type: string
           description: For a data access grant (spec §8.1), the source and the access.
+        group_entitlements:
+          type: array
+          description: On a reviewer's membership items, the settings the group changes from what everyone has (spec §13.3).
+          items:
+            $ref: "#/components/schemas/GroupEntitlement"
+        site_detail:
+          type: string
+          description: For a hosted site shared firm-wide (spec §24), its name.
         group_id:
           type: string
           format: uuid
@@ -16645,7 +16807,7 @@ components:
     IglooDefinition:
       type: object
       description: An igloo configuration in the "saved definition" state (spec §13.4).
-      required: [id, name, description, template_id, settings, data, created_at]
+      required: [id, name, description, template_id, settings, data, sites, created_at]
       properties:
         id:
           type: string
@@ -16668,9 +16830,28 @@ components:
             any new igloo (spec §8.4, §13.4).
           items:
             $ref: "#/components/schemas/IglooDataChoice"
+        sites:
+          type: array
+          description: Sites hosted again once it is provisioned, checked then (spec §24).
+          items:
+            $ref: "#/components/schemas/IglooDefinitionSite"
         created_at:
           type: string
           format: date-time
+    IglooDefinitionSite:
+      type: object
+      required: [name, type, exposure]
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+        port:
+          type: integer
+        folder:
+          type: string
+        exposure:
+          type: string
     IglooPreset:
       type: object
       required: [id, name, template_id, settings, updated_at]
@@ -17734,14 +17915,17 @@ components:
             maxLength: 50
         kinds:
           type: array
-          maxItems: 20
+          maxItems: 40
           description: Object types to include.
           items:
             type: string
-            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, dlp_patterns, naming_rules, repo_locations, repo_templates, ai_providers, templates, runtimes, access_reviews, pending_users, igloos, tutorials]
+            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, dlp_patterns, naming_rules, repo_locations, repo_templates, ai_providers, templates, runtimes, access_reviews, pending_users, igloos, tutorials, projects, status_components, barriers, overrides]
         group_members:
           type: boolean
           description: With `groups`, add each group's members added by hand.
+        starter_packs:
+          type: boolean
+          description: With `repo_templates`, add each uploaded starter's archive.
         policy_versions:
           type: string
           enum: [current, all]

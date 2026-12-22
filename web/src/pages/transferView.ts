@@ -5,7 +5,9 @@ type Kind = NonNullable<ExportSelection['kinds']>[number]
 /** The object types a bundle can hold, as the export form lists them (spec §13.4). */
 export const exportKinds: { id: Kind; label: string }[] = [
   { id: 'policies', label: 'Policies' },
-  { id: 'groups', label: 'Groups' },
+  { id: 'groups', label: 'Groups and their pooled quotas' },
+  { id: 'barriers', label: 'Information barriers' },
+  { id: 'overrides', label: 'User overrides' },
   { id: 'roles', label: 'Roles' },
   { id: 'role_assignments', label: 'Role assignments' },
   { id: 'egress_sets', label: 'Egress sets' },
@@ -18,6 +20,7 @@ export const exportKinds: { id: Kind; label: string }[] = [
   { id: 'repo_templates', label: 'Repository templates' },
   { id: 'runtimes', label: 'Runtime catalogue' },
   { id: 'ai_providers', label: 'AI providers' },
+  { id: 'dlp_patterns', label: 'DLP patterns' },
   { id: 'secrets', label: 'Secrets catalogue' },
   { id: 'data_sources', label: 'Data sources' },
   { id: 'templates', label: 'Template metadata' },
@@ -25,12 +28,14 @@ export const exportKinds: { id: Kind; label: string }[] = [
   { id: 'pending_users', label: 'Invitations' },
   { id: 'igloos', label: 'Igloo configurations and presets' },
   { id: 'tutorials', label: 'Custom tutorials and their images' },
+  { id: 'projects', label: 'Projects' },
+  { id: 'status_components', label: 'Status page overrides' },
 ]
 
 /** What the export form holds. */
-export type ExportChoice = { everything: boolean; settings: boolean; kinds: Kind[]; members: boolean; format: 'yaml' | 'json' }
+export type ExportChoice = { everything: boolean; settings: boolean; kinds: Kind[]; members: boolean; packs: boolean; format: 'yaml' | 'json'; categories: string[]; allVersions: boolean }
 
-export const firstExport: ExportChoice = { everything: true, settings: true, kinds: [], members: false, format: 'yaml' }
+export const firstExport: ExportChoice = { everything: true, settings: true, kinds: [], members: false, packs: false, format: 'yaml', categories: [], allVersions: false }
 
 /** The selection the export route takes, or undefined when nothing is chosen. */
 export function exportSelection(c: ExportChoice): ExportSelection | undefined {
@@ -38,9 +43,12 @@ export function exportSelection(c: ExportChoice): ExportSelection | undefined {
   const settings = c.everything || c.settings
   if (!settings && kinds.length === 0) return undefined
   return {
-    ...(settings && { settings: ['all'] }),
+    // No category ticked, or Everything: all of them.
+    ...(settings && { settings: c.everything || c.categories.length === 0 ? ['all'] : c.categories }),
     ...(kinds.length > 0 && { kinds }),
     ...(c.members && kinds.includes('groups') && { group_members: true }),
+    ...(c.packs && kinds.includes('repo_templates') && { starter_packs: true }),
+    ...(c.allVersions && kinds.includes('policies') && { policy_versions: 'all' as const }),
     format: c.format,
   }
 }

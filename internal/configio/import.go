@@ -30,7 +30,10 @@ var folders = map[string]string{"settings": "settings", "policies": "policies", 
 	"role-assignments": "role_assignments", "egress-sets": "egress_sets", "package-registries": "package_registries",
 	"package-profiles": "package_profiles", "ca-bundles": "ca_bundles", "secrets": "secrets", "data-sources": "data_sources", "code-quality-profiles": "code_quality_profiles", "dlp-patterns": "dlp_patterns", "naming-rules": "naming_rules", "repo-locations": "repo_locations", "repo-templates": "repo_templates", "ai-providers": "ai_providers", "templates": "templates", "runtimes": "runtimes",
 	"access-reviews": "access_reviews", "pending-users": "pending_users", "igloos": "igloos", "presets": "presets",
-	"tutorials": "tutorials", "tutorial-images": "tutorial_images"}
+	"tutorials": "tutorials", "tutorial-images": "tutorial_images", "projects": "projects",
+	"status-components":      "status_components",
+	"repo-template-archives": "repo_template_archives",
+	"barriers":               "barriers", "overrides": "overrides"}
 
 // kept are the kinds mirror mode never deletes (a tutorial image is named
 // by its hash and harmless to keep): settings always have a
@@ -38,7 +41,7 @@ var folders = map[string]string{"settings": "settings", "policies": "policies", 
 // created, an invitation is revoked only by hand, and igloos carry disks
 // (spec §13.4: imports never touch igloo disks). Repository templates hold
 // the built-in starters, which cannot be removed.
-var kept = []string{"settings", "code_quality_profiles", "repo_templates", "ai_providers", "dlp_patterns", "templates", "runtimes", "access_reviews", "pending_users", "igloos", "presets", "tutorial_images"}
+var kept = []string{"settings", "code_quality_profiles", "repo_templates", "ai_providers", "dlp_patterns", "templates", "runtimes", "access_reviews", "pending_users", "igloos", "presets", "tutorial_images", "projects", "repo_template_archives", "barriers"}
 
 // Signature says whether a bundle can be trusted: "trusted" is signed by one
 // of Iglu's own keys, "foreign" by a key Iglu does not hold, and "unsigned"
@@ -356,6 +359,16 @@ func newObject(kind string) any {
 		return &presetFile{}
 	case "tutorials":
 		return &tutorialFile{}
+	case "projects":
+		return &projectFile{}
+	case "status_components":
+		return &statusFile{}
+	case "barriers":
+		return &barrierFile{}
+	case "overrides":
+		return &overrideFile{}
+	case "repo_template_archives":
+		return &starterPackFile{}
 	case "tutorial_images":
 		return &tutorialImageFile{}
 	}
@@ -413,6 +426,8 @@ func selected(sel Selection, kind string) bool {
 		kind = "igloos"
 	case "tutorial_images":
 		kind = "tutorials"
+	case "repo_template_archives":
+		kind = "repo_templates"
 	}
 	return slices.Contains(sel.Kinds, kind)
 }
@@ -492,6 +507,16 @@ func references(o object) []reference {
 		for _, d := range f.Data {
 			add("data_sources", d.Source)
 		}
+	case *barrierFile:
+		add("user", f.Owner)
+		add("groups", f.SideA...)
+		add("groups", f.SideB...)
+	case *overrideFile:
+		add("user", f.User)
+	case *projectFile:
+		add("user", f.Owner)
+		add("user", f.Collaborators...)
+		add("groups", f.Group)
 	case *presetFile:
 		add("user", f.Owner)
 		add("templates", f.Template)
@@ -580,6 +605,11 @@ func (e *Exporter) check(ctx context.Context, v *Validation, objects []object) e
 		}
 		switch f := o.value.(type) {
 		case *settingsFile:
+			for _, key := range slices.Sorted(maps.Keys(f.Ceilings)) {
+				if def, ok := registry.Lookup(key); !ok || !def.HasCeiling() {
+					v.Problems = append(v.Problems, fmt.Sprintf("%s holds a ceiling for %s, which this Iglu cannot cap.", o.path, key))
+				}
+			}
 			for _, key := range slices.Sorted(maps.Keys(f.Settings)) {
 				def, ok := registry.Lookup(key)
 				switch {
@@ -683,6 +713,14 @@ func (e *Exporter) diff(ctx context.Context, v *Validation, m Manifest, objects 
 		d := ObjectDiff{Path: o.path, Kind: o.kind, Name: nameOf(o), Action: "create"}
 		if h, ok := here[o.path]; ok {
 			d.Action = "update"
+			// A bundle made before ceilings travelled says nothing about them.
+			if m, ok := o.generic.(map[string]any); ok && o.kind == "settings" && m["ceilings"] == nil {
+				delete(h.generic.(map[string]any), "ceilings")
+			}
+			// Nor one made before quotas travelled about a group's.
+			if m, ok := o.generic.(map[string]any); ok && o.kind == "groups" && m["quotas"] == nil {
+				delete(h.generic.(map[string]any), "quotas")
+			}
 			if same(o.kind, o.generic, h.generic) {
 				d.Action = "unchanged"
 			}

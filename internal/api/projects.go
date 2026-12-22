@@ -365,7 +365,7 @@ func (s *Server) ExportProject(ctx context.Context, request ExportProjectRequest
 	if err != nil {
 		return nil, err
 	}
-	s.record(ctx, audit.Event{Action: "project.export_settings", TargetType: "project", TargetID: p.ID, Outcome: audit.Success, Details: map[string]any{"name": p.Name}})
+	s.record(ctx, audit.Event{Action: "project.export_settings", TargetType: "project", TargetID: p.ID, Outcome: audit.Success, Details: map[string]any{"name": p.Name, "sha256": hashOf(body)}})
 	return objectFile{format: "yaml", name: p.Name + ".yaml", body: body}, nil
 }
 

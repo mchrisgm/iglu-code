@@ -43,6 +43,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `role.assignment.create`, `role.assignment.delete` | role_assignment | A role is given or taken away. | `role`, `principal_type`, `principal_id`, `scope`, `eligible` |
 | `role.activate` | role_assignment | Someone switches on an eligible role. | `role`, `scope`, `until`, `reason` |
 | `group.create`, `group.change`, `group.delete` | group | A group is made, changed or deleted. | `name`, `cost_centre`, `version` |
+| `group.members_export` | group | Someone downloads a group's members as CSV (spec §13.4). | `rows`, `sha256` |
 | `group.members.add` | group | People are added by hand or by import. | `users` (IDs), `expires_at`, `import` (`list` or `csv`) |
 | `group.members.remove` | group | A hand-added member is removed. | `users` |
 | `group.owners.change` | group | A group's owners are replaced. | `owners` (IDs), `version` |
@@ -61,6 +62,8 @@ changes nothing and records nothing, except a refused sign-in.
 | `policy.group_value.set` | policy | A per-group value is set from Settings. | as `policy.change`, plus `group`, `key` |
 | `override.set`, `override.delete` | user | A person's override is set or removed. | `fields`, `reason`, `expires_at`, `version` |
 | `change_request.propose` | change_request | A governed change waits for a second person (spec §13.1). The change itself is recorded under its own action when it applies. | `kind`, `target`, `operation`, `mode` |
+| `change_request.apply` | change_request | A governed change applies at once with no second person: approval is switched off, or bootstrap mode. The change itself is recorded under its own action. | `kind`, `target`, `operation`, `mode` |
+| `change_approval.off` | setting | The server started with change approval switched off (`REQUIRE_FOUR_EYES=false` or the setting); no actor. | |
 | `change_request.approve` | change_request | An approver approves it; it applies in the same transaction, recorded under its own action with its author as the actor. | `kind`, `target`, `operation`, `mode` |
 | `change_request.reject` | change_request | An approver rejects it. | `kind`, `target`, `operation`, `mode` |
 | `change_request.emergency` | change_request | An admin applies a change at once as an emergency, with a reason; the change itself is recorded under its own action. | `kind`, `target`, `operation`, `mode` |
@@ -84,7 +87,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `privacy.purge` | privacy | The nightly privacy purge job's report (target id is the UTC day). | `counts` per data type; `skipped` with the reason per type it left alone |
 | `audit.verify` | | The nightly check of the chain. `failure` means it found a break. | `checked`, or `broken_at` |
 | `config.export` | | Someone downloads a configuration bundle (spec §13.4). | `selection`, `format`, `counts`, `sha256` of the bundle, `key_id` that signed it |
-| `config.export_object` | | Someone downloads one object or settings category as YAML ("Export as YAML", spec §13.4). | `kind`, `id`, `format`, `group_members`, `entitlements` |
+| `config.export_object` | | Someone downloads one object or settings category as YAML ("Export as YAML", spec §13.4). | `kind`, `id`, `format`, `group_members`, `entitlements`, `sha256` |
 | `config.import` | | A configuration import applied (spec §13.4). | `summary` (objects per action), `strategy`, `mirror`, `mappings` chosen, `signature`, `redacted_filled` |
 | `config.import_validate` | | An admin checks a configuration bundle before importing it (spec §13.4). | `import_id`, `signature` (status and key), `schema_version`, `counts`, the number of `problems` and `mappings` |
 | `config.export_personal` | | Someone downloads their own igloo configurations and presets (spec §13.4). | `format`, `counts`, `sha256` of the bundle, `key_id` that signed it |
@@ -100,8 +103,9 @@ changes nothing and records nothing, except a refused sign-in.
 | `repo_location.create`, `repo_location.change`, `repo_location.delete` | repo_location | A place where people may make repositories is added, changed or deleted. | `name`, `version`, `provider`, `org`, `ado_project`, `github_team_slug`, `allowed_visibilities`, `enabled`; none on a deletion |
 | `repo_template.create`, `repo_template.change`, `repo_template.delete` | repo_template | A repository starter is added, changed or deleted. | `name`, `version`, `source`, `ref`, `enabled`; none on a deletion |
 | `repo_template.archive_upload` | none | An admin uploads a starter's files. | `ref` (their hash), `bytes`, `files` |
-| `project.export_settings` | | Someone downloads a project's settings as a file (spec §10.1). | `name` |
-| `igloo.export_settings` | | Someone downloads an igloo's configuration (spec §13.4). | `igloo_id`, `format` |
+| `project.export_settings` | | Someone downloads a project's settings as a file (spec §10.1). | `name`, `sha256` |
+| `project.import` | | An approved configuration import writes a project (spec §13.4). | `name`, `owner` |
+| `igloo.export_settings` | | Someone downloads an igloo's configuration (spec §13.4). | `igloo_id`, `format`, `sha256` |
 | `igloo_definition.save` | igloo_definition | Someone saves an igloo settings file as a saved definition (spec §13.4). An import's definitions are in its `config.import` event. | `name`, `owner`, `template_id` |
 | `igloo_definition.provision` | igloo_definition | Someone makes an igloo from a saved definition, which is then deleted; the igloo's own `igloo.create` follows. | `name`, `owner`, `template_id` |
 | `igloo_definition.delete` | igloo_definition | Someone deletes one of their saved definitions. | `name`, `owner`, `template_id` |

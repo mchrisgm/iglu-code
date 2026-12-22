@@ -1,7 +1,14 @@
 package configio
 
 import (
+	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"slices"
 
 	"github.com/mchrisgm/iglu-code/internal/naming"
 	"github.com/mchrisgm/iglu-code/internal/projects"
@@ -51,6 +58,114 @@ type repoTemplateFile struct {
 	Placeholders           []string `json:"placeholders" yaml:"placeholders"`
 	SuggestedIglooTemplate string   `json:"suggested_igloo_template,omitempty" yaml:"suggested_igloo_template,omitempty"`
 	Enabled                bool     `json:"enabled" yaml:"enabled"`
+}
+
+// projectFile is one open project (spec §13.4): people by UPN, its group
+// by slug, and its repositories as links.
+type projectFile struct {
+	Slug          string        `json:"slug" yaml:"slug"`
+	Name          string        `json:"name" yaml:"name"`
+	Description   string        `json:"description,omitempty" yaml:"description,omitempty"`
+	Owner         string        `json:"owner" yaml:"owner"`
+	Group         string        `json:"group,omitempty" yaml:"group,omitempty"`
+	Collaborators []string      `json:"collaborators,omitempty" yaml:"collaborators,omitempty"`
+	Repos         []projectRepo `json:"repos,omitempty" yaml:"repos,omitempty"`
+}
+
+type projectRepo struct {
+	Provider string `json:"provider" yaml:"provider"`
+	FullName string `json:"full_name" yaml:"full_name"`
+	WebURL   string `json:"web_url" yaml:"web_url"`
+	CloneURL string `json:"clone_url" yaml:"clone_url"`
+	Created  bool   `json:"created,omitempty" yaml:"created,omitempty"`
+}
+
+// ProjectFile is a bundle's projectFile.
+type ProjectFile = projectFile
+
+// projectFiles exports the open projects; a personal export, those its
+// person owns.
+func (e *Exporter) projectFiles(ctx context.Context, r refs) ([]file, error) {
+	s := projects.New(e.Pool)
+	list, err := s.List(ctx, r.owner, r.owner == "")
+	if err != nil {
+		return nil, err
+	}
+	var out []file
+	for _, p := range list {
+		if p.ArchivedAt != nil || (r.owner != "" && p.OwnerID != r.owner) {
+			continue
+		}
+		f := &projectFile{Slug: p.Slug, Name: p.Name, Description: p.Description, Owner: r.people[p.OwnerID], Group: r.groups[p.GroupID]}
+		members, err := s.Members(ctx, p.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range members {
+			f.Collaborators = append(f.Collaborators, r.people[m.UserID])
+		}
+		slices.Sort(f.Collaborators)
+		repos, err := s.Repos(ctx, p.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, x := range repos {
+			f.Repos = append(f.Repos, projectRepo{Provider: x.Provider, FullName: x.FullName, WebURL: x.WebURL, CloneURL: x.CloneURL, Created: x.Created})
+		}
+		slices.SortFunc(f.Repos, func(a, b projectRepo) int { return cmp.Compare(a.Provider+a.FullName, b.Provider+b.FullName) })
+		out = append(out, file{kind: "projects", path: "projects/" + p.Slug, object: f})
+	}
+	return out, nil
+}
+
+// starterPackFile is an uploaded starter's archive (spec §13.4), named by
+// its SHA-256 and carried as base64.
+type starterPackFile struct {
+	Data string `json:"data" yaml:"data"`
+}
+
+// StarterPackFile is a bundle's starterPackFile.
+type StarterPackFile = starterPackFile
+
+// Archive is the archive, checked against the name it has in the bundle.
+func (f starterPackFile) Archive(ref string) ([]byte, error) {
+	data, err := base64.StdEncoding.DecodeString(f.Data)
+	if err != nil {
+		return nil, errors.New("data is not base64")
+	}
+	if sum := sha256.Sum256(data); hex.EncodeToString(sum[:]) != ref {
+		return nil, errors.New("the archive's bytes do not match its name")
+	}
+	return data, nil
+}
+
+const starterPacks = "repo-template-archives/"
+
+// starterPackFiles are the archives the upload templates name.
+func (e *Exporter) starterPackFiles(ctx context.Context) ([]file, error) {
+	if e.Archives == nil {
+		return nil, nil
+	}
+	list, err := projects.NewTemplates(e.Pool).List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var refs []string
+	for _, t := range list {
+		if t.Source == "upload" {
+			refs = append(refs, t.Ref)
+		}
+	}
+	slices.Sort(refs)
+	var out []file
+	for _, ref := range slices.Compact(refs) {
+		data, err := e.Archives.Open(ctx, ref)
+		if err != nil {
+			return nil, fmt.Errorf("configio: starter pack %s: %w", ref, err)
+		}
+		out = append(out, file{kind: "repo_template_archives", path: starterPacks + ref, object: &starterPackFile{Data: base64.StdEncoding.EncodeToString(data)}})
+	}
+	return out, nil
 }
 
 // NamingRuleFile is a bundle's namingRuleFile.

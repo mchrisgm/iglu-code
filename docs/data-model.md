@@ -792,7 +792,7 @@ A `validated` row is deleted after 30 days.
 ### `igloo_definitions`
 
 Igloo configurations in the "saved definition" state (migration `00108`,
-spec §13.4, D-224): imported from a bundle or a settings file, never built
+spec §13.4, D-224; `sites_json`, its hosted sites, since `00541`): imported from a bundle or a settings file, never built
 until their owner provisions them.
 
 | Column | Type | Null | Notes |
@@ -834,8 +834,8 @@ One access to keep or remove, listed when its review starts.
 |---|---|---|---|
 | `id` | `uuid` | no | Primary key. |
 | `campaign_id` | `uuid` | no | References `access_review_campaigns`, deleted with it. |
-| `subject_type` | `text` | no | `membership`, `external_member` (for information: a linked group makes them a member), `override`, `grant`, `role_assignment` or `barrier_crossing` (a wall crossing in force; migration `00110`, D-233). |
-| `subject_id` | `text` | no | The group of a membership, the person of an override, the grant, or the role assignment. |
+| `subject_type` | `text` | no | `membership`, `external_member` (for information: a linked group makes them a member), `override`, `grant`, `role_assignment`, `barrier_crossing` (a wall crossing in force; migration `00110`, D-233), `pending_member`, `data_grant` or `site` (shared firm-wide for over 30 days; migration `00540`). |
+| `subject_id` | `text` | no | The group of a membership, the person of an override, or the grant, role assignment, crossing, data access grant or site. |
 | `group_id` | `uuid` | yes | The group it is listed under. |
 | `user_id` | `uuid` | yes | Whose access; null for a role given to a group. |
 | `reviewer_id` | `uuid` | yes | Who decides. Null leaves it to everyone holding `reviewer_pool` for the whole organisation. |
@@ -2220,6 +2220,7 @@ Saved igloo configurations.
 | `created_by` | `uuid` | yes |  |
 | `created_at` | `timestamp with time zone` | no | `now()` |
 | `data_json` | `jsonb` | no | `'[]'::jsonb` |
+| `sites_json` | `jsonb` | no | `'[]'::jsonb` |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL`

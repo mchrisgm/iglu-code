@@ -93,6 +93,10 @@ room, and a waiting igloo's card says what it waits for, with **Cancel** (a new
 igloo) or **Stop waiting** (a start or resume). The Live console's **Group**
 filter narrows it to one group's igloos.
 
+**Download CSV** on a group's page saves its members: name, sign-in name, whether each
+was added by hand (`direct`), comes through a link or a group below (`derived`) or is
+`invited` and yet to sign in, and when the membership ends.
+
 ## Adding and removing members
 
 The groups list and each group's page give its member number. People

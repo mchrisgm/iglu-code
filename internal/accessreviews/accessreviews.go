@@ -4,6 +4,7 @@
 package accessreviews
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -77,7 +78,9 @@ type Item struct {
 	// CrossingDetail says, for a wall crossing, with whom and across which barrier.
 	CrossingDetail string
 	// DataDetail says, for a data grant, which source and access.
-	DataDetail                               string
+	DataDetail string
+	// SiteDetail names a firm-wide hosted site.
+	SiteDetail                               string
 	ReviewerID, ReviewerName, ReviewerPool   string
 	Decision, Reason, DecidedBy, DeciderName string
 	DecidedAt, AppliedAt                     *time.Time
@@ -132,6 +135,8 @@ type Service struct {
 	// Unassign takes away a role assignment as actor, with the roles
 	// service's own guards (the admin minimum).
 	Unassign func(ctx context.Context, actor, id string) error
+	// NarrowSite makes a hosted site private as actor; the owner is told why.
+	NarrowSite func(ctx context.Context, actor, id, reason string) error
 	// RemoveNow says whether a removal takes effect when it is decided
 	// rather than when the campaign closes (admins.review_remove_immediately).
 	RemoveNow func(ctx context.Context) bool
@@ -326,7 +331,7 @@ func (s *Service) items(ctx context.Context, p store.ReviewItemsParams) ([]Item,
 			GroupID: idOf(i.GroupID), GroupName: r.GroupName, UserID: idOf(i.UserID), UserName: r.UserName,
 			LastLoginAt: when(r.LastLoginAt), ReviewerID: idOf(i.ReviewerID), ReviewerName: r.ReviewerName,
 			ReviewerPool: i.ReviewerPool, Decision: i.Decision.String, Reason: i.Reason, DecidedBy: idOf(i.DecidedBy),
-			DeciderName: r.DeciderName, DecidedAt: when(i.DecidedAt), AppliedAt: when(i.AppliedAt), ApplyError: i.ApplyError, CrossingDetail: r.CrossingDetail, DataDetail: r.DataDetail})
+			DeciderName: r.DeciderName, DecidedAt: when(i.DecidedAt), AppliedAt: when(i.AppliedAt), ApplyError: i.ApplyError, CrossingDetail: r.CrossingDetail, DataDetail: r.DataDetail, SiteDetail: r.SiteDetail})
 	}
 	return out, nil
 }
@@ -384,6 +389,9 @@ func (s *Service) Decide(ctx context.Context, id string, r Reviewer, a Action) (
 		case item.AppliedAt.Valid:
 			return errApplied
 		}
+		if through, err := holdsThrough(ctx, q, item, uuidOf(r.UserID)); err != nil || through {
+			return cmp.Or(err, error(errOwn))
+		}
 		if item.SubjectType == "barrier_crossing" {
 			other, err := q.CrossingCounterpart(ctx, item.SubjectID)
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -414,6 +422,7 @@ func (s *Service) Decide(ctx context.Context, id string, r Reviewer, a Action) (
 	if applyNow {
 		item.Decision = pgtype.Text{String: "remove", Valid: true}
 		item.DecidedBy = uuidOf(r.UserID)
+		item.Reason = a.Reason
 		s.apply(ctx, item, r.UserID)
 	}
 	out, err := s.items(ctx, store.ReviewItemsParams{Item: key, Pools: []string{}})
@@ -421,6 +430,15 @@ func (s *Service) Decide(ctx context.Context, id string, r Reviewer, a Action) (
 		return Item{}, fmt.Errorf("accessreviews: decide: %w", err)
 	}
 	return out[0], nil
+}
+
+// holdsThrough reports whether the item is a role given to a group that the
+// person holds it through: it is then their own access.
+func holdsThrough(ctx context.Context, q *store.Queries, item store.AccessReviewItem, person pgtype.UUID) (bool, error) {
+	if item.SubjectType != "role_assignment" || !item.GroupID.Valid {
+		return false, nil
+	}
+	return q.HoldsRolesThrough(ctx, store.HoldsRolesThroughParams{Person: person, GroupID: item.GroupID})
 }
 
 // delegate hands an item to someone else: another owner of the item's
@@ -432,6 +450,11 @@ func delegate(ctx context.Context, q *store.Queries, item store.AccessReviewItem
 		return &Problem{"invalid", "Choose someone else to delegate to."}
 	case target == item.UserID:
 		return &Problem{"invalid", "Nobody reviews their own access: choose someone else."}
+	}
+	if through, err := holdsThrough(ctx, q, item, target); err != nil {
+		return err
+	} else if through {
+		return &Problem{"invalid", "That person holds this role through the group: choose someone else."}
 	}
 	if item.GroupID.Valid {
 		owner, err := q.IsGroupOwner(ctx, store.IsGroupOwnerParams{GroupID: item.GroupID, UserID: target})

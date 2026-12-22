@@ -34,6 +34,9 @@ func (s *Server) ExportConfig(ctx context.Context, request ExportConfigRequestOb
 	if p.GroupMembers != nil {
 		sel.GroupMembers = *p.GroupMembers
 	}
+	if p.StarterPacks != nil {
+		sel.StarterPacks = *p.StarterPacks
+	}
 	if p.PolicyVersions != nil {
 		sel.PolicyVersions = string(*p.PolicyVersions)
 	}
@@ -136,7 +139,7 @@ func (s *Server) ExportIglooSettings(ctx context.Context, request ExportIglooSet
 		return nil, err
 	}
 	s.record(ctx, audit.Event{Action: "igloo.export_settings", Outcome: audit.Success, Details: map[string]any{
-		"igloo_id": request.Id.String(), "format": format}})
+		"igloo_id": request.Id.String(), "format": format, "sha256": hashOf(body)}})
 	return objectFile{format: format, name: name, body: body}, nil
 }
 
@@ -171,3 +174,9 @@ func (f objectFile) VisitExportProjectResponse(w http.ResponseWriter) error { re
 func (f objectFile) VisitExportIglooSettingsResponse(w http.ResponseWriter) error { return f.write(w) }
 
 func (r refused) VisitExportIglooSettingsResponse(w http.ResponseWriter) error { return r.write(w) }
+
+// hashOf names an exported file in the audit log (spec §13.4).
+func hashOf(body []byte) string {
+	sum := sha256.Sum256(body)
+	return hex.EncodeToString(sum[:])
+}

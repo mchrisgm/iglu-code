@@ -162,7 +162,7 @@ export function Settings() {
               ))}
             </p>
           )}
-          {!search && current.id === 'config_export_import' && <ConfigTransfer me={me} />}
+          {!search && current.id === 'config_export_import' && <ConfigTransfer me={me} categories={categories} />}
           {!search && !narrowed && current.id === 'igloos_resources' && me.permissions.includes('groups.read') && <TeamQuotas />}
           {shown.length === 0 ? (
             search ? (

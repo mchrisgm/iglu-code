@@ -101,8 +101,8 @@ export function Profile() {
       <section aria-labelledby="export-heading" data-tour="profile-export">
         <h2 id="export-heading">Your configuration</h2>
         <p className="settings__help">
-          Download your igloos’ settings and your new-igloo presets as a signed bundle, to keep or to bring into another Iglu. Files and disks are not
-          included.
+          Download your igloos’ settings, your new-igloo presets and the projects you own as a signed bundle, to keep or to bring into another Iglu.
+          Files and disks are not included.
         </p>
         <div>
           <ButtonLink href="/api/me/export" download data-tour="profile-export-button">

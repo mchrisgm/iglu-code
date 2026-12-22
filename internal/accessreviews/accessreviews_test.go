@@ -508,3 +508,117 @@ func TestDataGrantsAreReviewedByTheSourcesOwners(t *testing.T) {
 		t.Error("another grant was touched")
 	}
 }
+
+func TestOldFirmWideSitesAreReviewed(t *testing.T) {
+	pool := newPool(t)
+	ctx := t.Context()
+	olga, mia, admin := person(t, pool, "Olga"), person(t, pool, "Mia"), person(t, pool, "Admin")
+	sqlDo(t, pool, `UPDATE users SET manager_user_id = $1 WHERE id = $2`, mia, olga)
+	igloo := row(t, pool, `INSERT INTO igloos (owner_id, name, status, settings_json) VALUES ($1, 'risk', 'running', '{}') RETURNING id::text`, olga)
+	site := func(name, exposure string, age int) string {
+		return row(t, pool, `INSERT INTO sites (igloo_id, owner_id, name, type, port, exposure, created_at)
+			VALUES ($1, $2, $3, 'live_port', 8000, $4, $5) RETURNING id::text`, igloo, olga, name, exposure, day0.AddDate(0, 0, -age))
+	}
+	old := site("old-firm", "firm", 31)
+	site("new-firm", "firm", 29)
+	site("old-private", "private", 90)
+
+	s := New(pool)
+	s.Now = func() time.Time { return day0 }
+	s.RemoveNow = func(context.Context) bool { return true }
+	var narrowed []string
+	s.NarrowSite = func(_ context.Context, actor, id, reason string) error {
+		narrowed = append(narrowed, actor+" "+id+" "+reason)
+		return nil
+	}
+	c, err := s.Create(ctx, Draft{Name: "Quarter", ReviewerRule: "managers", Cadence: "quarterly",
+		StartAt: day0, DueAt: day0.AddDate(0, 0, 7), AutoAction: "keep"}, admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, _ := s.Items(ctx, c.ID)
+	if len(items) != 1 {
+		t.Fatalf("items = %+v; only the old firm-wide site is reviewed", items)
+	}
+	i := items[0]
+	if i.SubjectType != "site" || i.SubjectID != old || i.UserID != olga || i.ReviewerID != mia || i.SiteDetail != "old-firm" {
+		t.Fatalf("item = %+v", i)
+	}
+	if _, err := s.Decide(ctx, i.ID, Reviewer{UserID: mia}, Action{Decision: "remove", Reason: "Finished"}); err != nil {
+		t.Fatal(err)
+	}
+	if want := mia + " " + old + " Finished"; len(narrowed) != 1 || narrowed[0] != want {
+		t.Fatalf("narrowed = %v, want %q", narrowed, want)
+	}
+}
+
+func TestNobodyReviewsARoleTheyHoldThroughAGroup(t *testing.T) {
+	pool := newPool(t)
+	ctx := t.Context()
+	mia, ana := person(t, pool, "Mia"), person(t, pool, "Ana")
+	group := row(t, pool, `INSERT INTO groups (name) VALUES ('Ops') RETURNING id::text`)
+	sqlDo(t, pool, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, group, mia)
+	sqlDo(t, pool, `INSERT INTO role_assignments (role_id, principal_type, principal_id)
+		VALUES ($1, 'iglu_group', $2)`, row(t, pool, `INSERT INTO roles (name) VALUES ('reader') RETURNING id::text`), group)
+
+	s := New(pool)
+	s.Now = func() time.Time { return day0 }
+	c, err := s.Create(ctx, Draft{Name: "Quarter", ReviewerRule: "managers", Cadence: "one_off",
+		StartAt: day0, DueAt: day0.AddDate(0, 0, 7), AutoAction: "keep"}, ana)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, _ := s.Items(ctx, c.ID)
+	var role Item
+	for _, i := range items {
+		if i.SubjectType == "role_assignment" && i.GroupID == group {
+			role = i
+		}
+	}
+	admins := func(who string) Reviewer { return Reviewer{UserID: who, Pools: []string{PoolAdmins}} }
+	mine, err := s.Mine(ctx, admins(mia))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range mine {
+		if i.ID == role.ID {
+			t.Fatal("a member of the group is shown the group's own role")
+		}
+	}
+	if _, err := s.Decide(ctx, role.ID, admins(mia), Action{Decision: "keep"}); problem(err) != "own_access" {
+		t.Fatalf("a member deciding = %v", err)
+	}
+	if _, err := s.Decide(ctx, role.ID, admins(ana), Action{Decision: "keep"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEveryReviewerOfAGroupSeesItsLinkedMembers(t *testing.T) {
+	pool := newPool(t)
+	ctx := t.Context()
+	mia, lee, boss, ana := person(t, pool, "Mia"), person(t, pool, "Lee"), person(t, pool, "Boss"), person(t, pool, "Ana")
+	sqlDo(t, pool, `UPDATE users SET manager_user_id = $1 WHERE id = $2`, boss, mia)
+	group := row(t, pool, `INSERT INTO groups (name) VALUES ('Quants') RETURNING id::text`)
+	sqlDo(t, pool, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, group, mia)
+	sqlDo(t, pool, `INSERT INTO identities (provider, subject, user_id, login) VALUES ('microsoft', 'lee', $1, 'lee@firm')`, lee)
+	sqlDo(t, pool, `INSERT INTO external_groups (provider, subject, group_id, name) VALUES ('microsoft', 'lee', 'g1', '')`)
+	sqlDo(t, pool, `INSERT INTO group_external_links (group_id, provider, group_ref) VALUES ($1, 'microsoft', 'g1')`, group)
+
+	s := New(pool)
+	s.Now = func() time.Time { return day0 }
+	if _, err := s.Create(ctx, Draft{Name: "Quarter", GroupIDs: []string{group}, ReviewerRule: "managers", Cadence: "one_off",
+		StartAt: day0, DueAt: day0.AddDate(0, 0, 7), AutoAction: "keep"}, ana); err != nil {
+		t.Fatal(err)
+	}
+	mine, err := s.Mine(ctx, Reviewer{UserID: boss})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if itemOf(mine, "external_member", lee).ID == "" {
+		t.Fatalf("Mia's manager does not see the linked member of her group: %+v", mine)
+	}
+	// Someone with nothing to decide in the group sees nobody.
+	if other, err := s.Mine(ctx, Reviewer{UserID: ana}); err != nil || len(other) != 0 {
+		t.Fatalf("an outsider = %+v, %v", other, err)
+	}
+}

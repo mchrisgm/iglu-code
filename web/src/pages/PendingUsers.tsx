@@ -5,6 +5,7 @@ import { ApiError, getJSON, sendJSON, type Group, type Me, type PendingUser, typ
 import { Button, Checkbox, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { scopeText } from './assignmentView'
 import { ScopeGroups } from './GiveRole'
+import { ExportLinks } from './History'
 import { ImportInvitations } from './PendingImport'
 import { dayText, directoryBadge, flaggedText, inviteBodyOf, personaText, inviteDraftOf, inviteMessage, statusText, type InviteDraft } from './pendingView'
 import './shell.css'
@@ -143,6 +144,7 @@ function PendingView({ id }: { id: string }) {
 }
 
 function Invitation({ invite, choices, onSaved, notice, setNotice }: { invite?: PendingUser; choices: Choices; onSaved: () => void; notice?: string; setNotice: (text?: string) => void }) {
+  const me = useOutletContext<Me>()
   const navigate = useNavigate()
   const [draft, setDraft] = useState<InviteDraft | undefined>(() => (invite ? undefined : inviteDraftOf()))
   const [busy, setBusy] = useState(false)
@@ -215,6 +217,7 @@ function Invitation({ invite, choices, onSaved, notice, setNotice }: { invite?: 
           </div>
         )}
       </div>
+      {invite && me.permissions.includes('config.export') && <ExportLinks kind="pending-users" id={invite.id} />}
       {notice && (
         <p className="notice" role="status">
           {notice}

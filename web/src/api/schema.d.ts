@@ -1900,10 +1900,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Export my igloo configurations and presets as a signed bundle.
+         * Export my igloo configurations, presets and projects as a signed bundle.
          * @description Spec §13.4: a zip like an admin's configuration bundle, holding only
          *     the caller's igloo configurations (`igloos/<owner>/<name>.yaml`) and
-         *     new-igloo presets (`presets/<owner>/<name>.yaml`), with a signed
+         *     new-igloo presets (`presets/<owner>/<name>.yaml`) and the projects they
+         *     own (`projects/<slug>.yaml`), with a signed
          *     manifest whose selection names the owner.
          */
         get: operations["exportMyConfiguration"];
@@ -3598,6 +3599,111 @@ export interface paths {
          *     the file a bundle would hold, by itself and unsigned.
          */
         get: operations["exportDLPPattern"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/naming-rules/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a naming rule as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned.
+         */
+        get: operations["exportNamingRule"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/repo-locations/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a repository location as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned.
+         */
+        get: operations["exportRepoLocation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/repo-templates/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a repository template as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned.
+         */
+        get: operations["exportRepoTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/tutorials/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a custom tutorial as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned.
+         */
+        get: operations["exportTutorial"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/pending-users/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export an invitation as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned.
+         */
+        get: operations["exportPendingUser"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6737,8 +6843,9 @@ export interface paths {
          *     person, so it is checked against their entitlements now and answered
          *     as that route answers (422 `settings_not_allowed`, 409 `name_taken`,
          *     `igloo_limit`, `template_blocked` …). Once the igloo is queued the
-         *     definition is deleted. 404 `not_found` when the person has no
-         *     definition with that id.
+         *     definition is deleted, and its sites are hosted through the site
+         *     route; any it refuses are listed in `sites_not_hosted`. 404
+         *     `not_found` when the person has no definition with that id.
          */
         post: operations["provisionIglooDefinition"];
         delete?: never;
@@ -8978,6 +9085,12 @@ export interface components {
             decided: number;
             removed: number;
         };
+        GroupEntitlement: {
+            key: string;
+            label: string;
+            unit?: string;
+            value: unknown;
+        };
         AccessReviewItem: {
             /** Format: uuid */
             id: string;
@@ -8990,13 +9103,17 @@ export interface components {
              * @description How the person has the access. `external_member` is for information only. `pending_member` is someone invited into the group who never signed in; `user_name` is then their email.
              * @enum {string}
              */
-            subject_type: "membership" | "external_member" | "override" | "grant" | "role_assignment" | "barrier_crossing" | "pending_member" | "data_grant";
-            /** @description The group of a membership, the person of an override, or the grant, role assignment, wall crossing or data access grant. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`; with no group, the item is the roles the invitation pre-assigns. */
+            subject_type: "membership" | "external_member" | "override" | "grant" | "role_assignment" | "barrier_crossing" | "pending_member" | "data_grant" | "site";
+            /** @description The group of a membership, the person of an override, or the grant, role assignment, wall crossing, data access grant or hosted site. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`; with no group, the item is the roles the invitation pre-assigns. */
             subject_id: string;
             /** @description For a wall crossing (spec §5.9), with whom and across which barrier. */
             crossing_detail?: string;
             /** @description For a data access grant (spec §8.1), the source and the access. */
             data_detail?: string;
+            /** @description On a reviewer's membership items, the settings the group changes from what everyone has (spec §13.3). */
+            group_entitlements?: components["schemas"]["GroupEntitlement"][];
+            /** @description For a hosted site shared firm-wide (spec §24), its name. */
+            site_detail?: string;
             /** Format: uuid */
             group_id?: string;
             group_name?: string;
@@ -9867,8 +9984,17 @@ export interface components {
              *     any new igloo (spec §8.4, §13.4).
              */
             data: components["schemas"]["IglooDataChoice"][];
+            /** @description Sites hosted again once it is provisioned, checked then (spec §24). */
+            sites: components["schemas"]["IglooDefinitionSite"][];
             /** Format: date-time */
             created_at: string;
+        };
+        IglooDefinitionSite: {
+            name: string;
+            type: string;
+            port?: number;
+            folder?: string;
+            exposure: string;
         };
         IglooPreset: {
             /** Format: uuid */
@@ -10504,9 +10630,11 @@ export interface components {
             /** @description Settings categories to include, by id, or `all`. */
             settings?: string[];
             /** @description Object types to include. */
-            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "dlp_patterns" | "naming_rules" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "runtimes" | "access_reviews" | "pending_users" | "igloos" | "tutorials")[];
+            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "dlp_patterns" | "naming_rules" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "runtimes" | "access_reviews" | "pending_users" | "igloos" | "tutorials" | "projects" | "status_components" | "barriers" | "overrides")[];
             /** @description With `groups`, add each group's members added by hand. */
             group_members?: boolean;
+            /** @description With `repo_templates`, add each uploaded starter's archive. */
+            starter_packs?: boolean;
             /**
              * @description Each policy's current version only, or its whole history.
              * @enum {string}
@@ -18441,6 +18569,136 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    exportNamingRule: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    exportRepoLocation: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    exportRepoTemplate: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    exportTutorial: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    exportPendingUser: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     exportAIProvider: {
         parameters: {
             query?: {
@@ -19893,7 +20151,10 @@ export interface operations {
     };
     listGroupMembers: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `csv` downloads name, UPN, membership (direct, derived or invited) and expiry. */
+                format?: "json" | "csv";
+            };
             header?: never;
             path: {
                 group: string;
@@ -19905,9 +20166,11 @@ export interface operations {
             /** @description The members. */
             200: {
                 headers: {
+                    "Content-Disposition"?: string;
                     [name: string]: unknown;
                 };
                 content: {
+                    "text/csv": string;
                     "application/json": {
                         members: components["schemas"]["GroupMember"][];
                         /**
@@ -24386,7 +24649,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Igloo"];
+                    "application/json": components["schemas"]["Igloo"] & {
+                        sites_not_hosted?: {
+                            name: string;
+                            message: string;
+                        }[];
+                    };
                 };
             };
             400: components["responses"]["Error"];
@@ -24471,6 +24739,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description A removal takes effect when it is decided (`admins.review_remove_immediately`), not when the review closes. */
+                        removes_at_once: boolean;
                         items: components["schemas"]["AccessReviewItem"][];
                     };
                 };

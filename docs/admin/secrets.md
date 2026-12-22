@@ -37,6 +37,10 @@ Who may receive a secret is policy: `secrets.secret_names` lists catalogue ids o
 patterns such as `market-*` (see [Policies](policies.md)). Deleting an entry leaves
 any policy that names it alone; the name then matches nothing.
 
+An entry's page has a **History** tab (every applied change, a comparison of any two
+versions, and roll back) and **Export as YAML**, which holds the Key Vault reference and
+never the value.
+
 ## The vault
 
 Set `AZURE_KEYVAULT_URL` to the vault's address. Iglu reads it with its own identity,

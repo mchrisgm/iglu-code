@@ -1,4 +1,6 @@
 import type { components } from '../api/schema'
+import type { SettingDefinition } from '../api/client'
+import { showValue } from './settingsView'
 
 export type AccessReview = components['schemas']['AccessReview']
 export type AccessReviewDraft = components['schemas']['AccessReviewDraft']
@@ -21,11 +23,28 @@ export function howWords(item: ReviewItem): string {
       return item.user_id ? 'An admin role' : `An admin role given to ${item.group_name ?? 'a group'}`
     case 'data_grant':
       return `Data access to ${item.data_detail ?? 'a source'}`
+    case 'site':
+      return `Site ${item.site_detail ?? ''} shared with the whole firm`
     case 'barrier_crossing':
       return `A wall crossing to work with ${item.crossing_detail ?? 'someone across a barrier'}`
     case 'pending_member':
       return item.group_id ? `Invited to ${item.group_name ?? 'a group'} but never signed in` : 'Invited with roles but never signed in'
   }
+}
+
+/** What the group gives beyond what everyone has, one line per setting (spec §13.3). */
+export function givesWords(item: ReviewItem): string[] {
+  return (item.group_entitlements ?? []).map((e) => `${e.label}: ${showValue({ sensitive: false, unit: e.unit } as SettingDefinition, e.value)}`)
+}
+
+/** When a removal takes effect (admins.review_remove_immediately): the page's hint and the Remove dialog's words. */
+export function removalWords(atOnce: boolean): { hint: string; dialog: string } {
+  return atOnce
+    ? { hint: 'Removals take effect at once and cannot be undone here.', dialog: 'The access ends now. This cannot be undone here.' }
+    : {
+        hint: 'Removals take effect when the review closes on its due date, so you can change your mind until then.',
+        dialog: 'The access ends when the review closes. Until then you can keep it instead.',
+      }
 }
 
 /** Whether nothing shows the person used Iglu in the last 60 days: the reviewer's "inactive" filter (spec §13.3). */

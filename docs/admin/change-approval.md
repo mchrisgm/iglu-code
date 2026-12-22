@@ -96,6 +96,10 @@ the whole set waits together.
   `admins.require_four_eyes`) makes every change apply at once, kept as a request
   marked `off`. Switching it off is itself a change that needs approval.
 
+A change that applies with no second person (bootstrap or `off`) is audited as
+`change_request.apply`, and a server that starts with approval off records
+`change_approval.off`.
+
 ## Emergency changes
 
 Someone with the `admin` role for the whole organisation can tick "Emergency, apply
@@ -154,14 +158,18 @@ them with `POST /api/admin/access-reviews`:
 
 - **Scope:** some groups, or everything. A review of groups lists their direct
   members; members through a linked Entra group or GitHub team are listed for
-  information, since only Entra or GitHub can remove them. A review of
-  everything also lists user overrides, temporary grants, role assignments and
-  wall crossings in force (§5.9).
+  information, since only Entra or GitHub can remove them; everyone with a member of the
+  group to review sees them. A review of
+  everything also lists user overrides, temporary grants, role assignments,
+  data access grants (reviewed by the source's owners), wall crossings in force
+  (§5.9) and hosted sites shared with the whole firm that are older than 30
+  days. Removing a site makes it private and tells its owner why.
 - **Reviewers:** the group's owners (who take turns), each person's manager, or
   named people. Nobody reviews their own access: such an item goes to another
   owner, or to the helpdesk (everyone holding `access_requests.decide`) when
   there is none. Role assignments go to admins (`roles.assign`) other than the
-  assignee, and wall crossings to compliance (`barriers.cross_approve`) other than
+  assignee (for a role given to a group, other than anyone who holds it through
+  that group), and wall crossings to compliance (`barriers.cross_approve`) other than
   the two people in them; removing a crossing revokes it.
 - **Cadence:** once, quarterly, every six months or yearly. A recurring review
   schedules its next run when it starts.
@@ -170,7 +178,8 @@ Admin → **Access reviews** lists every review with its progress, starts a new
 one, and shows each review's items with their reviewer and decision. Reviewers
 get a **Reviews** link in the top bar while they have items, which opens their
 list grouped by group: each person's last sign-in and last igloo use, what the
-group gives them, a filter for people inactive for 60 days or more, and Keep all
+group gives them (its policies, and the settings it changes from what everyone
+has), a filter for people inactive for 60 days or more, and Keep all
 or Remove all for the items they tick.
 
 Each reviewer finds their items with `GET /api/reviews/mine` and keeps, removes

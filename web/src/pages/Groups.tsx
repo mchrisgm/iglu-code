@@ -3,7 +3,7 @@ import { GroupOnboarding } from './GroupOnboarding'
 import { Fragment, useState } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { getJSON, type Group, type GroupDetail, type GroupLink, type GroupMember, type Me, type NamedRef, type PendingMember } from '../api/client'
-import { Button, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
+import { Button, ButtonLink, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
 import { AddPeople, InviteByEmail, RemoveMember, RemovePending } from './GroupMembers'
 import { GroupPolicies } from './GroupPolicies'
 import { addedText, groupMatches, linkName, memberCount, memberSources } from './groupView'
@@ -226,6 +226,11 @@ function GroupView({ id }: { id: string }) {
         <div className="page__section-header">
           <h2 id="members-heading">Members</h2>
           <div className="page__actions">
+            {!group.builtin && members.length + pending.length > 0 && (
+              <ButtonLink href={`/api/admin/groups/${group.id}/members?format=csv`} download variant="ghost" data-tour="group-members-csv">
+                Download CSV
+              </ButtonLink>
+            )}
             {canInvite && (
               <Button onClick={() => setInviting(true)} data-tour="group-invite">
                 Invite by email

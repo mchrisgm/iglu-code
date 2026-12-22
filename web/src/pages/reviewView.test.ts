@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byGroup, decisionWords, draftFrom, draftProblems, dueWords, filtered, howWords, inactive, noFilter, progress, trainingWords, type ReviewItem } from './reviewView'
+import { byGroup, decisionWords, draftFrom, draftProblems, dueWords, filtered, givesWords, howWords, removalWords, inactive, noFilter, progress, trainingWords, type ReviewItem } from './reviewView'
 
 const now = Date.parse('2026-12-21T09:00:00Z')
 const day = 24 * 60 * 60 * 1000
@@ -30,6 +30,7 @@ describe('reviewView', () => {
     expect(howWords(item({ subject_type: 'pending_member', user_id: undefined }))).toBe('Invited to Quants but never signed in')
     expect(howWords(item({ subject_type: 'role_assignment', user_id: undefined }))).toBe('An admin role given to Quants')
     expect(howWords(item({ subject_type: 'data_grant', data_detail: 'Trades (read)' }))).toBe('Data access to Trades (read)')
+    expect(howWords(item({ subject_type: 'site', site_detail: 'pnl' }))).toBe('Site pnl shared with the whole firm')
     expect(howWords(item({ subject_type: 'barrier_crossing', crossing_detail: 'Pete Park, across Research and Trading' }))).toBe(
       'A wall crossing to work with Pete Park, across Research and Trading',
     )
@@ -87,4 +88,15 @@ describe('reviewView', () => {
     expect(draftProblems({ ...form, start: '2027-02-01', due: '2027-02-08' }, at)).toEqual({})
     expect(draftProblems({ ...form, auto: 'keep' }, at)).toEqual({})
   })
+})
+
+it('words what a group gives', () => {
+  expect(givesWords(item({ group_entitlements: [{ key: 'igloos.max_running_igloos', label: 'Running igloos per person', value: 7 }] }))).toEqual(['Running igloos per person: 7'])
+  expect(givesWords(item({}))).toEqual([])
+})
+
+it('says when a removal takes effect', () => {
+  expect(removalWords(true).dialog).toContain('ends now')
+  expect(removalWords(true).hint).not.toContain('change your mind')
+  expect(removalWords(false).hint).toContain('change your mind')
 })
