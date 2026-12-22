@@ -74,6 +74,10 @@ func listenShortNames(ctx context.Context, addr string, e *hosting.Edge) error {
 	return serve(ctx, ln, e.ShortNames())
 }
 
+// followSites has a site change wake the reconciler, which applies its
+// listener and firewall rule in the igloo.
+func followSites(sites *hosting.Service, wake func()) { sites.Changed = wake }
+
 // newSites keeps hosted sites (spec §24) with people's entitlements and
 // groups, the audit log, notices and the data rules' cap.
 func newSites(pool *pgxpool.Pool, keys *keyring.Keyring, config *settings.Service, ents *entitlements.Service, log *audit.Log, notices *notify.Service, data *datasources.Checker) *hosting.Service {

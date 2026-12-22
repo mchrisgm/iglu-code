@@ -88,6 +88,10 @@ export const namePortLink = (info: EditorInfo, port: number) => `${info.links.ho
 /** "Rename…": the site's own dialog in Iglu. */
 export const renameSiteLink = (info: EditorInfo, site: string) => `${info.links.rename_site}&site=${encodeURIComponent(site)}`
 
+/** The status bar's way back to the igloo's Hosting tab (spec §24.6); nothing while it hosts no site. */
+export const hostedSites = (info: EditorInfo) =>
+  info.sites.length > 0 ? { text: `Hosted sites (${info.sites.length})`, url: `${info.links.igloo.split('?')[0]}?tab=hosting&source=editor` } : undefined
+
 /** The Jobs panel. */
 export function jobRows(info: EditorInfo, format: (iso: string) => string): Row[] {
   if (info.jobs.length === 0) return [{ label: 'This igloo has no jobs.' }]

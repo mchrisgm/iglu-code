@@ -30,12 +30,18 @@ func (v Viewer) member() bool {
 	return v.Active && v.UPN != "" && !strings.Contains(strings.ToUpper(v.UPN), "#EXT#")
 }
 
+// id is user as a database id; one that is not is nobody.
+func id(user string) (out pgtype.UUID) {
+	_ = out.Scan(user)
+	return out
+}
+
 func (s *Service) viewer(ctx context.Context, user string) (Viewer, error) {
-	var id pgtype.UUID
-	if id.Scan(user) != nil {
+	uid := id(user)
+	if !uid.Valid {
 		return Viewer{}, ErrNotFound
 	}
-	row, err := store.New(s.pool).SiteViewer(ctx, id)
+	row, err := store.New(s.pool).SiteViewer(ctx, uid)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Viewer{}, ErrNotFound
 	}
@@ -79,6 +85,12 @@ func (s *Service) MayView(ctx context.Context, site store.Site, user string) (bo
 	if s.Barred != nil {
 		if barred, err := s.Barred(ctx, site.OwnerID.String(), user, site.ID.String()); err != nil || barred {
 			return false, err
+		}
+	}
+	// Every wider level includes what private does (spec §24.3).
+	if site.IncludeCollaborators && ig.ProjectID.Valid {
+		if in, err := q.IsProjectMember(ctx, store.IsProjectMemberParams{ProjectID: ig.ProjectID, UserID: id(user)}); err != nil || in {
+			return in, err
 		}
 	}
 	switch narrower(site.Exposure, l.MaxExposure) {

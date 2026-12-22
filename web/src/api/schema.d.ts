@@ -8535,7 +8535,8 @@ export interface paths {
          * Every hosted site, for Admin → Hosting.
          * @description Needs `hosting.read_all` (spec §24.8). `filter` narrows the list:
          *     `firm` (shown to the whole firm), `expiring` (ends within 7 days),
-         *     `down`, `keep_awake`, or empty for all. Viewers count the people who
+         *     `down`, `keep_awake`, `sensitive_data` (the igloo has confidential or restricted
+         *     data attached), or empty for all. Viewers count the people who
          *     opened each site in the last 7 days.
          */
         get: operations["listAdminSites"];
@@ -13455,6 +13456,12 @@ export interface components {
             health_path?: string;
             /** @description Send the viewer's UPN and name to the app as X-Iglu-Viewer. */
             pass_identity?: boolean;
+            /** @description A private site of an igloo in a project also opens for the project's collaborators. */
+            include_collaborators?: boolean;
+            /** @description Static types; the file a folder answers with. Empty means index.html. */
+            index_file?: string;
+            /** @description Static types; a missing path without an extension answers with the root index file. On unless false. */
+            spa_fallback?: boolean;
             /** @description Let Iglu's own pages frame the site. */
             allow_embed?: boolean;
             csp_sources?: string[];
@@ -13496,6 +13503,9 @@ export interface components {
             health_path: string;
             pass_identity: boolean;
             allow_embed: boolean;
+            include_collaborators?: boolean;
+            index_file?: string;
+            spa_fallback?: boolean;
             csp_sources: string[];
             /** @description live, starting, down, asleep, waking, paused, expired, revoked or suspended. */
             state: string;
@@ -13505,8 +13515,15 @@ export interface components {
             created_at: string;
             /** @description Who can open it, in plain words. */
             summary: string;
+            /**
+             * @description Only in the answer to publish: DLP matches in the files just published, under
+             *     the owner's download rules. They only warn (spec §24.2).
+             */
+            dlp_warnings?: components["schemas"]["DownloadFinding"][];
         };
         HostingLimits: {
+            /** @description The igloo is in a project, so a private site may include its collaborators. */
+            in_project: boolean;
             enabled: boolean;
             types: string[];
             managed_processes: boolean;
@@ -13587,6 +13604,8 @@ export interface components {
         AdminSite: components["schemas"]["Site"] & {
             owner_name: string;
             igloo_name: string;
+            /** @description The igloo's project, or empty. */
+            project_name: string;
             viewers_7d: number;
             exposure_why: string;
         };

@@ -45,6 +45,7 @@ To share something you run in the igloo:
    your app, or **Host a folder** for files.
 2. Give it a short name. That becomes its web address.
 3. Under **Who can open it**, choose the people or groups. Nobody else can tell that it exists.
+   For a private site of an igloo in a project, tick **Include project collaborators** to let them open it too.
 4. **Host it**, then copy the address from the site's page. It works on the firm's network
    only.
 

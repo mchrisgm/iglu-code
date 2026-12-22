@@ -1,7 +1,7 @@
 import * as vscode from 'vscode'
 import { socketPath, type EditorInfo } from './info'
 import { keepWorking, readIgloo, reportStep, testSource } from './socket'
-import { dataRows, hostingRows, iglooRows, jobRows, learnRows, namePortLink, pinWarnings, renameSiteLink, shouldWarn, snippetsOf, statusText, testText, tutorialsOf, type Row } from './view'
+import { dataRows, hostedSites, hostingRows, iglooRows, jobRows, learnRows, namePortLink, pinWarnings, renameSiteLink, shouldWarn, snippetsOf, statusText, testText, tutorialsOf, type Row } from './view'
 
 /** How often the extension asks the agent again. */
 const every = 30_000
@@ -37,11 +37,15 @@ export function activate(context: vscode.ExtensionContext) {
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100)
   status.command = 'iglu.openIgloo'
   status.name = 'Iglu'
-  const downloads = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 99)
+  const downloads = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 98)
   downloads.command = 'iglu.downloads'
   downloads.name = 'Iglu downloads'
   downloads.text = '$(cloud-download) Downloads'
   downloads.tooltip = 'Take files out of the igloo, in Iglu'
+  const sitesStatus = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 99)
+  sitesStatus.command = 'iglu.hostedSites'
+  sitesStatus.name = 'Iglu hosted sites'
+  sitesStatus.tooltip = 'Open this igloo’s Hosting tab in Iglu.'
 
   const none = (): Row[] => []
   const panels = {
@@ -91,6 +95,7 @@ export function activate(context: vscode.ExtensionContext) {
     if (!info) {
       status.hide()
       downloads.hide()
+      sitesStatus.hide()
       return
     }
     status.text = `$(home) ${statusText(info, Date.now())}`
@@ -98,6 +103,11 @@ export function activate(context: vscode.ExtensionContext) {
     status.show()
     if (info.links.downloads) downloads.show()
     else downloads.hide()
+    const hosted = hostedSites(info)
+    if (hosted) {
+      sitesStatus.text = `$(globe) ${hosted.text}`
+      sitesStatus.show()
+    } else sitesStatus.hide()
     for (const message of pinWarnings(info, saidPins)) {
       saidPins.add(message)
       // Access to Language versions is asked for in the igloo's Edit settings.
@@ -138,6 +148,8 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     status,
     downloads,
+    sitesStatus,
+    vscode.commands.registerCommand('iglu.hostedSites', open((i) => hostedSites(i)?.url ?? i.links.igloo)),
     vscode.commands.registerCommand('iglu.refresh', refresh),
     vscode.commands.registerCommand('iglu.finish', open((i) => i.links.finish)),
     vscode.commands.registerCommand('iglu.openIgloo', open((i) => i.links.igloo)),

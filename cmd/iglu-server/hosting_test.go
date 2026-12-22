@@ -9,6 +9,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
+	"github.com/mchrisgm/iglu-code/internal/hosting"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/store/storetest"
 )
@@ -68,5 +69,19 @@ func TestSitesAreCappedByTheDataRules(t *testing.T) {
 	ig.SettingsJson = []byte(`{"network.network_mode": "allowlist"}`)
 	if got, source, err := sites.DataCap(ctx, ig); err != nil || got != "private" || source != "trades" {
 		t.Errorf("allowlist: cap = %q by %q, %v; want private by trades", got, source, err)
+	}
+}
+
+// Spec §24.4: a new or changed site is live at once, not at the next minute's pass.
+func TestASiteChangeWakesTheReconciler(t *testing.T) {
+	sites := hosting.New(nil, nil)
+	woken := 0
+	followSites(sites, func() { woken++ })
+	if sites.Changed == nil {
+		t.Fatal("site changes are not heard")
+	}
+	sites.Changed()
+	if woken != 1 {
+		t.Errorf("woken %d times", woken)
 	}
 }

@@ -1,7 +1,7 @@
 import qrcode from 'qrcode-generator'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ApiError, getJSON, post, readStream, sendJSON } from '../api/client'
+import { ApiError, getJSON, post, postJSON, readStream, sendJSON } from '../api/client'
 import { Button, Card, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge } from '../components'
 import { HostDialog } from './Hosting'
 import { changeText, hourly, size, sparkPath, stateOf, typeNames, type HostingLimits, type Site, type SiteDetail } from './hostingView'
@@ -43,6 +43,7 @@ function SiteView({ detail, reload }: { detail: SiteDetail; reload: () => void }
   const navigate = useNavigate()
   const [failure, setFailure] = useState<string>()
   const [busy, setBusy] = useState<string>()
+  const [warnings, setWarnings] = useState<NonNullable<Site['dlp_warnings']>>([])
   const [editing, setEditing] = useState<HostingLimits>()
   const [revoking, setRevoking] = useState(false)
   const state = stateOf(site.state)
@@ -87,7 +88,7 @@ function SiteView({ detail, reload }: { detail: SiteDetail; reload: () => void }
           Change…
         </Button>
         {site.type === 'static_snapshot' && (
-          <Button variant="primary" loading={busy === 'publish'} onClick={() => act('publish', () => post(`/api/sites/${site.id}/publish`))} data-tour="site-publish">
+          <Button variant="primary" loading={busy === 'publish'} onClick={() => act('publish', async () => setWarnings((await postJSON<Site>(`/api/sites/${site.id}/publish`)).dlp_warnings ?? []))} data-tour="site-publish">
             Publish
           </Button>
         )}
@@ -110,6 +111,18 @@ function SiteView({ detail, reload }: { detail: SiteDetail; reload: () => void }
         <p className="notice notice--error" role="alert">
           {failure}
         </p>
+      )}
+      {warnings.length > 0 && (
+        <div className="notice" role="status">
+          <p>Published. Iglu noted {warnings.length === 1 ? '1 possible secret' : `${warnings.length} possible secrets`} in these files. Check them before you share the site.</p>
+          <ul>
+            {warnings.slice(0, 20).map((w, i) => (
+              <li key={i}>
+                {w.file} line {w.line}: {w.rule} <code>{w.masked}</code>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       <Traffic hours={detail.hours} />
       <div className="igloo-page__columns">

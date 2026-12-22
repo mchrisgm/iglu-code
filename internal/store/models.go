@@ -1226,33 +1226,36 @@ type SetupProgress struct {
 }
 
 type Site struct {
-	ID             pgtype.UUID
-	IglooID        pgtype.UUID
-	OwnerID        pgtype.UUID
-	Name           string
-	Type           string
-	Port           pgtype.Int4
-	Folder         pgtype.Text
-	RelayPort      pgtype.Int4
-	StaticPort     pgtype.Int4
-	ProcessJson    []byte
-	Exposure       string
-	AudienceJson   []byte
-	ExpiresAt      pgtype.Timestamptz
-	KeepAwake      bool
-	WakeOnRequest  bool
-	HealthPath     string
-	PassIdentity   bool
-	AllowEmbed     bool
-	CspSources     []byte
-	State          string
-	StateReason    string
-	HealthFailures int32
-	LiveVersion    pgtype.Int4
-	WarnedAt       pgtype.Timestamptz
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	EndedAt        pgtype.Timestamptz
+	ID                   pgtype.UUID
+	IglooID              pgtype.UUID
+	OwnerID              pgtype.UUID
+	Name                 string
+	Type                 string
+	Port                 pgtype.Int4
+	Folder               pgtype.Text
+	RelayPort            pgtype.Int4
+	StaticPort           pgtype.Int4
+	ProcessJson          []byte
+	Exposure             string
+	AudienceJson         []byte
+	ExpiresAt            pgtype.Timestamptz
+	KeepAwake            bool
+	WakeOnRequest        bool
+	HealthPath           string
+	PassIdentity         bool
+	AllowEmbed           bool
+	CspSources           []byte
+	State                string
+	StateReason          string
+	HealthFailures       int32
+	LiveVersion          pgtype.Int4
+	WarnedAt             pgtype.Timestamptz
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	EndedAt              pgtype.Timestamptz
+	IncludeCollaborators bool
+	IndexFile            string
+	SpaFallback          bool
 }
 
 type SiteBlob struct {

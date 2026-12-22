@@ -14292,7 +14292,8 @@ paths:
       description: |
         Needs `hosting.read_all` (spec §24.8). `filter` narrows the list:
         `firm` (shown to the whole firm), `expiring` (ends within 7 days),
-        `down`, `keep_awake`, or empty for all. Viewers count the people who
+        `down`, `keep_awake`, `sensitive_data` (the igloo has confidential or restricted
+        data attached), or empty for all. Viewers count the people who
         opened each site in the last 7 days.
       tags: [admin]
       parameters:
@@ -22336,6 +22337,16 @@ components:
         pass_identity:
           type: boolean
           description: Send the viewer's UPN and name to the app as X-Iglu-Viewer.
+        include_collaborators:
+          type: boolean
+          description: A private site of an igloo in a project also opens for the project's collaborators.
+        index_file:
+          type: string
+          maxLength: 128
+          description: Static types; the file a folder answers with. Empty means index.html.
+        spa_fallback:
+          type: boolean
+          description: Static types; a missing path without an extension answers with the root index file. On unless false.
         allow_embed:
           type: boolean
           description: Let Iglu's own pages frame the site.
@@ -22424,6 +22435,12 @@ components:
           type: boolean
         allow_embed:
           type: boolean
+        include_collaborators:
+          type: boolean
+        index_file:
+          type: string
+        spa_fallback:
+          type: boolean
         csp_sources:
           type: array
           items:
@@ -22441,11 +22458,21 @@ components:
         summary:
           type: string
           description: Who can open it, in plain words.
+        dlp_warnings:
+          type: array
+          description: |
+            Only in the answer to publish: DLP matches in the files just published, under
+            the owner's download rules. They only warn (spec §24.2).
+          items:
+            $ref: "#/components/schemas/DownloadFinding"
     HostingLimits:
       type: object
       required: [enabled, types, managed_processes, max_exposure, audience, audience_groups, ports, max_sites, sites, max_days, keep_awake,
-        wake_on_request, default_exposure, csp_sources, zone]
+        wake_on_request, default_exposure, csp_sources, zone, in_project]
       properties:
+        in_project:
+          type: boolean
+          description: The igloo is in a project, so a private site may include its collaborators.
         enabled:
           type: boolean
         types:
@@ -22600,12 +22627,15 @@ components:
       allOf:
         - $ref: "#/components/schemas/Site"
         - type: object
-          required: [owner_name, igloo_name, viewers_7d, exposure_why]
+          required: [owner_name, igloo_name, project_name, viewers_7d, exposure_why]
           properties:
             owner_name:
               type: string
             igloo_name:
               type: string
+            project_name:
+              type: string
+              description: The igloo's project, or empty.
             viewers_7d:
               type: integer
             exposure_why:

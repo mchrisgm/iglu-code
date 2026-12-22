@@ -46,7 +46,7 @@ func (s *Server) adminSite(ctx context.Context, a hosting.AdminSite) AdminSite {
 		Process: v.Process, Exposure: v.Exposure, EffectiveExposure: v.EffectiveExposure, Audience: v.Audience, ExpiresAt: v.ExpiresAt,
 		KeepAwake: v.KeepAwake, WakeOnRequest: v.WakeOnRequest, HealthPath: v.HealthPath, PassIdentity: v.PassIdentity, AllowEmbed: v.AllowEmbed,
 		CspSources: v.CspSources, State: v.State, StateReason: v.StateReason, LiveVersion: v.LiveVersion, CreatedAt: v.CreatedAt, Summary: v.Summary,
-		OwnerName: a.OwnerName, IglooName: a.IglooName, Viewers7d: a.Viewers7d, ExposureWhy: a.ExposureWhy}
+		OwnerName: a.OwnerName, IglooName: a.IglooName, ProjectName: a.ProjectName, IncludeCollaborators: v.IncludeCollaborators, IndexFile: v.IndexFile, SpaFallback: v.SpaFallback, Viewers7d: a.Viewers7d, ExposureWhy: a.ExposureWhy}
 }
 
 // adminSiteAfter answers an admin's change with the site as it is now.

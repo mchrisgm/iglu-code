@@ -3380,6 +3380,9 @@ Hosted sites.
 | `created_at` | `timestamp with time zone` | no | `now()` |
 | `updated_at` | `timestamp with time zone` | no | `now()` |
 | `ended_at` | `timestamp with time zone` | yes |  |
+| `include_collaborators` | `boolean` | no | `false` |
+| `index_file` | `text` | no | `'index.html'::text` |
+| `spa_fallback` | `boolean` | no | `true` |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`

@@ -294,6 +294,9 @@ func draft(in SiteDraft) hosting.Draft {
 	}
 	d.KeepAwake, d.WakeOnRequest = deref(in.KeepAwake), deref(in.WakeOnRequest)
 	d.PassIdentity, d.AllowEmbed = deref(in.PassIdentity), deref(in.AllowEmbed)
+	d.IncludeCollaborators = deref(in.IncludeCollaborators)
+	d.IndexFile = deref(in.IndexFile)
+	d.NoFallback = in.SpaFallback != nil && !*in.SpaFallback
 	if in.HealthPath != nil {
 		d.HealthPath = *in.HealthPath
 	}
@@ -309,7 +312,7 @@ func (s *Server) siteOut(ctx context.Context, site hosting.Site) Site {
 		Id: site.ID.Bytes, IglooId: site.IglooID.Bytes, OwnerId: site.OwnerID.Bytes, Name: site.Name, Address: site.Address, Type: site.Type,
 		Exposure: site.Exposure, EffectiveExposure: site.Effective, Audience: SiteAudience{Users: []openapi_types.UUID{}, Groups: []openapi_types.UUID{}},
 		KeepAwake: site.KeepAwake, WakeOnRequest: site.WakeOnRequest, HealthPath: site.HealthPath, PassIdentity: site.PassIdentity,
-		AllowEmbed: site.AllowEmbed, CspSources: site.CSP, State: site.State, StateReason: site.StateReason, CreatedAt: site.CreatedAt.Time,
+		AllowEmbed: site.AllowEmbed, CspSources: site.CSP, IncludeCollaborators: &site.IncludeCollaborators, IndexFile: &site.IndexFile, SpaFallback: &site.SpaFallback, State: site.State, StateReason: site.StateReason, CreatedAt: site.CreatedAt.Time,
 	}
 	if site.Port.Valid {
 		out.Port = new(int(site.Port.Int32))
@@ -333,6 +336,13 @@ func (s *Server) siteOut(ctx context.Context, site hosting.Site) Site {
 	if site.LiveVersion.Valid {
 		out.LiveVersion = new(int(site.LiveVersion.Int32))
 	}
+	if len(site.Warnings) > 0 {
+		warnings := make([]DownloadFinding, len(site.Warnings))
+		for i, f := range site.Warnings {
+			warnings[i] = DownloadFinding{File: f.File, Rule: f.Rule, Line: f.Line, Masked: f.Masked}
+		}
+		out.DlpWarnings = &warnings
+	}
 	var groupNames []string
 	for _, u := range site.Audience.Users {
 		var id pgtype.UUID
@@ -352,6 +362,9 @@ func (s *Server) siteOut(ctx context.Context, site hosting.Site) Site {
 		}
 	}
 	out.Summary = hosting.Summary(site.Effective, groupNames, len(site.Audience.Users), site.ExpiresAt.Time)
+	if site.IncludeCollaborators && site.Effective == "private" {
+		out.Summary = strings.Replace(out.Summary, "only you", "you and the project's collaborators", 1)
+	}
 	return out
 }
 
@@ -359,7 +372,7 @@ func limits(l hosting.Limits) HostingLimits {
 	out := HostingLimits{Enabled: l.Enabled, Types: orEmpty(l.Types), ManagedProcesses: l.ManagedProcesses, MaxExposure: l.MaxExposure,
 		Audience: l.Audience, AudienceGroups: orEmpty(l.AudienceGroups), Ports: orEmpty(l.Ports), MaxSites: l.MaxSites, Sites: l.Sites,
 		MaxDays: l.MaxDays, KeepAwake: l.KeepAwake, WakeOnRequest: l.WakeOnRequest, DefaultExposure: l.DefaultExposure,
-		CspSources: orEmpty(l.CSPSources), Zone: l.Zone}
+		CspSources: orEmpty(l.CSPSources), Zone: l.Zone, InProject: l.InProject}
 	if l.ExposureWhy != "" {
 		out.ExposureWhy = &l.ExposureWhy
 	}

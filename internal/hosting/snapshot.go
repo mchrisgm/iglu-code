@@ -20,11 +20,15 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
 // maxSnapshotFiles is the most files a published snapshot holds (spec §24.2).
 const maxSnapshotFiles = 5000
+
+// maxWarnings is how many DLP matches a publish reports; scanning stops there.
+const maxWarnings = 100
 
 // keepVersions is how many published versions a site keeps, besides the live one.
 const keepVersions = 10
@@ -69,12 +73,19 @@ func (s *Service) Publish(ctx context.Context, by audit.Actor, id string, fetch 
 		}
 		limitMB := 100
 		_ = s.Settings.Decode("hosting.snapshot_max_mb", &limitMB) // the default when unreadable
+		var scan func(string, []byte) []downloads.Finding
+		if s.DLP != nil {
+			var err error
+			if scan, err = s.DLP(ctx, ig.OwnerID.String()); err != nil {
+				return err
+			}
+		}
 		stream, err := fetch(ctx, old.Folder.String, int64(limitMB)<<20, maxSnapshotFiles)
 		if err != nil {
 			return err
 		}
 		defer func() { _ = stream.Close() }()
-		manifest, total, err := s.store(ctx, q, old.ID, stream, int64(limitMB)<<20)
+		manifest, total, found, err := s.store(ctx, q, old.ID, stream, int64(limitMB)<<20, scan)
 		if err != nil {
 			return err
 		}
@@ -100,7 +111,12 @@ func (s *Service) Publish(ctx context.Context, by audit.Actor, id string, fetch 
 			return err
 		}
 		out = s.view(row, l.MaxExposure)
-		return s.record(ctx, tx, by, "site.publish", row, map[string]any{"version": number, "files": len(manifest), "bytes": total})
+		out.Warnings = found
+		details := map[string]any{"version": number, "files": len(manifest), "bytes": total}
+		if len(found) > 0 {
+			details["dlp_matches"], details["dlp"] = len(found), found[:min(len(found), maxWarnings)]
+		}
+		return s.record(ctx, tx, by, "site.publish", row, details)
 	})
 	if err == nil {
 		s.bump()
@@ -152,40 +168,45 @@ func (s *Service) goLive(ctx context.Context, q *store.Queries, old store.Site, 
 // store seals each regular file of the tar and returns the manifest. It
 // refuses anything but plain relative paths, dotfiles and more than the
 // limits, whatever the agent sent.
-func (s *Service) store(ctx context.Context, q *store.Queries, site pgtype.UUID, stream io.Reader, limit int64) ([]manifestEntry, int64, error) {
+func (s *Service) store(ctx context.Context, q *store.Queries, site pgtype.UUID, stream io.Reader, limit int64,
+	scan func(string, []byte) []downloads.Finding) ([]manifestEntry, int64, []downloads.Finding, error) {
 	tr := tar.NewReader(stream)
+	var found []downloads.Finding
 	var manifest []manifestEntry
 	var total int64
 	seen := map[string]bool{}
 	for {
 		h, err := tr.Next()
 		if errors.Is(err, io.EOF) {
-			return manifest, total, nil
+			return manifest, total, found, nil
 		}
 		if err != nil {
-			return nil, 0, fmt.Errorf("hosting: the snapshot could not be read: %w", err)
+			return nil, 0, nil, fmt.Errorf("hosting: the snapshot could not be read: %w", err)
 		}
 		if h.Typeflag != tar.TypeReg {
 			continue
 		}
 		name := h.Name
 		if name != path.Clean(name) || path.IsAbs(name) || strings.HasPrefix(name, "../") || hidden(name) || seen[name] {
-			return nil, 0, refuse("folder", "The snapshot holds a file Iglu does not publish: %q.", name)
+			return nil, 0, nil, refuse("folder", "The snapshot holds a file Iglu does not publish: %q.", name)
 		}
 		if total += h.Size; total > limit || len(manifest) >= maxSnapshotFiles {
-			return nil, 0, refuse("folder", "The folder is over %d MB or %d files. Publish a smaller folder.", limit>>20, maxSnapshotFiles)
+			return nil, 0, nil, refuse("folder", "The folder is over %d MB or %d files. Publish a smaller folder.", limit>>20, maxSnapshotFiles)
 		}
 		body, err := io.ReadAll(io.LimitReader(tr, h.Size))
 		if err != nil {
-			return nil, 0, err
+			return nil, 0, nil, err
+		}
+		if scan != nil && len(found) < maxWarnings {
+			found = append(found, scan(name, body)...)
 		}
 		sum := sha256.Sum256(body)
 		sealed, err := s.Keys.Seal(body, blobContext(site, sum[:]))
 		if err != nil {
-			return nil, 0, err
+			return nil, 0, nil, err
 		}
 		if err := q.PutSiteBlob(ctx, store.PutSiteBlobParams{SiteID: site, Sha256: sum[:], Size: int64(len(body)), Sealed: sealed}); err != nil {
-			return nil, 0, err
+			return nil, 0, nil, err
 		}
 		seen[name] = true
 		manifest = append(manifest, manifestEntry{Path: name, Size: int64(len(body)), SHA256: hex.EncodeToString(sum[:])})
@@ -291,8 +312,8 @@ func (c *snapshots) drop(site pgtype.UUID) {
 }
 
 // Snapshot serves a snapshot site's live version from site storage (spec
-// §24.2), as the agent serves a live folder: index.html for a folder and
-// for an unknown path without an extension, never a listing or a dotfile.
+// §24.2), as the agent serves a live folder: the site's index file for a
+// folder and, with its fallback on, for an unknown path without an extension; never a listing or a dotfile.
 func (s *Service) Snapshot(site store.Site) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -306,15 +327,15 @@ func (s *Service) Snapshot(site store.Site) http.Handler {
 		}
 		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
 		served := ""
-		for _, try := range []string{name, path.Join(name, "index.html")} {
+		for _, try := range []string{name, path.Join(name, site.IndexFile)} {
 			if _, ok := files.files[try]; ok && try != "" && !hidden(try) {
 				served = try
 				break
 			}
 		}
-		if served == "" && path.Ext(name) == "" {
-			if _, ok := files.files["index.html"]; ok {
-				served = "index.html"
+		if served == "" && site.SpaFallback && path.Ext(name) == "" {
+			if _, ok := files.files[site.IndexFile]; ok {
+				served = site.IndexFile
 			}
 		}
 		if served == "" {

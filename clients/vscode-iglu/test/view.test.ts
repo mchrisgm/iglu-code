@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import type { EditorInfo } from '../src/info'
 import { keepWorking, readIgloo, reportStep, testSource } from '../src/socket'
-import { dataRows, hostingRows, iglooRows, learnRows, pinWarnings, shouldWarn, snippetsOf, statusText, testText, namePortLink, renameSiteLink } from '../src/view'
+import { dataRows, hostingRows, iglooRows, learnRows, pinWarnings, shouldWarn, snippetsOf, statusText, testText, namePortLink, renameSiteLink, hostedSites } from '../src/view'
 
 const now = Date.parse('2026-12-20T12:00:00Z')
 const info: EditorInfo = {
@@ -116,4 +116,10 @@ test('the socket client reads the igloo and keeps it working', async () => {
   } finally {
     server.close()
   }
+})
+
+test('the status bar links back to the hosted sites, when there are any', () => {
+  assert.equal(hostedSites(info), undefined)
+  const two = { ...info, sites: [{ name: 'a', state: 'live', url: 'u' }, { name: 'b', state: 'asleep', url: 'v' }] }
+  assert.deepEqual(hostedSites(two), { text: 'Hosted sites (2)', url: 'https://iglu.example/igloos/ig-1?tab=hosting&source=editor' })
 })

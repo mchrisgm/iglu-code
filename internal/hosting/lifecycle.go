@@ -110,7 +110,7 @@ func (s *Service) tend(ctx context.Context, q *store.Queries, tx pgx.Tx, old sto
 			ID: old.ID, Name: old.Name, Port: old.Port, Folder: old.Folder, RelayPort: old.RelayPort, StaticPort: old.StaticPort,
 			ProcessJson: old.ProcessJson, Exposure: row.Exposure, AudienceJson: row.AudienceJson, ExpiresAt: row.ExpiresAt, KeepAwake: row.KeepAwake,
 			WakeOnRequest: row.WakeOnRequest, HealthPath: old.HealthPath, PassIdentity: old.PassIdentity, AllowEmbed: old.AllowEmbed,
-			CspSources: old.CspSources, WarnedAt: old.WarnedAt,
+			CspSources: old.CspSources, WarnedAt: old.WarnedAt, IncludeCollaborators: old.IncludeCollaborators, IndexFile: old.IndexFile, SpaFallback: old.SpaFallback,
 		})
 		if err != nil {
 			return nil, err
@@ -207,6 +207,16 @@ func (s *Service) KeptAwake(ctx context.Context, igloo pgtype.UUID) (bool, error
 	return store.New(s.pool).IglooKeptAwake(ctx, igloo)
 }
 
+// waking says on the site's pages that a visit is starting its igloo.
+func (s *Service) waking(ctx context.Context, site store.Site) {
+	n, err := store.New(s.pool).SetSiteHealth(ctx, store.SetSiteHealthParams{ID: site.ID, State: "waking"})
+	if err != nil {
+		slog.WarnContext(ctx, "a site could not be marked waking", "event", "hosting.waking_failed", "site_id", site.ID.String(), "error", err.Error())
+	} else if n > 0 {
+		s.bump()
+	}
+}
+
 // HealthCheck asks a live site's health path: nil when it answers 2xx or
 // 3xx within five seconds (spec §24.6).
 func HealthCheck(ctx context.Context, site store.Site, ig store.Igloo) error {
@@ -271,7 +281,7 @@ func (s *Service) CheckHealth(ctx context.Context) error {
 		slots   = make(chan struct{}, 8)
 	)
 	for _, site := range rows {
-		if site.Type == "static_snapshot" || !slices.Contains([]string{"starting", "live", "down", "asleep"}, site.State) {
+		if site.Type == "static_snapshot" || !slices.Contains([]string{"starting", "live", "down", "asleep", "waking"}, site.State) {
 			continue
 		}
 		wg.Add(1)
@@ -310,9 +320,12 @@ func (s *Service) checkOne(ctx context.Context, q *store.Queries, site store.Sit
 		return false, err
 	}
 	state, failures := "asleep", int32(0)
+	if site.WakeOnRequest && (ig.Status == "starting" || ig.Status == "configuring") {
+		state = "waking"
+	}
 	if ig.Status == "running" && ig.Ip != nil {
 		state = site.State
-		if state == "asleep" {
+		if state == "asleep" || state == "waking" {
 			state = "starting"
 		}
 		if err := check(ctx, site, ig); err != nil {

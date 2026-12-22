@@ -5722,26 +5722,36 @@ type AdminSite struct {
 	CreatedAt  time.Time    `json:"created_at"`
 	CspSources []string     `json:"csp_sources"`
 
+	// DlpWarnings Only in the answer to publish: DLP matches in the files just published, under
+	// the owner's download rules. They only warn (spec §24.2).
+	DlpWarnings *[]DownloadFinding `json:"dlp_warnings,omitempty"`
+
 	// EffectiveExposure The narrower of the site's own exposure and what its igloo allows now.
-	EffectiveExposure string             `json:"effective_exposure"`
-	ExpiresAt         *time.Time         `json:"expires_at,omitempty"`
-	Exposure          string             `json:"exposure"`
-	ExposureWhy       string             `json:"exposure_why"`
-	Folder            *string            `json:"folder,omitempty"`
-	HealthPath        string             `json:"health_path"`
-	Id                openapi_types.UUID `json:"id"`
-	IglooId           openapi_types.UUID `json:"igloo_id"`
-	IglooName         string             `json:"igloo_name"`
-	KeepAwake         bool               `json:"keep_awake"`
-	LiveVersion       *int               `json:"live_version,omitempty"`
-	Name              string             `json:"name"`
-	OwnerId           openapi_types.UUID `json:"owner_id"`
-	OwnerName         string             `json:"owner_name"`
-	PassIdentity      bool               `json:"pass_identity"`
-	Port              *int               `json:"port,omitempty"`
+	EffectiveExposure    string             `json:"effective_exposure"`
+	ExpiresAt            *time.Time         `json:"expires_at,omitempty"`
+	Exposure             string             `json:"exposure"`
+	ExposureWhy          string             `json:"exposure_why"`
+	Folder               *string            `json:"folder,omitempty"`
+	HealthPath           string             `json:"health_path"`
+	Id                   openapi_types.UUID `json:"id"`
+	IglooId              openapi_types.UUID `json:"igloo_id"`
+	IglooName            string             `json:"igloo_name"`
+	IncludeCollaborators *bool              `json:"include_collaborators,omitempty"`
+	IndexFile            *string            `json:"index_file,omitempty"`
+	KeepAwake            bool               `json:"keep_awake"`
+	LiveVersion          *int               `json:"live_version,omitempty"`
+	Name                 string             `json:"name"`
+	OwnerId              openapi_types.UUID `json:"owner_id"`
+	OwnerName            string             `json:"owner_name"`
+	PassIdentity         bool               `json:"pass_identity"`
+	Port                 *int               `json:"port,omitempty"`
 
 	// Process A start command Iglu keeps running as iglu-site-<id>.
 	Process *SiteProcess `json:"process,omitempty"`
+
+	// ProjectName The igloo's project, or empty.
+	ProjectName string `json:"project_name"`
+	SpaFallback *bool  `json:"spa_fallback,omitempty"`
 
 	// State live, starting, down, asleep, waking, paused, expired, revoked or suspended.
 	State       string `json:"state"`
@@ -7978,12 +7988,15 @@ type HelpSection struct {
 // HostingLimits defines model for HostingLimits.
 type HostingLimits struct {
 	// Audience same_group, groups or any_user.
-	Audience         string         `json:"audience"`
-	AudienceGroups   []string       `json:"audience_groups"`
-	CspSources       []string       `json:"csp_sources"`
-	DefaultExposure  string         `json:"default_exposure"`
-	Enabled          bool           `json:"enabled"`
-	ExposureWhy      *string        `json:"exposure_why,omitempty"`
+	Audience        string   `json:"audience"`
+	AudienceGroups  []string `json:"audience_groups"`
+	CspSources      []string `json:"csp_sources"`
+	DefaultExposure string   `json:"default_exposure"`
+	Enabled         bool     `json:"enabled"`
+	ExposureWhy     *string  `json:"exposure_why,omitempty"`
+
+	// InProject The igloo is in a project, so a private site may include its collaborators.
+	InProject        bool           `json:"in_project"`
 	KeepAwake        string         `json:"keep_awake"`
 	ManagedProcesses bool           `json:"managed_processes"`
 	MaxDays          map[string]int `json:"max_days"`
@@ -10706,23 +10719,30 @@ type Site struct {
 	CreatedAt  time.Time    `json:"created_at"`
 	CspSources []string     `json:"csp_sources"`
 
+	// DlpWarnings Only in the answer to publish: DLP matches in the files just published, under
+	// the owner's download rules. They only warn (spec §24.2).
+	DlpWarnings *[]DownloadFinding `json:"dlp_warnings,omitempty"`
+
 	// EffectiveExposure The narrower of the site's own exposure and what its igloo allows now.
-	EffectiveExposure string             `json:"effective_exposure"`
-	ExpiresAt         *time.Time         `json:"expires_at,omitempty"`
-	Exposure          string             `json:"exposure"`
-	Folder            *string            `json:"folder,omitempty"`
-	HealthPath        string             `json:"health_path"`
-	Id                openapi_types.UUID `json:"id"`
-	IglooId           openapi_types.UUID `json:"igloo_id"`
-	KeepAwake         bool               `json:"keep_awake"`
-	LiveVersion       *int               `json:"live_version,omitempty"`
-	Name              string             `json:"name"`
-	OwnerId           openapi_types.UUID `json:"owner_id"`
-	PassIdentity      bool               `json:"pass_identity"`
-	Port              *int               `json:"port,omitempty"`
+	EffectiveExposure    string             `json:"effective_exposure"`
+	ExpiresAt            *time.Time         `json:"expires_at,omitempty"`
+	Exposure             string             `json:"exposure"`
+	Folder               *string            `json:"folder,omitempty"`
+	HealthPath           string             `json:"health_path"`
+	Id                   openapi_types.UUID `json:"id"`
+	IglooId              openapi_types.UUID `json:"igloo_id"`
+	IncludeCollaborators *bool              `json:"include_collaborators,omitempty"`
+	IndexFile            *string            `json:"index_file,omitempty"`
+	KeepAwake            bool               `json:"keep_awake"`
+	LiveVersion          *int               `json:"live_version,omitempty"`
+	Name                 string             `json:"name"`
+	OwnerId              openapi_types.UUID `json:"owner_id"`
+	PassIdentity         bool               `json:"pass_identity"`
+	Port                 *int               `json:"port,omitempty"`
 
 	// Process A start command Iglu keeps running as iglu-site-<id>.
-	Process *SiteProcess `json:"process,omitempty"`
+	Process     *SiteProcess `json:"process,omitempty"`
+	SpaFallback *bool        `json:"spa_fallback,omitempty"`
 
 	// State live, starting, down, asleep, waking, paused, expired, revoked or suspended.
 	State       string `json:"state"`
@@ -10778,8 +10798,14 @@ type SiteDraft struct {
 	// Folder The static types only; inside /home/dev/work, absolute or relative to it.
 	Folder     *string `json:"folder,omitempty"`
 	HealthPath *string `json:"health_path,omitempty"`
-	KeepAwake  *bool   `json:"keep_awake,omitempty"`
-	Name       string  `json:"name"`
+
+	// IncludeCollaborators A private site of an igloo in a project also opens for the project's collaborators.
+	IncludeCollaborators *bool `json:"include_collaborators,omitempty"`
+
+	// IndexFile Static types; the file a folder answers with. Empty means index.html.
+	IndexFile *string `json:"index_file,omitempty"`
+	KeepAwake *bool   `json:"keep_awake,omitempty"`
+	Name      string  `json:"name"`
 
 	// PassIdentity Send the viewer's UPN and name to the app as X-Iglu-Viewer.
 	PassIdentity *bool `json:"pass_identity,omitempty"`
@@ -10789,6 +10815,9 @@ type SiteDraft struct {
 
 	// Process A start command Iglu keeps running as iglu-site-<id>.
 	Process *SiteProcess `json:"process,omitempty"`
+
+	// SpaFallback Static types; a missing path without an extension answers with the root index file. On unless false.
+	SpaFallback *bool `json:"spa_fallback,omitempty"`
 
 	// Type live_port, static_live or static_snapshot. Fixed once the site exists.
 	Type          string `json:"type"`

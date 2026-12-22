@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { allowedExposures, draftOf, formOf, hourly, latestEnd, line, sparkPath, suggestName, summary, words, type HostingLimits, type Site, linkTarget } from './hostingView'
+import { allowedExposures, keptAwake, draftOf, formOf, hourly, latestEnd, line, sparkPath, suggestName, summary, words, type HostingLimits, type Site, linkTarget } from './hostingView'
 
 const limits: HostingLimits = {
   enabled: true, types: ['live_port', 'static_live'], managed_processes: true, max_exposure: 'iglu_users', audience: 'same_group', audience_groups: [], ports: ['1024-65535'],
-  max_sites: 5, sites: 1, max_days: { iglu_users: 30 }, keep_awake: 'while_shared', wake_on_request: true, default_exposure: 'private', csp_sources: [], zone: 'apps.firm.internal',
+  max_sites: 5, sites: 1, max_days: { iglu_users: 30 }, keep_awake: 'while_shared', in_project: false, wake_on_request: true, default_exposure: 'private', csp_sources: ['cdn.firm.internal'], zone: 'apps.firm.internal',
 }
 
 describe('suggestName', () => {
@@ -26,15 +26,21 @@ describe('formOf and draftOf', () => {
   it('starts with the default exposure and sends only what the type uses', () => {
     const f = { ...formOf(limits, { type: 'live_port', port: '8501', name: ' streamlit-8501 ' }), command: 'streamlit run app.py', keepAwake: true }
     expect(draftOf(f)).toMatchObject({ name: 'streamlit-8501', type: 'live_port', port: 8501, folder: undefined, process: { argv: ['streamlit', 'run', 'app.py'] }, exposure: 'private', keep_awake: true })
+    expect(draftOf({ ...f, workdir: ' app ', env: 'PORT=8501\n\nDEBUG' }).process).toEqual({ argv: ['streamlit', 'run', 'app.py'], workdir: 'app', env: { PORT: '8501', DEBUG: '' } })
+    // Embedding and the extra sources are the owner's to set; sources are for static types only.
+    const shared = { ...formOf(limits, { type: 'static_live', folder: 'site', name: 'docs' }), allowEmbed: true, csp: ['cdn.firm.internal'] }
+    expect(draftOf(shared)).toMatchObject({ allow_embed: true, csp_sources: ['cdn.firm.internal'] })
+    expect(draftOf({ ...shared, type: 'live_port' })).toMatchObject({ csp_sources: [], index_file: undefined, spa_fallback: undefined })
+    expect(draftOf({ ...shared, indexFile: ' home.html ', spaFallback: false })).toMatchObject({ index_file: 'home.html', spa_fallback: false })
     const folder = draftOf({ ...formOf(limits, { type: 'static_live', folder: 'site', name: 'docs' }), groups: ['g'] })
     expect(folder).toMatchObject({ port: undefined, folder: 'site', process: undefined, audience: { users: [], groups: [] } })
   })
   it('fills from a site and keeps what the form does not edit', () => {
     const site = { name: 'fx-dash', type: 'live_port', port: 8050, exposure: 'iglu_users', audience: { users: ['u'], groups: [] }, keep_awake: false, wake_on_request: true,
-      health_path: '/health', pass_identity: true, allow_embed: true, csp_sources: ['cdn.firm.internal'], process: { argv: ['python', 'app.py'], workdir: '/home/dev/work/fx' } } as unknown as Site
+      health_path: '/health', pass_identity: true, allow_embed: true, csp_sources: ['cdn.firm.internal'], process: { argv: ['python', 'app.py'], workdir: '/home/dev/work/fx', env: { A: '1=2' } } } as unknown as Site
     const f = formOf(limits, {}, site)
-    expect(f).toMatchObject({ name: 'fx-dash', port: '8050', command: 'python app.py', users: ['u'], healthPath: '/health' })
-    expect(draftOf(f, site)).toMatchObject({ allow_embed: true, csp_sources: ['cdn.firm.internal'], process: { argv: ['python', 'app.py'], workdir: '/home/dev/work/fx' }, audience: { users: ['u'], groups: [] } })
+    expect(f).toMatchObject({ workdir: '/home/dev/work/fx', env: 'A=1=2', name: 'fx-dash', port: '8050', command: 'python app.py', users: ['u'], healthPath: '/health' })
+    expect(draftOf(f)).toMatchObject({ allow_embed: true, csp_sources: [], process: { argv: ['python', 'app.py'], workdir: '/home/dev/work/fx', env: { A: '1=2' } }, audience: { users: ['u'], groups: [] } })
   })
 })
 
@@ -46,6 +52,9 @@ describe('summary', () => {
       'Who can open this: members of Quant Research and 2 people, on the firm network. Same rules as this igloo.',
     )
     expect(summary({ ...f, exposure: 'iglu_users' }, [])).toContain('nobody yet')
+    expect(summary({ ...f, collaborators: true }, [])).toContain('you and the project’s collaborators')
+    expect(draftOf({ ...f, collaborators: true })).toMatchObject({ include_collaborators: true })
+    expect(draftOf({ ...f, collaborators: true, exposure: 'firm' })).toMatchObject({ include_collaborators: false })
     expect(summary({ ...f, exposure: 'firm', expires: '2027-01-16' }, [])).toMatch(/^Who can open this: anyone at the firm who signs in, on the firm network\. Until (16 Jan|Jan 16)\./)
   })
 })
@@ -80,5 +89,12 @@ describe('deep links into the Hosting tab', () => {
     expect(linkTarget({ action: 'rename-site', site: 'gone' }, [site], limits)).toBe('This igloo has no site named gone.')
     expect(linkTarget({ action: 'host-port', port: 9000 }, [], { ...limits, sites: 3 })).toContain('as many sites')
     expect(linkTarget({ action: 'host-port', port: 9000 }, [], { ...limits, types: [] })).toContain('policies')
+  })
+})
+
+describe('keptAwake', () => {
+  it('names the sites a finish puts to sleep', () => {
+    const site = (name: string, keep_awake: boolean) => ({ name, keep_awake }) as unknown as Site
+    expect(keptAwake([site('a', true), site('b', false), site('c', true)])).toEqual(['a', 'c'])
   })
 })

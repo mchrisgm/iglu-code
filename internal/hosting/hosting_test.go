@@ -493,3 +493,42 @@ func TestANewSitePastTheTeamsPooledLimitIsRefused(t *testing.T) {
 		t.Errorf("after ending one: %v", err)
 	}
 }
+
+// Spec §24.3: a private site is also open to the project's collaborators when
+// its owner ticks that, and to nobody else.
+func TestAPrivateSiteMayIncludeProjectCollaborators(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	draft := Draft{Name: "myapp", Type: "live_port", Port: 8501, IncludeCollaborators: true}
+	site, err := f.svc.Create(ctx, alice, f.igloo, draft)
+	if err != nil || site.IncludeCollaborators {
+		t.Fatalf("outside a project there is nobody to include: %v %v", site.IncludeCollaborators, err)
+	}
+	project := f.row(t, `INSERT INTO projects (name, slug, owner_id) VALUES ('P', 'pp', $1) RETURNING id::text`, f.owner)
+	f.row(t, `INSERT INTO project_members (project_id, user_id) VALUES ($1, $2) RETURNING user_id::text`, project, f.other)
+	f.row(t, `UPDATE igloos SET project_id = $1 WHERE id = $2 RETURNING id::text`, project, f.igloo)
+	may := func() bool {
+		t.Helper()
+		ok, err := f.svc.MayView(ctx, mustSite(t, f, site.ID.String()), f.other)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if may() {
+		t.Error("a collaborator opens a private site that does not include them")
+	}
+	if _, l, err := f.svc.Of(ctx, f.igloo); err != nil || !l.InProject {
+		t.Errorf("limits do not say the igloo is in a project: %v", err)
+	}
+	if _, err := f.svc.Update(ctx, alice, site.ID.String(), draft); err != nil {
+		t.Fatal(err)
+	}
+	if !may() {
+		t.Error("a ticked collaborator cannot open the site")
+	}
+	f.row(t, `DELETE FROM project_members WHERE user_id = $1 RETURNING user_id::text`, f.other)
+	if may() {
+		t.Error("someone no longer in the project still opens the site")
+	}
+}

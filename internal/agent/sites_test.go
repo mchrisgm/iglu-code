@@ -262,3 +262,37 @@ func TestALinkedWorkFolderLeadsNowhereOutsideTheHome(t *testing.T) {
 		t.Error("an outside folder was snapshotted")
 	}
 }
+
+// Spec §24.2: the index file and the single-page-app fallback are the site's
+// own options.
+func TestAStaticFolderFollowsTheSitesIndexAndFallback(t *testing.T) {
+	st, _ := testSites(t, "127.0.0.1")
+	dir := filepath.Join(st.Root, devHome, "work", "site")
+	putFile(t, filepath.Join(dir, "home.html"), "home", 0o600)
+	putFile(t, filepath.Join(dir, "docs", "home.html"), "docs", 0o600)
+	spec := agentapi.SiteSpec{ID: siteA, Type: "static_live", Folder: workDir + "/site", Static: 41000, Index: "home.html"}
+	apply := func() string {
+		t.Helper()
+		if _, err := st.apply(t.Context(), agentapi.SitesRequest{Sites: []agentapi.SiteSpec{spec}}); err != nil {
+			t.Fatal(err)
+		}
+		return "http://" + st.addr(siteA)
+	}
+	base := apply()
+	for path, want := range map[string]string{"/": "home", "/docs/": "docs", "/reports/q3": "home"} {
+		if code, body := get(t, base+path); code != 200 || body != want {
+			t.Errorf("%s: %d %q", path, code, body)
+		}
+	}
+	spec.NoFallback = true
+	base = apply()
+	if code, body := get(t, base+"/reports/q3"); code != 404 {
+		t.Errorf("without the fallback: %d %q", code, body)
+	}
+	for _, bad := range []string{"../x", "a/b", ".env"} {
+		spec.Index = bad
+		if checkSites(agentapi.SitesRequest{Sites: []agentapi.SiteSpec{spec}}) == nil {
+			t.Errorf("index %q accepted", bad)
+		}
+	}
+}
