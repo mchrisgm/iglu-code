@@ -987,6 +987,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
   what applied them, and every exported file with its hash.
 - Linked-group members are listed for every reviewer of the group.
 - The site not-found page answers 404.
+- An igloo's page opened while it was stopped or starting now shows its detected servers and
+  disk usage once it runs. They stayed empty until a reload.
 
 ### Security
 

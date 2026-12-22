@@ -75,6 +75,16 @@ test('the igloo page shows usage charts, disk usage by folder and events', async
   await expect(page.getByRole('button', { name: 'Week' })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('heading', { name: 'Network', exact: true })).toBeVisible()
 
+  // A page opened while the igloo is stopped fills in once it runs, without a reload.
+  const act = (verb: string) => page.evaluate(async (path) => (await fetch(path, { method: 'POST' })).status, `/api${new URL(page.url()).pathname}/${verb}`)
+  expect(await act('stop')).toBe(202)
+  await expect(page.locator('.igloo-page__head')).toContainText('Stopped', { timeout: 20_000 })
+  await page.reload()
+  await expect(page.getByText('Disk usage by folder shows while the igloo is running.')).toBeVisible()
+  expect(await act('start')).toBe(202)
+  await expect(page.locator('.igloo-page__head')).toContainText('Running', { timeout: 20_000 })
+  await expect(folders.getByRole('listitem').first()).toContainText('notes')
+
   await page.evaluate(async (name) => {
     const { igloos } = (await (await fetch('/api/igloos')).json()) as { igloos: { id: string; name: string }[] }
     for (const i of igloos.filter((i) => i.name === name)) await fetch(`/api/igloos/${i.id}?confirm=${i.name}`, { method: 'DELETE' })

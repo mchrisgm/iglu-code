@@ -145,7 +145,7 @@ function IglooOverview({ igloo }: { igloo: Igloo }) {
           <Usage id={igloo.id} />
           <IglooData id={igloo.id} owner={me?.id === igloo.owner_id} running={status === 'running'} ask={deep?.action === 'request-access' ? deep.data : undefined} onAsked={done} />
           <div className="igloo-page__columns">
-            <Disk id={igloo.id} running={status === 'running'} />
+            <Disk key={status} id={igloo.id} running={status === 'running'} />
             <Events id={igloo.id} changes={live.changes} />
           </div>
         </>
