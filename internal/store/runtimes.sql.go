@@ -600,27 +600,28 @@ func (q *Queries) RuntimeUseByGroup(ctx context.Context, arg RuntimeUseByGroupPa
 
 const runtimes = `-- name: Runtimes :many
 SELECT r.lang, r.version, r.status, r.artifact_ref, r.sha256, r.signature_ok, r.eol_date, r.notes,
-       r.published_at, r.published_by, r.blocked_at, r.created_at, r.scan_json, r.scanned_at,
+       r.published_at, r.published_by, r.change_request_id, r.blocked_at, r.created_at, r.scan_json, r.scanned_at,
        (SELECT count(*) FROM igloo_runtimes ir WHERE ir.lang = r.lang AND ir.version = r.version) AS igloos
 FROM runtimes r ORDER BY r.lang, r.created_at, r.version
 `
 
 type RuntimesRow struct {
-	Lang        string
-	Version     string
-	Status      string
-	ArtifactRef string
-	Sha256      string
-	SignatureOk bool
-	EolDate     pgtype.Date
-	Notes       string
-	PublishedAt pgtype.Timestamptz
-	PublishedBy pgtype.UUID
-	BlockedAt   pgtype.Timestamptz
-	CreatedAt   pgtype.Timestamptz
-	ScanJson    []byte
-	ScannedAt   pgtype.Timestamptz
-	Igloos      int64
+	Lang            string
+	Version         string
+	Status          string
+	ArtifactRef     string
+	Sha256          string
+	SignatureOk     bool
+	EolDate         pgtype.Date
+	Notes           string
+	PublishedAt     pgtype.Timestamptz
+	PublishedBy     pgtype.UUID
+	ChangeRequestID pgtype.UUID
+	BlockedAt       pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
+	ScanJson        []byte
+	ScannedAt       pgtype.Timestamptz
+	Igloos          int64
 }
 
 // The runtime catalogue with the igloos that use each version (spec §12.22).
@@ -644,6 +645,7 @@ func (q *Queries) Runtimes(ctx context.Context) ([]RuntimesRow, error) {
 			&i.Notes,
 			&i.PublishedAt,
 			&i.PublishedBy,
+			&i.ChangeRequestID,
 			&i.BlockedAt,
 			&i.CreatedAt,
 			&i.ScanJson,
@@ -724,6 +726,23 @@ func (q *Queries) SetRuntimeStatus(ctx context.Context, arg SetRuntimeStatusPara
 	var i SetRuntimeStatusRow
 	err := row.Scan(&i.Was, &i.WasPublished)
 	return i, err
+}
+
+const stampRuntime = `-- name: StampRuntime :exec
+UPDATE runtimes SET change_request_id = $1
+WHERE lang = $2 AND version = $3 AND published_at = now()
+`
+
+type StampRuntimeParams struct {
+	ChangeRequestID pgtype.UUID
+	Lang            string
+	Version         string
+}
+
+// Names the change request behind a version published in this transaction.
+func (q *Queries) StampRuntime(ctx context.Context, arg StampRuntimeParams) error {
+	_, err := q.db.Exec(ctx, stampRuntime, arg.ChangeRequestID, arg.Lang, arg.Version)
+	return err
 }
 
 const startRuntimeRollout = `-- name: StartRuntimeRollout :exec

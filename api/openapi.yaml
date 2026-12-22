@@ -16142,6 +16142,10 @@ components:
         published_by:
           type: string
           format: uuid
+        change_request_id:
+          type: string
+          format: uuid
+          description: The change request that published it, when change approval was on.
         artifact_ref:
           type: string
           description: Where the artifact is in the runtime store.

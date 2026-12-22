@@ -9510,6 +9510,11 @@ export interface components {
             published_at?: string;
             /** Format: uuid */
             published_by?: string;
+            /**
+             * Format: uuid
+             * @description The change request that published it, when change approval was on.
+             */
+            change_request_id?: string;
             /** @description Where the artifact is in the runtime store. */
             artifact_ref: string;
             /** @description The artifact's SHA-256, checked against upstream's published checksum at import. */

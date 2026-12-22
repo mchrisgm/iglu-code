@@ -228,6 +228,10 @@ func runtimeRow(r runtimes.Runtime) RuntimeVersion {
 		id := openapi_types.UUID(r.PublishedBy.Bytes)
 		row.PublishedBy = &id
 	}
+	if r.ChangeRequestID.Valid {
+		id := openapi_types.UUID(r.ChangeRequestID.Bytes)
+		row.ChangeRequestId = &id
+	}
 	if r.EolDate.Valid {
 		row.EolDate = &openapi_types.Date{Time: r.EolDate.Time}
 	}

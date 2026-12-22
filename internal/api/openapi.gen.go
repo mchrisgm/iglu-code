@@ -10027,6 +10027,9 @@ type RuntimeVersion struct {
 	// BlockedAt When it was first blocked; its grace period counts from here. Absent unless blocked.
 	BlockedAt *time.Time `json:"blocked_at,omitempty"`
 
+	// ChangeRequestId The change request that published it, when change approval was on.
+	ChangeRequestId *openapi_types.UUID `json:"change_request_id,omitempty"`
+
 	// EolDate Upstream's end-of-life date, when known.
 	EolDate *openapi_types.Date `json:"eol_date,omitempty"`
 
