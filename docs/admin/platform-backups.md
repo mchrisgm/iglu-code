@@ -8,7 +8,7 @@ Iglu takes none of these backups for you, apart from the configuration bundle.
 | What | Where it is | How |
 |---|---|---|
 | Iglu's database: accounts, policies, igloo records, audit log, published site snapshots, download request records, sealed secrets | Postgres | WAL archiving and a nightly base backup, below |
-| The signed configuration bundle | The config repository | Built nightly once set up ([Configuration export](config-export.md)) |
+| The signed configuration bundle | The folder in `configio.backup_path` | Iglu writes it nightly once the folder is set ([Nightly backups](config-export.md#nightly-backups)); put the folder on encrypted storage on another machine |
 | Forensic bundles | `IGLU_FORENSIC_EXPORT_PATH` | Copy with the firm's file backup; they are evidence |
 | The server's environment and certificates | The Iglu host | Copy with the firm's configuration backup |
 
@@ -52,6 +52,23 @@ backup, and encrypt both where they are stored.
    `IGLU_ENC_KEYS`.
 
 Try a restore on a spare machine when you set this up and after each Postgres upgrade.
+
+## Restore the configuration
+
+The database restore above brings the configuration back with everything else. Use the
+nightly bundle instead to put configuration back without rolling the database back (a
+bad change, a lost object), or to set up a new Iglu when the database cannot be
+recovered. It holds configuration only: no accounts' sessions, audit log, igloo disks or
+secret values.
+
+1. Take the newest `iglu-config-*.zip` from before the problem out of the backup folder.
+2. In Iglu, open Admin → Settings → **Configuration export & import**, and upload it
+   under **Import**. A bundle from a rebuilt Iglu shows as signed by someone else: accept
+   it only if you took the file from your own backup folder.
+3. Fill in what the dry run asks for (people, groups, redacted settings), choose
+   **overwrite** to put changed objects back, and tick mirror mode only to delete what
+   the bundle does not have.
+4. Propose the import; a second admin approves it ([Import](config-export.md#the-admin-page)).
 
 ## Key custody
 
