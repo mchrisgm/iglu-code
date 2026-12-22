@@ -182,6 +182,11 @@ tenant. Each of those can do everything Iglu can.
   still on it is saved and stopped after a time to move off it.
 - Packages can come only from the firm's own mirrors: Iglu writes the package managers'
   settings, and refuses the public registries at the network unless a policy opens them.
+- A repository's own file can run commands in the igloos made from it, so it counts only when the
+  person's policy allows it and an administrator listed the repository; the list starts empty. What
+  it asks for is held to the person's policies, and the dialog shows its commands before anything runs.
+  Iglu sends the igloo a step's number and the file's SHA-256, never a command, and a clone with another
+  file refuses the step.
 - Everything Iglu unpacks is checked entry by entry: no absolute paths, no `..`, no links that
   leave the folder, and limits on the number of files, their size and how far they expand.
 - Text people write is turned into HTML on the server through an allowlist (status posts), or
@@ -244,11 +249,11 @@ A test checks that the tests named here exist.
 | An AI assistant gets the tools policy allows, acts only on a preview that is still true, once, and is told no names of other people or files | `internal/api/mcp.go`, `internal/api/mcptools.go` | `TestMcpNeedsItsScopeAndTheLevelOfThePolicy`, `TestAnMcpActionNeedsItsPreviewConfirmed`, `TestAnMcpActionStaysWithinThePersonsPolicies`, `TestMcpToolsKeepSecretsAndLogsBack` |
 | An SSH connection needs a live key, its owner's own igloo, its switch and the policy, and forwards only ports policy allows | `internal/sshgate`, `internal/tunnel/ssh.go`, `internal/agent/ssh.go` | `TestWhoIsNotLetIn`, `TestAnOpenConnectionIsCut`, `TestOnlyTheIgloosOwnPortsAreForwarded`, `TestTheSSHPortOpensWithTheLocalEditor` |
 | Synced settings are encrypted, go only to their owner's igloos, and carry no other file; a dotfiles script runs as `dev` and is stopped after 5 minutes | `internal/igloos/personal.go`, `internal/agent/personal.go` | `TestExportRefusesRatherThanLeavesOut`, `TestImportWritesOnlyEditorSettings`, `TestExtensionsArePutInAsTheIgloosPolicyAllows`, `TestDotfilesStopsAScriptThatHangs`, `TestEditorSettingsOnProfile` |
+| A repository sets igloos up only where the policy and the administrator's list allow it, asks for no more than the person may have, and runs only the steps of the file the person was shown | `internal/api/reposetup.go`, `internal/repoconfig`, `internal/agent/setup.go` | `TestARepositorysFileIsCheckedAgainstWhatThePersonMayHave`, `TestAnIglooIsSetUpFromTheFileThePersonAgreedTo`, `TestASetupStepComesFromTheCloneAndOnlyFromTheFileIgluChecked`, `TestTheRepositorysVariablesReachDevsShellsAndNoOneElses` |
 | Dependencies are pinned and checked | `go.sum`, `web/package-lock.json` | `make audit`, on every pull request |
 
 Not met yet, because the feature comes later: refusing to start without encrypted storage, signed
-updates of the agent and of `iglu-hostd`, Windows desktop passwords, `iglu mcp`, support access and
-command logs. Builds are reproducible (`-trimpath`, no C code). Releases of the `iglu` command carry a
+updates of the agent and of `iglu-hostd`, Windows desktop passwords, support access and command logs. Builds are reproducible (`-trimpath`, no C code). Releases of the `iglu` command carry a
 signed list of checksums ([versions](admin/command-line.md#versions)).
 
 ## What is left over
@@ -267,6 +272,7 @@ These risks are known and accepted, or need the firm to do something:
 | **The audit chain shows tampering but cannot undo it.** Someone who controls the database could cut off its end and rebuild | Archive it to storage that cannot be rewritten ([audit](admin/audit.md)) |
 | **An event can be lost** if Iglu stops between a change and its record | [Issue 113](https://github.com/mchrisgm/iglu-code/issues/113) |
 | **The GitHub App's private key can administer every repository the app is installed on**, and the Azure DevOps identity can change policies where it is allowed to | Install the app only where Iglu makes repositories; allow the identity *Edit policies* and *Read* only; keep both in Key Vault |
+| **Whoever can change a trusted repository can run commands in its users' igloos**, with those people's access inside them | Trust few repositories, with a protected main branch ([repository setup](admin/repo-setup.md)) |
 | **Repository administrators can remove branch protection** at the provider, and Iglu does not put it back | Let few people administer repositories; use an organisation ruleset for what must always hold |
 | **Backups hold everything.** Whoever has the database, `IGLU_ENC_KEYS` and the backup key has it all | Keep the three apart ([platform backups](admin/platform-backups.md)) |
 | **Iglu is one server.** While it is down nobody can sign in, and igloos lose the proxy | Monitor it, and test restoring it |
@@ -276,5 +282,5 @@ These risks are known and accepted, or need the firm to do something:
 Each of these changes this model when it is built: virtual machine and Windows igloos
 (another kernel boundary, desktop passwords, clipboard limits), GPU pass-through, live
 collaboration (guests in an igloo), read-only sharing and support access, command auditing,
-encryption-at-rest checks, anomaly alerts, repository-declared setup and pull request
-environments (code from outside the firm), `iglu mcp` on laptops, igloo export, running Iglu on more than one server, and signed updates for agents.
+encryption-at-rest checks, anomaly alerts, pull request environments (code from outside the
+firm), igloo export, running Iglu on more than one server, and signed updates for agents.

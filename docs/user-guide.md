@@ -139,6 +139,49 @@ A site that runs from your igloo needs the igloo to be running.
 - **Clone into…** clones it into one of your running igloos.
 - If a tab says to sign in, link that account on your profile. **Refresh** asks the providers
   again; otherwise the list is kept for five minutes.
+- **Trusted repo config** marks a repository whose own setup file Iglu uses.
+
+### A repository's own setup
+
+A team can put a file named `.iglu.yml` at the root of its repository, so that everyone's igloo
+starts the same way. When your firm trusts the repository, the New igloo dialog fills itself in from the
+file and marks each choice "Settings suggested by this repo". You can change any of them, or untick
+**Use this repository's .iglu.yml**. Open **Runs … setup steps** to read the commands first: they
+run in your igloo, with your access.
+
+```yaml
+version: 1
+template: python-data
+size: { cores: 2, memory_mb: 4096, disk_gb: 20 }
+runtimes: { python: "3.12" }
+extensions: [ms-python.python]
+env: { APP_ENV: dev }            # never a secret
+setup:
+  - name: Install dependencies
+    run: ["uv", "sync"]          # a program and its arguments, not a shell line
+    timeout_minutes: 15
+sites:
+  - { label: Dashboard, port: 8501, start: ["streamlit", "run", "app.py", "--server.port", "8501"] }
+jobs:
+  - name: Nightly refresh
+    run: ["python", "scripts/refresh.py"]
+```
+
+The file can also ask for egress sets (`network`), package profiles (`packages`), data sources
+(`data`), AI providers (`ai_providers`) and secrets by name (`secrets`). **Export settings** on an
+igloo's page writes such a file from an igloo you like.
+
+- The dialog follows the steps after the clone, and the igloo's page keeps them under **Setup** with
+  what each one printed, for 30 days. You can open the igloo while they run.
+- If a step fails, the igloo runs on without the rest. Read its output, put it right, commit the
+  change if it is in `.iglu.yml`, pull it into the igloo, and choose **Retry setup**.
+- Suggested sites are on the **Hosting** tab and suggested jobs on the **Jobs** tab. Nothing is
+  shared or scheduled until you add it.
+- What your policies do not allow is listed as "Requested by repo, not available to you", with a way
+  to ask for it.
+
+A repository without the file but with a `.devcontainer/devcontainer.json` works too: Iglu takes its
+extensions, `postCreateCommand` and `forwardPorts`, and says which other keys it ignores.
 
 ## Shared with me
 <!-- routes: /shared -->

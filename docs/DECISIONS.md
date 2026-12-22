@@ -10904,3 +10904,51 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **Tested against git's own HTTP server**, which checks what Iglu wrote with `git fsck --strict`. It was
   not tried against the real GitHub or Azure DevOps. Mock mode has a repository in memory,
   where a colleague edits a group after Iglu's first commit.
+
+## D-814: Which repositories may set igloos up, and what counts as the file (§11.1)
+
+- **Trust is a list of names, empty at first.** `source.trusted_repo_patterns` holds globs over the
+  full name, and `source.repo_config` in the person's policy has to be `trusted_only`. Whoever
+  writes to such a repository runs commands in other people's igloos, so nothing is trusted by
+  default. The spec's global `repo_config` switch is that same entry's firm-wide value and
+  [ceiling](admin/policies.md#ceilings): a ceiling of `off` turns it off for everyone.
+- **The file is read with the person's own access**, at the branch, tag or commit they chose. Only the
+  first repository in the dialog counts: two files could not both decide the size.
+- **For an untrusted repository the API gives the file's name and nothing of what it says.**
+- **The digest ties the three readings together.** The dialog sends back the SHA-256 it was given, Create
+  reads the file again and refuses with `repo_config_changed` when they differ, and the agent
+  refuses a step when the clone's file has another. A branch that moves between the dialog and the
+  clone therefore fails the first step and says why, and **Retry setup** takes the new file.
+- **`devcontainer.json`:** a `postCreateCommand` that is a text is a shell line by
+  [the format's own rules](https://containers.dev/implementors/json_reference/#lifecycle-scripts),
+  so it runs as `/bin/sh -c`. An object of commands runs one after another, since a setup is a list of
+  steps. `.iglu.yml` takes lists only.
+- **`runtimes: { python: "3.12" }`** means the newest 3.12 release the person may install.
+
+## D-815: How a repository's requests meet the dialog's defaults (§6, §11.1)
+
+- **A list adds to the person's own default, and anything else takes its place.** A repository that
+  needs one egress set should not take away those the person always has.
+- **Unticking the box undoes the suggestion** and leaves what the person changed since. The chip goes from
+  a value as soon as it is no longer the suggested one.
+- **What the person may not have is left out before it reaches the form**, so Create never fails for
+  it. The request form opens with their present value and what the file asks for.
+- **A file with mistakes asks for nothing.** Using half of one could start an igloo in a way nobody
+  wrote down.
+
+## D-816: How setup steps run (§11.1, §23.3)
+
+- **The igloo is `running` while its steps run.** The spec names the failed state
+  `running (setup failed)`, so the steps come after `running`, and the person can open the igloo
+  meanwhile. No new igloo status exists: the state is in `igloo_setup`.
+- **A step runs as a job does**, as a systemd unit with the same memory limit (90% of the igloo's), log
+  masking and report of its end. It does not count as one of the person's jobs.
+- **A step that is not heard of for ten minutes has failed**, and so has one whose igloo stopped. Iglu asks
+  for a step again with the same id until the agent answers, and the agent runs an id once.
+- **Output is for the owner.** It can hold data, as a job's log can. Others who may see the igloo see
+  the commands and how they went. The last 32 KB of each step is kept for 30 days.
+- **A reset sets the setup back, and cloning the repository again runs it again.** The reset removes the
+  clone, and there is nothing to run the steps in before.
+- **The repository's variables reach `dev`'s shells, steps and jobs, and not root's.** A variable such as
+  `LD_PRELOAD` can change what a program loads.
+- **The repository's extensions are not saved to the person's own list** by settings sync.
