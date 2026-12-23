@@ -21,7 +21,10 @@ foreach ($key in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 
 }
 $pip = @()
 $python = Get-ChildItem 'C:\Program Files\Python3*\python.exe' | Select-Object -Last 1
-if ($python) { $pip = @(& $python.FullName -m pip list --format json --disable-pip-version-check | ConvertFrom-Json | ForEach-Object { $_ }) }
+if ($python) {
+    $pip = @(& $python.FullName -m pip list --format json --disable-pip-version-check | ConvertFrom-Json | ForEach-Object { $_ })
+    if ($LASTEXITCODE) { throw 'Python does not work' }
+}
 $agent = & 'C:\Program Files\Iglu\iglu-agent.exe' -version
 # "dpkg" is the list of installed programs, whatever installed them.
 Write-Json manifest.json @{ apps = @('desktop'); agent = "$agent"; dpkg = $installed; pip = $pip }
