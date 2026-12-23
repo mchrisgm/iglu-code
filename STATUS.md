@@ -4,13 +4,12 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P2 (scale and convenience). P1 is closed; see "P1 tier summary".
-**Next task:** P2 row 16, team templates (§12.16), in
-the thread that did group A. The thread that did group C and row 8 does group D (rows 17 to 21).
-The rows are under "P2 order of work".
+**Next task:** P2 rows 19 to 21 (VM igloos, GPU, Windows), in the thread that did group C and row 8.
+Row 22, live collaboration, needs row 21. The rows are under "P2 order of work".
 
 ## Open pull requests
 
-- P2 row 7: duplicating, transferring and exporting igloos (§25), [#405](https://github.com/mchrisgm/iglu-code/pull/405).
+- P2 row 16: team templates (§12.16), [#407](https://github.com/mchrisgm/iglu-code/pull/407).
 
 ## Merged pull requests
 
@@ -255,6 +254,7 @@ The rows are under "P2 order of work".
 - [#402](https://github.com/mchrisgm/iglu-code/pull/402) P2 row 6: read-only sharing and support access (§12.14, §20).
 - [#403](https://github.com/mchrisgm/iglu-code/pull/403) P2 row 17: several servers, restore drills and disaster recovery (§15.3).
 - [#404](https://github.com/mchrisgm/iglu-code/pull/404) P2 row 18: upgrades, staged agent rollout, release channels (§15.4).
+- [#405](https://github.com/mchrisgm/iglu-code/pull/405) P2 row 7: duplicating, transferring and exporting igloos (§25).
 
 ## P0 order of work
 
@@ -914,7 +914,7 @@ Mock mode, tests and docs land with the row. The issues named in a row close wit
 | 13 | PR environments: open pull requests on the Repos page, PR igloos, the watcher and the GitHub and Azure DevOps webhooks | §11.2 | 12 (setup steps) | done (D-818 to D-821); tried with mock igloos, repositories and events |
 | 14 | Branch protection profiles for new repositories ([#309](https://github.com/mchrisgm/iglu-code/issues/309)) | §10.1 | none | done (D-810, D-811); not tried against the real GitHub and Azure DevOps |
 | 15 | Configuration as code: commits to `configio.git_repo`, drift, Propose from git | §13.4 | none | done (D-812, D-813); not tried against the real GitHub and Azure DevOps |
-| 16 | Team templates: publish, sanitise, scan, approve, version, use ([#288](https://github.com/mchrisgm/iglu-code/issues/288), part of [#280](https://github.com/mchrisgm/iglu-code/issues/280) and [#319](https://github.com/mchrisgm/iglu-code/issues/319)) | §12.16, §5.8 | 7 (clone path) | |
+| 16 | Team templates: publish, sanitise, scan, approve, version, use ([#288](https://github.com/mchrisgm/iglu-code/issues/288), part of [#280](https://github.com/mchrisgm/iglu-code/issues/280) and [#319](https://github.com/mchrisgm/iglu-code/issues/319)) | §12.16, §5.8 | 7 (clone path) | done ([#407](https://github.com/mchrisgm/iglu-code/pull/407)); D-711 to D-714, migration 00706. Tried against the simulated Proxmox and made-up scanner output, not with a real `pct`, Trivy or Grype. Containers only: a virtual machine igloo is refused |
 | 17 | Iglu server high availability, DR targets and restore drills: leader election, shared limits, single samplers, `iglu-admin dr`, the DR runbook | §15.3 | 5, 8 | done ([#403](https://github.com/mchrisgm/iglu-code/pull/403)); D-900 to D-905. Tried with several servers on one database and the simulated Proxmox, not with a real Proxmox, Proxmox Backup Server, Patroni or keepalived |
 | 18 | Rolling upgrades and staged agent rollout: upgrade check and rollback, signed agent updates, release channels and feature flags | §15.4 | 17 | done ([#404](https://github.com/mchrisgm/iglu-code/pull/404)); D-906 to D-910. Tried for real with Docker Compose and under systemd: an upgrade, one that was cut off, a broken release that goes back, a rollback, and iglu-hostd updating itself. Agents were updated in mock mode and tests only, and no load balancer was tried |
 | 19 | VM igloos (Linux) and Packer-built VM templates (part of [#305](https://github.com/mchrisgm/iglu-code/issues/305)) | §12.18, §12.7 | 8 | |
