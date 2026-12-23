@@ -295,6 +295,7 @@ const (
 	AdminWarningCodeFewApprovers      AdminWarningCode = "few_approvers"
 	AdminWarningCodeFourEyesOff       AdminWarningCode = "four_eyes_off"
 	AdminWarningCodeUnreviewedChanges AdminWarningCode = "unreviewed_changes"
+	AdminWarningCodeWindowsLicences   AdminWarningCode = "windows_licences"
 )
 
 // Valid indicates whether the value is a known member of the AdminWarningCode enum.
@@ -309,6 +310,8 @@ func (e AdminWarningCode) Valid() bool {
 	case AdminWarningCodeFourEyesOff:
 		return true
 	case AdminWarningCodeUnreviewedChanges:
+		return true
+	case AdminWarningCodeWindowsLicences:
 		return true
 	default:
 		return false
@@ -3189,6 +3192,7 @@ func (e LiveIglooSiteExposure) Valid() bool {
 // Defines values for LiveSessionKind.
 const (
 	LiveSessionKindBrowser LiveSessionKind = "browser"
+	LiveSessionKindDesktop LiveSessionKind = "desktop"
 	LiveSessionKindSsh     LiveSessionKind = "ssh"
 	LiveSessionKindTunnel  LiveSessionKind = "tunnel"
 )
@@ -3197,6 +3201,8 @@ const (
 func (e LiveSessionKind) Valid() bool {
 	switch e {
 	case LiveSessionKindBrowser:
+		return true
+	case LiveSessionKindDesktop:
 		return true
 	case LiveSessionKindSsh:
 		return true
@@ -10571,6 +10577,29 @@ type DataSourceTarget struct {
 // DataSourceType defines model for DataSourceType.
 type DataSourceType string
 
+// DesktopRecording defines model for DesktopRecording.
+type DesktopRecording struct {
+	// Bytes The size of the recording once it ended.
+	Bytes int64 `json:"bytes"`
+
+	// EndedAt Absent while the desktop is open.
+	EndedAt *time.Time         `json:"ended_at,omitempty"`
+	Id      openapi_types.UUID `json:"id"`
+	IglooId openapi_types.UUID `json:"igloo_id"`
+
+	// IglooName The igloo's name at the time.
+	IglooName string             `json:"igloo_name"`
+	OwnerId   openapi_types.UUID `json:"owner_id"`
+
+	// OwnerName The igloo's owner at the time.
+	OwnerName string             `json:"owner_name"`
+	StartedAt time.Time          `json:"started_at"`
+	UserId    openapi_types.UUID `json:"user_id"`
+
+	// UserName Who used the desktop: the owner, or support staff.
+	UserName string `json:"user_name"`
+}
+
 // DetectedPort A server listening in an igloo, which a live port site could host (spec §24.2).
 type DetectedPort struct {
 	BoundToLocalhost bool `json:"bound_to_localhost"`
@@ -12040,6 +12069,11 @@ type Igloo struct {
 	// ProjectId The project the igloo was made for, if any (spec §10.1).
 	ProjectId *openapi_types.UUID `json:"project_id,omitempty"`
 
+	// RecordingsKeptDays On one igloo's page only: what its desktop shows is recorded (spec
+	// §12.18), by its own setting or its owner's policies, and kept this
+	// many days. Absent when it is not.
+	RecordingsKeptDays *int `json:"recordings_kept_days,omitempty"`
+
 	// Repos The repositories it was made with, cloned at its first start.
 	Repos []CloneRequest `json:"repos"`
 
@@ -12152,6 +12186,9 @@ type IglooChoices struct {
 
 	// Pr What opening a pull request in an igloo gives a person (spec §11.2).
 	Pr *PullRequestChoices `json:"pr,omitempty"`
+
+	// RecordingsKeptDays How long recordings of a Windows igloo's desktop are kept, for the dialog's notice (spec §12.18).
+	RecordingsKeptDays int `json:"recordings_kept_days"`
 
 	// Secrets The catalogue secrets the person may give an igloo, by name: the
 	// entries their `secrets.secret_names` patterns match (spec §12.10).
@@ -13211,7 +13248,7 @@ type LiveSession struct {
 	// App The workspace app, for a tunnel its port or site, and `SSH` for an SSH connection.
 	App string `json:"app"`
 
-	// Id The id of a tunnel or an SSH connection, for ending it. Browser sessions have none.
+	// Id The id of a tunnel, an SSH connection or a desktop, for ending it. Browser sessions have none.
 	Id     *openapi_types.UUID `json:"id,omitempty"`
 	Kind   LiveSessionKind     `json:"kind"`
 	Since  time.Time           `json:"since"`
@@ -14600,6 +14637,11 @@ type ProvisionedIgloo struct {
 
 	// ProjectId The project the igloo was made for, if any (spec §10.1).
 	ProjectId *openapi_types.UUID `json:"project_id,omitempty"`
+
+	// RecordingsKeptDays On one igloo's page only: what its desktop shows is recorded (spec
+	// §12.18), by its own setting or its owner's policies, and kept this
+	// many days. Absent when it is not.
+	RecordingsKeptDays *int `json:"recordings_kept_days,omitempty"`
 
 	// Repos The repositories it was made with, cloned at its first start.
 	Repos []CloneRequest `json:"repos"`
@@ -16403,7 +16445,8 @@ type TemplateCVE struct {
 // TemplateChoice The version of a template new igloos get: the newest that is not
 // blocked, or the newest when every version is (spec §12.7).
 type TemplateChoice struct {
-	// Allowed In the person's `igloos.allowed_templates`, and of a kind in their
+	// Allowed In the person's `igloos.allowed_templates` (for Windows, in
+	// `workspace.windows_templates`), and of a kind in their
 	// `workspace.kinds`; a blocked template is never offered. Team
 	// templates are listed only for whoever may use them.
 	Allowed bool `json:"allowed"`
@@ -18548,9 +18591,37 @@ type ListCommandEventsParams struct {
 	IgluReadReason string `json:"Iglu-Read-Reason"`
 }
 
+// ListDesktopRecordingsParams defines parameters for ListDesktopRecordings.
+type ListDesktopRecordingsParams struct {
+	// User The igloo's owner at the time, or whoever used the desktop. Needed without `igloo`.
+	User *openapi_types.UUID `form:"user,omitempty" json:"user,omitempty"`
+
+	// Igloo An igloo's ID, also one that is deleted. Needed without `user`.
+	Igloo *openapi_types.UUID `form:"igloo,omitempty" json:"igloo,omitempty"`
+
+	// From Sessions that began at or after this time.
+	From time.Time `form:"from" json:"from"`
+
+	// To Sessions that began before this time; without it, now.
+	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
+
+	// Before Only sessions older than the one with this ID.
+	Before *openapi_types.UUID `form:"before,omitempty" json:"before,omitempty"`
+	Limit  *int                `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// IgluReadReason Why you are reading them, percent-encoded, 10 to 500 characters.
+	IgluReadReason string `json:"Iglu-Read-Reason"`
+}
+
+// PlayDesktopRecordingParams defines parameters for PlayDesktopRecording.
+type PlayDesktopRecordingParams struct {
+	// IgluReadReason Why you are watching it, percent-encoded, 10 to 500 characters.
+	IgluReadReason string `json:"Iglu-Read-Reason"`
+}
+
 // ListCommandIgloosParams defines parameters for ListCommandIgloos.
 type ListCommandIgloosParams struct {
-	// User Only igloos in which this person's commands were recorded.
+	// User Only igloos in which this person's commands or desktops were recorded.
 	User *openapi_types.UUID `form:"user,omitempty" json:"user,omitempty"`
 
 	// Q Part of the igloo's name.
@@ -21513,6 +21584,17 @@ type DecideDataAccessRequestJSONBody struct {
 	Note *string `json:"note,omitempty"`
 }
 
+// OpenDesktopParams defines parameters for OpenDesktop.
+type OpenDesktopParams struct {
+	// Width The page's room for the desktop, in the screen's own pixels.
+	Width  *int `form:"width,omitempty" json:"width,omitempty"`
+	Height *int `form:"height,omitempty" json:"height,omitempty"`
+	Dpi    *int `form:"dpi,omitempty" json:"dpi,omitempty"`
+
+	// Timezone The browser's, such as `Europe/London`.
+	Timezone *string `form:"timezone,omitempty" json:"timezone,omitempty"`
+}
+
 // StartDeviceLoginFormdataBody defines body for StartDeviceLogin for application/x-www-form-urlencoded ContentType.
 type StartDeviceLoginFormdataBody struct {
 	// ClientId `iglu-cli`.
@@ -23304,7 +23386,13 @@ type ServerInterface interface {
 	// ListCommandEvents Read the commands typed in igloos' terminals.
 	// (GET /api/admin/command-audit)
 	ListCommandEvents(w http.ResponseWriter, r *http.Request, params ListCommandEventsParams)
-	// ListCommandIgloos Igloos with recorded commands, to choose one to read.
+	// ListDesktopRecordings The recorded sessions of Windows desktops.
+	// (GET /api/admin/command-audit/desktops)
+	ListDesktopRecordings(w http.ResponseWriter, r *http.Request, params ListDesktopRecordingsParams)
+	// PlayDesktopRecording One recorded desktop session, to play.
+	// (GET /api/admin/command-audit/desktops/{id})
+	PlayDesktopRecording(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params PlayDesktopRecordingParams)
+	// ListCommandIgloos Igloos with recorded commands or desktops, to choose one to read.
 	// (GET /api/admin/command-audit/igloos)
 	ListCommandIgloos(w http.ResponseWriter, r *http.Request, params ListCommandIgloosParams)
 	// ListCommandRequests Requests to include commands in a personal data export.
@@ -24138,6 +24226,9 @@ type ServerInterface interface {
 	// RevokeDataGrant Revoke a grant in force.
 	// (DELETE /api/data-sources/{source}/grants/{id})
 	RevokeDataGrant(w http.ResponseWriter, r *http.Request, source string, id openapi_types.UUID)
+	// OpenDesktop A Windows igloo's desktop in the browser (WebSocket).
+	// (GET /api/desktop/{igloo})
+	OpenDesktop(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID, params OpenDesktopParams)
 	// StartDeviceLogin `iglu login`: start a device sign-in.
 	// (POST /api/device/code)
 	StartDeviceLogin(w http.ResponseWriter, r *http.Request)
@@ -28526,6 +28617,183 @@ func (siw *ServerInterfaceWrapper) ListCommandEvents(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListCommandEvents(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListDesktopRecordings operation middleware
+func (siw *ServerInterfaceWrapper) ListDesktopRecordings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListDesktopRecordingsParams
+
+	// ------------- Optional query parameter "user" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "user", r.URL.Query(), &params.User, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "user"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "igloo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "igloo", r.URL.Query(), &params.Igloo, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "igloo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "igloo", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Iglu-Read-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Read-Reason")]; found {
+		var IgluReadReason string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Read-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Read-Reason", valueList[0], &IgluReadReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Read-Reason", Err: err})
+			return
+		}
+
+		params.IgluReadReason = IgluReadReason
+
+	} else {
+		err := fmt.Errorf("Header parameter Iglu-Read-Reason is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Iglu-Read-Reason", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDesktopRecordings(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PlayDesktopRecording operation middleware
+func (siw *ServerInterfaceWrapper) PlayDesktopRecording(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PlayDesktopRecordingParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Iglu-Read-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Read-Reason")]; found {
+		var IgluReadReason string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Read-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Read-Reason", valueList[0], &IgluReadReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Read-Reason", Err: err})
+			return
+		}
+
+		params.IgluReadReason = IgluReadReason
+
+	} else {
+		err := fmt.Errorf("Header parameter Iglu-Read-Reason is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Iglu-Read-Reason", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PlayDesktopRecording(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -39991,6 +40259,87 @@ func (siw *ServerInterfaceWrapper) RevokeDataGrant(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// OpenDesktop operation middleware
+func (siw *ServerInterfaceWrapper) OpenDesktop(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "igloo" -------------
+	var igloo openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "igloo", r.PathValue("igloo"), &igloo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "igloo", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params OpenDesktopParams
+
+	// ------------- Optional query parameter "width" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "width", r.URL.Query(), &params.Width, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "width"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "width", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "height" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "height", r.URL.Query(), &params.Height, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "height"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "height", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "dpi" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "dpi", r.URL.Query(), &params.Dpi, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "dpi"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "dpi", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "timezone" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "timezone", r.URL.Query(), &params.Timezone, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "timezone"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "timezone", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OpenDesktop(w, r, igloo, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // StartDeviceLogin operation middleware
 func (siw *ServerInterfaceWrapper) StartDeviceLogin(w http.ResponseWriter, r *http.Request) {
 
@@ -47405,6 +47754,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/cli/igloos", wrapper.ListCliIgloos)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/mcp", wrapper.GetMcpTools)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/mcp/tools/{tool}", wrapper.CallMcpTool)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/desktop/{igloo}", wrapper.OpenDesktop)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/tunnel", wrapper.OpenTunnel)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/igloos/{id}/tunnels/{tunnel}", wrapper.KillTunnel)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/roles", wrapper.ListRoles)
@@ -47449,6 +47799,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/admins/{user}/revoke-sessions", wrapper.RevokeAdminSessions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/audit", wrapper.ListAuditEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/command-audit", wrapper.ListCommandEvents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/command-audit/desktops", wrapper.ListDesktopRecordings)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/command-audit/desktops/{id}", wrapper.PlayDesktopRecording)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/command-audit/igloos", wrapper.ListCommandIgloos)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/command-audit/requests", wrapper.ListCommandRequests)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/command-audit/requests/{id}", wrapper.DecideCommandRequest)
@@ -55002,6 +55354,187 @@ func (response ListCommandEvents422JSONResponse) VisitListCommandEventsResponse(
 	return err
 }
 
+type ListDesktopRecordingsRequestObject struct {
+	Params ListDesktopRecordingsParams
+}
+
+type ListDesktopRecordingsResponseObject interface {
+	VisitListDesktopRecordingsResponse(w http.ResponseWriter) error
+}
+
+type ListDesktopRecordings200JSONResponse struct {
+	// NextBefore Absent on the last page.
+	NextBefore *openapi_types.UUID `json:"next_before,omitempty"`
+	Recordings []DesktopRecording  `json:"recordings"`
+}
+
+func (response ListDesktopRecordings200JSONResponse) VisitListDesktopRecordingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDesktopRecordings401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListDesktopRecordings401JSONResponse) VisitListDesktopRecordingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDesktopRecordings403JSONResponse Error
+
+func (response ListDesktopRecordings403JSONResponse) VisitListDesktopRecordingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDesktopRecordings422JSONResponse Error
+
+func (response ListDesktopRecordings422JSONResponse) VisitListDesktopRecordingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDesktopRecordings503JSONResponse Error
+
+func (response ListDesktopRecordings503JSONResponse) VisitListDesktopRecordingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PlayDesktopRecordingRequestObject struct {
+	Id     openapi_types.UUID `json:"id"`
+	Params PlayDesktopRecordingParams
+}
+
+type PlayDesktopRecordingResponseObject interface {
+	VisitPlayDesktopRecordingResponse(w http.ResponseWriter) error
+}
+
+type PlayDesktopRecording200ApplicationoctetStreamResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response PlayDesktopRecording200ApplicationoctetStreamResponse) VisitPlayDesktopRecordingResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/octet-stream")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type PlayDesktopRecording401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PlayDesktopRecording401JSONResponse) VisitPlayDesktopRecordingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PlayDesktopRecording403JSONResponse Error
+
+func (response PlayDesktopRecording403JSONResponse) VisitPlayDesktopRecordingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PlayDesktopRecording404JSONResponse Error
+
+func (response PlayDesktopRecording404JSONResponse) VisitPlayDesktopRecordingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PlayDesktopRecording422JSONResponse Error
+
+func (response PlayDesktopRecording422JSONResponse) VisitPlayDesktopRecordingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PlayDesktopRecording503JSONResponse Error
+
+func (response PlayDesktopRecording503JSONResponse) VisitPlayDesktopRecordingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListCommandIgloosRequestObject struct {
 	Params ListCommandIgloosParams
 }
@@ -55015,7 +55548,7 @@ type ListCommandIgloos200JSONResponse struct {
 		Id   openapi_types.UUID `json:"id"`
 		Name string             `json:"name"`
 
-		// OwnerName Whose commands were recorded last.
+		// OwnerName Whose commands or desktop were recorded last.
 		OwnerName string `json:"owner_name"`
 	} `json:"igloos"`
 }
@@ -76621,6 +77154,79 @@ func (response RevokeDataGrant404JSONResponse) VisitRevokeDataGrantResponse(w ht
 	return err
 }
 
+type OpenDesktopRequestObject struct {
+	Igloo  openapi_types.UUID `json:"igloo"`
+	Params OpenDesktopParams
+}
+
+type OpenDesktopResponseObject interface {
+	VisitOpenDesktopResponse(w http.ResponseWriter) error
+}
+
+type OpenDesktop101Response struct {
+}
+
+func (response OpenDesktop101Response) VisitOpenDesktopResponse(w http.ResponseWriter) error {
+	w.WriteHeader(101)
+	return nil
+}
+
+type OpenDesktop401JSONResponse struct{ ErrorJSONResponse }
+
+func (response OpenDesktop401JSONResponse) VisitOpenDesktopResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenDesktop403JSONResponse Error
+
+func (response OpenDesktop403JSONResponse) VisitOpenDesktopResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenDesktop404JSONResponse Error
+
+func (response OpenDesktop404JSONResponse) VisitOpenDesktopResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenDesktop503JSONResponse Error
+
+func (response OpenDesktop503JSONResponse) VisitOpenDesktopResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type StartDeviceLoginRequestObject struct {
 	Body *StartDeviceLoginFormdataRequestBody
 }
@@ -93052,7 +93658,13 @@ type StrictServerInterface interface {
 	// ListCommandEvents Read the commands typed in igloos' terminals.
 	// (GET /api/admin/command-audit)
 	ListCommandEvents(ctx context.Context, request ListCommandEventsRequestObject) (ListCommandEventsResponseObject, error)
-	// ListCommandIgloos Igloos with recorded commands, to choose one to read.
+	// ListDesktopRecordings The recorded sessions of Windows desktops.
+	// (GET /api/admin/command-audit/desktops)
+	ListDesktopRecordings(ctx context.Context, request ListDesktopRecordingsRequestObject) (ListDesktopRecordingsResponseObject, error)
+	// PlayDesktopRecording One recorded desktop session, to play.
+	// (GET /api/admin/command-audit/desktops/{id})
+	PlayDesktopRecording(ctx context.Context, request PlayDesktopRecordingRequestObject) (PlayDesktopRecordingResponseObject, error)
+	// ListCommandIgloos Igloos with recorded commands or desktops, to choose one to read.
 	// (GET /api/admin/command-audit/igloos)
 	ListCommandIgloos(ctx context.Context, request ListCommandIgloosRequestObject) (ListCommandIgloosResponseObject, error)
 	// ListCommandRequests Requests to include commands in a personal data export.
@@ -93886,6 +94498,9 @@ type StrictServerInterface interface {
 	// RevokeDataGrant Revoke a grant in force.
 	// (DELETE /api/data-sources/{source}/grants/{id})
 	RevokeDataGrant(ctx context.Context, request RevokeDataGrantRequestObject) (RevokeDataGrantResponseObject, error)
+	// OpenDesktop A Windows igloo's desktop in the browser (WebSocket).
+	// (GET /api/desktop/{igloo})
+	OpenDesktop(ctx context.Context, request OpenDesktopRequestObject) (OpenDesktopResponseObject, error)
 	// StartDeviceLogin `iglu login`: start a device sign-in.
 	// (POST /api/device/code)
 	StartDeviceLogin(ctx context.Context, request StartDeviceLoginRequestObject) (StartDeviceLoginResponseObject, error)
@@ -97169,6 +97784,59 @@ func (sh *strictHandler) ListCommandEvents(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListCommandEventsResponseObject); ok {
 		if err := validResponse.VisitListCommandEventsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListDesktopRecordings operation middleware
+func (sh *strictHandler) ListDesktopRecordings(w http.ResponseWriter, r *http.Request, params ListDesktopRecordingsParams) {
+	var request ListDesktopRecordingsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListDesktopRecordings(ctx, request.(ListDesktopRecordingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDesktopRecordings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListDesktopRecordingsResponseObject); ok {
+		if err := validResponse.VisitListDesktopRecordingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PlayDesktopRecording operation middleware
+func (sh *strictHandler) PlayDesktopRecording(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params PlayDesktopRecordingParams) {
+	var request PlayDesktopRecordingRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PlayDesktopRecording(ctx, request.(PlayDesktopRecordingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PlayDesktopRecording")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PlayDesktopRecordingResponseObject); ok {
+		if err := validResponse.VisitPlayDesktopRecordingResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -104996,6 +105664,33 @@ func (sh *strictHandler) RevokeDataGrant(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeDataGrantResponseObject); ok {
 		if err := validResponse.VisitRevokeDataGrantResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// OpenDesktop operation middleware
+func (sh *strictHandler) OpenDesktop(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID, params OpenDesktopParams) {
+	var request OpenDesktopRequestObject
+
+	request.Igloo = igloo
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.OpenDesktop(ctx, request.(OpenDesktopRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "OpenDesktop")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(OpenDesktopResponseObject); ok {
+		if err := validResponse.VisitOpenDesktopResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

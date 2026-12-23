@@ -106,7 +106,8 @@ func (s *Server) ValidateSettings(ctx context.Context, request ValidateSettingsR
 	if ents, err = s.personaApp(ctx, session.UserID, ents); err != nil {
 		return nil, err
 	}
-	if ents, _, err = s.forTemplate(ctx, ents, deref(request.Body.TemplateId)); err != nil {
+	ents, template, err := s.forTemplate(ctx, ents, deref(request.Body.TemplateId))
+	if err != nil {
 		return nil, err
 	}
 	normalised, violations, err := entitlements.ValidateSettings(registry.All(), ents, settings)
@@ -130,7 +131,7 @@ func (s *Server) ValidateSettings(ctx context.Context, request ValidateSettingsR
 		return ValidateSettings422JSONResponse(no.body), nil
 	}
 	out := SettingsChecked{Settings: make(map[string]any, len(normalised)), Violations: violationsOut(violations)}
-	if out.Estimate, out.Budgets, err = s.costAndBudgets(ctx, session.UserID, group, normalised); err != nil {
+	if out.Estimate, out.Budgets, err = s.costAndBudgets(ctx, session.UserID, group, template.Kind, normalised); err != nil {
 		return nil, err
 	}
 	for key, raw := range normalised {

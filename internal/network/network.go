@@ -271,6 +271,21 @@ func SSH(cfg Config, iglooID pgtype.UUID) proxmox.Rule {
 		Comment: comment(iglooID, "ssh"), Enable: 1}
 }
 
+// Desktop is the IN rule of a Windows igloo (spec §12.18): guacd, which runs
+// next to Iglu, may reach its remote desktop, and nobody else.
+func Desktop(cfg Config, iglooID pgtype.UUID) proxmox.Rule {
+	return proxmox.Rule{Type: "in", Action: "ACCEPT", Proto: "tcp", Source: cfg.iglu(), Dport: strconv.Itoa(agentapi.DesktopPort),
+		Comment: comment(iglooID, "desktop"), Enable: 1}
+}
+
+// Activation is the OUT rule that lets a Windows igloo activate Windows with
+// the firm's Key Management Service at to, on the port it has unless told
+// otherwise.
+// Source: https://learn.microsoft.com/windows-server/get-started/kms-create-host
+func Activation(iglooID pgtype.UUID, to netip.Addr) proxmox.Rule {
+	return proxmox.Rule{Type: "out", Action: "ACCEPT", Proto: "tcp", Dest: to.String(), Dport: "1688", Comment: comment(iglooID, "activation"), Enable: 1}
+}
+
 // DataPurpose starts the purpose of every data source rule.
 const DataPurpose = "data-"
 

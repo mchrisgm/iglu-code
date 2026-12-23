@@ -266,6 +266,11 @@ func (s *Service) start(ctx context.Context, ig Igloo, up bool) error {
 	if err != nil {
 		return err
 	}
+	if ig.WorkspaceKind == KindWindowsVM {
+		if err := s.setDesktop(ctx, ig.ID, agent); err != nil {
+			return err
+		}
+	}
 	if len(due) > 0 {
 		if err := s.switchBlocked(ctx, ig, agent, due); err != nil {
 			return err
@@ -284,8 +289,10 @@ func (s *Service) start(ctx context.Context, ig Igloo, up bool) error {
 	if err := s.applyApps(ctx, ig.ID, agent, now.SettingsJson, true, agentapi.Status{}); err != nil {
 		return err
 	}
-	if err := s.applySites(ctx, ig.ID, agent); err != nil {
-		return err
+	if ig.WorkspaceKind != KindWindowsVM { // which serves none
+		if err := s.applySites(ctx, ig.ID, agent); err != nil {
+			return err
+		}
 	}
 	// Resume always fetches again, so a secret rotated in the vault takes
 	// effect without anyone acting (spec §12.10).

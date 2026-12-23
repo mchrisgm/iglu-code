@@ -29,6 +29,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/downloads"
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/workers"
@@ -155,6 +156,9 @@ type visit struct {
 // ErrNoApp means the igloo does not run the app asked for.
 var ErrNoApp = errors.New("workspace: the igloo does not run that app")
 
+// desktopApp is a Windows igloo's only app (spec §12.18). It has no host.
+const desktopApp = "desktop"
+
 // hostLabels name each app's host after the igloo's short id: code-server
 // keeps the igloo's own host, the others add --<label> (spec §12.15).
 var hostLabels = map[string]string{"vscode": "", "jupyterlab": "jupyter", "rstudio": "rstudio", "terminal": "terminal"}
@@ -184,6 +188,9 @@ func parseSite(label string) (short, app string, ok bool) {
 // AppsOf are the apps the igloo's agent was last asked to run, its default
 // first: igloos.apps_json, or code-server before the first push.
 func AppsOf(ig store.Igloo) []string {
+	if ig.WorkspaceKind == entitlements.KindWindowsVM {
+		return []string{desktopApp}
+	}
 	var rec struct {
 		Apps []string `json:"apps"`
 	}
@@ -202,9 +209,9 @@ func New(pool *pgxpool.Pool, sessions Sessions, cfg Config) *Service {
 
 var shortID = regexp.MustCompile(`^[a-z2-7]{12}$`)
 
-// opens says whether session's person may use ig's workspace: their own, or
+// Opens says whether session's person may use ig's workspace: their own, or
 // one they have support access to.
-func (s *Service) opens(ctx context.Context, session identity.Session, ig store.Igloo) (bool, error) {
+func (s *Service) Opens(ctx context.Context, session identity.Session, ig store.Igloo) (bool, error) {
 	if ig.OwnerID.String() == session.UserID {
 		return true, nil
 	}
@@ -218,9 +225,6 @@ func (s *Service) opens(ctx context.Context, session identity.Session, ig store.
 // one it has support access to, and returns the workspace address that takes it (spec §20): app's host, or
 // the igloo's default app's when app is empty (spec §12.15).
 func (s *Service) Open(ctx context.Context, session identity.Session, iglooID, userAgent, app string) (string, error) {
-	if s.cfg.Domain == "" && !s.cfg.PathMode {
-		return "", ErrNoOrigin
-	}
 	var id pgtype.UUID
 	if err := id.Scan(iglooID); err != nil {
 		return "", ErrNotFound
@@ -233,7 +237,7 @@ func (s *Service) Open(ctx context.Context, session identity.Session, iglooID, u
 	if err != nil {
 		return "", err
 	}
-	if may, err := s.opens(ctx, session, ig); err != nil {
+	if may, err := s.Opens(ctx, session, ig); err != nil {
 		return "", err
 	} else if !may {
 		return "", ErrNotFound
@@ -248,6 +252,12 @@ func (s *Service) Open(ctx context.Context, session identity.Session, iglooID, u
 	}
 	if !slices.Contains(apps, app) {
 		return "", ErrNoApp
+	}
+	if app == desktopApp { // Iglu's own page: a picture, with nothing of the igloo running in it
+		return s.cfg.BaseURL + "/desktop/" + ig.ID.String(), nil
+	}
+	if s.cfg.Domain == "" && !s.cfg.PathMode {
+		return "", ErrNoOrigin
 	}
 	ticket, sum, err := secret()
 	if err != nil {

@@ -347,7 +347,8 @@ func (s *Service) DeleteExport(ctx context.Context, e Export, by audit.Event) er
 // its settings against what they may have, and names the template of a file
 // that Iglu has no record of.
 func (s *Service) ImportOf(e Export) (NewIgloo, error) {
-	n := NewIgloo{RestoreFrom: e.File, Import: &ImportOf{Node: e.Node}, Settings: map[string]json.RawMessage{}, Description: "Imported from a file on the export storage"}
+	n := NewIgloo{RestoreFrom: e.File, Import: &ImportOf{Node: e.Node}, Settings: map[string]json.RawMessage{}, Description: "Imported from a file on the export storage",
+		HadAdmin: true} // nobody can say who changed the file since
 	switch e.Status {
 	case "found":
 		return n, nil

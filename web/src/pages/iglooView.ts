@@ -310,3 +310,7 @@ export const chipReach = (v: { exposure: string; include_collaborators: boolean 
 /** What people are told where commands are recorded (spec §12.13), in the setup dialog and on the igloo's page. */
 export const recordingText = (days: number) =>
   `Commands typed in this igloo’s terminals are recorded, with known secrets hidden. Command auditors can read them for ${days} ${days === 1 ? 'day' : 'days'}, and have to give a reason each time.`
+
+/** The same for a Windows igloo, whose desktop is recorded (spec §12.18). */
+export const desktopRecordingText = (days: number) =>
+  `What this igloo’s desktop shows is recorded, but not the keys you press. Command auditors can watch it for ${days} ${days === 1 ? 'day' : 'days'}, and have to give a reason each time.`

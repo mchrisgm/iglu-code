@@ -40,6 +40,9 @@ func (s *Service) honourPins(ctx context.Context, id, owner pgtype.UUID, agent A
 	if err != nil {
 		return err
 	}
+	if ig.WorkspaceKind == KindWindowsVM {
+		return nil // its languages are its template's
+	}
 	var settings struct {
 		Allowed map[string][]string `json:"runtimes.allowed"`
 	}

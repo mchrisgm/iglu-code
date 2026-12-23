@@ -22,15 +22,15 @@ export function askedGPU(settings: Settings): { mode: GPUOffer['mode']; model: s
 
 export const offerKey = (o: Pick<GPUOffer, 'mode' | 'model'>) => `${o.mode} ${o.model}`
 
-/** Whether an igloo from this template can have it: a container needs the libraries of the node's driver, a whole card needs a virtual machine. */
-export const fits = (o: GPUOffer, t: Fitting) => (o.mode === 'dedicated' ? t.kind !== 'lxc' : t.kind === 'lxc' && o.driver === t.gpu_driver)
+/** Whether an igloo from this template can have it: a container needs the libraries of the node's driver, a whole card needs a Linux virtual machine. */
+export const fits = (o: GPUOffer, t: Fitting) => (o.mode === 'dedicated' ? t.kind === 'vm_linux' : t.kind === 'lxc' && o.driver === t.gpu_driver)
 
 /** The settings without a GPU that an igloo from this template cannot have. */
 export function withFittingGPU(settings: Settings, offers: GPUOffer[], t: Fitting): Settings {
   const asked = askedGPU(settings)
   if (!asked) return settings
   const known = offers.filter((o) => offerKey(o) === offerKey(asked))
-  const ok = known.length ? known.some((o) => fits(o, t)) : (asked.mode === 'dedicated') === (t.kind !== 'lxc')
+  const ok = known.length ? known.some((o) => fits(o, t)) : t.kind === (asked.mode === 'dedicated' ? 'vm_linux' : 'lxc')
   return ok ? settings : { ...settings, ...noGPU }
 }
 

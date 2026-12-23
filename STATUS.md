@@ -4,12 +4,12 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P2 (scale and convenience). P1 is closed; see "P1 tier summary".
-**Next task:** P2 row 21 (Windows), in the thread that did group C and rows 8 and 17 to 20.
-Row 22, live collaboration, needs row 21. The rows are under "P2 order of work".
+**Next task:** P2 row 22 (live collaboration), then row 24 (closing the tier). Row 21 is in review.
+The rows are under "P2 order of work".
 
 ## Open pull requests
 
-- [#413](https://github.com/mchrisgm/iglu-code/pull/413), P2 row 23: tickets in ServiceNow and Jira, and Report a problem (§13.5), on `feat/p2-13.5-ticketing`.
+- [#416](https://github.com/mchrisgm/iglu-code/pull/416) P2 row 21: Windows igloos and their desktops in the browser (§12.18, §12.7).
 
 ## Merged pull requests
 
@@ -258,6 +258,7 @@ Row 22, live collaboration, needs row 21. The rows are under "P2 order of work".
 - [#407](https://github.com/mchrisgm/iglu-code/pull/407) P2 row 16: team templates (§12.16).
 - [#408](https://github.com/mchrisgm/iglu-code/pull/408) P2 row 19: virtual machine igloos and their Packer templates (§12.18, §12.7).
 - [#410](https://github.com/mchrisgm/iglu-code/pull/410) P2 row 20: graphics cards for igloos (§12.17).
+- [#413](https://github.com/mchrisgm/iglu-code/pull/413) P2 row 23: tickets in ServiceNow and Jira, and Report a problem (§13.5).
 
 ## P0 order of work
 
@@ -922,9 +923,9 @@ Mock mode, tests and docs land with the row. The issues named in a row close wit
 | 18 | Rolling upgrades and staged agent rollout: upgrade check and rollback, signed agent updates, release channels and feature flags | §15.4 | 17 | done ([#404](https://github.com/mchrisgm/iglu-code/pull/404)); D-906 to D-910. Tried for real with Docker Compose and under systemd: an upgrade, one that was cut off, a broken release that goes back, a rollback, and iglu-hostd updating itself. Agents were updated in mock mode and tests only, and no load balancer was tried |
 | 19 | VM igloos (Linux) and Packer-built VM templates (part of [#305](https://github.com/mchrisgm/iglu-code/issues/305)) | §12.18, §12.7 | 8 | done ([#408](https://github.com/mchrisgm/iglu-code/pull/408)); D-911 to D-917. Network drives do not reach virtual machines yet ([#406](https://github.com/mchrisgm/iglu-code/issues/406)). The template's install, seal and first start were tried in QEMU, not on a real Proxmox |
 | 20 | GPU workspaces: inventory, shared, MIG and dedicated modes, placement, limits, use on graphs and in metering (rest of [#305](https://github.com/mchrisgm/iglu-code/issues/305), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.17 | 2, 5, 19 | done ([#410](https://github.com/mchrisgm/iglu-code/pull/410)); D-918 to D-924. Nobody can say how busy a slice is, so the rule for idle GPUs does not see one ([#409](https://github.com/mchrisgm/iglu-code/issues/409)). The templates' driver and PyTorch were tried in Debian; nothing was tried with a real card, a real `nvidia-smi` or a real Proxmox |
-| 21 | Windows workspaces and the browser desktop: Windows agent, `guacd` tunnel, recordings, licensing ([#321](https://github.com/mchrisgm/iglu-code/issues/321), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.18, §12.7 | 3, 19 | |
+| 21 | Windows workspaces and the browser desktop: Windows agent, `guacd` tunnel, recordings, licensing ([#321](https://github.com/mchrisgm/iglu-code/issues/321), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.18, §12.7 | 3, 19 | in review ([#416](https://github.com/mchrisgm/iglu-code/pull/416)); D-925 to D-933. Several features stay for Linux igloos ([#414](https://github.com/mchrisgm/iglu-code/issues/414)). The programs of the template, the agent and the naming of an igloo were tried on a real Windows Server 2025, the desktop with a real `guacd`. The template's build and first start on a real Proxmox were not ([#415](https://github.com/mchrisgm/iglu-code/issues/415)) |
 | 22 | Live collaboration: invites, watch and pair, the co-editing server, desktop sharing (rest of [#280](https://github.com/mchrisgm/iglu-code/issues/280), [#319](https://github.com/mchrisgm/iglu-code/issues/319) and [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.19 | 3, 6, 21 | |
-| 23 | Ticketing (ServiceNow and Jira) and Report a problem ([#312](https://github.com/mchrisgm/iglu-code/issues/312)) | §13.5 | 7, 16 | in review ([#413](https://github.com/mchrisgm/iglu-code/pull/413)); D-715 to D-721, migrations 00707 to 00710. Row 22 adds the ninth kind of request, the collaboration invite: an entry in `internal/ticketing/mappings.go`, its rows in the view `ticket_requests` and what decides it. Tried against simulated tools that follow the makers' documentation, not with a real ServiceNow or Jira ([#411](https://github.com/mchrisgm/iglu-code/issues/411)) |
+| 23 | Ticketing (ServiceNow and Jira) and Report a problem ([#312](https://github.com/mchrisgm/iglu-code/issues/312)) | §13.5 | 7, 16 | done ([#413](https://github.com/mchrisgm/iglu-code/pull/413)); D-715 to D-721, migrations 00707 to 00710. Row 22 adds the ninth kind of request, the collaboration invite: an entry in `internal/ticketing/mappings.go`, its rows in the view `ticket_requests` and what decides it. Tried against simulated tools that follow the makers' documentation, not with a real ServiceNow or Jira ([#411](https://github.com/mchrisgm/iglu-code/issues/411)) |
 | 24 | P2 close: audit, ship checklist, fixes and the tier summary | §31 to §33 | all | |
 
 **What can run side by side.** These groups touch different packages, so each could have its

@@ -8,7 +8,6 @@ import (
 	"path"
 	"slices"
 	"strconv"
-	"syscall"
 	"time"
 )
 
@@ -95,6 +94,6 @@ func writeTutorials(root string, apps []string, now time.Time) error {
 // rootsDir reports whether info is a real folder that the agent's own user
 // owns: root in an igloo, the test's user in tests.
 func rootsDir(info fs.FileInfo) bool {
-	st, ok := info.Sys().(*syscall.Stat_t)
-	return info.IsDir() && ok && int(st.Uid) == os.Geteuid()
+	uid, _, ok := ownerOf(info)
+	return info.IsDir() && ok && uid == os.Geteuid()
 }

@@ -12,7 +12,7 @@ type Detail = components['schemas']['LiveIglooDetail']
 
 const clock = dateFormat({ timeStyle: 'short' })
 
-const kinds = { browser: { name: 'Browser', joins: 'in' }, tunnel: { name: 'Tunnel', joins: 'reaches' }, ssh: { name: 'Own editor or terminal', joins: 'over' } }
+const kinds = { browser: { name: 'Browser', joins: 'in' }, tunnel: { name: 'Tunnel', joins: 'reaches' }, ssh: { name: 'Own editor or terminal', joins: 'over' }, desktop: { name: 'Remote desktop', joins: 'in' } }
 
 /** Who is in the igloo now, from the snapshot, and closing a tunnel or an SSH connection (spec §19.5). */
 export function DrawerSessions({ igloo: ig, permissions }: { igloo: LiveIgloo; permissions: string[] }) {
@@ -37,7 +37,7 @@ export function DrawerSessions({ igloo: ig, permissions }: { igloo: LiveIgloo; p
         </p>
       )}
       {ig.sessions.length === 0 ? (
-        <p className="live__muted">Nobody has the igloo open in a browser, through a tunnel or over SSH now.</p>
+        <p className="live__muted">Nobody has the igloo open in a browser, through a tunnel, over SSH or as a desktop now.</p>
       ) : (
         <ul className="rows" aria-label="Open sessions">
           {ig.sessions.map((s) => (
@@ -52,8 +52,8 @@ export function DrawerSessions({ igloo: ig, permissions }: { igloo: LiveIgloo; p
               </div>
               {s.id && permissions.includes('igloos.control') && (
                 <div className="page__actions">
-                  <Button variant="ghost" loading={closing.includes(s.id)} onClick={() => close(s.id!)} aria-label={s.kind === 'ssh' ? `Close the SSH connection of ${s.user}` : `Close tunnel to ${s.app}`} data-tour="live-close-tunnel">
-                    {s.kind === 'ssh' ? 'Close connection' : 'Close tunnel'}
+                  <Button variant="ghost" loading={closing.includes(s.id)} onClick={() => close(s.id!)} aria-label={s.kind === 'ssh' ? `Close the SSH connection of ${s.user}` : s.kind === 'desktop' ? `Close the desktop of ${s.user}` : `Close tunnel to ${s.app}`} data-tour="live-close-tunnel">
+                    {s.kind === 'ssh' ? 'Close connection' : s.kind === 'desktop' ? 'Close desktop' : 'Close tunnel'}
                   </Button>
                 </div>
               )}

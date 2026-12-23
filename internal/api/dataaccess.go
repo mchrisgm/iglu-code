@@ -79,9 +79,15 @@ func (s *Server) ListMyDataSources(ctx context.Context, _ ListMyDataSourcesReque
 		row := MyDataSource{Slug: src.Slug, Name: src.Name, Description: src.Description, Type: DataSourceType(src.Type), Environment: src.Environment,
 			Classification: src.Classification, Owners: people(src.Owners, names), Tags: src.Tags, DocsUrl: src.DocsURL, Options: []DataOption{}}
 		for _, o := range opts {
+			if len(o.Subpaths) == 0 { // then it opens these
+				o.Subpaths = src.Config.SubpathsAllowed
+			}
 			row.Options = append(row.Options, dataOption(o))
 		}
 		if granted {
+			if len(g.Subpaths) == 0 {
+				g.Subpaths = src.Config.SubpathsAllowed
+			}
 			row.Grant = &DataGrant{Id: uuidOf(g.ID), Source: g.Source, Mode: DataGrantMode(g.Mode), AuthMode: DataAuthMode(g.AuthMode),
 				Subpaths: nonNil(g.Subpaths), ApprovedAt: g.ApprovedAt, ExpiresAt: g.ExpiresAt}
 		}

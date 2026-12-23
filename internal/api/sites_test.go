@@ -186,3 +186,22 @@ func TestHostingASiteThroughTheAPI(t *testing.T) {
 		t.Errorf("release = %d %s", rec.Code, rec.Body)
 	}
 }
+
+// An igloo can be deleted while its owner's list is being put together, as
+// when the dashboard asks again during a delete. It then has no sites; the
+// list must not fail.
+func TestTheListSurvivesAnIglooDeletedMeanwhile(t *testing.T) {
+	s, pool := authServer(t)
+	signIn(t, s, "microsoft", "alice")
+	id := hostingIgloo(t, s, pool)
+	ig, err := s.igloos.Get(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), "DELETE FROM igloos WHERE id = $1", ig.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.onCard(t.Context(), ig, igloos.TemplateNote{}, &Igloo{}); err != nil {
+		t.Fatalf("a deleted igloo's card: %v", err)
+	}
+}

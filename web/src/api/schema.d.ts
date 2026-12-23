@@ -743,7 +743,8 @@ export interface paths {
          * @description Checks the settings again against the signed-in person's entitlements
          *     (spec §6): a value beyond them answers 422 with each violation and
          *     records `settings.tamper`, since the dialog never offers one. The
-         *     template must be one the person may use (`igloos.allowed_templates`)
+         *     template must be one the person may use (`igloos.allowed_templates`,
+         *     for Windows `workspace.windows_templates`)
          *     and not blocked; each repository one they may clone. The igloo is
          *     queued at once and answered with 202; provisioning, enrolment and the
          *     first clones follow in the background. 409 `name_taken` when the
@@ -3386,6 +3387,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/desktop/{igloo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A Windows igloo's desktop in the browser (WebSocket).
+         * @description The Guacamole protocol (spec §12.18), as `guacamole-common-js` speaks
+         *     it over a WebSocket. Iglu's `guacd` connects to the igloo's remote
+         *     desktop, and signs in with a password that nobody sees. Needs the
+         *     session cookie, an `Origin` naming this server, and a Windows igloo
+         *     of the person's own or one they have support access to (404
+         *     otherwise). Text leaves through the clipboard only with
+         *     `features.file_download` on and enters only with
+         *     `features.file_upload` on; files move only with both, through the
+         *     download rules. Support staff can do neither. With session recording
+         *     required, no desktop opens unless its recording does.
+         *
+         *     All of it is checked again while the desktop is open. Iglu adds one
+         *     opcode of its own, `iglu`, from the server only:
+         *     `iglu,opened,<igloo's name>` first, followed by what applies of
+         *     `copy`, `paste`, `files` and `recorded`, `iglu,ended,<code>,<message>`
+         *     before it closes the connection or refuses the desktop,
+         *     `iglu,file-refused,<name>,<why>` and `iglu,file-failed,<name>` for a
+         *     file that did not come out. A page whose socket did not open can ask
+         *     why with a plain GET, which never answers 101. Audited as
+         *     `desktop_session.open` and `desktop_session.close`.
+         */
+        get: operations["openDesktop"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tunnel": {
         parameters: {
             query?: never;
@@ -3433,7 +3473,8 @@ export interface paths {
          * @description The live console's Kill (spec §19.5). For the igloo's owner, or with
          *     `igloos.control` for the owner's part of the organisation. It closes
          *     within 5 seconds, and that run of the iglu command cannot open it
-         *     again. Audited as `tunnel.kill` or `ssh_session.kill`.
+         *     again. It closes a desktop too. Audited as `tunnel.kill`,
+         *     `ssh_session.kill` or `desktop_session.kill`.
          */
         delete: operations["killTunnel"];
         options?: never;
@@ -4506,6 +4547,8 @@ export interface paths {
          *       second-approved (§13.1).
          *     - `few_approvers`: after bootstrap mode, fewer than two people can
          *       approve changes (§4.1, §13.1).
+         *     - `windows_licences`: there are more Windows igloos than
+         *       `windows.licences` says the firm's licences cover (§12.18).
          *     - `unreviewed_changes`: emergency or bootstrap changes wait for a
          *       retrospective review.
          */
@@ -4618,6 +4661,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/command-audit/desktops": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The recorded sessions of Windows desktops.
+         * @description Needs `command_audit.read` (spec §12.18). Newest first, of the igloos
+         *     of one person or that they used, of one igloo, or both. Windows
+         *     igloos have these in place of recorded commands. Every read is
+         *     audited as `session_recording.list` with its reason before anything
+         *     is returned.
+         */
+        get: operations["listDesktopRecordings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/command-audit/desktops/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One recorded desktop session, to play.
+         * @description Needs `command_audit.read`. The file that guacd wrote: the Guacamole
+         *     protocol, which `guacamole-common-js` plays. It has no key presses. Of
+         *     a session that ended only (422 while it is open). Audited as
+         *     `session_recording.read` with the reason before it is sent.
+         */
+        get: operations["playDesktopRecording"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/command-audit/igloos": {
         parameters: {
             query?: never;
@@ -4626,10 +4716,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Igloos with recorded commands, to choose one to read.
+         * Igloos with recorded commands or desktops, to choose one to read.
          * @description Needs `command_audit.read`. Names only, also of igloos that are
-         *     deleted, by name; at most 50. The commands themselves need a reason
-         *     (`listCommandEvents`).
+         *     deleted, by name; at most 50. The records themselves need a reason
+         *     (`listCommandEvents`, `listDesktopRecordings`).
          */
         get: operations["listCommandIgloos"];
         put?: never;
@@ -8635,9 +8725,10 @@ export interface paths {
          *     of `export.json`, every section of the person's records and the
          *     audit events where they acted or were the target, and
          *     `summary.html`, the same as readable tables. The commands they typed
-         *     in igloos join it only when a command auditor agreed to the caller's
-         *     request (`askForCommands`), once and within 7 days; session
-         *     recordings are not stored yet. The bundle says what it leaves out.
+         *     in igloos and the recordings of their Windows desktops join it only
+         *     when a command auditor agreed to the caller's request
+         *     (`askForCommands`), once and within 7 days. The bundle says what it
+         *     leaves out.
          *     The zip waits in the download staging store: `file` downloads it once,
          *     within 24 hours, with the caller's session. Each export is audited
          *     (`privacy.export`). 503 while no staging store is set up.
@@ -8666,9 +8757,9 @@ export interface paths {
         put?: never;
         /**
          * Ask a command auditor to let an export hold a person's commands.
-         * @description Needs `privacy.manage` (spec §21.1). The commands a person typed are
-         *     in an officer's export of their data only with a command auditor's
-         *     agreement. Every command auditor but the person is told. A yes covers
+         * @description Needs `privacy.manage` (spec §21.1). The commands a person typed and
+         *     the recordings of their Windows desktops are in an officer's export
+         *     of their data only with a command auditor's agreement. Every command auditor but the person is told. A yes covers
          *     the caller's next export of this person, within 7 days. 409 while an
          *     earlier request waits, and for the caller's own commands. Audited as
          *     `command_audit.export_ask`.
@@ -9771,8 +9862,9 @@ export interface paths {
         /**
          * List every template version.
          * @description Needs `policies.read` for any part of the organisation, so policy
-         *     editors can see what `igloos.allowed_templates` chooses from. By
-         *     template, newest build first, with how many igloos are on each version
+         *     editors can see what `igloos.allowed_templates` and
+         *     `workspace.windows_templates` choose from. By template,
+         *     newest build first, with how many igloos are on each version
          *     (spec §12.7).
          */
         get: operations["listTemplates"];
@@ -13643,11 +13735,11 @@ export interface components {
         LiveSession: {
             /**
              * Format: uuid
-             * @description The id of a tunnel or an SSH connection, for ending it. Browser sessions have none.
+             * @description The id of a tunnel, an SSH connection or a desktop, for ending it. Browser sessions have none.
              */
             id?: string;
             /** @enum {string} */
-            kind: "browser" | "tunnel" | "ssh";
+            kind: "browser" | "tunnel" | "ssh" | "desktop";
             /** Format: uuid */
             userId: string;
             user: string;
@@ -14830,6 +14922,8 @@ export interface components {
             ai_ack_text: string;
             /** @description How long the commands typed in an igloo with command audit are kept, for the dialog's notice (spec §12.13). */
             commands_kept_days: number;
+            /** @description How long recordings of a Windows igloo's desktop are kept, for the dialog's notice (spec §12.18). */
+            recordings_kept_days: number;
             /** @description The languages and versions the person may give an igloo (spec §12.22), in catalogue order. */
             languages: components["schemas"]["LanguageChoice"][];
             /**
@@ -14996,7 +15090,8 @@ export interface components {
             /** @description The workspace apps the version ships (spec §12.15); an igloo made from it may run only these. */
             apps: ("vscode" | "jupyterlab" | "rstudio" | "terminal" | "desktop")[];
             /**
-             * @description In the person's `igloos.allowed_templates`, and of a kind in their
+             * @description In the person's `igloos.allowed_templates` (for Windows, in
+             *     `workspace.windows_templates`), and of a kind in their
              *     `workspace.kinds`; a blocked template is never offered. Team
              *     templates are listed only for whoever may use them.
              */
@@ -15633,6 +15728,12 @@ export interface components {
              *     policies, and kept this many days. Absent when they are not.
              */
             commands_kept_days?: number;
+            /**
+             * @description On one igloo's page only: what its desktop shows is recorded (spec
+             *     §12.18), by its own setting or its owner's policies, and kept this
+             *     many days. Absent when it is not.
+             */
+            recordings_kept_days?: number;
             /** @description A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none. */
             template_update?: string;
             /** @description Its template version is deprecated, so the Dashboard says so (spec §12.7); absent unless deprecated. */
@@ -16532,7 +16633,7 @@ export interface components {
         };
         AdminWarning: {
             /** @enum {string} */
-            code: "few_admins" | "four_eyes_off" | "bootstrap" | "few_approvers" | "unreviewed_changes";
+            code: "few_admins" | "four_eyes_off" | "bootstrap" | "few_approvers" | "unreviewed_changes" | "windows_licences";
             /** @description What is wrong and what to do, in a sentence or two. */
             message: string;
         };
@@ -19827,6 +19928,34 @@ export interface components {
              */
             valid_until?: string;
             comment: string;
+        };
+        DesktopRecording: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            igloo_id: string;
+            /** @description The igloo's name at the time. */
+            igloo_name: string;
+            /** Format: uuid */
+            owner_id: string;
+            /** @description The igloo's owner at the time. */
+            owner_name: string;
+            /** Format: uuid */
+            user_id: string;
+            /** @description Who used the desktop: the owner, or support staff. */
+            user_name: string;
+            /** Format: date-time */
+            started_at: string;
+            /**
+             * Format: date-time
+             * @description Absent while the desktop is open.
+             */
+            ended_at?: string;
+            /**
+             * Format: int64
+             * @description The size of the recording once it ended.
+             */
+            bytes: number;
         };
         CommandEvent: {
             /** Format: uuid */
@@ -24818,6 +24947,37 @@ export interface operations {
             429: components["responses"]["Error"];
         };
     };
+    openDesktop: {
+        parameters: {
+            query?: {
+                /** @description The page's room for the desktop, in the screen's own pixels. */
+                width?: number;
+                height?: number;
+                dpi?: number;
+                /** @description The browser's, such as `Europe/London`. */
+                timezone?: string;
+            };
+            header?: never;
+            path: {
+                igloo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Switched to the WebSocket protocol, with the `guacamole` subprotocol. */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     openTunnel: {
         parameters: {
             query?: never;
@@ -26554,10 +26714,86 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    listDesktopRecordings: {
+        parameters: {
+            query: {
+                /** @description The igloo's owner at the time, or whoever used the desktop. Needed without `igloo`. */
+                user?: string;
+                /** @description An igloo's ID, also one that is deleted. Needed without `user`. */
+                igloo?: string;
+                /** @description Sessions that began at or after this time. */
+                from: string;
+                /** @description Sessions that began before this time; without it, now. */
+                to?: string;
+                /** @description Only sessions older than the one with this ID. */
+                before?: string;
+                limit?: number;
+            };
+            header: {
+                /** @description Why you are reading them, percent-encoded, 10 to 500 characters. */
+                "Iglu-Read-Reason": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sessions found. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        recordings: components["schemas"]["DesktopRecording"][];
+                        /**
+                         * Format: uuid
+                         * @description Absent on the last page.
+                         */
+                        next_before?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    playDesktopRecording: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Why you are watching it, percent-encoded, 10 to 500 characters. */
+                "Iglu-Read-Reason": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The recording. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     listCommandIgloos: {
         parameters: {
             query?: {
-                /** @description Only igloos in which this person's commands were recorded. */
+                /** @description Only igloos in which this person's commands or desktops were recorded. */
                 user?: string;
                 /** @description Part of the igloo's name. */
                 q?: string;
@@ -26579,7 +26815,7 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             name: string;
-                            /** @description Whose commands were recorded last. */
+                            /** @description Whose commands or desktop were recorded last. */
                             owner_name: string;
                         }[];
                     };

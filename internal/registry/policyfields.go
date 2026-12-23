@@ -60,7 +60,7 @@ var policyFields = []Definition{
 		Type: TypeEnum, Allowed: []string{"none", "allowlist", "marketplace"}, Default: "none", Category: "igloos_resources", Subcategory: "Workspace features", Merge: MergeMostPermissive, Control: ControlAdvisory, Restart: RestartIgloo, Scopes: igloo}),
 	policy(Definition{Key: "features.extension_allowlist", Label: "Extension allowlist", Help: "The extensions that may be installed in allowlist mode, by extension ID such as ms-python.python.",
 		Type: TypeList, Elem: TypeString, Default: []string{}, Category: "igloos_resources", Subcategory: "Workspace features", Merge: MergeUnion, Control: ControlAdvisory, Restart: RestartIgloo, Scopes: igloo}),
-	policy(Definition{Key: "features.sudo", Label: "Administrator rights in the igloo", Help: "Whether the person may run commands as root (sudo) inside their igloo.",
+	policy(Definition{Key: "features.sudo", Label: "Administrator rights in the igloo", Help: "Whether the person may run commands as root (sudo) inside their igloo. In a Windows igloo it rules out data sources that sign in with a shared account, for good.",
 		Type: TypeBool, Default: false, Category: "igloos_resources", Subcategory: "Workspace features", Merge: MergeOr, Control: ControlHard, Restart: RestartIgloo, Scopes: igloo}),
 	policy(Definition{Key: "features.docker", Label: "Docker", Help: "Whether containers may run inside the igloo (nesting on the hypervisor).",
 		Type: TypeBool, Default: false, Category: "igloos_resources", Subcategory: "Workspace features", Merge: MergeOr, Control: ControlHard, Restart: RestartIgloo, Scopes: igloo}),

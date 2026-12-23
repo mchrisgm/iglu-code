@@ -82,6 +82,16 @@ type dialled struct {
 	setups   []agentapi.SetupStep
 	setupErr error
 	jobLog   []byte
+	// desktops are the passwords given to a Windows igloo, and desktop what
+	// its agent says of itself.
+	desktops   []agentapi.Desktop
+	desktop    *agentapi.DesktopState
+	desktopErr error
+}
+
+func (d *dialled) SetDesktop(_ context.Context, x agentapi.Desktop) (agentapi.DesktopReady, error) {
+	d.desktops = append(d.desktops, x)
+	return agentapi.DesktopReady{CertSHA256: strings.Repeat("ab", 32)}, d.desktopErr
 }
 
 func (d *dialled) Tunnel(context.Context, int) (agentapi.Stream, error) {
@@ -239,7 +249,7 @@ func (d *dialled) Status(context.Context) (agentapi.Status, error) {
 	}
 	drift := d.drift
 	d.drift = nil
-	return agentapi.Status{Version: "2026.12.1", Protocol: agentapi.Protocol, Repos: d.repos, ReposUnread: d.unread, PackageDrift: drift, EditorHash: d.editorHash, KeptWorkingAt: d.keptWorking, HooksHash: d.hooksHash, HookBlocks: d.hookBlocks, SecretEvents: d.secretEvents}, nil
+	return agentapi.Status{Version: "2026.12.1", Protocol: agentapi.Protocol, Repos: d.repos, ReposUnread: d.unread, PackageDrift: drift, EditorHash: d.editorHash, KeptWorkingAt: d.keptWorking, HooksHash: d.hooksHash, HookBlocks: d.hookBlocks, SecretEvents: d.secretEvents, Desktop: d.desktop}, nil
 }
 
 func (d *dialled) SetEditor(_ context.Context, info agentapi.EditorInfo) error {

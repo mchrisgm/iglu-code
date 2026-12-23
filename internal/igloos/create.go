@@ -73,6 +73,9 @@ type NewIgloo struct {
 	ApprovedFor string
 	// Import, if set, is the full export that RestoreFrom names (spec §25.3).
 	Import *ImportOf
+	// HadAdmin says that an administrator may have changed the disk it starts
+	// from, which matters in Windows (spec §12.18).
+	HadAdmin bool
 	// Reason is why an admin makes the copy or the import, for the audit log.
 	Reason string
 }
@@ -119,6 +122,12 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		if template.Version, err = s.restorableVersion(ctx, n.Template, n.TemplateVersion); err != nil {
 			return Igloo{}, err
 		}
+	}
+	if template.Kind == KindWindowsVM { // its template names its only app (D-925), and has its languages
+		n.Runtimes = nil
+		n.Settings = maps.Clone(n.Settings)
+		delete(n.Settings, "workspace.apps")
+		delete(n.Settings, "workspace.default_app")
 	}
 	var apps []string
 	if raw, ok := n.Settings["workspace.apps"]; ok && json.Unmarshal(raw, &apps) == nil {
@@ -276,6 +285,7 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 			RestoreFrom:      pgtype.Text{String: n.RestoreFrom, Valid: n.RestoreFrom != ""},
 			DuplicateFrom:    copyOf,
 			ImportNode:       importNode,
+			HadAdmin:         n.HadAdmin || n.Copy != nil && hadAdmin(src),
 			PracticeTutorial: pgtype.Text{String: n.Practice, Valid: n.Practice != ""},
 		})
 		var pgErr *pgconn.PgError

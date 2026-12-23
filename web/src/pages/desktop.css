@@ -1,0 +1,152 @@
+/* A Windows igloo's desktop: a slim bar, and the rest of the window for the picture. */
+.desktop {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100dvh;
+  background: var(--color-bg-inverse);
+}
+
+.desktop__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+  padding: var(--space-1) var(--space-3);
+  color: var(--color-brand);
+}
+
+.desktop__name {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--color-text-on-inverse);
+  font-size: var(--text-md);
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop__hint {
+  margin-left: auto;
+  color: var(--color-text-on-inverse-muted);
+  font-size: var(--text-xs);
+}
+
+.desktop__tools {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.desktop__tools .topbar__button {
+  border-color: transparent;
+  color: var(--color-text-on-inverse);
+}
+
+.desktop__tools .topbar__button:hover {
+  background: var(--color-accent-solid-hover);
+}
+
+.desktop__room {
+  position: relative;
+  min-height: 0;
+}
+
+/* The library sizes the picture itself. */
+.desktop__screen {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  overflow: hidden;
+}
+
+/* The field that takes the keys. 16 px stops a phone from zooming in on it. */
+.desktop__keys {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  opacity: 0;
+  font-size: 1rem;
+  resize: none;
+}
+
+.desktop__room:has(.desktop__keys:focus)::after {
+  position: absolute;
+  inset: 0;
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+  content: '';
+  pointer-events: none;
+}
+
+.desktop__panel {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-content: center;
+  gap: var(--space-4);
+  overflow: auto;
+  padding: var(--space-5) var(--space-4);
+  background: var(--color-bg-page);
+}
+
+.desktop__panel [role='status'] {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.desktop__again {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+}
+
+.desktop__note:not([hidden]) {
+  position: absolute;
+  inset-block-end: var(--space-4);
+  inset-inline: var(--space-4);
+  width: fit-content;
+  margin-inline: auto;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+  box-shadow: var(--shadow-overlay);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+/* A mouse and a keyboard come together; so do fingers and no keyboard. */
+@media (pointer: fine) {
+  .desktop__touch {
+    display: none;
+  }
+}
+
+@media (pointer: coarse), (max-width: 64rem) {
+  .desktop__hint {
+    display: none;
+  }
+
+  .desktop__tools {
+    margin-left: auto;
+  }
+}
+
+@media (max-width: 64rem) {
+  .desktop__word {
+    display: none;
+  }
+
+  .desktop__tools .topbar__button {
+    width: var(--control-height);
+    padding: 0;
+  }
+}

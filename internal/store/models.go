@@ -612,6 +612,23 @@ type DataUsage struct {
 	UpdatedAt   pgtype.Timestamptz
 }
 
+type DesktopFilesGone struct {
+	File  string
+	Since pgtype.Timestamptz
+}
+
+type DesktopSession struct {
+	ID        pgtype.UUID
+	IglooID   pgtype.UUID
+	IglooName string
+	OwnerID   pgtype.UUID
+	UserID    pgtype.UUID
+	StartedAt pgtype.Timestamptz
+	EndedAt   pgtype.Timestamptz
+	Bytes     int64
+	File      string
+}
+
 type DeviceCode struct {
 	DeviceHash    []byte
 	UserCode      string
@@ -986,6 +1003,7 @@ type Igloo struct {
 	ProgramsPoint        pgtype.Text
 	AgentRolledBack      bool
 	WaitGpu              string
+	HadAdmin             bool
 }
 
 type IglooDefinition struct {
@@ -2316,6 +2334,13 @@ type UserSettingsSync struct {
 	Hash           string
 	UpdatedAt      pgtype.Timestamptz
 	SourceIglooID  pgtype.UUID
+}
+
+type VmCredential struct {
+	IglooID    pgtype.UUID
+	SecretEnc  []byte
+	CertSha256 string
+	RotatedAt  pgtype.Timestamptz
 }
 
 type WorkspaceSession struct {

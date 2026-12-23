@@ -272,6 +272,9 @@ A test checks that the tests named here exist.
 | An AI assistant gets the tools policy allows, acts only on a preview that is still true, once, and is told no names of other people or files | `internal/api/mcp.go`, `internal/api/mcptools.go` | `TestMcpNeedsItsScopeAndTheLevelOfThePolicy`, `TestAnMcpActionNeedsItsPreviewConfirmed`, `TestAnMcpActionStaysWithinThePersonsPolicies`, `TestMcpToolsKeepSecretsAndLogsBack` |
 | An SSH connection needs a live key, its owner's own igloo, its switch and the policy, and forwards only ports policy allows | `internal/sshgate`, `internal/tunnel/ssh.go`, `internal/agent/ssh.go` | `TestWhoIsNotLetIn`, `TestAnOpenConnectionIsCut`, `TestOnlyTheIgloosOwnPortsAreForwarded`, `TestTheSSHPortOpensWithTheLocalEditor` |
 | Synced settings are encrypted, go only to their owner's igloos, and carry no other file; a dotfiles script runs as `dev` and is stopped after 5 minutes | `internal/igloos/personal.go`, `internal/agent/personal.go` | `TestExportRefusesRatherThanLeavesOut`, `TestImportWritesOnlyEditorSettings`, `TestExtensionsArePutInAsTheIgloosPolicyAllows`, `TestDotfilesStopsAScriptThatHangs`, `TestEditorSettingsOnProfile` |
+| Nobody sees a Windows igloo's password: it is new at each start, sealed in the database, and used only by the desktop of the igloo's owner, or of support staff while they may | `internal/igloos/desktop.go`, `internal/desktop` | `TestAWindowsIglooGetsAPasswordNobodySees`, `TestEveryStartGivesTheDesktopANewPassword`, `TestADesktopIsForItsOwner` |
+| Policy decides what a desktop lets in and out, and an open one is cut when that changes | `internal/desktop/desktop.go`, `internal/guac` | `TestThePoliciesDecideWhatADesktopMayDo`, `TestTheClipboardAndFilesStayShut`, `TestFilesGoThroughTheRulesAndDoNotStay`, `TestAnOpenDesktopIsCut` |
+| A desktop that must be recorded is, or it closes; only command auditors play recordings, with a reason that is audited first | `internal/desktop/desktop.go`, `internal/desktop/recordings.go` | `TestADesktopEndsWhenItsRecordingStops`, `TestEachReadOfARecordingIsAuditedFirst` |
 | A repository sets igloos up only where the policy and the administrator's list allow it, asks for no more than the person may have, and runs only the steps of the file the person was shown | `internal/api/reposetup.go`, `internal/repoconfig`, `internal/agent/setup.go` | `TestARepositorysFileIsCheckedAgainstWhatThePersonMayHave`, `TestAnIglooIsSetUpFromTheFileThePersonAgreedTo`, `TestASetupStepComesFromTheCloneAndOnlyFromTheFileIgluChecked`, `TestTheRepositorysVariablesReachDevsShellsAndNoOneElses` |
 | Only a pull request its reviewer can see opens in an igloo, a fork's only where the administrator allows it and never with its own setup, no git hook of its own runs while Iglu fetches it, and no work that is not pushed is deleted with it | `internal/igloos/pr.go`, `internal/api/pulls.go`, `internal/agent/pr.go` | `TestForPRSaysWhatToClone`, `TestAPullRequestOpensInASmallerIglooOfItsOwn`, `TestAStoppedPullRequestIglooIsDeletedOnlyWhenNothingIsLost`, `TestAPullRequestIsCheckedOutAndUpdated` |
 | A webhook proves itself, and only makes Iglu look a pull request up | `internal/api/webhooks.go` | `TestAWebhookProvesItselfAndOnlyNamesThePullRequest` |
@@ -280,7 +283,6 @@ A test checks that the tests named here exist.
 | A problem report holds only what its sender was shown, about their own igloo, and helpdesk across a barrier does not see it | `internal/problems`, `internal/api/problems.go` | `TestAProblemReportShowsWhatItSends`, `TestALineOfDiagnosticsStaysOneLine`, `TestABarrierHidesProblemReports` |
 | Dependencies are pinned and checked | `go.sum`, `web/package-lock.json` | `make audit`, on every pull request |
 
-Not met yet, because the feature comes later: Windows desktop passwords.
 Builds are reproducible (`-trimpath`, no C code). Releases of the `iglu` command carry a
 signed list of checksums ([versions](admin/command-line.md#versions)).
 
@@ -304,6 +306,11 @@ These risks are known and accepted, or need the firm to do something:
 | **Containers with a graphics card also share its driver**, a large piece of the node's kernel that they call directly, and on a shared card its memory without any wall between them | Share cards only among people who may see each other's work; give the others a slice, or a virtual machine with a whole card ([graphics cards](admin/gpu.md)); update the driver as you do the kernel |
 | **Whoever has a virtual machine with a whole card controls that card**, its firmware included, and the next igloo gets the same card | Give whole cards to people you trust ([graphics cards](admin/gpu.md#what-is-different-for-an-igloo-with-a-gpu)) |
 | **The saved memory of a virtual machine holds secrets.** With `saving.vm_ram_snapshots` on, whatever its programs had in memory lies on the igloo storage until the save point goes | It is off by default; turn it on only on encrypted storage ([virtual machine igloos](admin/vm-igloos.md#saving-with-programs-running)) |
+| **`guacd` reads what a hostile igloo sends**, in C code that has had holes before, and it knows the password of each desktop it opens | It runs as Iglu's user with a read-only disk and no rights of its own, and listens on loopback only. Keep it up to date ([Windows igloos](admin/windows-igloos.md#2-run-guacd)) |
+| **An administrator in a Windows igloo can read every credential in it** | Service accounts are not attached there, also not after the rights are taken away or in a copy of its disk (`TestAFormerAdministratorIsRemembered`). Leave `features.sudo` off for Windows where data sources matter |
+| **A network drive opens its whole file server to a Windows igloo**, as far as its service account's rights go | A source that allows only some folders is refused there. Give each source an account that can read or write only what the source is for |
+| **A recorded desktop shows whatever was on the screen**, private things too | Only command auditors play it, with an audited reason; keep recordings no longer than you need ([recording](admin/windows-igloos.md#recording)) |
+| **A Windows igloo is scanned less well.** The scan knows the programs, not the holes in Windows itself | Rebuild the template after Microsoft's monthly updates; let Iglu install them in the igloos |
 | **A virtual machine's backup holds its agent's credentials**, which a container's leaves out | They end at the igloo's next start and work from no other igloo; encrypt the backups |
 | **Admins of the systems around Iglu** (Proxmox, the host, Entra, Key Vault) can bypass it | Keep them few, separate and audited there |
 | **The audit chain shows tampering but cannot undo it.** Someone who controls the database could cut off its end and rebuild | Archive it to storage that cannot be rewritten ([audit](admin/audit.md)) |
@@ -321,5 +328,4 @@ These risks are known and accepted, or need the firm to do something:
 
 ## Added with the next tier
 
-Each of these changes this model when it is built: Windows igloos
-(desktop passwords, clipboard limits), and live collaboration (guests in an igloo).
+Live collaboration (guests in an igloo) changes this model when it is built.

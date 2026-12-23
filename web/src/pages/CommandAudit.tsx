@@ -1,12 +1,18 @@
-import { useState, type FormEvent } from 'react'
+import { Suspense, useState, type FormEvent } from 'react'
 import { useOutletContext } from 'react-router'
 import { ApiError, getJSON, sendJSON, type AdminUser, type Me } from '../api/client'
-import { Button, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField, Time } from '../components'
+import { Button, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField, Time } from '../components'
+import { page } from '../page'
 import { dateFormat, wallTime } from '../time'
-import { commandErrors, commandPath, reasonHeader, requestState, terminalName, type CommandEvent, type CommandExportRequest, type CommandPage, type CommandQuery } from './commandAuditView'
+import { commandErrors, commandPath, reasonHeader, requestState, terminalName, type CommandEvent, type CommandExportRequest, type CommandQuery, type DesktopRecording, type Recorded } from './commandAuditView'
+import { bytesText } from './iglooPageView'
+import { durationText } from './liveView'
 import { PersonPicker } from './PersonPicker'
 import { useLoad } from './useLoad'
 import { usersPath } from './userView'
+
+// The library that plays them is large, and most visits read commands.
+const DesktopPlayer = page(() => import('./DesktopPlayer'), 'DesktopPlayer')
 
 const when = dateFormat({ dateStyle: 'medium', timeStyle: 'medium' })
 const needs = 'command_audit.read'
@@ -15,7 +21,34 @@ const weekAgo = () => `${wallTime(new Date(Date.now() - 7 * 86_400_000)).slice(0
 // People who left too: a read often follows a departure.
 const everyone = (q: string) => getJSON<{ users: AdminUser[] }>(usersPath(q, '')).then(({ users }) => users)
 
-/** Admin → Command audit (spec §12.13): read what was typed in igloos' terminals, and answer privacy officers' requests (§21.1). */
+type Answer = { rows: (CommandEvent | DesktopRecording)[]; next_before?: string }
+
+const texts: Record<Recorded, { button: string; loading: string; failed: string; olderFailed: string; older: string; count: (n: number, more: boolean) => string; none: string; why: string; list: string }> = {
+  commands: {
+    button: 'Read commands',
+    loading: 'Reading commands',
+    failed: 'Unable to read the commands',
+    older: 'Show older commands',
+    olderFailed: 'Unable to load older commands. Check your connection and try again.',
+    count: (n, more) => `${n.toLocaleString()} ${n === 1 ? 'command' : 'commands'}, newest first${more ? '. There are older ones' : ''}`,
+    none: 'No commands recorded',
+    why: 'Nothing was typed in that time, command audit was off, or the commands are older than Iglu keeps them. Try a longer time.',
+    list: 'Commands',
+  },
+  desktops: {
+    button: 'List recordings',
+    loading: 'Listing recordings',
+    failed: 'Unable to list the recordings',
+    older: 'Show older recordings',
+    olderFailed: 'Unable to load older recordings. Check your connection and try again.',
+    count: (n, more) => `${n.toLocaleString()} ${n === 1 ? 'recording' : 'recordings'}, newest first${more ? '. There are older ones' : ''}`,
+    none: 'No desktop recordings',
+    why: 'Nobody opened a Windows desktop in that time, session recording was off, or the recordings are older than Iglu keeps them. Try a longer time.',
+    list: 'Desktop recordings',
+  },
+}
+
+/** Admin → Command audit (spec §12.13, §12.18): read what was typed in igloos' terminals, watch recorded desktops, and answer privacy officers' requests (§21.1). */
 export function CommandAudit() {
   const me = useOutletContext<Me>()
   return (
@@ -23,7 +56,7 @@ export function CommandAudit() {
       <h1>Command audit</h1>
       <p className="page__hint">
         What people typed in their igloos’ terminals while command audit was on. A person can start a shell that is not recorded, so a command missing
-        here may still have been run.
+        here may still have been run. Windows igloos have recordings of what their desktop showed instead, without the keys pressed.
       </p>
       {me.permissions.includes(needs) ? (
         <>
@@ -37,17 +70,22 @@ export function CommandAudit() {
   )
 }
 
-type Read = { query: CommandQuery; people: boolean; igloos: boolean } & ({ status: 'loading' } | { status: 'error'; error: ApiError } | { status: 'ready'; page: CommandPage; older: 'idle' | 'busy' | 'failed' })
+type Read = { query: CommandQuery; people: boolean; igloos: boolean } & ({ status: 'loading' } | { status: 'error'; error: ApiError } | { status: 'ready'; page: Answer; older: 'idle' | 'busy' | 'failed' })
 
-/** Asks who, where, when and why, then shows a page of commands at a time. Each page is a read, and audited. */
+/** Asks what, who, where, when and why, then shows a page at a time. Each page is a read, and audited; so is each recording. */
 function Reader() {
-  const [query, setQuery] = useState<CommandQuery>(() => ({ user: '', igloo: '', from: weekAgo(), to: '', reason: '' }))
+  const [query, setQuery] = useState<CommandQuery>(() => ({ what: 'commands', user: '', igloo: '', from: weekAgo(), to: '', reason: '' }))
   const [checked, setChecked] = useState(false)
   const [read, setRead] = useState<Read>()
+  const [watching, setWatching] = useState<{ recording: DesktopRecording; reason: string }>()
   const edit = (change: Partial<CommandQuery>) => setQuery((q) => ({ ...q, ...change }))
   const errors = checked ? commandErrors(query) : {}
 
-  const load = (q: CommandQuery, before?: string) => getJSON<CommandPage>(commandPath(q, before), reasonHeader(q.reason))
+  const load = (q: CommandQuery, before?: string): Promise<Answer> =>
+    getJSON<{ events?: CommandEvent[]; recordings?: DesktopRecording[]; next_before?: string }>(commandPath(q, before), reasonHeader(q.reason)).then((page) => ({
+      rows: page.events ?? page.recordings ?? [],
+      next_before: page.next_before,
+    }))
   // An answer to an earlier question must not replace a later one's.
   const answer = (asked: Read, then: Read) => setRead((now) => (now === asked ? then : now))
   const start = (q: CommandQuery) => {
@@ -69,7 +107,7 @@ function Reader() {
     const asked: Read = { ...read, older: 'busy' }
     setRead(asked)
     load(read.query, read.page.next_before).then(
-      (next) => answer(asked, { ...read, page: { events: [...read.page.events, ...next.events], next_before: next.next_before }, older: 'idle' }),
+      (next) => answer(asked, { ...read, page: { rows: [...read.page.rows, ...next.rows], next_before: next.next_before }, older: 'idle' }),
       () => answer(asked, { ...read, older: 'failed' }),
     )
   }
@@ -78,10 +116,17 @@ function Reader() {
       igloos.map((i) => ({ id: i.id, name: `${i.name} (${i.owner_name})` })),
     )
 
+  const words = read && texts[read.query.what]
   return (
     <section aria-labelledby="read-heading">
-      <h2 id="read-heading">Read commands</h2>
+      <h2 id="read-heading">Read what was recorded</h2>
       <form className="command-audit__form" noValidate onSubmit={submit} data-tour="command-audit-form">
+        <div className="command-audit__what">
+          <Select label="What" value={query.what} onChange={(e) => edit({ what: e.target.value as Recorded })} data-tour="command-audit-what">
+            <option value="commands">Commands typed in terminals</option>
+            <option value="desktops">Recordings of Windows desktops</option>
+          </Select>
+        </div>
         <div className="command-audit__pick">
           <PersonPicker none="Anyone" value={query.user} error={errors.user} find={everyone} onChange={(user) => edit({ user, igloo: '' })} />
         </div>
@@ -95,7 +140,7 @@ function Reader() {
         <div className="command-audit__reason">
           <TextField
             label="Reason"
-            help="Recorded in the audit log with your name, once for each page you load. 10 to 500 characters."
+            help={`Recorded in the audit log with your name, once for each page you load${query.what === 'desktops' ? ' and each recording you watch' : ''}. 10 to 500 characters.`}
             placeholder="Case 42: unusual traffic from this igloo"
             value={query.reason}
             error={errors.reason}
@@ -106,52 +151,88 @@ function Reader() {
         </div>
         <div className="page__actions">
           <Button variant="primary" type="submit" loading={read?.status === 'loading'} data-tour="command-audit-read">
-            Read commands
+            {texts[query.what].button}
           </Button>
         </div>
       </form>
-      {read?.status === 'loading' && <Skeleton label="Reading commands" lines={6} />}
+      {read?.status === 'loading' && <Skeleton label={texts[read.query.what].loading} lines={6} />}
       {read?.status === 'error' &&
         (read.error.status === 422 ? (
           <ErrorState title="Check what you asked for">{read.error.detail}</ErrorState>
         ) : (
-          <ErrorState title="Unable to read the commands" onRetry={() => start(read.query)}>
+          <ErrorState title={texts[read.query.what].failed} onRetry={() => start(read.query)}>
             {read.error.status === 403 ? read.error.detail : 'Check your connection and try again.'}
           </ErrorState>
         ))}
-      {read?.status === 'ready' && (
+      {read?.status === 'ready' && words && (
         <>
           <p className="command-audit__count" role="status">
-            {read.page.events.length === 0
-              ? ''
-              : `${read.page.events.length.toLocaleString()} ${read.page.events.length === 1 ? 'command' : 'commands'}, newest first${read.page.next_before ? '. There are older ones' : ''}`}
+            {read.page.rows.length > 0 && words.count(read.page.rows.length, !!read.page.next_before)}
           </p>
-          {read.page.events.length === 0 ? (
-            <EmptyState title="No commands recorded">
-              Nothing was typed in that time, command audit was off, or the commands are older than Iglu keeps them. Try a longer time.
-            </EmptyState>
+          {read.page.rows.length === 0 ? (
+            <EmptyState title={words.none}>{words.why}</EmptyState>
           ) : (
-            <ol className="rows" aria-label="Commands" data-tour="command-audit-list">
-              {read.page.events.map((e) => (
-                <CommandRow key={e.id} event={e} person={read.people} igloo={read.igloos} />
-              ))}
+            <ol className="rows" aria-label={words.list} data-tour="command-audit-list">
+              {read.page.rows.map((row) =>
+                'command' in row ? (
+                  <CommandRow key={row.id} event={row} person={read.people} igloo={read.igloos} />
+                ) : (
+                  <RecordingRow key={row.id} recording={row} onWatch={() => setWatching({ recording: row, reason: read.query.reason })} />
+                ),
+              )}
             </ol>
           )}
           {read.page.next_before && (
             <div className="audit__more">
               <Button onClick={more} loading={read.older === 'busy'}>
-                Show older commands
+                {words.older}
               </Button>
               {read.older === 'failed' && (
                 <p className="notice notice--error" role="alert">
-                  Unable to load older commands. Check your connection and try again.
+                  {words.olderFailed}
                 </p>
               )}
             </div>
           )}
         </>
       )}
+      {watching && (
+        <Dialog open size="large" title={`Desktop of ${watching.recording.igloo_name}, ${when(watching.recording.started_at)}`} onClose={() => setWatching(undefined)}>
+          <Suspense fallback={<Skeleton label="Opening the recording" lines={6} />}>
+            <DesktopPlayer {...watching} />
+          </Suspense>
+        </Dialog>
+      )}
     </section>
+  )
+}
+
+function RecordingRow({ recording: r, onWatch }: { recording: DesktopRecording; onWatch: () => void }) {
+  return (
+    <li className="command-audit__recording">
+      <div>
+        <div className="rows__title">{r.igloo_name}</div>
+        <div className="rows__meta">
+          <Time at={r.started_at} exact>
+            {when(r.started_at)}
+          </Time>
+          <span>{r.user_id === r.owner_id ? r.user_name : `${r.user_name}, support staff, in the igloo of ${r.owner_name}`}</span>
+          {r.ended_at ? (
+            <>
+              <span>{durationText((Date.parse(r.ended_at) - Date.parse(r.started_at)) / 1000)}</span>
+              <span>{r.bytes ? bytesText(r.bytes) : 'Closed before it showed anything'}</span>
+            </>
+          ) : (
+            <span>Still open. You can watch it once it is closed.</span>
+          )}
+        </div>
+      </div>
+      {r.ended_at && r.bytes > 0 && (
+        <Button icon="play" aria-label={`Watch ${r.igloo_name}, ${when(r.started_at)}`} onClick={onWatch} data-tour="command-audit-watch">
+          Watch
+        </Button>
+      )}
+    </li>
   )
 }
 
@@ -280,7 +361,7 @@ function Decide({ request: r, approve, onClose, onDone }: { request: CommandExpo
     >
       <p>
         {approve
-          ? `Their next export of this person’s data holds every command Iglu still keeps, if they make it within 7 days. The export is audited.`
+          ? `Their next export of this person’s data holds every command and desktop recording Iglu still keeps, if they make it within 7 days. The export is audited.`
           : `Their export will say that the commands are left out. They can ask again.`}
       </p>
       <TextField label="Comment" value={comment} maxLength={500} help={`Optional. ${r.requested_by.name} sees it.`} onChange={(e) => setComment(e.target.value)} autoComplete="off" />

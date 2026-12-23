@@ -11,10 +11,10 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/hostapi"
@@ -98,8 +98,8 @@ func writeData(root string, sources []agentapi.DataSource) error {
 	}
 	defer func() { _ = home.Close() }()
 	jsonRel, _ := inHome(dataJSONDir)
-	// O_DIRECTORY: a pipe dev put at the folder's name is refused, not waited on.
-	if d, err := home.OpenFile(jsonRel, os.O_RDONLY|syscall.O_DIRECTORY, 0); err == nil {
+	// onlyFolder: a pipe dev put at the folder's name is refused, not waited on.
+	if d, err := home.OpenFile(jsonRel, os.O_RDONLY|onlyFolder, 0); err == nil {
 		names, err = d.Readdirnames(-1)
 		if err := errors.Join(err, d.Close()); err != nil {
 			return err
@@ -161,8 +161,8 @@ func linkDrives(root string, home *os.Root, sources []agentapi.DataSource) error
 			return nil
 		}
 	}
-	// O_DIRECTORY: as above, a pipe at the name is not waited on.
-	d, err := home.OpenFile(dir, os.O_RDONLY|syscall.O_DIRECTORY, 0)
+	// onlyFolder: as above, a pipe at the name is not waited on.
+	d, err := home.OpenFile(dir, os.O_RDONLY|onlyFolder, 0)
 	if err != nil {
 		return nil // no drives folder, so no links
 	}
@@ -210,7 +210,7 @@ func cache(root string, sources []agentapi.DataSource) error {
 	if err != nil {
 		return err
 	}
-	owner := info.Sys().(*syscall.Stat_t)
+	uid, gid, _ := ownerOf(info)
 	// /run/iglu also holds the socket, which dev reaches: it stays 0755.
 	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil { //nolint:gosec // listed by everyone; the socket and cache guard themselves
 		return err
@@ -221,7 +221,7 @@ func cache(root string, sources []agentapi.DataSource) error {
 	if err := os.Chmod(dir, 0o700); err != nil { //nolint:gosec // G302: a folder needs x for its owner; only dev can open it
 		return err
 	}
-	return os.Chown(dir, int(owner.Uid), int(owner.Gid))
+	return os.Chown(dir, uid, gid)
 }
 
 // ensureDrivers adds the driver entry of each ODBC driver the sources use to
@@ -283,7 +283,7 @@ func pqRoot(sslmode string) string {
 func dataFiles(sources []agentapi.DataSource) map[string]string {
 	const head = "# Written by iglu-agent from the igloo's attached data sources (spec §8.6). Changes here are replaced.\n"
 	files := map[string]string{}
-	var odbc, pg, tns, aws, env strings.Builder
+	var odbc, pg, tns, aws strings.Builder
 	for _, s := range sources {
 		name, set := slugEnv(s.Slug), s.Settings
 		switch s.Type {
@@ -321,7 +321,7 @@ func dataFiles(sources []agentapi.DataSource) map[string]string {
 			fmt.Fprintf(&odbc, "[%s]\nDescription = %s\nDriver = %s\nSERVER = %s\nPORT = %d\nDATABASE = %s\nFORCETLS = 1\n%s\n",
 				"IGLU_"+name, s.Name, odbcDrivers["mysql"], s.Host, s.Port, s.Database, odbcTLS)
 			cnf := fmt.Sprintf("%s# Use it with: mysql --defaults-group-suffix=-iglu-%s\n[client-iglu-%s]\nhost=%s\nport=%d\ndatabase=%s\n", head, s.Slug, s.Slug, s.Host, s.Port, s.Database)
-			files[filepath.Join(mysqlConfDir, "iglu-"+s.Slug+".cnf")] = cnf + cnfTLS
+			files[path.Join(mysqlConfDir, "iglu-"+s.Slug+".cnf")] = cnf + cnfTLS
 		case "oracle":
 			fmt.Fprintf(&tns, "IGLU_%s =\n  (DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = %s)(PORT = %d))\n    (CONNECT_DATA = (SERVICE_NAME = %s)))\n\n", name, s.Host, s.Port, s.Database)
 		case "odbc_generic":
@@ -355,10 +355,7 @@ func dataFiles(sources []agentapi.DataSource) map[string]string {
 				doc["database"] = s.Database
 			}
 			b, _ := json.MarshalIndent(doc, "", "  ")
-			files[filepath.Join(dataJSONDir, s.Slug+".json")] = string(b) + "\n"
-		}
-		for _, v := range s.Vars() {
-			fmt.Fprintf(&env, "export IGLU_DATA_%s_%s='%s'\n", name, v[0], v[1])
+			files[path.Join(dataJSONDir, s.Slug+".json")] = string(b) + "\n"
 		}
 	}
 	if odbc.Len() > 0 {
@@ -366,22 +363,45 @@ func dataFiles(sources []agentapi.DataSource) map[string]string {
 	}
 	if pg.Len() > 0 {
 		files[pgService] = head + pg.String()
-		env.WriteString("export PGSERVICEFILE=" + pgService + "\n")
 	}
 	if tns.Len() > 0 {
 		files[tnsNames] = head + tns.String()
-		env.WriteString("export TNS_ADMIN=" + filepath.Dir(tnsNames) + "\n")
 	}
 	if aws.Len() > 0 {
 		files[awsConfig] = head + aws.String()
-		// shortcut: it replaces ~/.aws/config for shells that do not set AWS_CONFIG_FILE themselves; profiles there need copying in.
-		env.WriteString(`: "${AWS_CONFIG_FILE:=` + awsConfig + `}"` + "\nexport AWS_CONFIG_FILE\n")
 	}
 	if len(sources) > 0 {
+		var env strings.Builder
+		for _, v := range dataVars(sources, files) {
+			if v[0] == awsConfigVar {
+				// shortcut: it replaces ~/.aws/config for shells that do not set AWS_CONFIG_FILE themselves; profiles there need copying in.
+				env.WriteString(`: "${AWS_CONFIG_FILE:=` + awsConfig + `}"` + "\nexport AWS_CONFIG_FILE\n")
+				continue
+			}
+			fmt.Fprintf(&env, "export %s='%s'\n", v[0], v[1])
+		}
 		files[dataProfile] = head + env.String()
 		files[dataReadme] = readme(sources)
 	}
 	return files
+}
+
+const awsConfigVar = "AWS_CONFIG_FILE"
+
+// dataVars are the variables of the attached sources, as name and value, and
+// those that name the files written for them.
+func dataVars(sources []agentapi.DataSource, files map[string]string) (out [][2]string) {
+	for _, s := range sources {
+		for _, v := range s.Vars() {
+			out = append(out, [2]string{"IGLU_DATA_" + slugEnv(s.Slug) + "_" + v[0], v[1]})
+		}
+	}
+	for _, f := range [][3]string{{pgService, "PGSERVICEFILE", pgService}, {tnsNames, "TNS_ADMIN", path.Dir(tnsNames)}, {awsConfig, awsConfigVar, awsConfig}} {
+		if files[f[0]] != "" {
+			out = append(out, [2]string{f[1], f[2]})
+		}
+	}
+	return out
 }
 
 func sortedKeys(m map[string]string) []string {
@@ -457,7 +477,7 @@ func (s *Server) dataCredential(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(body + "\n"))
 	}
 	var req agentapi.DataCredentialRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil || !req.Valid() {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil || !req.Valid() || req.Purpose == agentapi.DriveMountPurpose {
 		answer(http.StatusBadRequest, `{"error":"invalid","message":"Name a data source by its slug and the purpose in one lower-case word."}`)
 		return
 	}

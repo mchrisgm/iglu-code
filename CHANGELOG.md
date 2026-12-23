@@ -11,6 +11,12 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Windows igloos (§12.18): an igloo can be a virtual machine with Windows 11 or Windows Server, whose desktop opens in the
+  browser, with no password to know. Policies decide who may have one, whether text and files may go in and out, and
+  whether the screen is recorded for command auditors. Data sources appear as ODBC sources and network drives. It
+  needs `guacd` beside Iglu (the Compose profile `windows`), a template that `iglu-admin template build --flavour windows` makes from
+  your own installer image, and licences from Microsoft: the README's *Licensing decisions for IT* prepares that. Read
+  [Windows igloos](docs/admin/windows-igloos.md).
 - Graphics cards (§12.17): igloos can use the NVIDIA cards of your nodes. Under **Admin → Cluster** you choose for each
   card whether containers share it, whether it is split into slices, or whether one virtual machine gets all of
   it. Policies say who may ask for which model, how many, and for how many hours. The New igloo dialog shows how many are free;
@@ -1071,6 +1077,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Fixed
 
+- The nightly scan of a template that starts by UEFI, such as `gpu-vm`, read its boot partition and found nothing.
+  It reads the system's partition now. Copy the new `scripts/scan-template.sh` to your nodes.
 - An igloo starts again after going back to a save point from before its last start. Rebuild your
   templates for this, as it needs the agent of this version.
 - A command over the SSH gateway that ends at once, such as `ssh <igloo>@<gateway> true`, no longer

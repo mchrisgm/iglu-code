@@ -28,7 +28,7 @@ tools, your repositories and the data you may use.
 - **New igloo** makes one. Pick a template, give it a name, and choose its size within
   what your access allows. If you may use both a **container** and a **virtual machine**, choose
   under **Kind**: a container suits most work, and a virtual machine is for Docker, kernel modules and
-  programs that should go on after a break. It can start from repositories you clone, a blank workspace, or
+  programs that should go on after a break. A [Windows virtual machine](#a-windows-igloo) is for programs that need Windows. It can start from repositories you clone, a blank workspace, or
   a new project (with a new repository named by your firm's rules, or repositories you
   already have), which it makes first and then carries on with. For a repository you can
   also give a ref (a commit, a tag, or for example `refs/pull/12/head`) to check out; a
@@ -38,7 +38,7 @@ tools, your repositories and the data you may use.
   it. If none is free, your igloo waits its turn. On a shared card, keep to your share of its memory: Iglu warns
   you if you use more, and saves and stops the igloo 10 minutes later.
 - **Open** takes you into a running igloo in your browser: VS Code, JupyterLab, RStudio or
-  the terminal, as your access allows.
+  the terminal, as your access allows, or the desktop of a Windows igloo.
 - **Finish** saves your files and installed tools and stops the igloo, so it costs nothing
   while you are away. **Resume** brings it back exactly as you left it. Running programs stop, unless
   the igloo is a virtual machine and its card says **Saved with programs running**.
@@ -139,6 +139,24 @@ VS Code and JupyterLab in your igloo have an **Iglu** panel with the same things
 sources with ready snippets and **Test connection**, the ports your apps listen on, your
 sites, your required tutorials and Help. Anything that changes something, such as naming a
 port or asking for data, opens this site so you confirm it here.
+
+## A Windows igloo
+<!-- routes: -->
+
+A Windows igloo is a computer with Windows in your firm's data centre, for programs that run nowhere else. **Open** shows
+its desktop in a browser tab. You are signed in already.
+
+- **Your work** belongs in your user folder, `C:\Users\iglu`, with your repositories in `work`. **Start here** on the
+  desktop explains the rest.
+- **Copy and paste** works for text. If your browser does not allow it, use **Clipboard** above the desktop.
+- **Files** go in when you drop them on the tab or choose **Files** above the desktop. They arrive on the drive
+  **Iglu**. To take one out, copy it to the folder `Download` there. The drive is emptied when you close the desktop.
+- **Your data** is in Excel under **Get Data → From Other Sources → From ODBC**, by names that start with `IGLU_`. Network
+  drives have letters. Attach both on the igloo's page.
+- Closing the tab leaves your programs running. **Finish** saves the igloo and stops Windows, so save your documents first.
+
+If copying or files do not work, your firm does not allow them. The igloo has no terminal in the browser, jobs or
+hosting of its own.
 
 ## Jobs
 <!-- routes: /jobs -->
@@ -532,6 +550,10 @@ of VS Code and JupyterLab, and a line at the top of each new terminal.
   so give your igloo its **Secrets** when you make it, and keep them out of your commands.
 - Only command auditors can read them, and each time they have to give a reason, which goes in the
   audit log. Admins cannot read them.
+
+In a Windows igloo your firm may have the **desktop** recorded in place of commands: everything on the screen, but
+not your key presses. The dialog and a line above the desktop say so. The same people can play a recording, under
+the same rules.
 
 ### When Iglu notices something unusual
 

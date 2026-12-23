@@ -40,8 +40,8 @@ verifies, but they show `Former user #<short id>`. Break-glass accounts and grou
 owners are never deleted by the job.
 
 The job writes its report, the count per kind and the reason for any kind it left
-alone, to the audit log as `privacy.purge`. Kinds whose store Iglu does not build yet
-are reported as `not stored yet`.
+alone, to the audit log as `privacy.purge`. The files of deleted desktop recordings go
+within a few minutes of it.
 
 ## Subject access requests
 
@@ -50,10 +50,11 @@ Admin → Privacy, finds the person and chooses **Export personal data**. Iglu g
 zip, puts it in the download staging store (`storage.staging_path`; without one,
 exports are refused) and starts the download. The link works once, within 24 hours, only
 for whoever asked, and only while they hold `privacy.manage`; the file is deleted after
-it. The zip holds two files:
+it. The zip holds:
 
 - `export.json`: every section in full, machine-readable.
 - `summary.html`: the same data as readable tables.
+- `session_recordings/`: recorded desktops, when a command auditor agreed (see below).
 
 It covers the profile, the invitation they came in with, identities, groups and groups
 owned, roles and role activations, overrides, sessions, igloos and saved configurations,
@@ -61,16 +62,21 @@ requests they made or decided (access, change, data access, downloads and barrie
 crossings), access reviews about or by them, data access grants, the names of their
 secrets and data source sign-ins (never the values), AI policy acknowledgements, daily
 usage, the connection log, notifications, hosted sites and sites visited, and every
-audit event where they acted or were the target. Session recordings are not stored yet;
-the bundle lists what it leaves out and why. Each export is audited as `privacy.export`,
+audit event where they acted or were the target. The bundle lists what it leaves out and
+why. Each export is audited as `privacy.export`,
 and its download as `privacy.export.download`.
 
-What the person typed in their igloos ([command audit](command-audit.md)) is not in the
+What the person typed in their igloos ([command audit](command-audit.md)) and the
+recordings of their Windows desktops ([Windows igloos](windows-igloos.md)) are not in the
 bundle unless a command auditor agrees. **Ask for commands** in the same dialog sends
 them a request with your reason, and they answer in Admin → Command audit. A yes covers
 your next export of that person within 7 days, and only that one. You cannot ask for
 your own commands, and nobody answers a request they made or that is about themselves.
 The person's own download from My data never holds them.
+
+A bundle takes up to 1 GB of recordings, the newest first. A recording that shows someone
+else as well, such as a colleague who gave support, is listed without its file. The files
+are in the format of Apache Guacamole; its `guacenc` program turns them into video.
 
 ## Erasure requests
 

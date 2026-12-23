@@ -49,6 +49,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `data_session_credentials` | user id, user name, secret (encrypted) | A data source sign-in kept for one session only | The person | Until the session ends; never in the WAL, a backup or a replica |
 | `data_sources` | owner user ids | The data source catalogue | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `data_usage` | user id, igloo id, hourly counts | Data source usage | The egress proxy | `privacy.retention_usage_months` |
+| `desktop_sessions` | ids of the igloo's owner and of who used the desktop, the igloo's name, times; the recording itself is a file in the recordings folder | Session recording of Windows desktops, where a policy or the igloo's owner turned it on; seen only by command auditors, each viewing audited | Iglu | `privacy.retention_recordings_days` |
 | `device_codes` | IP, machine name, operating system; the user id once decided | Sign-ins of the iglu command waiting for a person | The iglu command | 10 minutes |
 | `download_approvers` | user ids | Who may decide a download request | Iglu, from the requester's policies | `privacy.retention_downloads_days` |
 | `download_decisions` | approver id, comment | Download decisions | Approvers | `privacy.retention_downloads_days`; deleted with the approver |
@@ -139,7 +140,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `ticket_links` | the approver's user id, or their name in the ticketing tool; linked to a request, so its requester | The tickets of requests in ServiceNow or Jira | Iglu, the ticketing tool | `privacy.retention_downloads_days` once closed, or until the request is gone |
 | `training_due` | user id, tutorials due and when | Required training | Policies | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `transfer_offers` | user ids of the owner, the recipient and who offered it, message | Offers to hand an igloo to someone else | The person, admins | 30 days after the answer |
-| `tunnels` | user id, igloo id, port, bytes | Connections into igloos from the person's computer: the iglu command's tunnels and SSH | The iglu command and the person's SSH client | `privacy.retention_usage_months` |
+| `tunnels` | user id, igloo id, port, bytes, a hash that names the browser sign-in of an open desktop | Connections into igloos from the person's computer: the iglu command's tunnels, SSH and Windows desktops | The iglu command, the person's SSH client and browser | `privacy.retention_usage_months` |
 | `tutorial_progress` | user id, tutorial steps, quiz answers and scores | Tutorial progress and training records | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `usage_hourly` | user id, igloo id and name, hourly totals | Metering, chargeback and budgets | usage_samples, the egress proxy, job runs | `privacy.retention_usage_months` |
 | `usage_rates` | a user id: who made or changed it | What usage costs, by date | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
@@ -149,11 +150,12 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `user_overrides` | user id, reason | Per-person setting overrides | Admins | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `user_settings_sync` | user id, editor settings, keyboard shortcuts and snippets (encrypted), extension names | The person's editor settings for new igloos | The person's igloos | The 5 newest versions, until the person clears them |
 | `users` | name, email, department, job title, cost centre, manager, persona, status | People | Entra ID, GitHub, invitations | `privacy.retention_inactive_viewers_days`; suspended people after `privacy.pseudonymise_delay_days` |
+| `vm_credentials` | linked to an igloo, so its owner; the password of its Windows user (encrypted), which nobody is shown | Signing in to a Windows igloo's desktop | Iglu | Until the igloo is deleted |
 | `workspace_session_ends` | user id, IP address, browser | Ended workspace sessions on their way to the audit log | The person's browser | A minute |
 | `workspace_sessions` | user id, IP address, browser | Open workspace sessions | The person's browser | 8 hours |
 | `workspace_tickets` | user id | Workspace sign-in tickets | Iglu | Minutes; expired rows are dropped |
 
-Tables with no personal data: `ai_providers`, `anomaly_rules`, `barrier_sides`, `budget_events`, `ca_bundles`, `capacity_nodes`, `capacity_samples`, `change_approval_state`, `code_quality_profiles`, `config_signing_keys`, `custom_tutorials`, `dlp_patterns`, `external_groups`, `first_start_imports`, `group_external_links`, `gpus`, `group_parents`, `group_policies`, `group_quota_samples`, `group_spend`, `igloo_orphans`, `internal_ca`, `naming_rules`, `package_profiles`, `package_registries`, `privacy_purge_runs`, `branch_protection_profiles`, `repo_locations`, `repo_templates`, `role_parents`, `roles`, `runtime_rollouts`, `server_keys`, `setup_progress`, `site_health_checks`, `status_days`, `storage_checks`, `team_template_groups`, `ticket_integrations`, `ticket_mappings`, `tutorial_images`, `upgrade_checks`, `upgrades`.
+Tables with no personal data: `ai_providers`, `anomaly_rules`, `barrier_sides`, `budget_events`, `ca_bundles`, `capacity_nodes`, `capacity_samples`, `change_approval_state`, `code_quality_profiles`, `config_signing_keys`, `custom_tutorials`, `desktop_files_gone`, `dlp_patterns`, `external_groups`, `first_start_imports`, `group_external_links`, `gpus`, `group_parents`, `group_policies`, `group_quota_samples`, `group_spend`, `igloo_orphans`, `internal_ca`, `naming_rules`, `package_profiles`, `package_registries`, `privacy_purge_runs`, `branch_protection_profiles`, `repo_locations`, `repo_templates`, `role_parents`, `roles`, `runtime_rollouts`, `server_keys`, `setup_progress`, `site_health_checks`, `status_days`, `storage_checks`, `team_template_groups`, `ticket_integrations`, `ticket_mappings`, `tutorial_images`, `upgrade_checks`, `upgrades`.
 
 ## Settings whose values can name people
 
@@ -170,6 +172,7 @@ Marked `PersonalData` in the settings registry; a test fails when a setting that
 | Audit JSONL file (AUDIT_LOG_FILE) | Every audit event with user ids, not names or addresses | Renamed daily; the SIEM's retention applies |
 | Audit archive files (AUDIT_ARCHIVE_DIR) | Purged audit events, personal fields still encrypted with data keys | The firm's archive policy; shredded keys make them pseudonymous |
 | Server log (stdout) | User and igloo ids, request paths, client IPs | The log collector's retention |
+| Desktop recordings folder | What was on the screen in recorded Windows desktop sessions, with mouse movements but no key presses | privacy.retention_recordings_days |
 | Download staging folder | Files people asked to download, and personal data exports | Until the download expires or its last use |
 
 ## Records retention map
@@ -190,9 +193,6 @@ The last two columns are for the firm's own regulatory references and its confir
 | download_ticket_metadata | `privacy.retention_downloads_days` | 2555 days | | |
 | inactive_viewers | `privacy.retention_inactive_viewers_days` | 365 days | | |
 | suspended_users | `privacy.pseudonymise_delay_days` | 30 days | | |
-
-Session recordings have their setting now; their store comes with session recording
-(P2). Until then the purge report lists them as `not stored yet`.
 
 ## DPIA template
 

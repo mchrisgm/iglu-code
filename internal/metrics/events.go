@@ -108,12 +108,18 @@ var (
 	SSHSessionsActive = prometheus.NewGauge(prometheus.GaugeOpts{
 		Name: "iglu_ssh_sessions_active", Help: "SSH connections into igloos open through this Iglu server.",
 	})
+
+	// DesktopSessionsActive is how many Windows desktops are open in browsers
+	// through this server (spec §12.18).
+	DesktopSessionsActive = prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "iglu_desktop_sessions_active", Help: "Windows desktops open in browsers through this Iglu server.",
+	})
 )
 
 func events() []prometheus.Collector {
 	return []prometheus.Collector{ProvisionDuration, QueueWait, EgressRequests, egressBytes, ReconcileCorrections,
 		ReconcileDuration, externalDuration, externalErrors, Logins, Alerts, DataCredentialsIssued,
-		CredentialsIssued, SecretsFetched, Downloads, SiteRequests, SearchLatency, LiveConsoles, TunnelsActive, SSHSessionsActive}
+		CredentialsIssued, SecretsFetched, Downloads, SiteRequests, SearchLatency, LiveConsoles, TunnelsActive, SSHSessionsActive, DesktopSessionsActive}
 }
 
 // The external systems of spec §19.2, whose error rates the status page reads,

@@ -101,7 +101,7 @@ func (s *Server) initRepo(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	env := []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=" + filepath.Dir(s.Git.WorkDir), "GIT_TERMINAL_PROMPT=0",
 		"GIT_AUTHOR_NAME=" + req.AuthorName, "GIT_AUTHOR_EMAIL=" + req.AuthorEmail, "GIT_COMMITTER_NAME=" + req.AuthorName, "GIT_COMMITTER_EMAIL=" + req.AuthorEmail}
-	env = append(env, s.Files.proxyEnv()...)
+	env = append(env, s.proxyEnv()...)
 	git := func(args ...string) ([]byte, error) {
 		return s.Git.Run(ctx, append([]string{"git", "-C", dest}, args...), env, nil)
 	}
@@ -213,7 +213,7 @@ func (s *Server) unpackStarter(root *os.Root, archive []byte, values map[string]
 			err = cerr
 		}
 		if err == nil {
-			err = root.Lchown(name, uid, gid)
+			err = lchown(root, name, uid, gid)
 		}
 		if err != nil {
 			return fmt.Errorf("the starter's %s cannot be written: %w", name, err)
@@ -232,7 +232,7 @@ func mkdirOwned(root *os.Root, dir string, uid, gid int) error {
 			continue
 		}
 		if err == nil {
-			err = root.Lchown(p, uid, gid)
+			err = lchown(root, p, uid, gid)
 		}
 		if err != nil {
 			return fmt.Errorf("the starter's folder %s cannot be made: %w", p, err)

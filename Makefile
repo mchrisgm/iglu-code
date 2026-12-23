@@ -18,7 +18,7 @@ export IGLU_TEST_DATABASE_URL ?= $(TEST_DB_DEFAULT)
 build: web-build programs ## Static binaries in ./bin, with the web app embedded
 
 # RELEASE_KEY=<file> puts the key's public half into the programs and signs the
-# agent and iglu-hostd into bin/release, for Iglu to update them by itself.
+# agents and iglu-hostd into bin/release, for Iglu to update them by itself.
 # IGLU_VERSION=<tag> names the version where Go cannot read it from Git.
 # docs/admin/upgrading.md has both.
 RELEASE_PACKAGE := github.com/mchrisgm/iglu-code/internal/release
@@ -31,9 +31,12 @@ endif
 
 programs: ## The Go programs alone, around the web app that web-build made
 	go build $(GOFLAGS_BUILD) $(if $(RELEASE_LDFLAGS),-ldflags '$(strip $(RELEASE_LDFLAGS))') -o bin/ ./cmd/...
+	@# What Windows igloos have of Iglu (spec §12.18).
+	GOOS=windows GOARCH=amd64 go build $(GOFLAGS_BUILD) $(if $(RELEASE_LDFLAGS),-ldflags '$(strip $(RELEASE_LDFLAGS))') -o bin/ ./cmd/iglu-agent ./cmd/iglu-data
 	mkdir -p bin/release
 ifdef RELEASE_KEY
-	cp bin/iglu-agent bin/iglu-hostd bin/release/
+	cp bin/iglu-agent bin/iglu-hostd bin/iglu-agent.exe bin/release/
+	scripts/sign-release.sh '$(RELEASE_KEY)' "$$(bin/iglu-agent -version)" windows/amd64 bin/release/iglu-agent.exe
 	scripts/sign-release.sh '$(RELEASE_KEY)' "$$(bin/iglu-agent -version)" "$$(go env GOOS)/$$(go env GOARCH)" bin/release/iglu-agent bin/release/iglu-hostd
 	@# After make clients, the editor extensions go to running igloos too (spec §12.20).
 	@if [ -r bin/clients/iglu.vsix ]; then \
@@ -76,6 +79,9 @@ lint: generate web-build ## golangci-lint (with gosec and gofmt); generated code
 	golangci-lint run ./...
 	@# The command people run at home is built for their systems only at a release.
 	for os in windows darwin; do GOOS=$$os go vet ./cmd/iglu || exit 1; done
+	@# And the agent and iglu-data for Windows igloos (spec §12.18).
+	GOOS=windows golangci-lint run --tests=false ./cmd/iglu-agent ./cmd/iglu-data ./internal/agent ./internal/agentapi ./internal/release
+	GOOS=windows go vet ./internal/agent/windowstest/...
 	npm --prefix web run typecheck
 
 # Mock mode's published values, not secrets (cmd/iglu-server/mockseed.go).

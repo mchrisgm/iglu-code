@@ -213,7 +213,7 @@ who hold an admin permission, signed in with Microsoft, can open it.
 | [Change approval](admin/change-approval.md) | Two-person changes, history, rolling back, access reviews |
 | [Configuration export](admin/config-export.md) | Moving and keeping Iglu's configuration |
 | [Audit log](admin/audit.md) | Reading, verifying, exporting and archiving it |
-| [Command audit](admin/command-audit.md) | Recording what is typed in igloos' terminals: what it misses, who may read it |
+| [Command audit](admin/command-audit.md) | Recording what is typed in igloos' terminals, or the desktops of Windows igloos: what it misses, who may read it |
 | [Privacy and records](admin/privacy.md) | Retention, legal hold, requests from people about their data |
 | [Tutorials](admin/tutorials.md) | Onboarding, required training, your own tutorials |
 | [Writing tutorials](tutorial-authoring.md) | The tutorial format, events and targets |
@@ -227,6 +227,7 @@ who hold an admin permission, signed in with Microsoft, can open it.
 | [Upgrading](admin/upgrading.md) and [which versions work together](compatibility.md) | A new release, going back, agents and iglu-hostd, release channels |
 | [Proxmox](admin/proxmox.md) | Connecting the cluster, how igloos are built and stopped |
 | [Virtual machine igloos](admin/vm-igloos.md) | Allowing them, saving running programs, what differs from containers |
+| [Windows igloos](admin/windows-igloos.md) | Licences, the desktop gateway, building the template, clipboard and files, recording |
 | [Graphics cards](admin/gpu.md) | Preparing nodes, sharing, splitting or giving out cards, templates, driver updates |
 | [Cluster](admin/cluster.md) | Nodes, placement, draining, failures |
 | [iglu-hostd](admin/iglu-hostd.md) | The helper on each node |

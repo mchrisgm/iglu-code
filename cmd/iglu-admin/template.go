@@ -70,7 +70,7 @@ func registerTemplate(ctx context.Context, args []string, getenv func(string) st
 	flags.StringVar(&t.Flavour, "flavour", "", "flavour: base, python-data, data-plus or gpu (default: the ID)")
 	flags.StringVar(&t.Description, "description", "", "one line shown in the setup dialog")
 	flags.StringVar(&t.AgentVersion, "agent-version", "", "version of iglu-agent in the template (default: the manifest's)")
-	flags.StringVar(&t.Kind, "kind", igloos.KindContainer, "what the template is: lxc (a container) or vm_linux (a Linux virtual machine)")
+	flags.StringVar(&t.Kind, "kind", igloos.KindContainer, "what the template is: lxc (a container), vm_linux or vm_windows (a virtual machine with Linux or Windows)")
 	labels := flags.String("node-labels", "", "labels a node needs to run its igloos, comma-separated, such as gpu,fast-disk")
 	manifestFile := flags.String("manifest", "", "the package manifest build-template.sh wrote")
 	sbomFile := flags.String("sbom", "", "the CycloneDX JSON SBOM of the build (default: derived from the manifest)")

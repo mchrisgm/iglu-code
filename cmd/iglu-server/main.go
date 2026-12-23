@@ -819,7 +819,11 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		if err := config.Decode("runtimes.store_dir", &store); err != nil {
 			return err
 		}
-		return server.CheckFolders(map[string]string{"download staging": staging, "runtimes": store,
+		desktops, err := desktopDir(cfg.mock, config.Decode)
+		if err != nil {
+			return err
+		}
+		return server.CheckFolders(map[string]string{"download staging": staging, "runtimes": store, "desktops": desktops,
 			"forensic bundles": forensicDir(cfg.mock, os.Getenv), "audit archive": os.Getenv("AUDIT_ARCHIVE_DIR")})
 	})
 	downloadRequests := downloads.New(pool, staging, func() time.Duration {
@@ -1449,6 +1453,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	}}.Once)
 	siteEdge := newEdge(ctx, cfg, sites, sessions, iglooRecords, monitor, edgeLogs)
 	tunnels := newTunnels(ctx, pool, siteEdge, iglooRecords, auditLog, monitor)
+	desktops, err := newDesktops(ctx, cfg, pool, config.Decode, iglooRecords, tunnels, workspaces, sessions, downloadRequests, auditLog, monitor)
+	if err != nil {
+		return err
+	}
 	// What changes in the database, through any server, is acted on at once
 	// (spec §15.3): signing out or losing access closes what a person has open.
 	var changed, checked workers.Bell
@@ -1594,6 +1602,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		SSHKeys:        sshgate.NewKeys(pool),
 		SSHGateway:     sshAddress,
 		Tunnels:        tunnels,
+		Desktops:       desktops,
 		BaseURL:        cfg.baseURL,
 		Roles:          access,
 		Settings:       config,

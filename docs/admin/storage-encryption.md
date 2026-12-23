@@ -18,7 +18,7 @@ everything on it.
 | The [archive](archive.md) storage (`saving.archive_storage`) | The same as for the backup storage. An earlier one that still holds archives is not listed |
 | The [export](exports.md) storage (`igloos.export_storage`) | The same as for the backup storage. An earlier one that still holds exports is not listed |
 | Network drives on the nodes (`/srv/iglu/drives`) | The file system it is on is encrypted. The drives' files are on their own servers |
-| Iglu's own folders: download staging, forensic bundles, configuration backups, the runtime store and the audit archive | Its file system is encrypted, on the host Iglu runs on |
+| Iglu's own folders: download staging, forensic bundles, configuration backups, the runtime store, the audit archive and the folder shared with guacd | Its file system is encrypted, on the host Iglu runs on |
 | The connection to Postgres | It stays on the same machine, or uses `sslmode=verify-full` |
 
 Btrfs, Ceph and network file systems cannot be checked from the machine that mounts them, and count
@@ -176,7 +176,7 @@ On the node:
 
 ```sh
 # /etc/cron.d/iglu-storage-check
-15 3 * * * root set -a; . /etc/iglu/admin.env; /opt/iglu/scripts/check-storage-encryption.sh --path /var/lib/iglu/downloads --path /var/lib/iglu/forensics --path /var/lib/iglu/runtimes --path /var/lib/iglu/audit | /usr/local/bin/iglu-admin storage import-check
+15 3 * * * root set -a; . /etc/iglu/admin.env; /opt/iglu/scripts/check-storage-encryption.sh --path /var/lib/iglu/downloads --path /var/lib/iglu/forensics --path /var/lib/iglu/runtimes --path /var/lib/iglu/audit --path /var/lib/iglu/desktop | /usr/local/bin/iglu-admin storage import-check
 ```
 
 **A folder on a file server** is checked on that server, with the path it has there. The

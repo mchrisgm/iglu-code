@@ -3,10 +3,13 @@ import { dateFormat, fromWall } from '../time'
 
 export type CommandEvent = components['schemas']['CommandEvent']
 export type CommandExportRequest = components['schemas']['CommandExportRequest']
-export type CommandPage = { events: CommandEvent[]; next_before?: string }
+export type DesktopRecording = components['schemas']['DesktopRecording']
+
+/** What Iglu records: commands typed in terminals, and what a Windows igloo's desktop shows. */
+export type Recorded = 'commands' | 'desktops'
 
 /** What a command auditor chose to read. Times are what the date fields hold, on the firm's clock. */
-export type CommandQuery = { user: string; igloo: string; from: string; to: string; reason: string }
+export type CommandQuery = { what: Recorded; user: string; igloo: string; from: string; to: string; reason: string }
 
 /** What still has to be filled in before Iglu can read, by field. */
 export function commandErrors(q: CommandQuery): Partial<Record<'user' | 'from' | 'to' | 'reason', string>> {
@@ -22,17 +25,25 @@ export function commandErrors(q: CommandQuery): Partial<Record<'user' | 'from' |
   return errors
 }
 
-/** The address of a page of commands. The reason is not in it: it travels in a header, out of logs and history. */
+/** The address of a page of commands or of recordings. The reason is not in it: it travels in a header, out of logs and history. */
 export function commandPath(q: CommandQuery, before?: string): string {
   const params = new URLSearchParams({ from: fromWall(q.from) ?? '' })
   if (q.to) params.set('to', fromWall(q.to) ?? '')
   if (q.user) params.set('user', q.user)
   if (q.igloo) params.set('igloo', q.igloo)
   if (before) params.set('before', before)
-  return `/api/admin/command-audit?${params}`
+  return `/api/admin/command-audit${q.what === 'desktops' ? '/desktops' : ''}?${params}`
 }
 
 export const reasonHeader = (reason: string) => ({ 'Iglu-Read-Reason': encodeURIComponent(reason.trim()) })
+
+/** A place in a recording, as "4:05" or "1:02:05". */
+export function clock(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  const two = (n: number) => String(n).padStart(2, '0')
+  const [h, m] = [Math.floor(s / 3600), Math.floor(s / 60) % 60]
+  return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`
+}
 
 /** "/dev/pts/0" as "pts/0": the part that tells one terminal from another. */
 export const terminalName = (tty: string) => tty.replace(/^\/dev\//, '')

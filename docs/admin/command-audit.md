@@ -4,6 +4,9 @@ Iglu can record the commands people type in their igloos' terminals (spec §12.1
 until a policy asks for it. The start and end of every workspace session are always in the
 audit log, whether command audit is on or not (see [Sessions](#sessions)).
 
+A [Windows igloo](windows-igloos.md) has no such terminal. There the same policy records the screen instead
+([Recording](windows-igloos.md#recording)). This page is about commands, and [Reading](#reading-commands) about both.
+
 ## Before you turn it on
 
 **It is a deterrent and an aid to an investigation. It does not prove what was or was not run.**
@@ -88,14 +91,16 @@ stored as typed.
 built-in role `command_auditor` holds. Admins do not have it, and
 [an admin cannot give themselves the role](roles.md).
 
-1. Choose a person, an igloo or both, and the period. Igloos that have been deleted are listed
-   for as long as their commands are kept.
-2. Say why, in 10 to 500 characters.
-3. **Read commands** shows them, newest first.
+1. Under **What**, choose commands or recordings of Windows desktops.
+2. Choose a person, an igloo or both, and the period. Igloos that have been deleted are listed
+   for as long as their commands or recordings are kept.
+3. Say why, in 10 to 500 characters.
+4. **Read commands** or **List recordings** shows them, newest first. A recording plays on the page.
 
 Each page you load is one `command_audit.read` event in the [audit log](audit.md), with your reason,
-what you asked for and how many commands you got. It is written first. If it cannot be written, you
-get nothing.
+what you asked for and how many commands you got. For recordings the list is one
+`session_recording.list` event, and each one you play a `session_recording.read` with the same reason. All of them are
+written first. If one cannot be written, you get nothing.
 
 Two other places can hold commands:
 
@@ -106,7 +111,8 @@ Two other places can hold commands:
   ([Operations](operations.md)).
 
 Both are audited as reads. Each holds the newest 50 MB of commands, about 270,000, and says when
-older ones were left out.
+older ones were left out. The auditor's yes to an export covers the person's recorded desktops too, up to 1 GB. A forensic
+bundle has no recordings: play them here. A legal hold keeps them.
 
 The export that people make of their own data in **My data** never holds commands. It also does not
 list who read theirs, since a reason may name an investigation, and tells them to ask the privacy

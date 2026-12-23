@@ -7,12 +7,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/commandaudit"
+	"github.com/mchrisgm/iglu-code/internal/desktop"
 )
 
 func TestOnlyCommandAuditorsReadCommandsAndSayWhy(t *testing.T) {
@@ -198,10 +201,21 @@ func TestCommandsJoinAnExportOnlyWithAnAuditorsYes(t *testing.T) {
 	if told("Rita Rossi", "privacy.command_decision") != 1 {
 		t.Error("the officer was not told")
 	}
-	if sections, left := export(); !strings.Contains(string(sections["command_events"]), "python var.py") || left["command_events"] != "" {
+	recording := filepath.Join(t.TempDir(), "recording")
+	if err := os.WriteFile(recording, []byte("4.sync,1.0;"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO desktop_sessions (id, igloo_id, igloo_name, owner_id, user_id, started_at, ended_at, file)
+		VALUES (gen_random_uuid(), gen_random_uuid(), 'windows', $1, $1, now(), now(), $2)`, alice, recording); err != nil {
+		t.Fatal(err)
+	}
+	s.desktops = desktop.New(pool)
+	s.desktops.Log = s.audit.Write
+	if sections, left := export(); !strings.Contains(string(sections["command_events"]), "python var.py") || left["command_events"] != "" ||
+		!strings.Contains(string(sections["session_recordings"]), `.guac"`) || left["session_recordings"] != "" {
 		t.Errorf("the export with a yes: %s, left out %v", sections["command_events"], left)
 	}
-	if sections, _ := export(); sections["command_events"] != nil {
+	if sections, _ := export(); sections["command_events"] != nil || sections["session_recordings"] != nil {
 		t.Error("one yes served two exports")
 	}
 	latest := decode[struct{ Request CommandExportRequest }](t, call(s, http.MethodGet, "/api/admin/users/"+alice+"/command-request", rita)).Request
@@ -209,7 +223,7 @@ func TestCommandsJoinAnExportOnlyWithAnAuditorsYes(t *testing.T) {
 		t.Errorf("latest %+v", latest)
 	}
 	log := strings.Join(events(t, pool), "\n")
-	for _, want := range []string{"command_audit.export_ask success", "command_audit.export_approve success", "command_audit.read success"} {
+	for _, want := range []string{"command_audit.export_ask success", "command_audit.export_approve success", "command_audit.read success", "session_recording.read success"} {
 		if strings.Count(log, want) != 1 {
 			t.Errorf("%q is in the audit log %d times", want, strings.Count(log, want))
 		}
@@ -232,7 +246,14 @@ func TestAnIgloosPageSaysThatItsCommandsAreRecorded(t *testing.T) {
 	if got := kept(); got == nil || *got != 180 {
 		t.Errorf("command audit is on, and the page has %v", got)
 	}
-	if got := decode[IglooChoices](t, call(s, http.MethodGet, "/api/igloos/choices", alice)).CommandsKeptDays; got != 180 {
-		t.Errorf("the dialog has %d days", got)
+	if got := decode[IglooChoices](t, call(s, http.MethodGet, "/api/igloos/choices", alice)); got.CommandsKeptDays != 180 || got.RecordingsKeptDays != 180 {
+		t.Errorf("the dialog has %d and %d days", got.CommandsKeptDays, got.RecordingsKeptDays)
+	}
+	// In Windows it is the desktop that is recorded in their place (spec §12.18).
+	if _, err := pool.Exec(t.Context(), `UPDATE igloos SET workspace_kind = 'vm_windows'`); err != nil {
+		t.Fatal(err)
+	}
+	if got := decode[Igloo](t, call(s, http.MethodGet, "/api/igloos/"+id, alice)); got.CommandsKeptDays != nil || got.RecordingsKeptDays == nil || *got.RecordingsKeptDays != 180 {
+		t.Errorf("a recorded Windows igloo's page has %v and %v", got.CommandsKeptDays, got.RecordingsKeptDays)
 	}
 }

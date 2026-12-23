@@ -6,7 +6,7 @@ import { Button, ButtonLink, Card, EmptyState, ErrorState, LineChart, Skeleton, 
 import { IglooData } from './IglooData'
 import { CloneRepo } from './CloneRepo'
 import { bytesText, canClone, charts, cleanupHint, eventFailed, eventText, type DiskUsage, type Timeframe, type TimelineEvent } from './iglooPageView'
-import { archiveText, badgeOf, busy, editorPageAction, hostDown, kindName, lifetimeOver, practiceText, recordingText, sizeText, underReview, type Igloo } from './iglooView'
+import { archiveText, badgeOf, busy, desktopRecordingText, editorPageAction, hostDown, kindName, lifetimeOver, practiceText, recordingText, sizeText, underReview, type Igloo } from './iglooView'
 import { cpuText, diskText, durationText, memoryText, netText, type LiveIgloo } from './liveView'
 import { PRBadge, PRNotice } from './PullRequest'
 import { ReportProblem } from './ReportProblem'
@@ -104,7 +104,9 @@ function IglooOverview({ igloo, onChanged }: { igloo: Igloo; onChanged: () => vo
   const over = lifetimeOver(igloo.created_at, igloo.settings, new Date())
   const jobs = useWatched<IglooJobs>(`/api/igloos/${igloo.id}/jobs`, (d) => watchJobs(d.jobs))
   // Off in the person's policies hides jobs (spec §23.2), but not those saved before. An admin who may only look gets 404.
-  const noJobs = jobs.error?.status === 404 || (jobs.data?.limits.jobs === 'off' && jobs.data.jobs.length === 0)
+  // Windows igloos have neither jobs nor hosting (D-926).
+  const windows = igloo.workspace_kind === 'vm_windows'
+  const noJobs = windows || jobs.error?.status === 404 || (jobs.data?.limits.jobs === 'off' && jobs.data.jobs.length === 0)
   // What the repository's own file set up (spec §11.1), and the sites and jobs it suggests.
   const setup = useSetup(igloo.id, !!igloo.setup)
   const badge = badgeOf({ ...igloo, status, setup: igloo.setup && { ...igloo.setup, state: setup.data?.state ?? igloo.setup.state } })
@@ -157,18 +159,20 @@ function IglooOverview({ igloo, onChanged }: { igloo: Igloo; onChanged: () => vo
           {underReview}
         </p>
       )}
-      {igloo.commands_kept_days !== undefined && (
+      {(igloo.commands_kept_days ?? igloo.recordings_kept_days) !== undefined && (
         <p className="notice" data-tour="igloo-recorded">
-          {recordingText(igloo.commands_kept_days)} {me?.id === igloo.owner_id && <Link to="/my-data">See what Iglu records about you</Link>}
+          {igloo.recordings_kept_days === undefined ? recordingText(igloo.commands_kept_days!) : desktopRecordingText(igloo.recordings_kept_days)} {me?.id === igloo.owner_id && <Link to="/my-data">See what Iglu records about you</Link>}
         </p>
       )}
       <nav className="tabs" aria-label="Views of this igloo" data-tour="igloo-tabs">
         <Link to={`/igloos/${igloo.id}`} aria-current={tab === 'hosting' || tab === 'jobs' || tab === 'downloads' ? undefined : 'page'}>
           Overview
         </Link>
-        <Link to={`/igloos/${igloo.id}?tab=hosting`} aria-current={tab === 'hosting' ? 'page' : undefined} data-tour="igloo-hosting-tab">
-          Hosting
-        </Link>
+        {!windows && (
+          <Link to={`/igloos/${igloo.id}?tab=hosting`} aria-current={tab === 'hosting' ? 'page' : undefined} data-tour="igloo-hosting-tab">
+            Hosting
+          </Link>
+        )}
         {!noJobs && (
           <Link to={`/igloos/${igloo.id}?tab=jobs`} aria-current={tab === 'jobs' ? 'page' : undefined} data-tour="igloo-jobs-tab">
             Jobs
@@ -189,7 +193,7 @@ function IglooOverview({ igloo, onChanged }: { igloo: Igloo; onChanged: () => vo
           {status === 'running' && <Now igloo={live.igloo} off={live.off} />}
           {!!igloo.setup?.steps && <SetupPanel iglooId={igloo.id} owner={me?.id === igloo.owner_id} running={status === 'running'} setup={setup} />}
           <Usage id={igloo.id} />
-          <IglooData id={igloo.id} owner={me?.id === igloo.owner_id} running={status === 'running'} ask={deep?.action === 'request-access' ? deep.data : undefined} onAsked={done} />
+          <IglooData id={igloo.id} kind={igloo.workspace_kind} owner={me?.id === igloo.owner_id} running={status === 'running'} ask={deep?.action === 'request-access' ? deep.data : undefined} onAsked={done} />
           <div className="igloo-page__columns">
             <Disk key={status} id={igloo.id} running={status === 'running'} />
             <Events id={igloo.id} changes={live.changes} />

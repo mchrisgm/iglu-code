@@ -4,12 +4,10 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
-	"syscall"
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
@@ -107,12 +105,4 @@ func names(root *os.Root) []string {
 	defer func() { _ = f.Close() }()
 	out, _ := f.Readdirnames(-1)
 	return out
-}
-
-// allocated is the space an entry takes on disk.
-func allocated(info fs.FileInfo) uint64 {
-	if st, ok := info.Sys().(*syscall.Stat_t); ok {
-		return uint64(st.Blocks) * 512 //nolint:gosec // st_blocks counts 512-byte units and is never negative
-	}
-	return uint64(info.Size()) //nolint:gosec // sizes are never negative
 }

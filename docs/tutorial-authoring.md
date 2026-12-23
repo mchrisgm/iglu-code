@@ -200,7 +200,7 @@ ids of their own that are not listed.
 | Cluster GPUs | `cluster-gpu-save`, `cluster-gpu-use`, `cluster-gpus` |
 | Code Quality Profiles | `code-quality-checks`, `code-quality-edit`, `code-quality-form`, `code-quality-list`, `code-quality-new`, `code-quality-report-link`, `code-quality-save` |
 | Code Quality Report | `code-quality-report` |
-| Command Audit | `command-audit-agree`, `command-audit-decide`, `command-audit-form`, `command-audit-list`, `command-audit-read`, `command-audit-requests` |
+| Command Audit | `command-audit-agree`, `command-audit-decide`, `command-audit-form`, `command-audit-list`, `command-audit-read`, `command-audit-requests`, `command-audit-watch`, `command-audit-what` |
 | Command Line | `cli-sign-out`, `profile-command-line` |
 | Command Request | `privacy-ask-commands-send`, `privacy-ask-commands`, `privacy-commands` |
 | Config Transfer | `config-backups`, `config-export-categories`, `config-export`, `config-git-drift`, `config-git-propose`, `config-git`, `config-import-mappings`, `config-import-objects`, `config-import-propose`, `config-import-review`, `config-import` |
@@ -211,6 +211,8 @@ ids of their own that are not listed.
 | Data Sources | `data-source-access`, `data-source-add-owner`, `data-source-auth-modes`, `data-source-edit`, `data-source-facts`, `data-source-form`, `data-source-grant-save`, `data-source-grant`, `data-source-save`, `data-source-test`, `data-source-type`, `data-sources-filters`, `data-sources-list`, `data-sources-new`, `data-sources-report` |
 | Decide | `access-requests-queue`, `data-requests-queue`, `decide-access-confirm`, `my-data-requests` |
 | Design System | `new-igloo-button` |
+| Desktop | `desktop-again`, `desktop-clipboard-copy`, `desktop-clipboard-paste`, `desktop-key`, `desktop-page`, `desktop-screen`, `desktop-send`, `desktop-sign-in`, `desktop-transfers` |
+| Desktop Player | `command-audit-player` |
 | Device | `device-approve`, `device-code`, `device-continue`, `device-deny`, `device-enter`, `device-other`, `device-request` |
 | Dotfiles | `dotfiles-change`, `dotfiles-choose`, `dotfiles-locked`, `dotfiles-remove`, `dotfiles-repo`, `dotfiles-save`, `dotfiles-script`, `profile-dotfiles` |
 | Downloads | `download-all-files`, `download-approvals`, `download-approve`, `download-decide`, `download-duplicate`, `download-files`, `download-findings`, `download-manifest-more`, `download-manifest`, `download-preview`, `download-reject`, `download-site`, `downloads-all-link`, `downloads-ask`, `downloads-choose`, `downloads-files`, `downloads-left-out`, `downloads-not-running`, `downloads-ready-link`, `downloads-reason`, `downloads-requests`, `igloo-downloads` |

@@ -41,10 +41,16 @@ func (f *fixture) provisioning(t *testing.T) *Provisioner {
 		kind = KindLinuxVM
 		f.fake.AddVMTemplate(9000)
 	}
+	if f.windows {
+		kind = KindWindowsVM
+	}
 	if err := store.New(f.pool).UpsertTemplate(ctx, store.UpsertTemplateParams{
 		ID: "base", Version: "2026.12.1", Name: "Base", Flavour: "base", Status: "current", Vmid: 9000, Kind: pgtype.Text{String: kind, Valid: true},
 	}); err != nil {
 		t.Fatal(err)
+	}
+	if f.windows {
+		f.exec(t, `UPDATE templates SET apps = '{desktop}'`)
 	}
 	if _, err := f.pool.Exec(ctx, "INSERT INTO identities (provider, subject, user_id, login) VALUES ('microsoft', 'oid-olga', $1, 'olga@firm.example')", f.owner); err != nil {
 		t.Fatal(err)

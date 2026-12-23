@@ -40,9 +40,9 @@ ON CONFLICT (igloo_id) DO UPDATE SET saved_hash = excluded.saved_hash, missing_e
     repo_extensions_due = excluded.repo_extensions_due;
 
 -- name: EnsureIglooPersonal :exec
--- Igloos from before settings sync have no row yet.
+-- Igloos from before settings sync have no row yet. Windows has none.
 INSERT INTO igloo_personal (igloo_id, exported_at, busy_until)
-SELECT id, @now, @now FROM igloos WHERE status = 'running' ON CONFLICT DO NOTHING;
+SELECT id, @now, @now FROM igloos WHERE status = 'running' AND workspace_kind <> 'vm_windows' ON CONFLICT DO NOTHING;
 
 -- name: IglooPersonal :one
 SELECT * FROM igloo_personal WHERE igloo_id = @igloo_id;

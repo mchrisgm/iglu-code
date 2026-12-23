@@ -851,6 +851,54 @@ Secret of the template build token. The name of the Key Vault secret holding the
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `windows.licensing_model`
+
+Windows licensing. How the firm licenses the Windows igloos, for its own records: per person with a Windows subscription that includes virtual desktop access, per device with virtual desktop access, or Windows Server with Remote Desktop Services access licences. Iglu does not check a licence with Microsoft. The README's Licensing decisions for IT explains the choice.
+
+| | |
+|---|---|
+| Type | enum (not_recorded, subscription_per_person, vda_per_device, server_rds, other) |
+| Default | `"not_recorded"` |
+| Subcategory | Windows licences |
+| Scopes | global |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `windows.licences`
+
+Windows licences. How many Windows igloos the firm's licences cover. The admin area warns when there are more. 0 means no number was entered; it then warns as soon as there is one Windows igloo.
+
+| | |
+|---|---|
+| Type | int, min 0, max 1e+06, in igloos |
+| Default | `0` |
+| Subcategory | Windows licences |
+| Scopes | global |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `windows.activation_server`
+
+Windows activation server. The IPv4 address of the firm's Key Management Service (KMS), where Windows igloos activate Windows. They may then reach TCP port 1688 there, past the egress proxy, and nothing else on it. Igloos that exist use a new address when they next start. Empty leaves Windows as its template has it.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Windows licences |
+| Scopes | global |
+| Control | hard |
+| Restart needed | igloo |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `sharing.share_starts_igloo`
 
 Opening a share starts the igloo. Whether opening someone's shared files starts their saved igloo. The start counts against the owner's limits. When off, the viewer is told that the owner must start it.
@@ -1091,7 +1139,7 @@ Extension allowlist. The extensions that may be installed in allowlist mode, by 
 
 ### `features.sudo`
 
-Administrator rights in the igloo. Whether the person may run commands as root (sudo) inside their igloo.
+Administrator rights in the igloo. Whether the person may run commands as root (sudo) inside their igloo. In a Windows igloo it rules out data sources that sign in with a shared account, for good.
 
 | | |
 |---|---|
@@ -4251,6 +4299,42 @@ Backups kept. How many daily, weekly and monthly backups of an igloo are kept.
 | Needs a second approver | no |
 | Sensitive | no |
 | Since | 0.1.0 |
+
+## Integrations
+
+### `desktop.guacd_address`
+
+Remote desktop gateway. The host name and port of guacd, Apache Guacamole's gateway, which shows a Windows igloo's desktop in the browser. The connection between Iglu and guacd is not encrypted, so run guacd on Iglu's own host, or on a network that only the two use.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"127.0.0.1:4822"` |
+| Subcategory | Guacamole |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `IGLU_GUACD` environment variable |
+
+### `desktop.shared_path`
+
+Folder shared with guacd. The absolute path of a folder where guacd writes recorded desktop sessions, and where files wait on their way between a browser and a Windows igloo. Iglu and guacd must both reach it by this path and run as the same user. Put it on an encrypted volume of its own, and with several Iglu servers on one they share. While it is empty, a desktop that must be recorded does not open, and no files move. Earlier recordings stay in their old folder.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Guacamole |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `IGLU_DESKTOP_PATH` environment variable |
 
 ## Privacy & records
 

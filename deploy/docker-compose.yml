@@ -1,5 +1,6 @@
 # With no profile: Postgres for development and tests. Profiles (spec §3):
 #   iglu         Iglu and its own Postgres, for a real installation
+#   windows      guacd, which shows the desktops of Windows igloos
 #   monitoring   Prometheus and Grafana, reading Iglu on this host
 #   demo-data    the demo market-data database
 # docs/admin/installing.md walks through the first two.
@@ -87,6 +88,27 @@ services:
       retries: 30
     restart: unless-stopped
     profiles: [iglu]
+
+  # Apache Guacamole's gateway to the desktops of Windows igloos (spec §12.18,
+  # docs/admin/windows-igloos.md). Iglu speaks to it unencrypted and hands it
+  # passwords, so it listens on this host's loopback only. It uses the host's
+  # network because the igloos' firewall lets Iglu's address in. It runs as
+  # Iglu's user, and sees the shared folder at the same path.
+  guacd:
+    image: guacamole/guacd:1.6.0@sha256:8974eaa9ba32f713daf311e7cc8cd7e4cdfba1edea39eed75524e78ef4b08f4f
+    network_mode: host
+    command: ["-b", "127.0.0.1"]
+    user: "65532:65532"
+    environment:
+      HOME: /tmp
+    volumes:
+      - ${IGLU_STATE_DIR:-/var/lib/iglu}/desktop:/var/lib/iglu/desktop
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    profiles: [windows]
 
   # Both listen on this host's loopback only: put them behind the firm's
   # reverse proxy to open them to others.

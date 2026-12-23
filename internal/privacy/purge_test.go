@@ -106,6 +106,10 @@ func TestThePurgeDeletesExpiredDataSkipsLegalHoldAndReports(t *testing.T) {
 		(gen_random_uuid(), gen_random_uuid(), 'quant', $1, now(), now() - interval '200 days', '', '', 0, 'old'),
 		(gen_random_uuid(), $2, 'kept', $3, now(), now() - interval '200 days', '', '', 0, 'held'),
 		(gen_random_uuid(), gen_random_uuid(), 'quant', $1, now(), now(), '', '', 0, 'new') RETURNING command`, newViewer, heldIgloo, held)
+	row(t, pool, `INSERT INTO desktop_sessions (id, igloo_id, igloo_name, owner_id, user_id, started_at, ended_at, file) VALUES
+		(gen_random_uuid(), gen_random_uuid(), 'win', $1, $1, now() - interval '200 days', now() - interval '199 days', '/r/old'),
+		(gen_random_uuid(), $2, 'kept', $3, $1, now() - interval '200 days', now() - interval '199 days', '/r/held'),
+		(gen_random_uuid(), gen_random_uuid(), 'win', $1, $1, now(), now(), '/r/new') RETURNING file`, newViewer, heldIgloo, held)
 	row(t, pool, `INSERT INTO alerts (rule_id, rule_name, severity, user_id, igloo_id, subject_key, subject_json, evidence_json, evidence_at, status, status_at, first_at, last_at)
 		SELECT x.rule, x.rule, 'low', x.person, x.igloo, '', '{}', '{}', x.at, x.status, x.at, x.at, x.at FROM (VALUES
 			('old', $1::uuid, NULL::uuid, 'resolved', now() - interval '370 days'), ('old open', $1, NULL, 'open', now() - interval '370 days'),
@@ -136,13 +140,13 @@ func TestThePurgeDeletesExpiredDataSkipsLegalHoldAndReports(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]int64{InactiveViewers: 1, SuspendedUsers: 1, Notifications: 1, PlatformLogs: 1, Usage: 2, EdgeLogs: 5, CommandEvents: 1, Alerts: 1}
+	want := map[string]int64{InactiveViewers: 1, SuspendedUsers: 1, Notifications: 1, PlatformLogs: 1, Usage: 2, EdgeLogs: 5, CommandEvents: 1, SessionRecordings: 1, Alerts: 1}
 	for k, n := range want {
 		if r.Counts[k] != n {
 			t.Errorf("%s: %d, want %d (report %+v)", k, r.Counts[k], n, r)
 		}
 	}
-	if r.Skipped[AuditLog] == "" || r.Skipped[SessionRecordings] != "not stored yet" {
+	if r.Skipped[AuditLog] == "" || len(r.Skipped) != 1 {
 		t.Errorf("skipped = %v", r.Skipped)
 	}
 	for id, kept := range map[string]bool{oldViewer: false, gone: false, watched: true, newViewer: true, member: true, recent: true, held: true} {
@@ -158,6 +162,9 @@ func TestThePurgeDeletesExpiredDataSkipsLegalHoldAndReports(t *testing.T) {
 	}
 	if got := row(t, pool, `SELECT string_agg(command, ' ' ORDER BY command) FROM command_events`); got != "held new" {
 		t.Errorf("commands left = %q", got)
+	}
+	if got := row(t, pool, `SELECT string_agg(file, ' ' ORDER BY file) || ', gone ' || (SELECT string_agg(file, ' ') FROM desktop_files_gone) FROM desktop_sessions`); got != "/r/held /r/new, gone /r/old" {
+		t.Errorf("recordings left = %q", got)
 	}
 	if got := row(t, pool, `SELECT string_agg(rule_id, ', ' ORDER BY rule_id) FROM alerts`); got != "held, new, old open, watched" {
 		t.Errorf("alerts left = %q", got)

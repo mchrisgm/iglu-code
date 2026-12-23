@@ -2,6 +2,7 @@ package igloos
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -24,12 +25,24 @@ import (
 // rescanEvery is how long after its last scan a team template is scanned again.
 const rescanEvery = 24 * time.Hour
 
+// TemplateRights are the templates in a person's entitlements: Windows has a
+// list of its own, workspace.windows_templates, and igloos.allowed_templates is
+// for every other (spec §12.18).
+type TemplateRights struct{ Allowed, Windows []string }
+
+func (r TemplateRights) has(t LatestTemplate) bool {
+	if t.Kind == KindWindowsVM {
+		return slices.Contains(r.Windows, t.ID)
+	}
+	return slices.Contains(r.Allowed, cmp.Or(t.BasedOnTemplateID, t.ID))
+}
+
 // TemplatesFor are the templates that a person may make igloos from, blocked
-// ones included: the official ones in allowed, their igloos.allowed_templates,
-// and the team templates that came from one of those and are shared with a group
+// ones included: the official ones that they have a right to, and the team
+// templates that came from one of those and are shared with a group
 // they are in. A team template never crosses an information barrier, whatever
 // crossing is approved (spec §5.9).
-func (s *Service) TemplatesFor(ctx context.Context, person string, allowed []string) ([]LatestTemplate, error) {
+func (s *Service) TemplatesFor(ctx context.Context, person string, rights TemplateRights) ([]LatestTemplate, error) {
 	all, err := s.Templates(ctx)
 	if err != nil {
 		return nil, err
@@ -37,13 +50,11 @@ func (s *Service) TemplatesFor(ctx context.Context, person string, allowed []str
 	var shared map[string]bool
 	out := all[:0]
 	for _, t := range all {
-		if t.Scope != "team" {
-			if slices.Contains(allowed, t.ID) {
-				out = append(out, t)
-			}
+		if !rights.has(t) {
 			continue
 		}
-		if !slices.Contains(allowed, t.BasedOnTemplateID) {
+		if t.Scope != "team" {
+			out = append(out, t)
 			continue
 		}
 		if shared == nil {
@@ -59,13 +70,17 @@ func (s *Service) TemplatesFor(ctx context.Context, person string, allowed []str
 }
 
 // MayUseTemplate reports whether TemplatesFor has the template. One that Iglu
-// does not know may be used if allowed names it: there is nothing to make an
+// does not know may be used if rights name it: there is nothing to make an
 // igloo from.
-func (s *Service) MayUseTemplate(ctx context.Context, person string, allowed []string, id string) (bool, error) {
+func (s *Service) MayUseTemplate(ctx context.Context, person string, rights TemplateRights, id string) (bool, error) {
 	if !strings.HasPrefix(id, teamPrefix) {
-		return slices.Contains(allowed, id), nil
+		all, err := s.Templates(ctx)
+		if i := slices.IndexFunc(all, func(t LatestTemplate) bool { return t.ID == id }); i >= 0 {
+			return rights.has(all[i]), err
+		}
+		return slices.Contains(rights.Allowed, id), err
 	}
-	mine, err := s.TemplatesFor(ctx, person, allowed)
+	mine, err := s.TemplatesFor(ctx, person, rights)
 	return slices.ContainsFunc(mine, func(t LatestTemplate) bool { return t.ID == id }), err
 }
 

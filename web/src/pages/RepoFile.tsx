@@ -39,13 +39,15 @@ type Props = {
   used: boolean
   onUse: (on: boolean) => void
   onRetry: () => void
+  /** The igloo is a Windows one, which runs no setup steps. */
+  windows: boolean
   /** A setting's name, and whether the person may ask for more of it. */
   settingOf: (field: string) => { label: string; askable: boolean }
   onAsk: (r: Refused) => void
 }
 
 /** What the first repository's own file asks for (spec §11.1): used, not trusted, or wrong, and what the person may not have. */
-export function RepoFilePanel({ file, repo, used, onUse, onRetry, settingOf, onAsk }: Props) {
+export function RepoFilePanel({ file, repo, used, onUse, onRetry, windows, settingOf, onAsk }: Props) {
   if (file.status === 'none') return null
   if (file.status === 'loading')
     return (
@@ -90,7 +92,8 @@ export function RepoFilePanel({ file, repo, used, onUse, onRetry, settingOf, onA
         checked={used}
         onChange={(e) => onUse(e.target.checked)}
       />
-      {used && c.steps.length > 0 && (
+      {used && windows && c.steps.length > 0 && <p className="page__hint">Its setup steps are for Linux igloos, so none will run in Windows.</p>}
+      {used && !windows && c.steps.length > 0 && (
         <details>
           <summary>
             Runs {c.steps.length} setup {c.steps.length === 1 ? 'step' : 'steps'} after the clone

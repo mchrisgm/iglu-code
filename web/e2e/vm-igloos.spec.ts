@@ -42,7 +42,7 @@ test('a virtual machine is chosen, saved with its programs running, and resumed'
   await expect(memory).toHaveAttribute('max', '32768')
   await expect(keep).toBeChecked()
   await expect(share).toBeDisabled()
-  await expect(dialog.getByText('Not in a virtual machine yet, only in a container.')).toBeVisible()
+  await expect(dialog.getByText('Not in a Linux virtual machine yet, only in a container or in Windows.')).toBeVisible()
 
   await dialog.getByRole('spinbutton', { name: 'Cores per igloo' }).fill('2')
   await memory.fill('8192')

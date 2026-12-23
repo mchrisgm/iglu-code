@@ -26,14 +26,18 @@ WHERE t.id = ANY(@ids::uuid[]) AND t.revoked_at IS NULL AND t.token_expires_at >
 -- Which of these open tunnels must close, and why (spec §15.1, §15.2, §24.7).
 -- An igloo that stops ends its connections itself, and one being saved or
 -- patched keeps them. An SSH connection has no sign-in to end it, so its key,
--- its person and the igloo's own switch are looked at here (spec §26.3).
+-- its person and the igloo's own switch are looked at here (spec §26.3). Who may
+-- use a desktop is asked elsewhere, as support staff may too (§12.18, §20); the
+-- gateway in front of it can take minutes to see that its Windows is gone.
 SELECT x.id, x.why::text AS why FROM (
     SELECT t.id, CASE
         WHEN t.killed_at IS NOT NULL THEN 'killed'
-        WHEN i.id IS NULL OR i.owner_id <> t.user_id THEN 'not_owner'
+        WHEN i.id IS NULL OR i.owner_id <> t.user_id AND t.kind <> 'desktop' THEN 'not_owner'
         WHEN i.status = 'quarantined' OR i.quarantine_json <> '{}'::jsonb THEN 'quarantined'
         WHEN i.network_cut_at IS NOT NULL OR EXISTS (SELECT 1 FROM ops_stop_items o JOIN ops_freezes f ON f.stop_id = o.stop_id
             WHERE o.igloo_id = i.id AND f.lifted_at IS NULL) THEN 'emergency_stop'
+        WHEN t.kind = 'desktop' AND i.status = 'starting' THEN 'not_ready'
+        WHEN t.kind = 'desktop' AND i.status IN ('queued', 'creating', 'stopped', 'saved', 'archived', 'error', 'deleting') THEN 'not_running'
         WHEN s.ended_at IS NOT NULL OR s.state IN ('paused', 'suspended') THEN 'site_closed'
         WHEN t.kind = 'ssh' AND (k.id IS NULL OR k.expires_at <= @now::timestamptz OR u.status <> 'active') THEN 'signed_out'
         WHEN t.kind = 'ssh' AND i.settings_json->>'sync.local_ide' IS DISTINCT FROM 'ssh_gateway' THEN 'not_allowed'

@@ -424,7 +424,7 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) (err 
 	if err != nil {
 		return err
 	}
-	agent, agentErr := r.agentSteps(ctx, t, ents, settings)
+	agent, desktop, agentErr := r.agentSteps(ctx, t, ents, settings)
 	defer func() { err = errors.Join(agentErr, err) }()
 	have, err := r.svc.pve.Config(ctx, t.Node, int(t.Vmid.Int32))
 	if err != nil {
@@ -433,7 +433,7 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) (err 
 	if err := r.resolver(ctx, t, have); err != nil {
 		return err
 	}
-	drives := r.driveStates(t, have)
+	drives := r.driveStates(t, have, desktop)
 	files, err := r.firewall(ctx, t, settings, drives)
 	if err != nil {
 		return err
@@ -468,49 +468,56 @@ func (r *Reconciler) resolver(ctx context.Context, t store.ReconcileTargetsRow, 
 }
 
 // agentSteps configures the igloo's agent and records what it reports. It
-// stops at the first failure.
-func (r *Reconciler) agentSteps(ctx context.Context, t store.ReconcileTargetsRow, ents map[string]entitlements.Field, settings []byte) (Agent, error) {
+// stops at the first failure. A Windows igloo has no sites, no editor of Iglu's
+// and no Git checks, and its state comes with its agent.
+func (r *Reconciler) agentSteps(ctx context.Context, t store.ReconcileTargetsRow, ents map[string]entitlements.Field, settings []byte) (Agent, *agentapi.DesktopState, error) {
 	cfg, err := r.agentConfig(ctx, t, settings)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := r.secrets(ctx, t, settings); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	agent, err := r.svc.agent(t.ID, t.Ip, t.AgentCertFingerprint, t.AgentControlSealed)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	// One status a pass: what it reports drifted is reported once.
 	st, err := agent.Status(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("agent: %w", err)
+		return nil, nil, fmt.Errorf("agent: %w", err)
+	}
+	if t.WorkspaceKind == KindWindowsVM {
+		if err := r.desktop(ctx, t, agent, settings, st.Desktop); err != nil {
+			return nil, nil, err
+		}
+		return agent, st.Desktop, r.svc.applyApps(ctx, t.ID, agent, settings, false, st)
 	}
 	// Apps added or removed in Edit settings change live, with no restart (spec §12.15).
 	if err := r.svc.applyApps(ctx, t.ID, agent, settings, false, st); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := r.svc.applySites(ctx, t.ID, agent); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := r.editor(ctx, t, agent, settings, st); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := r.hooks(ctx, agent, ents, st); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := r.recordBlocks(ctx, t, st.HookBlocks); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := r.recordSecretEvents(ctx, t, st.SecretEvents); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if cfg.PackagesLocked && len(st.PackageDrift) > 0 {
 		if err := r.fixed(ctx, t, "package_config", map[string]any{"paths": st.PackageDrift}); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
-	return agent, nil
+	return agent, st.Desktop, nil
 }
 
 // firewall keeps the igloo's rules to the baseline, its site ports and what
@@ -523,7 +530,7 @@ func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, 
 	if !t.NetworkCut {
 		restored = "the baseline firewall was restored"
 		var err error
-		if want, err = r.svc.firewall(ctx, r.network, t.ID, settings); err != nil {
+		if want, err = r.svc.firewall(ctx, r.network, t.ID, t.WorkspaceKind, settings); err != nil {
 			return nil, err
 		}
 	}

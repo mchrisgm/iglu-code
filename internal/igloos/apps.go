@@ -36,8 +36,12 @@ func checkApps(apps []string) error {
 // (spec §12.15): the igloo's workspace.apps setting, its workspace.default_app
 // first, less what the template does not ship and, unless features.terminal
 // is on, the terminal. An igloo whose setting names none gets code-server
-// (D-432).
+// (D-432). Windows has its desktop and nothing else, whatever the setting says
+// (D-925).
 func AppsOf(settings []byte, shipped []string) []string {
+	if slices.Equal(shipped, []string{"desktop"}) {
+		return []string{"desktop"}
+	}
 	var s struct {
 		Apps     []string `json:"workspace.apps"`
 		Default  string   `json:"workspace.default_app"`

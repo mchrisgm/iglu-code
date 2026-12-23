@@ -91,6 +91,8 @@ type Status struct {
 	SecretEvents []SecretEvent `json:"secret_events,omitempty"`
 	// Jobs are the runs of jobs that go on (spec §23.3).
 	Jobs []RunningJob `json:"jobs,omitempty"`
+	// Desktop is set in a Windows igloo only (spec §12.18).
+	Desktop *DesktopState `json:"desktop,omitempty"`
 }
 
 // DiskUsage is GET /disk-usage (spec §19.3): how much of the disk the work

@@ -1,6 +1,7 @@
 import type { components } from '../api/schema'
 import { authModeNames, bytesText, typeNames } from './dataSourceView'
 import { dateFormat } from '../time'
+import type { WorkspaceKind } from './iglooView'
 
 export type Attachment = components['schemas']['IglooDataAttachment']
 export type MySource = components['schemas']['MyDataSource']
@@ -39,8 +40,10 @@ export function askBody(s: MySource, { folders, justification, ...ask }: Ask) {
 /**
  * Whether Iglu enforces a combination's access or the source's own permissions
  * decide it (spec §8.6); null where write access leaves nothing to enforce.
+ * A Windows igloo connects its drives itself, so there the account decides.
  */
-export function modeStrength(type: MySource['type'], auth: Attachment['auth_mode'], mode: Mode): string | null {
+export function modeStrength(type: MySource['type'], auth: Attachment['auth_mode'], mode: Mode, kind: WorkspaceKind = 'lxc'): string | null {
+  if (kind === 'vm_windows' && kindOf(type) === 'Drives') return mode === 'read' ? 'Advisory: the account it signs in with decides what you can do.' : null
   const enforced = kindOf(type) === 'Drives' || kindOf(type) === 'Storage' || auth === 'service'
   if (!enforced) return 'Advisory: your own permissions in the source decide what you can do.'
   return mode === 'read' ? 'Read only is enforced.' : null
@@ -114,13 +117,32 @@ export type Unmet = { text: string; fix?: { key: string; value: unknown; label: 
 const downloads = ['off', 'approval', 'on']
 const networks = ['none', 'allowlist', 'open']
 
+/** Why an igloo of this kind can never have a source, as the server refuses it (spec §8.5, §12.18). */
+export function neverIn(type: MySource['type'], kind: WorkspaceKind): string | undefined {
+  if (kind === 'vm_linux' && kindOf(type) === 'Drives') return 'Not in a Linux virtual machine yet, only in a container or in Windows.'
+  if (kind === 'vm_windows' && type === 'nfs') return 'Windows cannot use NFS drives.'
+  return undefined
+}
+
+/** The igloo the dialog would make. `recorded` says that its commands are recorded, or in Windows its desktop. */
+export type Making = { template: string; kind: WorkspaceKind; recorded: boolean; settings: Record<string, unknown> }
+
 /**
  * What a new igloo's choices leave unmet of a rule's conditions (spec §8.3),
- * worked out as the server does for the three settings the dialog sets;
- * the rest are said in words. The server checks them all again on Create.
+ * worked out as the server does for the settings the dialog sets; the rest
+ * are said in words. The server checks them all again on Create.
  */
-export function unmetBy(conditions: Conditions[], template: string, settings: Record<string, unknown>): Unmet[] {
+export function unmetBy({ conditions, auth_mode, subpaths }: Pick<Option, 'conditions' | 'auth_mode' | 'subpaths'>, { template, kind, recorded, settings }: Making): Unmet[] {
   const out: Unmet[] = []
+  if (kind === 'vm_windows' && auth_mode === 'service' && settings['features.sudo'] === true) {
+    out.push({
+      text: 'It signs in with a shared account, which an administrator of a Windows igloo could read.',
+      fix: { key: 'features.sudo', value: false, label: 'Turn off administrator rights' },
+    })
+  }
+  if (kind === 'vm_windows' && auth_mode === 'service' && subpaths.length > 0) {
+    out.push({ text: 'Only some of its folders are allowed, and in Windows its shared account would open the others too.' })
+  }
   for (const c of conditions) {
     if (c.templates?.length && !c.templates.includes(template)) out.push({ text: `Needs the ${c.templates.join(' or ')} template.` })
     const net = String(settings['network.network_mode'] ?? 'none')
@@ -132,8 +154,12 @@ export function unmetBy(conditions: Conditions[], template: string, settings: Re
     if (c.max_file_download && downloads.indexOf(dl) > downloads.indexOf(c.max_file_download)) {
       out.push({ text: `File download must be ${c.max_file_download} or stricter.`, fix: { key: 'features.file_download', value: c.max_file_download, label: `Set download to ${c.max_file_download}` } })
     }
-    if (c.require_command_audit && settings['audit.command_audit'] !== 'commands') {
-      out.push({ text: 'Needs command audit on.', fix: { key: 'audit.command_audit', value: 'commands', label: 'Turn on command audit' } })
+    if (c.require_command_audit && !recorded) {
+      out.push(
+        kind === 'vm_windows'
+          ? { text: 'Needs the desktop recorded.', fix: { key: 'audit.session_recording', value: 'on', label: 'Record the desktop' } }
+          : { text: 'Needs command audit on.', fix: { key: 'audit.command_audit', value: 'commands', label: 'Turn on command audit' } },
+      )
     }
   }
   return out
@@ -181,15 +207,17 @@ export function contextLines({ groups, igloos, conditions }: RequestContext): st
 /** datasources.DrivePending, as the server words it. */
 const drivePending = 'It appears in /mnt/drives when the igloo next starts.'
 
-/** Whether a drive on a running igloo only appears after a restart (spec §8.4). */
-export function waitsForRestart(a: Attachment, sources: MySource[], justAttached: string): boolean {
+/** Whether a drive on a running igloo only appears after a restart (spec §8.4). Windows connects it at once. */
+export function waitsForRestart(a: Attachment, sources: MySource[], justAttached: string, kind: WorkspaceKind): boolean {
+  if (kind === 'vm_windows') return false
   if (a.reason === drivePending) return true
   return a.source === justAttached && a.status === 'attached' && sources.some((s) => s.slug === a.source && kindOf(s.type) === 'Drives')
 }
 
 /** Where a drive is inside the igloo, and its free space (spec §8.4). */
-export function mountLine(a: Attachment): string {
+export function mountLine(a: Attachment, kind: WorkspaceKind = 'lxc'): string {
   if (a.type !== 'smb' && a.type !== 'nfs') return ''
+  if (kind === 'vm_windows') return 'A drive in File Explorer. The igloo’s data/README.md has its letter.'
   const path = `/mnt/drives/${a.source}`
   return a.free_bytes === undefined ? path : `${path} · ${a.free_bytes === 0 ? 'full' : `${bytesText(a.free_bytes)} free`}`
 }

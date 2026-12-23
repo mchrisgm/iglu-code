@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -21,25 +24,38 @@ set -eu
 echo "$*" >>"$SEEN/args"
 [ "$1" = build ] || exit 0
 env >"$SEEN/env"
-cp vars.pkrvars.json ssh.key "$SEEN/"
+cp vars.pkrvars.json "$SEEN/"
+app=vscode
+! grep -q windows_iso vars.pkrvars.json || app=desktop
+[ "$app" = desktop ] || [ -s ssh.key ]
 cp -RLT files "$SEEN/files"
 [ ! -e "$SEEN/fail" ] || { echo "Error creating VM"; exit 1; }
 out=$(sed -n 's/.*"out":"\([^"]*\)".*/\1/p' vars.pkrvars.json)
-echo '{"agent": "1.2.3", "apps": ["vscode"], "dpkg": [{"name": "bash", "version": "5.2"}]}' >"$out/manifest.json"
+echo '{"agent": "1.2.3", "apps": ["'$app'"], "dpkg": [{"name": "bash", "version": "5.2"}]}' >"$out/manifest.json"
 echo '{"bomFormat": "CycloneDX", "specVersion": "1.6", "components": []}' >"$out/sbom.cdx.json"
 echo '{"SchemaVersion": 2, "Results": []}' >"$out/scan.json"
 echo '{"builds": [{"artifact_id": "101"}, {"artifact_id": "9100"}]}' >"$out/packer.json"
 echo "a template was created: 9100"
 `
 
-func TestATemplateIsBuiltWithPackerRegisteredAndScanned(t *testing.T) {
+// builds is a settled Iglu, a copy of the repository as far as a build of the
+// flavour needs it, and the fake Packer.
+type builds struct {
+	pool *pgxpool.Pool
+	set  func(key, value string)
+	run  func(extra ...string) (code int, stdout, stderr string)
+	seen string // what the fake Packer was given
+}
+
+func newBuilds(t *testing.T, flavour string, files ...string) builds {
+	t.Helper()
 	ctx := context.Background()
 	url := storetest.NewDatabase(t)
 	pool, err := store.Open(ctx, url)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer pool.Close()
+	t.Cleanup(pool.Close)
 	if err := store.Prepare(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
@@ -55,10 +71,8 @@ func TestATemplateIsBuiltWithPackerRegisteredAndScanned(t *testing.T) {
 	set("network.iglu_internal_ip", `"10.77.0.2"`)
 	set("templates.build_node", `"pve2"`)
 
-	// A copy of the repository, as far as a build needs it.
 	repo, bin, seen := t.TempDir(), t.TempDir(), t.TempDir()
-	for _, name := range []string{"deploy/template/provision.sh", "deploy/template/iglu-hooks/pre-commit", "clients/iglu_data/iglu_data.py", "bin/iglu-agent",
-		"bin/iglu-data", "bin/clients/iglu.vsix", "bin/clients/igluaddin.tar.gz", "bin/clients/jupyterlab_iglu-1.0-py3-none-any.whl"} {
+	for _, name := range files {
 		if err := os.MkdirAll(filepath.Join(repo, filepath.Dir(name)), 0o750); err != nil {
 			t.Fatal(err)
 		}
@@ -73,9 +87,27 @@ func TestATemplateIsBuiltWithPackerRegisteredAndScanned(t *testing.T) {
 	t.Setenv("SEEN", seen)
 	t.Setenv("IGLU_ENC_KEYS", oldKey)
 	env := map[string]string{"IGLU_DATABASE_URL": url, "IGLU_ENC_KEYS": oldKey, "IGLU_PVE_BUILD_TOKEN_SECRET": "the-build-secret"}
-	build := func(extra ...string) (int, string, string) {
-		return admin(env, append([]string{"template", "build", "--flavour", "linux-vm", "--repo", repo, "--out", filepath.Join(seen, "out")}, extra...)...)
+	return builds{pool: pool, set: set, seen: seen, run: func(extra ...string) (int, string, string) {
+		return admin(env, append([]string{"template", "build", "--flavour", flavour, "--repo", repo, "--out", filepath.Join(seen, "out")}, extra...)...)
+	}}
+}
+
+// read gives a file that the fake Packer kept.
+func (b builds) read(t *testing.T, name string) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(b.seen, name)) //nolint:gosec // the test made the folder
+	if err != nil {
+		t.Fatal(err)
 	}
+	return string(raw)
+}
+
+func TestATemplateIsBuiltWithPackerRegisteredAndScanned(t *testing.T) {
+	ctx := context.Background()
+	b := newBuilds(t, "linux-vm", "deploy/template/provision.sh", "deploy/template/iglu-hooks/pre-commit", "clients/iglu_data/iglu_data.py", "bin/iglu-agent",
+		"bin/iglu-data", "bin/clients/iglu.vsix", "bin/clients/igluaddin.tar.gz", "bin/clients/jupyterlab_iglu-1.0-py3-none-any.whl")
+	pool, set, build, seen := b.pool, b.set, b.run, b.seen
+	read := func(name string) string { return b.read(t, name) }
 
 	if code, _, errs := build(); code != 1 || !strings.Contains(errs, "templates.build_token_id") {
 		t.Fatalf("without a token: exit %d, %s", code, errs)
@@ -85,14 +117,6 @@ func TestATemplateIsBuiltWithPackerRegisteredAndScanned(t *testing.T) {
 	code, out, errs := build()
 	if code != 0 || !strings.Contains(out, "a template was created: 9100") || !strings.Contains(out, "Registered template linux-vm "+time.Now().UTC().Format("2006.1.")+"1 (number 9100") || !strings.Contains(out, "no findings") {
 		t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errs)
-	}
-	read := func(name string) string {
-		t.Helper()
-		raw, err := os.ReadFile(filepath.Join(seen, name)) //nolint:gosec // this test's folder
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(raw)
 	}
 	key := strings.TrimSpace(read("files/enrol.key"))
 	var kind, name string
@@ -149,6 +173,60 @@ func TestATemplateIsBuiltWithPackerRegisteredAndScanned(t *testing.T) {
 		if code, _, _ := build(args...); code != 2 {
 			t.Errorf("%s: exit %d", name, code)
 		}
+	}
+}
+
+func TestAWindowsTemplateIsBuiltWithPacker(t *testing.T) {
+	const scripts = "deploy/packer/windows/"
+	b := newBuilds(t, "windows", "bin/iglu-agent.exe", "bin/iglu-data.exe", "clients/iglu_data/iglu_data.py", "internal/agent/windows/updates.ps1",
+		scripts+"bootstrap.ps1", scripts+"setup.ps1", scripts+"scan.ps1", scripts+"seal.ps1", scripts+"start-here.html")
+	b.set("templates.build_token_id", `"iglu-build@pve!packer"`)
+	programs := filepath.Join(t.TempDir(), "office")
+	if err := os.Mkdir(programs, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	iso := []string{"--windows-iso", "local:iso/Win11_Ent.iso"}
+	for name, args := range map[string][]string{"no installer image": nil, "a path as the image": {"--windows-iso", "/tmp/w.iso"}, "an unknown Windows": append(iso, "--windows", "10"),
+		"a language whose groups have other names": append(iso, "--windows-language", "de-DE"), "an unknown language": append(iso, "--with", "python,perl"),
+		"a folder without install.ps1": append(iso, "--programs", programs)} {
+		if code, _, errs := b.run(args...); code != 2 || !strings.Contains(errs, "--w") && !strings.Contains(errs, "--programs") {
+			t.Errorf("%s: exit %d, %s", name, code, errs)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(programs, "install.ps1"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errs := b.run(append(iso, "--with", "python,r", "--programs", programs, "--node-labels", "windows")...)
+	if code != 0 || !strings.Contains(out, "Registered template windows "+time.Now().UTC().Format("2006.1.")+"1 (number 9100") || !strings.Contains(out, "no findings") {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errs)
+	}
+	key := strings.TrimSpace(b.read(t, "files/enrol.key"))
+	var kind, name string
+	var known bool
+	if err := b.pool.QueryRow(t.Context(), `SELECT kind, name, enrol_key_hash = sha256($1::bytea) FROM templates WHERE id = 'windows' AND node_labels = '{windows}' AND apps = '{desktop}'`, []byte(key)).
+		Scan(&kind, &name, &known); err != nil || kind != "vm_windows" || name != "Windows desktop" || !known {
+		t.Errorf("registered as %s %q, key known %v, %v", kind, name, known, err)
+	}
+	var vars struct {
+		CD                          []string `json:"cd_files"`
+		Languages                   []string
+		Password, Programs, Windows string
+		Image                       string `json:"windows_image"`
+		ISO                         string `json:"windows_iso"`
+		URL                         string `json:"iglu_url"`
+		KeyFile                     string `json:"enrol_key_file"`
+	}
+	raw := b.read(t, "vars.pkrvars.json")
+	if err := json.Unmarshal([]byte(raw), &vars); err != nil {
+		t.Fatal(err)
+	}
+	if vars.Windows != "11" || vars.Image != "Windows 11 Enterprise" || vars.ISO != "local:iso/Win11_Ent.iso" || vars.URL != "https://10.77.0.2:8788" ||
+		strings.Join(vars.Languages, " ") != "python r" || vars.Programs != "office" || len(vars.Password) != 35 {
+		t.Errorf("the variables are %+v", vars)
+	}
+	// The key goes over Packer's own connection: the CD lies on a storage that others may read.
+	if len(vars.CD) != 11 || slices.Contains(vars.CD, vars.KeyFile) || !slices.Contains(vars.CD, programs) || strings.Contains(raw, key) || strings.Contains(out+errs+b.read(t, "args"), vars.Password) {
+		t.Errorf("the CD has %v", vars.CD)
 	}
 }
 

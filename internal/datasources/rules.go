@@ -340,9 +340,11 @@ type Igloo struct {
 	// AnyHours passes every hours window: a drive outside its window is
 	// still bound at a start, closed (spec §8.4).
 	AnyHours bool
-	// Machine is set for an igloo in a virtual machine, which a drive mounted on
-	// the node does not reach.
-	Machine bool
+	// Kind is what the igloo is, as entitlements.KindWindowsVM; "" is a
+	// container. Sudo is whether its user is an administrator, and HadAdmin
+	// whether they were one before in a Windows igloo.
+	Kind           string
+	Sudo, HadAdmin bool
 }
 
 var (

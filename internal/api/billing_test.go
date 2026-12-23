@@ -152,6 +152,12 @@ func TestTheDialogShowsTheCostAndTheBudget(t *testing.T) {
 	if e := check(`{"settings":{"igloos.cores":4,"igloos.memory_mb":8192,"igloos.disk_gb":20,"gpu.mode":"shared","gpu.models":["Tesla T4"],"gpu.max_per_igloo":1}}`).Estimate; e == nil || e.Monthly-got.Estimate.Monthly < 167.9 || e.Monthly-got.Estimate.Monthly > 168.1 {
 		t.Errorf("with a GPU = %+v", e)
 	}
+	// So has Windows: £0.50 for each hour.
+	f.exec(t, `INSERT INTO templates (id, version, name, flavour, status, vmid, kind) VALUES ('windows-11', '1', 'Windows 11', 'windows', 'current', 9100, 'vm_windows')`)
+	f.exec(t, `UPDATE usage_rates SET per_windows_vm_hour = 0.5`)
+	if e := check(`{"settings":{"igloos.cores":4,"igloos.memory_mb":8192,"igloos.disk_gb":20},"template_id":"windows-11"}`).Estimate; e == nil || e.Monthly-got.Estimate.Monthly < 83.9 || e.Monthly-got.Estimate.Monthly > 84.1 {
+		t.Errorf("with Windows = %+v", e)
+	}
 	if b := got.Budgets; b == nil || len(*b) != 1 || (*b)[0].Group.Name != "Quant" || (*b)[0].Percent != 70 {
 		t.Errorf("budgets = %+v", b)
 	}

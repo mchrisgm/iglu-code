@@ -4,6 +4,7 @@ import type { SVGProps } from 'react'
 const paths = {
   play: 'M5 3.5v9l7-4.5z',
   stop: 'M4.5 4.5h7v7h-7z',
+  pause: 'M5.5 3.5v9M10.5 3.5v9',
   alert: 'M8 2.5 14 13H2zM8 6.5v3M8 11.2v.1',
   info: 'M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12zM8 7.5v3.5M8 5v.1',
   close: 'M4 4l8 8M12 4l-8 8',
@@ -24,6 +25,11 @@ const paths = {
   database: 'M3 4c0-2 10-2 10 0s-10 2-10 0v8c0 2 10 2 10 0V4M3 8c0 2 10 2 10 0',
   storage: 'M2.5 3h11v3h-11zM3.5 6v7h9V6M6.5 8.5h3',
   api: 'M5.5 4 2 8l3.5 4M10.5 4 14 8l-3.5 4',
+  clipboard: 'M4 3.5h8v10h-8zM6 2.5h4v2h-4z',
+  files: 'M2.5 4h4l1.5 1.5h5.5v7.5h-11zM8 11V8M6.5 9.3 8 7.8l1.5 1.5',
+  keyboard: 'M2 4.5h12v7h-12zM4.5 7v.1M7 7v.1M9 7v.1M11.5 7v.1M5 9.3h6',
+  keycap: 'M3 3h10v10h-10zM6 10h4',
+  expand: 'M3 6V3h3M10 3h3v3M13 10v3h-3M6 13H3v-3',
 } as const
 
 /** Names of the icons in the set. */

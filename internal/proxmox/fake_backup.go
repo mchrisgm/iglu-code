@@ -26,6 +26,7 @@ type fakeBackup struct {
 func (f *Fake) BackupJobs(_ context.Context) ([]BackupJob, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.runJobs()
 	out := make([]BackupJob, 0, len(f.jobs))
 	for _, id := range slices.Sorted(maps.Keys(f.jobs)) {
 		out = append(out, BackupJob{ID: id, Comment: f.jobs[id].Get("comment")})
@@ -41,9 +42,7 @@ func (f *Fake) Job(id string) (url.Values, bool) {
 	return v, ok
 }
 
-// SetBackupJob implements API. As if the job had already run once, and a verify
-// job after it, each container it names that has no backup on its storage gets
-// one, so mock mode has backups to show and restore.
+// SetBackupJob implements API.
 func (f *Fake) SetBackupJob(_ context.Context, id string, values url.Values, exists bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -52,25 +51,39 @@ func (f *Fake) SetBackupJob(_ context.Context, id string, values url.Values, exi
 		return &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: fmt.Sprintf("backup job '%s' exists: %t", id, ok)}
 	}
 	f.jobs[id] = maps.Clone(values)
-	storage := values.Get("storage")
-	for _, part := range strings.Split(values.Get("vmid"), ",") {
-		vmid, err := strconv.Atoi(part)
-		if err != nil {
-			continue
-		}
-		c, ok := f.containers[vmid]
-		if !ok || slices.ContainsFunc(f.backups, func(b fakeBackup) bool { return b.VMID == vmid && b.storage == storage }) {
-			continue
-		}
-		at := time.Now().UTC() // after the container was made, as a real backup is
-		f.backUp(c, storage, "", at)
-		last := &f.backups[len(f.backups)-1]
-		last.Verification, last.VerifiedAt = "ok", at
-	}
+	f.runJobs()
 	return nil
 }
 
+// runJobs gives each container a job names its first backup on the job's
+// storage, as if the job had run once since it was made and a verify job after
+// it, so mock mode has backups to show and restore. A container with the number
+// of a deleted one is a new one. f.mu is held.
+func (f *Fake) runJobs() {
+	for _, id := range slices.Sorted(maps.Keys(f.jobs)) {
+		storage := f.jobs[id].Get("storage")
+		for _, part := range strings.Split(f.jobs[id].Get("vmid"), ",") {
+			vmid, err := strconv.Atoi(part)
+			if err != nil {
+				continue
+			}
+			c, ok := f.containers[vmid]
+			if !ok || c.backedUp[storage] {
+				continue
+			}
+			at := time.Now().UTC() // after the container was made, as a real backup is
+			f.backUp(c, storage, "", at)
+			last := &f.backups[len(f.backups)-1]
+			last.Verification, last.VerifiedAt = "ok", at
+		}
+	}
+}
+
 func (f *Fake) backUp(c *FakeContainer, storage, notes string, at time.Time) {
+	if c.backedUp == nil {
+		c.backedUp = map[string]bool{}
+	}
+	c.backedUp[storage] = true
 	f.backups = append(f.backups, fakeBackup{
 		Backup:  Backup{Volid: fmt.Sprintf("%s:backup/%s/%d/%s", storage, map[bool]string{false: "ct", true: "vm"}[c.VM], c.VMID, at.Format(time.RFC3339)), VMID: c.VMID, Time: at, Size: 2 << 30, Notes: notes},
 		storage: storage, vm: c.VM, config: cloneValues(c.Config), disks: maps.Clone(c.Disks),

@@ -233,11 +233,15 @@ WITH RECURSIVE newest AS (
     SELECT n.igloo_id, n.igloo_name, n.user_id FROM newest p CROSS JOIN LATERAL (
         SELECT e.igloo_id, e.igloo_name, e.user_id FROM command_events e WHERE e.igloo_id > p.igloo_id
         ORDER BY e.igloo_id, e.at DESC, e.id DESC LIMIT 1) n
+), recorded AS (
+    SELECT c.igloo_id, c.igloo_name, c.user_id FROM newest c
+    UNION ALL (SELECT DISTINCT ON (d.igloo_id) d.igloo_id, d.igloo_name, d.owner_id FROM desktop_sessions d ORDER BY d.igloo_id, d.started_at DESC)
 )
 SELECT n.igloo_id, n.igloo_name, u.display_name AS owner_name
-FROM newest n JOIN users u ON u.id = n.user_id
+FROM recorded n JOIN users u ON u.id = n.user_id
 WHERE strpos(lower(n.igloo_name), lower($1::text)) > 0
-  AND ($2::uuid IS NULL OR n.igloo_id IN (SELECT e.igloo_id FROM command_events e WHERE e.user_id = $2))
+  AND ($2::uuid IS NULL OR n.igloo_id IN (SELECT e.igloo_id FROM command_events e WHERE e.user_id = $2
+       UNION SELECT d.igloo_id FROM desktop_sessions d WHERE $2 IN (d.owner_id, d.user_id)))
 ORDER BY n.igloo_name, n.igloo_id
 LIMIT 50
 `
@@ -253,8 +257,9 @@ type CommandIgloosRow struct {
 	OwnerName string
 }
 
-// Igloos with recorded commands, by name. The table is big, so it takes each
-// igloo's newest row by the (igloo_id, at) index instead of reading them all.
+// Igloos with recorded commands or desktops, by name. The table of commands is
+// big, so it takes each igloo's newest row by the (igloo_id, at) index instead
+// of reading them all.
 func (q *Queries) CommandIgloos(ctx context.Context, arg CommandIgloosParams) ([]CommandIgloosRow, error) {
 	rows, err := q.db.Query(ctx, commandIgloos, arg.Q, arg.UserID)
 	if err != nil {

@@ -45,7 +45,7 @@ const (
 	mostTunnels = 100
 	// mostCommands is how many commands one person may have connected, and
 	// allCommands how many everyone may on one server. The same limits hold
-	// for SSH connections, counted apart.
+	// for SSH connections and for desktops, each counted apart.
 	mostCommands, allCommands = 20, 1000
 )
 
@@ -58,17 +58,35 @@ const (
 	Unchecked  = "unchecked"   // the checks failed for too long
 	// Unreachable is an SSH connection that never reached its igloo.
 	Unreachable = "unreachable"
+	// Changed is a desktop whose copying, files or recording the policies set
+	// otherwise now: they are fixed when it opens. NotRecorded is one that
+	// must be recorded and was not, and TooMuch one that filled its drive.
+	Changed     = "settings_changed"
+	NotRecorded = "not_recorded"
+	TooMuch     = "drive_full"
 	// The others come from the TunnelsToCut and CloseLostTunnels queries:
 	// killed, not_owner, quarantined, emergency_stop, site_closed and
 	// server_stopped.
 	killed = "killed"
 )
 
+// The kinds of connection held here, as in the tunnels table: a port or a site
+// of the iglu command, one through the SSH gateway (spec §26.3), and a desktop in
+// the browser (spec §12.18).
+const (
+	KindTunnel  = "tunnel"
+	KindSSH     = "ssh"
+	KindDesktop = "desktop"
+)
+
 // Object is what the audit log calls t: the first word of its actions, such
 // as tunnel.close, and the type of their target.
 func (t Tunnel) Object() string {
-	if t.SSH {
+	switch t.Kind {
+	case KindSSH:
 		return "ssh_session"
+	case KindDesktop:
+		return "desktop_session"
 	}
 	return "tunnel"
 }
@@ -95,14 +113,13 @@ func (t Tunnel) Details() map[string]any {
 // Caller is who opened the WebSocket, and with which sign-in.
 type Caller struct{ UserID, TokenID string }
 
-// Tunnel is one port or site a command has open, or had, or one connection
-// through the SSH gateway (spec §26.3).
+// Tunnel is one connection of any kind that is open, or was.
 type Tunnel struct {
 	ID, IglooID, UserID string
+	Kind                string
 	// KeyID is the registered key an SSH connection came with, and empty for
-	// the command's tunnels. An SSH connection has no Port and no SiteID.
+	// the others. Only the command's tunnels have a Port or a SiteID.
 	KeyID string
-	SSH   bool
 	// SiteID is set for a hosted site, and Port 0 for one without an app.
 	SiteID            string
 	Port              int
@@ -126,6 +143,7 @@ type Service struct {
 	pool     *pgxpool.Pool
 	seats    live.Seats
 	sshSeats live.Seats
+	desktops live.Seats
 	mu       sync.Mutex
 	commands map[*command]struct{}
 	checked  time.Time   // the last pass that worked
@@ -135,8 +153,8 @@ type Service struct {
 
 // New returns the service over pool.
 func New(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool, Now: time.Now, commands: map[*command]struct{}{},
-		seats: live.Seats{PerUser: mostCommands, Total: allCommands}, sshSeats: live.Seats{PerUser: mostCommands, Total: allCommands}}
+	seats := func() live.Seats { return live.Seats{PerUser: mostCommands, Total: allCommands} }
+	return &Service{pool: pool, Now: time.Now, commands: map[*command]struct{}{}, seats: seats(), sshSeats: seats(), desktops: seats()}
 }
 
 // command is one iglu command's WebSocket.
@@ -159,12 +177,29 @@ type held struct {
 	id      pgtype.UUID
 	igloo   pgtype.UUID
 	in, out atomic.Int64
-	saved   int64 // in and out when last saved
+	saved   int64 // in and out when last asked whether it was used
 	ctx     context.Context
 	cancel  context.CancelFunc
 	once    sync.Once
 	why     string
 	ports   openPorts // the ports an SSH connection forwards now
+	// check asks whether the policies still allow it: a refusal ends it, and so
+	// does an ended with its reason.
+	check func(ctx context.Context) error
+	// worked is set by a desktop whose person did something: its picture moves
+	// by itself.
+	worked atomic.Bool
+}
+
+// used says whether someone was at work through h since it was last asked. Only
+// the pass asks.
+func (h *held) used(now int64) bool {
+	if h.Kind == KindDesktop {
+		return h.worked.Swap(false)
+	}
+	moved := now > h.saved
+	h.saved = now
+	return moved
 }
 
 func (h *held) now() Tunnel {
@@ -458,7 +493,7 @@ func (c *command) hold(ctx context.Context, q *store.Queries, t target, ig store
 	if err := underStop(ctx, q, ig); err != nil {
 		return nil, err
 	}
-	row := store.InsertTunnelParams{Kind: "tunnel", UserID: ig.OwnerID, IglooID: ig.ID, TokenID: c.token, SiteID: site.ID, Now: at(c.s.Now())}
+	row := store.InsertTunnelParams{Kind: KindTunnel, UserID: ig.OwnerID, IglooID: ig.ID, TokenID: c.token, SiteID: site.ID, Now: at(c.s.Now())}
 	if port > 0 {
 		row.Port = pgtype.Int4{Int32: int32(port), Valid: true} //nolint:gosec // PortAllowed bounds it
 	}
@@ -466,7 +501,8 @@ func (c *command) hold(ctx context.Context, q *store.Queries, t target, ig store
 	if err != nil {
 		return nil, err
 	}
-	h := &held{Tunnel: Tunnel{ID: id.String(), IglooID: ig.ID.String(), UserID: c.caller.UserID, Port: port}, id: id, igloo: ig.ID}
+	h := &held{Tunnel: Tunnel{ID: id.String(), IglooID: ig.ID.String(), UserID: c.caller.UserID, Kind: KindTunnel, Port: port}, id: id, igloo: ig.ID}
+	h.check = func(ctx context.Context) error { return c.s.allowed(ctx, h.igloo, port, port == 0) }
 	if site.ID.Valid {
 		h.SiteID = site.ID.String()
 	}
@@ -483,8 +519,11 @@ func (c *command) keep(key string, h *held) {
 }
 
 func (h *held) gauge() prometheus.Gauge {
-	if h.SSH {
+	switch h.Kind {
+	case KindSSH:
 		return metrics.SSHSessionsActive
+	case KindDesktop:
+		return metrics.DesktopSessionsActive
 	}
 	return metrics.TunnelsActive
 }
@@ -622,8 +661,7 @@ func (s *Service) pass(ctx context.Context, now time.Time) error {
 		in, out := h.in.Load(), h.out.Load()
 		save.Ids, save.BytesIn, save.BytesOut = append(save.Ids, h.id), append(save.BytesIn, in), append(save.BytesOut, out)
 		by[h.id] = h
-		if in+out > h.saved { // only this pass reads or writes saved
-			h.saved = in + out
+		if h.used(in + out) {
 			active = append(active, h.igloo)
 		}
 	}
@@ -649,12 +687,10 @@ func (s *Service) pass(ctx context.Context, now time.Time) error {
 	}
 	s.policies = now
 	for h, c := range open {
-		check := func() error { return s.allowed(ctx, h.igloo, h.Port, h.Port == 0) }
-		if h.SSH {
-			check = func() error { return s.portsAllowed(ctx, h) }
-		}
-		err := check()
-		if _, no := errors.AsType[*refusal](err); no {
+		err := h.check(ctx)
+		if why, over := errors.AsType[ended](err); over {
+			c.cut(h, string(why))
+		} else if _, no := errors.AsType[*refusal](err); no {
 			c.cut(h, NotAllowed)
 		} else if err != nil {
 			return fmt.Errorf("tunnel: policies: %w", err)
@@ -690,7 +726,7 @@ func (s *Service) signIns(ctx context.Context, q *store.Queries, now time.Time) 
 }
 
 func fromRow(t store.Tunnel) Tunnel {
-	out := Tunnel{ID: t.ID.String(), IglooID: t.IglooID.String(), UserID: t.UserID.String(), Port: int(t.Port.Int32), BytesIn: t.BytesIn, BytesOut: t.BytesOut, Reason: t.CloseReason, SSH: t.Kind == "ssh"}
+	out := Tunnel{ID: t.ID.String(), IglooID: t.IglooID.String(), UserID: t.UserID.String(), Port: int(t.Port.Int32), BytesIn: t.BytesIn, BytesOut: t.BytesOut, Reason: t.CloseReason, Kind: t.Kind}
 	if t.SiteID.Valid {
 		out.SiteID = t.SiteID.String()
 	}

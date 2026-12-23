@@ -23,7 +23,6 @@ import (
 	"path/filepath"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
@@ -105,6 +104,9 @@ type Server struct {
 	SMI  func(ctx context.Context) ([]byte, error)
 	gpus gpuState
 
+	// Windows is set in a Windows igloo (spec §12.18), and nil in a Linux one.
+	Windows *Windows
+
 	// changing is held for reading by the calls that a restart would cut
 	// short, and for writing while the agent replaces itself.
 	changing sync.RWMutex
@@ -159,55 +161,29 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /status", s.status)
 	mux.HandleFunc("POST /heartbeat", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
-	mux.HandleFunc("POST /sync", func(w http.ResponseWriter, r *http.Request) {
-		s.Commands.Drain(r.Context()) // the igloo may stop next
-		s.Sync()
-		w.WriteHeader(http.StatusNoContent)
-	})
-	mux.HandleFunc("POST /apply-config", s.applyConfig)
-	mux.HandleFunc("POST /apply-secrets", s.applySecrets)
-	mux.HandleFunc("POST /apply-data", s.applyData)
 	mux.HandleFunc("GET /data/test", s.testData)
 	mux.HandleFunc("POST /clone", s.clone)
 	mux.HandleFunc("GET /clone", s.cloneProgress)
 	mux.HandleFunc("POST /pr", s.updatePR)
 	mux.HandleFunc("POST /init-repo", s.initRepo)
-	mux.HandleFunc("POST /run-setup", s.runSetup)
 	mux.HandleFunc("GET /pins", s.pins)
 	mux.HandleFunc("GET /disk-usage", s.diskUsage)
-	mux.HandleFunc("GET /logs/stream", s.logStream)
-	mux.HandleFunc("POST /patch", s.patch)
-	mux.HandleFunc("POST /runtimes/apply", s.applyRuntimes)
-	mux.HandleFunc("POST /apps/apply", s.applyApps)
-	mux.HandleFunc("POST /editor", s.setEditor)
-	mux.HandleFunc("POST /hooks/apply", s.applyHooks)
 	mux.HandleFunc("GET /work-archive", s.archive)
 	mux.HandleFunc("POST /work-archive", s.restore)
 	mux.HandleFunc("GET /stats/stream", s.statsStream)
 	mux.HandleFunc("GET /ps", s.ps)
-	mux.HandleFunc("GET /gpu", s.gpu)
 	mux.HandleFunc("POST /rotate", s.rotate)
-	mux.HandleFunc("POST /sanitise", s.sanitise)
 	mux.HandleFunc("GET /files", s.files)
 	mux.HandleFunc("GET /file", s.file)
 	mux.HandleFunc("GET /shared/files", s.sharedFiles)
 	mux.HandleFunc("GET /shared/file", s.sharedFile)
-	mux.HandleFunc("GET /shared/log", s.sharedLog)
-	mux.HandleFunc("GET /ports", s.listeningPorts)
-	mux.HandleFunc("POST /tunnel", s.tunnel)
-	mux.HandleFunc("POST /ssh/session", s.sshSession)
-	mux.HandleFunc("POST /settings-sync/export", s.exportSettings)
-	mux.HandleFunc("POST /settings-sync/import", s.importSettings)
-	mux.HandleFunc("POST /settings-sync/extension", s.installExtension)
-	mux.HandleFunc("POST /dotfiles", s.dotfiles)
-	mux.HandleFunc("POST /sites/apply", s.applySites)
-	mux.HandleFunc("POST /sites/snapshot", s.snapshot)
 	mux.HandleFunc("POST /downloads/stage", s.stage)
-	mux.HandleFunc("POST /jobs/start", s.startJob)
-	mux.HandleFunc("POST /jobs/{id}/cancel", s.cancelJob)
-	mux.HandleFunc("POST /jobs/freeze", s.freezeJobs)
-	mux.HandleFunc("GET /jobs/{id}/log", s.jobLog)
 	mux.HandleFunc("POST /agent/update", s.update)
+	if s.Windows != nil {
+		s.Windows.routes(s, mux)
+	} else {
+		s.linuxRoutes(mux)
+	}
 	if s.Dir != "" {
 		if raw, err := os.ReadFile(filepath.Join(s.Dir, prevControlFile)); err == nil && len(raw) == 32 {
 			s.prevHash = raw
@@ -230,23 +206,58 @@ func (s *Server) Handler() http.Handler {
 	})
 }
 
+// linuxRoutes are the routes of a Linux igloo that need its systemd, its shells or
+// its package manager; Windows.routes has a Windows igloo's.
+func (s *Server) linuxRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /sync", func(w http.ResponseWriter, r *http.Request) {
+		s.Commands.Drain(r.Context()) // the igloo may stop next
+		s.Sync()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("POST /apply-config", s.applyConfig)
+	mux.HandleFunc("POST /apply-secrets", s.applySecrets)
+	mux.HandleFunc("POST /apply-data", s.applyData)
+	mux.HandleFunc("POST /run-setup", s.runSetup)
+	mux.HandleFunc("GET /logs/stream", s.logStream)
+	mux.HandleFunc("POST /patch", s.patch)
+	mux.HandleFunc("POST /runtimes/apply", s.applyRuntimes)
+	mux.HandleFunc("POST /apps/apply", s.applyApps)
+	mux.HandleFunc("POST /editor", s.setEditor)
+	mux.HandleFunc("POST /hooks/apply", s.applyHooks)
+	mux.HandleFunc("GET /gpu", s.gpu)
+	mux.HandleFunc("POST /sanitise", s.sanitise)
+	mux.HandleFunc("GET /shared/log", s.sharedLog)
+	mux.HandleFunc("GET /ports", s.listeningPorts)
+	mux.HandleFunc("POST /tunnel", s.tunnel)
+	mux.HandleFunc("POST /ssh/session", s.sshSession)
+	mux.HandleFunc("POST /settings-sync/export", s.exportSettings)
+	mux.HandleFunc("POST /settings-sync/import", s.importSettings)
+	mux.HandleFunc("POST /settings-sync/extension", s.installExtension)
+	mux.HandleFunc("POST /dotfiles", s.dotfiles)
+	mux.HandleFunc("POST /sites/apply", s.applySites)
+	mux.HandleFunc("POST /sites/snapshot", s.snapshot)
+	mux.HandleFunc("POST /jobs/start", s.startJob)
+	mux.HandleFunc("POST /jobs/{id}/cancel", s.cancelJob)
+	mux.HandleFunc("POST /jobs/freeze", s.freezeJobs)
+	mux.HandleFunc("GET /jobs/{id}/log", s.jobLog)
+}
+
 func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 	st := agentapi.Status{Version: s.Version, Protocol: agentapi.Protocol, UptimeSeconds: int64(s.Now().Sub(s.Started).Seconds()), Repos: []agentapi.RepoStatus{}, PackageDrift: s.takeDrift()}
 	if s.Git.Run != nil {
 		st.Repos, st.ReposUnread = s.Git.status(r.Context())
 	}
-	st.Apps = s.Apps.lastStates(r.Context())
+	if s.Windows != nil {
+		st.Desktop, st.Apps = s.Windows.state(), s.Windows.apps(r.Context())
+	} else {
+		st.Apps = s.Apps.lastStates(r.Context())
+	}
 	st.KeptWorkingAt, st.EditorHash, st.HooksHash, st.HookBlocks = s.keptWorking(), s.editorHash(), s.hooksHash(), s.hookBlocks()
 	st.SecretEvents = s.secretEvents()
 	if s.Jobs != nil {
 		st.Jobs = s.Jobs.going()
 	}
-	var fs syscall.Statfs_t
-	if err := syscall.Statfs(s.Root, &fs); err == nil {
-		bsize := uint64(fs.Bsize) //nolint:gosec // block sizes are positive
-		st.DiskTotal = fs.Blocks * bsize
-		st.DiskUsed = (fs.Blocks - fs.Bfree) * bsize
-	}
+	st.DiskTotal, st.DiskUsed = diskSpace(s.Root)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(st)
 }

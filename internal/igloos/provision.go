@@ -482,7 +482,7 @@ func (b *build) run(ctx context.Context) error {
 		}
 	}
 	err = b.do(ctx, "firewall", "Closing the firewall", func() error {
-		rules, err := svc.firewall(ctx, b.p.network, b.id, plan.SettingsJson)
+		rules, err := svc.firewall(ctx, b.p.network, b.id, plan.WorkspaceKind, plan.SettingsJson)
 		if err == nil && vm {
 			err = pve.AllowAddress(ctx, node, vmid, plan.Ip.String())
 		}

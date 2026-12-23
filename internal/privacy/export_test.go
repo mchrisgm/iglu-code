@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -47,6 +49,7 @@ func TestAnExportHoldsThePersonsRecordsAndAuditEvents(t *testing.T) {
 		audit.Event{Actor: audit.Actor{UserID: bob, Display: "Bob"}, Action: "igloo.create", Outcome: audit.Success},
 		audit.Event{Actor: audit.Actor{UserID: bob, Display: "Bob"}, Action: "command_audit.read", TargetType: "user", TargetID: ana, Outcome: audit.Success, Details: map[string]any{"reason": "Case 42"}},
 		audit.Event{Actor: audit.Actor{UserID: ana, Display: "Ana"}, Action: "command_audit.read", TargetType: "user", TargetID: bob, Outcome: audit.Success},
+		audit.Event{Actor: audit.Actor{UserID: bob, Display: "Bob"}, Action: "session_recording.list", TargetType: "user", TargetID: ana, Outcome: audit.Success, Details: map[string]any{"reason": "Case 42"}},
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +64,7 @@ func TestAnExportHoldsThePersonsRecordsAndAuditEvents(t *testing.T) {
 		}
 		return all
 	}
-	if got := did(x); !slices.Equal(got, []string{"Ana igloo.create", "Bob user.suspend", "Bob command_audit.read", "Ana command_audit.read"}) {
+	if got := did(x); !slices.Equal(got, []string{"Ana igloo.create", "Bob user.suspend", "Bob command_audit.read", "Ana command_audit.read", "Bob session_recording.list"}) {
 		t.Errorf("audit events = %v, want Ana's own and those about her", got)
 	}
 	if !strings.Contains(string(x.Sections["groups"]), "Quants") || strings.Contains(string(x.Sections["notifications"]), "Bob") {
@@ -104,6 +107,17 @@ func TestAnExportHoldsThePersonsRecordsAndAuditEvents(t *testing.T) {
 	if x.IncludeCommands(json.RawMessage(`[]`), ""); x.NotIncluded[CommandEvents] != "" {
 		t.Errorf("with all commands: not included = %v", x.NotIncluded)
 	}
+	if !strings.Contains(x.NotIncluded[SessionRecordings], "co-approval") || !strings.Contains(own.NotIncluded[SessionRecordings], "never") {
+		t.Errorf("recordings: %q, and in her own download %q", x.NotIncluded[SessionRecordings], own.NotIncluded[SessionRecordings])
+	}
+	recording := filepath.Join(t.TempDir(), "r")
+	if err := os.WriteFile(recording, []byte("4.sync,1.0;"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	x.IncludeRecordings(json.RawMessage(`[{"igloo":"win"}]`), map[string]string{"session_recordings/1.guac": recording}, "one did not fit")
+	if !strings.Contains(string(x.Sections[SessionRecordings]), "win") || x.NotIncluded[SessionRecordings] != "one did not fit" {
+		t.Errorf("with recordings: %s, not included = %v", x.Sections[SessionRecordings], x.NotIncluded)
+	}
 	if _, err := svc.Collect(ctx, "00000000-0000-0000-0000-000000000009", false); !errors.Is(err, ErrNoPerson) {
 		t.Errorf("unknown person: %v", err)
 	}
@@ -113,7 +127,7 @@ func TestAnExportHoldsThePersonsRecordsAndAuditEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	z, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
-	if err != nil || len(z.File) != 2 {
+	if err != nil || len(z.File) != 3 {
 		t.Fatalf("zip: %v, %d files", err, len(z.File))
 	}
 	read := func(i int) string {
@@ -124,6 +138,9 @@ func TestAnExportHoldsThePersonsRecordsAndAuditEvents(t *testing.T) {
 	var back Export
 	if err := json.Unmarshal([]byte(read(0)), &back); err != nil || back.Subject != ana {
 		t.Errorf("export.json: %v %q", err, back.Subject)
+	}
+	if got := read(2); z.File[2].Name != "session_recordings/1.guac" || got != "4.sync,1.0;" {
+		t.Errorf("the recording is %s: %q", z.File[2].Name, got)
 	}
 	html := read(1)
 	if !strings.Contains(html, "Quants") || strings.Contains(html, "<b>Ames</b>") || !strings.Contains(html, "&lt;b&gt;Ames") {

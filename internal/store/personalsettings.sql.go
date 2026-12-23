@@ -19,7 +19,7 @@ WHERE i.id = p.igloo_id AND p.igloo_id IN (
       AND NOT EXISTS (SELECT 1 FROM ops_stop_items o JOIN ops_freezes f ON f.stop_id = o.stop_id WHERE o.igloo_id = j.id AND f.lifted_at IS NULL)
       AND (q.files_due OR q.extensions_due OR q.repo_extensions_due OR q.dotfiles_due OR q.exported_at <= $3)
     ORDER BY q.busy_until LIMIT $4 FOR UPDATE OF q SKIP LOCKED)
-RETURNING p.igloo_id, p.saved_hash, p.missing_extensions, p.files_due, p.extensions_due, p.dotfiles_due, p.tries, p.problem, p.exported_at, p.busy_until, p.repo_extensions_due, i.id, i.owner_id, i.name, i.description, i.kind, i.workspace_kind, i.node, i.apps_json, i.gpu_json, i.pr_ref_json, i.template_id, i.template_version, i.vmid, i.ip, i.mac, i.status, i.status_at, i.status_detail, i.error, i.settings_json, i.settings_hash, i.billing_group_id, i.agent_token_hash, i.agent_cert_fingerprint, i.agent_version, i.repo_refs_json, i.legal_hold, i.quarantine_json, i.saved_at, i.archive_ref, i.created_at, i.last_active_at, i.expires_at, i.agent_control_sealed, i.short_id, i.delivered_secrets, i.project_id, i.data_files_hash, i.policy_versions_json, i.wait_action, i.wait_save_point, i.wait_group_id, i.wait_reason, i.wait_since, i.wait_until, i.wait_priority, i.restore_from, i.practice, i.practice_tutorial, i.network_cut_at, i.moved_from, i.runtimes_json, i.scm_providers, i.save_points_bytes, i.finish_after_jobs, i.backups_bytes, i.backup_gap_since, i.duplicate_from, i.import_node, i.archived_at, i.archive_vmid, i.archive_node, i.archive_ip, i.archive_bytes, i.archive_notice, i.archive_notice_at, i.archive_is_backup, i.vmid_at, i.agent_protocol, i.programs_point, i.agent_rolled_back, i.wait_gpu
+RETURNING p.igloo_id, p.saved_hash, p.missing_extensions, p.files_due, p.extensions_due, p.dotfiles_due, p.tries, p.problem, p.exported_at, p.busy_until, p.repo_extensions_due, i.id, i.owner_id, i.name, i.description, i.kind, i.workspace_kind, i.node, i.apps_json, i.gpu_json, i.pr_ref_json, i.template_id, i.template_version, i.vmid, i.ip, i.mac, i.status, i.status_at, i.status_detail, i.error, i.settings_json, i.settings_hash, i.billing_group_id, i.agent_token_hash, i.agent_cert_fingerprint, i.agent_version, i.repo_refs_json, i.legal_hold, i.quarantine_json, i.saved_at, i.archive_ref, i.created_at, i.last_active_at, i.expires_at, i.agent_control_sealed, i.short_id, i.delivered_secrets, i.project_id, i.data_files_hash, i.policy_versions_json, i.wait_action, i.wait_save_point, i.wait_group_id, i.wait_reason, i.wait_since, i.wait_until, i.wait_priority, i.restore_from, i.practice, i.practice_tutorial, i.network_cut_at, i.moved_from, i.runtimes_json, i.scm_providers, i.save_points_bytes, i.finish_after_jobs, i.backups_bytes, i.backup_gap_since, i.duplicate_from, i.import_node, i.archived_at, i.archive_vmid, i.archive_node, i.archive_ip, i.archive_bytes, i.archive_notice, i.archive_notice_at, i.archive_is_backup, i.vmid_at, i.agent_protocol, i.programs_point, i.agent_rolled_back, i.wait_gpu, i.had_admin
 `
 
 type ClaimIglooPersonalParams struct {
@@ -134,6 +134,7 @@ func (q *Queries) ClaimIglooPersonal(ctx context.Context, arg ClaimIglooPersonal
 			&i.Igloo.ProgramsPoint,
 			&i.Igloo.AgentRolledBack,
 			&i.Igloo.WaitGpu,
+			&i.Igloo.HadAdmin,
 		); err != nil {
 			return nil, err
 		}
@@ -171,10 +172,10 @@ func (q *Queries) DeleteUserDotfiles(ctx context.Context, userID pgtype.UUID) (i
 
 const ensureIglooPersonal = `-- name: EnsureIglooPersonal :exec
 INSERT INTO igloo_personal (igloo_id, exported_at, busy_until)
-SELECT id, $1, $1 FROM igloos WHERE status = 'running' ON CONFLICT DO NOTHING
+SELECT id, $1, $1 FROM igloos WHERE status = 'running' AND workspace_kind <> 'vm_windows' ON CONFLICT DO NOTHING
 `
 
-// Igloos from before settings sync have no row yet.
+// Igloos from before settings sync have no row yet. Windows has none.
 func (q *Queries) EnsureIglooPersonal(ctx context.Context, now pgtype.Timestamptz) error {
 	_, err := q.db.Exec(ctx, ensureIglooPersonal, now)
 	return err

@@ -46,12 +46,20 @@ func (s *Server) stageExport(ctx context.Context, person, by, name string) (Pers
 	var spend func(context.Context) error
 	if person != by && s.commands != nil {
 		session, _ := currentSession(ctx)
-		held, use, err := s.commands.ForExport(ctx, person, by, audit.Event{Actor: s.auditActor(ctx, session), RequestID: RequestID(ctx)})
+		reader := audit.Event{Actor: s.auditActor(ctx, session), RequestID: RequestID(ctx)}
+		held, use, err := s.commands.ForExport(ctx, person, by, reader)
 		if err != nil {
 			return PersonalDataExport{}, err
 		}
 		if spend = use; use != nil {
 			x.IncludeCommands(held.Commands, held.LeftOut)
+			if s.desktops != nil { // one yes covers both (spec §21.1)
+				seen, err := s.desktops.ForExport(ctx, person, held.Why, reader)
+				if err != nil {
+					return PersonalDataExport{}, err
+				}
+				x.IncludeRecordings(seen.Sessions, seen.Files, seen.LeftOut)
+			}
 		}
 	}
 	e, err := s.privacy.Stage(ctx, x, by, name+"-"+time.Now().UTC().Format("20060102")+".zip")

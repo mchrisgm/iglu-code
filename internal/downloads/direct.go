@@ -9,6 +9,7 @@ import (
 
 	"github.com/zricethezav/gitleaks/v8/detect"
 
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 )
 
@@ -22,6 +23,17 @@ type Passed struct {
 	Findings int
 	// Refused says why it may not leave, or is empty.
 	Refused string
+}
+
+// Event is the audit record of a file that left, or did not, through an app of
+// the igloo.
+func (p Passed) Event(owner, igloo, app, name string) audit.Event {
+	e := audit.Event{Actor: audit.Actor{UserID: owner}, Action: "download.direct", TargetType: "igloo", TargetID: igloo, Outcome: audit.Success,
+		Details: map[string]any{"app": app, "file": name, "bytes": p.Size, "findings": p.Findings}}
+	if p.Refused != "" {
+		e.Outcome, e.Details = audit.Denied, map[string]any{"app": app, "file": name, "reason": p.Refused}
+	}
+	return e
 }
 
 // CheckDirect holds a file from an igloo whose downloads are on to the rules

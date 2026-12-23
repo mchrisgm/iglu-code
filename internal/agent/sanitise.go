@@ -12,14 +12,11 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
@@ -452,11 +449,11 @@ func (c *cleaning) asOwner(name string, data []byte, mode os.FileMode) error {
 	if err != nil {
 		return err
 	}
-	owner, ok := info.Sys().(*syscall.Stat_t)
+	uid, gid, ok := ownerOf(info)
 	if !ok {
 		return errors.New("the dev user's home folder has no owner")
 	}
-	return c.home.Lchown(name, int(owner.Uid), int(owner.Gid))
+	return c.home.Lchown(name, uid, gid)
 }
 
 // skeleton puts back the distribution's own start files where the person's
@@ -566,58 +563,4 @@ func (c *cleaning) empty(what, dir string, keep ...string) error {
 		}
 	}
 	return nil
-}
-
-// StopDev ends every program of the dev user, and Docker with its containers,
-// and keeps the services from starting them again.
-func StopDev(ctx context.Context) error {
-	uid, _, err := DevOwner()
-	if err != nil {
-		return err
-	}
-	units := []string{"stop", "docker.socket", "docker.service", "containerd.service"}
-	for _, u := range appUnits {
-		units = append(units, u)
-	}
-	_ = exec.CommandContext(ctx, "systemctl", units...).Run() //nolint:gosec // fixed unit names; one that is not there is fine
-	return stopAll("/proc", uid, syscall.Kill)
-}
-
-// stopAll kills the processes of uid until there are none: one may start
-// another meanwhile.
-func stopAll(proc string, uid int, kill func(int, syscall.Signal) error) error {
-	want := strconv.Itoa(uid)
-	for try := range 50 {
-		left := 0
-		dirs, err := filepath.Glob(filepath.Join(proc, "[0-9]*"))
-		if err != nil {
-			return err
-		}
-		for _, d := range dirs {
-			pid, err := strconv.Atoi(filepath.Base(d))
-			if err != nil {
-				continue
-			}
-			// Not the folder's owner: that is root for a program that hides itself.
-			var mine, ended bool
-			for line := range strings.Lines(readText(filepath.Join(d, "status"))) {
-				if v, ok := strings.CutPrefix(line, "Uid:"); ok {
-					mine = slices.Contains(strings.Fields(v), want)
-				} else if v, ok := strings.CutPrefix(line, "State:"); ok {
-					ended = strings.HasPrefix(strings.TrimSpace(v), "Z") // it waits to be read
-				}
-			}
-			if mine && !ended {
-				left++
-				_ = kill(pid, syscall.SIGKILL)
-			}
-		}
-		if left == 0 {
-			return nil
-		}
-		if try > 0 {
-			time.Sleep(100 * time.Millisecond)
-		}
-	}
-	return errors.New("the dev user's programs do not stop")
 }

@@ -96,6 +96,16 @@ describe('virtual machines', () => {
     expect(fieldsOf(fields, 'lxc').map((f) => f.key)).toEqual(['features.sudo'])
     expect(fieldsOf(fields, 'vm_linux')).toHaveLength(2)
   })
+  it('leaves out what Windows does not have, and records only its desktop', () => {
+    const keys = (kind: 'lxc' | 'vm_windows') =>
+      fieldsOf(
+        ['features.terminal', 'features.docker', 'features.extensions', 'features.sudo', 'workspace.apps', 'workspace.default_app', 'sync.local_ide', 'jobs.jobs', 'hosting.max_exposure', 'gpu.mode', 'audit.command_audit', 'audit.session_recording', 'hygiene.secret_scanning'].map((key) => def({ key })),
+        kind,
+      ).map((f) => f.key)
+    expect(keys('vm_windows')).toEqual(['features.extensions', 'features.sudo', 'audit.session_recording'])
+    expect(keys('lxc')).not.toContain('audit.session_recording')
+    expect(keys('lxc')).toContain('audit.command_audit')
+  })
 })
 
 describe('suggestName', () => {
@@ -199,9 +209,17 @@ describe('recording', () => {
   it('follows the choice, unless a policy requires it', () => {
     const chosen = { 'audit.command_audit': 'commands' }
     const off = { 'audit.command_audit': 'off' }
-    expect(recording(off, ent('audit.command_audit', 'off'))).toEqual({ on: false })
-    expect(recording(chosen, ent('audit.command_audit', 'off'))).toEqual({ on: true })
-    expect(recording(off, ent('audit.command_audit', 'commands', 'Contractor-Basic'))).toEqual({ on: true, from: 'Required by Developers, policy Contractor-Basic v3' })
+    const none = new Map([['audit.command_audit', ent('audit.command_audit', 'off')]])
+    const required = new Map([['audit.command_audit', ent('audit.command_audit', 'commands', 'Contractor-Basic')]])
+    const from = 'Required by Developers, policy Contractor-Basic v3'
+    expect(recording(off, none, 'lxc')).toEqual({ on: false })
+    expect(recording(chosen, none, 'lxc')).toEqual({ on: true })
+    expect(recording(off, required, 'lxc')).toEqual({ on: true, from })
+    // A Windows igloo's desktop is recorded where commands must be.
+    expect(recording(off, required, 'vm_windows')).toEqual({ on: true, from })
+    expect(recording(chosen, none, 'vm_windows')).toEqual({ on: false })
+    expect(recording({ 'audit.session_recording': 'on' }, none, 'vm_windows')).toEqual({ on: true })
+    expect(recording({ 'audit.session_recording': 'on' }, none, 'lxc')).toEqual({ on: false })
   })
 })
 

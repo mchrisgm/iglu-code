@@ -2,26 +2,19 @@ package tunnel
 
 import (
 	"context"
-	"errors"
-	"io"
-	"net/http"
 	"sync"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
-	"github.com/mchrisgm/iglu-code/internal/cliapi"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
-// SSH is one connection through the SSH gateway (spec §26.3). It is held,
-// checked, counted and killed like the iglu command's tunnels, and may forward
-// ports by their rules.
+// SSH is one connection through the SSH gateway (spec §26.3). It may forward
+// ports by the rules of the iglu command's tunnels.
 type SSH struct {
-	c     *command
-	h     *held
-	ig    store.Igloo
-	leave func()
+	*Held
+	ig store.Igloo
 }
 
 // OpenSSH opens a connection to an igloo of user's, which came with the
@@ -29,92 +22,13 @@ type SSH struct {
 // Refusal says why it failed when it is the person's to know. record is as in
 // Serve; when ctx ends, so does the connection.
 func (s *Service) OpenSSH(ctx context.Context, user, key pgtype.UUID, ig store.Igloo, record func(ctx context.Context, opened bool, t Tunnel)) (*SSH, error) {
-	q := store.New(s.pool)
-	if err := ready(ig); err != nil {
-		return nil, err
-	}
-	if err := underStop(ctx, q, ig); err != nil {
-		return nil, err
-	}
-	leave, err := s.sshSeats.Take(user.String())
+	h := &held{Tunnel: Tunnel{UserID: user.String(), KeyID: key.String(), Kind: KindSSH}}
+	h.check = func(ctx context.Context) error { return s.portsAllowed(ctx, h) }
+	x, err := s.hold(ctx, &s.sshSeats, h, "SSH connections", ig, store.InsertTunnelParams{UserID: user, SshKeyID: key}, record)
 	if err != nil {
-		return nil, refused(http.StatusTooManyRequests, "too_many", "You have too many SSH connections open. Close one and try again.")
-	}
-	id, err := q.InsertTunnel(ctx, store.InsertTunnelParams{Kind: "ssh", UserID: user, IglooID: ig.ID, SshKeyID: key, Now: at(s.Now())})
-	if err != nil {
-		leave()
 		return nil, err
 	}
-	c := &command{s: s, caller: Caller{UserID: user.String()}, record: record, open: map[string]*held{}, killed: map[string]bool{}}
-	c.ctx, c.end = context.WithCancelCause(ctx)
-	h := &held{Tunnel: Tunnel{ID: id.String(), IglooID: ig.ID.String(), UserID: user.String(), KeyID: key.String(), SSH: true}, id: id, igloo: ig.ID}
-	c.mu.Lock()
-	c.keep("ssh", h)
-	c.mu.Unlock()
-	s.mu.Lock()
-	s.commands[c] = struct{}{}
-	s.mu.Unlock()
-	return &SSH{c: c, h: h, ig: ig, leave: leave}, nil
-}
-
-// Refusal is what to tell the person about an error of this package, and
-// false for one that is not theirs to know.
-func Refusal(err error) (cliapi.Refusal, bool) {
-	why, ok := errors.AsType[*refusal](err)
-	if !ok {
-		return cliapi.Refusal{}, false
-	}
-	return why.Refusal, true
-}
-
-// Refuse is a refusal with the gateway's own reason.
-func Refuse(code, message string) error { return refused(http.StatusForbidden, code, "%s", message) }
-
-// Stop is a context for OpenSSH that ends when ctx does, with Stopping as the
-// reason in the record.
-func Stop(ctx context.Context) (context.Context, context.CancelFunc) {
-	out, end := context.WithCancelCause(context.WithoutCancel(ctx))
-	stop := context.AfterFunc(ctx, func() { end(ended(Stopping)) })
-	return out, func() { stop(); end(ended(Finished)) }
-}
-
-// Done is closed when Iglu cuts the connection; Why then says what for.
-func (x *SSH) Done() <-chan struct{} { return x.h.ctx.Done() }
-
-// Why is one of this package's reasons. Call it after Done.
-func (x *SSH) Why() string {
-	<-x.h.ctx.Done()
-	x.c.mu.Lock() // close holds it
-	defer x.c.mu.Unlock()
-	if x.h.why != "" {
-		return x.h.why
-	}
-	return x.c.why()
-}
-
-// Close ends the connection and writes that it did, for why unless Iglu had
-// a reason of its own already.
-func (x *SSH) Close(why string) {
-	x.c.end(ended(why))
-	x.c.s.leave(x.c)
-	x.leave()
-}
-
-// In counts what is written to w, towards the igloo.
-func (x *SSH) In(w io.Writer) io.Writer { return counter{w, func(n int) { x.h.in.Add(int64(n)) }} }
-
-// Out counts what is written to w, towards the person's computer.
-func (x *SSH) Out(w io.Writer) io.Writer { return counter{w, func(n int) { x.h.out.Add(int64(n)) }} }
-
-type counter struct {
-	io.Writer
-	add func(n int)
-}
-
-func (c counter) Write(p []byte) (int, error) {
-	n, err := c.Writer.Write(p)
-	c.add(n)
-	return n, err
+	return &SSH{Held: x, ig: ig}, nil
 }
 
 // Dial connects to a port on the igloo's loopback, for ssh -L and -D. The

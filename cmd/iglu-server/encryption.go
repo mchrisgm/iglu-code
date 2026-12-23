@@ -52,9 +52,10 @@ func ownFolders(cfg config, decode atrest.Decode, getenv func(string) string, in
 		folders = append(folders, atrest.Folder{Name: "Download staging until Iglu restarts", Path: inUse, Setting: "storage.staging_path"})
 	}
 	var backups, runtimes string
-	err = errors.Join(err, decode("configio.backup_path", &backups), decode("runtimes.store_dir", &runtimes))
+	desktops, notDesktops := desktopDir(cfg.mock, decode)
+	err = errors.Join(err, notDesktops, decode("configio.backup_path", &backups), decode("runtimes.store_dir", &runtimes))
 	for _, f := range []atrest.Folder{{Name: "Forensic bundles", Path: forensicDir(cfg.mock, getenv)}, {Name: "Configuration backups", Path: backups},
-		{Name: "Runtime store", Path: runtimes}, {Name: "Audit archive", Path: cfg.auditArchive}} {
+		{Name: "Runtime store", Path: runtimes}, {Name: "Audit archive", Path: cfg.auditArchive}, {Name: "Desktop recordings and files", Path: desktops, Setting: "desktop.shared_path"}} {
 		if f.Path != "" {
 			folders = append(folders, f)
 		}

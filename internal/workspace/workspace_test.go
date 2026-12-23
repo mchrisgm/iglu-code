@@ -250,6 +250,31 @@ func TestNoWorkspaceOriginMeansNoOpen(t *testing.T) {
 	}
 }
 
+// Spec §12.18: a Windows igloo has a desktop, on Iglu's own page, and no host.
+func TestAWindowsIglooOpensIglusDesktopPage(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, Config{BaseURL: "https://iglu.example"}) // no workspace origin is needed
+	ada, id, short := f.person(t, "Ada")
+	bob, _, _ := f.person(t, "Bob")
+	if _, err := f.pool.Exec(ctx, "UPDATE igloos SET workspace_kind = 'vm_windows' WHERE id = $1", id); err != nil {
+		t.Fatal(err)
+	}
+	for _, app := range []string{"", "desktop"} {
+		if link, err := f.Open(ctx, ada, id, browser, app); err != nil || link != "https://iglu.example/desktop/"+id {
+			t.Errorf("open %q = %s, %v", app, link, err)
+		}
+	}
+	if _, err := f.Open(ctx, ada, id, browser, "vscode"); !errors.Is(err, ErrNoApp) {
+		t.Errorf("VS Code: %v", err)
+	}
+	if _, err := f.Open(ctx, bob, id, browser, ""); !errors.Is(err, ErrNotFound) {
+		t.Errorf("someone else: %v", err)
+	}
+	if _, _, ok := parseSite(short + "--desktop"); ok {
+		t.Error("the desktop has a host")
+	}
+}
+
 func TestCodeServerProxyDropsCredentials(t *testing.T) {
 	var got http.Header
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got = r.Header.Clone() }))

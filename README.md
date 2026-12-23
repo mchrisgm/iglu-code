@@ -89,6 +89,7 @@ In this order. Each guide names what it needs from the one before.
 |---|---|
 | Building templates, scanning them and the monthly rebuild | [Template versions](docs/admin/templates.md) |
 | Igloos that are virtual machines: allowing them, saving running programs, what differs | [Virtual machine igloos](docs/admin/vm-igloos.md) |
+| Igloos with Windows: licences, the desktop gateway, building the template, recording | [Windows igloos](docs/admin/windows-igloos.md), [Licensing decisions for IT](#licensing-decisions-for-it) |
 | Igloos with a graphics card: preparing the nodes, sharing or splitting cards, policies, driver updates | [Graphics cards](docs/admin/gpu.md) |
 | Letting people share the igloos they set up as templates | [Team templates](docs/admin/team-templates.md) |
 | Making tickets of requests and problem reports, and deciding on them there | [Ticketing](docs/admin/ticketing.md) |
@@ -261,6 +262,8 @@ wins. A value that is not valid stops the server from starting.
 | `REQUIRE_FOUR_EYES` | `true` | `admins.require_four_eyes`: When on, a change to policies, roles, settings marked for it and the catalogues waits as a change request until someone else with the approver role approves it. Turn it off only in a small deployment that cannot spare a second person: every change then applies at once, and the admin pages say so. Until two people can approve, Iglu is in bootstrap mode and changes apply at once whatever this says. |
 | `REQUIRE_ENCRYPTED_STORAGE` | `false` | `storage.require_encrypted`: Iglu makes igloos only on nodes whose igloo storage was found encrypted in the last 7 days, and does not start when that storage, the backup or archive storage or a folder of its own was not. Iglu refuses to turn this on until every one of them is. |
 | `IGLU_DOWNLOAD_STAGING_PATH` | `""` | `storage.staging_path`: The absolute path of the folder on the Iglu host where files wait while a download is approved. Put it on an encrypted volume, and with several Iglu servers on one they share. Empty means nobody can ask for a download, and direct ones pass through the system's temporary folder. Files waiting in the old folder do not move along. |
+| `IGLU_GUACD` | `"127.0.0.1:4822"` | `desktop.guacd_address`: The host name and port of guacd, Apache Guacamole's gateway, which shows a Windows igloo's desktop in the browser. The connection between Iglu and guacd is not encrypted, so run guacd on Iglu's own host, or on a network that only the two use. |
+| `IGLU_DESKTOP_PATH` | `""` | `desktop.shared_path`: The absolute path of a folder where guacd writes recorded desktop sessions, and where files wait on their way between a browser and a Windows igloo. Iglu and guacd must both reach it by this path and run as the same user. Put it on an encrypted volume of its own, and with several Iglu servers on one they share. While it is empty, a desktop that must be recorded does not open, and no files move. Earlier recordings stay in their old folder. |
 | `PVE_URL` | `""` | `cluster.pve_url`: The address of the Proxmox VE API, such as https://pve1.firm.example:8006. Iglu creates and runs igloos through it. The API token's secret is set in the environment as IGLU_PVE_TOKEN_SECRET. Leave empty until Proxmox is connected; no igloo can be created before. |
 | `PVE_TOKEN_ID` | `""` | `cluster.pve_token_id`: The API token Iglu signs in to Proxmox with, written user@realm!token-name. Give it only the privileges in the admin guide, on the igloo pool. |
 | `PVE_VERIFY_TLS` | `true` | `cluster.pve_verify_tls`: When on, Iglu checks the Proxmox API's certificate against the system's trusted roots, or against the CA bundle below if one is set. Turn it off only on a test cluster: anyone between Iglu and Proxmox could then read the API token. |
@@ -649,6 +652,36 @@ investigation, and is no guarantee. It is also monitoring of staff: review it wi
 before you turn it on. [Command audit](docs/admin/command-audit.md) says what is recorded, who can
 read it and what it misses.
 
+In a Windows igloo the screen is recorded in place of commands ([Windows igloos](docs/admin/windows-igloos.md#recording)).
+
+## Licensing decisions for IT
+
+Linux igloos need no licence from Microsoft. [Windows igloos](docs/admin/windows-igloos.md) do, and whoever runs
+Iglu has to settle it before the first one. Microsoft counts them as virtual desktops on your own servers. This is
+a summary to prepare that talk with your licence partner. Your agreement and Microsoft's
+[Product Terms](https://www.microsoft.com/licensing/terms/) decide.
+
+**1. Windows 11 or Windows Server, and who holds the licence?**
+
+| Choice | What it takes | Fits | `windows.licensing_model` |
+|---|---|---|---|
+| Windows 11, for each person | A subscription that includes virtual desktops: Windows Enterprise E3 or E5, Microsoft 365 F3, E3 or E5, or Windows VDA E3 or E5 | Most firms. Microsoft's guidance lets a licensed person use up to four virtual machines, from any device | `subscription_per_person` |
+| Windows 11, for each device | Windows VDA for the device people sit at, or Windows Enterprise on it with Software Assurance | Shared computers with many users | `vda_per_device` |
+| Windows Server | Windows Server for the cores of every node it may run on, with a client access licence (CAL) for Windows Server and one for Remote Desktop Services (RDS), for each person or device | Programs that run on a server edition, where you own those licences already | `server_rds` |
+
+Microsoft explains the first two in [Windows 11 licensing for virtual
+desktops](https://www.microsoft.com/licensing/guidance/Windows-11-Licensing-for-Virtual-Desktops), and the last in
+[RDS client access licences](https://learn.microsoft.com/windows-server/remote/remote-desktop-services/rds-client-access-license).
+
+**2. How will Windows be activated?** Igloos join no domain and are not registered in Entra. Iglu lets them reach a Key
+Management Service (KMS) of your own. Name its address in `windows.activation_server`.
+
+**3. How many igloos do the licences cover?** Enter it in `windows.licences`. Iglu counts the Windows igloos, saved
+ones too, and warns admins when there are more. It does not ask Microsoft, and it does not stop anyone.
+
+**4. What else is in the template?** Office, Excel add-ins and vendors' programs have terms of their own for virtual
+desktops.
+
 ## Alerts
 
 Iglu checks 18 rules every minute, and tells the security team when one fires: possible crypto
@@ -663,8 +696,7 @@ Iglu is built in three tiers (spec §0). The core tier (P0) and governed use (P1
 built; the gaps they leave are listed under "Known gaps" in [STATUS.md](STATUS.md), each
 with its decision or issue.
 
-**Scale and convenience (P2), not built yet:** Windows workspaces (§12.18) and live
-collaboration (§12.19).
+**Scale and convenience (P2), not built yet:** live collaboration (§12.19).
 Kerberos sign-in to data sources (§8.2) is a future option and is not offered. Nor is a remote
 MCP endpoint (§26.4), which an AI assistant would reach over HTTPS and sign in to with OAuth:
 `iglu mcp` runs on the person's own computer.

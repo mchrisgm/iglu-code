@@ -194,9 +194,12 @@ func (s *Sampler) Sample(ctx context.Context) (Snapshot, error) {
 		var tunnels []Session
 		_ = json.Unmarshal(r.Tunnels, &tunnels)
 		for _, t := range tunnels {
-			if t.Kind == "ssh" {
+			switch t.Kind {
+			case "ssh":
 				snap.Header.SSHSessions++
-			} else {
+			case "desktop": // in a browser, as the other apps
+				snap.Header.BrowserSessions++
+			default:
 				snap.Header.Tunnels++
 			}
 		}

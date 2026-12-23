@@ -12106,8 +12106,8 @@ simulated tool that follows these pages.
   builds for each new kernel. It starts by UEFI, as Proxmox advises for graphics cards, without Secure Boot,
   because nobody signs those modules.
 - **Tried** (2026-12-23) in Debian 12: both sets of packages, the modules built for Debian's kernel, PyTorch with its CUDA
-  runtime and cuDNN loading without a card, and `apt` working afterwards. In QEMU, `preseed.cfg` partitioned the disk
-  for UEFI and installed Debian and GRUB on it. There was no NVIDIA card to try anything on.
+  runtime and cuDNN loading without a card, and `apt` working afterwards. Debian was also installed by UEFI
+  in QEMU with `preseed.cfg`. There was no NVIDIA card to try anything on.
 
 ## D-923: A virtual machine with a card stops to move (§12.17, §12.18, §15.3)
 
@@ -12122,3 +12122,122 @@ simulated tool that follows these pages.
   one busy igloo hides an idle one.
 - **A slice has no such figure**, only the use of its memory, so the rule never finds an idle one. `gpu.max_running_hours`
   is what helps there ([#409](https://github.com/mchrisgm/iglu-code/issues/409)).
+
+## D-925: What a Windows igloo is (§12.18, §12.15)
+
+- **It has one app, `desktop`**, which its template names; a Linux template may not name it. The person chooses no apps,
+  languages or image for it.
+- **Two policy settings must both allow it**: the kind `vm_windows` in `workspace.kinds`, and the template in
+  `workspace.windows_templates`. A Windows template in `igloos.allowed_templates` gives nobody anything, so that a firm cannot hand
+  out Windows, with its licences, by a list that was written for Linux.
+- **The agent is the same program** built for Windows, with the same enrolment, pinned certificate and signed updates. The
+  parts that only Linux can do are in files of their own, and it answers 404 for them.
+- It gets 20 minutes to enrol and five times as long to answer as a container, because Windows starts slowly.
+- **"Start here" is a page in the template with a shortcut to it on the desktop** (#321), opened in Edge. A shortcut to Learn would
+  need Iglu's own web address, which an igloo often cannot reach, and a second sign-in in there. So reading it does not count
+  as taking the tutorial, which Learn offers next to it.
+
+## D-926: What Windows igloos do not have yet (§12.18)
+
+- Terminal, Docker, jobs, hosting, tunnels, a local editor, settings sync, dotfiles, the runtimes catalogue, repository pins
+  and setup steps, git hooks (code quality and secret scanning), logs in the console, team templates and graphics cards are for Linux
+  igloos ([#414](https://github.com/mchrisgm/iglu-code/issues/414)). The spec names none of them for Windows.
+- **The server turns them off** in `entitlements.ForKind`, whatever the policies say, and the web app hides them. A setting that is shown and does
+  nothing would mislead whoever relies on it.
+- **Also without effect**: secrets as files, sign-in files for registries, and `locked` package settings, which the agent writes
+  once and does not check again. There are no ODBC drivers for Oracle and SQLite, and the template has no VS Code extensions.
+- **The list of allowed extensions does apply**, through VS Code's own policy `AllowedExtensions`.
+- **The minimum SQL dialect and "read" on a drive cannot be enforced there.** Windows' ODBC and SMB leave that to the
+  server, so the account decides. The guide says to use accounts that may only read.
+
+## D-927: The desktop's password and who may reach it (§12.18, §31)
+
+- Iglu makes 130 random bits at each start and resume, seals them with the keyring and gives them to the agent over its pinned
+  connection. **Proxmox's `cipassword` is not used**: Proxmox keeps it readable in the machine's configuration.
+- The password is stored before the agent has it, so a lost answer is healed by giving a new one. The agent keeps it in memory only.
+- **The agent answers with the certificate that Windows shows for its desktop, and `guacd` accepts no other.** When Windows
+  renews it, or refuses the password, Iglu gives a new one and the page connects again.
+- The firewall lets only Iglu's address reach TCP 3389.
+- **Windows activates through one address**: `windows.activation_server` opens TCP 1688 to the firm's Key Management
+  Service, and the agent tells Windows to ask there. Without it no igloo could be activated, since the proxy passes HTTPS only and
+  activation by a domain or Entra needs an igloo that has joined it. Changing it needs a second person.
+
+## D-928: guacd (§12.18)
+
+- It runs next to Iglu, as Iglu's user, with a read-only disk and no capabilities, and **listens on loopback only**. Its
+  protocol has no encryption or sign-in. The image is pinned by digest (1.6.0).
+- Iglu speaks the Guacamole protocol itself (`internal/guac`). Of what the browser sends it passes on only keys, mouse, size, text,
+  and files that the policy allows, so a page cannot give `guacd` new parameters. The WebSocket's origin is checked too.
+- In the browser runs Apache's `guacamole-common-js` 1.6.0. Apache does not publish it to npm. The package there comes from somebody else, so
+  it was compared, module by module, with the file in Apache's own image `guacamole/guacamole:1.6.0`: the only difference is
+  one `export` line. It is pinned by its checksum in `package-lock.json`.
+- Sound comes out. Microphone and printing are off, as the spec asks for printing.
+
+## D-929: Clipboard and files on a desktop (§12.18, §16, §20)
+
+- Text goes out with `features.file_download` **on** and in with `features.file_upload` **on**. **approval** counts as off, because no
+  approver could see what is on a clipboard. Files need both.
+- Files pass through a drive that is made for one connection, holds 4 GB and is emptied when it ends. What goes to the browser meets the
+  checks and the audit of a direct download. Files going in are not audited, as with uploads in the other apps.
+- What a desktop may do is fixed when it opens, and the page is told. When the policy changes, the desktop closes and opens again with
+  the new rules.
+- Support staff see and use the desktop, but their clipboard and files stay out of it.
+- A desktop also closes when its igloo stops, is quarantined or changes hands, and when its owner signs out.
+
+## D-930: Recorded desktops (§12.18, §12.13, §21)
+
+- **Command audit asks for a recording too.** Windows has no terminal of ours to record, so a policy or data source that requires command
+  audit requires the recording there. The person may also turn it on.
+- **No recording, no desktop.** `guacd` goes on when it cannot write the file. So Iglu waits for the file before it shows
+  anything, watches it grow and closes the desktop when it stops.
+- **Keys are not recorded**, though `guacd` could: they hold passwords.
+- Recordings are files in the folder shared with `guacd`, kept `privacy.retention_recordings_days`. Only command auditors play
+  them. Each list and each recording played is audited first, with the reason.
+- **An export of someone's data** needs one yes from a command auditor for commands and recordings together. A recording that shows
+  another person's session is listed and left out. An export holds up to 1 GB of them.
+- **A forensic bundle has none**, as they can be larger than all the rest. A legal hold keeps them, and they are played here.
+- With several servers the folder must be on storage they share, and they compare it as they do the others.
+
+## D-931: Data in a Windows igloo (§12.18, §8)
+
+- **A Windows administrator can read stored credentials**, so sources that sign in with a service account are refused in an igloo with
+  `features.sudo` on, as the spec asks. The dialog says so.
+- **They are refused for good once the igloo had an administrator** (`igloos.had_admin`), and in copies, restores and imports of
+  its disk: what was installed then may still read passwords. The simplest rule, also after a reset, is a new igloo.
+- **A drive of which only some folders are allowed is refused with a service account.** Windows signs the session in to the
+  server, and `\\server\share` then opens as far as the account's rights go. On Linux only the folders are bound.
+- ODBC sources are entries in the registry whose names start with `IGLU_`, so that a person's own are left alone. Tokens and passwords
+  are never in them: `iglu-data` and the environment of the session hold those, in memory.
+- **SMB drives are connected by the agent in the person's session**, with letters from Z back to G. NFS is refused: a Windows client
+  would only tell the server a user number, which anybody can choose.
+- **For Linux igloos one thing changed**: the broker no longer gives an igloo the password of a network drive. The node mounts drives
+  there, so nothing in the igloo had a use for it.
+
+## D-932: The Windows template (§12.7, §12.18)
+
+- Built by Packer from **the firm's own installer image**. Iglu cannot pass Windows on, and the build accepts Microsoft's terms in the
+  firm's name. Windows Setup's answers fit English images only (`shortcut:` in the answer file).
+- Packer reaches Windows by WinRM over TLS with a certificate that Windows made itself, which nobody checks. The guide therefore
+  asks for a build bridge of your own. The Administrator's password is random and for that build. The enrolment key goes over that
+  connection, not on the CD, which stays on the storage for as long as the build runs.
+- **cloudbase-init does two things**: the igloo's name and its address, from Proxmox's cloud-init drive. Its other plugins are off,
+  among them those that make users and run scripts. The agent makes the user `iglu`, since the password must
+  come from Iglu at every start, and it grows drive C:.
+- **Windows' own automatic updates are off.** The agent installs security updates in Iglu's maintenance window, as on Linux.
+- Python is 3.14, as python.org publishes no more Windows installers for 3.12. MariaDB's ODBC driver is 3.2.8, the last whose
+  Windows file is public. All downloads are pinned by SHA-256.
+- **Trivy reads the programs in the image, and knows nothing of Windows' own holes.** The monthly rebuild covers those.
+- `scripts/scan-template.sh` opens a disk's largest partition. It opened the first, which is the boot partition of any
+  template that starts by UEFI, `gpu-vm` among them, so that their nightly scan found nothing.
+- **Tried for real** (2026-12-23), on Windows Server 2025 in `.github/workflows/windows.yml`: what the template installs, its scan, the
+  agent with its user, settings, drives and updates, and an igloo taking its name from a drive like Proxmox's. Desktops were tried with
+  the real `guacd` against an RDP server on Linux. **Not tried**: `packer build`, Windows Setup, Sysprep and a clone's first start on a real
+  Proxmox, for want of a Windows image whose terms are ours to accept
+  ([#415](https://github.com/mchrisgm/iglu-code/issues/415)).
+- That workflow takes about 11 minutes and is not among the checks a pull request must pass, because it depends on downloads from
+  many places. It runs when what it tries changes.
+
+## D-933: Counting Windows licences (§12.18)
+
+- `windows.licensing_model` is a note for the firm. `windows.licences` is a number of igloos, whatever they are licensed by, because that is
+  the only thing Iglu can count. More Windows igloos than that give admins a warning and stop nobody. 0 warns from the first.

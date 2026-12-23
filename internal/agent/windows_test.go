@@ -1,0 +1,526 @@
+package agent
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"encoding/binary"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
+	"io"
+	"maps"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+)
+
+// fakeMachine is a Windows of maps.
+type fakeMachine struct {
+	mu       sync.Mutex
+	password string
+	admin    bool
+	keys     map[string]map[string]any
+	trusted  [][]byte
+	winHTTP  string
+	sessions []uint32
+	vars     map[uint32]map[string]string
+	drives   map[string]Drive
+	mapErr   error
+}
+
+func (m *fakeMachine) Account(_ context.Context, _, password string, admin bool) error {
+	m.password, m.admin = password, admin
+	return nil
+}
+
+func (m *fakeMachine) SetValues(key string, values map[string]any) error {
+	if m.keys[key] == nil {
+		m.keys[key] = map[string]any{}
+	}
+	for k, v := range values {
+		if v == nil {
+			delete(m.keys[key], k)
+		} else {
+			m.keys[key][k] = v
+		}
+	}
+	return nil
+}
+
+func (m *fakeMachine) Value(key, name string) (string, error) {
+	v, _ := m.keys[key][name].(string)
+	return v, nil
+}
+
+func (m *fakeMachine) Subkeys(key string) (out []string, _ error) {
+	for k := range m.keys {
+		if name, ok := strings.CutPrefix(k, key+`\`); ok {
+			out = append(out, name)
+		}
+	}
+	return out, nil
+}
+
+func (m *fakeMachine) DeleteKey(key string) error {
+	delete(m.keys, key)
+	return nil
+}
+
+func (m *fakeMachine) Trust(ders [][]byte) error {
+	m.trusted = ders
+	return nil
+}
+func (m *fakeMachine) Roots() ([]byte, error) { return []byte("all roots"), nil }
+
+func (m *fakeMachine) WinHTTP(_ context.Context, proxy, bypass string) error {
+	m.winHTTP = proxy + " except " + bypass
+	return nil
+}
+
+func (m *fakeMachine) Sessions(string) ([]uint32, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.sessions, nil
+}
+
+func (m *fakeMachine) SetVars(session uint32, vars map[string]string) error {
+	m.vars[session] = vars
+	return nil
+}
+
+func (m *fakeMachine) Map(_ uint32, d Drive) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.mapErr != nil {
+		return m.mapErr
+	}
+	m.drives[d.Letter] = d
+	return nil
+}
+
+func (m *fakeMachine) Unmap(_ uint32, letter string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.drives, letter)
+	return nil
+}
+
+func (m *fakeMachine) Update(context.Context) (agentapi.Patched, error) {
+	return agentapi.Patched{Changed: []agentapi.PackageChange{{Name: "Security update", To: "KB5000001"}}, Restart: true}, nil
+}
+
+// signIn opens a session of the user.
+func (m *fakeMachine) signIn(id uint32) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.sessions = []uint32{id}
+}
+
+func (m *fakeMachine) mapped() map[string]Drive {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return maps.Clone(m.drives)
+}
+
+// windowsIgloo is the Windows part of an agent, and a way to call it.
+func windowsIgloo(t *testing.T) (*Windows, *fakeMachine, func(path string, in any) (int, string)) {
+	t.Helper()
+	dir := t.TempDir()
+	m := &fakeMachine{keys: map[string]map[string]any{}, vars: map[uint32]map[string]string{}, drives: map[string]Drive{}}
+	w := &Windows{Machine: m, Public: filepath.Join(dir, "ProgramData/Iglu/public"), Home: filepath.Join(dir, "Users/iglu"), State: filepath.Join(dir, "ProgramData/Iglu/state")}
+	for _, d := range []string{w.Public, w.Home, w.State} {
+		if err := os.MkdirAll(d, 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mux := http.NewServeMux()
+	w.routes(&Server{}, mux)
+	return w, m, func(path string, in any) (int, string) {
+		t.Helper()
+		raw, err := json.Marshal(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, path, bytes.NewReader(raw)))
+		return rec.Code, rec.Body.String()
+	}
+}
+
+func readFile(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(name) //nolint:gosec // under the test's own folder
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestAWindowsIglooGetsItsSettings(t *testing.T) {
+	w, m, post := windowsIgloo(t)
+	cert, err := Certificate(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	firm := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Certificate[0]}))
+	cfg := agentapi.Config{
+		Proxy: "http://10.77.0.1:3128", NoProxy: "localhost,10.77.0.1,10.20.0.0/16,.firm.example,10.4.0.0/14",
+		Env: map[string]string{"STAGE": "dev", "PIP_INDEX_URL": "https://elsewhere.example"},
+		Packages: []agentapi.PackageFile{
+			{Path: "/usr/local/share/ca-certificates/iglu/firm-1.crt", Content: firm},
+			{Path: "/etc/pip.conf", Content: "[global]\nindex-url = https://pypi.firm.example/simple\ncert = " + systemCAs + "\n"},
+			{Path: "/etc/npmrc", Content: "registry=https://npm.firm.example/\n"},
+			{Path: packageEnv, Content: "PIP_INDEX_URL='https://pypi.firm.example/simple'\nNETRC='" + agentapi.CredsDir + "/netrc'\nREQUESTS_CA_BUNDLE='" + systemCAs + "'\n"},
+		},
+		ExtensionsAllowed: map[string]bool{"ms-python.python": true},
+		Sudo:              true,
+	}
+	m.signIn(2)
+	if code, body := post("/apply-config", cfg); code != http.StatusOK {
+		t.Fatalf("%d %s", code, body)
+	}
+	if len(m.trusted) != 1 || !bytes.Equal(m.trusted[0], cert.Certificate[0]) || readFile(t, filepath.Join(w.Public, "ca.pem")) != "all roots" {
+		t.Errorf("the firm's certificate is not trusted: %d", len(m.trusted))
+	}
+	const except = "<local>;localhost;10.77.0.1;10.20.*;*.firm.example"
+	if m.winHTTP != "10.77.0.1:3128 except "+except {
+		t.Errorf("WinHTTP uses %q", m.winHTTP)
+	}
+	if got := m.keys[internetSettings]; got["ProxyEnable"] != uint32(1) || got["ProxyServer"] != "10.77.0.1:3128" || got["ProxyOverride"] != except || m.keys[internetPolicy]["ProxySettingsPerUser"] != uint32(0) {
+		t.Errorf("the Internet settings are %v, %v", got, m.keys[internetPolicy])
+	}
+	if got := m.keys[codePolicy]; got["AllowedExtensions"] != `{"ms-python.python":true}` || got["TelemetryLevel"] != "off" {
+		t.Errorf("VS Code's policy is %v", got)
+	}
+	if !m.admin || m.password != "" {
+		t.Errorf("admin %v, and the password was changed to %q", m.admin, m.password)
+	}
+	pip := readFile(t, filepath.Join(filepath.Dir(filepath.Dir(w.Public)), "pip/pip.ini"))
+	if !strings.Contains(pip, "index-url = https://pypi.firm.example/simple") || !strings.Contains(pip, "cert = "+w.Public+"/ca.pem") {
+		t.Errorf("pip.ini:\n%s", pip)
+	}
+
+	code, body := post("/apply-secrets", agentapi.Secrets{Secrets: []agentapi.Secret{{Name: "API_KEY", Value: "s3cret-value"}, {Name: "STAGE", Value: "prod"}, {Name: "KEY_FILE", Value: "x", File: true}}})
+	if code != http.StatusNoContent {
+		t.Fatalf("%d %s", code, body)
+	}
+	vars := m.vars[2]
+	for name, want := range map[string]string{
+		"PIP_INDEX_URL": "https://pypi.firm.example/simple", "HTTPS_PROXY": "http://10.77.0.1:3128", // Iglu's win over the repository's
+		"STAGE": "prod", "API_KEY": "s3cret-value",
+		"REQUESTS_CA_BUNDLE":      strings.ReplaceAll(w.Public, "/", `\`) + `\ca.pem`,
+		"NPM_CONFIG_GLOBALCONFIG": filepath.Join(w.Public, "npmrc"),
+	} {
+		if vars[name] != want {
+			t.Errorf("%s is %q, not %q", name, vars[name], want)
+		}
+	}
+	for _, name := range []string{"NETRC", "KEY_FILE"} {
+		if _, there := vars[name]; there {
+			t.Errorf("%s names a file that is not there", name)
+		}
+	}
+
+	// Without a proxy nothing goes through one any more, and the file of a
+	// package manager that is gone goes too.
+	if code, body := post("/apply-config", agentapi.Config{}); code != http.StatusOK {
+		t.Fatalf("%d %s", code, body)
+	}
+	if got := m.keys[internetSettings]; m.winHTTP != " except " || got["ProxyEnable"] != uint32(0) || got["ProxyServer"] != nil || m.admin {
+		t.Errorf("WinHTTP uses %q, the Internet settings are %v, admin %v", m.winHTTP, got, m.admin)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(filepath.Dir(w.Public)), "pip/pip.ini")); !os.IsNotExist(err) {
+		t.Errorf("pip.ini is still there: %v", err)
+	}
+	if _, there := m.vars[2]["HTTPS_PROXY"]; there {
+		t.Error("the session still has the proxy")
+	}
+	if vars := m.vars[2]; vars["API_KEY"] != "s3cret-value" {
+		t.Error("the secrets went with the settings")
+	}
+}
+
+func TestAWindowsIglooRefusesWhatIsNotPlain(t *testing.T) {
+	_, m, post := windowsIgloo(t)
+	for path, in := range map[string]any{
+		"/apply-config":  agentapi.Config{Proxy: `http://10.77.0.1:3128" bypass-list="*`},
+		"/apply-secrets": agentapi.Secrets{Secrets: []agentapi.Secret{{Name: "PATH=x", Value: "y"}}},
+		"/apply-data":    agentapi.Data{Sources: []agentapi.DataSource{{Slug: "../x", Type: "smb"}}},
+		"/desktop":       agentapi.Desktop{Password: "short"},
+	} {
+		if code, body := post(path, in); code != http.StatusBadRequest {
+			t.Errorf("%s answered %d %s", path, code, body)
+		}
+	}
+	if code, _ := post("/apply-config", map[string]any{"proxy": "", "unknown": 1}); code != http.StatusBadRequest {
+		t.Errorf("an unknown setting was taken: %d", code)
+	}
+	if len(m.keys) != 0 || m.password != "" {
+		t.Errorf("Windows was changed: %v", m.keys)
+	}
+}
+
+func TestIgluLearnsThatAWindowsIglooHasNothingYet(t *testing.T) {
+	w, m, post := windowsIgloo(t)
+	fake, sum := fakeRDP(t)
+	w.Desktop = fake
+	if got := w.state().Missing; !slices.Equal(got, agentapi.DesktopParts) {
+		t.Errorf("an agent that just started lacks only %v", got)
+	}
+	code, body := post("/desktop", agentapi.Desktop{Password: "a-long-password-1!", Sudo: true})
+	if code != http.StatusOK || !strings.Contains(body, sum) {
+		t.Fatalf("%d %s", code, body)
+	}
+	if m.password != "a-long-password-1!" || !m.admin || w.Password() != m.password {
+		t.Errorf("the user has the password %q, admin %v", m.password, m.admin)
+	}
+	for path, in := range map[string]any{"/apply-config": agentapi.Config{}, "/apply-secrets": agentapi.Secrets{}, "/apply-data": agentapi.Data{}} {
+		if len(w.state().Missing) == 0 {
+			t.Errorf("without %s the agent says that it has everything", path)
+		}
+		if code, body := post(path, in); code >= 300 {
+			t.Fatalf("%s: %d %s", path, code, body)
+		}
+	}
+	if got := w.state().Missing; len(got) > 0 {
+		t.Errorf("the agent says that it lacks %v", got)
+	}
+	if m.keys[activation] != nil {
+		t.Errorf("activation was changed: %v", m.keys[activation])
+	}
+	if code, body := post("/desktop", agentapi.Desktop{Password: "a-long-password-1!", ActivationServer: "10.0.0.20"}); code != http.StatusOK {
+		t.Fatalf("%d %s", code, body)
+	}
+	if got := m.keys[activation]["KeyManagementServiceName"]; got != "10.0.0.20" {
+		t.Errorf("the activation server is %v", got)
+	}
+	if apps := w.apps(t.Context()); len(apps) != 1 || apps[0].App != "desktop" || !apps[0].Active {
+		t.Errorf("apps %+v", apps)
+	}
+}
+
+func TestDataSourcesOnWindowsAreInTheRegistry(t *testing.T) {
+	w, m, post := windowsIgloo(t)
+	m.keys[odbcDriversKey+`\`+odbcDrivers["mssql"]] = map[string]any{"Driver": `C:\Windows\system32\msodbcsql18.dll`}
+	m.keys[odbcKey+`\Own`] = map[string]any{"Driver": "x"}
+	m.signIn(1)
+	sources := []agentapi.DataSource{
+		{Slug: "sales-dw", Name: "Sales warehouse", Type: "mssql", Environment: "prod", Classification: "confidential", Mode: "read", AuthMode: "entra_token",
+			Host: "sql01.firm.example", Port: 1433, Database: "Sales"},
+		{Slug: "risk", Name: "Risk", Type: "postgres", Environment: "uat", Classification: "internal", Mode: "read_write", AuthMode: "user_password",
+			Host: "pg.firm.example", Port: 5432, Database: "risk"},
+		{Slug: "prices", Name: "Prices", Type: "http_api", Environment: "prod", Classification: "public", Mode: "read", AuthMode: "anonymous", URLs: []string{"https://prices.firm.example/v1"}},
+	}
+	if code, body := post("/apply-data", agentapi.Data{Sources: sources}); code != http.StatusNoContent {
+		t.Fatalf("%d %s", code, body)
+	}
+	got := m.keys[odbcKey+`\IGLU_SALES_DW`]
+	if got["Driver"] != `C:\Windows\system32\msodbcsql18.dll` || got["Server"] != "tcp:sql01.firm.example,1433" || got["ApplicationIntent"] != "ReadOnly" || m.keys[odbcNames]["IGLU_SALES_DW"] != odbcDrivers["mssql"] {
+		t.Errorf("the data source is %v, listed as %v", got, m.keys[odbcNames])
+	}
+	public := filepath.ToSlash(w.Public)
+	if got := m.keys[odbcKey+`\IGLU_RISK`]; got["Driver"] != "PostgreSQL Unicode(x64)" || got["pqopt"] != "sslrootcert="+public+"/ca.pem" {
+		t.Errorf("the PostgreSQL data source is %v", got)
+	}
+	if pg := readFile(t, filepath.Join(w.Public, "data/pg_service.conf")); !strings.Contains(pg, "sslrootcert="+public+"/ca.pem\n") {
+		t.Errorf("pg_service.conf:\n%s", pg)
+	}
+	if env := readFile(t, filepath.Join(w.Public, "data/iglu-data.sh")); !strings.Contains(env, "IGLU_DATA_RISK_HOST='pg.firm.example'") {
+		t.Errorf("iglu-data.sh:\n%s", env)
+	}
+	if vars := m.vars[1]; vars["IGLU_DATA_RISK_HOST"] != "pg.firm.example" || vars["PGSERVICEFILE"] != strings.ReplaceAll(public, "/", `\`)+`\data\pg_service.conf` {
+		t.Errorf("the session has %v", vars)
+	}
+	readme := readFile(t, filepath.Join(w.Home, "data/README.md"))
+	if !strings.Contains(readme, "Sales warehouse") || strings.Contains(readme, "/home/dev") || strings.Contains(readme, "/etc/") {
+		t.Errorf("README.md:\n%s", readme)
+	}
+
+	if code, body := post("/apply-data", agentapi.Data{Sources: sources[1:2]}); code != http.StatusNoContent {
+		t.Fatalf("%d %s", code, body)
+	}
+	if m.keys[odbcKey+`\IGLU_SALES_DW`] != nil || m.keys[odbcNames]["IGLU_SALES_DW"] != nil || m.keys[odbcKey+`\Own`] == nil {
+		t.Errorf("a detached source is still there, or the person's own is gone: %v", m.keys)
+	}
+	if _, there := m.vars[1]["IGLU_DATA_SALES_DW_HOST"]; there {
+		t.Error("the session still has a detached source")
+	}
+	if code, body := post("/apply-data", agentapi.Data{}); code != http.StatusNoContent {
+		t.Fatalf("%d %s", code, body)
+	}
+	for _, name := range []string{filepath.Join(w.Public, "data/pg_service.conf"), filepath.Join(w.Home, "data/README.md")} {
+		if s := readFile(t, name); s != "" {
+			t.Errorf("%s is still there:\n%s", name, s)
+		}
+	}
+}
+
+// eventually waits for what the agent does after its answer.
+func eventually(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for end := time.Now().Add(5 * time.Second); !ok(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal(what)
+		}
+	}
+}
+
+func TestNetworkDrivesOnWindowsGetLetters(t *testing.T) {
+	w, m, post := windowsIgloo(t)
+	refuse := ""
+	w.Broker = func(_ context.Context, r agentapi.DataCredentialRequest) (int, []byte, error) {
+		if r.Purpose != agentapi.DriveMountPurpose {
+			t.Errorf("the agent asked for %q", r.Purpose)
+		}
+		if r.Source == refuse {
+			return http.StatusForbidden, []byte(`{"message":"Your access to this source has ended."}`), nil
+		}
+		return http.StatusOK, []byte(`{"username":"svc-iglu","password":"drive-pass"}`), nil
+	}
+	drive := func(slug, share, paths string) agentapi.DataSource {
+		return agentapi.DataSource{Slug: slug, Name: slug, Type: "smb", Environment: "prod", Classification: "internal", Mode: "read", AuthMode: "service",
+			Settings: map[string]string{"unc": "//files.firm.example/" + share, "paths": paths, "domain": "FIRM", "seal": "true"}}
+	}
+	research, legal := drive("research", "research", "q3|q4/drafts"), drive("legal", "legal", "")
+	if code, body := post("/apply-data", agentapi.Data{Sources: []agentapi.DataSource{research, legal}}); code != http.StatusNoContent {
+		t.Fatalf("%d %s", code, body)
+	}
+	if readme := readFile(t, filepath.Join(w.Home, "data/README.md")); !strings.Contains(readme, "- Drive: `Z:`, `Y:`") || !strings.Contains(readme, "- Drive: `X:`") {
+		t.Errorf("README.md:\n%s", readme)
+	}
+	if res, isDrive := w.testDrive(t.Context(), "research"); !isDrive || res.OK || !strings.Contains(res.Detail, "Open the desktop") {
+		t.Errorf("with the desktop closed the test says %+v", res)
+	}
+	if len(m.mapped()) != 0 {
+		t.Error("a drive was connected with nobody signed in")
+	}
+
+	m.signIn(3)
+	w.Bring(t.Context())
+	got := m.mapped()
+	want := Drive{Letter: "Y:", Share: `\\files.firm.example\research\q4\drafts`, User: `FIRM\svc-iglu`, Password: "drive-pass", Encrypt: true}
+	if len(got) != 3 || got["Y:"] != want || got["Z:"].Share != `\\files.firm.example\research\q3` || got["X:"].Share != `\\files.firm.example\legal` {
+		t.Errorf("the drives are %+v", got)
+	}
+	if res, _ := w.testDrive(t.Context(), "research"); !res.OK {
+		t.Errorf("the test says %+v", res)
+	}
+
+	// Detached, its drives go at once; attached again, it has its letters again.
+	if code, body := post("/apply-data", agentapi.Data{Sources: []agentapi.DataSource{legal}}); code != http.StatusNoContent {
+		t.Fatalf("%d %s", code, body)
+	}
+	eventually(t, "a detached drive is still connected", func() bool { return slices.Equal(slices.Collect(maps.Keys(m.mapped())), []string{"X:"}) })
+	refuse = "legal"
+	if code, body := post("/apply-data", agentapi.Data{Sources: []agentapi.DataSource{legal, research}}); code != http.StatusNoContent {
+		t.Fatalf("%d %s", code, body)
+	}
+	eventually(t, "the drive did not come back with its letter", func() bool { return m.mapped()["Z:"].Share == `\\files.firm.example\research\q3` })
+	eventually(t, "the refusal is not in the status", func() bool { return w.state().Drives["legal"] == "Your access to this source has ended." })
+	// Letters run out: those of drives that are gone are given again, and what is
+	// too much gets none, while the rest goes on.
+	many := []agentapi.DataSource{legal}
+	for i := range 20 {
+		many = append(many, drive(fmt.Sprintf("s%02d", i), "s", ""))
+	}
+	if code, body := post("/apply-data", agentapi.Data{Sources: many}); code != http.StatusNoContent {
+		t.Fatalf("%d %s", code, body)
+	}
+	eventually(t, "20 drives are not connected", func() bool { return len(m.mapped()) == 20 && w.state().Drives["s19"] != "" })
+	if got := w.state().Drives; got["s18"] != "" || !strings.Contains(got["s19"], "no drive letter left") || m.mapped()["Z:"].Share == `\\files.firm.example\research\q3` {
+		t.Errorf("problems %v", got)
+	}
+	if code, body := post("/apply-data", agentapi.Data{Sources: []agentapi.DataSource{legal, research}}); code != http.StatusNoContent {
+		t.Fatalf("%d %s", code, body)
+	}
+	eventually(t, "the first drives did not come back", func() bool { return len(m.mapped()) == 3 && w.state().Drives["s19"] == "" })
+	if raw := readFile(t, w.lettersFile()); strings.Contains(raw, "drive-pass") {
+		t.Error("the password is on the disk")
+	}
+	m.mu.Lock()
+	m.mapErr = os.ErrPermission
+	m.mu.Unlock()
+	if res, _ := w.testDrive(t.Context(), "research"); res.OK || res.Detail != os.ErrPermission.Error() {
+		t.Errorf("the test says %+v", res)
+	}
+}
+
+// fakeRDP answers like Windows' remote desktop service until TLS stands, and
+// gives its address and its certificate's SHA-256.
+func fakeRDP(t *testing.T) (addr, sum string) {
+	t.Helper()
+	cert, err := Certificate(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer func() { _ = c.Close() }()
+				ask := make([]byte, 19)
+				if _, err := io.ReadFull(c, ask); err != nil || int(binary.BigEndian.Uint16(ask[2:])) != len(ask) {
+					return
+				}
+				_, _ = c.Write([]byte{3, 0, 0, 19, 14, 0xd0, 0, 0, 0, 0, 0, 2, 0, 8, 0, 2, 0, 0, 0})
+				_ = tls.Server(c, &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}).Handshake()
+			}()
+		}
+	}()
+	return l.Addr().String(), agentapi.Fingerprint(cert.Certificate[0])
+}
+
+func TestTheDesktopsCertificateIsRead(t *testing.T) {
+	addr, sum := fakeRDP(t)
+	if got, err := DesktopCertificate(t.Context(), addr); err != nil || got != sum {
+		t.Errorf("%q, %v", got, err)
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	go func() {
+		c, err := l.Accept()
+		if err != nil {
+			return
+		}
+		_, _ = io.ReadFull(c, make([]byte, 19))
+		_, _ = c.Write([]byte("HTTP/1.1 400 Bad Request\r\n\r\n"))
+		_ = c.Close()
+	}()
+	if got, err := DesktopCertificate(t.Context(), l.Addr().String()); err == nil {
+		t.Errorf("a web server's answer gave %q", got)
+	}
+}
+
+func TestTheUsersProgramsGetNoDrivePassword(t *testing.T) {
+	s := &Server{Broker: func(context.Context, agentapi.DataCredentialRequest) (int, []byte, error) {
+		return http.StatusOK, []byte(`{"username":"svc-iglu","password":"drive-pass"}`), nil
+	}}
+	for purpose, want := range map[string]int{agentapi.DriveMountPurpose: http.StatusBadRequest, "connect": http.StatusOK} {
+		rec := httptest.NewRecorder()
+		s.Socket().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/data-credential", strings.NewReader(`{"source":"research","purpose":"`+purpose+`"}`)))
+		if rec.Code != want {
+			t.Errorf("purpose %q answered %d %s", purpose, rec.Code, rec.Body)
+		}
+	}
+}

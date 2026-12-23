@@ -59,11 +59,11 @@ SELECT vmid, node, name, tags, first_seen, last_seen FROM igloo_orphans ORDER BY
 -- A new igloo waits in the provision queue. It is a container or a virtual
 -- machine as its template is (spec §12.18).
 INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json, repo_refs_json, moved_from, runtimes_json, billing_group_id, project_id, restore_from,
-                    duplicate_from, practice, practice_tutorial, scm_providers, kind, pr_ref_json, import_node, workspace_kind)
+                    duplicate_from, practice, practice_tutorial, scm_providers, kind, pr_ref_json, import_node, had_admin, workspace_kind)
 VALUES (@owner_id, @name, @description, @template_id, @template_version, @settings_json, coalesce(sqlc.narg(repo_refs_json)::jsonb, '[]'),
         sqlc.narg(moved_from), coalesce(sqlc.narg(runtimes_json)::jsonb, '{}'), sqlc.narg(billing_group_id), sqlc.narg(project_id), sqlc.narg(restore_from),
         sqlc.narg(duplicate_from), sqlc.narg(practice_tutorial)::text IS NOT NULL, sqlc.narg(practice_tutorial), coalesce(sqlc.narg(scm_providers)::text[], '{}'),
-        CASE WHEN sqlc.narg(pr_ref_json)::jsonb IS NULL THEN 'normal' ELSE 'pr' END, coalesce(sqlc.narg(pr_ref_json)::jsonb, '{}'), sqlc.narg(import_node),
+        CASE WHEN sqlc.narg(pr_ref_json)::jsonb IS NULL THEN 'normal' ELSE 'pr' END, coalesce(sqlc.narg(pr_ref_json)::jsonb, '{}'), sqlc.narg(import_node), @had_admin,
         coalesce((SELECT t.kind FROM templates t WHERE t.id = @template_id AND t.version = @template_version), 'lxc'))
 RETURNING id;
 
@@ -134,16 +134,16 @@ WHERE id = @id AND status = @expected_status;
 UPDATE igloos SET programs_point = @name::text WHERE id = @id;
 
 -- name: UpsertTemplate :exec
-INSERT INTO templates (id, version, name, description, flavour, status, vmid, built_at, apps, kind, gpu_driver)
+INSERT INTO templates (id, version, name, description, flavour, status, vmid, built_at, apps, kind, gpu_driver, node_labels)
 VALUES (@id, @version, @name, @description, @flavour, @status, @vmid, coalesce(sqlc.narg(built_at)::timestamptz, now()),
-    coalesce(sqlc.narg(apps)::text[], '{vscode}'), coalesce(sqlc.narg(kind)::text, 'lxc'), @gpu_driver)
+    coalesce(sqlc.narg(apps)::text[], '{vscode}'), coalesce(sqlc.narg(kind)::text, 'lxc'), @gpu_driver, coalesce(sqlc.narg(node_labels)::text[], '{}'))
 ON CONFLICT (id, version) DO NOTHING;
 
 -- name: EnrolCandidate :one
 -- The igloo that may enrol from an address and MAC: starting, and not yet
 -- enrolled, or coming up on a disk that went back to a save point. Locked, so
 -- one enrolment wins.
-SELECT i.id, i.status_at, i.template_id, i.template_version, (i.agent_token_hash IS NOT NULL)::boolean AS enrolled, i.agent_cert_fingerprint,
+SELECT i.id, i.status_at, i.template_id, i.template_version, i.workspace_kind, (i.agent_token_hash IS NOT NULL)::boolean AS enrolled, i.agent_cert_fingerprint,
        t.build_id AS template_build_id, t.enrol_key_hash AS template_key_hash
 FROM igloos i
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
@@ -175,7 +175,7 @@ WHERE id = (
     WHERE status = 'configuring' AND status_detail = 'Waiting for the agent'
     ORDER BY status_at, id
     FOR UPDATE SKIP LOCKED LIMIT 1)
-RETURNING id, owner_id, name, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed, settings_json, repo_refs_json, moved_from, runtimes_json, restore_from, duplicate_from, archived_at, import_node;
+RETURNING id, owner_id, name, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed, settings_json, repo_refs_json, moved_from, runtimes_json, restore_from, duplicate_from, archived_at, import_node, workspace_kind;
 
 -- name: SetIglooSettingsHash :exec
 -- Records the hash of the configuration the agent last applied, which the

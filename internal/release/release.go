@@ -124,9 +124,13 @@ func Newer(a, b string) bool {
 // Programs are signed programs, by where each is.
 type Programs map[string]File
 
-// Platform is what igloos and nodes run on.
+// Platform is what nodes and most igloos run on, and WindowsPlatform what the
+// others do (spec §12.18).
 // shortcut: 64-bit Intel and AMD only, like the templates; look for the igloo's own platform when there are others.
-const Platform = "linux/amd64"
+const (
+	Platform        = "linux/amd64"
+	WindowsPlatform = "windows/amd64"
+)
 
 // AnyPlatform is what the editor extensions of a release are for (spec §12.20).
 const AnyPlatform = "any"
@@ -143,10 +147,10 @@ func (p Programs) With(f File) []File {
 	return out
 }
 
-// Find is a program for igloos or nodes and where it is; "" when there is none.
-func (p Programs) Find(program string) (string, File) {
+// Find is a program for igloos or nodes of a platform and where it is; "" when there is none.
+func (p Programs) Find(program, platform string) (string, File) {
 	for path, f := range p {
-		if f.Program == program && f.Platform == Platform {
+		if f.Program == program && f.Platform == platform {
 			return path, f
 		}
 	}
@@ -217,13 +221,24 @@ type Program struct {
 	Version string
 	Path    string // where it is installed
 	Key     string
-	Units   string // the folder of systemd's units, SystemdUnits outside tests
+	Units   string // the folder of systemd's units, SystemdUnits outside tests; Windows has none
 	// Run starts a program and gives what it prints (exec outside tests).
 	Run func(ctx context.Context, name string, args ...string) ([]byte, error)
 }
 
-// Previous is where the program that an update replaced is kept.
-func (p Program) Previous() string { return p.Path + ".previous" }
+// Previous is where the program that an update replaced is kept. Windows starts
+// only what ends in .exe.
+func (p Program) Previous() string { return p.beside(previous) }
+
+const previous = ".previous"
+
+func (p Program) beside(what string) string {
+	ext := filepath.Ext(p.Path)
+	if ext != ".exe" {
+		ext = ""
+	}
+	return strings.TrimSuffix(p.Path, ext) + what + ext
+}
 
 // Check says whether an update may be taken, before anything of it is read.
 func (p Program) Check(f File) error {
@@ -244,12 +259,12 @@ func (p Program) Check(f File) error {
 // Install puts the update that body holds in the place of the program. It
 // checks it first, tries that it runs, and keeps the program it replaces,
 // which soon looks whether the new one answers at addr (Restore). The caller
-// then ends, and systemd starts what is there.
+// then ends, and systemd, or Windows' service manager, starts what is there.
 func (p Program) Install(ctx context.Context, f File, body io.Reader, addr string) error {
 	if err := p.Check(f); err != nil {
 		return err
 	}
-	next := p.Path + ".next"
+	next := p.beside(".next")
 	defer func() { _ = os.Remove(next) }() // gone after the rename
 	if err := f.Save(next, body, 0o755); err != nil {
 		return err
@@ -258,55 +273,18 @@ func (p Program) Install(ctx context.Context, f File, body io.Reader, addr strin
 	if err != nil || strings.TrimSpace(string(out)) != f.Version {
 		return &Refused{"the new program does not run here"}
 	}
-	_ = os.Remove(p.Previous())
-	if err := os.Link(p.Path, p.Previous()); err != nil {
-		return err
-	}
-	if err := p.planRestore(ctx, addr); err != nil {
-		return fmt.Errorf("the check after the update cannot be planned: %w", err)
-	}
-	return os.Rename(next, p.Path)
+	return p.swap(ctx, next, addr)
 }
-
-// SystemdUnits is where systemd looks for the units of this machine.
-const SystemdUnits = "/etc/systemd/system"
 
 // LookAfter is how long a new program has to start before the one it
 // replaced looks for it.
 const LookAfter = 90 * time.Second
 
-// check is the name of the units that start Restore.
+// check is the name of what starts Restore.
 func (p Program) check() string { return p.Name + "-check" }
 
-// planRestore has systemd start Restore after LookAfter. The timer stays
-// enabled until then, so that an igloo or node that stops before gets its check
-// once it runs again: nobody could reach it otherwise.
-// Source: https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html
-func (p Program) planRestore(ctx context.Context, addr string) error {
-	units := map[string]string{
-		".service": "[Unit]\nDescription=Puts the " + p.Name + " from before an update back when the new one does not answer\n\n" +
-			"[Service]\nType=oneshot\nExecStart=" + strings.Join([]string{p.Previous(), "restore", p.Name, addr}, " ") + "\n",
-		".timer": "[Unit]\nDescription=Looks after an update of " + p.Name + "\n\n" +
-			"[Timer]\nOnActiveSec=" + strconv.Itoa(int(LookAfter.Seconds())) + "\nAccuracySec=1\n\n[Install]\nWantedBy=timers.target\n",
-	}
-	for kind, unit := range units {
-		if err := os.WriteFile(filepath.Join(p.Units, p.check()+kind), []byte(unit), 0o644); err != nil { //nolint:gosec // G306: a unit without secrets, as systemd wants it
-			return err
-		}
-	}
-	timer := p.check() + ".timer"
-	return errors.Join(p.systemctl(ctx, "daemon-reload"), p.systemctl(ctx, "enable", timer), p.systemctl(ctx, "restart", timer))
-}
-
-func (p Program) systemctl(ctx context.Context, args ...string) error {
-	if out, err := p.Run(ctx, "systemctl", args...); err != nil {
-		return fmt.Errorf("systemctl %s: %w: %s", strings.Join(args, " "), err, out)
-	}
-	return nil
-}
-
 // Restore is what the replaced program does then: when nothing takes
-// connections at addr, it puts itself back and has systemd start it. Without
+// connections at addr, it puts itself back and has the machine start it. Without
 // this a bad release would leave an igloo that nothing can reach any more.
 func (p Program) Restore(ctx context.Context, addr string, every time.Duration) error {
 	up := 0
@@ -320,14 +298,11 @@ func (p Program) Restore(ctx context.Context, addr string, every time.Duration) 
 		}
 	}
 	if up < 3 {
-		if err := os.Rename(p.Previous(), p.Path); err != nil {
-			return err
-		}
-		if err := p.systemctl(ctx, "restart", p.Name); err != nil {
+		if err := p.putBack(ctx); err != nil {
 			return err
 		}
 	}
-	return p.systemctl(ctx, "disable", "--now", p.check()+".timer") // decided
+	return p.forgetCheck(ctx) // decided
 }
 
 // RestoreIfAsked is Restore, for a program that Install had started with
@@ -340,10 +315,11 @@ func RestoreIfAsked(ctx context.Context, args []string) (bool, error) {
 	if err != nil {
 		return true, err
 	}
-	p := Program{Name: args[2], Path: strings.TrimSuffix(path, ".previous"), Run: Exec}
+	p := Program{Name: args[2], Path: strings.Replace(path, previous, "", 1), Run: Exec}
 	if p.Path == path {
 		return true, errors.New("only a program that an update replaced can put itself back")
 	}
+	waitToRestore()
 	return true, p.Restore(ctx, args[3], 5*time.Second)
 }
 

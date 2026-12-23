@@ -99,6 +99,8 @@ type Agent interface {
 	// Sanitise takes what is personal out of a copy of an igloo, to make a
 	// team template of it (spec §12.16).
 	Sanitise(ctx context.Context, req agentapi.SanitiseRequest) (agentapi.SanitiseReport, error)
+	// SetDesktop gives the user of a Windows igloo a new password (spec §12.18).
+	SetDesktop(ctx context.Context, d agentapi.Desktop) (agentapi.DesktopReady, error)
 	// RunSetup starts a setup step of a cloned repository (spec §11.1).
 	RunSetup(ctx context.Context, s agentapi.SetupStep) error
 }
@@ -133,8 +135,14 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 		return err
 	}
 
-	// Before code-server starts with the igloo's settings (spec §26.1).
-	if err := svc.bringSettings(ctx, row, agent); err != nil {
+	if row.WorkspaceKind == KindWindowsVM {
+		err = b.do(ctx, "desktop", "Preparing the desktop", func() error {
+			return svc.setDesktop(ctx, row.ID, agent)
+		})
+	} else { // before code-server starts with the igloo's settings (spec §26.1)
+		err = svc.bringSettings(ctx, row, agent)
+	}
+	if err != nil {
 		return err
 	}
 	err = b.do(ctx, "settings", "Applying the igloo's settings", func() error {
@@ -383,26 +391,51 @@ func recorded(setting, required string) bool {
 
 // CommandAudit says whether the commands typed in ig's terminals are recorded.
 func (s *Service) CommandAudit(ctx context.Context, ig store.Igloo) (bool, error) {
-	var v struct {
-		Audit string `json:"audit.command_audit"`
+	if ig.WorkspaceKind == KindWindowsVM {
+		return false, nil // its sessions are recorded instead
 	}
-	if err := json.Unmarshal(ig.SettingsJson, &v); err != nil {
+	return s.audited(ctx, ig, "audit.command_audit", "commands")
+}
+
+// SessionRecording says whether the desktop sessions of ig are recorded (spec
+// §12.18). They are what a Windows igloo has in place of recorded commands, so
+// asking for either is asking for them.
+func (s *Service) SessionRecording(ctx context.Context, ig store.Igloo) (bool, error) {
+	on, err := s.audited(ctx, ig, "audit.session_recording", "on")
+	if on || err != nil {
+		return on, err
+	}
+	return s.audited(ctx, ig, "audit.command_audit", "commands")
+}
+
+// audited says whether ig's own setting has an audit field at value, or its
+// owner's policies require that now.
+func (s *Service) audited(ctx context.Context, ig store.Igloo, field, value string) (bool, error) {
+	var own map[string]json.RawMessage
+	if err := json.Unmarshal(ig.SettingsJson, &own); err != nil {
 		return false, fmt.Errorf("the igloo's settings cannot be read: %w", err)
 	}
-	if s.Entitlements == nil {
-		return recorded(v.Audit, ""), nil
+	held := []json.RawMessage{own[field]}
+	if s.Entitlements != nil {
+		ents, err := s.Entitlements.For(ctx, ig.OwnerID.String())
+		if err != nil {
+			return false, err
+		}
+		held = append(held, ents[field].Value)
 	}
-	ents, err := s.Entitlements.For(ctx, ig.OwnerID.String())
-	if err != nil {
-		return false, err
-	}
-	var required string
-	if f, ok := ents["audit.command_audit"]; ok && len(f.Value) > 0 {
-		if err := json.Unmarshal(f.Value, &required); err != nil {
-			return false, fmt.Errorf("audit.command_audit: %w", err)
+	for _, raw := range held {
+		var v string
+		if len(raw) == 0 {
+			continue
+		}
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return false, fmt.Errorf("%s: %w", field, err)
+		}
+		if v == value {
+			return true, nil
 		}
 	}
-	return recorded(v.Audit, required), nil
+	return false, nil
 }
 
 // extensionsAllowed is the igloo's extensions.allowed (spec §12.11): mode is
@@ -547,14 +580,14 @@ func (s *Service) statusOf(ctx context.Context, agent Agent) (st agentapi.Status
 }
 
 // awaitAgent asks the igloo's agent for its status until it answers, for up to
-// agentWait (it starts serving a moment after the igloo starts), and records
+// startWait (it starts serving a moment after the igloo starts), and records
 // its version. The agent of an igloo that went back to a save point enrols
 // again meanwhile, so every try reads the igloo's credentials again.
 func (s *Service) awaitAgent(ctx context.Context, id pgtype.UUID) (Igloo, Agent, error) {
 	var ig Igloo
 	var agent Agent
 	var st agentapi.Status
-	for deadline := time.Now().Add(s.agentWait); ; {
+	for began := time.Now(); ; {
 		var err error
 		if ig, err = s.Get(ctx, id.String()); err != nil {
 			return ig, nil, err
@@ -565,7 +598,7 @@ func (s *Service) awaitAgent(ctx context.Context, id pgtype.UUID) (Igloo, Agent,
 		if st, err = agent.Status(ctx); err == nil {
 			break
 		}
-		if time.Now().After(deadline) {
+		if time.Since(began) > s.startWait(ig.WorkspaceKind) {
 			return ig, nil, err
 		}
 		if err := s.pause(ctx); err != nil {

@@ -52,8 +52,8 @@ test('an auditor browses, searches and filters the settings', async ({ page }, t
   await expect(environment).toHaveCount(0)
 
   // Most categories fill up as the features they control are built.
-  await pick(page, project, 'Integrations')
-  await expect(page.getByText('No settings in Integrations yet')).toBeVisible()
+  await pick(page, project, 'Audit & retention')
+  await expect(page.getByText('No settings in Audit & retention yet')).toBeVisible()
 
   // A search looks in every category and says where each setting lives.
   await page.getByRole('searchbox', { name: 'Search settings' }).fill('PROXIES')
@@ -66,7 +66,7 @@ test('an auditor browses, searches and filters the settings', async ({ page }, t
   await settled(page)
   expect((await scan(page)).violations).toEqual([])
   await page.getByRole('button', { name: 'Clear search' }).click()
-  await expect(page.getByRole('heading', { name: 'Integrations', level: 2 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Audit & retention', level: 2 })).toBeVisible()
 
   // The filters narrow what is listed.
   await pick(page, project, 'System')

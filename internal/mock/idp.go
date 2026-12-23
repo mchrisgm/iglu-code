@@ -79,6 +79,7 @@ var directory = []person{
 	{code: "yusuf", name: "Yusuf Yilmaz", note: "Analyst who takes over igloos", microsoft: "yusuf@firm.example", department: "Research", title: "Analyst", costCentre: "CC-100", manager: "maya"},
 	{code: "lena", name: "Lena Lind", note: "Analyst who makes team templates", microsoft: "lena@firm.example", department: "Research", title: "Analyst", costCentre: "CC-100", manager: "maya"},
 	{code: "otto", name: "Otto Olsen", note: "Analyst who makes team templates", microsoft: "otto@firm.example", department: "Research", title: "Analyst", costCentre: "CC-100", manager: "maya"},
+	{code: "emil", name: "Emil Ek", note: "Analyst with a Windows desktop", microsoft: "emil@firm.example", department: "Research", title: "Analyst", costCentre: "CC-100", manager: "maya"},
 	// Two pairs of the same person signed up twice, for merging users (one per screen size).
 	{code: "olga", name: "Olga Ortiz", note: "Signed up twice: this is her Microsoft account", microsoft: "olga@firm.example", department: "Research", title: "Analyst", costCentre: "CC-100"},
 	{code: "olga-gh", name: "O. Ortiz", note: "Signed up twice: this is Olga's GitHub account", github: "olga-ortiz"},
@@ -253,7 +254,8 @@ var Teams = []Team{
 	{Name: "Developers", Entra: "00000000-0000-4000-8000-000000000201", Members: []string{"alice", "kim", "mila", "noor", "omar", "ravi", "sara", "theo", "wes", "xander", "yara", "zoe"}},
 	{Name: "Systems", Entra: "00000000-0000-4000-8000-000000000204", Members: []string{"omar"}},
 	{Name: "Machine Learning", Entra: "00000000-0000-4000-8000-000000000205", Members: []string{"mila"}},
-	{Name: "Analysts", Entra: "00000000-0000-4000-8000-000000000202", Members: []string{"bob", "kim", "lena", "maya", "otto", "sam", "uma", "vic", "wanda", "yusuf"}},
+	{Name: "Analysts", Entra: "00000000-0000-4000-8000-000000000202", Members: []string{"bob", "emil", "kim", "lena", "maya", "otto", "sam", "uma", "vic", "wanda", "yusuf"}},
+	{Name: "Excel Modelling", Entra: "00000000-0000-4000-8000-000000000206", Members: []string{"emil"}},
 	{Name: "Trading", Entra: "00000000-0000-4000-8000-000000000203", Members: []string{"pete"}},
 	{Name: "Contractors", GitHub: "9002", Members: []string{"hugo"}},
 }

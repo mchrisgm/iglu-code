@@ -11,9 +11,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"syscall"
-
-	"golang.org/x/sys/unix"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
@@ -129,11 +126,10 @@ func (f Files) secrets(list []agentapi.Secret, creds []agentapi.Cred) error {
 	if err != nil {
 		return fmt.Errorf("the dev user's home folder: %w", err)
 	}
-	st, ok := home.Sys().(*syscall.Stat_t)
+	uid, gid, ok := ownerOf(home)
 	if !ok {
 		return errors.New("the dev user's home folder has no owner")
 	}
-	uid, gid := int(st.Uid), int(st.Gid)
 	if len(vars) > 0 {
 		var b strings.Builder
 		b.WriteString("# Written by iglu-agent: the igloo's secrets (spec §12.10). Changes here are replaced.\n")
@@ -198,19 +194,6 @@ func writeOwned(path, content string, uid, gid int) error {
 		return err
 	}
 	return os.Rename(tmp, path)
-}
-
-// onTmpfs refuses a folder that is not in memory, so a secret never lands
-// on a disk that snapshots and backups copy.
-func onTmpfs(dir string) error {
-	var fs unix.Statfs_t
-	if err := unix.Statfs(dir, &fs); err != nil {
-		return err
-	}
-	if fs.Type != unix.TMPFS_MAGIC {
-		return fmt.Errorf("%s is not on tmpfs, so secrets would reach the disk", dir)
-	}
-	return nil
 }
 
 // personalScan is the gitleaks config that flags the owner's personal

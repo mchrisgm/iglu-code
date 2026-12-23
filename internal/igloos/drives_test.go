@@ -136,7 +136,7 @@ func TestTheContainerConfigurationSaysWhichDrivesAreBound(t *testing.T) {
 		"mp1":    "/srv/iglu/drives/igloo-x/team+q4,mp=/mnt/drives/team/q4,ro=0",
 		"mp2":    "/opt/tools,mp=/opt/tools",
 		"rootfs": "local-lvm:vm-1-disk-0,mp=/mnt/drives/fake",
-	})
+	}, nil)
 	if len(got) != 2 || !got["research"].Bound || got["research"].Unavailable || !got["team"].Bound || !got["team"].Unavailable {
 		t.Errorf("states = %+v", got)
 	}

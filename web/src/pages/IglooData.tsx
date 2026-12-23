@@ -4,6 +4,7 @@ import type { components } from '../api/schema'
 import { Button, Card, EmptyState, ErrorState, Select, Skeleton, StatusBadge } from '../components'
 import { AskForData } from './AskForData'
 import { askable, attachable, modeStrength, modeText, mountLine, statusLabel, statusTone, testLine, viaText, waitsForRestart, type Attachment, type DataTest, type MySource, lockedBy, optionFor, type GateTutorial } from './iglooDataView'
+import type { WorkspaceKind } from './iglooView'
 import { Locked } from './Locked'
 import { useLoad } from './useLoad'
 import { Nudge } from './Nudge'
@@ -23,7 +24,7 @@ function refusal(e: unknown): string {
  * The igloo's data sources (spec §8.6): what is attached and why, what is
  * waiting on an approval, and, for its owner, a choice of what else to attach.
  */
-export function IglooData({ id, owner, running, ask, onAsked }: { id: string; owner: boolean; running: boolean; ask?: string; onAsked?: () => void }) {
+export function IglooData({ id, kind, owner, running, ask, onAsked }: { id: string; kind: WorkspaceKind; owner: boolean; running: boolean; ask?: string; onAsked?: () => void }) {
   const loaded = useLoad<Loaded>(async () => {
     const [mine, sources] = await Promise.all([
       getJSON<Omit<Loaded, 'sources'>>(`/api/igloos/${id}/data`),
@@ -41,7 +42,7 @@ export function IglooData({ id, owner, running, ask, onAsked }: { id: string; ow
         Check your connection and try again.
       </ErrorState>
     )
-  else body = <DataBody id={id} data={loaded.data} reload={loaded.retry} running={running} justAttached={justAttached} setJustAttached={setJustAttached} ask={ask} onAsked={onAsked} />
+  else body = <DataBody id={id} kind={kind} data={loaded.data} reload={loaded.retry} running={running} justAttached={justAttached} setJustAttached={setJustAttached} ask={ask} onAsked={onAsked} />
   return (
     <Card title="Data" className="igloo-page__data" data-tour="igloo-data">
       <Nudge feature="data" tutorial="query-demo-data" />
@@ -50,9 +51,9 @@ export function IglooData({ id, owner, running, ask, onAsked }: { id: string; ow
   )
 }
 
-type BodyProps = { id: string; data: Loaded; reload: () => void; running: boolean; justAttached: string; setJustAttached: (slug: string) => void; ask?: string; onAsked?: () => void }
+type BodyProps = { id: string; kind: WorkspaceKind; data: Loaded; reload: () => void; running: boolean; justAttached: string; setJustAttached: (slug: string) => void; ask?: string; onAsked?: () => void }
 
-function DataBody({ id, data, reload, running, justAttached, setJustAttached, ask, onAsked }: BodyProps) {
+function DataBody({ id, kind, data, reload, running, justAttached, setJustAttached, ask, onAsked }: BodyProps) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   // An editor's Request access link (spec §12.20) opens the request for its source.
@@ -102,15 +103,15 @@ function DataBody({ id, data, reload, running, justAttached, setJustAttached, as
                 <StatusBadge tone={statusTone(a.status)}>{statusLabel[a.status]}</StatusBadge>
               </div>
               <p className="igloo-page__muted">{[modeText(a.mode), viaText(a)].join(' · ')}</p>
-              {modeStrength(a.type, a.auth_mode, a.mode) && <p className="igloo-page__muted">{modeStrength(a.type, a.auth_mode, a.mode)}</p>}
-              {mountLine(a) && <p className="igloo-page__muted">{mountLine(a)}</p>}
+              {modeStrength(a.type, a.auth_mode, a.mode, kind) && <p className="igloo-page__muted">{modeStrength(a.type, a.auth_mode, a.mode, kind)}</p>}
+              {mountLine(a, kind) && <p className="igloo-page__muted">{mountLine(a, kind)}</p>}
               {a.reason && <p className="igloo-page__muted">{a.reason}</p>}
-              {running && data.sources && waitsForRestart(a, data.sources, justAttached) && (
+              {running && data.sources && waitsForRestart(a, data.sources, justAttached, kind) && (
                 <Button loading={restarting} onClick={restart} aria-label={`Restart now to get ${a.name}`} data-tour="igloo-data-restart">
                   Restart now
                 </Button>
               )}
-              {a.status === 'attached' && <CopySnippet attachment={a} />}
+              {a.status === 'attached' && a.snippets.length > 0 && <CopySnippet attachment={a} />}
               {running && data.sources && a.status === 'attached' && <TestFromIgloo id={id} attachment={a} />}
               <Button variant="ghost" loading={busy === a.source} onClick={() => detach(a)} aria-label={`Detach ${a.name}`}>
                 Detach

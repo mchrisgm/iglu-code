@@ -12,6 +12,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -80,6 +82,7 @@ var purposeWord = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 var (
 	errRefusedIgloo = &Problem{Code: "refused", Message: "This igloo may not get data credentials now: it is not running, or its owner cannot sign in."}
 	errNotAttached  = &Problem{Code: "not_attached", Message: "That data source is not attached to this igloo. Attach it from the igloo's page in Iglu."}
+	errDrive        = &Problem{Code: "refused", Message: "Iglu connects this drive itself, so it needs no sign-in."}
 	errTooMany      = &Problem{Code: "rate_limited", Message: fmt.Sprintf("This igloo asked for more than %d credentials in the last hour. Wait a few minutes and try again.", IssuesPerHour)}
 )
 
@@ -117,6 +120,11 @@ func (b *Broker) issue(ctx context.Context, r Requester, slug, purpose string) (
 	if no != nil {
 		_, reason := StatusOf(no)
 		return Issue{}, &Problem{Code: "refused", Message: reason}
+	}
+	// The node signs in to a drive, or the agent of a Windows igloo: nobody
+	// else needs the password of what may be a shared account.
+	if IsDrive(src.Type) && (ch.Igloo.Kind != entitlements.KindWindowsVM || purpose != agentapi.DriveMountPurpose) {
+		return Issue{}, errDrive
 	}
 	var ig, sid, owner pgtype.UUID
 	if err := errors.Join(ig.Scan(r.IglooID), sid.Scan(src.ID), owner.Scan(r.Owner)); err != nil {

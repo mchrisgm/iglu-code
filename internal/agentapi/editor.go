@@ -9,10 +9,6 @@ import (
 	"time"
 )
 
-// SocketPath is the agent's local socket for in-igloo clients: the Iglu
-// editor extensions (spec §12.20). It is mode 0660, group dev.
-const SocketPath = "/run/iglu/agent.sock"
-
 // EditorInfo is POST /editor: what Iglu lets in-igloo clients read on the
 // socket (GET /v1/igloo there). It never holds credentials. Actions with
 // side effects are not offered on the socket; Links are Iglu deep links that

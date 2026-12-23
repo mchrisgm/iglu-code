@@ -2,7 +2,8 @@
 // boot it enrols with Iglu's internal listener; from then on it serves a
 // fixed set of actions over HTTPS on :8081 to Iglu's address alone.
 //
-// The template's systemd unit starts it as root, for example:
+// The template's systemd unit starts it as root, and in a Windows igloo (spec
+// §12.18) the service manager as LocalSystem, for example:
 //
 //	iglu-agent -iglu https://10.77.0.1:8788 -build-id base-2026.12.1-b7
 package main
@@ -15,16 +16,12 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
 	"os"
-	"os/exec"
 	"os/signal"
-	"os/user"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -48,15 +45,14 @@ func main() {
 		}
 		return
 	}
-	if len(os.Args) == 3 && os.Args[1] == "bake-runtimes" {
-		// Run by deploy/template/provision.sh (spec §12.7).
-		if err := agent.DefaultRuntimes("", "", nil).Bake(ctx, os.Args[2]); err != nil {
+	if asked, err := subcommand(ctx, os.Args[1:]); asked {
+		if err != nil {
 			fmt.Fprintln(os.Stderr, "iglu:", err)
 			os.Exit(1)
 		}
 		return
 	}
-	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, nil))) // journald keeps stdout
+	slog.SetDefault(slog.New(slog.NewTextHandler(logTo(), nil)))
 	if asked, err := release.RestoreIfAsked(ctx, os.Args); asked {
 		if err != nil {
 			slog.Error("the agent from before the update could not be put back", "error", err.Error())
@@ -64,7 +60,7 @@ func main() {
 		}
 		return
 	}
-	if err := run(ctx, os.Args[1:], os.Stdout, os.Stderr); err != nil {
+	if err := serve(ctx, func(ctx context.Context) error { return run(ctx, os.Args[1:], os.Stdout, os.Stderr) }); err != nil {
 		slog.Error("the agent stopped", "error", err.Error())
 		os.Exit(1)
 	}
@@ -75,9 +71,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	iglu := fs.String("iglu", "", "the internal listener's URL, https://<Iglu's address on the igloo subnet>:8788")
 	buildID := fs.String("build-id", "", "the template build this igloo was cloned from")
-	keyFile := fs.String("enrol-key-file", "/etc/iglu/enrol.key", "the template-build enrolment key")
-	iface := fs.String("iface", "eth0", "the network interface whose MAC address identifies the igloo")
-	state := fs.String("state", "/var/lib/iglu", "where the agent keeps its certificate and tokens")
+	keyFile := fs.String("enrol-key-file", defaultKeyFile, "the template-build enrolment key")
+	iface := fs.String("iface", defaultInterface, "the network interface whose MAC address identifies the igloo; the one that leads to Iglu when empty")
+	state := fs.String("state", defaultState, "where the agent keeps its certificate and tokens")
 	printVersion := fs.Bool("version", false, "print the agent's version and stop (build-template.sh records it)")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -95,8 +91,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return errors.New("-iglu must name Iglu by its IP address, whose servers alone may call the agent")
 	}
 
-	nic, err := net.InterfaceByName(*iface)
+	nic, err := network(ctx, *iface, igluIP)
 	if err != nil {
+		return err
+	}
+	if err := prepare(*state); err != nil {
 		return err
 	}
 	if err := agent.Claim(*state, nic.HardwareAddr.String()); err != nil {
@@ -119,7 +118,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	// The internal CA is in the template's system trust store (spec §12.3).
-	hc := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}
+	hc := client(30 * time.Second)
 	ask := func(ctx context.Context, again bool) ([]byte, error) {
 		return agent.Enrol(ctx, hc, *iglu, agentapi.EnrolRequest{
 			MAC: nic.HardwareAddr.String(), EnrolKey: strings.TrimSpace(string(key)),
@@ -138,34 +137,21 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	callers := &agent.Callers{Iglu: igluIP, Ask: agent.AskServers(*iglu, &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}})}
+	callers := &agent.Callers{Iglu: igluIP, Ask: agent.AskServers(*iglu, client(0))}
 	srv := &agent.Server{
-		Iglu: callers, ControlHash: control, Dir: *state, Version: version, Started: time.Now(),
-		Root: "/", Now: time.Now, Sync: syscall.Sync, Git: agent.DefaultGit(), Journal: agent.DefaultJournal, Patch: agent.DefaultPatcher(), Work: agent.DefaultWork(),
-		Apps:        agent.DefaultApps(),
-		CodeQuality: agentapi.CodeQualityDir,
-		HooksSpool:  agentapi.HooksSpool,
-		Sites:       agent.DefaultSites(callers),
-		SSH:         agent.DefaultSSH(*state),
-		Dev:         agent.AsDev,
-		StopDev:     agent.StopDev,
-		Jobs:        agent.DefaultJobs(*iglu, *state, &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
-		Commands:    agent.DefaultCommands(*iglu, *state, &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
+		Iglu: callers, ControlHash: control, Dir: *state, Version: version, Started: time.Now(), Now: time.Now,
 		// The internal CA is in the template's system trust store (spec §12.3).
-		Broker:    agent.DefaultBroker(*iglu, *state, &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
-		Tutorials: agent.DefaultTutorials(*iglu, *state, &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
-		Starter:   agent.DefaultStarter(*iglu, *state, &http.Client{Timeout: 2 * time.Minute, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
-		Runtimes:  agent.DefaultRuntimes(*iglu, *state, &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
+		Broker:    agent.DefaultBroker(*iglu, *state, client(30*time.Second)),
+		Tutorials: agent.DefaultTutorials(*iglu, *state, client(30*time.Second)),
+		Starter:   agent.DefaultStarter(*iglu, *state, client(2*time.Minute)),
 		Update: agent.Updater{
 			Program: release.Program{Name: release.Agent, Version: version, Path: program, Key: release.Key, Units: release.SystemdUnits, Run: release.Exec},
-			Fetch:   agent.Fetch(*iglu+"/internal/releases/", *state, &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
+			Fetch:   agent.Fetch(*iglu+"/internal/releases/", *state, client(0)),
 			Leave:   leave,
 		},
 		Again: func(ctx context.Context) ([]byte, error) { return ask(ctx, true) },
-		Files: agent.DefaultFiles(func(unit string) error {
-			return exec.CommandContext(ctx, "systemctl", "restart", unit).Run() //nolint:gosec // units come from agent.Files, never from Iglu
-		}),
 	}
+	equip(ctx, srv, *iglu, callers)
 	hs := &http.Server{
 		Addr: fmt.Sprintf(":%d", agentapi.Port), Handler: srv.Handler(),
 		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}},
@@ -178,17 +164,17 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	gs := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: &agent.GitRelay{
 		Iglu: *iglu, TokenFile: filepath.Join(*state, "token"),
 		// The internal CA is in the template's system trust store (spec §12.3).
-		Client: &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}},
+		Client: client(30 * time.Second),
 	}}
 	go func() { _ = gs.Serve(gitLn) }()
-	go func() { // locked package settings are rechecked every five minutes (spec §9.3), and Iglu's servers with them
+	go func() { // what recheck looks after, and which servers Iglu has
 		for t := time.NewTicker(5 * time.Minute); ; {
 			select {
 			case <-ctx.Done():
 				t.Stop()
 				return
 			case <-t.C:
-				srv.RecheckLocks()
+				recheck(ctx, srv)
 				callers.Refresh()
 			}
 		}
@@ -196,17 +182,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if enrolled {
 		go srv.AskAgain(ctx)
 	}
-	srv.Sites.Restore(ctx)
-	srv.Jobs.Restore(ctx)
-	if err := srv.Commands.Listen(ctx); err != nil {
-		slog.Error("typed commands cannot be recorded", "error", err.Error())
-	}
+	resume(ctx, srv)
 	sock := serveSocket(srv)
 	go func() {
 		<-ctx.Done()
 		shut, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
-		srv.Commands.Close(shut)
+		stop(shut, srv)
 		_ = hs.Shutdown(shut)
 		_ = gs.Shutdown(shut)
 		if sock != nil {
@@ -220,16 +202,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	return nil
 }
 
-// serveSocket serves the local socket for the editor extensions, group dev
+// serveSocket serves the local socket for the editor extensions and iglu-data
 // (spec §12.20). Without it the agent still serves Iglu.
 func serveSocket(srv *agent.Server) *http.Server {
-	g, err := user.LookupGroup("dev")
-	if err != nil {
-		slog.Error("the editor socket is not served: there is no dev group", "error", err.Error())
-		return nil
-	}
-	gid, _ := strconv.Atoi(g.Gid)
-	l, err := agent.ListenSocket(agentapi.SocketPath, gid)
+	l, err := listenEditorSocket()
 	if err != nil {
 		slog.Error("the editor socket is not served", "error", err.Error())
 		return nil
@@ -241,6 +217,12 @@ func serveSocket(srv *agent.Server) *http.Server {
 		}
 	}()
 	return hs
+}
+
+// client calls Iglu's internal listener, which speaks TLS 1.3. No timeout is for
+// downloads.
+func client(timeout time.Duration) *http.Client {
+	return &http.Client{Timeout: timeout, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}
 }
 
 // enrol keeps trying until Iglu answers: the network may come up after the
@@ -277,32 +259,4 @@ func ownBuildID(unit, dir string) (string, error) {
 		return "", fmt.Errorf("the template's build id cannot be read: %w", err)
 	}
 	return strings.TrimSpace(string(own)), nil
-}
-
-// listenGitSocket makes the socket git-credential-iglu asks on, readable and
-// writable by root and the dev group alone.
-func listenGitSocket(path string) (net.Listener, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { //nolint:gosec // /run/iglu holds other files dev reads
-		return nil, err
-	}
-	_ = os.Remove(path) // left by the last run
-	ln, err := net.Listen("unix", path)
-	if err != nil {
-		return nil, err
-	}
-	dev, err := user.LookupGroup("dev")
-	if err == nil {
-		var gid int
-		if gid, err = strconv.Atoi(dev.Gid); err == nil {
-			err = os.Chown(path, 0, gid)
-		}
-	}
-	if err == nil {
-		err = os.Chmod(path, 0o660) //nolint:gosec // G302: the dev group must reach the socket; nobody else can
-	}
-	if err != nil {
-		_ = ln.Close()
-		return nil, fmt.Errorf("the git credential socket cannot be given to dev: %w", err)
-	}
-	return ln, nil
 }

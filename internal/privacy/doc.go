@@ -64,9 +64,6 @@ list nor the list of tables with no personal data, so a new store can't be misse
 		fmt.Fprintf(&b, "| %s | `%s` | %v %s | | |\n", r.Type, r.Key, d.Default, d.Unit)
 	}
 	b.WriteString(`
-Session recordings have their setting now; their store comes with session recording
-(P2). Until then the purge report lists them as ` + "`not stored yet`" + `.
-
 ## DPIA template
 
 Copy this section into the firm's DPIA record and fill it in.

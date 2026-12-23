@@ -115,6 +115,11 @@ func (s *Server) ListAdminWarnings(ctx context.Context, _ ListAdminWarningsReque
 		out.Warnings = append(out.Warnings, AdminWarning{Code: AdminWarningCodeFewAdmins, Message: fmt.Sprintf(
 			"Only %d %s the admin role, and Iglu needs at least %d. Give it to someone else, so losing one admin cannot lock everyone out.", have, people, need)})
 	}
+	if w, err := s.licenceWarning(ctx); err != nil {
+		return nil, err
+	} else if w != nil {
+		out.Warnings = append(out.Warnings, *w)
+	}
 	if s.changes == nil {
 		return out, nil
 	}
@@ -139,6 +144,26 @@ func (s *Server) ListAdminWarnings(ctx context.Context, _ ListAdminWarningsReque
 			plural(st.AwaitingReview, "waits", "wait"))})
 	}
 	return out, nil
+}
+
+// licenceWarning says when there are more Windows igloos than the firm says its
+// licences cover (spec §12.18). Nil is when there are not.
+func (s *Server) licenceWarning(ctx context.Context) (*AdminWarning, error) {
+	if s.igloos == nil || s.settings == nil {
+		return nil, nil
+	}
+	have, err := s.igloos.CountWindows(ctx)
+	if err != nil || have == 0 {
+		return nil, err
+	}
+	var covered int
+	if err := s.settings.Decode("windows.licences", &covered); err != nil || have <= covered {
+		return nil, err
+	}
+	is := plural(have, "is", "are")
+	return &AdminWarning{Code: AdminWarningCodeWindowsLicences, Message: fmt.Sprintf(
+		"There %s %d Windows %s, and Settings says that the firm's Windows licences cover %d. Get more licences or delete igloos, then correct the number in Settings.",
+		is, have, plural(have, "igloo", "igloos"), covered)}, nil
 }
 
 func plural(n int, one, many string) string {

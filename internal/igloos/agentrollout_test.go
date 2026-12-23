@@ -33,6 +33,7 @@ type fleet struct {
 	bad     map[netip.Addr]string
 	updates map[netip.Addr]int
 	clients []release.File // that came with the last update
+	file    map[netip.Addr]string
 }
 
 type fleetAgent struct {
@@ -64,13 +65,14 @@ func (a fleetAgent) Update(_ context.Context, r agentapi.Update) error {
 		a.f.version[a.at] = r.Version
 	}
 	a.f.updates[a.at]++
+	a.f.file[a.at] = r.Platform
 	a.f.clients = r.Clients
 	return nil
 }
 
 func (f *fixture) fleet(t *testing.T, n int) (*fleet, []pgtype.UUID) {
 	t.Helper()
-	fl := &fleet{version: map[netip.Addr]string{}, bad: map[netip.Addr]string{}, updates: map[netip.Addr]int{}}
+	fl := &fleet{version: map[netip.Addr]string{}, bad: map[netip.Addr]string{}, updates: map[netip.Addr]int{}, file: map[netip.Addr]string{}}
 	f.Dial = func(addr netip.AddrPort, _, _ string) Agent { return fleetAgent{f: fl, at: addr.Addr()} }
 	f.Updates = Updates{Programs: release.Programs{"agent": {Program: release.Agent, Version: "v1.5.0", Platform: release.Platform},
 		"vsix": {Program: "iglu.vsix", Version: "v1.5.0", Platform: release.AnyPlatform}, "old": {Program: "iglu.vsix", Version: "v1.4.0", Platform: release.AnyPlatform}}}
@@ -178,6 +180,31 @@ func TestAnAgentRolloutReachesAFewThenAQuarterThenEverybody(t *testing.T) {
 	// The same agent again, or an older one, has nothing to roll out.
 	if _, err := f.StartAgentRollout(ctx, pgtype.UUID{}); !errors.Is(err, ErrRolloutStarted) {
 		t.Errorf("started twice: %v", err)
+	}
+}
+
+func TestAWindowsIglooGetsTheAgentForWindows(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20500, 20599)
+	fl, ids := f.fleet(t, 2)
+	f.exec(t, `UPDATE igloos SET workspace_kind = 'vm_windows' WHERE id = $1`, ids[0])
+	windows, other := netip.MustParseAddr("10.77.1.0"), netip.MustParseAddr("10.77.1.1")
+	var owner pgtype.UUID
+	if err := owner.Scan(f.owner); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.StartAgentRollout(ctx, owner); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `UPDATE agent_rollouts SET stage = 100`)
+	f.roll(t, 2)
+	if fl.file[other] != release.Platform || fl.updates[windows] != 0 {
+		t.Fatalf("without an agent for Windows they got %v", fl.file)
+	}
+	f.Updates.Programs["agent.exe"] = release.File{Program: release.Agent, Version: "v1.5.0", Platform: release.WindowsPlatform}
+	f.roll(t, 2)
+	if fl.file[windows] != release.WindowsPlatform || len(fl.clients) != 0 || fl.updates[other] != 1 {
+		t.Fatalf("they got %v, with %v", fl.file, fl.clients)
 	}
 }
 

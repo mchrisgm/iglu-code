@@ -1160,7 +1160,8 @@ paths:
         Checks the settings again against the signed-in person's entitlements
         (spec §6): a value beyond them answers 422 with each violation and
         records `settings.tamper`, since the dialog never offers one. The
-        template must be one the person may use (`igloos.allowed_templates`)
+        template must be one the person may use (`igloos.allowed_templates`,
+        for Windows `workspace.windows_templates`)
         and not blocked; each repository one they may clone. The igloo is
         queued at once and answered with 202; provisioning, enrolment and the
         first clones follow in the background. 409 `name_taken` when the
@@ -5148,6 +5149,62 @@ paths:
           $ref: "#/components/responses/Error"
         "429":
           $ref: "#/components/responses/Error"
+  /api/desktop/{igloo}:
+    get:
+      operationId: openDesktop
+      summary: A Windows igloo's desktop in the browser (WebSocket).
+      description: |
+        The Guacamole protocol (spec §12.18), as `guacamole-common-js` speaks
+        it over a WebSocket. Iglu's `guacd` connects to the igloo's remote
+        desktop, and signs in with a password that nobody sees. Needs the
+        session cookie, an `Origin` naming this server, and a Windows igloo
+        of the person's own or one they have support access to (404
+        otherwise). Text leaves through the clipboard only with
+        `features.file_download` on and enters only with
+        `features.file_upload` on; files move only with both, through the
+        download rules. Support staff can do neither. With session recording
+        required, no desktop opens unless its recording does.
+
+        All of it is checked again while the desktop is open. Iglu adds one
+        opcode of its own, `iglu`, from the server only:
+        `iglu,opened,<igloo's name>` first, followed by what applies of
+        `copy`, `paste`, `files` and `recorded`, `iglu,ended,<code>,<message>`
+        before it closes the connection or refuses the desktop,
+        `iglu,file-refused,<name>,<why>` and `iglu,file-failed,<name>` for a
+        file that did not come out. A page whose socket did not open can ask
+        why with a plain GET, which never answers 101. Audited as
+        `desktop_session.open` and `desktop_session.close`.
+      tags: [igloos]
+      parameters:
+        - name: igloo
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - name: width
+          in: query
+          description: The page's room for the desktop, in the screen's own pixels.
+          schema: {type: integer}
+        - name: height
+          in: query
+          schema: {type: integer}
+        - name: dpi
+          in: query
+          schema: {type: integer}
+        - name: timezone
+          in: query
+          description: The browser's, such as `Europe/London`.
+          schema: {type: string, maxLength: 64}
+      responses:
+        "101":
+          description: Switched to the WebSocket protocol, with the `guacamole` subprotocol.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
   /api/tunnel:
     get:
       operationId: openTunnel
@@ -5188,7 +5245,8 @@ paths:
         The live console's Kill (spec §19.5). For the igloo's owner, or with
         `igloos.control` for the owner's part of the organisation. It closes
         within 5 seconds, and that run of the iglu command cannot open it
-        again. Audited as `tunnel.kill` or `ssh_session.kill`.
+        again. It closes a desktop too. Audited as `tunnel.kill`,
+        `ssh_session.kill` or `desktop_session.kill`.
       tags: [igloos]
       parameters:
         - $ref: "#/components/parameters/IglooId"
@@ -6846,6 +6904,8 @@ paths:
           second-approved (§13.1).
         - `few_approvers`: after bootstrap mode, fewer than two people can
           approve changes (§4.1, §13.1).
+        - `windows_licences`: there are more Windows igloos than
+          `windows.licences` says the firm's licences cover (§12.18).
         - `unreviewed_changes`: emergency or bootstrap changes wait for a
           retrospective review.
       tags: [admin]
@@ -7098,19 +7158,141 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/command-audit/desktops:
+    get:
+      operationId: listDesktopRecordings
+      summary: The recorded sessions of Windows desktops.
+      description: |
+        Needs `command_audit.read` (spec §12.18). Newest first, of the igloos
+        of one person or that they used, of one igloo, or both. Windows
+        igloos have these in place of recorded commands. Every read is
+        audited as `session_recording.list` with its reason before anything
+        is returned.
+      tags: [admin]
+      parameters:
+        - name: Iglu-Read-Reason
+          in: header
+          required: true
+          description: Why you are reading them, percent-encoded, 10 to 500 characters.
+          schema:
+            type: string
+            maxLength: 4500
+        - name: user
+          in: query
+          description: The igloo's owner at the time, or whoever used the desktop. Needed without `igloo`.
+          schema:
+            type: string
+            format: uuid
+        - name: igloo
+          in: query
+          description: An igloo's ID, also one that is deleted. Needed without `user`.
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          required: true
+          description: Sessions that began at or after this time.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          description: Sessions that began before this time; without it, now.
+          schema:
+            type: string
+            format: date-time
+        - name: before
+          in: query
+          description: Only sessions older than the one with this ID.
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: The sessions found.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [recordings]
+                properties:
+                  recordings:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DesktopRecording"
+                  next_before:
+                    type: string
+                    format: uuid
+                    description: Absent on the last page.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/admin/command-audit/desktops/{id}:
+    get:
+      operationId: playDesktopRecording
+      summary: One recorded desktop session, to play.
+      description: |
+        Needs `command_audit.read`. The file that guacd wrote: the Guacamole
+        protocol, which `guacamole-common-js` plays. It has no key presses. Of
+        a session that ended only (422 while it is open). Audited as
+        `session_recording.read` with the reason before it is sent.
+      tags: [admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - name: Iglu-Read-Reason
+          in: header
+          required: true
+          description: Why you are watching it, percent-encoded, 10 to 500 characters.
+          schema:
+            type: string
+            maxLength: 4500
+      responses:
+        "200":
+          description: The recording.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
   /api/admin/command-audit/igloos:
     get:
       operationId: listCommandIgloos
-      summary: Igloos with recorded commands, to choose one to read.
+      summary: Igloos with recorded commands or desktops, to choose one to read.
       description: |
         Needs `command_audit.read`. Names only, also of igloos that are
-        deleted, by name; at most 50. The commands themselves need a reason
-        (`listCommandEvents`).
+        deleted, by name; at most 50. The records themselves need a reason
+        (`listCommandEvents`, `listDesktopRecordings`).
       tags: [admin]
       parameters:
         - name: user
           in: query
-          description: Only igloos in which this person's commands were recorded.
+          description: Only igloos in which this person's commands or desktops were recorded.
           schema:
             type: string
             format: uuid
@@ -7137,7 +7319,7 @@ paths:
                       properties:
                         id: {type: string, format: uuid}
                         name: {type: string}
-                        owner_name: {type: string, description: Whose commands were recorded last.}
+                        owner_name: {type: string, description: Whose commands or desktop were recorded last.}
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -14731,9 +14913,10 @@ paths:
         of `export.json`, every section of the person's records and the
         audit events where they acted or were the target, and
         `summary.html`, the same as readable tables. The commands they typed
-        in igloos join it only when a command auditor agreed to the caller's
-        request (`askForCommands`), once and within 7 days; session
-        recordings are not stored yet. The bundle says what it leaves out.
+        in igloos and the recordings of their Windows desktops join it only
+        when a command auditor agreed to the caller's request
+        (`askForCommands`), once and within 7 days. The bundle says what it
+        leaves out.
         The zip waits in the download staging store: `file` downloads it once,
         within 24 hours, with the caller's session. Each export is audited
         (`privacy.export`). 503 while no staging store is set up.
@@ -14794,9 +14977,9 @@ paths:
       operationId: askForCommands
       summary: Ask a command auditor to let an export hold a person's commands.
       description: |
-        Needs `privacy.manage` (spec §21.1). The commands a person typed are
-        in an officer's export of their data only with a command auditor's
-        agreement. Every command auditor but the person is told. A yes covers
+        Needs `privacy.manage` (spec §21.1). The commands a person typed and
+        the recordings of their Windows desktops are in an officer's export
+        of their data only with a command auditor's agreement. Every command auditor but the person is told. A yes covers
         the caller's next export of this person, within 7 days. 409 while an
         earlier request waits, and for the caller's own commands. Audited as
         `command_audit.export_ask`.
@@ -16604,8 +16787,9 @@ paths:
       summary: List every template version.
       description: |
         Needs `policies.read` for any part of the organisation, so policy
-        editors can see what `igloos.allowed_templates` chooses from. By
-        template, newest build first, with how many igloos are on each version
+        editors can see what `igloos.allowed_templates` and
+        `workspace.windows_templates` choose from. By template,
+        newest build first, with how many igloos are on each version
         (spec §12.7).
       tags: [admin]
       responses:
@@ -23218,10 +23402,10 @@ components:
         id:
           type: string
           format: uuid
-          description: The id of a tunnel or an SSH connection, for ending it. Browser sessions have none.
+          description: The id of a tunnel, an SSH connection or a desktop, for ending it. Browser sessions have none.
         kind:
           type: string
-          enum: [browser, tunnel, ssh]
+          enum: [browser, tunnel, ssh, desktop]
         userId:
           type: string
           format: uuid
@@ -24996,7 +25180,7 @@ components:
           additionalProperties: true
     IglooChoices:
       type: object
-      required: [categories, fields, templates, egress_sets, package_profiles, languages, secrets, ai_providers, ai_ack_text, commands_kept_days, counts]
+      required: [categories, fields, templates, egress_sets, package_profiles, languages, secrets, ai_providers, ai_ack_text, commands_kept_days, recordings_kept_days, counts]
       properties:
         naming_rule:
           $ref: "#/components/schemas/NamingRule"
@@ -25014,6 +25198,9 @@ components:
         commands_kept_days:
           type: integer
           description: How long the commands typed in an igloo with command audit are kept, for the dialog's notice (spec §12.13).
+        recordings_kept_days:
+          type: integer
+          description: How long recordings of a Windows igloo's desktop are kept, for the dialog's notice (spec §12.18).
         languages:
           type: array
           description: The languages and versions the person may give an igloo (spec §12.22), in catalogue order.
@@ -25320,7 +25507,8 @@ components:
         allowed:
           type: boolean
           description: |
-            In the person's `igloos.allowed_templates`, and of a kind in their
+            In the person's `igloos.allowed_templates` (for Windows, in
+            `workspace.windows_templates`), and of a kind in their
             `workspace.kinds`; a blocked template is never offered. Team
             templates are listed only for whoever may use them.
         team:
@@ -26152,6 +26340,12 @@ components:
             On one igloo's page only: the commands typed in its terminals are
             recorded (spec §12.13), by its own setting or its owner's
             policies, and kept this many days. Absent when they are not.
+        recordings_kept_days:
+          type: integer
+          description: |
+            On one igloo's page only: what its desktop shows is recorded (spec
+            §12.18), by its own setting or its owner's policies, and kept this
+            many days. Absent when it is not.
         template_update:
           type: string
           description: A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none.
@@ -27607,7 +27801,7 @@ components:
       properties:
         code:
           type: string
-          enum: [few_admins, four_eyes_off, bootstrap, few_approvers, unreviewed_changes]
+          enum: [few_admins, four_eyes_off, bootstrap, few_approvers, unreviewed_changes, windows_licences]
         message:
           type: string
           description: What is wrong and what to do, in a sentence or two.
@@ -32633,6 +32827,20 @@ components:
         decided_at: {type: string, format: date-time}
         valid_until: {type: string, format: date-time, description: "Of an `approved` request only."}
         comment: {type: string}
+    DesktopRecording:
+      type: object
+      required: [id, igloo_id, igloo_name, owner_id, owner_name, user_id, user_name, started_at, bytes]
+      properties:
+        id: {type: string, format: uuid}
+        igloo_id: {type: string, format: uuid}
+        igloo_name: {type: string, description: The igloo's name at the time.}
+        owner_id: {type: string, format: uuid}
+        owner_name: {type: string, description: The igloo's owner at the time.}
+        user_id: {type: string, format: uuid}
+        user_name: {type: string, description: "Who used the desktop: the owner, or support staff."}
+        started_at: {type: string, format: date-time}
+        ended_at: {type: string, format: date-time, description: Absent while the desktop is open.}
+        bytes: {type: integer, format: int64, description: The size of the recording once it ended.}
     CommandEvent:
       type: object
       required: [id, at, igloo_id, igloo_name, user_id, user_name, tty, cwd, exit_code, command]

@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
@@ -203,6 +204,17 @@ func (s *Server) GetIgloo(ctx context.Context, request GetIglooRequestObject) (G
 	if recorded {
 		if err := s.settings.Decode("privacy.retention_command_events_days", &out.CommandsKeptDays); err != nil {
 			return nil, err
+		}
+	}
+	if ig.WorkspaceKind == igloos.KindWindowsVM {
+		recorded, err := s.igloos.SessionRecording(ctx, ig)
+		if err != nil {
+			return nil, err
+		}
+		if recorded {
+			if err := s.settings.Decode("privacy.retention_recordings_days", &out.RecordingsKeptDays); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if s.barriers != nil && ig.OwnerID.String() != session.UserID {
@@ -953,6 +965,9 @@ func (s *Server) onCard(ctx context.Context, ig igloos.Igloo, note igloos.Templa
 		return nil
 	}
 	sites, _, err := s.hosting.Of(ctx, ig.ID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil // deleted since the list was read
+	}
 	if err != nil {
 		return err
 	}

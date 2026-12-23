@@ -29,7 +29,11 @@ const manageTemplates roles.Permission = "catalog.templates.manage"
 // mayUseTemplate reports whether a person with these rights may make igloos from
 // a template, official or a team's.
 func (s *Server) mayUseTemplate(ctx context.Context, user string, ents map[string]entitlements.Field, id string) (bool, error) {
-	return s.igloos.MayUseTemplate(ctx, user, entitled[[]string](ents, "igloos.allowed_templates"), id)
+	return s.igloos.MayUseTemplate(ctx, user, templateRights(ents), id)
+}
+
+func templateRights(ents map[string]entitlements.Field) igloos.TemplateRights {
+	return igloos.TemplateRights{Allowed: entitled[[]string](ents, "igloos.allowed_templates"), Windows: entitled[[]string](ents, "workspace.windows_templates")}
 }
 
 // managesTemplates reports whether the session may look after every template.
@@ -403,7 +407,7 @@ func (s *Server) teamTemplates(ctx context.Context, session identity.Session) ([
 	if err != nil {
 		return nil, err
 	}
-	usable, err := s.igloos.TemplatesFor(ctx, session.UserID, entitled[[]string](ents, "igloos.allowed_templates"))
+	usable, err := s.igloos.TemplatesFor(ctx, session.UserID, templateRights(ents))
 	if err != nil {
 		return nil, err
 	}

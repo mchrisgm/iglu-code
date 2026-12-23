@@ -57,6 +57,7 @@ var Tables = map[string]Table{
 	"data_credentials":         {"user id, user name, secret (encrypted)", "A person's own data source sign-in", "The person", withAccount},
 	"data_session_credentials": {"user id, user name, secret (encrypted)", "A data source sign-in kept for one session only", "The person", "Until the session ends; never in the WAL, a backup or a replica"},
 	"data_flow_reads":          {"linked to an igloo's address, so its owner", "Counting data traffic once: the gateway counters as last read", "The igloo gateway", "Replaced at each read of the node's gateway; dropped once the node has no igloo"},
+	"desktop_sessions":         {"ids of the igloo's owner and of who used the desktop, the igloo's name, times; the recording itself is a file in the recordings folder", "Session recording of Windows desktops, where a policy or the igloo's owner turned it on; seen only by command auditors, each viewing audited", "Iglu", "privacy.retention_recordings_days"},
 	"data_sources":             {"owner user ids", "The data source catalogue", "Admins", withObject},
 	"data_usage":               {"user id, igloo id, hourly counts", "Data source usage", "The egress proxy", "privacy.retention_usage_months"},
 	"device_codes":             {"IP, machine name, operating system; the user id once decided", "Sign-ins of the iglu command waiting for a person", "The iglu command", "10 minutes"},
@@ -141,7 +142,8 @@ var Tables = map[string]Table{
 	"ssh_keys":                 {"user id, label, public key", "SSH keys for the person's own editor", "The person", "Until the person removes it"},
 	"training_due":             {"user id, tutorials due and when", "Required training", "Policies", withAccount},
 	"ticket_links":             {"the approver's user id, or their name in the ticketing tool; linked to a request, so its requester", "The tickets of requests in ServiceNow or Jira", "Iglu, the ticketing tool", "privacy.retention_downloads_days once closed, or until the request is gone"},
-	"tunnels":                  {"user id, igloo id, port, bytes", "Connections into igloos from the person's computer: the iglu command's tunnels and SSH", "The iglu command and the person's SSH client", "privacy.retention_usage_months"},
+	"tunnels":                  {"user id, igloo id, port, bytes, a hash that names the browser sign-in of an open desktop", "Connections into igloos from the person's computer: the iglu command's tunnels, SSH and Windows desktops", "The iglu command, the person's SSH client and browser", "privacy.retention_usage_months"},
+	"vm_credentials":           {"linked to an igloo, so its owner; the password of its Windows user (encrypted), which nobody is shown", "Signing in to a Windows igloo's desktop", "Iglu", withIgloo},
 	"igloo_exports":            {"user ids of the owner and the admin, the admin's reason, the igloo's name and settings", "Full exports of igloos on the export storage", "Admins", "Until an admin deletes the export; it stops the owner's erasure"},
 	"templates":                {"for a team template: who published it, the groups they were in, their note", "What igloos are made from", "Admins, the person", "The row stays for the igloos made from it; erasing the person empties their name"},
 	"template_publishes":       {"user id, the igloo's name, their note, counts of what was cleaned", "Team templates being made from an igloo", "The person", "90 days if it was not published; else " + withAccount},
@@ -167,7 +169,7 @@ var Tables = map[string]Table{
 // Impersonal are the tables that hold nothing about people.
 var Impersonal = []string{
 	"ai_providers", "anomaly_rules", "barrier_sides", "budget_events", "ca_bundles", "capacity_nodes", "capacity_samples", "change_approval_state",
-	"code_quality_profiles", "config_signing_keys", "custom_tutorials", "dlp_patterns", "external_groups", "first_start_imports", "group_external_links",
+	"code_quality_profiles", "config_signing_keys", "custom_tutorials", "desktop_files_gone", "dlp_patterns", "external_groups", "first_start_imports", "group_external_links",
 	"gpus", "group_parents", "group_policies", "group_quota_samples", "group_spend", "igloo_orphans", "internal_ca", "naming_rules", "package_profiles",
 	"package_registries", "privacy_purge_runs", "branch_protection_profiles", "repo_locations", "repo_templates", "role_parents", "roles", "runtime_rollouts", "server_keys",
 	"setup_progress", "site_health_checks", "status_days", "storage_checks", "team_template_groups", "ticket_integrations", "ticket_mappings", "tutorial_images", "upgrade_checks", "upgrades",
@@ -181,5 +183,6 @@ var Logs = []Log{
 	{"Audit JSONL file (AUDIT_LOG_FILE)", "Every audit event with user ids, not names or addresses", "Renamed daily; the SIEM's retention applies"},
 	{"Audit archive files (AUDIT_ARCHIVE_DIR)", "Purged audit events, personal fields still encrypted with data keys", "The firm's archive policy; shredded keys make them pseudonymous"},
 	{"Server log (stdout)", "User and igloo ids, request paths, client IPs", "The log collector's retention"},
+	{"Desktop recordings folder", "What was on the screen in recorded Windows desktop sessions, with mouse movements but no key presses", "privacy.retention_recordings_days"},
 	{"Download staging folder", "Files people asked to download, and personal data exports", "Until the download expires or its last use"},
 }

@@ -16,11 +16,6 @@ import (
 	"time"
 )
 
-// GitSocket is where the agent answers git-credential-iglu (spec §10). The
-// template's provisioning makes /run/iglu; the agent makes the socket
-// root:dev 0660, so only the igloo's own user can ask.
-const GitSocket = "/run/iglu/git.sock"
-
 // gitAsk is what git-credential-iglu sends: the repository git is about to
 // fetch from or push to, as git names it with credential.useHttpPath.
 type gitAsk struct {

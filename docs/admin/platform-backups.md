@@ -10,6 +10,7 @@ Iglu takes none of these backups for you, apart from the configuration bundle.
 | Iglu's database: accounts, policies, igloo records, audit log, published site snapshots, download request records, sealed secrets | Postgres | WAL archiving and a nightly base backup, below |
 | The signed configuration bundle | The folder in `configio.backup_path` | Iglu writes it nightly once the folder is set ([Nightly backups](config-export.md#nightly-backups)); put the folder on encrypted storage on another machine |
 | Forensic bundles | `IGLU_FORENSIC_EXPORT_PATH` | Copy with the firm's file backup; they are evidence |
+| Recorded Windows desktops | The folder `recordings` in `desktop.shared_path` | Copy with the firm's file backup, encrypted, and delete copies as old as `privacy.retention_recordings_days` |
 | The server's environment and certificates | The Iglu host | Copy with the firm's configuration backup |
 
 Language versions in `runtimes.store_dir` can be imported again; copy the folder to be quicker.

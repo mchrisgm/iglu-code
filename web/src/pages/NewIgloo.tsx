@@ -16,7 +16,7 @@ import { mayCreateRepos, ProjectStart } from './ProjectFields'
 import { CopyFrom } from './CopyFrom'
 import { adjustedText, copyName, diskFor, stopFor, type DuplicateChoices } from './duplicateView'
 import { reposPath, type ProjectChoices, type ProjectDetail } from './projectView'
-import { busy, kindName, recordingText, statusLabel, type Igloo, type WorkspaceKind } from './iglooView'
+import { busy, desktopRecordingText, kindName, recordingText, statusLabel, type Igloo, type WorkspaceKind } from './iglooView'
 import { changedSettings, choiceWord, cloneProgress, type Drawn, fieldsOf, forKind, progress, quickStart, recording, rstudioWithoutR, ruledName, sections, startOfProject, startTemplate, suggestName, summary, withinSizes, withShippedApps } from './newIglooView'
 import './new-igloo.css'
 import { chosenRuntimes, langName, pickerLabel } from './runtimeView'
@@ -360,7 +360,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
   const askFor = (r: Refused) => {
     const def = settingDef(r.field)
     // A file may name a template by its flavour; a request names it by its id.
-    const values = r.field === 'igloos.allowed_templates' ? r.values.map((v) => choices.templates.find((t) => t.id === v || t.flavour === v)?.id ?? v) : r.values
+    const values = r.field === 'igloos.allowed_templates' || r.field === 'workspace.windows_templates' ? r.values.map((v) => choices.templates.find((t) => t.id === v || t.flavour === v)?.id ?? v) : r.values
     if (def) setAsking({ def, value: askValue(def.type, ents.get(def.key)?.value, { ...r, values }) })
   }
   // Name it after the first repository until the person names it, by their
@@ -448,7 +448,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
     const both = {
       name,
       settings: chosen(),
-      runtimes: chosenRuntimes(langs),
+      runtimes: kind === 'vm_windows' ? undefined : chosenRuntimes(langs),
       data: Object.entries(dataPicks).map(([source, mode]) => ({ source, mode })),
     }
     const body = copy
@@ -489,14 +489,16 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
     ents,
     settings,
   )
-  const recorded = recording(settings, ents.get('audit.command_audit'))
+  const recorded = recording(settings, ents, kind)
+  // A Windows template has its languages in it (spec §12.18).
+  const languages = kind === 'vm_windows' ? [] : choices.languages
   const sectionList = [
     ...(editing
-      ? [...(teams.length ? [{ id: 'billing', name: 'Billing' }] : []), { id: 'languages', name: 'Languages' }]
+      ? [...(teams.length ? [{ id: 'billing', name: 'Billing' }] : []), ...(kind === 'vm_windows' ? [] : [{ id: 'languages', name: 'Languages' }])]
       : [
           { id: 'start', name: copy ? 'Copy from' : 'Start from' },
           { id: 'basics', name: 'Basics' },
-          ...(choices.languages.length ? [{ id: 'languages', name: 'Languages' }] : []),
+          ...(languages.length ? [{ id: 'languages', name: 'Languages' }] : []),
           { id: 'data', name: 'Data' },
         ]),
     ...drawn.map((d) => ({ id: d.id, name: d.name })),
@@ -629,11 +631,12 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
                 used={useFile}
                 onUse={(on) => changed(setLeftOut)(on || !first ? '' : repoKey(first))}
                 onRetry={readFile}
+                windows={kind === 'vm_windows'}
                 settingOf={(key) => ({ label: (key === 'data' ? 'Data' : (settingDef(key) ?? choices.fields.find((d) => d.key === key))?.label) ?? key, askable: !!settingDef(key) })}
                 onAsk={askFor}
               />
             </Part>
-            {choices.languages.length > 0 && (
+            {languages.length > 0 && (
               <Part id={anchor('languages')} title="Languages">
                 <fieldset className="new-igloo__group" data-tour="new-igloo-languages">
                   <legend className="visually-hidden">Languages</legend>
@@ -648,7 +651,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
                     </p>
                   )}
                   <div className="new-igloo__languages">
-                    {choices.languages.map((l) => (
+                    {languages.map((l) => (
                       <div key={l.lang} className="new-igloo__field">
                         <Select
                           label={langName(l.lang)}
@@ -679,9 +682,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
                   </p>
                 )}
                 <NewIglooData
-                  template={template}
-                  machine={kind !== 'lxc'}
-                  settings={settings}
+                  making={{ template, kind, recorded: recorded.on, settings }}
                   fixable={keys}
                   picks={dataPicks}
                   onPicks={changed((v: Choice['data']) => setPart('data', v))}
@@ -698,12 +699,12 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
             <BillTo teams={teams} value={billTo} fallback={choices.billing?.default?.id} running={editing.status === 'running'} onChange={changed(setBillTo)} />
           </Part>
         )}
-        {editing && (
+        {editing && kind !== 'vm_windows' && (
           <Part id={anchor('languages')} title="Languages">
             <Languages igloo={editing} offers={choices.languages} onUpgraded={(igloo) => onSaved({ igloo, restart: [] })} />
           </Part>
         )}
-        {rstudioWithoutR(settings['workspace.apps'], shipped, choices.languages) && (
+        {kind !== 'vm_windows' && rstudioWithoutR(settings['workspace.apps'], shipped, choices.languages) && (
           <p className="notice" role="status">
             RStudio is picked, but no R version is offered to you, so RStudio will not start. Ask an admin to publish R, or for access to Language versions.
           </p>
@@ -778,7 +779,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
         )}
         {recorded.on && (
           <p className="notice" data-tour="new-igloo-recorded">
-            {recordingText(choices.commands_kept_days)}{' '}
+            {kind === 'vm_windows' ? desktopRecordingText(choices.recordings_kept_days) : recordingText(choices.commands_kept_days)}{' '}
             {recorded.from && <span className="new-igloo__chip">{recorded.from}</span>}
           </p>
         )}
@@ -1094,7 +1095,7 @@ function Part({ id, title, children }: { id: string; title: string; children: Re
 const kindNote: Record<WorkspaceKind, string> = {
   lxc: 'Starts in seconds and uses only the memory your programs need. Right for most work.',
   vm_linux: 'A computer of its own, with its own kernel. For Docker without limits, kernel modules and a whole GPU. It takes longer to start.',
-  vm_windows: 'For tools that run only on Windows.',
+  vm_windows: 'For tools that run only on Windows. Its desktop opens in your browser. It has no terminal, jobs or web hosting of its own, and takes longer to start.',
 }
 
 function Radio({ name, checked, onChange, label, note }: { name: string; checked: boolean; onChange: () => void; label: string; note: string }) {
