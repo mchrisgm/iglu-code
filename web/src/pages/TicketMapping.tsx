@@ -331,7 +331,7 @@ function PreviewTicket({ body }: { body: () => object }) {
         </p>
       )}
       {shown && typeof shown !== 'string' && (
-        <dl className="facts" aria-label="The ticket" role="group">
+        <dl className="facts">
           <dt>Where</dt>
           <dd>{[shown.connection, shown.target, shown.category].filter(Boolean).join(', ')}</dd>
           {previewFields(shown.fields).map(([name, value]) => (

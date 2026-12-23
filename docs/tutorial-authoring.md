@@ -236,6 +236,7 @@ ids of their own that are not listed.
 | Igloo Data | `igloo-data-ask`, `igloo-data-attach`, `igloo-data-pending`, `igloo-data-restart`, `igloo-data-snippet`, `igloo-data-test`, `igloo-data` |
 | Igloo Page | `igloo-archive`, `igloo-charts`, `igloo-clean-up`, `igloo-crossing`, `igloo-disk-usage`, `igloo-downloads-tab`, `igloo-event-output`, `igloo-export-settings`, `igloo-host-unavailable`, `igloo-hosting-tab`, `igloo-jobs-tab`, `igloo-now`, `igloo-page`, `igloo-practice`, `igloo-recorded`, `igloo-report-problem`, `igloo-tabs`, `igloo-timeframe`, `igloo-timeline`, `igloo-under-review` |
 | Insecure Bar | `insecure-bar` |
+| Integrations | `ticket-connection-new`, `ticket-connections`, `ticket-mappings`, `ticket-queue`, `ticket-retry` |
 | Job Editor | `job-command`, `job-editor`, `job-name`, `job-next-runs`, `job-notebook-picker`, `job-notebook`, `job-save`, `job-schedule` |
 | Jobs | `igloo-jobs`, `job-cancel-confirm`, `job-cancel`, `job-delete-confirm`, `job-delete`, `job-edit`, `job-log`, `job-new`, `job-outputs`, `job-page`, `job-row`, `job-run-open`, `job-run-row`, `job-run`, `job-switch`, `jobs-suggested`, `my-jobs` |
 | Languages | `igloo-change-languages`, `igloo-check-pins`, `igloo-languages`, `igloo-upgrade-confirm` |
@@ -247,6 +248,7 @@ ids of their own that are not listed.
 | Live Logs | `live-logs-controls`, `live-logs` |
 | Merge User | `merge-user-people`, `merge-user-search`, `merge-user-submit` |
 | Mock Sign In | `mock-people` |
+| Mock Tickets | `mock-ticket` |
 | Month So Far | `dashboard-budget`, `dashboard-usage` |
 | My Crossings | `profile-crossing-ask`, `profile-crossing-send`, `profile-crossings` |
 | My Data | `my-data-download`, `my-data-holds`, `my-data-locations`, `my-data-monitoring`, `my-data-notice`, `my-data-retention` |
@@ -261,7 +263,7 @@ ids of their own that are not listed.
 | Package Registries | `registries-list`, `registries-new`, `registry-ca-bundle`, `registry-ecosystem`, `registry-edit`, `registry-facts`, `registry-form`, `registry-save`, `registry-secret`, `registry-test` |
 | Palette | `palette-all`, `palette-input`, `palette`, `search-box` |
 | Pending Import | `pending-import-apply`, `pending-import-check`, `pending-import-preview`, `pending-import-text` |
-| Pending Users | `pending-copy`, `pending-edit`, `pending-facts`, `pending-first-day`, `pending-form`, `pending-groups`, `pending-import`, `pending-list`, `pending-lookup`, `pending-new`, `pending-preview`, `pending-revoke`, `pending-save` |
+| Pending Users | `pending-copy`, `pending-edit`, `pending-facts`, `pending-first-day`, `pending-form`, `pending-groups`, `pending-import`, `pending-list`, `pending-lookup`, `pending-new`, `pending-preview`, `pending-revoke`, `pending-save`, `pending-ticket` |
 | Pick Banner | `pick-bar` |
 | Policies | `policies-list`, `policies-new`, `policy-edit`, `policy-form`, `policy-save` |
 | Problems | `my-problems`, `problem-close`, `problem-page`, `problems-list`, `problems-tabs` |
@@ -304,6 +306,8 @@ ids of their own that are not listed.
 | Team Templates | `team-template-actions`, `team-template-approve`, `team-template-cleaned`, `team-template-decide`, `team-template-deny`, `team-template-edit`, `team-template-packages`, `team-template-publish`, `team-template-publishes`, `team-template-withdraw`, `team-template` |
 | Templates | `templates-actions`, `templates-cves`, `templates-group`, `templates-versions` |
 | Ticket | `request-ticket` |
+| Ticket Connection | `ticket-connection-edit`, `ticket-connection-form`, `ticket-connection-save`, `ticket-connection-test` |
+| Ticket Mapping | `ticket-mapping-edit`, `ticket-mapping-form`, `ticket-mapping-save`, `ticket-preview` |
 | Transfer | `dashboard-transfers`, `transfer-accept`, `transfer-check`, `transfer-decline`, `transfer-form`, `transfer-offer`, `transfer-refused`, `transfer-withdraw` |
 | Tutorial Editor | `tutorial-add-step`, `tutorial-delete-confirm`, `tutorial-delete`, `tutorial-duplicate`, `tutorial-form`, `tutorial-history`, `tutorial-preview`, `tutorial-save` |
 | Tutorial Library | `tutorials-list`, `tutorials-new` |
