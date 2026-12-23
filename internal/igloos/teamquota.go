@@ -194,6 +194,8 @@ func (s *Service) AdmitWaiting(ctx context.Context) error {
 		switch {
 		case errors.As(admitErr, &no):
 			err = errors.Join(err, s.endWait(ctx, w.ID, no.Message))
+		case errors.As(admitErr, &busy) && busy.Status == "moving":
+			// A drain moves its disk; it keeps its place meanwhile.
 		case errors.As(admitErr, &busy):
 			err = errors.Join(err, s.endWait(ctx, w.ID, "The igloo was busy when its turn came, so it was not started."))
 		case admitErr != nil:
@@ -225,6 +227,10 @@ func (s *Service) admitOne(ctx context.Context, w store.IglooWaitsRow) (bool, er
 			return false, err
 		}
 	}
+	gpu, err := s.gpuAllowed(ctx, made.OwnerID, made.SettingsJson)
+	if err != nil {
+		return false, err
+	}
 	still := false
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
@@ -239,7 +245,7 @@ func (s *Service) admitOne(ctx context.Context, w store.IglooWaitsRow) (bool, er
 			return err
 		}
 		size := needOf(ig.SettingsJson, true)
-		size.practice = ig.Practice
+		size.practice, size.gpu = ig.Practice, gpu
 		if size.spot, err = spotOf(ctx, q, ig.ID, ig.TemplateID, ig.TemplateVersion, ""); err != nil {
 			return err
 		}

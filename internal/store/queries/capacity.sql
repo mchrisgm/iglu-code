@@ -191,7 +191,8 @@ WHERE node = @node AND state = 'draining';
 -- name: IgloosOnNode :many
 -- The igloos a drain must move off @node: saved and stopped first, then the
 -- running ones, oldest first.
-SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.status, i.workspace_kind FROM igloos i JOIN users u ON u.id = i.owner_id
+SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.status, i.workspace_kind, (i.gpu_json <> '{}')::boolean AS has_gpu
+FROM igloos i JOIN users u ON u.id = i.owner_id
 WHERE i.node = @node AND i.status NOT IN ('archived', 'deleting') AND NOT (i.status = 'quarantined' AND i.vmid IS NULL)
 ORDER BY i.status = 'running', i.created_at, i.id;
 

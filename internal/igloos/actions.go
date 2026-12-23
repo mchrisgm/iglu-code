@@ -62,22 +62,46 @@ func (s *Service) Of(ctx context.Context, owner string) ([]Igloo, error) {
 
 // Restart shuts a running igloo down and starts it again, which applies
 // settings that wait for a restart (the "Restart now" of spec §12.5).
+//
+// One that asks for another GPU than it has, or for none any more, is stopped
+// and then started as any other: it waits for its card if none is free.
 func (s *Service) Restart(ctx context.Context, id string, by audit.Event) (Igloo, error) {
-	return s.act(ctx, id, by, &action{
-		name: "restart", from: []string{"running"}, to: "stopping", detail: "Restarting",
-		work: func(ctx context.Context, ig Igloo, _ string) error {
-			// Its container may be down already, such as after a failed start
-			// on the node Proxmox HA moved it to.
-			if up, err := s.containerRuns(ctx, ig); err != nil {
+	now, err := s.Get(ctx, id)
+	if err != nil {
+		return now, err
+	}
+	ask, err := s.gpuAllowed(ctx, now.OwnerID, now.SettingsJson)
+	if err != nil {
+		return Igloo{}, err
+	}
+	a := &action{name: "restart", from: []string{"running"}, to: "stopping", detail: "Restarting"}
+	if ask != heldGPU(now.GpuJson) {
+		a.done, a.next = "stopped", s.startNext(id, by)
+	}
+	a.work = func(ctx context.Context, ig Igloo, _ string) error {
+		// Its container may be down already, such as after a failed start
+		// on the node Proxmox HA moved it to.
+		if up, err := s.containerRuns(ctx, ig); err != nil {
+			return err
+		} else if up {
+			if err := s.stopWork(ctx, ig); err != nil {
 				return err
-			} else if up {
-				if err := s.stopWork(ctx, ig); err != nil {
-					return err
-				}
 			}
-			return s.startWork(ctx, ig)
-		},
-	})
+		}
+		if a.next != nil {
+			return nil
+		}
+		return s.startWork(ctx, ig)
+	}
+	return s.act(ctx, id, by, a)
+}
+
+// startNext starts an igloo anew after an action, or queues it.
+func (s *Service) startNext(id string, by audit.Event) func(context.Context) error {
+	return func(ctx context.Context) error {
+		_, err := s.Start(ctx, id, by)
+		return err
+	}
 }
 
 // action is one thing done to an existing igloo: it moves the igloo from
@@ -103,6 +127,8 @@ type action struct {
 	// work is done in the background; nil leaves the igloo to the
 	// provisioner, which builds it again from its archive.
 	work func(ctx context.Context, ig Igloo, was string) error
+	// next, if set, follows once the igloo is in done. It must not take long.
+	next func(ctx context.Context) error
 	// limit is how long the work may take, instead of StuckAfter.
 	limit time.Duration
 	// unattended: nobody asked for it, so a failure is told to the admins.
@@ -370,6 +396,12 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 	// A failed node's recovery brings back what was running; it is not a new
 	// start. Practice igloos never count (§29.3).
 	most := int64(-1)
+	var gpu gpuAsk
+	if starts {
+		if gpu, err = s.gpuAllowed(ctx, ig.OwnerID, ig.SettingsJson); err != nil {
+			return Igloo{}, err
+		}
+	}
 	if starts && a.name != "recover" && !ig.Practice {
 		// Read before the transaction: they take their own connections.
 		if err := s.withinBudget(ctx, ig.OwnerID, ig.BillingGroupID); err != nil {
@@ -402,7 +434,7 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 				}
 			}
 			size := needOf(ig.SettingsJson, restores)
-			size.practice = ig.Practice
+			size.practice, size.gpu = ig.Practice, gpu
 			if size.spot, err = spotOf(ctx, q, ig.ID, ig.TemplateID, ig.TemplateVersion, ig.Node); err != nil {
 				return err
 			}
@@ -561,6 +593,12 @@ func (s *Service) finish(ctx context.Context, ig Igloo, was string, a *action) {
 			err = event(ctx, q, ig.ID, "action.done", map[string]any{"action": a.name, "ms": time.Since(began).Milliseconds()})
 		}
 		if err == nil {
+			if a.next != nil && n > 0 {
+				if err := a.next(ctx); err != nil {
+					slog.Warn("what follows an igloo action failed", "event", "igloo.next_failed", "igloo_id", ig.ID.String(), "action", a.name, "error", err.Error())
+					s.unharmed(ctx, ig.ID, done, "It did not start again: "+err.Error())
+				}
+			}
 			return
 		}
 	}

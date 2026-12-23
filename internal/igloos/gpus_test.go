@@ -350,18 +350,134 @@ func TestAVirtualMachineWithAGPUIsSavedAndMovedWithoutIt(t *testing.T) {
 	}
 	f.restarted(t, id)
 
+	// Without a card elsewhere it leaves its node all the same, and waits for one.
+	f.exec(t, `UPDATE capacity_nodes SET state = 'draining', drain_at = now() WHERE node = 'pve-mock'`)
 	_, err = f.MoveOff(ctx, id.String(), audit.Event{})
-	if refusal(err) != "no_node" || !strings.Contains(err.Error(), "pve2 (no Tesla V100)") {
-		t.Fatalf("moved away from its GPU: %v", err)
+	if ig := f.done(t, id, err, "stopped"); ig.Node != "pve2" || ig.WaitAction.String != "start" || !strings.Contains(ig.WaitReason, "pve2 (no Tesla V100)") || hasGPU(ig) {
+		t.Fatalf("on %s, waiting because %q, with %s", ig.Node, ig.WaitReason, ig.GpuJson)
 	}
 	f.use(t, "pve2", forVMs, GPUDedicated, "")
+	err = f.AdmitWaiting(ctx)
+	if ig := f.done(t, id, err, "running"); ig.Node != "pve2" || !strings.Contains(f.guest(t, id).Config.Get("hostpci0"), forVMs) {
+		t.Fatalf("on %s with %q", ig.Node, f.guest(t, id).Config.Get("hostpci0"))
+	}
+	// With one there it goes on running, though not while it moves.
+	f.exec(t, `UPDATE capacity_nodes SET state = 'active'`)
 	_, err = f.MoveOff(ctx, id.String(), audit.Event{})
 	ig := f.done(t, id, err, "running")
-	if got := f.guest(t, id).Config.Get("hostpci0"); ig.Node != "pve2" || !strings.Contains(got, forVMs) || strings.HasSuffix(f.fake.Migrated[len(f.fake.Migrated)-1], "+") {
+	if got := f.guest(t, id).Config.Get("hostpci0"); ig.Node != "pve-mock" || !strings.Contains(got, t4) || strings.HasSuffix(f.fake.Migrated[len(f.fake.Migrated)-1], "+") {
 		t.Errorf("on %s with %q, moves %v", ig.Node, got, f.fake.Migrated)
 	}
 	if o := f.offers(t)["dedicated Tesla V100"]; o.Free != 1 || o.Total != 2 || o.Most != 1 || o.Driver != "" {
 		t.Errorf("offered %+v", o)
+	}
+}
+
+// The database takes the cards back, so no way of stopping can forget to.
+func TestAnIglooUnderReviewGivesItsGPUBackOnceItIsStopped(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id := f.built(t, &dialled{})
+	f.cards(t)
+	f.use(t, "pve-mock", t4, GPUShared, "")
+	f.asks(t, id, GPUShared, "Tesla T4")
+	free := func(want int, when string) {
+		t.Helper()
+		if o := f.offers(t)["shared Tesla T4"]; o.Free != want {
+			t.Errorf("%s: %+v", when, o)
+		}
+	}
+	f.restarted(t, id)
+	_, err := f.Stop(ctx, id.String(), audit.Event{})
+	f.done(t, id, err, "stopped")
+	f.exec(t, `UPDATE igloos SET status = 'error' WHERE id = $1`, id)
+	free(4, "stopped, then in error")
+	f.exec(t, `UPDATE igloos SET status = 'stopped' WHERE id = $1`, id)
+	f.restarted(t, id)
+
+	by := audit.Event{Actor: audit.Actor{UserID: f.owner}}
+	if _, err := f.Quarantine(ctx, id.String(), "Beaconing", false, by); err != nil {
+		t.Fatal(err)
+	}
+	free(3, "under review and running")
+	if ig, err := f.Quarantine(ctx, id.String(), "Beaconing", true, by); err != nil || hasGPU(f.get(t, id)) {
+		t.Fatalf("%s, %v", ig.GpuJson, err)
+	}
+	free(4, "under review and stopped")
+}
+
+func TestThePolicyDecidesAboutAGPUAtEachStart(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	may := ents{"igloos.cores": "8", "igloos.memory_mb": "8192", "igloos.disk_gb": "50", "features.sudo": "true",
+		"gpu.mode": `"shared"`, "gpu.models": `["Tesla*"]`, "gpu.max_per_igloo": "1"}
+	id, _, r := f.running(t, may)
+	f.Entitlements, f.Notices = may, notify.New(f.pool)
+	f.cards(t)
+	f.use(t, "pve-mock", t4, GPUShared, "")
+	f.asks(t, id, GPUShared, "Tesla T4")
+	restart := func() Igloo {
+		t.Helper()
+		_, err := f.Restart(ctx, id.String(), audit.Event{})
+		return f.done(t, id, err, "running")
+	}
+	// A move gives it no card that it has not been given at a start.
+	_, err := f.MoveOff(ctx, id.String(), audit.Event{})
+	if ig := f.done(t, id, err, "running"); hasGPU(ig) {
+		t.Errorf("moved to %s and given %s", ig.Node, ig.GpuJson)
+	}
+	if ig := restart(); !hasGPU(ig) || ig.Node != "pve-mock" {
+		t.Fatalf("restarted on %s with %s after its owner asked for a GPU", ig.Node, ig.GpuJson)
+	}
+
+	may["gpu.models"] = `["A100*"]`
+	now := time.Now()
+	f.Now = func() time.Time { return now }
+	pass := func() {
+		t.Helper()
+		if err := r.Pass(ctx); err != nil {
+			t.Fatal(err)
+		}
+		f.actions.Wait()
+	}
+	pass()
+	pass()
+	if got := f.told(t, notify.IglooGPUSoon); len(got) != 1 || f.get(t, id).Status != "running" {
+		t.Fatalf("when the policy changed: told %v, %s", got, f.get(t, id).Status)
+	}
+	now = now.Add(31 * time.Minute)
+	f.exec(t, `UPDATE capacity_nodes SET last_seen = now() + interval '1 day'`)
+	pass()
+	f.done(t, id, nil, "saved")
+	if got := f.told(t, notify.IglooGPUStopped); len(got) != 1 {
+		t.Errorf("told %v", got)
+	}
+	f.asks(t, id, GPUShared, "Tesla T4") // as if it had stopped before the policy changed
+	if ig := f.restarted(t, id); hasGPU(ig) {
+		t.Errorf("started with %s", ig.GpuJson)
+	}
+}
+
+func TestANodeWithoutItsHelperGivesNoGPUs(t *testing.T) {
+	f := newFixture(t, 20000, 20099)
+	id := f.built(t, &dialled{})
+	node := f.cards(t)
+	f.use(t, "pve2", a100, GPUSlices, "")
+	f.use(t, "pve2", a100, GPUSlices, "3g.40gb")
+	f.asks(t, id, GPUSlices, bigCard+" 3g.40gb")
+	f.restarted(t, id)
+	works := f.Drives.Hosts
+	f.Drives.Hosts = func(string) (hostapi.Host, error) { return nil, errors.New("connection refused") }
+	f.look(t)
+	if g := f.card(t, "pve2", a100); g.State != "not_ready" || !strings.Contains(g.StateReason, "connection refused") || !hasGPU(f.get(t, id)) {
+		t.Errorf("%s (%s), igloo with %s", g.State, g.StateReason, f.get(t, id).GpuJson)
+	}
+	// Its restart also made the card forget its slices, which the igloo is still down for.
+	node.Cards["pve2"].Cards[0].Slices = nil
+	f.Drives.Hosts = works
+	f.look(t)
+	if g := f.card(t, "pve2", a100); g.State != "ready" || len(node.Cards["pve2"].Cards[0].Slices) != 2 {
+		t.Errorf("%s (%s), slices %v", g.State, g.StateReason, node.Cards["pve2"].Cards[0].Slices)
 	}
 }
 

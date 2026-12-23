@@ -11851,8 +11851,14 @@ flags of an unprivileged container; and a container takes new flags only when it
 
 ## D-919: An igloo holds its card only while it runs (§12.17, §12.9)
 
-- The card is given in the same transaction and under the same locks as the place on a node, at each start. It
-  counts by the igloo's status: no step can forget to give it back. A quarantined igloo that runs keeps it.
+- The card is given in the same transaction and under the same locks as the place on a node, at each start. The
+  database takes it back whenever an igloo's status becomes stopped, saved or archived, so no step can forget to. A
+  quarantined igloo keeps it until it is stopped.
+- **Each start asks the policy of now**, as the settings of a stopped or waiting igloo were last checked when it
+  ran. A policy that no longer allows the card of a running igloo ends it as `gpu.max_running_hours` does: the owner
+  has 30 minutes. Settings that only restrict take effect at once, but here programs would be lost.
+- **A restart keeps the card, unless the settings ask for another.** Then the igloo stops and starts as any other,
+  and waits if none is free. A drain does the same when no other node has a free card: the node has to empty.
 - Who waits for a card queues behind others who wait for the same kind, not behind or before anyone else. So a
   popular card does not hold up igloos without one.
 - `gpu.max_running_hours` counts from the start that gave the card. The owner hears of it 30 minutes before.
@@ -11871,6 +11877,8 @@ flags of an unprivileged container; and a container takes new flags only when it
   its use needs.
 - **MIG slices are made again after each restart of a node**, because the card forgets them (NVIDIA's MIG guide).
   All slices of a card have one size: admins choose a size, not a layout.
+- **A node whose `iglu-hostd` does not answer gives out no cards** until it does, since nothing could put one into an
+  igloo. Those that igloos hold stay theirs.
 - Before each start `iglu-hostd` sets exactly the cards the igloo holds and removes any other, since a copy or a
   restored backup brings along what the original had.
 

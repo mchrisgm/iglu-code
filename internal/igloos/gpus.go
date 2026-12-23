@@ -13,7 +13,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/hostapi"
+	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -67,6 +69,39 @@ func gpuAskOf(settings []byte) gpuAsk {
 		return gpuAsk{}
 	}
 	return gpuAsk{s.Mode, s.Models[0], s.Count}
+}
+
+// gpuAllowed is what an igloo's settings ask for, held to what its owner's
+// policy allows now: a stopped or waiting igloo's were last checked when it ran
+// or was made. Not inside a transaction, as it takes connections of its own.
+func (s *Service) gpuAllowed(ctx context.Context, owner pgtype.UUID, settings []byte) (gpuAsk, error) {
+	ask := gpuAskOf(settings)
+	if ask.count == 0 || s.Entitlements == nil {
+		return ask, nil
+	}
+	ents, err := s.Entitlements.For(ctx, owner.String())
+	if err != nil {
+		return gpuAsk{}, err
+	}
+	return ask.within(ents)
+}
+
+// within is what a policy leaves of g.
+func (g gpuAsk) within(ents map[string]entitlements.Field) (gpuAsk, error) {
+	asked := map[string]json.RawMessage{}
+	for key, v := range map[string]any{"gpu.mode": g.mode, "gpu.models": []string{g.model}, "gpu.max_per_igloo": g.count} {
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return gpuAsk{}, err
+		}
+		asked[key] = raw
+	}
+	allowed, _, err := entitlements.ValidateSettings(registry.All(), ents, asked)
+	if err != nil {
+		return gpuAsk{}, err
+	}
+	raw, err := json.Marshal(allowed)
+	return gpuAskOf(raw), err
 }
 
 // gpuUnit is what an igloo can be given: a card, or a slice of one, which is a
@@ -200,13 +235,20 @@ func (s *Service) release(ctx context.Context, id pgtype.UUID, failed error) err
 	return errors.Join(failed, store.New(s.pool).ReleaseGPUs(context.WithoutCancel(ctx), id))
 }
 
-// hasGPU says whether an igloo was given a card at its last start.
-func hasGPU(ig Igloo) bool {
+// heldGPU is what an igloo was given at its last start and has not given back.
+func heldGPU(gpuJSON []byte) gpuAsk {
 	var g struct {
-		Count int `json:"count"`
+		Mode, Model string
+		Count       int
 	}
-	return json.Unmarshal(ig.GpuJson, &g) == nil && g.Count > 0
+	if json.Unmarshal(gpuJSON, &g) != nil || g.Count < 1 {
+		return gpuAsk{}
+	}
+	return gpuAsk{g.Mode, strings.TrimSuffix(g.Model, " (shared)"), g.Count}
 }
+
+// hasGPU says whether an igloo has a card.
+func hasGPU(ig Igloo) bool { return heldGPU(ig.GpuJson).count > 0 }
 
 // passed is a device of the node in a container's or VM's configuration, as
 // iglu-hostd sets it for a GPU.

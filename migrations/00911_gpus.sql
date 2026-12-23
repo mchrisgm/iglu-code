@@ -25,8 +25,7 @@ CREATE TABLE gpus (
     UNIQUE (node, pci_address)
 );
 
--- A card, or a slice of one, given to an igloo at its start. The row stays when
--- the igloo stops, and counts only while it may run.
+-- A card, or a slice of one, given to an igloo at its start.
 CREATE TABLE gpu_allocations (
     gpu_id       uuid        NOT NULL REFERENCES gpus (id) ON DELETE CASCADE,
     igloo_id     uuid        NOT NULL REFERENCES igloos (id) ON DELETE CASCADE,
@@ -37,6 +36,19 @@ CREATE TABLE gpu_allocations (
     PRIMARY KEY (gpu_id, slice, igloo_id)
 );
 CREATE INDEX gpu_allocations_igloo ON gpu_allocations (igloo_id);
+
+-- An igloo that has stopped gives its cards back, whatever stopped it. One in
+-- error, or under review, may still run.
+-- +goose StatementBegin
+CREATE FUNCTION gpus_back() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    DELETE FROM gpu_allocations WHERE igloo_id = NEW.id;
+    NEW.gpu_json = '{}';
+    RETURN NEW;
+END $$;
+-- +goose StatementEnd
+CREATE TRIGGER gpus_back BEFORE UPDATE OF status ON igloos FOR EACH ROW
+    WHEN (NEW.status IN ('stopped', 'saved', 'archived') AND OLD.status <> NEW.status) EXECUTE FUNCTION gpus_back();
 
 -- The NVIDIA driver version inside a container template; empty without one.
 ALTER TABLE templates ADD COLUMN gpu_driver text NOT NULL DEFAULT '';
@@ -58,5 +70,7 @@ WHERE coalesce(settings_json->>'gpu.mode', 'none') <> 'none';
 ALTER TABLE usage_samples DROP COLUMN gpu_memory_used;
 ALTER TABLE igloos DROP COLUMN wait_gpu;
 ALTER TABLE templates DROP COLUMN gpu_driver;
+DROP TRIGGER gpus_back ON igloos;
+DROP FUNCTION gpus_back;
 DROP TABLE gpu_allocations;
 DROP TABLE gpus;

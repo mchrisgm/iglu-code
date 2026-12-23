@@ -48,7 +48,8 @@ func (s *Service) GPUsWoken() <-chan struct{} { return s.gpuWake }
 
 // TendGPUs keeps the cards iglu-hostd finds on each node, does what the use an
 // admin chose for each needs, and holds igloos to their share of a shared card
-// (spec §12.17). A node that does not answer keeps the cards it had.
+// (spec §12.17). A node whose iglu-hostd does not answer gives out no cards, as
+// nothing could put them into an igloo; those that igloos hold stay theirs.
 func (s *Service) TendGPUs(ctx context.Context) error {
 	if s.Drives == nil || s.Drives.Hosts == nil {
 		return nil
@@ -59,10 +60,10 @@ func (s *Service) TendGPUs(ctx context.Context) error {
 	}
 	var errs []error
 	for _, n := range nodes {
-		host, err := s.Drives.Hosts.For(n.Node)
-		if errors.Is(err, hostapi.ErrNoHelper) || !n.Online {
-			continue
+		if !n.Online {
+			continue // placement passes it over
 		}
+		host, err := s.Drives.Hosts.For(n.Node)
 		var found hostapi.GPUs
 		if err == nil {
 			found, err = host.GPUs(ctx)
@@ -72,7 +73,11 @@ func (s *Service) TendGPUs(ctx context.Context) error {
 			continue // an iglu-hostd from before there were GPUs
 		}
 		if err != nil {
-			slog.WarnContext(ctx, "a node's GPUs cannot be read", "event", "gpu.unreachable", "node", n.Node, "error", err.Error())
+			lost, dbErr := store.New(s.pool).UnreadyGPUs(ctx, store.UnreadyGPUsParams{Node: n.Node, StateReason: clip("The node's iglu-hostd cannot be asked: "+err.Error()+".", 500)})
+			if lost > 0 {
+				slog.WarnContext(ctx, "a node's GPUs cannot be read", "event", "gpu.unreachable", "node", n.Node, "error", err.Error())
+			}
+			errs = append(errs, dbErr)
 			continue
 		}
 		errs = append(errs, s.tendNodeGPUs(ctx, n.Node, host, found))
@@ -110,7 +115,9 @@ func (s *Service) tendNodeGPUs(ctx context.Context, node string, host hostapi.Ho
 }
 
 // keepGPUs writes down a node's cards and whether each can be used as chosen.
-// It returns the splits that are missing, for cards no igloo holds.
+// It returns the splits that are missing, for cards that no igloo uses. A card
+// without slices is used by nobody: its node has restarted since an igloo got
+// one of them.
 func (s *Service) keepGPUs(ctx context.Context, node string, found hostapi.GPUs) (todo []hostapi.MIG, err error) {
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
@@ -134,7 +141,7 @@ func (s *Service) keepGPUs(ctx context.Context, node string, found hostapi.GPUs)
 				row = had[i]
 			}
 			reason, split := gpuState(row, c, found)
-			if split != nil && slices.ContainsFunc(held, func(h store.GPUHoldersRow) bool { return h.GpuID == row.ID }) {
+			if split != nil && len(c.Slices) > 0 && slices.ContainsFunc(held, func(h store.GPUHoldersRow) bool { return h.GpuID == row.ID }) {
 				reason, split = "It changes once no igloo uses it.", nil
 			}
 			if split != nil {
@@ -260,15 +267,25 @@ func (s *Service) overShare(ctx context.Context, q *store.Queries, h store.GPUHo
 }
 
 // gpuHours saves and stops an igloo that has held its GPU for as long as its
-// owner's policy allows (spec §12.17), and warns the owner before. It says
-// whether it stopped the igloo.
+// owner's policy allows (spec §12.17), or whose owner's policy does not allow
+// that GPU any more, and warns the owner before. It says whether it stopped the
+// igloo.
 func (r *Reconciler) gpuHours(ctx context.Context, t store.ReconcileTargetsRow, ents map[string]entitlements.Field) (bool, error) {
+	held := heldGPU(t.GpuJson)
+	if held.count == 0 || !t.GpuSince.Valid {
+		return false, nil
+	}
+	owner, link := []string{t.OwnerID.String()}, "/?igloo="+t.ID.String()
+	if allowed, err := held.within(ents); err != nil {
+		return false, err
+	} else if allowed != held {
+		return r.gpuRefused(ctx, t, owner, link)
+	}
 	var hours int
-	if !t.GpuSince.Valid || json.Unmarshal(ents["gpu.max_running_hours"].Value, &hours) != nil || hours < 1 {
+	if json.Unmarshal(ents["gpu.max_running_hours"].Value, &hours) != nil || hours < 1 {
 		return false, nil
 	}
 	end, now := t.GpuSince.Time.Add(time.Duration(hours)*time.Hour), r.svc.Now()
-	owner, link := []string{t.OwnerID.String()}, "/?igloo="+t.ID.String()
 	switch {
 	case !now.Before(end):
 		if _, err := r.svc.Park(ctx, t.ID.String(), fmt.Sprintf("it held a GPU for %d hours", hours)); err != nil {
@@ -283,6 +300,26 @@ func (r *Reconciler) gpuHours(ctx context.Context, t store.ReconcileTargetsRow, 
 		return false, err
 	}
 	return false, nil
+}
+
+// gpuRefused ends the use of a GPU that its owner's policy no longer allows.
+func (r *Reconciler) gpuRefused(ctx context.Context, t store.ReconcileTargetsRow, owner []string, link string) (bool, error) {
+	key := "igloo:" + t.ID.String() + "/gpu-refused:" + t.GpuSince.Time.UTC().Format(time.RFC3339)
+	first, err := r.notices.SendOnce(ctx, key, owner, notify.Notice{Kind: notify.IglooGPUSoon, Severity: "warning", Link: link, Title: t.Name + " gives its GPU back soon",
+		Body: fmt.Sprintf("Your access changed and no longer includes this GPU. Iglu saves the igloo and stops it in %.0f minutes.", gpuWarning.Minutes())})
+	if err != nil || first {
+		return false, err
+	}
+	told, err := store.New(r.svc.pool).ReminderSentAt(ctx, key)
+	if err != nil || r.svc.Now().Before(told.Time.Add(gpuWarning)) {
+		return false, err
+	}
+	if _, err := r.svc.Park(ctx, t.ID.String(), "its owner may no longer have its GPU"); err != nil {
+		return true, err
+	}
+	_, err = r.notices.Send(ctx, owner, notify.Notice{Kind: notify.IglooGPUStopped, Severity: "warning", Link: link, Title: t.Name + " was saved and stopped",
+		Body: "Your access no longer includes its GPU. Its files are kept: Resume starts it again with what your access allows now."})
+	return true, err
 }
 
 // GPUCard is a card for Admin → Cluster, with the igloos that hold it.

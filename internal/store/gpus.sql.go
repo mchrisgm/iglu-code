@@ -36,7 +36,6 @@ func (q *Queries) AllocateGPU(ctx context.Context, arg AllocateGPUParams) error 
 const gPUHolders = `-- name: GPUHolders :many
 SELECT a.gpu_id, a.slice, a.allocated_at, a.over_since, i.id AS igloo_id, i.name, i.vmid, i.status, i.owner_id, u.display_name AS owner_name
 FROM gpu_allocations a JOIN igloos i ON i.id = a.igloo_id JOIN users u ON u.id = i.owner_id
-WHERE i.status NOT IN ('waiting', 'stopped', 'saved', 'archived')
 ORDER BY a.allocated_at, i.id
 `
 
@@ -53,7 +52,8 @@ type GPUHoldersRow struct {
 	OwnerName   string
 }
 
-// Which igloos hold which cards and slices: those that run or may (spec §12.17).
+// Which igloos hold which cards and slices (spec §12.17). The database takes them
+// back when an igloo has stopped (trigger gpus_back).
 func (q *Queries) GPUHolders(ctx context.Context) ([]GPUHoldersRow, error) {
 	rows, err := q.db.Query(ctx, gPUHolders)
 	if err != nil {
@@ -314,6 +314,24 @@ type SetIglooGPUParams struct {
 func (q *Queries) SetIglooGPU(ctx context.Context, arg SetIglooGPUParams) error {
 	_, err := q.db.Exec(ctx, setIglooGPU, arg.GpuJson, arg.ID)
 	return err
+}
+
+const unreadyGPUs = `-- name: UnreadyGPUs :execrows
+UPDATE gpus SET state = 'not_ready', state_reason = $1 WHERE node = $2 AND state = 'ready' AND mode <> 'off'
+`
+
+type UnreadyGPUsParams struct {
+	StateReason string
+	Node        string
+}
+
+// A node whose iglu-hostd does not answer can give no igloo a card.
+func (q *Queries) UnreadyGPUs(ctx context.Context, arg UnreadyGPUsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, unreadyGPUs, arg.StateReason, arg.Node)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const upsertGPU = `-- name: UpsertGPU :exec

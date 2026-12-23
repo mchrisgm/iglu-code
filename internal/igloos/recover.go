@@ -51,7 +51,15 @@ func (s *Service) RecoverIgloo(ctx context.Context, id string, by audit.Event) (
 		}
 		storage, _, _ := s.placing()
 		shared := storage != "" && slices.Contains(dead.SharedStorageIds, storage)
-		if to, err = s.placeAway(ctx, ig, ig.Status == "running" || !shared); err != nil {
+		var gpu gpuAsk
+		if ig.Status == "running" {
+			gpu = heldGPU(ig.GpuJson)
+		} else if !shared { // it starts from its backup
+			if gpu, err = s.gpuAllowed(ctx, ig.OwnerID, ig.SettingsJson); err != nil {
+				return err
+			}
+		}
+		if to, err = s.placeAway(ctx, ig, gpu); err != nil {
 			return err
 		}
 		if s.Drives == nil {

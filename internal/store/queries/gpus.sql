@@ -15,14 +15,18 @@ ON CONFLICT (node, pci_address) DO UPDATE SET
 UPDATE gpus SET state = 'missing', state_reason = 'The node does not have this card any more.', slices_json = '[]'
 WHERE node = @node AND state <> 'missing' AND NOT pci_address = ANY(@found::text[]);
 
+-- name: UnreadyGPUs :execrows
+-- A node whose iglu-hostd does not answer can give no igloo a card.
+UPDATE gpus SET state = 'not_ready', state_reason = @state_reason WHERE node = @node AND state = 'ready' AND mode <> 'off';
+
 -- name: GPUs :many
 SELECT * FROM gpus ORDER BY node, pci_address;
 
 -- name: GPUHolders :many
--- Which igloos hold which cards and slices: those that run or may (spec §12.17).
+-- Which igloos hold which cards and slices (spec §12.17). The database takes them
+-- back when an igloo has stopped (trigger gpus_back).
 SELECT a.gpu_id, a.slice, a.allocated_at, a.over_since, i.id AS igloo_id, i.name, i.vmid, i.status, i.owner_id, u.display_name AS owner_name
 FROM gpu_allocations a JOIN igloos i ON i.id = a.igloo_id JOIN users u ON u.id = i.owner_id
-WHERE i.status NOT IN ('waiting', 'stopped', 'saved', 'archived')
 ORDER BY a.allocated_at, i.id;
 
 -- name: RunningGPUIgloos :many

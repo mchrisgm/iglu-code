@@ -550,7 +550,8 @@ func (q *Queries) IglooHasDrives(ctx context.Context, id pgtype.UUID) (bool, err
 }
 
 const igloosOnNode = `-- name: IgloosOnNode :many
-SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.status, i.workspace_kind FROM igloos i JOIN users u ON u.id = i.owner_id
+SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.status, i.workspace_kind, (i.gpu_json <> '{}')::boolean AS has_gpu
+FROM igloos i JOIN users u ON u.id = i.owner_id
 WHERE i.node = $1 AND i.status NOT IN ('archived', 'deleting') AND NOT (i.status = 'quarantined' AND i.vmid IS NULL)
 ORDER BY i.status = 'running', i.created_at, i.id
 `
@@ -562,6 +563,7 @@ type IgloosOnNodeRow struct {
 	OwnerName     string
 	Status        string
 	WorkspaceKind string
+	HasGpu        bool
 }
 
 // The igloos a drain must move off @node: saved and stopped first, then the
@@ -582,6 +584,7 @@ func (q *Queries) IgloosOnNode(ctx context.Context, node string) ([]IgloosOnNode
 			&i.OwnerName,
 			&i.Status,
 			&i.WorkspaceKind,
+			&i.HasGpu,
 		); err != nil {
 			return nil, err
 		}

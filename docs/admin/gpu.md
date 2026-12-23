@@ -58,7 +58,7 @@ For slices, choose their size too, in NVIDIA's names: `3g.20gb` is 3 parts of th
 as many of that size as fit, and makes them again when the node restarts, since the card forgets them. Some cards
 can be split only after a restart of the node. The page says so, and Iglu goes on once you have restarted it.
 
-If a card is **Not ready**, the line below it says why. **Missing** means that the node answers and no
+If a card is **Not ready**, the line below it says why, also when `iglu-hostd` on its node does not answer. **Missing** means that the node answers and no
 longer has the card.
 
 ### 3. Build a template
@@ -112,7 +112,8 @@ A container works only with the exact driver version that its template was built
 version, igloos built for the old one cannot start there and wait with the reason, such as "GPU driver
 580.196.11, not 580.105.08". So change all nodes together:
 
-1. **[Drain](cluster.md#draining-a-node)** the nodes with cards. Their igloos wait until step 4.
+1. **[Drain](cluster.md#draining-a-node)** the nodes with cards. Igloos that find no free card on another node are
+   stopped, and wait for one until step 4.
 2. Update the driver, and restart the nodes.
 3. Build and register the template again, under the same id. It is then a new version of it.
 4. Return the nodes to service. New igloos work. Owners of old ones press **Move to new version** on the igloo's
@@ -128,6 +129,11 @@ Virtual machines have their own driver and do not depend on the node's.
 
 - **A virtual machine with a whole card** cannot move while it runs, nor be saved with its programs running,
   because nobody can copy the card's memory. When its node is drained it stops, moves and starts again.
+- **A drain** does not wait for a free card. An igloo whose card no other node has free is stopped and moved, and
+  starts once there is one.
+- **Asking for another GPU** in an igloo's settings takes a restart. If none is free by then, the igloo waits, stopped.
+- **Taking a GPU away in a policy** gives the owners of running igloos 30 minutes. Then Iglu saves and stops them. They start
+  again with what the policy allows.
 - **The owner of a virtual machine has all of the card**, and could change the software on it. If that worries you, give
   such cards to people you trust, and update the card's firmware yourself.
 - **Save points, copies and backups** hold no card. A restored or copied igloo asks for one when it starts.
