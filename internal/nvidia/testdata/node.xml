@@ -1,0 +1,98 @@
+<?xml version="1.0" ?>
+<!DOCTYPE nvidia_smi_log SYSTEM "nvsmi_device_v12.dtd">
+<nvidia_smi_log>
+	<timestamp>Wed Dec 23 09:00:00 2026</timestamp>
+	<driver_version>550.163.01</driver_version>
+	<cuda_version>12.4</cuda_version>
+	<attached_gpus>2</attached_gpus>
+	<gpu id="00000000:3B:00.0">
+		<product_name>Tesla T4</product_name>
+		<mig_mode>
+			<current_mig>N/A</current_mig>
+			<pending_mig>N/A</pending_mig>
+		</mig_mode>
+		<mig_devices>
+			None
+		</mig_devices>
+		<minor_number>0</minor_number>
+		<fb_memory_usage>
+			<total>15360 MiB</total>
+			<reserved>453 MiB</reserved>
+			<used>1032 MiB</used>
+			<free>13874 MiB</free>
+		</fb_memory_usage>
+		<bar1_memory_usage>
+			<total>256 MiB</total>
+			<used>5 MiB</used>
+			<free>251 MiB</free>
+		</bar1_memory_usage>
+		<utilization>
+			<gpu_util>65 %</gpu_util>
+			<memory_util>3 %</memory_util>
+		</utilization>
+		<processes>
+			<process_info>
+				<gpu_instance_id>N/A</gpu_instance_id>
+				<compute_instance_id>N/A</compute_instance_id>
+				<pid>5762</pid>
+				<type>C</type>
+				<process_name>python</process_name>
+				<used_memory>1005 MiB</used_memory>
+			</process_info>
+		</processes>
+	</gpu>
+	<gpu id="00000000:AF:00.0">
+		<product_name>NVIDIA A100-PCIE-40GB</product_name>
+		<mig_mode>
+			<current_mig>Enabled</current_mig>
+			<pending_mig>Enabled</pending_mig>
+		</mig_mode>
+		<mig_devices>
+			<mig_device>
+				<index>0</index>
+				<gpu_instance_id>1</gpu_instance_id>
+				<compute_instance_id>0</compute_instance_id>
+				<device_attributes>
+					<shared>
+						<multiprocessor_count>42</multiprocessor_count>
+					</shared>
+				</device_attributes>
+				<fb_memory_usage>
+					<total>19968 MiB</total>
+					<reserved>0 MiB</reserved>
+					<used>12 MiB</used>
+					<free>19955 MiB</free>
+				</fb_memory_usage>
+			</mig_device>
+			<mig_device>
+				<index>1</index>
+				<gpu_instance_id>2</gpu_instance_id>
+				<compute_instance_id>0</compute_instance_id>
+				<device_attributes>
+					<shared>
+						<multiprocessor_count>42</multiprocessor_count>
+					</shared>
+				</device_attributes>
+				<fb_memory_usage>
+					<total>19968 MiB</total>
+					<reserved>0 MiB</reserved>
+					<used>268 MiB</used>
+					<free>19700 MiB</free>
+				</fb_memory_usage>
+			</mig_device>
+		</mig_devices>
+		<minor_number>1</minor_number>
+		<fb_memory_usage>
+			<total>40960 MiB</total>
+			<reserved>571 MiB</reserved>
+			<used>280 MiB</used>
+			<free>40108 MiB</free>
+		</fb_memory_usage>
+		<utilization>
+			<gpu_util>N/A</gpu_util>
+			<memory_util>N/A</memory_util>
+		</utilization>
+		<processes>
+		</processes>
+	</gpu>
+</nvidia_smi_log>

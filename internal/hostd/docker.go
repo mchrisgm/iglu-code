@@ -30,12 +30,7 @@ func (s *Server) setDocker(w http.ResponseWriter, r *http.Request) {
 		refuse(w, r, http.StatusBadGateway, "the container's configuration cannot be read: "+err.Error())
 		return
 	}
-	have := map[string]string{}
-	for line := range strings.Lines(string(out)) {
-		if key, value, ok := strings.Cut(strings.TrimSpace(line), ": "); ok {
-			have[key] = value
-		}
-	}
+	have := config(out)
 	flags := strings.Split(have["features"], ",")
 	args := []string{"set", vmid, "--features", "nesting=1,keyctl=1"}
 	same := slices.Contains(flags, "nesting=1") && slices.Contains(flags, "keyctl=1")
