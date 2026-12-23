@@ -176,6 +176,9 @@ func (s *Service) restoreHere(ctx context.Context, ig Igloo, b Backup) error {
 	if err == nil {
 		err = s.task(ctx, func() (string, error) { return s.pve.Start(ctx, ig.Node, int(ig.Vmid.Int32)) })
 	}
+	if err == nil {
+		s.restored(ctx, ig.ID, b.Time)
+	}
 	return s.release(ctx, ig.ID, err)
 }
 

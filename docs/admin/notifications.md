@@ -56,6 +56,45 @@ delivery are not part of Iglu.
 | `problem_report.new` | Everyone whose role gives `igloos.support_access` for the person who sent it, on their side of any information barrier | Someone sent a [problem report](ticketing.md#problem-reports), and those make no ticket |
 | `problem_report.closed` | Who sent it | Helpdesk closed their problem report, or its ticket was closed (info, with the note) |
 | `alert.template_vulnerable` | Everyone whose role gives `catalog.templates.manage` for the whole organisation | A [vulnerability scan](templates.md#vulnerability-scans) deprecates a template version (warning) |
+| `data_request.pending` | The owners of the data source | Someone asks to use it (info) |
+| `data_request.decided` | The requester | Their request for data is approved (info) or denied (warning), with the note |
+| `data_grant.changed` | The person | An owner gives them data access, changes it (info) or takes it away (warning) |
+| `data_attachment.changed` | The igloo's owner; for a source that is switched off, also its owners | Data stops working in an igloo or its source is disabled (warning), works again, or closes in 15 minutes for the day (info) |
+| `igloo.ready` | The igloo's owner | Their new igloo is built, or one is back from the archive (info) |
+| `igloo.error` | The igloo's owner | Their igloo stopped with an error, or something failed that left it unharmed, with why (warning) |
+| `igloo.restored` | The igloo's owner | Their igloo was put back from a [backup](backups.md), on request or because its node failed, with the time of the backup (info) |
+| `igloo.restart_needed` | The igloo's owner | New limits on processors, memory or Docker apply only after a restart (warning) |
+| `igloo.expiring` | The igloo's owner | A day before it reaches its maximum lifetime (warning) |
+| `igloo.template_blocked` | The igloo's owner | The template version it was built from is blocked, with when Iglu stops it (warning) |
+| `igloo.clone_failed` | The igloo's owner | A repository could not be cloned, or their dotfiles could not be applied (warning) |
+| `igloo.setup_failed` | The igloo's owner | A [setup step](repo-setup.md) of a repository failed (warning) |
+| `igloo.pr_closed` | The igloo's owner | Their [pull request igloo](pr-environments.md) stopped because the pull request closed, and again when it is about to be deleted (warning) |
+| `igloo.runtime_fallback` | The igloo's owner | A repository asks for a language version that is not allowed, and which one it gets instead (warning) |
+| `igloo.runtime_blocked` | The igloo's owner | A language version in it is blocked, and again when it was switched (warning) |
+| `igloo.archive` | The igloo's owner | Their saved igloo is about to move to the [archive](archive.md), or an archived one is about to be deleted (warning) |
+| `igloo.idle_soon` | The igloo's owner | 10 minutes before an idle igloo is saved and stopped (warning) |
+| `igloo.idle_stopped` | The igloo's owner | Their igloo was saved and stopped for being idle, or by an owner of its team (info) |
+| `igloo.budget_stopped` | The igloo's owner | Their igloo was saved and stopped because the team's [budget](usage.md) is used up (warning) |
+| `igloo.admin_message` | The igloo's owner | An administrator writes to them about their igloo (warning), or built one for them from their definition (info) |
+| `igloo.duplicated` | The igloo's owner | An administrator duplicates their igloo, with the reason (critical, so it cannot be muted) |
+| `igloo.exported` | The igloo's owner; the administrator, for a full export they asked for | An administrator exports their work or their whole igloo; the export is ready or failed (critical, so it cannot be muted) |
+| `igloo.transfer` | Whoever is offered the igloo, whoever offered it, and its owner | An igloo is [offered](transfers.md), accepted, declined, withdrawn or not handed over |
+| `igloo.support_access` | The igloo's owner | An administrator looks into their igloo to help them, with the reason (critical, so it cannot be muted). Not sent for a security investigation |
+| `igloo.shared` | The person it is shared with | Someone [shares an igloo's files](sharing.md) with them (info) |
+| `job.finished` | The job's owner | A [job](jobs.md) finished, if they asked to hear of it (info) |
+| `job.failed` | The job's owner | A job failed, was cancelled or did not run, with why, if they asked to hear of it (warning) |
+| `site.changed` | The site's owner | Their [hosted site](hosting.md) was narrowed, suspended, taken offline or is back online, by an administrator or the rules, or its health check fails |
+| `site.expiring` | The site's owner | A day before the site's sharing period ends |
+| `site.inspected` | The site's owner | An administrator opened their site, with the reason (critical, so it cannot be muted). Not sent for a security investigation |
+| `download.pending` | Whoever may approve the [download](downloads.md) | A download, export, duplicate or site waits for their decision |
+| `download.decided` | The requester | Their request is approved, denied or expired, or the export is ready |
+| `download.taken` | The requester | Files were downloaded with their link, where the policy asks for this notice |
+| `training.due` | The person | A required [tutorial](tutorials.md) has to be taken again, with by when (info) |
+| `training.overdue` | The person and the owners of their groups | Required training was not passed in time (warning) |
+| `iglu.whats_new` | Everyone, for what they may use | The first time they open Iglu after an upgrade that brought them something (info) |
+| `alert.address_pool` | Everyone whose role gives `roles.manage` | The igloo subnet has no free address left; at most once an hour (warning) |
+| `alert.igloo_misplaced` | Everyone whose role gives `roles.manage` | Proxmox restarted an igloo on a node where Iglu would not have put it (warning) |
+| `alert.archive_failed` | Everyone whose role gives `roles.manage` | An igloo could not be moved to or from the archive (warning) |
 
 Roles count only while they are in effect: an eligible role reaches its holder only
 while activated, and a role scoped to some cost centres or groups does not make its

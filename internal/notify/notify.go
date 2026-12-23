@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -58,6 +57,8 @@ const (
 	IglooAdminMessage     = "igloo.admin_message"
 	IglooDuplicated       = "igloo.duplicated"
 	IglooExported         = "igloo.exported"
+	IglooRestored         = "igloo.restored"
+	WhatsNew              = "iglu.whats_new"
 	IglooTransfer         = "igloo.transfer"
 	IglooWorkspaceLogs    = "igloo.workspace_logs"
 	TeamTemplateApproval  = "team_template.approval"
@@ -130,6 +131,7 @@ var Kinds = []Kind{
 	{SecretExpiring, "Your personal secrets about to expire", false},
 	{IglooReady, "A new igloo ready to open", false},
 	{IglooError, "An igloo stopped with an error", false},
+	{IglooRestored, "An igloo put back from a backup", false},
 	{IglooTightened, "Igloo settings tightened after your access changed", false},
 	{IglooRestartNeeded, "An igloo needs a restart to take new limits", false},
 	{IglooExpiring, "An igloo about to reach its lifetime", false},
@@ -172,6 +174,7 @@ var Kinds = []Kind{
 	{DownloadTaken, "Files downloaded from your igloo", false},
 	{CrossingPending, "Barrier crossings waiting for your decision", false},
 	{CrossingDecided, "Decisions on your barrier crossings", false},
+	{WhatsNew, "What is new after Iglu was upgraded", false},
 	{ProblemReported, "Problems people report, when they make no ticket", false},
 	{ProblemClosed, "What became of a problem you reported", false},
 	{CommandsAsked, "Requests to export typed commands, waiting for your answer", false},
@@ -315,8 +318,8 @@ func send(ctx context.Context, q *store.Queries, users []string, n Notice) (int,
 		return 0, fmt.Errorf("%w: unknown kind %q", ErrInvalid, n.Kind)
 	case n.Title == "":
 		return 0, fmt.Errorf("%w: no title", ErrInvalid)
-	case n.Link != "" && (!strings.HasPrefix(n.Link, "/") || strings.HasPrefix(n.Link, "//")):
-		return 0, fmt.Errorf("%w: link %q leaves Iglu", ErrInvalid, n.Link)
+	case n.Link != "" && (len(n.Link) < 2 || n.Link[0] != '/' || n.Link[1] == '/'): // as the table checks it
+		return 0, fmt.Errorf("%w: link %q is not a page of Iglu", ErrInvalid, n.Link)
 	}
 	severity := n.Severity
 	if k.Critical {

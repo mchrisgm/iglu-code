@@ -66,7 +66,7 @@ a backup under **Backups**:
   version is refused).
 
 Both are recorded in the audit log: `igloo.restore_backup`, and `igloo.create` with
-`restored_from`.
+`restored_from`. The owner is told when their igloo was put back, and from which backup.
 
 ## Deleting an igloo
 
