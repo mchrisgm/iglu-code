@@ -280,6 +280,8 @@ func (r *Reconciler) gpuHours(ctx context.Context, t store.ReconcileTargetsRow, 
 		return false, err
 	} else if allowed != held {
 		return r.gpuRefused(ctx, t, owner, link)
+	} else if err := store.New(r.svc.pool).ForgetReminder(ctx, gpuRefusedKey(t)); err != nil {
+		return false, err
 	}
 	var hours int
 	if json.Unmarshal(ents["gpu.max_running_hours"].Value, &hours) != nil || hours < 1 {
@@ -302,9 +304,15 @@ func (r *Reconciler) gpuHours(ctx context.Context, t store.ReconcileTargetsRow, 
 	return false, nil
 }
 
+// gpuRefusedKey names the warning that an igloo's owner may not have the GPU it
+// holds since its last start.
+func gpuRefusedKey(t store.ReconcileTargetsRow) string {
+	return "igloo:" + t.ID.String() + "/gpu-refused:" + t.GpuSince.Time.UTC().Format(time.RFC3339)
+}
+
 // gpuRefused ends the use of a GPU that its owner's policy no longer allows.
 func (r *Reconciler) gpuRefused(ctx context.Context, t store.ReconcileTargetsRow, owner []string, link string) (bool, error) {
-	key := "igloo:" + t.ID.String() + "/gpu-refused:" + t.GpuSince.Time.UTC().Format(time.RFC3339)
+	key := gpuRefusedKey(t)
 	first, err := r.notices.SendOnce(ctx, key, owner, notify.Notice{Kind: notify.IglooGPUSoon, Severity: "warning", Link: link, Title: t.Name + " gives its GPU back soon",
 		Body: fmt.Sprintf("Your access changed and no longer includes this GPU. Iglu saves the igloo and stops it in %.0f minutes.", gpuWarning.Minutes())})
 	if err != nil || first {
