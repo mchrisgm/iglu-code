@@ -27,6 +27,64 @@ func (q *Queries) ApplyConfigImport(ctx context.Context, arg ApplyConfigImportPa
 	return err
 }
 
+const changesForGit = `-- name: ChangesForGit :many
+SELECT id FROM change_requests WHERE status = 'applied' AND git_commit = '' ORDER BY applied_at, id
+`
+
+// The applied changes no commit carries yet, oldest first.
+func (q *Queries) ChangesForGit(ctx context.Context) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, changesForGit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const claimConfigGit = `-- name: ClaimConfigGit :one
+SELECT one, repo, branch, commit_sha, committed_at, agreed_json, drift_json, problem, checked_at FROM config_git g
+WHERE g.repo <> $1 OR g.branch <> $2 OR g.checked_at IS NULL OR g.checked_at < now() - make_interval(secs => $3::int)
+   OR EXISTS (SELECT 1 FROM change_requests c WHERE c.status = 'applied' AND c.git_commit = '' AND c.applied_at > g.checked_at - interval '1 minute')
+FOR UPDATE SKIP LOCKED
+`
+
+type ClaimConfigGitParams struct {
+	Repo         string
+	Branch       string
+	EverySeconds int32
+}
+
+// LockConfigGit for the background pass: no row when another server holds
+// it, or when nothing is due. A change that began before the last check may
+// have applied after it, hence the minute.
+func (q *Queries) ClaimConfigGit(ctx context.Context, arg ClaimConfigGitParams) (ConfigGit, error) {
+	row := q.db.QueryRow(ctx, claimConfigGit, arg.Repo, arg.Branch, arg.EverySeconds)
+	var i ConfigGit
+	err := row.Scan(
+		&i.One,
+		&i.Repo,
+		&i.Branch,
+		&i.CommitSha,
+		&i.CommittedAt,
+		&i.AgreedJson,
+		&i.DriftJson,
+		&i.Problem,
+		&i.CheckedAt,
+	)
+	return i, err
+}
+
 const configBackups = `-- name: ConfigBackups :many
 SELECT id, sha256, path, created_at FROM config_exports WHERE path <> '' ORDER BY created_at DESC LIMIT 200
 `
@@ -62,6 +120,27 @@ func (q *Queries) ConfigBackups(ctx context.Context) ([]ConfigBackupsRow, error)
 		return nil, err
 	}
 	return items, nil
+}
+
+const configGit = `-- name: ConfigGit :one
+SELECT one, repo, branch, commit_sha, committed_at, agreed_json, drift_json, problem, checked_at FROM config_git
+`
+
+func (q *Queries) ConfigGit(ctx context.Context) (ConfigGit, error) {
+	row := q.db.QueryRow(ctx, configGit)
+	var i ConfigGit
+	err := row.Scan(
+		&i.One,
+		&i.Repo,
+		&i.Branch,
+		&i.CommitSha,
+		&i.CommittedAt,
+		&i.AgreedJson,
+		&i.DriftJson,
+		&i.Problem,
+		&i.CheckedAt,
+	)
+	return i, err
 }
 
 const configImport = `-- name: ConfigImport :one
@@ -465,6 +544,28 @@ func (q *Queries) KnownExternalGroups(ctx context.Context) ([]KnownExternalGroup
 	return items, nil
 }
 
+const lockConfigGit = `-- name: LockConfigGit :one
+SELECT one, repo, branch, commit_sha, committed_at, agreed_json, drift_json, problem, checked_at FROM config_git FOR UPDATE
+`
+
+// The server that holds the row is the one that talks to the repository.
+func (q *Queries) LockConfigGit(ctx context.Context) (ConfigGit, error) {
+	row := q.db.QueryRow(ctx, lockConfigGit)
+	var i ConfigGit
+	err := row.Scan(
+		&i.One,
+		&i.Repo,
+		&i.Branch,
+		&i.CommitSha,
+		&i.CommittedAt,
+		&i.AgreedJson,
+		&i.DriftJson,
+		&i.Problem,
+		&i.CheckedAt,
+	)
+	return i, err
+}
+
 const presetConfigurations = `-- name: PresetConfigurations :many
 SELECT id, user_id, name, template_id, settings FROM igloo_presets
 WHERE $1::uuid IS NULL OR user_id = $1
@@ -541,6 +642,34 @@ func (q *Queries) RememberSigningKey(ctx context.Context, arg RememberSigningKey
 	return err
 }
 
+const saveConfigGit = `-- name: SaveConfigGit :exec
+UPDATE config_git SET repo = $1, branch = $2, commit_sha = $3, committed_at = $4, agreed_json = $5,
+    drift_json = $6, problem = $7, checked_at = now()
+`
+
+type SaveConfigGitParams struct {
+	Repo        string
+	Branch      string
+	CommitSha   string
+	CommittedAt pgtype.Timestamptz
+	AgreedJson  []byte
+	DriftJson   []byte
+	Problem     string
+}
+
+func (q *Queries) SaveConfigGit(ctx context.Context, arg SaveConfigGitParams) error {
+	_, err := q.db.Exec(ctx, saveConfigGit,
+		arg.Repo,
+		arg.Branch,
+		arg.CommitSha,
+		arg.CommittedAt,
+		arg.AgreedJson,
+		arg.DriftJson,
+		arg.Problem,
+	)
+	return err
+}
+
 const saveIglooDefinition = `-- name: SaveIglooDefinition :one
 INSERT INTO igloo_definitions (owner_id, name, description, template_id, settings_json, data_json, sites_json, jobs_json, created_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
@@ -588,6 +717,20 @@ func (q *Queries) SaveIglooDefinition(ctx context.Context, arg SaveIglooDefiniti
 		&i.JobsJson,
 	)
 	return i, err
+}
+
+const setGitCommit = `-- name: SetGitCommit :exec
+UPDATE change_requests SET git_commit = $1 WHERE id = ANY($2::uuid[])
+`
+
+type SetGitCommitParams struct {
+	GitCommit string
+	Ids       []pgtype.UUID
+}
+
+func (q *Queries) SetGitCommit(ctx context.Context, arg SetGitCommitParams) error {
+	_, err := q.db.Exec(ctx, setGitCommit, arg.GitCommit, arg.Ids)
+	return err
 }
 
 const signingKeyKnown = `-- name: SigningKeyKnown :one

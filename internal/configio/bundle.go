@@ -95,12 +95,20 @@ func write(m Manifest, files []file, key Key) ([]byte, error) {
 		m.Files[i] = FileHash{Path: f.path + ext, SHA256: hex.EncodeToString(sum[:])}
 		m.Counts[f.kind]++
 	}
-	m.Signature = SignatureKey{Algorithm: "ed25519", KeyID: key.ID, PublicKey: base64.StdEncoding.EncodeToString(key.Public)}
+	return pack(m, bodies, &key)
+}
+
+// pack zips m and the files it lists, whose bodies are in the same order,
+// signed with key; without one the bundle reads as unsigned.
+func pack(m Manifest, bodies [][]byte, key *Key) ([]byte, error) {
+	ext := "." + m.Format
+	if key != nil {
+		m.Signature = SignatureKey{Algorithm: "ed25519", KeyID: key.ID, PublicKey: base64.StdEncoding.EncodeToString(key.Public)}
+	}
 	manifest, err := encode(m.Format, m)
 	if err != nil {
 		return nil, fmt.Errorf("configio: manifest: %w", err)
 	}
-	signature := base64.StdEncoding.EncodeToString(ed25519.Sign(key.private, manifest)) + "\n"
 
 	var out bytes.Buffer
 	z := zip.NewWriter(&out)
@@ -115,8 +123,11 @@ func write(m Manifest, files []file, key Key) ([]byte, error) {
 	if err := add("manifest"+ext, manifest); err != nil {
 		return nil, err
 	}
-	if err := add("manifest.sig", []byte(signature)); err != nil {
-		return nil, err
+	if key != nil {
+		signature := base64.StdEncoding.EncodeToString(ed25519.Sign(key.private, manifest)) + "\n"
+		if err := add("manifest.sig", []byte(signature)); err != nil {
+			return nil, err
+		}
 	}
 	for i, f := range m.Files {
 		if err := add(f.Path, bodies[i]); err != nil {

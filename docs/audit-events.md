@@ -115,8 +115,10 @@ changes nothing and records nothing, except a refused sign-in.
 | `config.export` | | Someone downloads a configuration bundle (spec §13.4). | `selection`, `format`, `counts`, `sha256` of the bundle, `key_id` that signed it |
 | `config.export_object` | | Someone downloads one object or settings category as YAML ("Export as YAML", spec §13.4). | `kind`, `id`, `format`, `group_members`, `entitlements`, `sha256` |
 | `config.import` | | A configuration import applied (spec §13.4). | `summary` (objects per action), `strategy`, `mirror`, `mappings` chosen, `signature`, `redacted_filled` |
-| `config.import_validate` | | An admin checks a configuration bundle before importing it (spec §13.4). | `import_id`, `signature` (status and key), `schema_version`, `counts`, the number of `problems` and `mappings` |
+| `config.import_validate` | | An admin checks a configuration bundle before importing it (spec §13.4). | `import_id`, `signature` (status and key), `schema_version`, `counts`, the number of `problems` and `mappings`; `git_commit` when it was proposed from the configuration repository |
 | `config.backup` | | Iglu writes the nightly configuration backup (spec §13.4); it has no actor. | `selection`, `counts`, `sha256` of the bundle, `key_id` that signed it, `path` |
+| `config.git_commit` | | Iglu commits its configuration to the configuration repository (spec §13.4); it has no actor. | `repo`, `branch`, `commit`, `counts` of the files written or deleted, `change_requests` the commit names, `selection` |
+| `config.git_drift` | | Iglu finds files edited in the configuration repository, or other ones than before (spec §13.4); it has no actor. | `repo`, `branch`, `commit` it read, `counts` of the edited files |
 | `config.export_personal` | | Someone downloads their own igloo configurations and presets (spec §13.4). | `format`, `counts`, `sha256` of the bundle, `key_id` that signed it |
 | `project.repo_create` | | Iglu creates a project's repository, or fails to. | `provider`, `location`, `name`, `template`, `visibility` |
 | `project.create` | project | Someone makes a project (spec §10.1). | `name`, `slug`, `group`, `repos` |

@@ -3388,6 +3388,54 @@ Keep nightly backups for. How many days Iglu keeps its nightly configuration bac
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `configio.git_repo`
+
+Configuration repository. The https address of a private git repository, as git would clone it. Iglu commits its configuration there as YAML after every applied change, and shows here what was edited there since. Leave empty for no repository.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Configuration as code |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `configio.git_branch`
+
+Configuration branch. The branch Iglu commits to. The token's account must be able to push to it, past any rule that asks for a pull request.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"main"` |
+| Subcategory | Configuration as code |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `configio.git_token_ref`
+
+Configuration repository token. The name of the Key Vault secret holding an access token that may read and write the repository's contents, and nothing else.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Configuration as code |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ## Cluster, backup & DR
 
 ### `cluster.pve_url`

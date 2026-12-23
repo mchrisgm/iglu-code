@@ -1,4 +1,4 @@
-import type { ExportSelection, ImportRequest, ImportValidation } from '../api/client'
+import type { ConfigGit, ExportSelection, ImportRequest, ImportValidation } from '../api/client'
 
 type Kind = NonNullable<ExportSelection['kinds']>[number]
 
@@ -128,4 +128,11 @@ export const signatureLabel: Record<ImportValidation['signature']['status'], { t
   trusted: { text: 'Signed by this Iglu', tone: 'info' },
   foreign: { text: 'Signed by another key', tone: 'danger' },
   unsigned: { text: 'Not signed', tone: 'danger' },
+}
+
+/** What happened to a file in the configuration repository, for its badge. */
+export const driftLabel: Record<ConfigGit['drift'][number]['change'], { text: string; tone: 'info' | 'danger' }> = {
+  edited: { text: 'Edited', tone: 'info' },
+  added: { text: 'Added', tone: 'info' },
+  removed: { text: 'Removed', tone: 'danger' },
 }

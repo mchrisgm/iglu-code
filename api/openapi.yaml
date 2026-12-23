@@ -6181,6 +6181,55 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /api/admin/config-git:
+    get:
+      operationId: getConfigGit
+      summary: Where configuration as code stands.
+      description: |
+        Needs `config.export` (spec §13.4). The repository Iglu commits its
+        configuration to (`configio.git_repo`, empty when there is none), the
+        last commit it made, what is wrong with it if anything is, and the
+        files edited there since Iglu and it last agreed, as of `checked_at`.
+        Iglu looks after every applied change and every ten minutes, and never
+        writes over an edited file.
+      tags: [admin]
+      responses:
+        "200":
+          description: The repository.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigGit"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/config-git/propose:
+    post:
+      operationId: proposeConfigFromGit
+      summary: Check the repository's configuration for import.
+      description: |
+        Needs `config.import`, which is global-only (spec §13.4, "propose from
+        git"). Reads the YAML in the repository now as an unsigned bundle and
+        checks it as `POST /api/admin/import/validate` does, changing no
+        configuration; `POST /api/admin/import` with the answer's `id` opens
+        the change request. Iglu first commits its own changes that are not
+        there yet, so a proposal does not undo them. `409` when the repository
+        cannot be read, saying why.
+      tags: [admin]
+      responses:
+        "200":
+          description: What importing the repository's configuration would do.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportValidation"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/admin/setup:
     get:
       operationId: getSetup
@@ -20629,6 +20678,40 @@ components:
               present:
                 type: boolean
                 description: Whether the file is still there.
+    ConfigGit:
+      type: object
+      required: [repo, branch, commit, problem, drift]
+      properties:
+        repo:
+          type: string
+          description: The repository's address; empty when there is none.
+        branch:
+          type: string
+        commit:
+          type: string
+          description: The last commit Iglu made there; empty before the first.
+        committed_at:
+          type: string
+          format: date-time
+        checked_at:
+          type: string
+          format: date-time
+          description: When Iglu last looked; absent when it has not since the settings changed.
+        problem:
+          type: string
+          description: Why Iglu could not read or write it, for an admin; empty when it could.
+        drift:
+          type: array
+          description: The files edited in the repository, which Iglu leaves as they are.
+          items:
+            type: object
+            required: [path, change]
+            properties:
+              path:
+                type: string
+              change:
+                type: string
+                enum: [edited, added, removed]
     ImportRequest:
       type: object
       additionalProperties: false

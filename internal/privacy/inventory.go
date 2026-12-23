@@ -42,6 +42,7 @@ var Tables = map[string]Table{
 	"command_events":           {"user id, igloo id, command lines (redacted), folder, terminal, exit code", "Command audit, where a policy or the igloo's owner turned it on; read only by command auditors, each read audited", "The igloo's agent", "privacy.retention_command_events_days"},
 	"command_export_requests":  {"ids of the person, the officer and the command auditor, reason, comment", "Requests to include typed commands in an export of a person's data", "The privacy officer; the command auditor", withAccount},
 	"config_exports":           {actorOnly, "Configuration exports", "Admins", "configio.backup_retention_days for backups; otherwise until deleted"},
+	"config_git":               {"file paths, which may hold a person's sign-in name", "The state of the configuration repository", "Iglu", "Replaced at each look at the repository"},
 	"config_imports":           {actorOnly + "; bundles may name people by UPN", "Configuration imports", "Admins", "30 days for a bundle validated and not imported; otherwise kept"},
 	"data_access_grants":       {"user ids, approver ids", "Data access grants", "Approvers", withAccount},
 	"data_access_requests":     {"user ids, justification, manager and decider ids", "Data access requests", "The person; approvers", withAccount},
