@@ -41,6 +41,12 @@ For [igloo backups](backups.md), pass the backup storage as a fourth argument
 on `/storage/<backup storage>`, and a second role, `IgluBackupJobs`, gives `Sys.Modify` on
 `/` without propagation: Proxmox checks exactly that to change the cluster's backup jobs.
 
+For [the archive](archive.md), pass its storage as a fifth argument. A role `IgluArchive`, on that storage
+only, gives `Datastore.Allocate`, `Datastore.AllocateSpace` and `Datastore.Audit`. Proxmox asks for the
+first of them to list, restore or delete a backup whose container is gone, and it covers every backup on
+the storage, so keep that one for archives. It does not let the token change the storage's
+configuration.
+
 For [data sources](data-sources.md) that igloos reach directly, such as databases and
 network drives, run it with `IGLU_DATA=1` in front. A third role, `IgluDataSources`, gives
 `Sys.Audit` and `Sys.Modify` on `/` without propagation: Proxmox checks those to read and
@@ -308,6 +314,8 @@ is on legal hold) and leaves the igloo `saved`, audited as `igloo.park`.
 A saved igloo starts again like a stopped one, unless its owner is still suspended or
 its lifetime is over, or its template is blocked past the grace period: then the start
 is refused with 409 `owner_suspended`, `expired` or `template_blocked`.
+
+An igloo that stays saved for long moves to [the archive](archive.md), if you turned that on.
 
 `identity.suspended_delete_days` (default 14, seeded from `SUSPENDED_DELETE_DAYS`) after
 a person is suspended, their igloos are deleted, except those on legal hold. Idle stop waits for the workspace proxy, which is what records activity.

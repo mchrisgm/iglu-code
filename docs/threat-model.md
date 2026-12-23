@@ -280,6 +280,7 @@ These risks are known and accepted, or need the firm to do something:
 | **A pull request igloo runs code that nobody has reviewed yet**, with its owner's access inside the igloo; with forks allowed, that of people outside the firm | Leave `source.allow_fork_prs` off, or allow it where pull request igloos reach little. Iglu never runs a fork's setup steps ([pull request igloos](admin/pr-environments.md)) |
 | **Repository administrators can remove branch protection** at the provider, and Iglu does not put it back | Let few people administer repositories; use an organisation ruleset for what must always hold |
 | **Backups hold everything.** Whoever has the database, `IGLU_ENC_KEYS` and the backup key has it all | Keep the three apart ([platform backups](admin/platform-backups.md)) |
+| **Iglu's Proxmox token can delete or restore everything on the archive storage**, because Proxmox asks for that right once a container is gone, and an archive is an igloo's only copy | Use that storage for archives only, and sync it to a second one that the token cannot reach ([the archive](admin/archive.md)) |
 | **Iglu is one server.** While it is down nobody can sign in, and igloos lose the proxy | Monitor it, and test restoring it |
 
 ## Added with the next tier
