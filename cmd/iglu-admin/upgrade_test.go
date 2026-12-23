@@ -127,7 +127,7 @@ func TestTheDatabaseIsBackedUpBeforeAnUpgrade(t *testing.T) {
 		t.Errorf("ran %s\nwant %s", ran, want)
 	}
 	t.Setenv("PGPASSWORD", "")
-	for address, want := range map[string]string{
+	for address, want := range map[string]string{ //nolint:gosec // G101: made-up addresses
 		"postgres://backup@db/?password=s3%2Bcret&options=-c%20x%3D1+2": "postgres://backup@db/?options=-c%20x%3D1+2 s3+cret",
 		"postgresql://db/iglu": "postgresql://db/iglu ",
 	} {
