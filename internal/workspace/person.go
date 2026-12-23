@@ -26,7 +26,7 @@ func (s *Service) toPerson(ig store.Igloo, v Visitor) http.Handler {
 	p.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
 		if no, ok := errors.AsType[*agentapi.Refused](err); ok && no.Status == http.StatusNotFound {
 			slog.InfoContext(r.Context(), "a person's own app does not run yet", "event", "workspace.person_starting", "igloo_id", ig.ID.String(), "app", v.App)
-			render(w, http.StatusServiceUnavailable, starting, map[string]string{"Name": ig.Name, "App": map[string]string{"vscode": "editor", "terminal": "terminal"}[v.App]})
+			Starting(w, ig, v.App)
 			return
 		}
 		failed(w, r, err)

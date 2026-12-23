@@ -37,6 +37,10 @@ type mockEditors struct {
 	own map[netip.AddrPort]*agentapi.FakeSettings
 	// agents are the agents in the mock igloos, by their address.
 	agents map[netip.AddrPort]*agentapi.FakeAgent
+	// inside is who works in each mock igloo beside its owner, by its address,
+	// and rooms where their editors meet (spec §12.19).
+	inside map[netip.AddrPort]*agentapi.FakeInside
+	rooms  mockRooms
 }
 
 // dial is mockDial with the editor information, the settings, the jobs and the setup
@@ -59,8 +63,19 @@ func (m *mockEditors) dial(addr netip.AddrPort, fingerprint, token string) igloo
 	if m.agents[addr] == nil {
 		m.agents[addr] = agentapi.NewFakeAgent(mockOldRelease)
 	}
-	a.Agent = m.agents[addr]
+	a.Agent, a.Inside = m.agents[addr], m.in(addr)
 	return a
+}
+
+// in is who the agent at addr was told is in its igloo. m is locked.
+func (m *mockEditors) in(addr netip.AddrPort) *agentapi.FakeInside {
+	if m.inside == nil {
+		m.inside = map[netip.AddrPort]*agentapi.FakeInside{}
+	}
+	if m.inside[addr] == nil {
+		m.inside[addr] = &agentapi.FakeInside{}
+	}
+	return m.inside[addr]
 }
 
 // socket is where the igloo's editor socket is.
@@ -163,11 +178,48 @@ func (m *mockEditors) close() {
 	}
 }
 
-// page is the mock workspace of an igloo, showing what its socket holds.
-func (m *mockEditors) page(id string, ig store.Igloo, app string) http.Handler {
-	info, ok := m.get(id)
-	if !ok {
-		return workspace.Mock(ig, app, nil, "")
-	}
-	return workspace.Mock(ig, app, &info, m.socket(id))
+// page is the mock workspace of an igloo as v sees it: what its socket holds,
+// and in VS Code the file that a session has open together.
+func (m *mockEditors) page(ig store.Igloo, v workspace.Visitor) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := ig.ID.String()
+		var shown workspace.MockApp
+		info, ok := m.get(id)
+		if ok {
+			shown.Editor, shown.Socket = &info, m.socket(id)
+		}
+		var in agentapi.Collab
+		if ig.Ip != nil {
+			m.mu.Lock()
+			agent := m.in(netip.AddrPortFrom(*ig.Ip, agentapi.Port))
+			m.mu.Unlock()
+			in = agent.Now()
+		}
+		pass, own := passOf(in, v.ID, v.Role == workspace.Owner)
+		if v.Role != workspace.Owner && (v.App == "vscode" && !own.Editor || v.App == "terminal" && !own.Terminal) {
+			workspace.Starting(w, ig, v.App)
+			return
+		}
+		switch {
+		case v.App == "terminal" && v.Role != workspace.Owner && info.CommandsRecorded && m.typed != nil:
+			if err := m.typed(r.Context(), id, mockGuestTyping(id, v.ID, time.Now())); err != nil {
+				slog.Warn("a mock command was not recorded", "event", "mock.command_failed", "igloo_id", id, "error", err.Error())
+			}
+		case v.App == "vscode" && pass != "":
+			if r.Method == http.MethodPost {
+				r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+				if err := m.rooms.write(id, pass, r.PostFormValue("note")); err != nil {
+					http.Error(w, "The shared file was not saved: "+err.Error()+".", http.StatusForbidden)
+					return
+				}
+			}
+			text, reads, err := m.rooms.read(id, pass)
+			if err != nil {
+				http.Error(w, "The shared file cannot be opened: "+err.Error()+".", http.StatusForbidden)
+				return
+			}
+			shown.Note = &workspace.MockNote{Text: text, Reads: reads}
+		}
+		workspace.Mock(ig, v.App, shown).ServeHTTP(w, r)
+	})
 }

@@ -26,7 +26,7 @@ type Fake struct {
 	// Editor keeps what SetEditor receives; nil keeps none of it.
 	Editor func(EditorInfo) error
 	// Inside keeps what SetCollab receives; nil keeps none of it.
-	Inside func(Collab) error
+	Inside *FakeInside
 	// Jobs runs the mock igloos' jobs; nil takes them and runs none.
 	Jobs *FakeJobs
 	// Setup finds a setup step as an agent would in its clone; nil has none.
@@ -36,6 +36,20 @@ type Fake struct {
 	// Agent is the agent in this igloo, which updates replace; nil is always
 	// Version, and takes none.
 	Agent *FakeAgent
+}
+
+// FakeInside is who works in a mock igloo beside its owner.
+type FakeInside struct {
+	mu   sync.Mutex
+	now  Collab
+	hash string
+}
+
+// Now is what the igloo's agent was told last.
+func (f *FakeInside) Now() Collab {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.now
 }
 
 // FakeAgent is the agent of a mock igloo.
@@ -286,7 +300,13 @@ func (f Fake) Status(context.Context) (Status, error) {
 		defer f.Agent.mu.Unlock()
 		version, protocol = f.Agent.version, Protocol
 	}
-	return Status{Version: version, Protocol: protocol, UptimeSeconds: 1, DiskTotal: 10 << 30, DiskUsed: 2 << 30, Repos: append([]RepoStatus{}, f.Repos...)}, nil
+	st := Status{Version: version, Protocol: protocol, UptimeSeconds: 1, DiskTotal: 10 << 30, DiskUsed: 2 << 30, Repos: append([]RepoStatus{}, f.Repos...)}
+	if f.Inside != nil {
+		f.Inside.mu.Lock()
+		defer f.Inside.mu.Unlock()
+		st.CollabHash = f.Inside.hash
+	}
+	return st, nil
 }
 
 // Patch implements the agent's POST /patch with a made-up upgrade.
@@ -367,10 +387,12 @@ func (f Fake) SetEditor(_ context.Context, info EditorInfo) error {
 
 // SetCollab hands who else is in the igloo to Inside (spec §30).
 func (f Fake) SetCollab(_ context.Context, req Collab) error {
-	if f.Inside == nil {
-		return nil
+	if f.Inside != nil {
+		f.Inside.mu.Lock()
+		defer f.Inside.mu.Unlock()
+		f.Inside.now, f.Inside.hash = req, CollabHash(req)
 	}
-	return f.Inside(req)
+	return nil
 }
 
 // ApplyApps reports every requested app running (spec §30).

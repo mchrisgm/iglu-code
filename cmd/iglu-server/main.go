@@ -390,7 +390,9 @@ func loadConfig(getenv func(string) string) (config, []string) {
 	if s := cfg.alertWebhookSecret; s != "" && len(s) < 32 {
 		problems = append(problems, "IGLU_ALERT_WEBHOOK_SECRET must be at least 32 characters (make one with: openssl rand -hex 32)")
 	}
-	cfg.collabKey = getenv("IGLU_COLLAB_KEY")
+	if cfg.collabKey = getenv("IGLU_COLLAB_KEY"); cfg.collabKey == "" && cfg.mock {
+		cfg.collabKey = mockCollabKey
+	}
 	if s := cfg.collabKey; s != "" && len(s) < 32 {
 		problems = append(problems, "IGLU_COLLAB_KEY must be at least 32 characters (make one with: openssl rand -hex 32)")
 	}
@@ -917,8 +919,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		return on
 	}
 	var iglooRecords *igloos.Service
-	editors := &mockEditors{}          // mock mode only
-	var dataBroker *datasources.Broker // the igloos' data broker, once they are set up
+	editors := &mockEditors{rooms: mockRooms{key: cfg.collabKey}} // mock mode only
+	var dataBroker *datasources.Broker                            // the igloos' data broker, once they are set up
 	openData := func() map[string]map[string]int { return nil }
 	var liveConsole *live.Sampler
 	// workspaces is made further down; the console asks it and sites for
@@ -1486,7 +1488,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	catalogue := runtimes.New(pool)
 	catalogue.Scanner = scanRuntime
 	if cfg.mock {
-		workspaces.Upstream = func(ig store.Igloo, v workspace.Visitor) http.Handler { return editors.page(ig.ID.String(), ig, v.App) }
+		workspaces.Upstream = func(ig store.Igloo, v workspace.Visitor) http.Handler { return editors.page(ig, v) }
 		if err := errors.Join(mockRuntimeImports(ctx, config, catalogue), seedMockEncryption(ctx, encryption, config.Decode)); err != nil {
 			return err
 		}

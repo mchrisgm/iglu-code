@@ -73,6 +73,9 @@ var directory = []person{
 	{code: "noor", name: "Noor Nasser", note: "Developer whose old igloos are archived", microsoft: "noor@firm.example", department: "Technology", title: "Developer", costCentre: "CC-300", manager: "carol"},
 	{code: "omar", name: "Omar Osman", note: "Systems developer with virtual machines", microsoft: "omar@firm.example", department: "Technology", title: "Systems developer", costCentre: "CC-300", manager: "carol"},
 	{code: "mila", name: "Mila Marin", note: "Developer who trains models on graphics cards", microsoft: "mila@firm.example", department: "Technology", title: "Developer", costCentre: "CC-300", manager: "carol"},
+	{code: "ines", name: "Ines Ito", note: "Developer who works in an igloo with colleagues", microsoft: "ines@firm.example", department: "Technology", title: "Developer", costCentre: "CC-300", manager: "carol"},
+	{code: "karl", name: "Karl Kaya", note: "Developer invited into colleagues' igloos", microsoft: "karl@firm.example", department: "Technology", title: "Developer", costCentre: "CC-300", manager: "carol"},
+	{code: "lola", name: "Lola Lee", note: "Developer invited into colleagues' igloos", microsoft: "lola@firm.example", department: "Technology", title: "Developer", costCentre: "CC-300", manager: "carol"},
 	{code: "zoe", name: "Zoe Zhang", note: "Developer who copies igloos and passes them on", microsoft: "zoe@firm.example", department: "Technology", title: "Developer", costCentre: "CC-300", manager: "carol"},
 	{code: "xander", name: "Xander Xu", note: "Developer who copies igloos and passes them on", microsoft: "xander@firm.example", department: "Technology", title: "Developer", costCentre: "CC-300", manager: "carol"},
 	{code: "wanda", name: "Wanda Wood", note: "Analyst who takes over igloos", microsoft: "wanda@firm.example", department: "Research", title: "Analyst", costCentre: "CC-100", manager: "maya"},
@@ -251,7 +254,7 @@ type Team struct {
 // Teams are the seed groups with members. Their parents and policies are
 // seeded by the server in mock mode.
 var Teams = []Team{
-	{Name: "Developers", Entra: "00000000-0000-4000-8000-000000000201", Members: []string{"alice", "kim", "mila", "noor", "omar", "ravi", "sara", "theo", "wes", "xander", "yara", "zoe"}},
+	{Name: "Developers", Entra: "00000000-0000-4000-8000-000000000201", Members: []string{"alice", "ines", "karl", "kim", "lola", "mila", "noor", "omar", "ravi", "sara", "theo", "wes", "xander", "yara", "zoe"}},
 	{Name: "Systems", Entra: "00000000-0000-4000-8000-000000000204", Members: []string{"omar"}},
 	{Name: "Machine Learning", Entra: "00000000-0000-4000-8000-000000000205", Members: []string{"mila"}},
 	{Name: "Analysts", Entra: "00000000-0000-4000-8000-000000000202", Members: []string{"bob", "emil", "kim", "lena", "maya", "otto", "sam", "uma", "vic", "wanda", "yusuf"}},

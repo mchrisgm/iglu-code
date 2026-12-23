@@ -40,6 +40,13 @@ func mockTyping(igloo string, end time.Time) agentapi.CommandEvents {
 	return b
 }
 
+// mockGuestTyping is what somebody with a terminal of their own in igloo types
+// there, once a day.
+func mockGuestTyping(igloo, person string, at time.Time) agentapi.CommandEvents {
+	return agentapi.CommandEvents{Events: []agentapi.CommandEvent{{ID: uuid.NewSHA1(uuid.Nil, fmt.Appendf(nil, "%s %s %s", igloo, person, at.Format(time.DateOnly))).String(),
+		At: at, TTY: "/dev/pts/7", Dir: "/home/dev/work", Command: "git diff --stat", SessionUser: person}}}
+}
+
 // seedMockCommands gives hugo, whose policy records commands (spec §30), three
 // days of them in an igloo that is deleted by now, once.
 func seedMockCommands(ctx context.Context, pool *pgxpool.Pool) error {

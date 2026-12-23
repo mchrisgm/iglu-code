@@ -40,6 +40,9 @@ func newCollab(ctx context.Context, cfg config, pool *pgxpool.Pool, set *setting
 			return h, nil
 		}
 		err := set.Decode("collab.server_url", &h.URL)
+		if h.URL == "" && cfg.mock {
+			h.URL = mockCollabURL
+		}
 		return h, err
 	}
 	s.Hidden = func() (globs []string, err error) {

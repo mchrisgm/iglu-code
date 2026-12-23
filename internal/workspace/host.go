@@ -514,6 +514,11 @@ func (s *Service) page(w http.ResponseWriter, status int, t *template.Template, 
 }
 
 func render(w http.ResponseWriter, status int, t *template.Template, data any) {
+	renderAs(w, status, t, data, "")
+}
+
+// renderAs is render for a page that may load what csp adds.
+func renderAs(w http.ResponseWriter, status int, t *template.Template, data any, csp string) {
 	var body bytes.Buffer
 	if err := t.Execute(&body, data); err != nil {
 		http.Error(w, http.StatusText(status), status)
@@ -523,7 +528,7 @@ func render(w http.ResponseWriter, status int, t *template.Template, data any) {
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Content-Length", strconv.Itoa(body.Len()))
 	h.Set("Cache-Control", "no-store")
-	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
+	h.Set("Content-Security-Policy", "default-src 'none'; "+csp+"style-src 'unsafe-inline'; frame-ancestors 'none'")
 	w.WriteHeader(status)
 	_, _ = w.Write(body.Bytes())
 }

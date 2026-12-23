@@ -10,8 +10,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/store"
+	"github.com/mchrisgm/iglu-code/internal/workspace"
 )
 
 // §30: mock mode's editors read a real socket holding what Iglu sent.
@@ -19,13 +22,13 @@ func TestTheMockAgentServesTheEditorSocket(t *testing.T) {
 	ctx := context.Background()
 	editors := &mockEditors{dir: t.TempDir()}
 	t.Cleanup(editors.close)
-	info := agentapi.EditorInfo{IglooID: "ig-1", Name: "risk-model",
+	info := agentapi.EditorInfo{IglooID: "09000000-0000-0000-0000-000000000000", Name: "risk-model",
 		Sources: []agentapi.EditorSource{{Slug: "demo-market-data", Name: "Demo market data", EnvVars: []string{}}},
 		Sites:   []agentapi.EditorSite{{Name: "riskapp", State: "live"}}}
 	if err := editors.dial(netip.AddrPort{}, "", "").SetEditor(ctx, info); err != nil {
 		t.Fatal(err)
 	}
-	socket := editors.socket("ig-1")
+	socket := editors.socket(info.IglooID)
 	hc := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
 	}}}
@@ -58,9 +61,8 @@ func TestTheMockAgentServesTheEditorSocket(t *testing.T) {
 
 	// The mock workspace page shows the same.
 	rec := httptest.NewRecorder()
-	var ig store.Igloo
-	ig.Name = "risk-model"
-	editors.page(info.IglooID, ig, "vscode").ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+	ig := store.Igloo{ID: pgtype.UUID{Bytes: [16]byte{9}, Valid: true}, Name: "risk-model"}
+	editors.page(ig, workspace.Visitor{Role: workspace.Owner, App: "vscode"}).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
 	for _, want := range []string{"Demo market data", "riskapp", "8501", socket} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("page lacks %q: %s", want, rec.Body)
