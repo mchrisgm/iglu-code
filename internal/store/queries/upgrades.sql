@@ -102,7 +102,7 @@ SELECT report_json FROM upgrade_checks ORDER BY checked_at DESC LIMIT 1;
 -- with and the oldest protocol igloos with that agent speak; -1 when none say.
 SELECT t.id, t.version, t.agent_version,
        coalesce((SELECT min(i.agent_protocol) FROM igloos i WHERE i.agent_version = t.agent_version AND i.agent_version <> ''), -1)::int AS protocol
-FROM templates t WHERE t.status <> 'blocked' ORDER BY t.id, t.version;
+FROM templates t WHERE t.status <> 'blocked' AND t.deleted_at IS NULL ORDER BY t.id, t.version;
 
 -- name: UpgradeNodes :many
 SELECT node, hostd_version FROM capacity_nodes WHERE hostd_version <> '' ORDER BY node;

@@ -440,6 +440,13 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 		}
 		me.Jobs = &shown
 	}
+	if s.igloos != nil {
+		sees, err := s.seesTeamTemplates(ctx, session)
+		if err != nil {
+			return nil, err
+		}
+		me.TeamTemplates = &sees
+	}
 	waiting, err := s.approvals(ctx, session)
 	if err != nil {
 		return nil, err

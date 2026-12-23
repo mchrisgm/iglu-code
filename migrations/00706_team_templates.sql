@@ -41,7 +41,7 @@ CREATE INDEX team_template_groups_group ON team_template_groups (group_id);
 CREATE TABLE template_publishes (
     id             uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     created_at     timestamptz NOT NULL DEFAULT now(),
-    requested_by   uuid        NOT NULL REFERENCES users (id),
+    requested_by   uuid        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     igloo_id       uuid        REFERENCES igloos (id) ON DELETE SET NULL,
     igloo_name     text        NOT NULL,
     template_id    text        NOT NULL CHECK (template_id LIKE 'team-%'),
@@ -103,7 +103,37 @@ CREATE TABLE template_publish_groups (
 );
 CREATE INDEX template_publish_groups_group ON template_publish_groups (group_id);
 
+-- Naming rules may name team templates too.
+ALTER TABLE naming_rules
+    DROP CONSTRAINT naming_rules_applies_to_check,
+    ADD CONSTRAINT naming_rules_applies_to_check CHECK (applies_to IN ('repo', 'project', 'igloo', 'site', 'template'));
+
+-- A team template's disk is billed to the group it belongs to, so usage rows
+-- may have no person (spec §12.16).
+ALTER TABLE usage_samples ALTER COLUMN user_id DROP NOT NULL;
+ALTER TABLE usage_hourly ALTER COLUMN user_id DROP NOT NULL;
+
+-- Access reviews ask the owners of its group whether it is still needed (spec
+-- §13.3).
+ALTER TABLE access_review_items
+    DROP CONSTRAINT access_review_items_subject_type_check,
+    ADD CONSTRAINT access_review_items_subject_type_check CHECK (subject_type IN
+        ('membership', 'external_member', 'override', 'grant', 'role_assignment', 'barrier_crossing', 'pending_member', 'data_grant', 'site', 'team_template'));
+
 -- +goose Down
+DELETE FROM access_review_items WHERE subject_type = 'team_template';
+ALTER TABLE access_review_items
+    DROP CONSTRAINT access_review_items_subject_type_check,
+    ADD CONSTRAINT access_review_items_subject_type_check CHECK (subject_type IN
+        ('membership', 'external_member', 'override', 'grant', 'role_assignment', 'barrier_crossing', 'pending_member', 'data_grant', 'site'));
+DELETE FROM usage_hourly WHERE user_id IS NULL;
+DELETE FROM usage_samples WHERE user_id IS NULL;
+ALTER TABLE usage_hourly ALTER COLUMN user_id SET NOT NULL;
+ALTER TABLE usage_samples ALTER COLUMN user_id SET NOT NULL;
+DELETE FROM naming_rules WHERE applies_to = 'template';
+ALTER TABLE naming_rules
+    DROP CONSTRAINT naming_rules_applies_to_check,
+    ADD CONSTRAINT naming_rules_applies_to_check CHECK (applies_to IN ('repo', 'project', 'igloo', 'site'));
 DROP TABLE template_publish_groups;
 DROP TABLE template_publishes;
 DROP TABLE team_template_groups;

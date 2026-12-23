@@ -296,10 +296,11 @@ func (s *Server) auditPass(ctx context.Context, session identity.Session, t lear
 			}
 		}
 		hosting := slices.Contains(entitledTutorials(facts, "hosting.require_tutorials"), t.ID)
-		if len(sources) > 0 || hosting {
+		publishing := slices.Contains(entitledTutorials(facts, "templates.require_tutorials"), t.ID)
+		if len(sources) > 0 || hosting || publishing {
 			slices.Sort(sources)
 			events = append(events, audit.Event{Actor: actor, Action: "tutorial.gate_unlocked", Outcome: audit.Success, RequestID: RequestID(ctx),
-				TargetType: "tutorial", TargetID: t.ID, Details: map[string]any{"version": row.PassedVersion.Int32, "data_sources": sources, "firm_sharing": hosting}})
+				TargetType: "tutorial", TargetID: t.ID, Details: map[string]any{"version": row.PassedVersion.Int32, "data_sources": sources, "firm_sharing": hosting, "team_templates": publishing}})
 		}
 	}
 	if len(events) == 0 {

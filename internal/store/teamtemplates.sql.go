@@ -78,18 +78,19 @@ func (q *Queries) DecidePublish(ctx context.Context, arg DecidePublishParams) (i
 	return result.RowsAffected(), nil
 }
 
-const deleteTeamTemplateVersion = `-- name: DeleteTeamTemplateVersion :execrows
+const deleteTeamTemplate = `-- name: DeleteTeamTemplate :execrows
 UPDATE templates SET deleted_at = now(), status = CASE WHEN status = 'current' THEN 'deprecated' ELSE status END, status_note = ''
-WHERE id = $1 AND version = $2 AND scope = 'team' AND deleted_at IS NULL
+WHERE id = $1 AND ($2::text = '' OR version = $2) AND scope = 'team' AND deleted_at IS NULL
 `
 
-type DeleteTeamTemplateVersionParams struct {
+type DeleteTeamTemplateParams struct {
 	ID      string
 	Version string
 }
 
-func (q *Queries) DeleteTeamTemplateVersion(ctx context.Context, arg DeleteTeamTemplateVersionParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteTeamTemplateVersion, arg.ID, arg.Version)
+// One version, or every version with none given.
+func (q *Queries) DeleteTeamTemplate(ctx context.Context, arg DeleteTeamTemplateParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteTeamTemplate, arg.ID, arg.Version)
 	if err != nil {
 		return 0, err
 	}
@@ -713,11 +714,16 @@ func (q *Queries) PublishLeftovers(ctx context.Context) ([]TemplatePublish, erro
 const publishes = `-- name: Publishes :many
 SELECT p.id, p.created_at, p.requested_by, p.igloo_id, p.igloo_name, p.template_id, p.next_version, p.version, p.name, p.description, p.version_note, p.keep_work, p.owner_group_id, p.based_on_template_id, p.based_on_version, p.mode, p.status, p.status_at, p.detail, p.ended_at, p.tries, p.node, p.copy_vmid, p.ip, p.mac, p.booted_at, p.cert_fingerprint, p.control_sealed, p.template_vmid, p.enrol_key_hash, p.disk_gb, p.clean_json, p.manifest_json, p.sbom_json, p.vuln_summary_json, p.scan_problem, p.scanned_at, u.display_name AS requested_by_name, coalesce(g.name, '')::text AS owner_group_name
 FROM template_publishes p JOIN users u ON u.id = p.requested_by LEFT JOIN groups g ON g.id = p.owner_group_id
-WHERE $1::uuid IS NULL OR p.requested_by = $1
-   OR p.status = 'waiting' AND EXISTS (SELECT 1 FROM template_publish_groups t JOIN group_owners o ON o.group_id = t.group_id
-                                       WHERE t.publish_id = p.id AND o.user_id = $1)
+WHERE p.requested_by = $1
+   OR p.status = 'waiting' AND ($2::boolean OR EXISTS (SELECT 1 FROM template_publish_groups t JOIN group_owners o ON o.group_id = t.group_id
+                                                             WHERE t.publish_id = p.id AND o.user_id = $1))
 ORDER BY p.created_at DESC, p.id LIMIT 200
 `
+
+type PublishesParams struct {
+	Person  pgtype.UUID
+	Waiting bool
+}
 
 type PublishesRow struct {
 	TemplatePublish TemplatePublish
@@ -725,10 +731,10 @@ type PublishesRow struct {
 	OwnerGroupName  string
 }
 
-// Newest first: everyone's, or with @mine those of a person and those waiting
-// for the owners of groups they own.
-func (q *Queries) Publishes(ctx context.Context, mine pgtype.UUID) ([]PublishesRow, error) {
-	rows, err := q.db.Query(ctx, publishes, mine)
+// Newest first: a person's own and those waiting for the owners of groups they
+// own, or for anyone with @waiting.
+func (q *Queries) Publishes(ctx context.Context, arg PublishesParams) ([]PublishesRow, error) {
+	rows, err := q.db.Query(ctx, publishes, arg.Person, arg.Waiting)
 	if err != nil {
 		return nil, err
 	}

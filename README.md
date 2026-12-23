@@ -448,6 +448,8 @@ could work around it (spec §5.6). The table is generated from the settings regi
 | `gpu.max_running_hours` | GPU hours per run | hard |
 | `templates.publish_team` | Publish team templates | hard |
 | `templates.max_team_templates` | Team templates | hard |
+| `templates.naming_rule` | Team template naming rules | hard |
+| `templates.require_tutorials` | Tutorials before publishing | hard |
 | `collab.collaboration` | Live collaboration | hard |
 | `collab.audience` | Collaborate with | hard |
 | `collab.pair_terminal` | Guest terminals | hard |

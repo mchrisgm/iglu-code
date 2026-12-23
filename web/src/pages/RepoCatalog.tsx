@@ -337,6 +337,7 @@ const appliesText: Record<RuleDraft['applies_to'], string> = {
   project: 'Projects',
   igloo: 'Igloos',
   site: 'Sites',
+  template: 'Team templates',
 }
 
 /** The rule as it stands, rendered for a person the admin picks, so a template is checked before it is saved. */

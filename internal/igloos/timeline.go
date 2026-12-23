@@ -12,7 +12,7 @@ import (
 // TimelineKinds are the igloo events an owner sees on the igloo page (spec
 // §19.3): what was done to it and by whom, how it ended, settings and
 // policy changes applied, repositories cloned, alerts its owner was told of,
-// offers to someone else. Provisioning's step timings
+// offers to someone else, team templates made of it. Provisioning's step timings
 // stay out. A new kind is shown only once it is listed here.
 var TimelineKinds = []string{
 	"action.start", "action.stop", "action.restart", "action.finish", "action.park", "action.autosave",
@@ -32,8 +32,8 @@ type TimelineEntry struct {
 	ID   int64
 	At   time.Time
 	Kind string
-	// By is the display name of whoever asked, for an action, an edit or an
-	// offer, or who took the igloo over.
+	// By is the display name of whoever asked, for an action, an edit, an offer
+	// or a team template, or who took the igloo over.
 	By string
 	// Action names the action a done or failed event ends.
 	Action string
@@ -89,7 +89,7 @@ func (s *Service) Timeline(ctx context.Context, ig Igloo, before int64, limit in
 		if r.Kind == "setup.step_ended" {
 			e.Step, e.Result, e.Output = d.Name, d.Result, ""
 		}
-		if strings.HasPrefix(r.Kind, "action.") && r.Kind != "action.done" && r.Kind != "action.failed" || r.Kind == "settings.edited" || strings.HasPrefix(r.Kind, "transfer.") {
+		if strings.HasPrefix(r.Kind, "action.") && r.Kind != "action.done" && r.Kind != "action.failed" || r.Kind == "settings.edited" || r.Kind == "template.requested" || strings.HasPrefix(r.Kind, "transfer.") {
 			e.By = r.ByName
 		}
 		out[i] = e

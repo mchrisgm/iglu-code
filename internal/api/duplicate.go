@@ -94,7 +94,11 @@ func (s *Server) GetDuplicateChoices(ctx context.Context, request GetDuplicateCh
 	}
 	out := GetDuplicateChoices200JSONResponse{Level: DuplicateChoicesLevel(d.level), AsAdmin: d.admin, DiskGb: 1,
 		Settings: map[string]any{}, Adjusted: []string{}, Runtimes: map[string]string{}, Data: []string{}, SavePoints: []CopyPoint{}}
-	if d.no == nil && !slices.Contains(entitled[[]string](ents, "igloos.allowed_templates"), ig.TemplateID) {
+	allowed, err := s.mayUseTemplate(ctx, ig.OwnerID.String(), ents, ig.TemplateID)
+	if err != nil {
+		return nil, err
+	}
+	if d.no == nil && !allowed {
 		d.no = &refused{body: Error{Error: "template_not_allowed", Message: "The igloo's owner may no longer use its template, so it can't be duplicated."}}
 	}
 	if d.leave != nil && d.leave.Status == "approved" {

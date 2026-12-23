@@ -1422,6 +1422,40 @@ Team templates. How many team templates a person may publish.
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `templates.naming_rule`
+
+Team template naming rules. The naming rules team template names follow, by rule ID. A name must follow one of them. None means any valid name.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Team templates |
+| Scopes | global, policy, user_override |
+| Policy merge | union |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `templates.require_tutorials`
+
+Tutorials before publishing. Tutorial IDs a person must have passed before they may publish a team template. Every group's list adds up.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Team templates |
+| Scopes | global, policy, user_override |
+| Policy merge | union |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ## Capacity & queue
 
 ### `capacity.queue_timeout_minutes`

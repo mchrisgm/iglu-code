@@ -27,7 +27,7 @@ var specPolicyFields = strings.Fields(`
 	projects.naming_rules projects.allowed_visibility projects.collaborators
 	workspace.apps workspace.kinds workspace.windows_templates
 	gpu.mode gpu.models gpu.max_per_igloo gpu.max_running_hours
-	templates.publish_team templates.max_team_templates
+	templates.publish_team templates.max_team_templates templates.naming_rule templates.require_tutorials
 	collab.collaboration collab.audience collab.pair_terminal collab.max_minutes
 	saving.autosave_interval_hours saving.save_points_max saving.archive_after_days saving.archive_retention_days saving.vm_ram_snapshots
 	jobs.jobs jobs.max_concurrent_jobs jobs.max_job_runtime_hours jobs.max_schedules

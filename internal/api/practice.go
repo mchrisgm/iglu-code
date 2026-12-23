@@ -69,7 +69,7 @@ func (s *Server) StartPracticeIgloo(ctx context.Context, req StartPracticeIglooR
 	if err != nil {
 		return nil, err
 	}
-	i := slices.IndexFunc(latest, func(l igloos.LatestTemplate) bool { return l.ID == template })
+	i := slices.IndexFunc(latest, func(l igloos.LatestTemplate) bool { return l.ID == template && l.Scope != "team" })
 	if i < 0 {
 		return StartPracticeIgloo409JSONResponse(Error{Error: "no_template", Message: "The practice template is not built yet. Ask an admin to check Settings → General → Learning."}), nil
 	}

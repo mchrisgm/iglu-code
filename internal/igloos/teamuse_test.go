@@ -170,7 +170,10 @@ func TestOwnersOfItsGroupLookAfterATeamTemplate(t *testing.T) {
 	if _, err := x.ChangeTeamTemplate(ctx, made.ID, "1", "current", gil, by(x.gil)); !refused(err, "blocked") {
 		t.Errorf("an owner lifts a block = %v", err)
 	}
-	if _, err := x.ChangeTeamTemplate(ctx, made.ID, "1", "current", admin, by(admin.Person)); err != nil {
+	if _, err := x.ChangeTeamTemplate(ctx, made.ID, "1", "current", admin, by(admin.Person)); !refused(err, "blocked") {
+		t.Errorf("a block is lifted without approval = %v", err)
+	}
+	if _, err := x.SetTemplateStatus(ctx, made.ID, "1", "current"); err != nil { // Admin, Templates
 		t.Errorf("an admin lifts a block = %v", err)
 	}
 	if _, err := x.ChangeTeamTemplate(ctx, made.ID, "7", "current", gil, by(x.gil)); !refused(err, "not_found") {
@@ -194,7 +197,7 @@ func TestOwnersOfItsGroupLookAfterATeamTemplate(t *testing.T) {
 	if _, err := x.EditTeamTemplate(ctx, made.ID, d, gil, by(x.gil)); !refused(err, "name") {
 		t.Errorf("a bad name = %v", err)
 	}
-	if n := x.audits(t, "team_template.status", "success"); n != 2 {
+	if n := x.audits(t, "team_template.status", "success"); n != 1 {
 		t.Errorf("%d status changes are recorded", n)
 	}
 	if n := x.audits(t, "team_template.edit", "success"); n != 1 {
@@ -241,6 +244,23 @@ func TestADeletedVersionLeavesTheClusterOnceNoIglooIsBuiltFromIt(t *testing.T) {
 	}
 	if again := x.released(t, "quant-base", x.quants); again.ID == made.ID {
 		t.Error("a new template took the deleted one's id")
+	}
+}
+
+// An access review deletes a team template with all of its versions.
+func TestEveryVersionIsDeletedAtOnce(t *testing.T) {
+	x := publishingFrom(t)
+	x.agents(t, testKey)
+	made := x.released(t, "quant-base", x.quants)
+	x.exec(t, `INSERT INTO templates (id, version, name, flavour, vmid, build_id, scope, owner_group_id, based_on_template_id, based_on_version, deleted_at)
+		SELECT id, v, name, flavour, vmid + v::int, gen_random_uuid()::text, scope, owner_group_id, based_on_template_id, based_on_version, CASE v WHEN '2' THEN now() END
+		FROM templates, unnest('{2,3}'::text[]) v WHERE id = $1`, made.ID)
+	if err := x.DeleteTeamTemplate(context.Background(), made.ID, "", TemplateManager{Person: x.gil}, by(x.gil)); err != nil {
+		t.Fatal(err)
+	}
+	var how string
+	if err := x.pool.QueryRow(context.Background(), "SELECT details_json->>'versions' FROM audit_events WHERE action = 'team_template.delete'").Scan(&how); err != nil || how != "2" || len(x.versions(t)) != 0 {
+		t.Errorf("%s deleted, %d left, %v", how, len(x.versions(t)), err)
 	}
 }
 

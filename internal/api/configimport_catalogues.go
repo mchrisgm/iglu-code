@@ -277,7 +277,9 @@ func (im *importer) templates(objects []configio.Object) error {
 			}
 			have = map[string]string{}
 			for _, t := range all {
-				have[t.ID+"\x00"+t.Version] = t.Status
+				if t.Scope != "team" { // a team's own, which no bundle carries
+					have[t.ID+"\x00"+t.Version] = t.Status
+				}
 			}
 		}
 		f := o.Value.(*configio.TemplateFile)

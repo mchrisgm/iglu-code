@@ -340,7 +340,11 @@ func (s *Server) GetChargeback(ctx context.Context, request GetChargebackRequest
 	for i, st := range statements {
 		lines := make([]ChargebackLine, len(st.Lines))
 		for j, l := range st.Lines {
-			lines[j] = ChargebackLine{User: mustUUID(l.Key), Name: l.Label, Igloos: l.Igloos, Used: usedOut(l.Used), Cost: costOut(l.Cost)}
+			lines[j] = ChargebackLine{Name: l.Label, Igloos: l.Igloos, Used: usedOut(l.Used), Cost: costOut(l.Cost)}
+			if l.Key != "" { // none for team templates
+				user := mustUUID(l.Key)
+				lines[j].User = &user
+			}
 		}
 		out.Statements[i] = ChargebackStatement{CostCentre: st.CostCentre, Currency: st.Currency, Lines: lines, Total: costOut(st.Total)}
 	}

@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -113,6 +114,61 @@ func (s *Service) ShareableGroups(ctx context.Context, person string) ([]store.S
 	return store.New(s.pool).ShareableGroups(ctx, held)
 }
 
+// TemplatesPublished is how many team templates count towards a person's
+// templates.max_team_templates.
+func (s *Service) TemplatesPublished(ctx context.Context, person string) (int, error) {
+	n, err := store.New(s.pool).TeamTemplateCounts(ctx, toUUID(person))
+	return int(n), err
+}
+
+// PackageChange is a package that a team template has otherwise than the
+// official one it came from. Was is empty for a new package and Now for one that
+// went.
+type PackageChange struct{ From, Name, Was, Now string }
+
+// PackageChanges compares the packages of a publishing with those of the
+// official template version. ok is false when the scan could not list them.
+func (s *Service) PackageChanges(ctx context.Context, x Publishing) (out []PackageChange, ok bool, err error) {
+	if x.ManifestJson == nil {
+		return nil, false, nil
+	}
+	base, err := store.New(s.pool).TemplateBase(ctx, store.TemplateBaseParams{ID: x.BasedOnTemplateID, Version: x.BasedOnVersion})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, false, nil
+	} else if err != nil {
+		return nil, false, err
+	}
+	var was, now Manifest
+	if err := errors.Join(json.Unmarshal(base.PackageManifestJson, &was), json.Unmarshal(x.ManifestJson, &now)); err != nil {
+		return nil, false, err
+	}
+	return append(packageChanges("apt", was.Dpkg, now.Dpkg), packageChanges("python", was.Pip, now.Pip)...), true, nil
+}
+
+func packageChanges(from string, was, now []Package) []PackageChange {
+	versions := func(list []Package) map[string]string {
+		out := map[string]string{}
+		for _, p := range list {
+			out[p.Name] = p.Version
+		}
+		return out
+	}
+	old, have := versions(was), versions(now)
+	var out []PackageChange
+	for name, v := range have {
+		if old[name] != v {
+			out = append(out, PackageChange{from, name, old[name], v})
+		}
+	}
+	for name, v := range old {
+		if _, ok := have[name]; !ok {
+			out = append(out, PackageChange{from, name, v, ""})
+		}
+	}
+	slices.SortFunc(out, func(a, b PackageChange) int { return strings.Compare(a.Name, b.Name) })
+	return out
+}
+
 func (s *Service) groupsOf(ctx context.Context, person string) ([]pgtype.UUID, error) {
 	held, err := s.Groups.Of(ctx, person)
 	out := make([]pgtype.UUID, len(held))
@@ -125,14 +181,14 @@ func (s *Service) groupsOf(ctx context.Context, person string) ([]pgtype.UUID, e
 // SaveAsTemplate asks for a team template made of ig, as its owner, whose policy
 // the caller has read.
 func (s *Service) SaveAsTemplate(ctx context.Context, ig Igloo, d TemplateDraft, by audit.Event) (Publishing, error) {
-	base, err := s.templateSource(ctx, ig)
+	base, err := s.TemplateSource(ctx, ig)
 	if err != nil {
 		return Publishing{}, err
 	}
 	switch {
 	case d.Mode != "owner_approval" && d.Mode != "auto":
 		return Publishing{}, &Refusal{"off", "You may not publish team templates."}
-	case len(d.Description) > 500 || len(d.Note) > 500:
+	case utf8.RuneCountInString(d.Description) > 500 || utf8.RuneCountInString(d.Note) > 500:
 		return Publishing{}, &Refusal{"too_long", "Keep the description and the version note under 500 characters."}
 	}
 	person := ig.OwnerID.String()
@@ -220,9 +276,9 @@ func (s *Service) SaveAsTemplate(ctx context.Context, ig Igloo, d TemplateDraft,
 	return s.Publishing(ctx, id.String())
 }
 
-// templateSource checks that a team template can be made of ig, and returns the
+// TemplateSource checks that a team template can be made of ig, and returns the
 // official template version it came from.
-func (s *Service) templateSource(ctx context.Context, ig Igloo) (store.TemplateBaseRow, error) {
+func (s *Service) TemplateSource(ctx context.Context, ig Igloo) (store.TemplateBaseRow, error) {
 	var none store.TemplateBaseRow
 	switch err := Copyable(ig, "saved as a team template"); {
 	case err != nil && ig.Status != "running":
@@ -319,10 +375,10 @@ func (s *Service) Publishing(ctx context.Context, id string) (Publishing, error)
 	return out[0], nil
 }
 
-// Publishes are the newest publishes: those of a person and those that wait for
-// them as an owner of a group, or, with person empty, everyone's.
-func (s *Service) Publishes(ctx context.Context, person string) ([]Publishing, error) {
-	rows, err := store.New(s.pool).Publishes(ctx, toUUID(person))
+// Publishes are the newest publishes that a person made or may answer, manager
+// being as for AnswerFor.
+func (s *Service) Publishes(ctx context.Context, person string, manager bool) ([]Publishing, error) {
+	rows, err := store.New(s.pool).Publishes(ctx, store.PublishesParams{Person: toUUID(person), Waiting: manager})
 	if err != nil {
 		return nil, err
 	}
@@ -330,7 +386,10 @@ func (s *Service) Publishes(ctx context.Context, person string) ([]Publishing, e
 	for i, r := range rows {
 		out[i] = Publishing{TemplatePublish: r.TemplatePublish, By: r.RequestedByName, OwnerGroup: r.OwnerGroupName}
 	}
-	return s.withGroups(ctx, out)
+	out, err = s.withGroups(ctx, out)
+	return slices.DeleteFunc(out, func(p Publishing) bool {
+		return p.RequestedBy.String() != person && len(p.AnswerFor(person, manager)) == 0
+	}), err
 }
 
 func (s *Service) withGroups(ctx context.Context, list []Publishing) ([]Publishing, error) {
@@ -377,7 +436,7 @@ func (s *Service) DecidePublishing(ctx context.Context, id string, approve bool,
 		return x, &Refusal{"not_yours", "An owner of a group it is shared with answers this, and not its author."}
 	case !approve && reason == "":
 		return x, &Refusal{"reason_needed", "Say why you deny it."}
-	case len(reason) > 500:
+	case utf8.RuneCountInString(reason) > 500:
 		return x, &Refusal{"too_long", "Keep the reason under 500 characters."}
 	}
 	if s.Barriers != nil {

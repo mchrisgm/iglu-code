@@ -21,13 +21,13 @@ FROM template_publishes p JOIN users u ON u.id = p.requested_by LEFT JOIN groups
 WHERE p.id = @id;
 
 -- name: Publishes :many
--- Newest first: everyone's, or with @mine those of a person and those waiting
--- for the owners of groups they own.
+-- Newest first: a person's own and those waiting for the owners of groups they
+-- own, or for anyone with @waiting.
 SELECT sqlc.embed(p), u.display_name AS requested_by_name, coalesce(g.name, '')::text AS owner_group_name
 FROM template_publishes p JOIN users u ON u.id = p.requested_by LEFT JOIN groups g ON g.id = p.owner_group_id
-WHERE sqlc.narg(mine)::uuid IS NULL OR p.requested_by = sqlc.narg(mine)
-   OR p.status = 'waiting' AND EXISTS (SELECT 1 FROM template_publish_groups t JOIN group_owners o ON o.group_id = t.group_id
-                                       WHERE t.publish_id = p.id AND o.user_id = sqlc.narg(mine))
+WHERE p.requested_by = @person
+   OR p.status = 'waiting' AND (@waiting::boolean OR EXISTS (SELECT 1 FROM template_publish_groups t JOIN group_owners o ON o.group_id = t.group_id
+                                                             WHERE t.publish_id = p.id AND o.user_id = @person))
 ORDER BY p.created_at DESC, p.id LIMIT 200;
 
 -- name: PublishGroups :many
@@ -193,9 +193,10 @@ UPDATE templates SET name = @name, description = @description WHERE id = @id AND
 -- Leaves a team template with these groups; owners add none (spec §12.16).
 DELETE FROM team_template_groups WHERE template_id = @template_id AND NOT group_id = ANY(@group_ids::uuid[]);
 
--- name: DeleteTeamTemplateVersion :execrows
+-- name: DeleteTeamTemplate :execrows
+-- One version, or every version with none given.
 UPDATE templates SET deleted_at = now(), status = CASE WHEN status = 'current' THEN 'deprecated' ELSE status END, status_note = ''
-WHERE id = @id AND version = @version AND scope = 'team' AND deleted_at IS NULL;
+WHERE id = @id AND (@version::text = '' OR version = @version) AND scope = 'team' AND deleted_at IS NULL;
 
 -- name: DeletedTemplateContainers :many
 -- Those of deleted versions that no igloo is being made from any more.

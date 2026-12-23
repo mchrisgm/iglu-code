@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -46,7 +47,7 @@ func (s *Service) TemplatesFor(ctx context.Context, person string, allowed []str
 			continue
 		}
 		if shared == nil {
-			if shared, err = s.sharedWith(ctx, person); err != nil {
+			if shared, _, err = s.TeamTemplateReach(ctx, person); err != nil {
 				return nil, err
 			}
 		}
@@ -68,43 +69,40 @@ func (s *Service) MayUseTemplate(ctx context.Context, person string, allowed []s
 	return slices.ContainsFunc(mine, func(t LatestTemplate) bool { return t.ID == id }), err
 }
 
-// sharedWith are the ids of the team templates that are shared with a group the
-// person is in and that no barrier keeps from them.
-func (s *Service) sharedWith(ctx context.Context, person string) (map[string]bool, error) {
-	out := map[string]bool{}
+// TeamTemplateReach says which team templates, by id, a person sees because they
+// are shared with a group they are in, and which an information barrier keeps
+// from them, shared or not.
+func (s *Service) TeamTemplateReach(ctx context.Context, person string) (shared, across map[string]bool, err error) {
+	shared, across = map[string]bool{}, map[string]bool{}
 	if s.Groups == nil {
-		return out, nil
+		return shared, across, nil
 	}
-	rows, err := store.New(s.pool).TeamTemplateAccess(ctx)
+	rows, err := store.New(store.Route(s.pool)).TeamTemplateAccess(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("igloos: team templates: %w", err)
+		return nil, nil, fmt.Errorf("igloos: team templates: %w", err)
 	}
 	mine, err := s.groupsOf(ctx, person)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var from []string
-	for _, r := range rows {
-		if out[r.ID] = slices.ContainsFunc(r.SharedWith, func(g pgtype.UUID) bool { return slices.Contains(mine, g) }); out[r.ID] {
+	other := map[string]bool{}
+	if s.Barriers != nil {
+		var from []string
+		for _, r := range rows {
 			for _, g := range r.MadeIn {
 				from = append(from, g.String())
 			}
 		}
-	}
-	if s.Barriers == nil {
-		return out, nil
-	}
-	slices.Sort(from)
-	across, err := s.Barriers.OtherSide(ctx, person, slices.Compact(from))
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range rows {
-		if slices.ContainsFunc(r.MadeIn, func(g pgtype.UUID) bool { return across[g.String()] }) {
-			out[r.ID] = false
+		slices.Sort(from)
+		if other, err = s.Barriers.OtherSide(ctx, person, slices.Compact(from)); err != nil {
+			return nil, nil, err
 		}
 	}
-	return out, nil
+	for _, r := range rows {
+		across[r.ID] = slices.ContainsFunc(r.MadeIn, func(g pgtype.UUID) bool { return other[g.String()] })
+		shared[r.ID] = !across[r.ID] && slices.ContainsFunc(r.SharedWith, func(g pgtype.UUID) bool { return slices.Contains(mine, g) })
+	}
+	return shared, across, nil
 }
 
 // TemplateManager is someone who looks after team templates: an owner of the
@@ -126,9 +124,15 @@ func (s *Service) managed(ctx context.Context, id, version string, m TemplateMan
 	if err != nil {
 		return TeamTemplate{}, err
 	}
+	var across map[string]bool
+	if !m.All {
+		if _, across, err = s.TeamTemplateReach(ctx, m.Person); err != nil {
+			return TeamTemplate{}, err
+		}
+	}
 	i := slices.IndexFunc(all, func(t TeamTemplate) bool { return t.ID == id && (version == "" || t.Version == version) })
 	switch {
-	case i < 0:
+	case i < 0 || across[id]:
 		return TeamTemplate{}, &Refusal{"not_found", "There is no such team template."}
 	case !m.Manages(all[i]):
 		return all[i], &Refusal{"not_yours", "The owners of " + all[i].OwnerGroupName + " look after this template."}
@@ -136,14 +140,15 @@ func (s *Service) managed(ctx context.Context, id, version string, m TemplateMan
 	return all[i], nil
 }
 
-// ChangeTeamTemplate marks a version current, deprecated or blocked. Only a
-// manager of every template lifts a block, which may be theirs.
+// ChangeTeamTemplate marks a version current, deprecated or blocked. Only
+// SetTemplateStatus, which is a manager's of every template, lifts a block, as it
+// may be theirs.
 func (s *Service) ChangeTeamTemplate(ctx context.Context, id, version, status string, m TemplateManager, by audit.Event) (TeamTemplate, error) {
 	t, err := s.managed(ctx, id, version, m)
 	if err != nil {
 		return t, err
 	}
-	if t.Status == "blocked" && status != "blocked" && !m.All {
+	if t.Status == "blocked" && status != "blocked" {
 		return t, &Refusal{"blocked", "Only an admin can lift a block."}
 	}
 	was, err := s.SetTemplateStatus(ctx, id, version, status)
@@ -175,7 +180,7 @@ func (s *Service) EditTeamTemplate(ctx context.Context, id string, d TemplateDet
 	switch {
 	case !TemplateNameRule.MatchString(d.Name):
 		return t, badTemplateName
-	case len(d.Description) > 500:
+	case utf8.RuneCountInString(d.Description) > 500:
 		return t, &Refusal{"too_long", "Keep the description under 500 characters."}
 	}
 	details := map[string]any{"name": d.Name, "was": t.Name}
@@ -221,26 +226,30 @@ func (s *Service) EditTeamTemplate(ctx context.Context, id string, d TemplateDet
 	return s.managed(ctx, id, "", m)
 }
 
-// DeleteTeamTemplate deletes a version. Igloos made from it stay as they are; its
+// DeleteTeamTemplate deletes a version, or all of them for an empty one. Igloos made from it stay as they are; its
 // container goes once none is being made.
 func (s *Service) DeleteTeamTemplate(ctx context.Context, id, version string, m TemplateManager, by audit.Event) error {
 	t, err := s.managed(ctx, id, version, m)
 	if err != nil {
 		return err
 	}
-	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, store.Route(s.pool), func(tx pgx.Tx) error {
 		q := store.New(tx)
 		if err := q.LockTeamTemplates(ctx); err != nil {
 			return err
 		}
-		n, err := q.DeleteTeamTemplateVersion(ctx, store.DeleteTeamTemplateVersionParams{ID: id, Version: version})
+		n, err := q.DeleteTeamTemplate(ctx, store.DeleteTeamTemplateParams{ID: id, Version: version})
 		if err != nil {
 			return err
 		}
 		if n == 0 {
 			return &Refusal{"not_found", "It was deleted a moment ago."}
 		}
-		return s.audit.Record(ctx, tx, teamTemplateEvent(by, "delete", t, map[string]any{"version": version, "igloos": t.Igloos}))
+		details := map[string]any{"version": version, "igloos": t.Igloos}
+		if version == "" {
+			details = map[string]any{"versions": n}
+		}
+		return s.audit.Record(ctx, tx, teamTemplateEvent(by, "delete", t, details))
 	})
 	if err != nil {
 		return err

@@ -41,23 +41,29 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 	if err != nil {
 		return nil, err
 	}
-	// The rule that names a new igloo: the person's first for igloos.
-	for _, id := range entitled[[]string](ents, "igloos.naming_rule") {
-		if r, err := s.namingRules.Get(ctx, id); err == nil && r.AppliesTo == "igloo" {
-			row := namingRuleRow(r)
-			out.NamingRule = &row
-			break
-		}
-	}
+	out.NamingRule = s.ruleOf(ctx, ents, "igloos.naming_rule", "igloo")
 	allowed := entitled[[]string](ents, "igloos.allowed_templates")
 	templates, err := s.igloos.Templates(ctx)
 	if err != nil {
 		return nil, err
 	}
+	mine, err := s.igloos.TemplatesFor(ctx, session.UserID, allowed)
+	if err != nil {
+		return nil, err
+	}
+	teams, err := s.origins(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var team []TemplateChoice // after the official ones
 	for _, t := range templates {
+		may := slices.ContainsFunc(mine, func(l igloos.LatestTemplate) bool { return l.ID == t.ID })
+		if t.Scope == "team" && !may {
+			continue // someone else's
+		}
 		choice := TemplateChoice{Id: t.ID, Version: t.Version, Name: t.Name, Description: t.Description, Flavour: t.Flavour,
-			ForAnalysts: t.Flavour == "python-data" || t.Flavour == "data-plus",
-			Status:      TemplateChoiceStatus(t.Status), Allowed: t.Status != "blocked" && slices.Contains(allowed, t.ID), Apps: []TemplateChoiceApps{}}
+			ForAnalysts: t.Scope != "team" && (t.Flavour == "python-data" || t.Flavour == "data-plus"),
+			Status:      TemplateChoiceStatus(t.Status), Allowed: t.Status != "blocked" && may, Apps: []TemplateChoiceApps{}, Team: teams[[2]string{t.ID, t.Version}]}
 		for _, a := range t.Apps {
 			choice.Apps = append(choice.Apps, TemplateChoiceApps(a))
 		}
@@ -66,8 +72,13 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 			counts := severityCounts(scan.Counts)
 			choice.Vulnerabilities = &counts
 		}
-		out.Templates = append(out.Templates, choice)
+		if t.Scope == "team" {
+			team = append(team, choice)
+		} else {
+			out.Templates = append(out.Templates, choice)
+		}
 	}
+	out.Templates = append(out.Templates, team...)
 	if s.egressSets != nil {
 		sets, err := s.egressSets.List(ctx)
 		if err != nil {
@@ -365,7 +376,11 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 	}
 	allowed := entitled[[]string](ents, "igloos.allowed_templates")
 	var wrong []entitlements.Violation
-	if !slices.Contains(allowed, n.Template) {
+	may, err := s.mayUseTemplate(ctx, n.Owner, ents, n.Template)
+	if err != nil {
+		return answer{}, err
+	}
+	if !may {
 		list, _ := json.Marshal(allowed)
 		wrong = append(wrong, entitlements.Violation{Field: "template_id", Code: "not_entitled", Message: "You may not use this template.", Allowed: list})
 	}
