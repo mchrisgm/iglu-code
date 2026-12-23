@@ -22,7 +22,8 @@ import (
 // What the agent does its own way in a Windows igloo (spec §12.18); service_unix.go has
 // the same for Linux igloos.
 const (
-	defaultKeyFile   = `C:\ProgramData\Iglu\enrol.key`
+	// In the agent's own folder, which prepare closes to everybody else.
+	defaultKeyFile   = agentapi.WindowsState + `\enrol.key`
 	defaultInterface = ""
 	defaultState     = agentapi.WindowsState
 )

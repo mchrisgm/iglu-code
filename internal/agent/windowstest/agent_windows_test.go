@@ -43,7 +43,6 @@ import (
 
 const (
 	programs   = agentapi.WindowsPrograms
-	programDir = `C:\ProgramData\Iglu`
 	// handover is where the workflow finds the user's password, to sign in.
 	handover     = `C:\iglu-test`
 	userPassword = "Not-A-Real-Pass-1!"
@@ -230,14 +229,14 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 
 	// What the template does.
 	must(t, os.MkdirAll(filepath.Join(programs, "python"), 0o755))
-	must(t, os.MkdirAll(programDir, 0o755))
+	must(t, os.MkdirAll(agentapi.WindowsState, 0o755))
 	exe := filepath.Join(programs, "iglu-agent.exe")
 	must(t, os.Rename(build(t, "v1.0.0", pubKey, "../../../cmd/iglu-agent"), exe))
 	run(t, "go", "build", "-buildvcs=false", "-o", filepath.Join(programs, "iglu-data.exe"), "../../../cmd/iglu-data")
 	module, err := os.ReadFile("../../../clients/iglu_data/iglu_data.py")
 	must(t, err)
 	must(t, os.WriteFile(filepath.Join(programs, "python", "iglu_data.py"), module, 0o644))
-	must(t, os.WriteFile(filepath.Join(programDir, "enrol.key"), []byte("build-key\n"), 0o600))
+	must(t, os.WriteFile(filepath.Join(agentapi.WindowsState, "enrol.key"), []byte("build-key\n"), 0o600))
 	caFile := filepath.Join(t.TempDir(), "ca.crt")
 	must(t, os.WriteFile(caFile, []byte(i.ca), 0o600))
 	run(t, "certutil", "-addstore", "-f", "Root", caFile)
@@ -320,7 +319,18 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 			{"clone", "-q", "--bare", src, filepath.Join(i.repo, "app.git")}, {"-C", filepath.Join(i.repo, "app.git"), "update-server-info"}} {
 			run(t, "git", args...)
 		}
+		// Every git writes here what it starts and how that ends.
+		trace := filepath.Join(handover, "git")
+		must(t, os.MkdirAll(trace, 0o755))
+		run(t, "icacls", trace, "/grant", "*S-1-1-0:(OI)(CI)F")
+		run(t, "git", "config", "--system", "trace2.normalTarget", filepath.ToSlash(trace))
 		if _, err := c.Clone(ctx, agentapi.CloneRequest{URL: i.url + "/firm/app.git", Dir: "app"}); err != nil {
+			t.Log(run(t, "git", "config", "--system", "--list", "--show-origin"))
+			files, _ := filepath.Glob(filepath.Join(trace, "*"))
+			for _, f := range files {
+				raw, _ := os.ReadFile(f)
+				t.Logf("%s:\n%s", f, raw)
+			}
 			t.Fatal(err)
 		}
 		dir := filepath.Join(agentapi.WindowsHome, "work", "app")
@@ -438,7 +448,7 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 		if got := inSession(t, session, `"C:\Program Files\Iglu\iglu-data.exe" env risk -- cmd /c echo %OS% ^%PGUSER^%`); !strings.Contains(got, "reader") {
 			t.Errorf("iglu-data env says %s", got)
 		}
-		for _, path := range []string{agentapi.WindowsState, filepath.Join(agentapi.WindowsState, "token"), programDir + `\enrol.key`} {
+		for _, path := range []string{agentapi.WindowsState, filepath.Join(agentapi.WindowsState, "token"), filepath.Join(agentapi.WindowsState, "enrol.key")} {
 			if got := inSession(t, session, `type "`+path+`"`); strings.Contains(got, "agent-token") || strings.Contains(got, "build-key") {
 				t.Errorf("the user reads %s: %s", path, got)
 			}
