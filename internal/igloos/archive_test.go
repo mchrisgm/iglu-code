@@ -80,9 +80,10 @@ func (f *fixture) archived(t *testing.T, d *dialled) pgtype.UUID {
 	return id
 }
 
-func TestASavedIglooIsArchivedAndComesBackInANewContainer(t *testing.T) {
+func TestASavedIglooIsArchivedAndComesBackInANewContainer(t *testing.T) { bothKinds(t, testASavedIglooIsArchivedAndComesBackInANewContainer) }
+
+func testASavedIglooIsArchivedAndComesBackInANewContainer(t *testing.T, f *fixture) {
 	ctx := context.Background()
-	f := newFixture(t, 20000, 20099)
 	d := &dialled{}
 	id := f.savedFor(t, d, 20)
 	vmid, was := f.vmidOf(t, id), f.get(t, id)
@@ -134,7 +135,8 @@ func TestASavedIglooIsArchivedAndComesBackInANewContainer(t *testing.T) {
 	if ig.Status != "starting" || int(ig.Vmid.Int32) == vmid || ig.Ip == nil || *ig.Ip != *was.Ip {
 		t.Fatalf("after the restore: %s (%s), container %v (was %d), address %v (was %v)", ig.Status, ig.Error, ig.Vmid, vmid, ig.Ip, was.Ip)
 	}
-	if c, _ := f.fake.Container(int(ig.Vmid.Int32)); c.Status != "running" || c.Disks["rootfs"] != "10G" || c.Config.Get("hostname") != "iglu-"+was.Name {
+	disk := map[bool]string{false: "10G", true: "20G"}[f.vm] // as large as its template's at least
+	if c, _ := f.fake.Container(int(ig.Vmid.Int32)); c.Status != "running" || c.Disks[proxmox.SystemDisk(f.vm)] != disk || c.Config.Get(nameKey(f.vm)) != "iglu-"+was.Name || c.VM != f.vm {
 		t.Errorf("container %+v", c)
 	}
 	steps := f.events(t, id, "provision.step")

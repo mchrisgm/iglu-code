@@ -23,6 +23,18 @@ func builtVM(t *testing.T, d *dialled) (*fixture, pgtype.UUID) {
 	return f, f.built(t, d)
 }
 
+// bothKinds runs a test on a container and on a virtual machine.
+func bothKinds(t *testing.T, test func(*testing.T, *fixture)) {
+	t.Helper()
+	for kind, vm := range map[string]bool{"container": false, "virtual machine": true} {
+		t.Run(kind, func(t *testing.T) {
+			f := newFixture(t, 20000, 20099)
+			f.vm = vm
+			test(t, f)
+		})
+	}
+}
+
 func (f *fixture) guest(t *testing.T, id pgtype.UUID) proxmox.FakeContainer {
 	t.Helper()
 	c, ok := f.fake.Container(f.vmidOf(t, id))

@@ -74,14 +74,14 @@ type dialled struct {
 	// took the new tokens ("after") or before it did ("before").
 	accepts, rotateLost string
 	// unknown runs when the agent refuses another control token.
-	unknown func()
-	apps                []agentapi.AppsRequest
-	appsDown            string // an app that will not start
-	sites               []agentapi.SitesRequest
-	own                 own
-	setups              []agentapi.SetupStep
-	setupErr            error
-	jobLog              []byte
+	unknown  func()
+	apps     []agentapi.AppsRequest
+	appsDown string // an app that will not start
+	sites    []agentapi.SitesRequest
+	own      own
+	setups   []agentapi.SetupStep
+	setupErr error
+	jobLog   []byte
 }
 
 func (d *dialled) Tunnel(context.Context, int) (agentapi.Stream, error) {

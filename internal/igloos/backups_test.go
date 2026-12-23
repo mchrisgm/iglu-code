@@ -30,9 +30,10 @@ func (m settingsMap) Decode(key string, into any) error {
 	return json.Unmarshal(raw, into)
 }
 
-func TestBackupJobsFollowThePolicyAndABackupRestoresInPlaceOrAsNew(t *testing.T) {
+func TestBackupJobsFollowThePolicyAndABackupRestoresInPlaceOrAsNew(t *testing.T) { bothKinds(t, testBackupJobsFollowThePolicyAndABackupRestoresInPlaceOrAsNew) }
+
+func testBackupJobsFollowThePolicyAndABackupRestoresInPlaceOrAsNew(t *testing.T, f *fixture) {
 	ctx := context.Background()
-	f := newFixture(t, 20000, 20099)
 	d := &dialled{}
 	id := f.built(t, d)
 	vmid := f.vmidOf(t, id)
@@ -116,8 +117,8 @@ func TestBackupJobsFollowThePolicyAndABackupRestoresInPlaceOrAsNew(t *testing.T)
 		t.Fatalf("restored igloo %s (%s)", status, reason)
 	}
 	c, _ := f.fake.Container(f.vmidOf(t, fresh.ID))
-	if c.Config.Get("hostname") != "iglu-restored-one" || c.VMID == vmid {
-		t.Errorf("new container %d named %q", c.VMID, c.Config.Get("hostname"))
+	if name := c.Config.Get(nameKey(f.vm)); name != "iglu-restored-one" || c.VMID == vmid || c.VM != f.vm {
+		t.Errorf("new guest %d named %q, a virtual machine: %t", c.VMID, name, c.VM)
 	}
 
 	// Off: the job goes.
