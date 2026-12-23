@@ -178,6 +178,7 @@ func equip(_ context.Context, srv *agent.Server, _ string, _ *agent.Callers) {
 }
 
 func resume(ctx context.Context, srv *agent.Server) {
+	go agent.GrowDisk(ctx)
 	go func() {
 		for {
 			select {

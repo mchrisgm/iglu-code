@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -76,6 +77,8 @@ var (
 	accountScript string
 	//go:embed windows/updates.ps1
 	updatesScript string
+	//go:embed windows/grow.ps1
+	growScript string
 )
 
 // powershell runs one of the scripts above with in as JSON on its input, so no
@@ -102,6 +105,14 @@ func powershell(ctx context.Context, script string, in any) ([]byte, error) {
 		return nil, fmt.Errorf("%w: %s", err, tail([]byte(errOut.String())))
 	}
 	return []byte(out.String()), nil
+}
+
+// GrowDisk gives drive C: the room that Iglu added to the igloo's disk while it
+// was off. Linux igloos have cloud-init do this at each start.
+func GrowDisk(ctx context.Context) {
+	if _, err := powershell(ctx, growScript, nil); err != nil {
+		slog.Warn("drive C: could not grow", "error", err.Error())
+	}
 }
 
 // Account implements Machine. The user's folders are made with the account:

@@ -98,7 +98,7 @@ type Drive struct {
 }
 
 // routes are the agent's routes that a Windows igloo has. Iglu asks it for
-// nothing else: what is missing here is for Linux only (docs/admin/windows.md).
+// nothing else: what is missing here is for Linux only (docs/admin/windows-igloos.md).
 func (w *Windows) routes(s *Server, mux *http.ServeMux) {
 	mux.HandleFunc("POST /sync", func(rw http.ResponseWriter, _ *http.Request) {
 		s.Sync()
@@ -303,6 +303,7 @@ func (w *Windows) onWindows(s string) string {
 		"/etc/iglu/data", public+"/data",
 		"/home/dev/", filepath.ToSlash(w.Home)+"/",
 		odbcDrivers["postgres"], "PostgreSQL Unicode(x64)",
+		odbcDrivers["mysql"], "MariaDB ODBC 3.2 Driver",
 		dataHelper, `"`+strings.ReplaceAll(agentapi.WindowsPrograms, `\`, "/")+`/iglu-data.exe"`,
 		`"$IGLU_DATA_`, `"$env:IGLU_DATA_`, `,$IGLU_DATA_`, `,$env:IGLU_DATA_`,
 	).Replace(s)
