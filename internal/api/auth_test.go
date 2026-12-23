@@ -445,7 +445,9 @@ func TestMockPeopleOnlyExistInMockMode(t *testing.T) {
 
 func TestOnlyProvidersTheSettingAllowsAreOffered(t *testing.T) {
 	allowed := []identity.Provider{identity.GitHub}
+	_, pool := authServer(t)
 	s := New(Config{
+		Export: &configio.Exporter{Pool: pool}, // the sign-in limit is kept there
 		Providers: map[identity.Provider]identity.Authenticator{
 			identity.Microsoft: mock.IdP(identity.Microsoft),
 			identity.GitHub:    mock.IdP(identity.GitHub),

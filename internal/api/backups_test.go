@@ -176,7 +176,7 @@ func TestAdminsStartDrillsAndSeeThemWithTheRecoveryTargets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	run(`INSERT INTO igloos (owner_id, name, status, node, vmid, created_at) SELECT id, 'alpha', 'stopped', $1, 20001, now() - interval '9 days' FROM users WHERE display_name LIKE 'Carol%'`, proxmox.FakeNode)
+	run(`INSERT INTO igloos (owner_id, name, status, node, vmid, created_at, vmid_at) SELECT id, 'alpha', 'stopped', $1, 20001, now() - interval '9 days', now() - interval '9 days' FROM users WHERE display_name LIKE 'Carol%'`, proxmox.FakeNode)
 	fake.BackUp(20001, "pbs", time.Now().Add(-30*time.Hour))
 	made, err := fake.Backups(ctx, proxmox.FakeNode, "pbs", 20001)
 	if err != nil {
