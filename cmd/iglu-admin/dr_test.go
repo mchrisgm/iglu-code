@@ -35,8 +35,8 @@ func recoverySite(t *testing.T) (*pgxpool.Pool, *proxmox.Fake, map[string]string
 			t.Fatal(err)
 		}
 	}
-	exec(`INSERT INTO igloos (owner_id, name, status, vmid, node, created_at, last_active_at)
-		SELECT u.id, x.name, x.status, x.vmid, 'pve-old', now() - interval '2 days', now() - x.idle
+	exec(`INSERT INTO igloos (owner_id, name, status, vmid, vmid_at, node, created_at, last_active_at)
+		SELECT u.id, x.name, x.status, x.vmid, now() - interval '2 days', 'pve-old', now() - interval '2 days', now() - x.idle
 		FROM users u, (VALUES ('alices-box', 'running', 20001, interval '1 hour'), ('tidy-box', 'saved', 20002, interval '5 hours'),
 			('lost-box', 'running', 20003, interval '2 hours')) AS x (name, status, vmid, idle)`)
 	exec(`INSERT INTO igloos (owner_id, name, status, archived_at, archive_ref, restore_from) SELECT id, 'cold-box', 'archived', now(),
