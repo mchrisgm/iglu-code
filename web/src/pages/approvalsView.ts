@@ -9,6 +9,7 @@ export const approvalKinds: Record<Approval['kind'], string> = {
   data: 'Data',
   download: 'Download',
   duplicate: 'Duplicate',
+  transfer: 'Transfer',
   publish: 'Publish',
   change: 'Change',
   crossing: 'Barrier crossing',
@@ -16,6 +17,7 @@ export const approvalKinds: Record<Approval['kind'], string> = {
 
 /** What is asked, in words: "Dave Diaz: download 3 files from alpha". */
 export function approvalTitle(a: Pick<Approval, 'kind' | 'requester' | 'subject'>): string {
+  if (a.kind === 'transfer') return `${a.requester} offers you the igloo ${a.subject}`
   const [n, from] = a.subject.split(' from ', 2)
   const what = {
     access: () => `more access: ${a.subject}`,

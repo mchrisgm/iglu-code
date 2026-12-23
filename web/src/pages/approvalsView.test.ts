@@ -8,6 +8,7 @@ describe('approvalTitle', () => {
     ['download', '1 from alpha', 'Dave Diaz: download 1 file from alpha'],
     ['download', '3 from alpha', 'Dave Diaz: download 3 files from alpha'],
     ['duplicate', 'alpha', 'Dave Diaz: duplicate the igloo alpha'],
+    ['transfer', 'alpha', 'Dave Diaz offers you the igloo alpha'],
     ['publish', 'ops-docs', 'Dave Diaz: publish the site ops-docs'],
     ['change', 'changePolicy', 'Dave Diaz: change a policy'],
     ['crossing', 'Research wall', 'Dave Diaz: cross Research wall'],

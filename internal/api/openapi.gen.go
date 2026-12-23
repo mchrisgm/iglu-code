@@ -14638,6 +14638,10 @@ type TransferSetting struct {
 	After  any    `json:"after,omitempty"`
 	Before any    `json:"before,omitempty"`
 	Key    string `json:"key"`
+	Label  string `json:"label"`
+
+	// Unit What the value counts, such as MB; empty when it counts nothing.
+	Unit string `json:"unit"`
 }
 
 // Tutorial defines model for Tutorial.

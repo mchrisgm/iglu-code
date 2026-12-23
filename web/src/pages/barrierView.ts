@@ -85,6 +85,7 @@ export const purposeWords: Record<BarrierEvent['purpose'], string> = {
   membership: 'joining a group with',
   site_view: 'opening a site of',
   site_share: 'sharing a site with',
+  transfer: 'transferring an igloo from or to',
 }
 
 /** "Erin Evans was stopped opening an igloo of Pete Park". */

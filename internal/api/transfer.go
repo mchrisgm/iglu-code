@@ -18,6 +18,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/source"
 )
 
@@ -111,8 +112,12 @@ func (s *Server) checkTransfer(ctx context.Context, session identity.Session, ig
 		return r, c, err
 	}
 	for key, raw := range own {
+		if strings.HasPrefix(key, "data.") || strings.HasPrefix(key, "secrets.") {
+			continue // the owner's own access, which never goes along
+		}
 		if now := r.Settings[key]; !sameJSON(raw, now) {
-			c.Settings = append(c.Settings, TransferSetting{Key: key, Before: raw, After: now})
+			d, _ := registry.Lookup(key)
+			c.Settings = append(c.Settings, TransferSetting{Key: key, Label: d.Label, Unit: d.Unit, Before: raw, After: now})
 		}
 	}
 	slices.SortFunc(c.Settings, func(a, b TransferSetting) int { return strings.Compare(a.Key, b.Key) })

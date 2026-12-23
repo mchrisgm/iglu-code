@@ -89,7 +89,7 @@ func TestAnOwnerGivesAnIglooToSomeoneWhoAccepts(t *testing.T) {
 	if got := fmt.Sprint(c.Check.Repos); got != "[{yes github firm/iglu-demo} {no github firm-ds/notebooks}]" {
 		t.Errorf("repositories: %s", got)
 	}
-	if len(c.Check.Settings) != 1 || c.Check.Settings[0].Key != "igloos.cores" || fmt.Sprint(c.Check.Settings[0].Before, c.Check.Settings[0].After) != "16 4" {
+	if len(c.Check.Settings) != 1 || c.Check.Settings[0].Key != "igloos.cores" || fmt.Sprint(c.Check.Settings[0].Before, c.Check.Settings[0].After) != "16 4" || c.Check.Settings[0].Label == "" {
 		t.Errorf("settings: %+v", c.Check.Settings)
 	}
 
@@ -267,6 +267,17 @@ func TestATransferIsCheckedForWhoGetsIt(t *testing.T) {
 	}
 	check("to its owner", aliceID, "own")
 	check("to nobody", "00000000-0000-4000-8000-000000000000", "not_active")
+
+	// Which data and secrets the owner may have is theirs to know.
+	exec(`UPDATE igloos SET settings_json = settings_json || '{"features.docker": true, "secrets.secret_names": ["merger-key"],
+		"data.data_access": [{"source": "slug:merger-plans", "mode": "read", "auth_mode": "service"}]}' WHERE id = $1`, id)
+	keys := []string{}
+	for _, c := range check("what changes", daveID, "").Settings {
+		keys = append(keys, c.Key)
+	}
+	if !slices.Contains(keys, "features.docker") || slices.Contains(keys, "secrets.secret_names") || slices.Contains(keys, "data.data_access") {
+		t.Errorf("settings that change: %v", keys)
+	}
 
 	// Nobody can say what Dave reaches while he has not connected GitHub.
 	connected(s)

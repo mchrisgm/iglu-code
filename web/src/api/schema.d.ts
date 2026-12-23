@@ -12127,6 +12127,9 @@ export interface components {
         };
         TransferSetting: {
             key: string;
+            label: string;
+            /** @description What the value counts, such as MB; empty when it counts nothing. */
+            unit: string;
             before?: unknown;
             after?: unknown;
         };

@@ -20669,9 +20669,11 @@ components:
             answer.
     TransferSetting:
       type: object
-      required: [key]
+      required: [key, label, unit]
       properties:
         key: {type: string}
+        label: {type: string}
+        unit: {type: string, description: "What the value counts, such as MB; empty when it counts nothing."}
         before: {}
         after: {}
     TransferOffer:

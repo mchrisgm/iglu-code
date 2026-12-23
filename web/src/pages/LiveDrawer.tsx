@@ -12,6 +12,7 @@ import { kindText, liveStatus, primaryGroup, type LiveIgloo } from './liveView'
 import { QuarantineForm } from './Quarantine'
 import { emitTutorialEvent } from './tutorialBus'
 import { StepUp } from './StepUp'
+import { Transfer } from './Transfer'
 import type { LogChannel, Transport } from './useLive'
 import { WorkspaceLogs } from './WorkspaceLogs'
 import './igloo-page.css'
@@ -37,11 +38,13 @@ export function LiveDrawer({ igloo: ig, permissions, logs, transport, onClose }:
   const [askSignIn, setAskSignIn] = useState(false)
   const [text, setText] = useState('')
   const [duplicating, setDuplicating] = useState(false)
+  const [giving, setGiving] = useState(false)
   const [send] = useState(sendOnce)
   const running = ig.status === 'running'
   const startable = ig.status === 'stopped' || ig.status === 'saved' || ig.status === 'archived'
   const quarantinable = (permissions.includes('igloos.quarantine') || permissions.includes('igloos.control')) && !ig.quarantined && ig.status !== 'deleting'
   const duplicable = permissions.includes('igloos.control') && !ig.practice && !ig.quarantined && (running || ig.status === 'stopped' || ig.status === 'saved')
+  const givable = permissions.includes('igloos.transfer_any') && !ig.practice && !ig.quarantined && !ig.legalHold && (running || startable)
   const holdable = permissions.includes('igloos.legal_hold')
   useEffect(() => emitTutorialEvent({ event: 'dialog.opened', data: { dialog: 'live-drawer' } }), [])
 
@@ -114,6 +117,11 @@ export function LiveDrawer({ igloo: ig, permissions, logs, transport, onClose }:
               Duplicate
             </Button>
           )}
+          {givable && (
+            <Button onClick={() => setGiving(true)} data-tour="live-transfer">
+              Transfer
+            </Button>
+          )}
           <Button onClick={() => setDoing('message')}>Message the owner</Button>
           {holdable && !ig.legalHold && (
             <Button onClick={() => setDoing('hold')} data-tour="live-legal-hold">
@@ -137,6 +145,7 @@ export function LiveDrawer({ igloo: ig, permissions, logs, transport, onClose }:
           </p>
         )}
         {duplicating && <Duplicate igloo={ig} owner={ig.owner} onClose={() => setDuplicating(false)} onCreated={() => undefined} />}
+        {giving && <Transfer igloo={{ id: ig.id, name: ig.name, status: ig.status as IglooStatus }} owner={ig.owner} onClose={() => setGiving(false)} />}
         {doing === 'quarantine' && (
           <QuarantineForm
             igloo={ig}
