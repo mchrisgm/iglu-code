@@ -5,6 +5,7 @@ import type { components } from '../api/schema'
 import { Icon, Time, Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { MonthSoFar } from './MonthSoFar'
 import { NewIgloo, type PickedRepo } from './NewIgloo'
+import { Duplicate } from './Duplicate'
 import type { PickedPR } from './prView'
 import { PRBadge, PRNotice } from './PullRequest'
 import { GettingStarted } from './Onboarding'
@@ -87,6 +88,15 @@ export function Dashboard() {
   useEffect(() => {
     if (inProjects && !projects) getJSON<{ projects: Project[] }>('/api/projects').then((p) => setProjects(p.projects), () => setProjects([]))
   }, [inProjects])
+
+  // The igloo whose Duplicate dialog is open: from its card, or from a notice about its request (spec §25.1).
+  const [copying, setCopying] = useState<Igloo>()
+  const wanted = params.get('duplicate')
+  useEffect(() => {
+    if (!wanted || !igloos) return
+    setCopying(igloos.find((i) => i.id === wanted))
+    setParams({}, { replace: true })
+  }, [wanted, igloos])
 
   // The checklist's Finish asks that igloo's card for its dialog.
   const [finishAsked, setFinishAsked] = useState<string>()
@@ -192,6 +202,7 @@ export function Dashboard() {
                           taken={igloos.map((o) => o.name)}
                           onChanged={changed}
                           onMoved={() => load()}
+                          onDuplicate={() => setCopying(i)}
                           askFinish={finishAsked === i.id}
                           onFinishAsked={() => setFinishAsked(undefined)}
                           deepLink={deep?.igloo === i.id ? deep.action : undefined}
@@ -207,6 +218,7 @@ export function Dashboard() {
       )}
       <SavedDefinitions onProvisioned={load} />
       {making && <NewIgloo start={making === true ? undefined : making} taken={igloos?.map((i) => i.name) ?? []} repo={picked?.repo} pr={picked?.pr} onClose={() => (setMaking(undefined), setPicked(undefined))} onCreated={() => load()} />}
+      {copying && <Duplicate igloo={copying} taken={igloos?.map((i) => i.name)} onClose={() => setCopying(undefined)} onCreated={() => load()} />}
     </main>
   )
 }
@@ -221,6 +233,7 @@ type CardProps = {
   taken: string[]
   onChanged: (i: Igloo) => void
   onMoved: () => void
+  onDuplicate: () => void
   /** The dialog an editor's deep link asks this card to open. */
   deepLink?: EditorAction
   /** The checklist asked for this card's Finish dialog. */
@@ -228,7 +241,7 @@ type CardProps = {
   onFinishAsked: () => void
 }
 
-function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink, askFinish, onFinishAsked }: CardProps) {
+function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, onDuplicate, deepLink, askFinish, onFinishAsked }: CardProps) {
   const [doing, setDoing] = useState<Action>()
   const [problem, setProblem] = useState('')
   const [done, setDone] = useState('')
@@ -550,6 +563,11 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink, askF
               {can.stop && hasSecrets && (
                 <Button variant="ghost" loading={doing === 'refresh-secrets'} onClick={() => act('refresh-secrets')} data-tour="igloo-refresh-secrets">
                   Refresh secrets
+                </Button>
+              )}
+              {can.savePoints && !igloo.practice && (
+                <Button variant="ghost" onClick={onDuplicate} data-tour="igloo-duplicate">
+                  Duplicate
                 </Button>
               )}
               {can.savePoints && (

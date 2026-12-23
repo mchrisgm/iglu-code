@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError, sendJSON, sendOnce } from '../api/client'
 import { Button, Dialog, StatusBadge, TextField } from '../components'
+import { Duplicate } from './Duplicate'
 import { DrawerDataAndSites, DrawerSessions } from './LiveDrawerParts'
 import { DrawerCharts, DrawerPorts, DrawerProcesses } from './DrawerStats'
 import { Disk, Events } from './IglooPage'
@@ -35,10 +36,12 @@ export function LiveDrawer({ igloo: ig, permissions, logs, transport, onClose }:
   const [failed, setFailed] = useState<string>()
   const [askSignIn, setAskSignIn] = useState(false)
   const [text, setText] = useState('')
+  const [duplicating, setDuplicating] = useState(false)
   const [send] = useState(sendOnce)
   const running = ig.status === 'running'
   const startable = ig.status === 'stopped' || ig.status === 'saved' || ig.status === 'archived'
   const quarantinable = (permissions.includes('igloos.quarantine') || permissions.includes('igloos.control')) && !ig.quarantined && ig.status !== 'deleting'
+  const duplicable = permissions.includes('igloos.control') && !ig.practice && !ig.quarantined && (running || ig.status === 'stopped' || ig.status === 'saved')
   const holdable = permissions.includes('igloos.legal_hold')
   useEffect(() => emitTutorialEvent({ event: 'dialog.opened', data: { dialog: 'live-drawer' } }), [])
 
@@ -106,6 +109,11 @@ export function LiveDrawer({ igloo: ig, permissions, logs, transport, onClose }:
           {startable && <Button onClick={() => setDoing('start')}>Start</Button>}
           {running && <Button onClick={() => setDoing('finish')}>Save and stop</Button>}
           {running && <Button onClick={() => setDoing('stop')}>Stop</Button>}
+          {duplicable && (
+            <Button onClick={() => setDuplicating(true)} data-tour="live-duplicate">
+              Duplicate
+            </Button>
+          )}
           <Button onClick={() => setDoing('message')}>Message the owner</Button>
           {holdable && !ig.legalHold && (
             <Button onClick={() => setDoing('hold')} data-tour="live-legal-hold">
@@ -128,6 +136,7 @@ export function LiveDrawer({ igloo: ig, permissions, logs, transport, onClose }:
             {notice}
           </p>
         )}
+        {duplicating && <Duplicate igloo={ig} owner={ig.owner} onClose={() => setDuplicating(false)} onCreated={() => undefined} />}
         {doing === 'quarantine' && (
           <QuarantineForm
             igloo={ig}

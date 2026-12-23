@@ -283,7 +283,7 @@ export function DownloadApprovals() {
         My approvals
       </Link>
       <h1>Download approvals</h1>
-      <p className="page__hint">People ask here to take files out of their igloos, or to publish them as a site. Look at what the checks found and the preview, then approve or reject. You can’t decide your own.</p>
+      <p className="page__hint">People ask here to take files out of their igloos, to publish them as a site, or to duplicate an igloo. Look at what is asked and why, then approve or reject. You can’t decide your own.</p>
       {loaded.status === 'loading' && <Skeleton label="Loading download approvals" lines={5} />}
       {loaded.status === 'error' && (
         <ErrorState title="Unable to load download approvals" onRetry={loaded.retry}>
@@ -305,8 +305,12 @@ export function DownloadApprovals() {
                   {r.decided_by_me && r.status === 'pending' && <span className="rows__source">you approved; waiting for a second approver</span>}
                 </div>
                 <div className="rows__meta">
-                  <span>From {r.igloo_name}</span>
-                  <span>{bytesText(r.total_bytes)}</span>
+                  {r.kind === 'files' && (
+                    <>
+                      <span>From {r.igloo_name}</span>
+                      <span>{bytesText(r.total_bytes)}</span>
+                    </>
+                  )}
                   {r.findings.length > 0 && <span className="downloads__warn">{r.findings.length} possible secret(s)</span>}
                   <span>
                     Asked <Time at={r.created_at}>{when(new Date(r.created_at))}</Time>
@@ -346,18 +350,23 @@ export function DownloadApprovalPage() {
     )
   }
   const r = loaded.data
+  const copies = r.kind === 'duplicate'
   return (
     <main className="page downloads">
       {back}
       <div className="page__section-header">
         <h1>
-          {r.requester_name} asks {r.site ? `to publish ${r.site.name}` : `for ${r.file_count === 1 ? '1 file' : `${r.file_count} files`}`}
+          {r.requester_name} asks {copies ? `to duplicate ${r.igloo_name}` : r.site ? `to publish ${r.site.name}` : `for ${r.file_count === 1 ? '1 file' : `${r.file_count} files`}`}
         </h1>
         <StatusBadge tone={statusTone(r.status)}>{statusNames[r.status]}</StatusBadge>
       </div>
       <p className="rows__meta">
-        <span>From {r.igloo_name}</span>
-        <span>{bytesText(r.total_bytes)}</span>
+        {!copies && (
+          <>
+            <span>From {r.igloo_name}</span>
+            <span>{bytesText(r.total_bytes)}</span>
+          </>
+        )}
         <span>
           Asked <Time at={r.created_at}>{when(new Date(r.created_at))}</Time>
         </span>
@@ -373,12 +382,17 @@ export function DownloadApprovalPage() {
           Approving puts {r.file_count === 1 ? 'this file' : `these ${r.file_count} files`} online at once as the site {r.site.name}. {r.site.summary}
         </p>
       )}
+      {copies && r.status === 'pending' && (
+        <p className="notice" data-tour="download-duplicate">
+          Approving lets {r.requester_name} make one copy of this igloo within 7 days. The copy has all its files and stays {r.requester_name}’s. It gets no data sources unless their access allows them, and it counts against their limits.
+        </p>
+      )}
       <section aria-labelledby="dl-why" className="downloads__section">
         <h2 id="dl-why">Why</h2>
         <p className="downloads__why">{r.justification || 'No reason given.'}</p>
       </section>
-      <Files request={r} />
-      <section aria-labelledby="dl-checks" className="downloads__section" data-tour="download-findings">
+      {!copies && <Files request={r} />}
+      {!copies && <section aria-labelledby="dl-checks" className="downloads__section" data-tour="download-findings">
         <h2 id="dl-checks">What the checks found</h2>
         {r.findings.length === 0 ? (
           <p className="igloo-page__muted">Nothing that looks like a secret or a firm pattern.</p>
@@ -414,7 +428,7 @@ export function DownloadApprovalPage() {
             {r.findings.length >= 500 && <p className="downloads__warn">These are the first 500. There may be more.</p>}
           </div>
         )}
-      </section>
+      </section>}
       {r.decisions && r.decisions.length > 0 && (
         <section aria-labelledby="dl-decisions" className="downloads__section">
           <h2 id="dl-decisions">Decisions</h2>
