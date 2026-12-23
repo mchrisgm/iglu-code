@@ -3,6 +3,7 @@ package igloos
 import (
 	"context"
 	"errors"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -27,15 +28,28 @@ func (f *fixture) moveSite(t *testing.T, vmids ...int) {
 	f.pve = f.fake
 	for _, vmid := range vmids {
 		f.container(t, vmid, "iglu")
+		f.nameIgloo(t, vmid, vmid)
 		f.fake.BackUp(vmid, siteStorage, time.Now().Add(-24*time.Hour))
 		f.fake.BackUp(vmid, siteStorage, time.Now().Add(-time.Hour))
 		if _, err := f.fake.Delete(ctx, proxmox.FakeNode, vmid); err != nil {
 			t.Fatal(err)
 		}
 	}
-	f.exec(t, "UPDATE igloos SET created_at = now() - interval '2 days'")
+	f.exec(t, "UPDATE igloos SET vmid_at = now() - interval '2 days'")
 	f.Settings = settingsMap{"backup.storage": siteStorage, "capacity.priority_groups": []string{"Traders"}}
 	f.Notices = notify.New(f.pool)
+}
+
+// nameIgloo describes a container as the one of the igloo with the id of.
+func (f *fixture) nameIgloo(t *testing.T, vmid, of int) {
+	t.Helper()
+	var id pgtype.UUID
+	if err := f.pool.QueryRow(context.Background(), "SELECT id FROM igloos WHERE vmid = $1", of).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.fake.Configure(context.Background(), proxmox.FakeNode, vmid, url.Values{"description": {description(id, "somebody")}}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (f *fixture) siteBackups(t *testing.T, vmid int) int {
@@ -137,8 +151,8 @@ func TestIgloosComeBackAtAnotherSiteFromTheirBackupsInOrder(t *testing.T) {
 		}
 	}
 	ig := f.get(t, id)
-	if int(ig.Vmid.Int32) != vmid || ig.ResumedAt.Valid {
-		t.Errorf("container %v, want %d; resumed at %v", ig.Vmid, vmid, ig.ResumedAt)
+	if int(ig.Vmid.Int32) != vmid || time.Since(ig.VmidAt.Time) < 47*time.Hour {
+		t.Errorf("container %v since %v, want %d since two days ago", ig.Vmid, ig.VmidAt.Time, vmid)
 	}
 	if _, err := f.Enrol(ctx, Enrolment{Source: *ig.Ip, MAC: ig.Mac.String(), Key: testKey, BuildID: testBuild, CertSHA256: testCertPin}); err != nil {
 		t.Fatal(err)
@@ -205,5 +219,69 @@ func TestAnIglooKeepsItsBackupsWhenItCannotComeBackAtAnotherSite(t *testing.T) {
 	}
 	if n := f.siteBackups(t, vmid); n != 2 {
 		t.Errorf("%d of its backups are left, want 2", n)
+	}
+}
+
+// Backups are filed under a container id, which another igloo may have had
+// before, or since: neither's work may come back in this one.
+func TestAnIglooNeverComesBackFromAnotherIgloosBackup(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id := f.built(t, &dialled{})
+	vmid := int(f.get(t, id).Vmid.Int32)
+	f.moveSite(t, vmid)
+	pick := func() (*Backup, string) {
+		t.Helper()
+		list, err := f.SiteIgloos(ctx)
+		if err != nil || len(list) != 1 {
+			t.Fatalf("SiteIgloos = %+v, %v", list, err)
+		}
+		return list[0].Backup, list[0].Why
+	}
+
+	// It was made two days ago, and waited for its container until two hours
+	// ago: the older backup under that id is not its own.
+	f.exec(t, "UPDATE igloos SET created_at = now() - interval '2 days', vmid_at = now() - interval '2 hours'")
+	newest, _ := pick()
+	if newest == nil || time.Since(newest.Time) > 2*time.Hour {
+		t.Fatalf("picked %+v", newest)
+	}
+	f.fake.Verify(newest.Volid, "failed")
+	if got, why := pick(); got != nil || !strings.Contains(why, "check of its backup") {
+		t.Fatalf("picked %+v (%s), an earlier igloo's or a broken one", got, why)
+	}
+	f.exec(t, "UPDATE igloos SET vmid_at = created_at")
+	if got, _ := pick(); got == nil || got.Volid == newest.Volid {
+		t.Fatalf("picked %+v, not the one before the broken one", got)
+	}
+
+	// The database is from before the igloo was deleted and its id given to
+	// another, whose backup is the newest under it.
+	f.container(t, vmid, "iglu;iglu-other")
+	other := f.igloo(t, "other", "running", 20077, 0)
+	f.nameIgloo(t, vmid, 20077)
+	f.fake.BackUp(vmid, siteStorage, time.Now())
+	if _, err := f.fake.Delete(ctx, proxmox.FakeNode, vmid); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, "DELETE FROM igloos WHERE id = $1", other)
+	list, err := f.SiteIgloos(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.BringBack(ctx, list, true, audit.Event{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.AdmitWaiting(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewProvisioner(f.Service, testNetwork, "iglu", "local-zfs").Next(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if ig := f.get(t, id); ig.Status != "archived" || !strings.Contains(ig.Error, "of another igloo") {
+		t.Errorf("it is %s (%s) with another igloo's work", ig.Status, ig.Error)
+	}
+	if c, ok := f.fake.Container(vmid); ok && c.Status != "stopped" { // the archive worker removes it
+		t.Errorf("the other igloo's container is %s", c.Status)
 	}
 }

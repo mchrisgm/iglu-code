@@ -11433,6 +11433,11 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **An igloo comes back as if from the archive**, with its newest backup as the archive. Placement, admission, sizes, the
   firewall and the audit log are then the same as on any other day. It keeps its container id, since Proxmox Backup
   Server files backups by it. A recovery never deletes a backup.
+- **An igloo comes back only from its own backup.** Container ids are used again, so a backup counts from the moment
+  the igloo got its id (`igloos.vmid_at`, which replaces `resumed_at` of D-822 to D-826), on the Backups page and in Save
+  points too. When the database is older than a backup, that moment is not enough: the provisioner also reads
+  whose container came out of the backup, and does not start another igloo's.
+- **A backup that failed its verify job is passed over** for the one before it.
 - **Order:** priority groups (`capacity.priority_groups`) first, then the most recently used. Igloos that ran start again;
   saved ones wait until their owner resumes them. After seven days in the queue an igloo waits for its owner too.
   `--first N` brings back a few, for a rehearsal.

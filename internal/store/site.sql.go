@@ -91,7 +91,7 @@ func (q *Queries) QueueReturn(ctx context.Context, arg QueueReturnParams) error 
 const siteIgloos = `-- name: SiteIgloos :many
 
 SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.status, i.error, i.vmid, i.last_active_at,
-       greatest(i.created_at, i.resumed_at)::timestamptz AS made_at, i.archive_ref, i.archived_at, i.wait_action
+       i.vmid_at, i.archive_ref, i.archived_at, i.wait_action
 FROM igloos i JOIN users u ON u.id = i.owner_id
 WHERE (i.vmid IS NOT NULL OR i.archived_at IS NOT NULL) AND i.status <> 'deleting'
 ORDER BY i.last_active_at DESC, i.id
@@ -106,7 +106,7 @@ type SiteIgloosRow struct {
 	Error        string
 	Vmid         pgtype.Int4
 	LastActiveAt pgtype.Timestamptz
-	MadeAt       pgtype.Timestamptz
+	VmidAt       pgtype.Timestamptz
 	ArchiveRef   string
 	ArchivedAt   pgtype.Timestamptz
 	WaitAction   pgtype.Text
@@ -132,7 +132,7 @@ func (q *Queries) SiteIgloos(ctx context.Context) ([]SiteIgloosRow, error) {
 			&i.Error,
 			&i.Vmid,
 			&i.LastActiveAt,
-			&i.MadeAt,
+			&i.VmidAt,
 			&i.ArchiveRef,
 			&i.ArchivedAt,
 			&i.WaitAction,

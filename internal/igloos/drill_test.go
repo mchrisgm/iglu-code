@@ -51,7 +51,7 @@ func drilling(t *testing.T) (*fixture, *Provisioner, *drilled, pgtype.UUID) {
 		d.dial(addr, pin, control)
 		return d
 	}
-	f.exec(t, "UPDATE igloos SET created_at = now() - interval '2 days'")
+	f.exec(t, "UPDATE igloos SET vmid_at = now() - interval '2 days'")
 	f.fake.BackUp(int(f.get(t, id).Vmid.Int32), "pbs", time.Now().Add(-time.Hour))
 	p := NewProvisioner(f.Service, testNetwork, "iglu", "local-zfs")
 	p.drillWait = 2 * time.Second
@@ -390,6 +390,27 @@ func (v vanishing) Restore(ctx context.Context, req proxmox.RestoreRequest) (str
 	return v.Fake.Restore(ctx, req)
 }
 
+// unlisted is a cluster that does not reach its backup storage.
+type unlisted struct{ *proxmox.Fake }
+
+func (unlisted) Backups(context.Context, string, string, int) ([]Backup, error) {
+	return nil, errors.New("the storage is not online")
+}
+
+// Nobody knows whether igloos could be restored while their backups cannot even
+// be listed, so a drill that is due says so instead of never taking place.
+func TestADueDrillFailsWhenNoBackupCanBeListed(t *testing.T) {
+	ctx := context.Background()
+	f, p, _, _ := drilling(t)
+	p.svc.pve = unlisted{f.fake}
+	if err := p.drill(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.lastDrill(t); got.Result != "failed" || !strings.Contains(got.Detail, "none could be listed through "+proxmox.FakeNode) {
+		t.Errorf("the drill = %+v", got)
+	}
+}
+
 func TestADrillTriesThreeIgloosAndPicksAnotherWhenABackupIsDeletedFirst(t *testing.T) {
 	ctx := context.Background()
 	f, p, _, id := drilling(t)
@@ -397,7 +418,7 @@ func TestADrillTriesThreeIgloosAndPicksAnotherWhenABackupIsDeletedFirst(t *testi
 	for n, name := range []string{"second", "third", "fourth"} {
 		f.container(t, 20050+n, "iglu")
 		more := f.igloo(t, name, "running", 20050+n, 0)
-		f.exec(t, `UPDATE igloos i SET node = 'pve-mock', created_at = now() - interval '2 days', template_id = o.template_id, template_version = o.template_version FROM igloos o WHERE i.id = $1 AND o.id = $2`, more, id)
+		f.exec(t, `UPDATE igloos i SET node = 'pve-mock', vmid_at = now() - interval '2 days', template_id = o.template_id, template_version = o.template_version FROM igloos o WHERE i.id = $1 AND o.id = $2`, more, id)
 		f.fake.BackUp(20050+n, "pbs", time.Now().Add(-time.Hour))
 	}
 	var gone string

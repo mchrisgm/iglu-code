@@ -107,14 +107,17 @@ func (s *Service) SiteIgloos(ctx context.Context) ([]SiteIgloo, error) {
 			ig.Why = "it is quarantined, and its disk, the evidence, is at the site it was on"
 		default:
 			ig.Ran = r.Status == "error" && r.Error == containerMissing || !slices.Contains([]string{"error", "stopped", "stopping", "saved", "saving"}, r.Status) || r.WaitAction.Valid
+			ig.Why = "it has no backup on this cluster"
 			for _, b := range backups { // newest first
-				if b.VMID == vmid && !b.Time.Before(r.MadeAt.Time) {
-					ig.Backup, ig.via = &b, via
-					break
+				if b.VMID != vmid || b.Time.Before(r.VmidAt.Time) {
+					continue
 				}
-			}
-			if ig.Backup == nil {
-				ig.Why = "it has no backup on this cluster"
+				if b.Verification == "failed" {
+					ig.Why = "the check of its backup on this cluster failed"
+					continue
+				}
+				ig.Backup, ig.via, ig.Why = &b, via, ""
+				break
 			}
 		}
 		out = append(out, ig)

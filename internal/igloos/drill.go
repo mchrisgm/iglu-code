@@ -209,7 +209,7 @@ func (p *Provisioner) held(ctx context.Context, x store.RestoreDrillSample) bool
 }
 
 // openDrill is the drill to go on with: the unfinished one, or a new one when it
-// is due and there is a backup. It is not valid when there is nothing to do.
+// is due and there may be a backup. It is not valid when there is nothing to do.
 func (p *Provisioner) openDrill(ctx context.Context) (none pgtype.UUID, err error) {
 	open, err := store.New(p.svc.pool).OpenDrill(ctx)
 	if !errors.Is(err, pgx.ErrNoRows) {
@@ -218,8 +218,10 @@ func (p *Provisioner) openDrill(ctx context.Context) (none pgtype.UUID, err erro
 	if due, err := p.svc.drillDue(ctx); err != nil || !due {
 		return none, err
 	}
+	// Without any backup there is nothing to drill. When a node could not list
+	// them nobody knows, and the drill fails and says so.
 	cov, err := p.svc.BackupCoverage(ctx)
-	if err != nil || !slices.ContainsFunc(cov.Igloos, hasBackup) {
+	if err != nil || !slices.ContainsFunc(cov.Igloos, hasBackup) && len(cov.Unreachable) == 0 {
 		return none, err
 	}
 	err = pgx.BeginFunc(ctx, p.svc.pool, func(tx pgx.Tx) error {

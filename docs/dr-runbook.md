@@ -156,6 +156,9 @@ anything. Igloos of the groups in `capacity.priority_groups` are first, then the
 - One that finds no room waits for seven days, then its owner has to resume it.
 - If a restore fails, the igloo goes back to the archive with the reason, its backups are kept, and
   **Resume** tries again.
+- An igloo comes back only from a backup of its own. If the reason says that the backup is of another
+  igloo, the igloo was deleted after the time your database is from, and its container id was given away:
+  delete it again.
 - Owners are told which backup their igloo came back from. The audit log has `igloo.site_recovery` for
   each.
 

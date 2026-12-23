@@ -119,10 +119,10 @@ the Iglu server stops during a drill, the next one to lead begins that backup ag
 times.
 
 **Admin → Backups** lists the drills with what each backup gave and how long it took. **Run a drill
-now** starts one at once. When a backup does not come back, or there is none to restore, the rule
-**Restore drill failed** ([Alerts](alerts.md)) tells the admins, and `iglu_restore_drill_success` is 0
-([Metrics](metrics.md)). The audit log has `backup.drill.start` and `backup.drill.finish`. Drills are
-kept for 400 days.
+now** starts one at once. When a backup does not come back, or none could be listed when a drill was
+due, the rule **Restore drill failed** ([Alerts](alerts.md)) tells the admins, and
+`iglu_restore_drill_success` is 0 ([Metrics](metrics.md)). The audit log has `backup.drill.start` and
+`backup.drill.finish`. Drills are kept for 400 days.
 
 | Setting | Default | What it does |
 |---|---|---|

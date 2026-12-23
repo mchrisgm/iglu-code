@@ -921,8 +921,8 @@ type Igloo struct {
 	ArchiveBytes         int64
 	ArchiveNotice        string
 	ArchiveNoticeAt      pgtype.Timestamptz
-	ResumedAt            pgtype.Timestamptz
 	ArchiveIsBackup      bool
+	VmidAt               pgtype.Timestamptz
 }
 
 type IglooDefinition struct {

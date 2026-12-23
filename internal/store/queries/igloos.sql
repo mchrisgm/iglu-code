@@ -6,8 +6,9 @@ UNION SELECT archive_vmid FROM igloos WHERE archive_vmid BETWEEN @first::int AND
 UNION SELECT d.vmid FROM restore_drill_samples d WHERE d.vmid BETWEEN @first::int AND @last::int ORDER BY vmid;
 
 -- name: SetIglooVMID :execrows
--- Gives an igloo its container id, once.
-UPDATE igloos SET vmid = @vmid::int WHERE id = @id AND vmid IS NULL;
+-- Gives an igloo its container id, once. One that comes back from its backup at
+-- another site gets back the id it had (spec §15.3).
+UPDATE igloos SET vmid = @vmid::int, vmid_at = CASE WHEN archive_is_backup THEN vmid_at ELSE now() END WHERE id = @id AND vmid IS NULL;
 
 -- name: IgloosWithContainers :many
 -- Igloos that should have a container on Proxmox.
@@ -80,8 +81,7 @@ WITH next AS (
     SELECT id, status_at FROM igloos WHERE status = 'queued'
     ORDER BY CASE WHEN archived_at IS NULL THEN created_at ELSE status_at END, id
     FOR UPDATE SKIP LOCKED LIMIT 1)
-UPDATE igloos i SET status = CASE WHEN archived_at IS NULL THEN 'creating' ELSE 'restoring' END, status_detail = '', error = '', status_at = now(),
-    resumed_at = CASE WHEN archived_at IS NULL OR archive_is_backup THEN resumed_at ELSE now() END
+UPDATE igloos i SET status = CASE WHEN archived_at IS NULL THEN 'creating' ELSE 'restoring' END, status_detail = '', error = '', status_at = now()
 FROM next WHERE i.id = next.id
 RETURNING i.id, i.status, extract(epoch FROM now() - next.status_at)::float8 AS waited_seconds;
 

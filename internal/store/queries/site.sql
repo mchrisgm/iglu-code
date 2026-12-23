@@ -3,7 +3,7 @@
 -- name: SiteIgloos :many
 -- Every igloo that has a container or an archive, the last used first.
 SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.status, i.error, i.vmid, i.last_active_at,
-       greatest(i.created_at, i.resumed_at)::timestamptz AS made_at, i.archive_ref, i.archived_at, i.wait_action
+       i.vmid_at, i.archive_ref, i.archived_at, i.wait_action
 FROM igloos i JOIN users u ON u.id = i.owner_id
 WHERE (i.vmid IS NOT NULL OR i.archived_at IS NOT NULL) AND i.status <> 'deleting'
 ORDER BY i.last_active_at DESC, i.id;

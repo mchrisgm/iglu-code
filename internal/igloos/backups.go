@@ -217,11 +217,9 @@ func (s *Service) Backups(ctx context.Context, ig Igloo) ([]Backup, error) {
 	}
 	// Delete removes an igloo's backups before its number is freed. This
 	// filter covers backups left from before that, or on a storage that was
-	// the backup storage earlier: those made before this igloo, or before it
-	// came back from the archive in a new container, are not its own.
-	out = slices.DeleteFunc(out, func(b Backup) bool {
-		return b.Time.Before(ig.CreatedAt.Time) || b.Time.Before(ig.ResumedAt.Time)
-	})
+	// the backup storage earlier: those made before the number was this
+	// igloo's are not its own.
+	out = slices.DeleteFunc(out, func(b Backup) bool { return b.Time.Before(ig.VmidAt.Time) })
 	slices.SortFunc(out, func(a, b Backup) int { return b.Time.Compare(a.Time) })
 	return out, nil
 }
@@ -240,7 +238,7 @@ type Covered struct {
 	Volid             string    // of the newest
 	Verification      string    // of the newest
 	Missing           bool      // none in the last 48 hours
-	Created           time.Time // when the igloo was made, or came back from the archive
+	Created           time.Time // when the igloo got its container, or came back from the archive
 }
 
 // Coverage is Admin → Backups: with no Storage, backups are off.
@@ -308,9 +306,9 @@ func (s *Service) BackupCoverage(ctx context.Context) (Coverage, error) {
 			}
 			schedules[r.OwnerID] = schedule
 		}
-		c := Covered{ID: r.ID, Name: r.Name, Owner: r.OwnerName, Node: r.Node, Schedule: schedule, Created: r.MadeAt.Time}
+		c := Covered{ID: r.ID, Name: r.Name, Owner: r.OwnerName, Node: r.Node, Schedule: schedule, Created: r.VmidAt.Time}
 		for _, b := range byVMID[int(r.Vmid)] {
-			if b.Time.Before(r.MadeAt.Time) { // an earlier igloo's, as in Backups
+			if b.Time.Before(r.VmidAt.Time) { // an earlier igloo's, as in Backups
 				continue
 			}
 			c.Count++
