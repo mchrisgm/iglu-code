@@ -7846,6 +7846,50 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/ticket-integrations/{slug}/export:
+    get:
+      operationId: exportTicketConnection
+      summary: Export a ticketing connection as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/ticket-mappings/{slug}/export:
+    get:
+      operationId: exportTicketMapping
+      summary: Export what a kind of request becomes as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/dlp-patterns/{slug}/export:
     get:
       operationId: exportDLPPattern
@@ -11203,6 +11247,325 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
         "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/integrations/ticketing:
+    get:
+      operationId: listTicketConnections
+      summary: List the connections to ticketing tools.
+      description: |
+        Needs `integrations.manage` (spec §13.5). By name. Secrets are named by
+        their Key Vault names, never shown.
+      tags: [admin]
+      responses:
+        "200":
+          description: The connections.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [connections]
+                properties:
+                  connections:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TicketConnection"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createTicketConnection
+      summary: Add a connection to ServiceNow or Jira.
+      description: |
+        Needs `integrations.manage` and a sign-in from the last few minutes,
+        and goes through change approval, which for ticketing itself always
+        happens in Iglu. 422 `invalid` names the field in `details.field`; 409
+        `id_taken` or `name_taken`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/TicketConnectionDraft"
+                - type: object
+                  required: [id, provider]
+                  properties:
+                    id:
+                      type: string
+                      description: 2 to 64 lower-case letters, digits and dashes.
+                    provider:
+                      $ref: "#/components/schemas/TicketProvider"
+      responses:
+        "201":
+          description: The connection.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketConnection"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/integrations/ticketing/mappings:
+    get:
+      operationId: listTicketMappings
+      summary: What each kind of request becomes in a ticketing tool.
+      description: |
+        Needs `integrations.manage` (spec §13.5). Every kind is there; one that
+        nobody has mapped yet has version 0 and makes no tickets.
+      tags: [admin]
+      responses:
+        "200":
+          description: The mappings, and what their templates can name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mappings, placeholders]
+                properties:
+                  mappings:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TicketMapping"
+                  placeholders:
+                    type: array
+                    description: What a template can name between braces, such as `requester.upn`.
+                    items:
+                      type: string
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/integrations/ticketing/mappings/preview:
+    post:
+      operationId: previewTicketMapping
+      summary: The ticket a sample request would become.
+      description: |
+        Needs `integrations.manage`. Checks a mapping as saving does, saves
+        nothing, and asks no ticketing tool.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/TicketMappingDraft"
+                - type: object
+                  required: [kind]
+                  properties:
+                    kind:
+                      $ref: "#/components/schemas/TicketKind"
+      responses:
+        "200":
+          description: The ticket.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketPreview"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/integrations/ticketing/mappings/{kind}:
+    get:
+      operationId: getTicketMapping
+      summary: One kind's mapping.
+      description: Needs `integrations.manage`.
+      tags: [admin]
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/TicketKind"
+      responses:
+        "200":
+          description: The mapping.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketMapping"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: putTicketMapping
+      summary: Say what a kind of request becomes in a ticketing tool.
+      description: |
+        Needs `integrations.manage` and a sign-in from the last few minutes,
+        and goes through change approval, which for ticketing itself always
+        happens in Iglu. Open requests of the kind get their tickets too. 409
+        `stale` when it changed since `version` was read; 422 `invalid` names
+        the field in `details.field`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: kind
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/TicketKind"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/TicketMappingDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      description: The version when it was read; 0 for one nobody has written.
+      responses:
+        "200":
+          description: The mapping after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketMapping"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/integrations/ticketing/{connection}:
+    get:
+      operationId: getTicketConnection
+      summary: One connection to a ticketing tool.
+      description: Needs `integrations.manage`.
+      tags: [admin]
+      parameters:
+        - name: connection
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The connection.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketConnection"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: changeTicketConnection
+      summary: Replace a connection to a ticketing tool.
+      description: |
+        Needs `integrations.manage` and a sign-in from the last few minutes,
+        and goes through change approval, which for ticketing itself always
+        happens in Iglu. Its provider stays. Turned off, no tickets are made or
+        read, and the requests mapped to it are decided in Iglu. 409 `stale`
+        when it changed since `version` was read; 422 `invalid` as for create.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: connection
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/TicketConnectionDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      description: The version when it was read.
+      responses:
+        "200":
+          description: The connection after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketConnection"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/integrations/ticketing/{connection}/test:
+    post:
+      operationId: testTicketConnection
+      summary: Sign in to a ticketing tool and read something.
+      description: |
+        Needs `integrations.manage`; no recent sign-in, because it changes
+        nothing. ServiceNow is asked for one task, Jira for the account Iglu
+        signs in with. Audited as `ticket_integration.test`.
+      tags: [admin]
+      parameters:
+        - name: connection
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: What the test found; a failed test is still a 200.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, message]
+                properties:
+                  ok:
+                    type: boolean
+                  message:
+                    type: string
+                    description: Whom Iglu is signed in as, or what went wrong.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
           $ref: "#/components/responses/Error"
   /api/admin/ca-bundles:
     get:
@@ -20442,6 +20805,216 @@ components:
               change_request:
                 $ref: "#/components/schemas/ChangeRequest"
   schemas:
+    TicketConnection:
+      type: object
+      description: A connection to a ticketing tool (spec §13.5).
+      required: [id, provider, name, base_url, auth, username, cloud_id, secret_ref, webhook_secret_ref, webhook_ips, enabled, version, updated_at]
+      properties:
+        id:
+          type: string
+        provider:
+          $ref: "#/components/schemas/TicketProvider"
+        name:
+          type: string
+          description: 1 to 100 characters, unique whatever the case.
+        base_url:
+          type: string
+          description: Where people open the tool, such as `https://firm.service-now.com`. An https address.
+        auth:
+          type: string
+          enum: [oauth, basic, token]
+          description: |
+            `oauth` client credentials (ServiceNow, Jira Cloud), `basic` an
+            account with a password or an API token, `token` a personal access
+            token (Jira Data Center).
+        username:
+          type: string
+          description: The client id with `oauth`, the account with `basic`; empty with `token`.
+        cloud_id:
+          type: string
+          description: Jira Cloud's id of the site, needed with `oauth`; empty otherwise.
+        secret_ref:
+          type: string
+          description: The Key Vault name of the client secret, password or token.
+        webhook_secret_ref:
+          type: string
+          description: The Key Vault name of the secret its webhooks carry or are signed with; empty takes no webhooks.
+        webhook_ips:
+          type: array
+          description: Addresses and networks that webhooks may come from. ServiceNow needs at least one, because it signs nothing.
+          items:
+            type: string
+        enabled:
+          type: boolean
+        version:
+          type: integer
+        updated_at:
+          type: string
+          format: date-time
+    TicketConnectionDraft:
+      type: object
+      required: [name, base_url, auth, secret_ref, enabled]
+      properties:
+        name:
+          type: string
+          description: 1 to 100 characters, unique whatever the case.
+        base_url:
+          type: string
+          description: Where people open the tool, such as `https://firm.service-now.com`. An https address.
+        auth:
+          type: string
+          enum: [oauth, basic, token]
+          description: |
+            `oauth` client credentials (ServiceNow, Jira Cloud), `basic` an
+            account with a password or an API token, `token` a personal access
+            token (Jira Data Center).
+        username:
+          type: string
+          description: The client id with `oauth`, the account with `basic`; empty with `token`.
+        cloud_id:
+          type: string
+          description: Jira Cloud's id of the site, needed with `oauth`; empty otherwise.
+        secret_ref:
+          type: string
+          description: The Key Vault name of the client secret, password or token.
+        webhook_secret_ref:
+          type: string
+          description: The Key Vault name of the secret its webhooks carry or are signed with; empty takes no webhooks.
+        webhook_ips:
+          type: array
+          description: Addresses and networks that webhooks may come from. ServiceNow needs at least one, because it signs nothing.
+          items:
+            type: string
+        enabled:
+          type: boolean
+    TicketKind:
+      type: string
+      description: A kind of request that can become tickets.
+      enum: [access_request, data_access_request, download_request, transfer, change_request, template_publish, barrier_crossing, problem_report]
+    TicketMapping:
+      type: object
+      description: What one kind of request becomes in a ticketing tool (spec §13.5).
+      required: [kind, create_ticket, connection, target, category, fields, approval_source, state_field, approved_states, rejected_states, closed_state, close_fields, version]
+      properties:
+        kind:
+          $ref: "#/components/schemas/TicketKind"
+        create_ticket:
+          type: boolean
+        connection:
+          type: string
+          description: The connection's id.
+        target:
+          type: string
+          description: The ServiceNow table, such as `sc_request`, or the key of the Jira project.
+        category:
+          type: string
+          description: The ServiceNow category, which may be empty, or the Jira issue type.
+        fields:
+          type: object
+          description: |
+            Each field of the tool with the template of its value, such as
+            `{request.type}: {request.summary}`. A value that is a JSON object
+            or list is sent as one.
+          additionalProperties:
+            type: string
+        approval_source:
+          type: string
+          enum: [iglu, ticket, either]
+          description: Where requests of this kind are decided. With `either` the first decision wins.
+        state_field:
+          type: string
+          description: The ServiceNow field that holds the decision, such as `approval`; empty for Jira, whose status does.
+        approved_states:
+          type: array
+          items:
+            type: string
+        rejected_states:
+          type: array
+          items:
+            type: string
+        closed_state:
+          type: string
+          description: What a ticket becomes once its request is over; empty leaves it to people. A problem report ends when its ticket is there.
+        close_fields:
+          type: object
+          description: What else is set then; `{outcome}`, `{decided_by}` and `{comment}` can be named too.
+          additionalProperties:
+            type: string
+        version:
+          type: integer
+          description: 0 for one nobody has written.
+        updated_at:
+          type: string
+          format: date-time
+    TicketMappingDraft:
+      type: object
+      required: [create_ticket, connection, target, fields, approval_source]
+      properties:
+        create_ticket:
+          type: boolean
+        connection:
+          type: string
+          description: The connection's id.
+        target:
+          type: string
+          description: The ServiceNow table, such as `sc_request`, or the key of the Jira project.
+        category:
+          type: string
+          description: The ServiceNow category, which may be empty, or the Jira issue type.
+        fields:
+          type: object
+          description: |
+            Each field of the tool with the template of its value, such as
+            `{request.type}: {request.summary}`. A value that is a JSON object
+            or list is sent as one.
+          additionalProperties:
+            type: string
+        approval_source:
+          type: string
+          enum: [iglu, ticket, either]
+          description: Where requests of this kind are decided. With `either` the first decision wins.
+        state_field:
+          type: string
+          description: The ServiceNow field that holds the decision, such as `approval`; empty for Jira, whose status does.
+        approved_states:
+          type: array
+          items:
+            type: string
+        rejected_states:
+          type: array
+          items:
+            type: string
+        closed_state:
+          type: string
+          description: What a ticket becomes once its request is over; empty leaves it to people. A problem report ends when its ticket is there.
+        close_fields:
+          type: object
+          description: What else is set then; `{outcome}`, `{decided_by}` and `{comment}` can be named too.
+          additionalProperties:
+            type: string
+    TicketPreview:
+      type: object
+      required: [connection, provider, target, category, fields, description_html]
+      properties:
+        connection:
+          type: string
+          description: The connection's name.
+        provider:
+          $ref: "#/components/schemas/TicketProvider"
+        target:
+          type: string
+        category:
+          type: string
+        fields:
+          type: object
+          description: The fields as the tool would get them.
+          additionalProperties: true
+        description_html:
+          type: string
+          description: The description read as Markdown, as safe HTML; empty without one.
+    TicketProvider:
+      type: string
+      enum: [servicenow, jira_cloud, jira_dc]
     TutorialSummary:
       type: object
       required: [id, version, title, audience, duration_min, prerequisites, practice, steps, quizzes]
@@ -25164,7 +25737,7 @@ components:
           description: Object types to include.
           items:
             type: string
-            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, dlp_patterns, anomaly_rules, naming_rules, branch_protection_profiles, repo_locations, repo_templates, ai_providers, templates, runtimes, access_reviews, pending_users, igloos, tutorials, projects, status_components, barriers, overrides, usage_rates]
+            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, dlp_patterns, anomaly_rules, naming_rules, branch_protection_profiles, repo_locations, repo_templates, ai_providers, templates, runtimes, access_reviews, pending_users, igloos, tutorials, projects, status_components, barriers, overrides, usage_rates, ticket_integrations, ticket_mappings]
         group_members:
           type: boolean
           description: With `groups`, add each group's members added by hand.

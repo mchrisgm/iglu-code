@@ -5214,6 +5214,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/ticket-integrations/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a ticketing connection as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned.
+         */
+        get: operations["exportTicketConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/ticket-mappings/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export what a kind of request becomes as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned.
+         */
+        get: operations["exportTicketMapping"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/dlp-patterns/{slug}/export": {
         parameters: {
             query?: never;
@@ -7028,6 +7070,154 @@ export interface paths {
          *     since `version` was read; 422 `invalid` as for create.
          */
         patch: operations["changeAIProvider"];
+        trace?: never;
+    };
+    "/api/admin/integrations/ticketing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the connections to ticketing tools.
+         * @description Needs `integrations.manage` (spec §13.5). By name. Secrets are named by
+         *     their Key Vault names, never shown.
+         */
+        get: operations["listTicketConnections"];
+        put?: never;
+        /**
+         * Add a connection to ServiceNow or Jira.
+         * @description Needs `integrations.manage` and a sign-in from the last few minutes,
+         *     and goes through change approval, which for ticketing itself always
+         *     happens in Iglu. 422 `invalid` names the field in `details.field`; 409
+         *     `id_taken` or `name_taken`.
+         */
+        post: operations["createTicketConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/integrations/ticketing/mappings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What each kind of request becomes in a ticketing tool.
+         * @description Needs `integrations.manage` (spec §13.5). Every kind is there; one that
+         *     nobody has mapped yet has version 0 and makes no tickets.
+         */
+        get: operations["listTicketMappings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/integrations/ticketing/mappings/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The ticket a sample request would become.
+         * @description Needs `integrations.manage`. Checks a mapping as saving does, saves
+         *     nothing, and asks no ticketing tool.
+         */
+        post: operations["previewTicketMapping"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/integrations/ticketing/mappings/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One kind's mapping.
+         * @description Needs `integrations.manage`.
+         */
+        get: operations["getTicketMapping"];
+        /**
+         * Say what a kind of request becomes in a ticketing tool.
+         * @description Needs `integrations.manage` and a sign-in from the last few minutes,
+         *     and goes through change approval, which for ticketing itself always
+         *     happens in Iglu. Open requests of the kind get their tickets too. 409
+         *     `stale` when it changed since `version` was read; 422 `invalid` names
+         *     the field in `details.field`.
+         */
+        put: operations["putTicketMapping"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/integrations/ticketing/{connection}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One connection to a ticketing tool.
+         * @description Needs `integrations.manage`.
+         */
+        get: operations["getTicketConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Replace a connection to a ticketing tool.
+         * @description Needs `integrations.manage` and a sign-in from the last few minutes,
+         *     and goes through change approval, which for ticketing itself always
+         *     happens in Iglu. Its provider stays. Turned off, no tickets are made or
+         *     read, and the requests mapped to it are decided in Iglu. 409 `stale`
+         *     when it changed since `version` was read; 422 `invalid` as for create.
+         */
+        patch: operations["changeTicketConnection"];
+        trace?: never;
+    };
+    "/api/admin/integrations/ticketing/{connection}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in to a ticketing tool and read something.
+         * @description Needs `integrations.manage`; no recent sign-in, because it changes
+         *     nothing. ServiceNow is asked for one task, Jira for the account Iglu
+         *     signs in with. Audited as `ticket_integration.test`.
+         */
+        post: operations["testTicketConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/admin/ca-bundles": {
@@ -11975,6 +12165,150 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description A connection to a ticketing tool (spec §13.5). */
+        TicketConnection: {
+            id: string;
+            provider: components["schemas"]["TicketProvider"];
+            /** @description 1 to 100 characters, unique whatever the case. */
+            name: string;
+            /** @description Where people open the tool, such as `https://firm.service-now.com`. An https address. */
+            base_url: string;
+            /**
+             * @description `oauth` client credentials (ServiceNow, Jira Cloud), `basic` an
+             *     account with a password or an API token, `token` a personal access
+             *     token (Jira Data Center).
+             * @enum {string}
+             */
+            auth: "oauth" | "basic" | "token";
+            /** @description The client id with `oauth`, the account with `basic`; empty with `token`. */
+            username: string;
+            /** @description Jira Cloud's id of the site, needed with `oauth`; empty otherwise. */
+            cloud_id: string;
+            /** @description The Key Vault name of the client secret, password or token. */
+            secret_ref: string;
+            /** @description The Key Vault name of the secret its webhooks carry or are signed with; empty takes no webhooks. */
+            webhook_secret_ref: string;
+            /** @description Addresses and networks that webhooks may come from. ServiceNow needs at least one, because it signs nothing. */
+            webhook_ips: string[];
+            enabled: boolean;
+            version: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        TicketConnectionDraft: {
+            /** @description 1 to 100 characters, unique whatever the case. */
+            name: string;
+            /** @description Where people open the tool, such as `https://firm.service-now.com`. An https address. */
+            base_url: string;
+            /**
+             * @description `oauth` client credentials (ServiceNow, Jira Cloud), `basic` an
+             *     account with a password or an API token, `token` a personal access
+             *     token (Jira Data Center).
+             * @enum {string}
+             */
+            auth: "oauth" | "basic" | "token";
+            /** @description The client id with `oauth`, the account with `basic`; empty with `token`. */
+            username?: string;
+            /** @description Jira Cloud's id of the site, needed with `oauth`; empty otherwise. */
+            cloud_id?: string;
+            /** @description The Key Vault name of the client secret, password or token. */
+            secret_ref: string;
+            /** @description The Key Vault name of the secret its webhooks carry or are signed with; empty takes no webhooks. */
+            webhook_secret_ref?: string;
+            /** @description Addresses and networks that webhooks may come from. ServiceNow needs at least one, because it signs nothing. */
+            webhook_ips?: string[];
+            enabled: boolean;
+        };
+        /**
+         * @description A kind of request that can become tickets.
+         * @enum {string}
+         */
+        TicketKind: "access_request" | "data_access_request" | "download_request" | "transfer" | "change_request" | "template_publish" | "barrier_crossing" | "problem_report";
+        /** @description What one kind of request becomes in a ticketing tool (spec §13.5). */
+        TicketMapping: {
+            kind: components["schemas"]["TicketKind"];
+            create_ticket: boolean;
+            /** @description The connection's id. */
+            connection: string;
+            /** @description The ServiceNow table, such as `sc_request`, or the key of the Jira project. */
+            target: string;
+            /** @description The ServiceNow category, which may be empty, or the Jira issue type. */
+            category: string;
+            /**
+             * @description Each field of the tool with the template of its value, such as
+             *     `{request.type}: {request.summary}`. A value that is a JSON object
+             *     or list is sent as one.
+             */
+            fields: {
+                [key: string]: string;
+            };
+            /**
+             * @description Where requests of this kind are decided. With `either` the first decision wins.
+             * @enum {string}
+             */
+            approval_source: "iglu" | "ticket" | "either";
+            /** @description The ServiceNow field that holds the decision, such as `approval`; empty for Jira, whose status does. */
+            state_field: string;
+            approved_states: string[];
+            rejected_states: string[];
+            /** @description What a ticket becomes once its request is over; empty leaves it to people. A problem report ends when its ticket is there. */
+            closed_state: string;
+            /** @description What else is set then; `{outcome}`, `{decided_by}` and `{comment}` can be named too. */
+            close_fields: {
+                [key: string]: string;
+            };
+            /** @description 0 for one nobody has written. */
+            version: number;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        TicketMappingDraft: {
+            create_ticket: boolean;
+            /** @description The connection's id. */
+            connection: string;
+            /** @description The ServiceNow table, such as `sc_request`, or the key of the Jira project. */
+            target: string;
+            /** @description The ServiceNow category, which may be empty, or the Jira issue type. */
+            category?: string;
+            /**
+             * @description Each field of the tool with the template of its value, such as
+             *     `{request.type}: {request.summary}`. A value that is a JSON object
+             *     or list is sent as one.
+             */
+            fields: {
+                [key: string]: string;
+            };
+            /**
+             * @description Where requests of this kind are decided. With `either` the first decision wins.
+             * @enum {string}
+             */
+            approval_source: "iglu" | "ticket" | "either";
+            /** @description The ServiceNow field that holds the decision, such as `approval`; empty for Jira, whose status does. */
+            state_field?: string;
+            approved_states?: string[];
+            rejected_states?: string[];
+            /** @description What a ticket becomes once its request is over; empty leaves it to people. A problem report ends when its ticket is there. */
+            closed_state?: string;
+            /** @description What else is set then; `{outcome}`, `{decided_by}` and `{comment}` can be named too. */
+            close_fields?: {
+                [key: string]: string;
+            };
+        };
+        TicketPreview: {
+            /** @description The connection's name. */
+            connection: string;
+            provider: components["schemas"]["TicketProvider"];
+            target: string;
+            category: string;
+            /** @description The fields as the tool would get them. */
+            fields: {
+                [key: string]: unknown;
+            };
+            /** @description The description read as Markdown, as safe HTML; empty without one. */
+            description_html: string;
+        };
+        /** @enum {string} */
+        TicketProvider: "servicenow" | "jira_cloud" | "jira_dc";
         TutorialSummary: {
             id: string;
             version: number;
@@ -15056,7 +15390,7 @@ export interface components {
             /** @description Settings categories to include, by id, or `all`. */
             settings?: string[];
             /** @description Object types to include. */
-            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "dlp_patterns" | "anomaly_rules" | "naming_rules" | "branch_protection_profiles" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "runtimes" | "access_reviews" | "pending_users" | "igloos" | "tutorials" | "projects" | "status_components" | "barriers" | "overrides" | "usage_rates")[];
+            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "dlp_patterns" | "anomaly_rules" | "naming_rules" | "branch_protection_profiles" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "runtimes" | "access_reviews" | "pending_users" | "igloos" | "tutorials" | "projects" | "status_components" | "barriers" | "overrides" | "usage_rates" | "ticket_integrations" | "ticket_mappings")[];
             /** @description With `groups`, add each group's members added by hand. */
             group_members?: boolean;
             /** @description With `repo_templates`, add each uploaded starter's archive. */
@@ -26248,6 +26582,58 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    exportTicketConnection: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    exportTicketMapping: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     exportDLPPattern: {
         parameters: {
             query?: {
@@ -29512,6 +29898,316 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    listTicketConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connections. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        connections: components["schemas"]["TicketConnection"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createTicketConnection: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketConnectionDraft"] & {
+                    /** @description 2 to 64 lower-case letters, digits and dashes. */
+                    id: string;
+                    provider: components["schemas"]["TicketProvider"];
+                };
+            };
+        };
+        responses: {
+            /** @description The connection. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketConnection"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listTicketMappings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The mappings, and what their templates can name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        mappings: components["schemas"]["TicketMapping"][];
+                        /** @description What a template can name between braces, such as `requester.upn`. */
+                        placeholders: string[];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    previewTicketMapping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketMappingDraft"] & {
+                    kind: components["schemas"]["TicketKind"];
+                };
+            };
+        };
+        responses: {
+            /** @description The ticket. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketPreview"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getTicketMapping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["TicketKind"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The mapping. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketMapping"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    putTicketMapping: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                kind: components["schemas"]["TicketKind"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketMappingDraft"] & {
+                    /** @description The version when it was read; 0 for one nobody has written. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The mapping after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketMapping"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getTicketConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketConnection"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeTicketConnection: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                connection: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketConnectionDraft"] & {
+                    /** @description The version when it was read. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The connection after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketConnection"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    testTicketConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the test found; a failed test is still a 200. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok: boolean;
+                        /** @description Whom Iglu is signed in as, or what went wrong. */
+                        message: string;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listCABundles: {

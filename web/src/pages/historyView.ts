@@ -1,7 +1,7 @@
 import type { components } from '../api/schema'
 
 export type ObjectVersion = components['schemas']['ObjectVersion']
-export type VersionedKind = 'policy' | 'egress_set' | 'data_source' | 'package_registry' | 'ca_bundle' | 'package_profile' | 'code_quality_profile' | 'ai_provider' | 'naming_rule' | 'repo_location' | 'branch_protection_profile' | 'repo_template' | 'role' | 'group' | 'group_quota' | 'override' | 'setting' | 'barrier' | 'dlp_pattern' | 'anomaly_rule' | 'tutorial' | 'secret' | 'group_policies' | 'role_assignment' | 'usage_rates' | 'budget' | 'template_version' | 'runtime_version' | 'status_component'
+export type VersionedKind = 'policy' | 'egress_set' | 'data_source' | 'package_registry' | 'ca_bundle' | 'package_profile' | 'code_quality_profile' | 'ai_provider' | 'naming_rule' | 'repo_location' | 'branch_protection_profile' | 'repo_template' | 'role' | 'group' | 'group_quota' | 'override' | 'setting' | 'barrier' | 'dlp_pattern' | 'anomaly_rule' | 'tutorial' | 'secret' | 'group_policies' | 'role_assignment' | 'usage_rates' | 'budget' | 'template_version' | 'runtime_version' | 'status_component' | 'ticket_integration' | 'ticket_mapping'
 
 type KindInfo = { noun: string; page: (id: string) => string; edit: string; history?: (id: string) => string; exports?: ExportKind }
 
@@ -29,6 +29,8 @@ export const kinds: Record<VersionedKind, KindInfo> = {
   template_version: { noun: 'template version', page: () => '/admin/templates', edit: 'catalog.templates.manage', history: (id) => `/admin/templates/${id}/history` },
   runtime_version: { noun: 'runtime version', page: () => '/admin/runtimes', edit: 'settings.manage', history: (id) => `/admin/runtimes/${id}/history` },
   status_component: { noun: 'component’s state', page: () => '/admin/status', edit: 'status.manage', history: (id) => `/admin/status/${id}/history` },
+  ticket_integration: { noun: 'ticketing connection', page: (id) => `/admin/integrations/${id}`, edit: 'integrations.manage', exports: 'ticket-integrations' },
+  ticket_mapping: { noun: 'ticket mapping', page: (id) => `/admin/integrations/mappings/${id}`, edit: 'integrations.manage', exports: 'ticket-mappings' },
   override: { noun: 'override', page: (id) => `/admin/overrides/${id}`, edit: 'policies.propose' },
   dlp_pattern: { noun: 'DLP pattern', page: (id) => `/admin/downloads/patterns/${id}`, edit: 'catalog.dlp.manage', exports: 'dlp-patterns' },
   anomaly_rule: { noun: 'anomaly rule', page: (id) => `/admin/alerts/rules/${id}`, edit: 'alerts.manage', exports: 'anomaly-rules' },
@@ -63,6 +65,8 @@ export type ExportKind =
   | 'repo-templates'
   | 'tutorials'
   | 'pending-users'
+  | 'ticket-integrations'
+  | 'ticket-mappings'
 
 /** The address that downloads one object, or one settings category, as the YAML file a bundle would hold (`GET /api/admin/{type}/{slug}/export`). */
 export function exportPath(kind: ExportKind, id: string, options: { entitlements?: boolean } = {}): string {

@@ -131,7 +131,8 @@ var mockAIProviders = []struct {
 //nolint:gosec // G101: mock mode's published fake values
 var mockVault = secrets.Fake{"demo-market-data-reader": "mock-demo-reader", "market-data-api-key": "mock-market-data-key", "market-news-api-key": "mock-market-news-key", "trades-uat-password": "mock-trades-uat",
 	"research-drive-reader": `{"username":"svc_research","password":"mock-research-drive"}`, "trades-uat-reader": `{"username":"svc_trades_uat","password":"mock-trades-uat-reader"}`,
-	"refdata-reader": `{"username":"svc_refdata","password":"mock-refdata"}`, "config-repo-token": "mock-config-repo"}
+	"refdata-reader": `{"username":"svc_refdata","password":"mock-refdata"}`, "config-repo-token": "mock-config-repo",
+	"ticketing-secret": "mock-ticketing", "ticketing-webhooks": "mock-ticketing-webhooks"}
 
 // mockCatalogue is the seed secrets catalogue.
 var mockCatalogue = []struct {

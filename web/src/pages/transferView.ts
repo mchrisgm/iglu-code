@@ -33,6 +33,8 @@ export const exportKinds: { id: Kind; label: string }[] = [
   { id: 'projects', label: 'Projects' },
   { id: 'status_components', label: 'Status page overrides' },
   { id: 'usage_rates', label: 'Usage rates' },
+  { id: 'ticket_integrations', label: 'Ticketing connections' },
+  { id: 'ticket_mappings', label: 'Requests that make tickets' },
 ]
 
 /** What the export form holds. */

@@ -23,6 +23,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/store"
+	"github.com/mchrisgm/iglu-code/internal/ticketing"
 )
 
 // folders maps a bundle's folders to the kind of object each file holds.
@@ -33,7 +34,8 @@ var folders = map[string]string{"settings": "settings", "policies": "policies", 
 	"tutorials": "tutorials", "tutorial-images": "tutorial_images", "projects": "projects",
 	"status-components":      "status_components",
 	"repo-template-archives": "repo_template_archives",
-	"barriers":               "barriers", "overrides": "overrides", "usage-rates": "usage_rates"}
+	"barriers":               "barriers", "overrides": "overrides", "usage-rates": "usage_rates",
+	"ticket-integrations": "ticket_integrations", "ticket-mappings": "ticket_mappings"}
 
 // kept are the kinds mirror mode never deletes (a tutorial image is named
 // by its hash and harmless to keep): settings always have a
@@ -41,8 +43,9 @@ var folders = map[string]string{"settings": "settings", "policies": "policies", 
 // created, an invitation is revoked only by hand, and igloos carry disks
 // (spec §13.4: imports never touch igloo disks). Repository templates hold
 // the built-in starters, which cannot be removed, and rates in force are never
-// taken back (spec §14.3).
-var kept = []string{"settings", "code_quality_profiles", "repo_templates", "ai_providers", "dlp_patterns", "templates", "runtimes", "access_reviews", "pending_users", "igloos", "presets", "tutorial_images", "projects", "repo_template_archives", "barriers", "usage_rates"}
+// taken back (spec §14.3). A ticketing connection holds tickets, and is
+// turned off instead.
+var kept = []string{"settings", "code_quality_profiles", "repo_templates", "ai_providers", "dlp_patterns", "templates", "runtimes", "access_reviews", "pending_users", "igloos", "presets", "tutorial_images", "projects", "repo_template_archives", "barriers", "usage_rates", "ticket_integrations", "ticket_mappings"}
 
 // Signature says whether a bundle can be trusted: "trusted" is signed by one
 // of Iglu's own keys, "foreign" by a key Iglu does not hold, and "unsigned"
@@ -379,6 +382,10 @@ func newObject(kind string) any {
 		return &overrideFile{}
 	case "usage_rates":
 		return &ratesFile{}
+	case "ticket_integrations":
+		return &TicketIntegrationFile{}
+	case "ticket_mappings":
+		return &TicketMappingFile{}
 	case "repo_template_archives":
 		return &starterPackFile{}
 	case "tutorial_images":
@@ -483,6 +490,8 @@ func references(o object) []reference {
 		add("user", f.Owner)
 	case *registryFile:
 		add("ca_bundles", f.CABundle)
+	case *TicketMappingFile:
+		add("ticket_integrations", f.Connection)
 	case *profileFile:
 		for _, eco := range slices.Sorted(maps.Keys(f.Entries)) {
 			add("package_registries", f.Entries[eco]...)
@@ -564,6 +573,9 @@ func MapNames(value any, replace func(kind, name string) string) {
 		secret(&f.SecretName)
 	case *secretFile:
 		secret(&f.VaultName)
+	case *TicketIntegrationFile:
+		secret(&f.SecretRef)
+		secret(&f.WebhookSecretRef)
 	case *dataSourceFile:
 		secret(&f.Secrets.Read)
 		secret(&f.Secrets.ReadWrite)
@@ -585,7 +597,7 @@ func MapNames(value any, replace func(kind, name string) string) {
 // namesHere are the Key Vault and storage names this Iglu's configuration
 // uses now.
 func (e *Exporter) namesHere(ctx context.Context) (map[reference]bool, error) {
-	files, err := e.files(ctx, Selection{Settings: []string{"all"}, Kinds: []string{"secrets", "package_registries", "data_sources"}}, "", nil)
+	files, err := e.files(ctx, Selection{Settings: []string{"all"}, Kinds: []string{"secrets", "package_registries", "data_sources", "ticket_integrations"}}, "", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -643,6 +655,10 @@ func (e *Exporter) check(ctx context.Context, v *Validation, objects []object) e
 		external[reference{g.Provider, g.Ref}] = true
 	}
 	known, err := e.namesHere(ctx)
+	if err != nil {
+		return err
+	}
+	connections, err := ticketing.New(e.Pool, "", nil).Connections(ctx)
 	if err != nil {
 		return err
 	}
@@ -730,6 +746,12 @@ func (e *Exporter) check(ctx context.Context, v *Validation, objects []object) e
 		case *tutorialImageFile:
 			if _, err := f.Image(slugOf(o.path)); err != nil {
 				v.Problems = append(v.Problems, fmt.Sprintf("%s: %v", o.path, err))
+			}
+		case *TicketIntegrationFile:
+			for _, c := range connections {
+				if c.ID == f.ID && c.Provider != f.Provider {
+					v.Problems = append(v.Problems, fmt.Sprintf("%s is for %s, and this Iglu's connection of that id is for %s.", o.path, f.Provider, c.Provider))
+				}
 			}
 		case *roleFile:
 			for _, p := range f.Permissions {

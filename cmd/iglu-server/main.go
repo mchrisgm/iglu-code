@@ -84,6 +84,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/sshgate"
 	"github.com/mchrisgm/iglu-code/internal/status"
 	"github.com/mchrisgm/iglu-code/internal/store"
+	"github.com/mchrisgm/iglu-code/internal/ticketing"
 	"github.com/mchrisgm/iglu-code/internal/webui"
 	"github.com/mchrisgm/iglu-code/internal/workers"
 	"github.com/mchrisgm/iglu-code/internal/workspace"
@@ -936,6 +937,13 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			return err
 		}
 	}
+	// ServiceNow and Jira (spec §13.5).
+	var ticketTools http.RoundTripper
+	if cfg.mock {
+		ticketTools = ticketing.NewFake(mockVault["ticketing-secret"])
+	}
+	tickets := ticketing.New(pool, cfg.baseURL, ticketTools)
+	tickets.Secrets = keptSecrets(vault)
 	controls := ops.New(pool)
 	controls.ServerID = server.ID
 	controls.Audit, controls.Notices, controls.Settings = auditLog, notices, config
@@ -1589,6 +1597,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		DLPPatterns:     downloads.NewPatterns(pool),
 		Downloads:       downloadRequests,
 		AIProviders:     aiProviders,
+		Tickets:         tickets,
 		Learning:        tutorialProgress,
 		Search:          search.New(pool),
 		Pending:         invites,

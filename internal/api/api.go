@@ -64,6 +64,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/sshgate"
 	"github.com/mchrisgm/iglu-code/internal/status"
 	"github.com/mchrisgm/iglu-code/internal/store"
+	"github.com/mchrisgm/iglu-code/internal/ticketing"
 	"github.com/mchrisgm/iglu-code/internal/tunnel"
 	"github.com/mchrisgm/iglu-code/internal/workers"
 	"github.com/mchrisgm/iglu-code/internal/workspace"
@@ -192,6 +193,8 @@ type Config struct {
 	DLPPatterns *downloads.Patterns
 	// Downloads runs download requests (§16.2).
 	Downloads *downloads.Service
+	// Tickets carries requests into ServiceNow and Jira (§13.5).
+	Tickets *ticketing.Service
 	// AIProviders reads and changes the AI provider catalogue (§12.11).
 	AIProviders *aiproviders.Providers
 	// Learning keeps tutorial progress (spec §29.3).
@@ -345,6 +348,7 @@ type Server struct {
 	dlpPatterns    *downloads.Patterns
 	downloads      *downloads.Service
 	aiProviders    *aiproviders.Providers
+	tickets        *ticketing.Service
 	learning       *learning.Progress
 	search         *search.Service
 	runtimes       *runtimes.Service
@@ -457,6 +461,7 @@ func New(cfg Config) *Server {
 		dlpPatterns:    cfg.DLPPatterns,
 		downloads:      cfg.Downloads,
 		aiProviders:    cfg.AIProviders,
+		tickets:        cfg.Tickets,
 		learning:       cfg.Learning,
 		search:         cfg.Search,
 		runtimes:       cfg.Runtimes,

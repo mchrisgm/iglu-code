@@ -2063,6 +2063,8 @@ const (
 	ExportSelectionKindsSecrets                  ExportSelectionKinds = "secrets"
 	ExportSelectionKindsStatusComponents         ExportSelectionKinds = "status_components"
 	ExportSelectionKindsTemplates                ExportSelectionKinds = "templates"
+	ExportSelectionKindsTicketIntegrations       ExportSelectionKinds = "ticket_integrations"
+	ExportSelectionKindsTicketMappings           ExportSelectionKinds = "ticket_mappings"
 	ExportSelectionKindsTutorials                ExportSelectionKinds = "tutorials"
 	ExportSelectionKindsUsageRates               ExportSelectionKinds = "usage_rates"
 )
@@ -2123,6 +2125,10 @@ func (e ExportSelectionKinds) Valid() bool {
 	case ExportSelectionKindsStatusComponents:
 		return true
 	case ExportSelectionKindsTemplates:
+		return true
+	case ExportSelectionKindsTicketIntegrations:
+		return true
+	case ExportSelectionKindsTicketMappings:
 		return true
 	case ExportSelectionKindsTutorials:
 		return true
@@ -5229,6 +5235,147 @@ func (e TemplateStatus) Valid() bool {
 	}
 }
 
+// Defines values for TicketConnectionAuth.
+const (
+	TicketConnectionAuthBasic TicketConnectionAuth = "basic"
+	TicketConnectionAuthOauth TicketConnectionAuth = "oauth"
+	TicketConnectionAuthToken TicketConnectionAuth = "token"
+)
+
+// Valid indicates whether the value is a known member of the TicketConnectionAuth enum.
+func (e TicketConnectionAuth) Valid() bool {
+	switch e {
+	case TicketConnectionAuthBasic:
+		return true
+	case TicketConnectionAuthOauth:
+		return true
+	case TicketConnectionAuthToken:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TicketConnectionDraftAuth.
+const (
+	TicketConnectionDraftAuthBasic TicketConnectionDraftAuth = "basic"
+	TicketConnectionDraftAuthOauth TicketConnectionDraftAuth = "oauth"
+	TicketConnectionDraftAuthToken TicketConnectionDraftAuth = "token"
+)
+
+// Valid indicates whether the value is a known member of the TicketConnectionDraftAuth enum.
+func (e TicketConnectionDraftAuth) Valid() bool {
+	switch e {
+	case TicketConnectionDraftAuthBasic:
+		return true
+	case TicketConnectionDraftAuthOauth:
+		return true
+	case TicketConnectionDraftAuthToken:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TicketKind.
+const (
+	TicketKindAccessRequest     TicketKind = "access_request"
+	TicketKindBarrierCrossing   TicketKind = "barrier_crossing"
+	TicketKindChangeRequest     TicketKind = "change_request"
+	TicketKindDataAccessRequest TicketKind = "data_access_request"
+	TicketKindDownloadRequest   TicketKind = "download_request"
+	TicketKindProblemReport     TicketKind = "problem_report"
+	TicketKindTemplatePublish   TicketKind = "template_publish"
+	TicketKindTransfer          TicketKind = "transfer"
+)
+
+// Valid indicates whether the value is a known member of the TicketKind enum.
+func (e TicketKind) Valid() bool {
+	switch e {
+	case TicketKindAccessRequest:
+		return true
+	case TicketKindBarrierCrossing:
+		return true
+	case TicketKindChangeRequest:
+		return true
+	case TicketKindDataAccessRequest:
+		return true
+	case TicketKindDownloadRequest:
+		return true
+	case TicketKindProblemReport:
+		return true
+	case TicketKindTemplatePublish:
+		return true
+	case TicketKindTransfer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TicketMappingApprovalSource.
+const (
+	TicketMappingApprovalSourceEither TicketMappingApprovalSource = "either"
+	TicketMappingApprovalSourceIglu   TicketMappingApprovalSource = "iglu"
+	TicketMappingApprovalSourceTicket TicketMappingApprovalSource = "ticket"
+)
+
+// Valid indicates whether the value is a known member of the TicketMappingApprovalSource enum.
+func (e TicketMappingApprovalSource) Valid() bool {
+	switch e {
+	case TicketMappingApprovalSourceEither:
+		return true
+	case TicketMappingApprovalSourceIglu:
+		return true
+	case TicketMappingApprovalSourceTicket:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TicketMappingDraftApprovalSource.
+const (
+	TicketMappingDraftApprovalSourceEither TicketMappingDraftApprovalSource = "either"
+	TicketMappingDraftApprovalSourceIglu   TicketMappingDraftApprovalSource = "iglu"
+	TicketMappingDraftApprovalSourceTicket TicketMappingDraftApprovalSource = "ticket"
+)
+
+// Valid indicates whether the value is a known member of the TicketMappingDraftApprovalSource enum.
+func (e TicketMappingDraftApprovalSource) Valid() bool {
+	switch e {
+	case TicketMappingDraftApprovalSourceEither:
+		return true
+	case TicketMappingDraftApprovalSourceIglu:
+		return true
+	case TicketMappingDraftApprovalSourceTicket:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TicketProvider.
+const (
+	JiraCloud  TicketProvider = "jira_cloud"
+	JiraDc     TicketProvider = "jira_dc"
+	Servicenow TicketProvider = "servicenow"
+)
+
+// Valid indicates whether the value is a known member of the TicketProvider enum.
+func (e TicketProvider) Valid() bool {
+	switch e {
+	case JiraCloud:
+		return true
+	case JiraDc:
+		return true
+	case Servicenow:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TimelineEventKind.
 const (
 	ActionAutosave        TimelineEventKind = "action.autosave"
@@ -6720,6 +6867,90 @@ func (e StartSupportAccessJSONBodyLevel) Valid() bool {
 	}
 }
 
+// Defines values for CreateTicketConnectionJSONBodyAuth.
+const (
+	CreateTicketConnectionJSONBodyAuthBasic CreateTicketConnectionJSONBodyAuth = "basic"
+	CreateTicketConnectionJSONBodyAuthOauth CreateTicketConnectionJSONBodyAuth = "oauth"
+	CreateTicketConnectionJSONBodyAuthToken CreateTicketConnectionJSONBodyAuth = "token"
+)
+
+// Valid indicates whether the value is a known member of the CreateTicketConnectionJSONBodyAuth enum.
+func (e CreateTicketConnectionJSONBodyAuth) Valid() bool {
+	switch e {
+	case CreateTicketConnectionJSONBodyAuthBasic:
+		return true
+	case CreateTicketConnectionJSONBodyAuthOauth:
+		return true
+	case CreateTicketConnectionJSONBodyAuthToken:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PreviewTicketMappingJSONBodyApprovalSource.
+const (
+	PreviewTicketMappingJSONBodyApprovalSourceEither PreviewTicketMappingJSONBodyApprovalSource = "either"
+	PreviewTicketMappingJSONBodyApprovalSourceIglu   PreviewTicketMappingJSONBodyApprovalSource = "iglu"
+	PreviewTicketMappingJSONBodyApprovalSourceTicket PreviewTicketMappingJSONBodyApprovalSource = "ticket"
+)
+
+// Valid indicates whether the value is a known member of the PreviewTicketMappingJSONBodyApprovalSource enum.
+func (e PreviewTicketMappingJSONBodyApprovalSource) Valid() bool {
+	switch e {
+	case PreviewTicketMappingJSONBodyApprovalSourceEither:
+		return true
+	case PreviewTicketMappingJSONBodyApprovalSourceIglu:
+		return true
+	case PreviewTicketMappingJSONBodyApprovalSourceTicket:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PutTicketMappingJSONBodyApprovalSource.
+const (
+	PutTicketMappingJSONBodyApprovalSourceEither PutTicketMappingJSONBodyApprovalSource = "either"
+	PutTicketMappingJSONBodyApprovalSourceIglu   PutTicketMappingJSONBodyApprovalSource = "iglu"
+	PutTicketMappingJSONBodyApprovalSourceTicket PutTicketMappingJSONBodyApprovalSource = "ticket"
+)
+
+// Valid indicates whether the value is a known member of the PutTicketMappingJSONBodyApprovalSource enum.
+func (e PutTicketMappingJSONBodyApprovalSource) Valid() bool {
+	switch e {
+	case PutTicketMappingJSONBodyApprovalSourceEither:
+		return true
+	case PutTicketMappingJSONBodyApprovalSourceIglu:
+		return true
+	case PutTicketMappingJSONBodyApprovalSourceTicket:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeTicketConnectionJSONBodyAuth.
+const (
+	ChangeTicketConnectionJSONBodyAuthBasic ChangeTicketConnectionJSONBodyAuth = "basic"
+	ChangeTicketConnectionJSONBodyAuthOauth ChangeTicketConnectionJSONBodyAuth = "oauth"
+	ChangeTicketConnectionJSONBodyAuthToken ChangeTicketConnectionJSONBodyAuth = "token"
+)
+
+// Valid indicates whether the value is a known member of the ChangeTicketConnectionJSONBodyAuth enum.
+func (e ChangeTicketConnectionJSONBodyAuth) Valid() bool {
+	switch e {
+	case ChangeTicketConnectionJSONBodyAuthBasic:
+		return true
+	case ChangeTicketConnectionJSONBodyAuthOauth:
+		return true
+	case ChangeTicketConnectionJSONBodyAuthToken:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetLearningReportParamsFormat.
 const (
 	GetLearningReportParamsFormatCsv  GetLearningReportParamsFormat = "csv"
@@ -7368,6 +7599,42 @@ func (e ExportTemplateParamsFormat) Valid() bool {
 	case ExportTemplateParamsFormatJson:
 		return true
 	case ExportTemplateParamsFormatYaml:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportTicketConnectionParamsFormat.
+const (
+	ExportTicketConnectionParamsFormatJson ExportTicketConnectionParamsFormat = "json"
+	ExportTicketConnectionParamsFormatYaml ExportTicketConnectionParamsFormat = "yaml"
+)
+
+// Valid indicates whether the value is a known member of the ExportTicketConnectionParamsFormat enum.
+func (e ExportTicketConnectionParamsFormat) Valid() bool {
+	switch e {
+	case ExportTicketConnectionParamsFormatJson:
+		return true
+	case ExportTicketConnectionParamsFormatYaml:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportTicketMappingParamsFormat.
+const (
+	ExportTicketMappingParamsFormatJson ExportTicketMappingParamsFormat = "json"
+	ExportTicketMappingParamsFormatYaml ExportTicketMappingParamsFormat = "yaml"
+)
+
+// Valid indicates whether the value is a known member of the ExportTicketMappingParamsFormat enum.
+func (e ExportTicketMappingParamsFormat) Valid() bool {
+	switch e {
+	case ExportTicketMappingParamsFormatJson:
+		return true
+	case ExportTicketMappingParamsFormatYaml:
 		return true
 	default:
 		return false
@@ -15844,6 +16111,179 @@ type TemplateVulnerabilities struct {
 	Top     []TemplateCVE  `json:"top"`
 }
 
+// TicketConnection A connection to a ticketing tool (spec §13.5).
+type TicketConnection struct {
+	// Auth `oauth` client credentials (ServiceNow, Jira Cloud), `basic` an
+	// account with a password or an API token, `token` a personal access
+	// token (Jira Data Center).
+	Auth TicketConnectionAuth `json:"auth"`
+
+	// BaseUrl Where people open the tool, such as `https://firm.service-now.com`. An https address.
+	BaseUrl string `json:"base_url"`
+
+	// CloudId Jira Cloud's id of the site, needed with `oauth`; empty otherwise.
+	CloudId string `json:"cloud_id"`
+	Enabled bool   `json:"enabled"`
+	Id      string `json:"id"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name     string         `json:"name"`
+	Provider TicketProvider `json:"provider"`
+
+	// SecretRef The Key Vault name of the client secret, password or token.
+	SecretRef string    `json:"secret_ref"`
+	UpdatedAt time.Time `json:"updated_at"`
+
+	// Username The client id with `oauth`, the account with `basic`; empty with `token`.
+	Username string `json:"username"`
+	Version  int    `json:"version"`
+
+	// WebhookIps Addresses and networks that webhooks may come from. ServiceNow needs at least one, because it signs nothing.
+	WebhookIps []string `json:"webhook_ips"`
+
+	// WebhookSecretRef The Key Vault name of the secret its webhooks carry or are signed with; empty takes no webhooks.
+	WebhookSecretRef string `json:"webhook_secret_ref"`
+}
+
+// TicketConnectionAuth `oauth` client credentials (ServiceNow, Jira Cloud), `basic` an
+// account with a password or an API token, `token` a personal access
+// token (Jira Data Center).
+type TicketConnectionAuth string
+
+// TicketConnectionDraft defines model for TicketConnectionDraft.
+type TicketConnectionDraft struct {
+	// Auth `oauth` client credentials (ServiceNow, Jira Cloud), `basic` an
+	// account with a password or an API token, `token` a personal access
+	// token (Jira Data Center).
+	Auth TicketConnectionDraftAuth `json:"auth"`
+
+	// BaseUrl Where people open the tool, such as `https://firm.service-now.com`. An https address.
+	BaseUrl string `json:"base_url"`
+
+	// CloudId Jira Cloud's id of the site, needed with `oauth`; empty otherwise.
+	CloudId *string `json:"cloud_id,omitempty"`
+	Enabled bool    `json:"enabled"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name string `json:"name"`
+
+	// SecretRef The Key Vault name of the client secret, password or token.
+	SecretRef string `json:"secret_ref"`
+
+	// Username The client id with `oauth`, the account with `basic`; empty with `token`.
+	Username *string `json:"username,omitempty"`
+
+	// WebhookIps Addresses and networks that webhooks may come from. ServiceNow needs at least one, because it signs nothing.
+	WebhookIps *[]string `json:"webhook_ips,omitempty"`
+
+	// WebhookSecretRef The Key Vault name of the secret its webhooks carry or are signed with; empty takes no webhooks.
+	WebhookSecretRef *string `json:"webhook_secret_ref,omitempty"`
+}
+
+// TicketConnectionDraftAuth `oauth` client credentials (ServiceNow, Jira Cloud), `basic` an
+// account with a password or an API token, `token` a personal access
+// token (Jira Data Center).
+type TicketConnectionDraftAuth string
+
+// TicketKind A kind of request that can become tickets.
+type TicketKind string
+
+// TicketMapping What one kind of request becomes in a ticketing tool (spec §13.5).
+type TicketMapping struct {
+	// ApprovalSource Where requests of this kind are decided. With `either` the first decision wins.
+	ApprovalSource TicketMappingApprovalSource `json:"approval_source"`
+	ApprovedStates []string                    `json:"approved_states"`
+
+	// Category The ServiceNow category, which may be empty, or the Jira issue type.
+	Category string `json:"category"`
+
+	// CloseFields What else is set then; `{outcome}`, `{decided_by}` and `{comment}` can be named too.
+	CloseFields map[string]string `json:"close_fields"`
+
+	// ClosedState What a ticket becomes once its request is over; empty leaves it to people. A problem report ends when its ticket is there.
+	ClosedState string `json:"closed_state"`
+
+	// Connection The connection's id.
+	Connection   string `json:"connection"`
+	CreateTicket bool   `json:"create_ticket"`
+
+	// Fields Each field of the tool with the template of its value, such as
+	// `{request.type}: {request.summary}`. A value that is a JSON object
+	// or list is sent as one.
+	Fields map[string]string `json:"fields"`
+
+	// Kind A kind of request that can become tickets.
+	Kind           TicketKind `json:"kind"`
+	RejectedStates []string   `json:"rejected_states"`
+
+	// StateField The ServiceNow field that holds the decision, such as `approval`; empty for Jira, whose status does.
+	StateField string `json:"state_field"`
+
+	// Target The ServiceNow table, such as `sc_request`, or the key of the Jira project.
+	Target    string     `json:"target"`
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+
+	// Version 0 for one nobody has written.
+	Version int `json:"version"`
+}
+
+// TicketMappingApprovalSource Where requests of this kind are decided. With `either` the first decision wins.
+type TicketMappingApprovalSource string
+
+// TicketMappingDraft defines model for TicketMappingDraft.
+type TicketMappingDraft struct {
+	// ApprovalSource Where requests of this kind are decided. With `either` the first decision wins.
+	ApprovalSource TicketMappingDraftApprovalSource `json:"approval_source"`
+	ApprovedStates *[]string                        `json:"approved_states,omitempty"`
+
+	// Category The ServiceNow category, which may be empty, or the Jira issue type.
+	Category *string `json:"category,omitempty"`
+
+	// CloseFields What else is set then; `{outcome}`, `{decided_by}` and `{comment}` can be named too.
+	CloseFields *map[string]string `json:"close_fields,omitempty"`
+
+	// ClosedState What a ticket becomes once its request is over; empty leaves it to people. A problem report ends when its ticket is there.
+	ClosedState *string `json:"closed_state,omitempty"`
+
+	// Connection The connection's id.
+	Connection   string `json:"connection"`
+	CreateTicket bool   `json:"create_ticket"`
+
+	// Fields Each field of the tool with the template of its value, such as
+	// `{request.type}: {request.summary}`. A value that is a JSON object
+	// or list is sent as one.
+	Fields         map[string]string `json:"fields"`
+	RejectedStates *[]string         `json:"rejected_states,omitempty"`
+
+	// StateField The ServiceNow field that holds the decision, such as `approval`; empty for Jira, whose status does.
+	StateField *string `json:"state_field,omitempty"`
+
+	// Target The ServiceNow table, such as `sc_request`, or the key of the Jira project.
+	Target string `json:"target"`
+}
+
+// TicketMappingDraftApprovalSource Where requests of this kind are decided. With `either` the first decision wins.
+type TicketMappingDraftApprovalSource string
+
+// TicketPreview defines model for TicketPreview.
+type TicketPreview struct {
+	Category string `json:"category"`
+
+	// Connection The connection's name.
+	Connection string `json:"connection"`
+
+	// DescriptionHtml The description read as Markdown, as safe HTML; empty without one.
+	DescriptionHtml string `json:"description_html"`
+
+	// Fields The fields as the tool would get them.
+	Fields   map[string]any `json:"fields"`
+	Provider TicketProvider `json:"provider"`
+	Target   string         `json:"target"`
+}
+
+// TicketProvider defines model for TicketProvider.
+type TicketProvider string
+
 // TimelineEvent One event. Only the fields its kind carries are present.
 type TimelineEvent struct {
 	// Action The action that a done or failed event ends.
@@ -18266,6 +18706,203 @@ type OfferTransferAsAdminJSONBody struct {
 	To     openapi_types.UUID `json:"to"`
 }
 
+// CreateTicketConnectionJSONBody defines body for CreateTicketConnection for application/json ContentType.
+type CreateTicketConnectionJSONBody struct {
+	// Auth `oauth` client credentials (ServiceNow, Jira Cloud), `basic` an
+	// account with a password or an API token, `token` a personal access
+	// token (Jira Data Center).
+	Auth CreateTicketConnectionJSONBodyAuth `json:"auth"`
+
+	// BaseUrl Where people open the tool, such as `https://firm.service-now.com`. An https address.
+	BaseUrl string `json:"base_url"`
+
+	// CloudId Jira Cloud's id of the site, needed with `oauth`; empty otherwise.
+	CloudId *string `json:"cloud_id,omitempty"`
+	Enabled bool    `json:"enabled"`
+
+	// Id 2 to 64 lower-case letters, digits and dashes.
+	Id string `json:"id"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name     string         `json:"name"`
+	Provider TicketProvider `json:"provider"`
+
+	// SecretRef The Key Vault name of the client secret, password or token.
+	SecretRef string `json:"secret_ref"`
+
+	// Username The client id with `oauth`, the account with `basic`; empty with `token`.
+	Username *string `json:"username,omitempty"`
+
+	// WebhookIps Addresses and networks that webhooks may come from. ServiceNow needs at least one, because it signs nothing.
+	WebhookIps *[]string `json:"webhook_ips,omitempty"`
+
+	// WebhookSecretRef The Key Vault name of the secret its webhooks carry or are signed with; empty takes no webhooks.
+	WebhookSecretRef *string `json:"webhook_secret_ref,omitempty"`
+}
+
+// CreateTicketConnectionParams defines parameters for CreateTicketConnection.
+type CreateTicketConnectionParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// CreateTicketConnectionJSONBodyAuth defines model for CreateTicketConnectionJSONBody.Auth.
+type CreateTicketConnectionJSONBodyAuth string
+
+// PreviewTicketMappingJSONBody defines body for PreviewTicketMapping for application/json ContentType.
+type PreviewTicketMappingJSONBody struct {
+	// ApprovalSource Where requests of this kind are decided. With `either` the first decision wins.
+	ApprovalSource PreviewTicketMappingJSONBodyApprovalSource `json:"approval_source"`
+	ApprovedStates *[]string                                  `json:"approved_states,omitempty"`
+
+	// Category The ServiceNow category, which may be empty, or the Jira issue type.
+	Category *string `json:"category,omitempty"`
+
+	// CloseFields What else is set then; `{outcome}`, `{decided_by}` and `{comment}` can be named too.
+	CloseFields *map[string]string `json:"close_fields,omitempty"`
+
+	// ClosedState What a ticket becomes once its request is over; empty leaves it to people. A problem report ends when its ticket is there.
+	ClosedState *string `json:"closed_state,omitempty"`
+
+	// Connection The connection's id.
+	Connection   string `json:"connection"`
+	CreateTicket bool   `json:"create_ticket"`
+
+	// Fields Each field of the tool with the template of its value, such as
+	// `{request.type}: {request.summary}`. A value that is a JSON object
+	// or list is sent as one.
+	Fields map[string]string `json:"fields"`
+
+	// Kind A kind of request that can become tickets.
+	Kind           TicketKind `json:"kind"`
+	RejectedStates *[]string  `json:"rejected_states,omitempty"`
+
+	// StateField The ServiceNow field that holds the decision, such as `approval`; empty for Jira, whose status does.
+	StateField *string `json:"state_field,omitempty"`
+
+	// Target The ServiceNow table, such as `sc_request`, or the key of the Jira project.
+	Target string `json:"target"`
+}
+
+// PreviewTicketMappingJSONBodyApprovalSource defines model for PreviewTicketMappingJSONBody.ApprovalSource.
+type PreviewTicketMappingJSONBodyApprovalSource string
+
+// PutTicketMappingJSONBody defines body for PutTicketMapping for application/json ContentType.
+type PutTicketMappingJSONBody struct {
+	// ApprovalSource Where requests of this kind are decided. With `either` the first decision wins.
+	ApprovalSource PutTicketMappingJSONBodyApprovalSource `json:"approval_source"`
+	ApprovedStates *[]string                              `json:"approved_states,omitempty"`
+
+	// Category The ServiceNow category, which may be empty, or the Jira issue type.
+	Category *string `json:"category,omitempty"`
+
+	// CloseFields What else is set then; `{outcome}`, `{decided_by}` and `{comment}` can be named too.
+	CloseFields *map[string]string `json:"close_fields,omitempty"`
+
+	// ClosedState What a ticket becomes once its request is over; empty leaves it to people. A problem report ends when its ticket is there.
+	ClosedState *string `json:"closed_state,omitempty"`
+
+	// Connection The connection's id.
+	Connection   string `json:"connection"`
+	CreateTicket bool   `json:"create_ticket"`
+
+	// Fields Each field of the tool with the template of its value, such as
+	// `{request.type}: {request.summary}`. A value that is a JSON object
+	// or list is sent as one.
+	Fields         map[string]string `json:"fields"`
+	RejectedStates *[]string         `json:"rejected_states,omitempty"`
+
+	// StateField The ServiceNow field that holds the decision, such as `approval`; empty for Jira, whose status does.
+	StateField *string `json:"state_field,omitempty"`
+
+	// Target The ServiceNow table, such as `sc_request`, or the key of the Jira project.
+	Target string `json:"target"`
+
+	// Version The version when it was read; 0 for one nobody has written.
+	Version int `json:"version"`
+}
+
+// PutTicketMappingParams defines parameters for PutTicketMapping.
+type PutTicketMappingParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// PutTicketMappingJSONBodyApprovalSource defines model for PutTicketMappingJSONBody.ApprovalSource.
+type PutTicketMappingJSONBodyApprovalSource string
+
+// ChangeTicketConnectionJSONBody defines body for ChangeTicketConnection for application/json ContentType.
+type ChangeTicketConnectionJSONBody struct {
+	// Auth `oauth` client credentials (ServiceNow, Jira Cloud), `basic` an
+	// account with a password or an API token, `token` a personal access
+	// token (Jira Data Center).
+	Auth ChangeTicketConnectionJSONBodyAuth `json:"auth"`
+
+	// BaseUrl Where people open the tool, such as `https://firm.service-now.com`. An https address.
+	BaseUrl string `json:"base_url"`
+
+	// CloudId Jira Cloud's id of the site, needed with `oauth`; empty otherwise.
+	CloudId *string `json:"cloud_id,omitempty"`
+	Enabled bool    `json:"enabled"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name string `json:"name"`
+
+	// SecretRef The Key Vault name of the client secret, password or token.
+	SecretRef string `json:"secret_ref"`
+
+	// Username The client id with `oauth`, the account with `basic`; empty with `token`.
+	Username *string `json:"username,omitempty"`
+
+	// Version The version when it was read.
+	Version int `json:"version"`
+
+	// WebhookIps Addresses and networks that webhooks may come from. ServiceNow needs at least one, because it signs nothing.
+	WebhookIps *[]string `json:"webhook_ips,omitempty"`
+
+	// WebhookSecretRef The Key Vault name of the secret its webhooks carry or are signed with; empty takes no webhooks.
+	WebhookSecretRef *string `json:"webhook_secret_ref,omitempty"`
+}
+
+// ChangeTicketConnectionParams defines parameters for ChangeTicketConnection.
+type ChangeTicketConnectionParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangeTicketConnectionJSONBodyAuth defines model for ChangeTicketConnectionJSONBody.Auth.
+type ChangeTicketConnectionJSONBodyAuth string
+
 // GetLearningReportParams defines parameters for GetLearningReport.
 type GetLearningReportParams struct {
 	Format *GetLearningReportParamsFormat `form:"format,omitempty" json:"format,omitempty"`
@@ -19600,6 +20237,22 @@ type SetTemplateStatusParams struct {
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
 }
 
+// ExportTicketConnectionParams defines parameters for ExportTicketConnection.
+type ExportTicketConnectionParams struct {
+	Format *ExportTicketConnectionParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ExportTicketConnectionParamsFormat defines parameters for ExportTicketConnection.
+type ExportTicketConnectionParamsFormat string
+
+// ExportTicketMappingParams defines parameters for ExportTicketMapping.
+type ExportTicketMappingParams struct {
+	Format *ExportTicketMappingParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ExportTicketMappingParamsFormat defines parameters for ExportTicketMapping.
+type ExportTicketMappingParamsFormat string
+
 // CreateTutorialJSONBody defines body for CreateTutorial for application/json ContentType.
 type CreateTutorialJSONBody struct {
 	// Document A tutorial in the built-in YAML format (spec §29.3), as JSON. CEL in
@@ -20853,6 +21506,18 @@ type OfferTransferAsAdminJSONRequestBody OfferTransferAsAdminJSONBody
 // ImportConfigJSONRequestBody defines body for ImportConfig for application/json ContentType.
 type ImportConfigJSONRequestBody = ImportRequest
 
+// CreateTicketConnectionJSONRequestBody defines body for CreateTicketConnection for application/json ContentType.
+type CreateTicketConnectionJSONRequestBody CreateTicketConnectionJSONBody
+
+// PreviewTicketMappingJSONRequestBody defines body for PreviewTicketMapping for application/json ContentType.
+type PreviewTicketMappingJSONRequestBody PreviewTicketMappingJSONBody
+
+// PutTicketMappingJSONRequestBody defines body for PutTicketMapping for application/json ContentType.
+type PutTicketMappingJSONRequestBody PutTicketMappingJSONBody
+
+// ChangeTicketConnectionJSONRequestBody defines body for ChangeTicketConnection for application/json ContentType.
+type ChangeTicketConnectionJSONRequestBody ChangeTicketConnectionJSONBody
+
 // CreateNamingRuleJSONRequestBody defines body for CreateNamingRule for application/json ContentType.
 type CreateNamingRuleJSONRequestBody CreateNamingRuleJSONBody
 
@@ -21740,6 +22405,33 @@ type ServerInterface interface {
 	// ValidateConfigImport Check a configuration bundle before importing it.
 	// (POST /api/admin/import/validate)
 	ValidateConfigImport(w http.ResponseWriter, r *http.Request)
+	// ListTicketConnections List the connections to ticketing tools.
+	// (GET /api/admin/integrations/ticketing)
+	ListTicketConnections(w http.ResponseWriter, r *http.Request)
+	// CreateTicketConnection Add a connection to ServiceNow or Jira.
+	// (POST /api/admin/integrations/ticketing)
+	CreateTicketConnection(w http.ResponseWriter, r *http.Request, params CreateTicketConnectionParams)
+	// ListTicketMappings What each kind of request becomes in a ticketing tool.
+	// (GET /api/admin/integrations/ticketing/mappings)
+	ListTicketMappings(w http.ResponseWriter, r *http.Request)
+	// PreviewTicketMapping The ticket a sample request would become.
+	// (POST /api/admin/integrations/ticketing/mappings/preview)
+	PreviewTicketMapping(w http.ResponseWriter, r *http.Request)
+	// GetTicketMapping One kind's mapping.
+	// (GET /api/admin/integrations/ticketing/mappings/{kind})
+	GetTicketMapping(w http.ResponseWriter, r *http.Request, kind TicketKind)
+	// PutTicketMapping Say what a kind of request becomes in a ticketing tool.
+	// (PUT /api/admin/integrations/ticketing/mappings/{kind})
+	PutTicketMapping(w http.ResponseWriter, r *http.Request, kind TicketKind, params PutTicketMappingParams)
+	// GetTicketConnection One connection to a ticketing tool.
+	// (GET /api/admin/integrations/ticketing/{connection})
+	GetTicketConnection(w http.ResponseWriter, r *http.Request, connection string)
+	// ChangeTicketConnection Replace a connection to a ticketing tool.
+	// (PATCH /api/admin/integrations/ticketing/{connection})
+	ChangeTicketConnection(w http.ResponseWriter, r *http.Request, connection string, params ChangeTicketConnectionParams)
+	// TestTicketConnection Sign in to a ticketing tool and read something.
+	// (POST /api/admin/integrations/ticketing/{connection}/test)
+	TestTicketConnection(w http.ResponseWriter, r *http.Request, connection string)
 	// GetLearningReport Tutorial completion by group.
 	// (GET /api/admin/learning/report)
 	GetLearningReport(w http.ResponseWriter, r *http.Request, params GetLearningReportParams)
@@ -22124,6 +22816,12 @@ type ServerInterface interface {
 	// SetTemplateStatus Mark a template version current, deprecated or blocked.
 	// (PUT /api/admin/templates/{template}/versions/{version}/status)
 	SetTemplateStatus(w http.ResponseWriter, r *http.Request, template string, version string, params SetTemplateStatusParams)
+	// ExportTicketConnection Export a ticketing connection as YAML.
+	// (GET /api/admin/ticket-integrations/{slug}/export)
+	ExportTicketConnection(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportTicketConnectionParams)
+	// ExportTicketMapping Export what a kind of request becomes as YAML.
+	// (GET /api/admin/ticket-mappings/{slug}/export)
+	ExportTicketMapping(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportTicketMappingParams)
 	// UploadTutorialImage Upload a picture for a tutorial step.
 	// (POST /api/admin/tutorial-images)
 	UploadTutorialImage(w http.ResponseWriter, r *http.Request)
@@ -29690,6 +30388,324 @@ func (siw *ServerInterfaceWrapper) ValidateConfigImport(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// ListTicketConnections operation middleware
+func (siw *ServerInterfaceWrapper) ListTicketConnections(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTicketConnections(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateTicketConnection operation middleware
+func (siw *ServerInterfaceWrapper) CreateTicketConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateTicketConnectionParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateTicketConnection(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListTicketMappings operation middleware
+func (siw *ServerInterfaceWrapper) ListTicketMappings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTicketMappings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PreviewTicketMapping operation middleware
+func (siw *ServerInterfaceWrapper) PreviewTicketMapping(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewTicketMapping(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetTicketMapping operation middleware
+func (siw *ServerInterfaceWrapper) GetTicketMapping(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "kind" -------------
+	var kind TicketKind
+
+	err = runtime.BindStyledParameterWithOptions("simple", "kind", r.PathValue("kind"), &kind, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTicketMapping(w, r, kind)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutTicketMapping operation middleware
+func (siw *ServerInterfaceWrapper) PutTicketMapping(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "kind" -------------
+	var kind TicketKind
+
+	err = runtime.BindStyledParameterWithOptions("simple", "kind", r.PathValue("kind"), &kind, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PutTicketMappingParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutTicketMapping(w, r, kind, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetTicketConnection operation middleware
+func (siw *ServerInterfaceWrapper) GetTicketConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "connection" -------------
+	var connection string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "connection", r.PathValue("connection"), &connection, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "connection", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTicketConnection(w, r, connection)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeTicketConnection operation middleware
+func (siw *ServerInterfaceWrapper) ChangeTicketConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "connection" -------------
+	var connection string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "connection", r.PathValue("connection"), &connection, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "connection", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChangeTicketConnectionParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeTicketConnection(w, r, connection, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TestTicketConnection operation middleware
+func (siw *ServerInterfaceWrapper) TestTicketConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "connection" -------------
+	var connection string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "connection", r.PathValue("connection"), &connection, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "connection", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestTicketConnection(w, r, connection)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetLearningReport operation middleware
 func (siw *ServerInterfaceWrapper) GetLearningReport(w http.ResponseWriter, r *http.Request) {
 
@@ -34717,6 +35733,90 @@ func (siw *ServerInterfaceWrapper) SetTemplateStatus(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SetTemplateStatus(w, r, template, version, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportTicketConnection operation middleware
+func (siw *ServerInterfaceWrapper) ExportTicketConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug ExportSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportTicketConnectionParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportTicketConnection(w, r, slug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportTicketMapping operation middleware
+func (siw *ServerInterfaceWrapper) ExportTicketMapping(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug ExportSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportTicketMappingParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportTicketMapping(w, r, slug, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -43148,6 +44248,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-profiles/{slug}/export", wrapper.ExportPackageProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/code-quality-profiles/{slug}/export", wrapper.ExportCodeQualityProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/anomaly-rules/{slug}/export", wrapper.ExportAnomalyRule)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ticket-integrations/{slug}/export", wrapper.ExportTicketConnection)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ticket-mappings/{slug}/export", wrapper.ExportTicketMapping)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/dlp-patterns/{slug}/export", wrapper.ExportDLPPattern)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/naming-rules/{slug}/export", wrapper.ExportNamingRule)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/branch-protection-profiles/{slug}/export", wrapper.ExportBranchProtectionProfile)
@@ -43245,6 +44347,15 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ai-providers/usage", wrapper.GetAIUsage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ai-providers/{provider}", wrapper.GetAIProvider)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/ai-providers/{provider}", wrapper.ChangeAIProvider)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/integrations/ticketing", wrapper.ListTicketConnections)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/integrations/ticketing", wrapper.CreateTicketConnection)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/integrations/ticketing/mappings", wrapper.ListTicketMappings)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/integrations/ticketing/mappings/preview", wrapper.PreviewTicketMapping)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/integrations/ticketing/mappings/{kind}", wrapper.GetTicketMapping)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/integrations/ticketing/mappings/{kind}", wrapper.PutTicketMapping)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/integrations/ticketing/{connection}", wrapper.GetTicketConnection)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/integrations/ticketing/{connection}", wrapper.ChangeTicketConnection)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/integrations/ticketing/{connection}/test", wrapper.TestTicketConnection)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ca-bundles", wrapper.ListCABundles)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/ca-bundles", wrapper.CreateCABundle)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/ca-bundles/{bundle}", wrapper.DeleteCABundle)
@@ -58141,6 +59252,694 @@ func (response ValidateConfigImport413JSONResponse) VisitValidateConfigImportRes
 	return err
 }
 
+type ListTicketConnectionsRequestObject struct {
+}
+
+type ListTicketConnectionsResponseObject interface {
+	VisitListTicketConnectionsResponse(w http.ResponseWriter) error
+}
+
+type ListTicketConnections200JSONResponse struct {
+	Connections []TicketConnection `json:"connections"`
+}
+
+func (response ListTicketConnections200JSONResponse) VisitListTicketConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTicketConnections401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListTicketConnections401JSONResponse) VisitListTicketConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTicketConnections403JSONResponse Error
+
+func (response ListTicketConnections403JSONResponse) VisitListTicketConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTicketConnectionRequestObject struct {
+	Params CreateTicketConnectionParams
+	Body   *CreateTicketConnectionJSONRequestBody
+}
+
+type CreateTicketConnectionResponseObject interface {
+	VisitCreateTicketConnectionResponse(w http.ResponseWriter) error
+}
+
+type CreateTicketConnection201JSONResponse TicketConnection
+
+func (response CreateTicketConnection201JSONResponse) VisitCreateTicketConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTicketConnection202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response CreateTicketConnection202JSONResponse) VisitCreateTicketConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTicketConnection401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateTicketConnection401JSONResponse) VisitCreateTicketConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTicketConnection403JSONResponse Error
+
+func (response CreateTicketConnection403JSONResponse) VisitCreateTicketConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTicketConnection409JSONResponse Error
+
+func (response CreateTicketConnection409JSONResponse) VisitCreateTicketConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTicketConnection422JSONResponse Error
+
+func (response CreateTicketConnection422JSONResponse) VisitCreateTicketConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTicketMappingsRequestObject struct {
+}
+
+type ListTicketMappingsResponseObject interface {
+	VisitListTicketMappingsResponse(w http.ResponseWriter) error
+}
+
+type ListTicketMappings200JSONResponse struct {
+	Mappings []TicketMapping `json:"mappings"`
+
+	// Placeholders What a template can name between braces, such as `requester.upn`.
+	Placeholders []string `json:"placeholders"`
+}
+
+func (response ListTicketMappings200JSONResponse) VisitListTicketMappingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTicketMappings401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListTicketMappings401JSONResponse) VisitListTicketMappingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTicketMappings403JSONResponse Error
+
+func (response ListTicketMappings403JSONResponse) VisitListTicketMappingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewTicketMappingRequestObject struct {
+	Body *PreviewTicketMappingJSONRequestBody
+}
+
+type PreviewTicketMappingResponseObject interface {
+	VisitPreviewTicketMappingResponse(w http.ResponseWriter) error
+}
+
+type PreviewTicketMapping200JSONResponse TicketPreview
+
+func (response PreviewTicketMapping200JSONResponse) VisitPreviewTicketMappingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewTicketMapping401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PreviewTicketMapping401JSONResponse) VisitPreviewTicketMappingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewTicketMapping403JSONResponse Error
+
+func (response PreviewTicketMapping403JSONResponse) VisitPreviewTicketMappingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewTicketMapping404JSONResponse Error
+
+func (response PreviewTicketMapping404JSONResponse) VisitPreviewTicketMappingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewTicketMapping422JSONResponse Error
+
+func (response PreviewTicketMapping422JSONResponse) VisitPreviewTicketMappingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTicketMappingRequestObject struct {
+	Kind TicketKind `json:"kind"`
+}
+
+type GetTicketMappingResponseObject interface {
+	VisitGetTicketMappingResponse(w http.ResponseWriter) error
+}
+
+type GetTicketMapping200JSONResponse TicketMapping
+
+func (response GetTicketMapping200JSONResponse) VisitGetTicketMappingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTicketMapping401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetTicketMapping401JSONResponse) VisitGetTicketMappingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTicketMapping403JSONResponse Error
+
+func (response GetTicketMapping403JSONResponse) VisitGetTicketMappingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTicketMapping404JSONResponse Error
+
+func (response GetTicketMapping404JSONResponse) VisitGetTicketMappingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutTicketMappingRequestObject struct {
+	Kind   TicketKind `json:"kind"`
+	Params PutTicketMappingParams
+	Body   *PutTicketMappingJSONRequestBody
+}
+
+type PutTicketMappingResponseObject interface {
+	VisitPutTicketMappingResponse(w http.ResponseWriter) error
+}
+
+type PutTicketMapping200JSONResponse TicketMapping
+
+func (response PutTicketMapping200JSONResponse) VisitPutTicketMappingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutTicketMapping202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response PutTicketMapping202JSONResponse) VisitPutTicketMappingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutTicketMapping401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PutTicketMapping401JSONResponse) VisitPutTicketMappingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutTicketMapping403JSONResponse Error
+
+func (response PutTicketMapping403JSONResponse) VisitPutTicketMappingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutTicketMapping404JSONResponse Error
+
+func (response PutTicketMapping404JSONResponse) VisitPutTicketMappingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutTicketMapping409JSONResponse Error
+
+func (response PutTicketMapping409JSONResponse) VisitPutTicketMappingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutTicketMapping422JSONResponse Error
+
+func (response PutTicketMapping422JSONResponse) VisitPutTicketMappingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTicketConnectionRequestObject struct {
+	Connection string `json:"connection"`
+}
+
+type GetTicketConnectionResponseObject interface {
+	VisitGetTicketConnectionResponse(w http.ResponseWriter) error
+}
+
+type GetTicketConnection200JSONResponse TicketConnection
+
+func (response GetTicketConnection200JSONResponse) VisitGetTicketConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTicketConnection401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetTicketConnection401JSONResponse) VisitGetTicketConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTicketConnection403JSONResponse Error
+
+func (response GetTicketConnection403JSONResponse) VisitGetTicketConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTicketConnection404JSONResponse Error
+
+func (response GetTicketConnection404JSONResponse) VisitGetTicketConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeTicketConnectionRequestObject struct {
+	Connection string `json:"connection"`
+	Params     ChangeTicketConnectionParams
+	Body       *ChangeTicketConnectionJSONRequestBody
+}
+
+type ChangeTicketConnectionResponseObject interface {
+	VisitChangeTicketConnectionResponse(w http.ResponseWriter) error
+}
+
+type ChangeTicketConnection200JSONResponse TicketConnection
+
+func (response ChangeTicketConnection200JSONResponse) VisitChangeTicketConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeTicketConnection202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ChangeTicketConnection202JSONResponse) VisitChangeTicketConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeTicketConnection401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeTicketConnection401JSONResponse) VisitChangeTicketConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeTicketConnection403JSONResponse Error
+
+func (response ChangeTicketConnection403JSONResponse) VisitChangeTicketConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeTicketConnection404JSONResponse Error
+
+func (response ChangeTicketConnection404JSONResponse) VisitChangeTicketConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeTicketConnection409JSONResponse Error
+
+func (response ChangeTicketConnection409JSONResponse) VisitChangeTicketConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeTicketConnection422JSONResponse Error
+
+func (response ChangeTicketConnection422JSONResponse) VisitChangeTicketConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestTicketConnectionRequestObject struct {
+	Connection string `json:"connection"`
+}
+
+type TestTicketConnectionResponseObject interface {
+	VisitTestTicketConnectionResponse(w http.ResponseWriter) error
+}
+
+type TestTicketConnection200JSONResponse struct {
+	// Message Whom Iglu is signed in as, or what went wrong.
+	Message string `json:"message"`
+	Ok      bool   `json:"ok"`
+}
+
+func (response TestTicketConnection200JSONResponse) VisitTestTicketConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestTicketConnection401JSONResponse struct{ ErrorJSONResponse }
+
+func (response TestTicketConnection401JSONResponse) VisitTestTicketConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestTicketConnection403JSONResponse Error
+
+func (response TestTicketConnection403JSONResponse) VisitTestTicketConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestTicketConnection404JSONResponse Error
+
+func (response TestTicketConnection404JSONResponse) VisitTestTicketConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetLearningReportRequestObject struct {
 	Params GetLearningReportParams
 }
@@ -68016,6 +69815,238 @@ func (response SetTemplateStatus404JSONResponse) VisitSetTemplateStatusResponse(
 type SetTemplateStatus422JSONResponse Error
 
 func (response SetTemplateStatus422JSONResponse) VisitSetTemplateStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportTicketConnectionRequestObject struct {
+	Slug   ExportSlug `json:"slug"`
+	Params ExportTicketConnectionParams
+}
+
+type ExportTicketConnectionResponseObject interface {
+	VisitExportTicketConnectionResponse(w http.ResponseWriter) error
+}
+
+type ExportTicketConnection200JSONResponse struct{ ExportedObjectJSONResponse }
+
+func (response ExportTicketConnection200JSONResponse) VisitExportTicketConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportTicketConnection200ApplicationyamlResponse struct {
+	ExportedObjectApplicationyamlResponse
+}
+
+func (response ExportTicketConnection200ApplicationyamlResponse) VisitExportTicketConnectionResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/yaml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportTicketConnection401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportTicketConnection401JSONResponse) VisitExportTicketConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportTicketConnection403JSONResponse Error
+
+func (response ExportTicketConnection403JSONResponse) VisitExportTicketConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportTicketConnection404JSONResponse Error
+
+func (response ExportTicketConnection404JSONResponse) VisitExportTicketConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportTicketConnection422JSONResponse Error
+
+func (response ExportTicketConnection422JSONResponse) VisitExportTicketConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportTicketMappingRequestObject struct {
+	Slug   ExportSlug `json:"slug"`
+	Params ExportTicketMappingParams
+}
+
+type ExportTicketMappingResponseObject interface {
+	VisitExportTicketMappingResponse(w http.ResponseWriter) error
+}
+
+type ExportTicketMapping200JSONResponse struct{ ExportedObjectJSONResponse }
+
+func (response ExportTicketMapping200JSONResponse) VisitExportTicketMappingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportTicketMapping200ApplicationyamlResponse struct {
+	ExportedObjectApplicationyamlResponse
+}
+
+func (response ExportTicketMapping200ApplicationyamlResponse) VisitExportTicketMappingResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/yaml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportTicketMapping401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportTicketMapping401JSONResponse) VisitExportTicketMappingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportTicketMapping403JSONResponse Error
+
+func (response ExportTicketMapping403JSONResponse) VisitExportTicketMappingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportTicketMapping404JSONResponse Error
+
+func (response ExportTicketMapping404JSONResponse) VisitExportTicketMappingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportTicketMapping422JSONResponse Error
+
+func (response ExportTicketMapping422JSONResponse) VisitExportTicketMappingResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -87021,6 +89052,33 @@ type StrictServerInterface interface {
 	// ValidateConfigImport Check a configuration bundle before importing it.
 	// (POST /api/admin/import/validate)
 	ValidateConfigImport(ctx context.Context, request ValidateConfigImportRequestObject) (ValidateConfigImportResponseObject, error)
+	// ListTicketConnections List the connections to ticketing tools.
+	// (GET /api/admin/integrations/ticketing)
+	ListTicketConnections(ctx context.Context, request ListTicketConnectionsRequestObject) (ListTicketConnectionsResponseObject, error)
+	// CreateTicketConnection Add a connection to ServiceNow or Jira.
+	// (POST /api/admin/integrations/ticketing)
+	CreateTicketConnection(ctx context.Context, request CreateTicketConnectionRequestObject) (CreateTicketConnectionResponseObject, error)
+	// ListTicketMappings What each kind of request becomes in a ticketing tool.
+	// (GET /api/admin/integrations/ticketing/mappings)
+	ListTicketMappings(ctx context.Context, request ListTicketMappingsRequestObject) (ListTicketMappingsResponseObject, error)
+	// PreviewTicketMapping The ticket a sample request would become.
+	// (POST /api/admin/integrations/ticketing/mappings/preview)
+	PreviewTicketMapping(ctx context.Context, request PreviewTicketMappingRequestObject) (PreviewTicketMappingResponseObject, error)
+	// GetTicketMapping One kind's mapping.
+	// (GET /api/admin/integrations/ticketing/mappings/{kind})
+	GetTicketMapping(ctx context.Context, request GetTicketMappingRequestObject) (GetTicketMappingResponseObject, error)
+	// PutTicketMapping Say what a kind of request becomes in a ticketing tool.
+	// (PUT /api/admin/integrations/ticketing/mappings/{kind})
+	PutTicketMapping(ctx context.Context, request PutTicketMappingRequestObject) (PutTicketMappingResponseObject, error)
+	// GetTicketConnection One connection to a ticketing tool.
+	// (GET /api/admin/integrations/ticketing/{connection})
+	GetTicketConnection(ctx context.Context, request GetTicketConnectionRequestObject) (GetTicketConnectionResponseObject, error)
+	// ChangeTicketConnection Replace a connection to a ticketing tool.
+	// (PATCH /api/admin/integrations/ticketing/{connection})
+	ChangeTicketConnection(ctx context.Context, request ChangeTicketConnectionRequestObject) (ChangeTicketConnectionResponseObject, error)
+	// TestTicketConnection Sign in to a ticketing tool and read something.
+	// (POST /api/admin/integrations/ticketing/{connection}/test)
+	TestTicketConnection(ctx context.Context, request TestTicketConnectionRequestObject) (TestTicketConnectionResponseObject, error)
 	// GetLearningReport Tutorial completion by group.
 	// (GET /api/admin/learning/report)
 	GetLearningReport(ctx context.Context, request GetLearningReportRequestObject) (GetLearningReportResponseObject, error)
@@ -87405,6 +89463,12 @@ type StrictServerInterface interface {
 	// SetTemplateStatus Mark a template version current, deprecated or blocked.
 	// (PUT /api/admin/templates/{template}/versions/{version}/status)
 	SetTemplateStatus(ctx context.Context, request SetTemplateStatusRequestObject) (SetTemplateStatusResponseObject, error)
+	// ExportTicketConnection Export a ticketing connection as YAML.
+	// (GET /api/admin/ticket-integrations/{slug}/export)
+	ExportTicketConnection(ctx context.Context, request ExportTicketConnectionRequestObject) (ExportTicketConnectionResponseObject, error)
+	// ExportTicketMapping Export what a kind of request becomes as YAML.
+	// (GET /api/admin/ticket-mappings/{slug}/export)
+	ExportTicketMapping(ctx context.Context, request ExportTicketMappingRequestObject) (ExportTicketMappingResponseObject, error)
 	// UploadTutorialImage Upload a picture for a tutorial step.
 	// (POST /api/admin/tutorial-images)
 	UploadTutorialImage(ctx context.Context, request UploadTutorialImageRequestObject) (UploadTutorialImageResponseObject, error)
@@ -93461,6 +95525,264 @@ func (sh *strictHandler) ValidateConfigImport(w http.ResponseWriter, r *http.Req
 	}
 }
 
+// ListTicketConnections operation middleware
+func (sh *strictHandler) ListTicketConnections(w http.ResponseWriter, r *http.Request) {
+	var request ListTicketConnectionsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListTicketConnections(ctx, request.(ListTicketConnectionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTicketConnections")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTicketConnectionsResponseObject); ok {
+		if err := validResponse.VisitListTicketConnectionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateTicketConnection operation middleware
+func (sh *strictHandler) CreateTicketConnection(w http.ResponseWriter, r *http.Request, params CreateTicketConnectionParams) {
+	var request CreateTicketConnectionRequestObject
+
+	request.Params = params
+
+	var body CreateTicketConnectionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateTicketConnection(ctx, request.(CreateTicketConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateTicketConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateTicketConnectionResponseObject); ok {
+		if err := validResponse.VisitCreateTicketConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListTicketMappings operation middleware
+func (sh *strictHandler) ListTicketMappings(w http.ResponseWriter, r *http.Request) {
+	var request ListTicketMappingsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListTicketMappings(ctx, request.(ListTicketMappingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTicketMappings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTicketMappingsResponseObject); ok {
+		if err := validResponse.VisitListTicketMappingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PreviewTicketMapping operation middleware
+func (sh *strictHandler) PreviewTicketMapping(w http.ResponseWriter, r *http.Request) {
+	var request PreviewTicketMappingRequestObject
+
+	var body PreviewTicketMappingJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PreviewTicketMapping(ctx, request.(PreviewTicketMappingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewTicketMapping")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewTicketMappingResponseObject); ok {
+		if err := validResponse.VisitPreviewTicketMappingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetTicketMapping operation middleware
+func (sh *strictHandler) GetTicketMapping(w http.ResponseWriter, r *http.Request, kind TicketKind) {
+	var request GetTicketMappingRequestObject
+
+	request.Kind = kind
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetTicketMapping(ctx, request.(GetTicketMappingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetTicketMapping")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetTicketMappingResponseObject); ok {
+		if err := validResponse.VisitGetTicketMappingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutTicketMapping operation middleware
+func (sh *strictHandler) PutTicketMapping(w http.ResponseWriter, r *http.Request, kind TicketKind, params PutTicketMappingParams) {
+	var request PutTicketMappingRequestObject
+
+	request.Kind = kind
+	request.Params = params
+
+	var body PutTicketMappingJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PutTicketMapping(ctx, request.(PutTicketMappingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutTicketMapping")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutTicketMappingResponseObject); ok {
+		if err := validResponse.VisitPutTicketMappingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetTicketConnection operation middleware
+func (sh *strictHandler) GetTicketConnection(w http.ResponseWriter, r *http.Request, connection string) {
+	var request GetTicketConnectionRequestObject
+
+	request.Connection = connection
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetTicketConnection(ctx, request.(GetTicketConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetTicketConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetTicketConnectionResponseObject); ok {
+		if err := validResponse.VisitGetTicketConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeTicketConnection operation middleware
+func (sh *strictHandler) ChangeTicketConnection(w http.ResponseWriter, r *http.Request, connection string, params ChangeTicketConnectionParams) {
+	var request ChangeTicketConnectionRequestObject
+
+	request.Connection = connection
+	request.Params = params
+
+	var body ChangeTicketConnectionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeTicketConnection(ctx, request.(ChangeTicketConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeTicketConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeTicketConnectionResponseObject); ok {
+		if err := validResponse.VisitChangeTicketConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TestTicketConnection operation middleware
+func (sh *strictHandler) TestTicketConnection(w http.ResponseWriter, r *http.Request, connection string) {
+	var request TestTicketConnectionRequestObject
+
+	request.Connection = connection
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.TestTicketConnection(ctx, request.(TestTicketConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TestTicketConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TestTicketConnectionResponseObject); ok {
+		if err := validResponse.VisitTestTicketConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetLearningReport operation middleware
 func (sh *strictHandler) GetLearningReport(w http.ResponseWriter, r *http.Request, params GetLearningReportParams) {
 	var request GetLearningReportRequestObject
@@ -97005,6 +99327,60 @@ func (sh *strictHandler) SetTemplateStatus(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetTemplateStatusResponseObject); ok {
 		if err := validResponse.VisitSetTemplateStatusResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportTicketConnection operation middleware
+func (sh *strictHandler) ExportTicketConnection(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportTicketConnectionParams) {
+	var request ExportTicketConnectionRequestObject
+
+	request.Slug = slug
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportTicketConnection(ctx, request.(ExportTicketConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportTicketConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportTicketConnectionResponseObject); ok {
+		if err := validResponse.VisitExportTicketConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportTicketMapping operation middleware
+func (sh *strictHandler) ExportTicketMapping(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportTicketMappingParams) {
+	var request ExportTicketMappingRequestObject
+
+	request.Slug = slug
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportTicketMapping(ctx, request.(ExportTicketMappingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportTicketMapping")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportTicketMappingResponseObject); ok {
+		if err := validResponse.VisitExportTicketMappingResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

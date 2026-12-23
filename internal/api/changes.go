@@ -236,6 +236,9 @@ var governedOperations = map[string]governedOp{
 	"ChangeCodeQualityProfile": {kind: "code_quality_profile", target: 4, view: own},
 	"CreateAIProvider":         {kind: "ai_provider"},
 	"ChangeAIProvider":         {kind: "ai_provider", target: 4, view: own},
+	"CreateTicketConnection":   {kind: "ticket_integration"},
+	"ChangeTicketConnection":   {kind: "ticket_integration", target: 5, view: own},
+	"PutTicketMapping":         {kind: "ticket_mapping", target: 6, view: own},
 	// Publishing a tutorial waits for a second approver only with
 	// learning.publish_needs_approval (spec §29.3); it is versioned either way.
 	"CreateTutorial":       {kind: "tutorial", when: tutorialNeedsApproval, always: true},
@@ -272,6 +275,8 @@ var ungoverned = map[string]string{
 	"ExportConfig":                 "reads the configuration into a bundle with POST; it changes nothing",
 	"TestPackageRegistry":          "tries a registry's connection; it changes nothing",
 	"TestDataSource":               "tries a data source's connection; it changes nothing",
+	"TestTicketConnection":         "tries a ticketing tool's connection; it changes nothing",
+	"PreviewTicketMapping":         "a question asked with POST; it changes nothing",
 	"SetGroupOwners":               "owners manage members, which access reviews cover (§13.1)",
 	"ProvisionUserIglooDefinition": "builds what the person saved, within their own entitlements, and tells them (§13.4)",
 	"SendIglooMessage":             "a notice to an igloo's owner; it changes no setting or access",
@@ -778,7 +783,7 @@ var kindNames = map[string]string{ //nolint:gosec // G101: names of kinds of obj
 	"policy": "a policy", "group_policies": "a group's policies", "override": "a person's override",
 	"group_value": "a setting's value for a group", "settings": "settings", "role": "a role",
 	"role_assignment": "a role assignment", "group": "a group", "group_members": "a group's members", "group_quota": "a group's quotas", "usage_rates": "usage rates", "budget": "a group's budget",
-	"egress_set": "an egress set", "naming_rule": "a naming rule", "branch_protection_profile": "a branch protection profile", "repo_location": "a repository location", "repo_template": "a repository template", "package_registry": "a package registry", "package_profile": "a package profile", "ca_bundle": "a CA bundle", "pending_user": "an invitation", "ai_provider": "an AI provider", "secret": "a secrets catalogue entry", "data_source": "a data source", "template_version": "a template version",
+	"egress_set": "an egress set", "naming_rule": "a naming rule", "branch_protection_profile": "a branch protection profile", "repo_location": "a repository location", "repo_template": "a repository template", "package_registry": "a package registry", "package_profile": "a package profile", "ca_bundle": "a CA bundle", "pending_user": "an invitation", "ai_provider": "an AI provider", "ticket_integration": "a ticketing connection", "ticket_mapping": "a ticket mapping", "secret": "a secrets catalogue entry", "data_source": "a data source", "template_version": "a template version",
 	"runtime_version": "a runtime version", "status_component": "a component's state on the status page", "barrier": "an information barrier", "code_quality_profile": "a code-quality profile", "dlp_pattern": "a DLP pattern", "anomaly_rule": "an anomaly rule", "tutorial": "a tutorial", "legal_hold": "a legal hold", "support_access": "support access to someone's workspace",
 	"config_import": "a configuration import",
 }

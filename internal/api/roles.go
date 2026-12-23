@@ -376,6 +376,15 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ImportPendingUsers":       "users.preprovision",
 	"CreateAIProvider":         "settings.manage",
 	"ChangeAIProvider":         "settings.manage",
+	"ListTicketConnections":    "integrations.manage",
+	"GetTicketConnection":      "integrations.manage",
+	"CreateTicketConnection":   "integrations.manage",
+	"ChangeTicketConnection":   "integrations.manage",
+	"TestTicketConnection":     "integrations.manage",
+	"ListTicketMappings":       "integrations.manage",
+	"GetTicketMapping":         "integrations.manage",
+	"PutTicketMapping":         "integrations.manage",
+	"PreviewTicketMapping":     "integrations.manage",
 	"GetLearningReport":        "learning.report",
 	"ListAdminTutorials":       "learning.manage",
 	"PreviewTutorial":          "learning.manage",
@@ -401,6 +410,8 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ChangeAnomalyRule":        "alerts.manage",
 	"DeleteAnomalyRule":        "alerts.manage",
 	"ExportAnomalyRule":        "config.export",
+	"ExportTicketConnection":   "config.export",
+	"ExportTicketMapping":      "config.export",
 }
 
 // reachLists are the lists that show each caller what their role reaches,
@@ -428,7 +439,7 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	// Capacity lists only the people the role reaches; queue actions check the igloo's owner.
 	"GetCapacity": true, "CancelQueuedIgloo": true, "PromoteQueuedIgloo": true,
 	"ExportConfig":           true,
-	"ExportSettingsCategory": true, "ExportPolicy": true, "ExportGroup": true, "ExportRole": true, "ExportRoleAssignments": true, "ExportEgressSet": true, "ExportDataSource": true, "ExportPackageRegistry": true, "ExportPackageProfile": true, "ExportCABundle": true, "ExportCodeQualityProfile": true, "ExportAIProvider": true, "ExportDLPPattern": true, "ExportAnomalyRule": true, "ExportCatalogSecret": true, "ExportTemplate": true, "ExportAccessReview": true,
+	"ExportSettingsCategory": true, "ExportPolicy": true, "ExportGroup": true, "ExportRole": true, "ExportRoleAssignments": true, "ExportEgressSet": true, "ExportDataSource": true, "ExportPackageRegistry": true, "ExportPackageProfile": true, "ExportCABundle": true, "ExportCodeQualityProfile": true, "ExportAIProvider": true, "ExportDLPPattern": true, "ExportAnomalyRule": true, "ExportTicketConnection": true, "ExportTicketMapping": true, "ExportCatalogSecret": true, "ExportTemplate": true, "ExportAccessReview": true,
 	"ExportNamingRule": true, "ExportBranchProtectionProfile": true, "ExportRepoLocation": true, "ExportRepoTemplate": true, "ExportTutorial": true, "ExportPendingUser": true, "ListAdminSites": true}
 
 // barrierLess are the operations on a person that only contain or take away:
