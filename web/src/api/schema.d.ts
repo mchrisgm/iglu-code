@@ -743,7 +743,8 @@ export interface paths {
          * @description Checks the settings again against the signed-in person's entitlements
          *     (spec §6): a value beyond them answers 422 with each violation and
          *     records `settings.tamper`, since the dialog never offers one. The
-         *     template must be one the person may use (`igloos.allowed_templates`)
+         *     template must be one the person may use (`igloos.allowed_templates`,
+         *     for Windows `workspace.windows_templates`)
          *     and not blocked; each repository one they may clone. The igloo is
          *     queued at once and answered with 202; provisioning, enrolment and the
          *     first clones follow in the background. 409 `name_taken` when the
@@ -9438,8 +9439,9 @@ export interface paths {
         /**
          * List every template version.
          * @description Needs `policies.read` for any part of the organisation, so policy
-         *     editors can see what `igloos.allowed_templates` chooses from. By
-         *     template, newest build first, with how many igloos are on each version
+         *     editors can see what `igloos.allowed_templates` and
+         *     `workspace.windows_templates` choose from. By template,
+         *     newest build first, with how many igloos are on each version
          *     (spec §12.7).
          */
         get: operations["listTemplates"];
@@ -14398,7 +14400,8 @@ export interface components {
             /** @description The workspace apps the version ships (spec §12.15); an igloo made from it may run only these. */
             apps: ("vscode" | "jupyterlab" | "rstudio" | "terminal" | "desktop")[];
             /**
-             * @description In the person's `igloos.allowed_templates`, and of a kind in their
+             * @description In the person's `igloos.allowed_templates` (for Windows, in
+             *     `workspace.windows_templates`), and of a kind in their
              *     `workspace.kinds`; a blocked template is never offered. Team
              *     templates are listed only for whoever may use them.
              */

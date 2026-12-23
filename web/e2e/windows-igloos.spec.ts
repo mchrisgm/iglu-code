@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
-import { expect, overflow, removeIgloo, scan, settled, signInAs, test } from './helpers'
+import { expect, overflow, removeIgloo, scan, settled, signInAs, skipFirstRun, test } from './helpers'
 
 const checked = async (page: Page, name: string, project: string) => {
   await settled(page)
@@ -9,7 +9,7 @@ const checked = async (page: Page, name: string, project: string) => {
   if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/${name}-${project}.png` })
 }
 
-test('a Windows igloo is made, and its desktop takes keys, text and files', async ({ page, context }, testInfo) => {
+test('a Windows igloo is made, and its desktop takes keys, text and files', async ({ page, context, browser }, testInfo) => {
   test.slow()
   const project = testInfo.project.name
   const name = `${project}-model`
@@ -90,6 +90,13 @@ test('a Windows igloo is made, and its desktop takes keys, text and files', asyn
   await desk.keyboard.press('Control+Alt+Shift')
   await expect(desk.getByRole('button', { name: 'Clipboard' })).toBeFocused()
 
+  // Its page has no jobs and no hosting, which Windows igloos do not have yet.
+  await card.getByRole('link', { name, exact: true }).click()
+  const tabs = page.getByRole('navigation', { name: 'Views of this igloo' })
+  await expect(tabs.getByRole('link')).toHaveText(['Overview', 'Downloads'])
+  await expect(page.locator('[data-tour="igloo-recorded"]')).toContainText('What this igloo’s desktop shows is recorded')
+  await page.goBack()
+
   // Its owner stops it: the desktop says so, and offers to connect again.
   await card.getByRole('button', { name: 'Stop', exact: true }).click()
   await expect(desk.getByRole('heading', { name: 'The igloo is not running' })).toBeVisible({ timeout: 40_000 })
@@ -97,4 +104,40 @@ test('a Windows igloo is made, and its desktop takes keys, text and files', asyn
   await checked(desk, 'windows-desktop-ended', project)
   await desk.close()
   await removeIgloo(page, name)
+
+  // A command auditor watches what it showed, after saying why.
+  const auditor = await (await browser.newContext()).newPage()
+  await skipFirstRun(auditor)
+  await signInAs(auditor, 'Microsoft', 'Gina Gray')
+  await auditor.goto('/admin/command-audit')
+  const form = auditor.locator('[data-tour="command-audit-form"]')
+  await form.getByRole('combobox', { name: 'What' }).selectOption('Recordings of Windows desktops')
+  await form.getByLabel('Find a person').fill('Emil')
+  await form.getByRole('combobox', { name: 'Person' }).selectOption('Emil Ek')
+  await form.getByLabel('Reason').fill('Case 43: a file left the model')
+  await form.getByRole('button', { name: 'List recordings' }).click()
+  const recordings = auditor.getByRole('list', { name: 'Desktop recordings' })
+  const newest = recordings.getByRole('listitem').filter({ hasText: name }).first()
+  await expect(newest).toContainText('Emil Ek')
+  await newest.evaluate((e) => e.scrollIntoView({ block: 'center' }))
+  await checked(auditor, 'windows-recordings', project)
+  await newest.getByRole('button', { name: /^Watch/ }).click()
+  const player = auditor.getByRole('dialog', { name: `Desktop of ${name}` })
+  await expect(player.getByRole('button', { name: 'Pause' })).toBeVisible()
+  await player.getByRole('button', { name: 'Pause' }).click()
+  const position = player.getByRole('slider', { name: 'Position' })
+  await position.press('End')
+  await expect(position).toHaveAttribute('aria-valuetext', /^(\d+:\d\d) of \1$/)
+  // The practice desktop is blue, and an empty picture is not.
+  const colours = await player.locator('canvas').evaluateAll((all) =>
+    all.flatMap((c) => {
+      const canvas = c as HTMLCanvasElement
+      return canvas.width > 200 ? [[...canvas.getContext('2d')!.getImageData(canvas.width / 2, 200, 1, 1).data].join()] : []
+    }),
+  )
+  expect(colours.some((c) => !c.endsWith(',0') && c !== '0,0,0,255')).toBe(true)
+  await checked(auditor, 'windows-recording', project)
+  await player.getByRole('button', { name: 'Play' }).click()
+  await expect(player.getByRole('button', { name: 'Pause' })).toBeVisible()
+  await auditor.context().close()
 })

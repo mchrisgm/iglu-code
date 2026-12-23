@@ -103,7 +103,9 @@ function IglooOverview({ igloo, onChanged }: { igloo: Igloo; onChanged: () => vo
   const over = lifetimeOver(igloo.created_at, igloo.settings, new Date())
   const jobs = useWatched<IglooJobs>(`/api/igloos/${igloo.id}/jobs`, (d) => watchJobs(d.jobs))
   // Off in the person's policies hides jobs (spec §23.2), but not those saved before. An admin who may only look gets 404.
-  const noJobs = jobs.error?.status === 404 || (jobs.data?.limits.jobs === 'off' && jobs.data.jobs.length === 0)
+  // Windows igloos have neither jobs nor hosting (D-926).
+  const windows = igloo.workspace_kind === 'vm_windows'
+  const noJobs = windows || jobs.error?.status === 404 || (jobs.data?.limits.jobs === 'off' && jobs.data.jobs.length === 0)
   // What the repository's own file set up (spec §11.1), and the sites and jobs it suggests.
   const setup = useSetup(igloo.id, !!igloo.setup)
   const badge = badgeOf({ ...igloo, status, setup: igloo.setup && { ...igloo.setup, state: setup.data?.state ?? igloo.setup.state } })
@@ -159,9 +161,11 @@ function IglooOverview({ igloo, onChanged }: { igloo: Igloo; onChanged: () => vo
         <Link to={`/igloos/${igloo.id}`} aria-current={tab === 'hosting' || tab === 'jobs' || tab === 'downloads' ? undefined : 'page'}>
           Overview
         </Link>
-        <Link to={`/igloos/${igloo.id}?tab=hosting`} aria-current={tab === 'hosting' ? 'page' : undefined} data-tour="igloo-hosting-tab">
-          Hosting
-        </Link>
+        {!windows && (
+          <Link to={`/igloos/${igloo.id}?tab=hosting`} aria-current={tab === 'hosting' ? 'page' : undefined} data-tour="igloo-hosting-tab">
+            Hosting
+          </Link>
+        )}
         {!noJobs && (
           <Link to={`/igloos/${igloo.id}?tab=jobs`} aria-current={tab === 'jobs' ? 'page' : undefined} data-tour="igloo-jobs-tab">
             Jobs

@@ -811,9 +811,52 @@
   min-width: 0;
 }
 
+.command-audit__what,
 .command-audit__reason,
 .command-audit__form > .page__actions {
   grid-column: 1 / -1;
+}
+
+.command-audit__what {
+  max-width: 24rem;
+}
+
+.command-audit__recording {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+/* As wide as the dialog, in the picture's own shape. */
+.desktop-player__screen:not([hidden]) {
+  display: grid;
+  place-content: center;
+  overflow: hidden;
+  width: 100%;
+  max-height: calc(100dvh - 14rem);
+  background: var(--color-bg-inverse);
+}
+
+.desktop-player__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.desktop-player__controls input {
+  flex: 1 1 10rem;
+  min-width: 0;
+  min-height: 1.5rem;
+  accent-color: var(--color-accent-solid);
+}
+
+.desktop-player__time {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
 }
 
 .command-audit__count {

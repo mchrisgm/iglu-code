@@ -4,6 +4,7 @@ import type { SVGProps } from 'react'
 const paths = {
   play: 'M5 3.5v9l7-4.5z',
   stop: 'M4.5 4.5h7v7h-7z',
+  pause: 'M5.5 3.5v9M10.5 3.5v9',
   alert: 'M8 2.5 14 13H2zM8 6.5v3M8 11.2v.1',
   info: 'M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12zM8 7.5v3.5M8 5v.1',
   close: 'M4 4l8 8M12 4l-8 8',

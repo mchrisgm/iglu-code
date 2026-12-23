@@ -104,6 +104,9 @@ export const getJSON = async <T>(path: string, headers?: Record<string, string>)
 /** Reads an answer that is plain text, such as a job's log. */
 export const getText = async (path: string): Promise<string> => (await call(path)).text()
 
+/** Reads an answer that is a file, such as a recording. */
+export const getBlob = async (path: string, headers: Record<string, string>): Promise<Blob> => (await call(path, { headers })).blob()
+
 /** Sends a request that changes something. The server checks its Origin. */
 export const post = async (path: string): Promise<void> => {
   await call(path, { method: 'POST' })

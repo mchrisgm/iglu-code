@@ -305,7 +305,7 @@ export function DataSourceForm({ draft, isNew, edit, failed, slugTouched, touchS
           maxLength={48}
           spellCheck={false}
           required
-          help="Rules, igloos and files name the source by it, as in /mnt/drives/<slug>. It can’t be changed later."
+          help="Rules, igloos and files name the source by it, as in /mnt/drives/<slug>; Windows igloos show a drive under a letter. It can’t be changed later."
           error={failed('slug')}
           onChange={(e) => {
             touchSlug()

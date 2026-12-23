@@ -15979,7 +15979,8 @@ type TemplateCVE struct {
 // TemplateChoice The version of a template new igloos get: the newest that is not
 // blocked, or the newest when every version is (spec §12.7).
 type TemplateChoice struct {
-	// Allowed In the person's `igloos.allowed_templates`, and of a kind in their
+	// Allowed In the person's `igloos.allowed_templates` (for Windows, in
+	// `workspace.windows_templates`), and of a kind in their
 	// `workspace.kinds`; a blocked template is never offered. Team
 	// templates are listed only for whoever may use them.
 	Allowed bool `json:"allowed"`

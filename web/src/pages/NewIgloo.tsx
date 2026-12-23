@@ -360,7 +360,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
   const askFor = (r: Refused) => {
     const def = settingDef(r.field)
     // A file may name a template by its flavour; a request names it by its id.
-    const values = r.field === 'igloos.allowed_templates' ? r.values.map((v) => choices.templates.find((t) => t.id === v || t.flavour === v)?.id ?? v) : r.values
+    const values = r.field === 'igloos.allowed_templates' || r.field === 'workspace.windows_templates' ? r.values.map((v) => choices.templates.find((t) => t.id === v || t.flavour === v)?.id ?? v) : r.values
     if (def) setAsking({ def, value: askValue(def.type, ents.get(def.key)?.value, { ...r, values }) })
   }
   // Name it after the first repository until the person names it, by their
