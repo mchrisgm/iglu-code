@@ -94,6 +94,10 @@ const PackageRegistryPage = page(() => import('./pages/PackageRegistries'), 'Pac
 const OverridePage = page(() => import('./pages/Overrides'), 'OverridePage')
 const Overrides = page(() => import('./pages/Overrides'), 'Overrides')
 const Audit = page(() => import('./pages/Audit'), 'Audit')
+const Alerts = page(() => import('./pages/Alerts'), 'Alerts')
+const AlertPageView = page(() => import('./pages/Alerts'), 'AlertPageView')
+const AlertRules = page(() => import('./pages/AlertRules'), 'AlertRules')
+const AlertRulePage = page(() => import('./pages/AlertRules'), 'AlertRulePage')
 const Live = page(() => import('./pages/Live'), 'Live')
 const Capacity = page(() => import('./pages/Capacity'), 'Capacity')
 const Cluster = page(() => import('./pages/Cluster'), 'Cluster')
@@ -244,6 +248,11 @@ function App() {
         <Route path="admin/audit" element={<Audit />} />
         <Route path="admin/system" element={<SystemStatus />} />
         <Route path="admin/live" element={<Live />} />
+        <Route path="admin/alerts" element={<Alerts />} />
+        <Route path="admin/alerts/rules" element={<AlertRules />} />
+        <Route path="admin/alerts/rules/:id" element={<AlertRulePage />} />
+        <Route path="admin/alerts/rules/:id/history" element={<HistoryPage kind="anomaly_rule" />} />
+        <Route path="admin/alerts/:id" element={<AlertPageView />} />
         <Route path="admin/capacity" element={<Capacity />} />
         <Route path="admin/cluster" element={<Cluster />} />
         <Route path="admin/backups" element={<AdminBackups />} />
