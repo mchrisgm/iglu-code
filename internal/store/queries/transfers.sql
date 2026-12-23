@@ -48,7 +48,8 @@ SELECT name FROM igloos WHERE owner_id = @owner_id;
 
 -- name: TransferIgloo :one
 -- Gives an igloo to someone else (spec §25.2), with the settings they may
--- have, unless its settings changed since those were worked out. What was its
+-- have, unless its settings changed since those were worked out, or it was put
+-- on hold or cut off from the network on its way. What was its
 -- owner's alone goes: the project unless they are in it, a finish that waits
 -- for jobs, and what Iglu knows it delivered, so that the next start delivers
 -- theirs. A pull request igloo becomes a normal one, which nothing cleans up.
@@ -56,8 +57,16 @@ UPDATE igloos i SET owner_id = @to_user_id, name = @name, settings_json = @setti
     kind = 'normal', moved_from = NULL, finish_after_jobs = NULL, delivered_secrets = '{}', data_files_hash = '',
     project_id = CASE WHEN EXISTS (SELECT 1 FROM projects p WHERE p.id = i.project_id AND (p.owner_id = @to_user_id
         OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = @to_user_id))) THEN i.project_id END
-WHERE i.id = @id AND i.owner_id = @from_user_id AND i.settings_json = @was
+WHERE i.id = @id AND i.owner_id = @from_user_id AND i.settings_json = @was AND NOT i.legal_hold AND i.network_cut_at IS NULL
 RETURNING *;
+
+-- name: ForgetPersonalEvents :exec
+-- An igloo's timeline goes to its new owner, without what it says of the
+-- previous one: their editor settings and dotfiles, alerts about them, and what
+-- setup steps printed.
+WITH printed AS (UPDATE igloo_events e SET data_json = e.data_json - 'output' WHERE e.igloo_id = @igloo_id AND e.kind = 'setup.step_ended')
+DELETE FROM igloo_events d WHERE d.igloo_id = @igloo_id
+    AND (d.kind LIKE 'dotfiles.%' OR d.kind IN ('settings.imported', 'settings.extensions', 'settings.not_saved', 'settings.failed', 'alert.raised'));
 
 -- name: DetachAllData :exec
 DELETE FROM data_attachments WHERE igloo_id = @igloo_id;

@@ -137,6 +137,20 @@ func (q *Queries) ExpireTransferOffers(ctx context.Context, now pgtype.Timestamp
 	return items, nil
 }
 
+const forgetPersonalEvents = `-- name: ForgetPersonalEvents :exec
+WITH printed AS (UPDATE igloo_events e SET data_json = e.data_json - 'output' WHERE e.igloo_id = $1 AND e.kind = 'setup.step_ended')
+DELETE FROM igloo_events d WHERE d.igloo_id = $1
+    AND (d.kind LIKE 'dotfiles.%' OR d.kind IN ('settings.imported', 'settings.extensions', 'settings.not_saved', 'settings.failed', 'alert.raised'))
+`
+
+// An igloo's timeline goes to its new owner, without what it says of the
+// previous one: their editor settings and dotfiles, alerts about them, and what
+// setup steps printed.
+func (q *Queries) ForgetPersonalEvents(ctx context.Context, iglooID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, forgetPersonalEvents, iglooID)
+	return err
+}
+
 const iglooNamesOf = `-- name: IglooNamesOf :many
 SELECT name FROM igloos WHERE owner_id = $1
 `
@@ -335,7 +349,7 @@ UPDATE igloos i SET owner_id = $1, name = $2, settings_json = $3, billing_group_
     kind = 'normal', moved_from = NULL, finish_after_jobs = NULL, delivered_secrets = '{}', data_files_hash = '',
     project_id = CASE WHEN EXISTS (SELECT 1 FROM projects p WHERE p.id = i.project_id AND (p.owner_id = $1
         OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = $1))) THEN i.project_id END
-WHERE i.id = $5 AND i.owner_id = $6 AND i.settings_json = $7
+WHERE i.id = $5 AND i.owner_id = $6 AND i.settings_json = $7 AND NOT i.legal_hold AND i.network_cut_at IS NULL
 RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, data_files_hash, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json, scm_providers, save_points_bytes, finish_after_jobs, backups_bytes, backup_gap_since, duplicate_from, import_node, archived_at, archive_vmid, archive_node, archive_ip, archive_bytes, archive_notice, archive_notice_at, archive_is_backup, vmid_at
 `
 
@@ -350,7 +364,8 @@ type TransferIglooParams struct {
 }
 
 // Gives an igloo to someone else (spec §25.2), with the settings they may
-// have, unless its settings changed since those were worked out. What was its
+// have, unless its settings changed since those were worked out, or it was put
+// on hold or cut off from the network on its way. What was its
 // owner's alone goes: the project unless they are in it, a finish that waits
 // for jobs, and what Iglu knows it delivered, so that the next start delivers
 // theirs. A pull request igloo becomes a normal one, which nothing cleans up.

@@ -51,16 +51,20 @@ without access.
 
 1. Iglu cancels the igloo's jobs, stops it and saves it. An igloo in the archive needs neither.
 2. In one step it gets its new owner, billing group and settings. Its agent's token is revoked, its data
-   sources are detached, its jobs are deleted and its sites are taken offline. Its shares end, and so does
-   support access to it. The previous owner's download requests for it end, and so do their sessions in it.
-3. The previous owner has no access from that moment. The igloo stays stopped until the new owner starts it.
+   sources are detached and its jobs are deleted. Its shares end, and so does support access to it. The previous
+   owner's download requests for it end, and so do their sessions in it. Its timeline stays, without what it says of
+   the previous owner: their editor settings and dotfiles, alerts about them, and what setup steps printed.
+3. Its sites are taken offline.
+
+The previous owner has no access from step 2 on. The igloo stays stopped until the new owner starts it.
 
 If the recipient has an igloo of the same name, the igloo gets a number, such as `risk-model-2`. An igloo for a
 pull request becomes an ordinary one. The project it was in is kept only when the recipient is in that
 project too.
 
-If something fails before step 2, the igloo stays with its owner and the offer stays open. The recipient gets
-a notice that says what went wrong and can accept again.
+If something fails before or during step 2, the igloo stays with its owner, with its sites, and the offer stays open.
+So it does when an admin puts the igloo on legal hold or cuts it off from the network meanwhile. The recipient gets a
+notice that says what went wrong and can accept again.
 
 ## What stays on the disk
 

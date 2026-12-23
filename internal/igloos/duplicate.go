@@ -91,7 +91,7 @@ func Copyable(ig Igloo, done string) error {
 	switch {
 	case ig.Practice:
 		return &Refusal{"practice", "A practice igloo can't be " + done + "."}
-	case ig.Status == "quarantined" || string(ig.QuarantineJson) != "{}":
+	case ig.Status == "quarantined" || string(ig.QuarantineJson) != "{}" || ig.NetworkCutAt.Valid:
 		return &Refusal{"kept", "This igloo is under review by IT."}
 	case ig.Status == "archived":
 		return &Refusal{"archived", "This igloo is in the archive, so it can't be " + done + ". Resume it first."}
@@ -210,17 +210,18 @@ func besideSource(ctx context.Context, q *store.Queries, from []byte) (string, e
 }
 
 // copyDisk makes req's container a full clone of c's igloo, for the igloo
-// onto with a disk of diskGB, and returns the node it is on. The source is
+// onto of owner with a disk of diskGB, and returns the node it is on. The source is
 // saving meanwhile, and goes back to what it was. waiting is called now and
 // then until it is done.
-// shortcut: should the server die while a running igloo is copied, recovery
-// puts that igloo in error, as after any save, and its owner restarts it.
-func (s *Service) copyDisk(ctx context.Context, onto pgtype.UUID, c CopyOf, diskGB int, req proxmox.CloneRequest, waiting func() error) (string, error) {
+func (s *Service) copyDisk(ctx context.Context, onto, owner pgtype.UUID, c CopyOf, diskGB int, req proxmox.CloneRequest, waiting func() error) (string, error) {
 	node := "" // set once the clone is made, whatever becomes of the source after
 	a := &action{
 		name: "copy", from: copyable, to: "saving", detail: copyingTo + strings.TrimPrefix(req.Hostname, "iglu-"), limit: longTask + time.Hour, quiet: true,
 		details: map[string]any{"duplicate": onto.String(), "save_point": c.SavePoint}, ended: make(chan error, 1),
 		check: func(ctx context.Context, ig Igloo) error {
+			if ig.OwnerID != owner { // handed over since the copy was asked for
+				return &Refusal{"no_igloo", "It has a new owner."}
+			}
 			need, err := s.copySource(ctx, ig, c.SavePoint, c.Stop)
 			if err == nil && need > diskGB {
 				err = diskTooSmall(ig.Name, need)
@@ -297,6 +298,8 @@ func (s *Service) copyDisk(ctx context.Context, onto pgtype.UUID, c CopyOf, disk
 
 // atRest runs f while an igloo's container is stopped and without network
 // drives, and starts it again if it ran. A failure of f does it no harm.
+// shortcut: should the server die meanwhile, for a copy or an export, recovery
+// puts the igloo in error, as after any save, and its owner restarts it.
 func (s *Service) atRest(ctx context.Context, ig Igloo, was string, f func() error) error {
 	if was == "running" {
 		if err := s.stopWork(ctx, ig); err != nil {

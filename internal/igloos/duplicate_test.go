@@ -259,7 +259,11 @@ func TestWhatCannotBeDuplicatedSaysWhy(t *testing.T) {
 			t.Errorf("duplicating one that is %s = %v", status, err)
 		}
 	}
-	f.exec(t, `UPDATE igloos SET status = 'running', archived_at = NULL, archive_ref = '', practice = true, practice_tutorial = 'x' WHERE id = $1`, id)
+	f.exec(t, `UPDATE igloos SET status = 'running', archived_at = NULL, archive_ref = '', network_cut_at = now() WHERE id = $1`, id)
+	if code := f.refusedCopy(t, id, "", false); code != "kept" {
+		t.Errorf("one cut off from the network: %s", code)
+	}
+	f.exec(t, `UPDATE igloos SET network_cut_at = NULL, practice = true, practice_tutorial = 'x' WHERE id = $1`, id)
 	if code := f.refusedCopy(t, id, "", false); code != "practice" {
 		t.Errorf("a practice igloo: %s", code)
 	}
@@ -383,6 +387,29 @@ func TestABusySourceIsWaitedFor(t *testing.T) {
 		if got, reason := f.statusOf(t, made.ID); got != "error" || !strings.Contains(reason, want) {
 			t.Errorf("with the source %s: %s (%s)", status, got, reason)
 		}
+	}
+}
+
+// It was asked for as the igloo was on its way to someone else.
+func TestAnIglooThatChangedHandsIsNotCopiedForItsPreviousOwner(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id := f.built(t, &dialled{})
+	made, err := f.Create(ctx, audit.Event{}, f.asked(t, id, "", false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `UPDATE igloos SET owner_id = $2 WHERE id = $1`, id, f.person(t, "Rita"))
+	p := NewProvisioner(f.Service, testNetwork, "iglu", "local-zfs")
+	if _, err := p.Next(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	if status, reason := f.statusOf(t, made.ID); status != "error" || !strings.Contains(reason, "has a new owner") {
+		t.Errorf("the duplicate is %s (%s)", status, reason)
+	}
+	if ig := f.get(t, id); ig.Status != "running" {
+		t.Errorf("the source is %s", ig.Status)
 	}
 }
 

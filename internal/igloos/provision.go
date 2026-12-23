@@ -347,7 +347,7 @@ func (b *build) run(ctx context.Context) error {
 	}
 	err = b.do(ctx, step, detail, func() error {
 		if dup != nil {
-			node, err = svc.copyDisk(ctx, b.id, *dup, size.DiskGB, clone, func() error {
+			node, err = svc.copyDisk(ctx, b.id, plan.OwnerID, *dup, size.DiskGB, clone, func() error {
 				return q.SetIglooDetail(ctx, store.SetIglooDetailParams{ID: b.id, Status: b.status, Detail: detail})
 			})
 			return err

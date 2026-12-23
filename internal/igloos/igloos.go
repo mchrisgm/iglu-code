@@ -58,8 +58,8 @@ type Service struct {
 	// configure starts at once.
 	Enrolled func()
 	// EndSites, if set, ends an igloo's hosted sites before it is deleted or
-	// handed over, so their names go on cooldown (spec §24.6). Their owner is
-	// told why.
+	// once it was handed over, so their names go on cooldown (spec §24.6).
+	// Their owner is told why.
 	EndSites func(ctx context.Context, igloo pgtype.UUID, why string) error
 	// Dial reaches an igloo's agent (DialAgent outside tests and mock mode).
 	Dial Dialer

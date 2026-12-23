@@ -44,8 +44,8 @@ notebook. Iglu cannot know what those are.
 - **An igloo that runs with network drives** is always stopped for the copy and started again after, because
   Proxmox does not clone a container that has folders of its node mounted. For the same reason a save point
   that was taken with drives connected cannot be copied.
-- An igloo in quarantine or in the archive, a practice igloo, and one that is busy with something else cannot be
-  copied.
+- An igloo in quarantine or in the archive, one cut off from the network by an emergency stop, a practice igloo,
+  and one that is busy with something else cannot be copied.
 
 The original must run an agent from a template version built with this version of Iglu or later. The copy of one
 with an older agent does not connect and ends in **Error**: move the original to a newer template version

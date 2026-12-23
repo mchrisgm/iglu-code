@@ -342,11 +342,6 @@ func (s *Service) setAside(ctx context.Context, ig Igloo, was string) error {
 // handOver gives a stopped igloo to the recipient of an offer, with nothing
 // of what was its previous owner's alone.
 func (s *Service) handOver(ctx context.Context, ig Igloo, o Offer, to Recipient, by audit.Event) (Igloo, error) {
-	if s.EndSites != nil {
-		if err := s.EndSites(ctx, ig.ID, "Its igloo has a new owner."); err != nil {
-			return ig, err
-		}
-	}
 	var moved Igloo
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
@@ -366,6 +361,8 @@ func (s *Service) handOver(ctx context.Context, ig Igloo, o Offer, to Recipient,
 		}
 		if err := errors.Join(
 			revokeAgentToken(ctx, q, moved),
+			q.ClearIglooWait(ctx, ig.ID), // an archived one's owner may have asked for it back
+			q.ForgetPersonalEvents(ctx, ig.ID),
 			q.DetachAllData(ctx, ig.ID),
 			q.EndIglooSharing(ctx, ig.ID),
 			q.EndIglooSessions(ctx, ig.ID),
@@ -394,6 +391,11 @@ func (s *Service) handOver(ctx context.Context, ig Igloo, o Offer, to Recipient,
 	})
 	if err != nil {
 		return ig, err
+	}
+	if s.EndSites != nil {
+		if err := s.EndSites(ctx, ig.ID, "Its igloo has a new owner."); err != nil { // hosting's next pass ends them
+			slog.WarnContext(ctx, "a transferred igloo's sites are not ended yet", "event", "igloo.transfer_sites_left", "igloo_id", ig.ID.String(), "error", err.Error())
+		}
 	}
 	s.relabel(ctx, moved)
 	s.tellOf(ctx, o, moved.OwnerID, "info", moved.Name+" is yours now", "Its files and save points came along. Its secrets, data sources, jobs, shares and sites did not.")

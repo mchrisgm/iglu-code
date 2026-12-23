@@ -14,6 +14,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -127,6 +128,10 @@ func TestAnAcceptedIglooIsSavedAndChangesHandsWithoutWhatWasItsOwners(t *testing
 	f.exec(t, `INSERT INTO support_sessions (igloo_id, user_id, level, reason, security_investigation, created_at, expires_at) VALUES ($1, $2, 'workspace', 'Help', false, now(), now() + interval '1 hour')`, id, helper)
 	f.exec(t, `UPDATE igloos SET delivered_secrets = '{K}', data_files_hash = 'h', kind = 'pr', finish_after_jobs = '{}', settings_json = settings_json || '{"igloos.cores": 8}' WHERE id = $1`, id)
 
+	f.exec(t, `INSERT INTO igloo_events (igloo_id, kind, data_json) VALUES ($1, 'dotfiles.applied', '{"repo": "olga/dotfiles", "output": "hello Olga"}'),
+		($1, 'settings.extensions', '{"installed": ["olga.theme"]}'), ($1, 'alert.raised', '{"what": "Odd hours"}'), ($1, 'settings.edited', '{"keys": ["igloos.cores"]}'),
+		($1, 'setup.step_ended', '{"name": "Install", "result": "done", "run": "r", "output": "hello Olga"}')`, id)
+
 	o, to := f.offered(t, id)
 	if ig := f.get(t, id); ig.OwnerID.String() != f.owner || ig.Status != "running" || o.ByName != "Olga Owner" || o.ToName != "Rita" {
 		t.Fatalf("offering already changed the igloo: %s %s, %+v", ig.OwnerID, ig.Status, o)
@@ -155,11 +160,15 @@ func TestAnAcceptedIglooIsSavedAndChangesHandsWithoutWhatWasItsOwners(t *testing
 		"downloads still usable": `SELECT count(*) FROM download_requests WHERE igloo_id = $1 AND status <> 'expired'`,
 		"shares":                 `SELECT count(*) FROM shares WHERE igloo_id = $1`,
 		"support sessions":       `SELECT count(*) FROM support_sessions WHERE igloo_id = $1`,
+		"personal events":        `SELECT count(*) FROM igloo_events WHERE igloo_id = $1 AND (kind IN ('dotfiles.applied', 'settings.extensions', 'alert.raised') OR data_json::text LIKE '%Olga%')`,
 		"open offers":            `SELECT count(*) FROM transfer_offers WHERE igloo_id = $1 AND status <> 'accepted'`,
 	} {
 		if n := f.count(t, sql, id); n != 0 {
 			t.Errorf("%d %s left (job %s, run %s)", n, what, job, run)
 		}
+	}
+	if n := f.count(t, `SELECT count(*) FROM igloo_events WHERE igloo_id = $1 AND kind IN ('settings.edited', 'setup.step_ended')`, id); n != 2 {
+		t.Errorf("%d of the 2 events about the igloo itself are left", n)
 	}
 	c, _ := f.fake.Container(int(ig.Vmid.Int32))
 	if len(c.Snapshots) != 2 || c.Status != "stopped" {
@@ -217,8 +226,10 @@ func TestIgloosAreHandedOverFromEveryStoppedState(t *testing.T) {
 	f := newFixture(t, 20000, 20099)
 	id := f.archived(t, &dialled{})
 	o, to := f.offered(t, id)
-	if ig := f.accepted(t, o, to); ig.Status != "archived" || ig.OwnerID.String() != to.ID {
-		t.Errorf("an archived one is %s, of %s", ig.Status, ig.OwnerID)
+	// Its owner asked for it back, and it waits for room.
+	f.exec(t, `UPDATE igloos SET wait_action = 'resume', wait_since = now(), wait_until = now() + interval '1 hour', wait_reason = 'The team is full.' WHERE id = $1`, id)
+	if ig := f.accepted(t, o, to); ig.Status != "archived" || ig.OwnerID.String() != to.ID || ig.WaitAction.Valid {
+		t.Errorf("an archived one is %s, of %s, and waits to %s", ig.Status, ig.OwnerID, ig.WaitAction.String)
 	}
 }
 
@@ -273,6 +284,29 @@ func TestARecipientNeedsRoomForTheIgloo(t *testing.T) {
 	}
 }
 
+// whileSaved is a Proxmox that lets something happen before each save point.
+type whileSaved struct {
+	*proxmox.Fake
+	happens func()
+}
+
+func (w whileSaved) Snapshot(ctx context.Context, node string, vmid int, name, note string) (string, error) {
+	w.happens()
+	return w.Fake.Snapshot(ctx, node, vmid, name, note)
+}
+
+func TestAnIglooHeldWhileItIsHandedOverStays(t *testing.T) {
+	for _, hold := range []string{"legal_hold = true", "network_cut_at = now()"} {
+		f := newFixture(t, 20000, 20099)
+		id := f.built(t, &dialled{})
+		o, to := f.offered(t, id)
+		f.pve = whileSaved{f.fake, func() { f.exec(t, "UPDATE igloos SET "+hold+" WHERE id = $1", id) }} //nolint:gosec // the cases above
+		if ig := f.accepted(t, o, to); ig.OwnerID.String() != f.owner || ig.Status != "stopped" {
+			t.Errorf("with %s it is %s, of %s", hold, ig.Status, ig.OwnerID)
+		}
+	}
+}
+
 func TestAFailedHandOverLeavesTheIglooWithItsOwner(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, 20000, 20099)
@@ -282,8 +316,11 @@ func TestAFailedHandOverLeavesTheIglooWithItsOwner(t *testing.T) {
 
 	// Another igloo of theirs takes the last place while it is being saved.
 	to.MaxIgloos = 1
-	f.EndSites = func(context.Context, pgtype.UUID, string) error {
+	f.pve = whileSaved{f.fake, func() {
 		f.exec(t, `UPDATE igloos SET owner_id = $2 WHERE id = $1`, f.igloo(t, "quick", "stopped", 0, 0), to.ID)
+	}}
+	f.EndSites = func(context.Context, pgtype.UUID, string) error {
+		t.Error("its sites were taken offline")
 		return nil
 	}
 	if _, err := f.AcceptOffer(ctx, o, to, noJobs, as(to.ID)); err != nil {
@@ -304,7 +341,7 @@ func TestAFailedHandOverLeavesTheIglooWithItsOwner(t *testing.T) {
 
 	// It can be accepted again once there is room.
 	f.later(time.Second) // for the save point's name
-	to.MaxIgloos, f.EndSites = 3, nil
+	to.MaxIgloos, f.EndSites, f.pve = 3, nil, f.fake
 	if ig := f.accepted(t, o, to); ig.OwnerID.String() != to.ID || ig.Status != "saved" {
 		t.Errorf("accepted again it is %s (%s), of %s", ig.Status, ig.Error, ig.OwnerID)
 	}
