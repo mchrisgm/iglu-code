@@ -3,6 +3,7 @@ package igloos
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -73,6 +74,19 @@ func TestPlacementFiltersThenPrefersTheEmptiestNode(t *testing.T) {
 	helped := []nodeLoad{node("a", 16, 0, nil), node("b", 16, 10, func(n *nodeLoad) { n.hostd = true })}
 	if p, _ := place(helped, need{cores: 1, spot: spot{drives: true}}, "tank", 3, 1, now); p.node != "b" || !strings.Contains(p.why, "a (no iglu-hostd to mount its drives)") {
 		t.Errorf("drives = %+v", p)
+	}
+
+	// While encryption is required, a node whose storage was not found
+	// encrypted takes no new igloo and no moved one; what is there may stay.
+	open := []nodeLoad{node("a", 16, 0, func(n *nodeLoad) { n.open, n.TemplateVmids = true, []int32{9000} }), node("b", 16, 30, nil)}
+	if p, _ := place(open, need{cores: 1, spot: spot{template: 9000}}, "tank", 3, 1, now); p.node != "b" || !strings.Contains(p.why, "a (storage not found encrypted in the last 7 days)") {
+		t.Errorf("encryption required = %+v", p)
+	}
+	if p, _ := place(open, need{cores: 1, spot: spot{current: "a"}}, "tank", 3, 1, now); p.node != "a" {
+		t.Errorf("an igloo that is there already = %+v", p)
+	}
+	if p, wait := place(open[:1], need{cores: 1, spot: spot{current: "b"}}, "tank", 3, 1, now); p.node != "" || wait != "Waiting for a node that can take it: a (storage not found encrypted in the last 7 days)." {
+		t.Errorf("a move there = %+v %q", p, wait)
 	}
 
 	// Full nodes make it wait for capacity.
@@ -198,4 +212,50 @@ func TestNPlusOneKeepsRoomForTheBusiestNode(t *testing.T) {
 	if got := create("fits"); got.Status == "waiting" {
 		t.Errorf("without N+1 10 of 12 cores fit: %q", got.WaitReason)
 	}
+}
+
+// While encrypted storage is required, a new igloo waits for a node whose
+// storage was found so, and before Iglu knows of any node too (spec §18).
+func TestANewIglooWaitsForEncryptedStorage(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	f.templates(t, store.UpsertTemplateParams{ID: "base", Version: "2026.12.1", Name: "Base", Flavour: "base", Status: "current", Vmid: 9000})
+	f.Settings = settingsMap{"cluster.pve_storage": "tank"}
+	var encrypted []string
+	f.Encrypted = func(_ context.Context, storage string) (bool, []string, error) {
+		if storage != "tank" {
+			t.Errorf("asked about the storage %q", storage)
+		}
+		return true, encrypted, nil
+	}
+	create := func(name, reason string) {
+		t.Helper()
+		ig, err := f.Create(ctx, audit.Event{Actor: audit.Actor{UserID: f.owner}}, NewIgloo{Owner: f.owner, Name: name, Template: "base", MaxIgloos: 5, MaxRunning: 5,
+			Settings: map[string]json.RawMessage{"igloos.cores": json.RawMessage("2"), "igloos.memory_mb": json.RawMessage("2048"), "igloos.disk_gb": json.RawMessage("8")}})
+		if err != nil || ig.Status != "waiting" || !strings.Contains(ig.WaitReason, reason) {
+			t.Errorf("%s: %s %q, %v", name, ig.Status, ig.WaitReason, err)
+		}
+	}
+	create("first", "Waiting until Iglu has seen the cluster")
+	if _, err := f.pool.Exec(ctx, `
+		INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, last_seen, storage_ids, shared_storage_ids, template_vmids)
+		VALUES ('pve-mock', true, 4, 16384, 1000, 0, now(), now(), '{tank}', '{tank}', '{9000}')`); err != nil {
+		t.Fatal(err)
+	}
+	queued := func() (n int) {
+		t.Helper()
+		if err := errors.Join(f.AdmitWaiting(ctx), f.pool.QueryRow(ctx, `SELECT count(*) FROM igloos WHERE status = 'queued'`).Scan(&n)); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := queued(); n != 0 {
+		t.Errorf("%d igloos went to an unchecked storage", n)
+	}
+	encrypted = []string{"pve-mock"}
+	if n := queued(); n != 1 {
+		t.Errorf("%d igloos were let in, want 1", n)
+	}
+	encrypted = nil
+	create("second", "pve-mock (storage not found encrypted in the last 7 days)")
 }

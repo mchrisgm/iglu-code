@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -369,7 +370,10 @@ func (s *Service) admitHost(ctx context.Context, q *store.Queries, self, owner p
 		return &wait{reason: fmt.Sprintf("Waiting for capacity: %d of %d igloos are running.", used.RunningIgloos, running)}, placement{}, nil
 	}
 	if len(nodes) == 0 {
-		return nil, placement{}, nil
+		if required, _, err := s.encrypted(ctx); err != nil || !required {
+			return nil, placement{}, err
+		}
+		return &wait{reason: "Waiting until Iglu has seen the cluster: only a node with encrypted storage may take it."}, placement{}, nil
 	}
 	var cores, memMB, diskGB int64
 	for _, nd := range nodes {
@@ -408,20 +412,39 @@ func (s *Service) admitHost(ctx context.Context, q *store.Queries, self, owner p
 			return &wait{reason: fmt.Sprintf("Waiting for capacity: the cluster has %d of %d %s committed%s.", r.used, r.limit, r.unit, why)}, placement{}, nil
 		}
 	}
+	loads, err := s.loadsOf(ctx, nodes, committed)
+	if err != nil {
+		return nil, placement{}, err
+	}
 	storage, _, _ := s.placing()
-	p, why := place(s.loadsOf(nodes, committed), n, storage, cpu, mem, s.Now())
+	p, why := place(loads, n, storage, cpu, mem, s.Now())
 	if why != "" {
 		return &wait{reason: why}, p, nil
 	}
 	return nil, p, nil
 }
 
-// loadsOf joins each node with what running igloos have taken of it, and
-// whether it can mount drives: any node can when drives are not set up.
-func (s *Service) loadsOf(nodes []store.CapacityNode, committed []store.NodeCommitmentsRow) []nodeLoad {
+// encrypted is Encrypted for the igloo storage.
+func (s *Service) encrypted(ctx context.Context) (required bool, nodes []string, err error) {
+	if s.Encrypted == nil {
+		return false, nil, nil
+	}
+	storage, _, _ := s.placing()
+	return s.Encrypted(ctx, storage)
+}
+
+// loadsOf joins each node with what running igloos have taken of it, whether
+// it can mount drives (any node can when drives are not set up), and whether
+// its storage may take a disk.
+func (s *Service) loadsOf(ctx context.Context, nodes []store.CapacityNode, committed []store.NodeCommitmentsRow) ([]nodeLoad, error) {
+	required, encrypted, err := s.encrypted(ctx)
+	if err != nil {
+		return nil, err
+	}
 	loads := make([]nodeLoad, len(nodes))
 	for i, nd := range nodes {
 		loads[i].CapacityNode = nd
+		loads[i].open = required && !slices.Contains(encrypted, nd.Node)
 		loads[i].hostd = s.Drives == nil
 		if !loads[i].hostd {
 			_, err := s.Drives.Hosts.For(nd.Node)
@@ -433,7 +456,7 @@ func (s *Service) loadsOf(nodes []store.CapacityNode, committed []store.NodeComm
 			}
 		}
 	}
-	return loads
+	return loads, nil
 }
 
 // placing is the igloo storage and overcommit ratios placement weighs; no
