@@ -27,7 +27,7 @@ type Decision struct {
 }
 
 // decide has Iglu take what the ticket says, or answers on the ticket why it
-// does not. It answers a decision once: one that Iglu refused counts again
+// does not, and returns the event of either. It answers a decision once: one that Iglu refused counts again
 // only after the ticket changed.
 func (w *work) decide(ctx context.Context, seen sight, row store.TicketRequestRow) ([]audit.Event, error) {
 	key := fmt.Sprintf("%x", sha256.Sum256(fmt.Append(nil, seen.Decision, seen.By)))
@@ -47,7 +47,6 @@ func (w *work) decide(ctx context.Context, seen sight, row store.TicketRequestRo
 			return nil, fmt.Errorf("ticketing: take the decision of %s: %w", w.l.Number, err)
 		}
 	}
-	w.rest(0) // go on at once
 	outcome, details := audit.Success, map[string]any{"decision": seen.Decision}
 	if no != nil {
 		outcome, details["error"] = audit.Denied, no.Code

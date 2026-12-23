@@ -11084,6 +11084,10 @@ simulated tool that follows these pages.
   lets Iglu set and search by, so there a second issue is possible.
 - **The retry queue shows no request content**, only the kind and the ticket's number, because not every admin may read every
   kind of request.
+- **A ticket still to be made follows the mapping.** Once its connection is off, or its kind is mapped to another one,
+  Iglu forgets it and starts again where the mapping points now.
+- **"Not found" ends a ticket only when the connection itself answers.** A wrong address says the same of every ticket,
+  and would otherwise end them all.
 - **A request that was over before its ticket was made gets none**, unless somebody decided it: then the firm's record
   is complete.
 - **Links are kept as long as download records**, `privacy.retention_downloads_days` after they close, and are part of a

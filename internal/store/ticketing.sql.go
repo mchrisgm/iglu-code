@@ -71,6 +71,20 @@ func (q *Queries) DropTicketLink(ctx context.Context, id pgtype.UUID) error {
 	return err
 }
 
+const dropUnmadeTicketLinks = `-- name: DropUnmadeTicketLinks :exec
+DELETE FROM ticket_links l WHERE l.ticket_id = '' AND NOT EXISTS (
+    SELECT 1 FROM ticket_mappings m JOIN ticket_integrations c ON c.id = m.integration_id AND c.enabled
+    WHERE m.kind = l.object_type AND m.create_ticket AND m.integration_id = l.connection_id)
+`
+
+// Forgets the tickets still to be made in a connection that is off, or that
+// the mapping no longer names. SweepTicketLinks notes them again where the
+// mapping points now.
+func (q *Queries) DropUnmadeTicketLinks(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, dropUnmadeTicketLinks)
+	return err
+}
+
 const insertTicketIntegration = `-- name: InsertTicketIntegration :exec
 INSERT INTO ticket_integrations (id, name, provider, base_url, auth, username, cloud_id, secret_ref, webhook_secret_ref, webhook_ips, enabled)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
@@ -401,7 +415,8 @@ func (q *Queries) TicketParties(ctx context.Context, ids []pgtype.UUID) ([]strin
 }
 
 const ticketQueueLength = `-- name: TicketQueueLength :one
-SELECT count(*) FROM ticket_links WHERE done_at IS NULL AND (ticket_id = '' OR last_error <> '')
+SELECT count(*) FROM ticket_links l JOIN ticket_integrations c ON c.id = l.connection_id AND c.enabled
+WHERE l.done_at IS NULL AND (l.ticket_id = '' OR l.last_error <> '')
 `
 
 func (q *Queries) TicketQueueLength(ctx context.Context) (int64, error) {
@@ -469,7 +484,7 @@ func (q *Queries) TicketRequest(ctx context.Context, arg TicketRequestParams) (T
 }
 
 const ticketRetryQueue = `-- name: TicketRetryQueue :many
-SELECT l.id, l.object_type, l.object_id, l.connection_id, l.provider, l.target, l.ticket_id, l.number, l.url, l.state, l.synced_at, l.attached, l.comment, l.closing, l.decision, l.decider_id, l.decided_by, l.refused, l.problem, l.tries, l.next_at, l.last_error, l.created_at, l.done_at, c.name AS connection_name FROM ticket_links l JOIN ticket_integrations c ON c.id = l.connection_id
+SELECT l.id, l.object_type, l.object_id, l.connection_id, l.provider, l.target, l.ticket_id, l.number, l.url, l.state, l.synced_at, l.attached, l.comment, l.closing, l.decision, l.decider_id, l.decided_by, l.refused, l.problem, l.tries, l.next_at, l.last_error, l.created_at, l.done_at, c.name AS connection_name FROM ticket_links l JOIN ticket_integrations c ON c.id = l.connection_id AND c.enabled
 WHERE l.done_at IS NULL AND (l.ticket_id = '' OR l.last_error <> '') ORDER BY l.created_at LIMIT $1
 `
 
@@ -502,7 +517,7 @@ type TicketRetryQueueRow struct {
 }
 
 // What has not reached the ticketing tools yet: tickets to be made, and later
-// steps that failed.
+// steps that failed. Nothing is tried in a connection that is off.
 func (q *Queries) TicketRetryQueue(ctx context.Context, most int32) ([]TicketRetryQueueRow, error) {
 	rows, err := q.db.Query(ctx, ticketRetryQueue, most)
 	if err != nil {

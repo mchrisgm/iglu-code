@@ -155,6 +155,9 @@ request and nothing of what it asks for, since not every admin may read that. Th
 | "The ticketing tool no longer has this ticket" | It was deleted, or Iglu's account may no longer see it. The request is decided in Iglu |
 | "Iglu did not take this decision" | The rest of the line says which rule stopped it. See [Who decides](#who-decides) |
 
+When a connection is switched off, the tickets it had still to make are forgotten and their requests are decided in Iglu.
+Map the kind to another connection, and the open requests get their tickets there.
+
 If Jira makes an issue but its answer never reaches Iglu, the next try makes a second one. ServiceNow records carry
 Iglu's id, so this does not happen there.
 

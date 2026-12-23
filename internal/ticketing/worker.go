@@ -36,6 +36,9 @@ const (
 // connection that is down holds up no other.
 func (s *Service) Pass(ctx context.Context) error {
 	q := store.New(s.pool)
+	if err := q.DropUnmadeTicketLinks(ctx); err != nil {
+		return fmt.Errorf("ticketing: forget the tickets nobody will make: %w", err)
+	}
 	if err := q.SweepTicketLinks(ctx); err != nil {
 		return fmt.Errorf("ticketing: note the tickets to make: %w", err)
 	}
@@ -119,13 +122,7 @@ func (w *work) advance(ctx context.Context) error {
 		return err
 	}
 	if w.l.TicketID == "" {
-		if w.m.Connection == "" || !row.Open && !row.Settled {
-			if err := store.New(w.pool).DropTicketLink(ctx, w.l.ID); err != nil {
-				return fmt.Errorf("ticketing: drop a ticket nobody needs: %w", err)
-			}
-			return nil
-		}
-		if err := w.create(ctx, r); err != nil {
+		if err := w.create(ctx, r, w.m.Connection != "" && (row.Open || row.Settled)); err != nil || w.l.TicketID == "" {
 			return err
 		}
 	}
@@ -192,15 +189,22 @@ func outcome(r Request) string {
 	return words
 }
 
-func (w *work) create(ctx context.Context, r Request) error {
+// create makes the ticket, or forgets it when nobody needs one any more.
+func (w *work) create(ctx context.Context, r Request, needed bool) error {
 	key := w.l.ID.String()
 	var t Ticket
 	var ok bool
 	var err error
-	if w.l.Tries > 1 { // an earlier try may have made it without Iglu hearing of it
+	if w.l.Tries > 1 && w.m.Connection != "" { // an earlier try may have made it without Iglu hearing of it
 		if t, ok, err = w.tool.find(ctx, w.c, w.m.Target, key); err != nil {
 			return err
 		}
+	}
+	if !ok && !needed {
+		if err := store.New(w.pool).DropTicketLink(ctx, w.l.ID); err != nil {
+			return fmt.Errorf("ticketing: drop a ticket nobody needs: %w", err)
+		}
+		return nil
 	}
 	if !ok {
 		if t, err = w.tool.create(ctx, w.c, w.m.Target, w.m.Category, key, fill(w.m.Fields, r)); err != nil {
@@ -228,7 +232,6 @@ func (w *work) look(ctx context.Context, row store.TicketRequestRow) error {
 	if mayDecide || w.l.ObjectType == ProblemReport {
 		next = lookEvery
 	}
-	w.rest(next)
 	if w.l.ObjectType == ProblemReport && seen.Closed {
 		if err := w.Solved(ctx, w.l.ObjectID.String(), w.l.Number); err != nil {
 			return fmt.Errorf("ticketing: close a problem report: %w", err)
@@ -244,8 +247,12 @@ func (w *work) look(ctx context.Context, row store.TicketRequestRow) error {
 		if err != nil {
 			return err
 		}
+		if len(more) > 0 {
+			next = 0 // go on at once
+		}
 		events = append(events, more...)
 	}
+	w.rest(next) // only now: a decision that cannot be taken yet is one more try
 	return w.keep(ctx, events...)
 }
 
@@ -266,9 +273,13 @@ func (w *work) finish(ctx context.Context, r Request) error {
 }
 
 // orGone ends the work on a ticket that its tool no longer has, and leaves the
-// request to Iglu. Any other error stays what it is.
+// request to Iglu. Any other error stays what it is, and so does one of a wrong
+// address, where nothing is found.
 func (w *work) orGone(ctx context.Context, err error) error {
 	if !missing(err) {
+		return err
+	}
+	if _, err := w.tool.test(ctx, w.c); err != nil {
 		return err
 	}
 	w.l.Problem = "The ticketing tool no longer has this ticket, or Iglu may not see it. The request is decided in Iglu."

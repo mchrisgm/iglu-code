@@ -30,6 +30,14 @@ ON CONFLICT (kind) DO UPDATE SET create_ticket = EXCLUDED.create_ticket, integra
     close_fields = EXCLUDED.close_fields, version = ticket_mappings.version + 1, updated_at = now()
 WHERE ticket_mappings.version = @version::int;
 
+-- name: DropUnmadeTicketLinks :exec
+-- Forgets the tickets still to be made in a connection that is off, or that
+-- the mapping no longer names. SweepTicketLinks notes them again where the
+-- mapping points now.
+DELETE FROM ticket_links l WHERE l.ticket_id = '' AND NOT EXISTS (
+    SELECT 1 FROM ticket_mappings m JOIN ticket_integrations c ON c.id = m.integration_id AND c.enabled
+    WHERE m.kind = l.object_type AND m.create_ticket AND m.integration_id = l.connection_id);
+
 -- name: SweepTicketLinks :exec
 -- Notes a ticket to be made for every request of a mapped kind that waits for
 -- a decision, or that was decided before this pass could see it.
@@ -91,12 +99,13 @@ WHERE l.id IS NOT NULL OR m.create_ticket AND c.enabled AND EXISTS (SELECT 1 FRO
 
 -- name: TicketRetryQueue :many
 -- What has not reached the ticketing tools yet: tickets to be made, and later
--- steps that failed.
-SELECT l.*, c.name AS connection_name FROM ticket_links l JOIN ticket_integrations c ON c.id = l.connection_id
+-- steps that failed. Nothing is tried in a connection that is off.
+SELECT l.*, c.name AS connection_name FROM ticket_links l JOIN ticket_integrations c ON c.id = l.connection_id AND c.enabled
 WHERE l.done_at IS NULL AND (l.ticket_id = '' OR l.last_error <> '') ORDER BY l.created_at LIMIT @most;
 
 -- name: TicketQueueLength :one
-SELECT count(*) FROM ticket_links WHERE done_at IS NULL AND (ticket_id = '' OR last_error <> '');
+SELECT count(*) FROM ticket_links l JOIN ticket_integrations c ON c.id = l.connection_id AND c.enabled
+WHERE l.done_at IS NULL AND (l.ticket_id = '' OR l.last_error <> '');
 
 -- name: RetryTicketLink :execrows
 UPDATE ticket_links SET next_at = now() WHERE id = @id AND done_at IS NULL;

@@ -196,6 +196,37 @@ func TestADecisionIgluRefusesIsAnsweredOnce(t *testing.T) {
 	}
 }
 
+// An igloo that is starting or being saved cannot change hands yet, so its
+// ticket's decision is taken later.
+func TestADecisionIsTakenOnceTheIglooIsNoLongerBusy(t *testing.T) {
+	d := newDesk(t)
+	d.put(t, nowMapping(AccessRequest))
+	id, ticket := d.ticketed(t, "igloos.cores")
+	d.decides(t, ticket.Number, "Carol", "carol@firm.example", "approved")
+	busy, taken := true, 0
+	d.Decide = func(context.Context, Decision) error {
+		if busy {
+			return &Fault{Message: "The igloo is busy just now."}
+		}
+		taken++
+		return nil
+	}
+	for range 3 {
+		d.late += 3 * time.Minute
+		d.pass(t)
+	}
+	queue, n, err := d.RetryQueue(t.Context())
+	if err != nil || n != 1 || queue[0].Tries != 3 || queue[0].Error != "The igloo is busy just now." || d.events(t, "ticket.fail") != 1 {
+		t.Errorf("while it is busy the queue is %+v, %d, %v", queue, n, err)
+	}
+	busy = false
+	d.late += 10 * time.Minute
+	d.pass(t)
+	if _, n, _ := d.RetryQueue(t.Context()); taken != 1 || n != 0 || d.ticket(t, AccessRequest, id).Problem != "" {
+		t.Errorf("taken %d times, %d in the queue, the request shows %+v", taken, n, d.ticket(t, AccessRequest, id))
+	}
+}
+
 func TestOnlyAMappingThatSaysSoTakesDecisionsFromTickets(t *testing.T) {
 	d := newDesk(t)
 	got := d.takes(t)

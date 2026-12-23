@@ -290,6 +290,85 @@ func TestARequestTakenBackDuringAnOutageGetsNoTicket(t *testing.T) {
 	}
 }
 
+// A ticket whose making Iglu did not hear of is closed with its request, not
+// left waiting for an approver.
+func TestATicketMadeForARequestTakenBackIsClosed(t *testing.T) {
+	d := newDesk(t)
+	d.Client = &http.Client{Transport: &loses{next: d.fake}}
+	d.put(t, nowMapping(AccessRequest))
+	id := d.asks(t, "igloos.cores")
+	d.pass(t)
+	d.run(t, `UPDATE access_requests SET status = 'withdrawn', decided_at = now() WHERE id = $1`, id)
+	d.late = time.Minute
+	d.pass(t)
+	made := d.fake.Tickets()
+	if len(made) != 1 || len(made[0].Comments) != 1 || made[0].Comments[0] != "Withdrawn in Iglu." || made[0].Fields["state"] != "3" {
+		t.Errorf("the tool has %+v", made)
+	}
+}
+
+// Requests whose ticket was never made go where the mapping points now, and
+// wait for no connection that is off.
+func TestTicketsStillToBeMadeFollowTheMapping(t *testing.T) {
+	d := newDesk(t)
+	d.put(t, nowMapping(AccessRequest))
+	d.fake.Down = true
+	id := d.asks(t, "igloos.cores")
+	d.pass(t)
+	version := 1
+	turn := func(enabled bool) {
+		t.Helper()
+		c := drafts["servicenow-oauth"]
+		c.Enabled = enabled
+		if _, err := d.ChangeConnection(t.Context(), "servicenow-oauth", version, c); err != nil {
+			t.Fatal(err)
+		}
+		version++
+	}
+	turn(false)
+	d.pass(t)
+	if _, n, err := d.RetryQueue(t.Context()); n != 0 || err != nil || d.ticket(t, AccessRequest, id) != nil {
+		t.Errorf("with the connection off %d wait, %v, and the request shows %+v", n, err, d.ticket(t, AccessRequest, id))
+	}
+	turn(true)
+	d.pass(t)
+	d.fake.Down = false
+	connect(t, d.Service, "jira-cloud-basic")
+	d.put(t, Mapping{Kind: AccessRequest, CreateTicket: true, Connection: "jira-cloud-basic", Target: "OPS", Category: "Task", ApprovalSource: InIglu, Fields: map[string]string{"summary": "{request.summary}"}})
+	d.pass(t)
+	if got := d.ticket(t, AccessRequest, id); got == nil || got.Pending || got.Provider != JiraCloud || len(d.fake.Tickets()) != 1 {
+		t.Errorf("mapped to Jira the request shows %+v", got)
+	}
+}
+
+// A wrong address answers "not found" for every ticket. None is given up.
+func TestAWrongAddressGivesUpNoTicket(t *testing.T) {
+	d := newDesk(t)
+	d.put(t, nowMapping(AccessRequest))
+	id := d.asks(t, "igloos.cores")
+	d.pass(t)
+	d.Client = &http.Client{Transport: nowhere{}}
+	d.late = 3 * time.Minute
+	d.pass(t)
+	if got := d.ticket(t, AccessRequest, id); got == nil || !got.Decides || got.Problem != "" {
+		t.Errorf("at a wrong address the request shows %+v", got)
+	}
+	d.Client = &http.Client{Transport: d.fake}
+	d.decides(t, d.lastTicket(t).Number, "Carol", "carol@firm.example", "approved")
+	got := d.takes(t)
+	d.late += 3 * time.Minute
+	d.pass(t)
+	if len(*got) != 1 {
+		t.Errorf("at the right address Iglu took %+v", *got)
+	}
+}
+
+type nowhere struct{}
+
+func (nowhere) RoundTrip(r *http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: http.StatusNotFound, Header: http.Header{}, Body: http.NoBody, Request: r}, nil
+}
+
 func TestATicketThatIsGoneLeavesTheDecisionToIglu(t *testing.T) {
 	d := newDesk(t)
 	d.put(t, nowMapping(AccessRequest))
