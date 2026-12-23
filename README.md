@@ -54,8 +54,8 @@ In this order. Each guide names what it needs from the one before.
 2. **Sign-in.** Register Iglu in Microsoft Entra: redirect URIs, API permissions, the Azure
    DevOps scope, groups, one tenant, assignment required and conditional access
    ([Sign in with Microsoft](docs/admin/sign-in-microsoft.md)). Make the firm's GitHub App
-   ([Sign in with GitHub](docs/admin/sign-in-github.md)). GitHub webhooks come with pull
-   request environments (P2).
+   ([Sign in with GitHub](docs/admin/sign-in-github.md)). Its webhooks are optional and make
+   pull request environments quicker ([Webhooks](docs/admin/pr-environments.md#webhooks)).
 3. **Proxmox.** The pool, the token's role (`scripts/create-proxmox-role.sh`), storage and
    backup storage: [Proxmox](docs/admin/proxmox.md).
 4. **The igloo network.** The bridge, the gateway and its nftables rules, the resolver and the
@@ -69,7 +69,6 @@ In this order. Each guide names what it needs from the one before.
 8. **Data sources**, with notes on drivers per type, and what a network drive needs on the
    nodes and the file server: [Data sources](docs/admin/data-sources.md).
 9. **Groups, policies and roles.** The [admin guide](docs/admin-guide.md) has worked examples.
-
 10. **The `iglu` command**, for people who want an igloo's ports or their sites on their own
     computer: [The iglu command](docs/admin/command-line.md).
 11. **The SSH gateway**, for people who want their own VS Code or terminal in their igloos:

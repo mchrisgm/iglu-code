@@ -260,6 +260,7 @@ A test checks that the tests named here exist.
 | Configuration bundles hold no secrets, are signed, and are imported by two people | `internal/configio` | `TestCataloguesExportByIDWithoutSecretsOrDisks`, `TestAnExportIsASignedBundleOfOneFilePerObject`, `TestAnImportIsOneChangeRequestThatPutsTheBundleBack` |
 | Every check on another person also checks barriers | `internal/barriers`, `internal/api` | `TestEveryCheckOnAnotherPersonAlsoChecksBarriers`, `TestSearchFindsOnlyWhatTheCallerMaySee` |
 | Destroying a person's key hides them in the audit log and leaves the chain whole | `internal/audit` | `TestShreddingKeepsTheChainButHidesThePerson` |
+| Agent and `iglu-hostd` updates run only with a valid Ed25519 signature of the pinned release key, and a rollout stops when updated agents fail | `internal/release`, `internal/hostd/update.go`, `internal/igloos/agentrollout.go` | `TestInstallTakesOnlyWhatWasSigned`, `TestUpdateTakesOnlyASignedHostd`, `TestOnlyProgramsSignedWithTheReleaseKeyAreOffered`, `TestAnAgentRolloutPausesWhenNewAgentsDoNotWork` |
 | Runtimes need the right checksum, and come only from Iglu's store | `internal/runtimes` | `TestImportKeepsOnlyAVerifiedArtifact`, `TestOnlyPublishedUnblockedArtifactsAreServed` |
 | The installed app keeps only static files, and forgets them at sign-out | `web/src/pwa.ts` | `web/e2e/pwa.spec.ts` |
 | Editor extensions ask through the browser, never through the agent's socket | `internal/agent/editor.go`, `clients/` | `TestEditorsReadWhatIgluSentOnTheSocketAndKeepWorkingCounts` |
