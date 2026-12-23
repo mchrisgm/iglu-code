@@ -30,6 +30,11 @@ func TestGatewayConfigFollowsTheSNATSettings(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "snat ip to 10.9.8.7\n") || !strings.Contains(out, "table inet iglu_gateway") {
 		t.Fatalf("exit %d %s\n%s", code, errs, out)
 	}
+	// §7.2: an Iglu host behind the gateway opens connections to igloos too.
+	infra := strings.Index(out, `oifname "vmbr1" ip saddr @iglu_infra ip daddr 10.77.0.0/22 meta l4proto tcp accept`)
+	if infra < 0 || infra > strings.Index(out, `oifname "vmbr1" counter drop`) {
+		t.Errorf("a routed Iglu host cannot reach its igloos:\n%s", out)
+	}
 	set("network.snat_per_igloo", `false`)
 	if code, out, errs = admin(env, "gateway-config"); code != 0 || strings.Contains(out, "snat ip to") || !strings.Contains(out, "route 10.77.0.0/22") {
 		t.Fatalf("routed: exit %d %s\n%s", code, errs, out)

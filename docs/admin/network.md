@@ -85,7 +85,9 @@ VM. Igloos reach the outside only through the egress proxy, so the gateway forwa
 igloo traffic to two sets of addresses and drops the rest:
 
 - `iglu_infra`: the Iglu host, when igloos reach it through the gateway rather than
-  on the bridge.
+  on the bridge. The gateway also lets this host open TCP connections to igloos, for the agent,
+  the workspace apps, SSH, desktops and hosted sites. Iglu's per-igloo firewall decides on which
+  ports.
 - `iglu_services`: internal services igloos may reach directly, which are the
   attached data sources (§8). Iglu's per-igloo firewall still decides which igloo may
   reach which of them.

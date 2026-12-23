@@ -981,9 +981,6 @@ What finished rows leave, with the decision or issue. What needs a P2 feature is
   attestations are not checked (D-612).
 - In the lean mock mode, the seeded igloo is reported missing after a restart, since the mock
   Proxmox keeps nothing (D-620).
-- `deploy/igloo-gateway.nft` drops what an Iglu host off the igloos' bridge opens to igloos, so
-  the agent and the SSH gateway need an address on the bridge until
-  [#386](https://github.com/mchrisgm/iglu-code/issues/386) is done.
 
 **Extras the spec does not ask for**
 
