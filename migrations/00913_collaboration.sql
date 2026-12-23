@@ -48,6 +48,10 @@ CREATE INDEX command_events_session_user ON command_events (session_user_id, at 
 
 CREATE TRIGGER change_collab_participants AFTER INSERT OR DELETE OR UPDATE OF role, ends_at, joined_at ON collab_participants
     FOR EACH ROW EXECUTE FUNCTION notify_change();
+-- Support staff get an editor and a terminal of their own, which the agent
+-- starts when it hears of them.
+CREATE TRIGGER change_support_opened AFTER INSERT ON support_sessions
+    FOR EACH ROW EXECUTE FUNCTION notify_change();
 
 -- What ended an app session, as in 00701, and now also that the collaboration
 -- session it came with is over.
@@ -127,6 +131,7 @@ SELECT 'collab_invite', q.id, q.requester_id, ARRAY[q.requester_id, q.user_id], 
 FROM collab_requests q JOIN igloos i ON i.id = q.igloo_id JOIN users g ON g.id = q.user_id;
 
 -- +goose Down
+DROP TRIGGER change_support_opened ON support_sessions;
 CREATE OR REPLACE VIEW ticket_requests AS
 SELECT 'access_request'::text AS kind, a.id, a.user_id AS requester_id, ARRAY[a.user_id]::uuid[] AS parties, ''::text AS igloo_name,
        jsonb_build_object('field', a.field, 'value', a.value, 'days', a.days)::jsonb AS detail, a.justification, ''::text AS source_name, ''::text AS classification,

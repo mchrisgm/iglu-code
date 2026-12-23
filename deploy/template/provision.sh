@@ -41,6 +41,8 @@ NBSTRIPOUT_VERSION=0.9.2
 PRETTIER_VERSION=3.10.3
 PRETTIER_SHA256=ffa3b7561988ecf005bf73684c2a04364470f11c8c12834224bc8915d797467c
 JUPYTERLAB_CODE_FORMATTER_VERSION=3.1.0
+# internal/workspace/jupyter.go knows the messages of its shared documents.
+JUPYTER_COLLABORATION_VERSION=5.0.4
 VSCODE_RUFF_VERSION=2026.102.0
 VSCODE_PRETTIER_VERSION=12.4.0
 # NVIDIA's packages (spec §12.17). The keyring package brings the key that apt
@@ -241,7 +243,7 @@ APT
 VENV=/opt/iglu/venv
 if [ "$FLAVOUR" != base ]; then
 	uv venv --python "$PYTHON_VERSION" "$VENV"
-	uv pip install --python "$VENV" jupyterlab jupyter-collaboration ipykernel pandas papermill \
+	uv pip install --python "$VENV" jupyterlab "jupyter-collaboration==$JUPYTER_COLLABORATION_VERSION" ipykernel pandas papermill \
 		"jupyterlab-code-formatter==$JUPYTERLAB_CODE_FORMATTER_VERSION" "$BUILD"/jupyterlab_iglu-*.whl
 	# Notebook cells format with ruff and the firm's ruff.toml (spec §12.21).
 	install -d "$VENV/share/jupyter/lab/settings"

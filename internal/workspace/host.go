@@ -49,22 +49,31 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.page(w, http.StatusNotFound, notFound, nil)
 		return
 	}
-	if v.support {
+	if v.Role != Owner {
 		ig.SettingsJson = nil // no download setting: the owner's files stay in their igloo
 	}
-	if ig.Status != "running" || ig.Ip == nil || ig.NetworkCutAt.Valid {
-		s.page(w, http.StatusServiceUnavailable, notRunning, s.about(ig))
+	if strings.HasPrefix(rest, ownPath) {
+		s.together(w, r, ig, *v, rest)
 		return
 	}
-	if !slices.Contains(AppsOf(ig), app) {
+	if ig.Status != "running" || ig.Ip == nil || ig.NetworkCutAt.Valid {
+		s.page(w, http.StatusServiceUnavailable, notRunning, s.about(ig, *v))
+		return
+	}
+	if !slices.Contains(v.opens(ig), app) {
 		s.page(w, http.StatusNotFound, notFound, nil)
 		return
 	}
-	if isUpgrade(r) && r.Header.Get("Origin") != s.origin(site(short, app)) {
-		http.Error(w, "This connection must come from the workspace's own page.", http.StatusForbidden)
+	if !ownPage(r, s.origin(site(short, app))) {
+		http.Error(w, "This request must come from the workspace's own page.", http.StatusForbidden)
 		return
 	}
-	if why := s.refusal(r.Context(), ig, v.support, app, rest, r.URL.Query()); why != "" {
+	why, err := s.refusal(r, ig, v.Visitor, rest)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if why != "" {
 		s.page(w, http.StatusForbidden, blocked, map[string]string{"Why": why})
 		return
 	}
@@ -75,7 +84,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w = hijackWatch{ResponseWriter: w, active: func() { s.touch(ctx, ig) }, still: func() bool {
 			return s.stillOpen(ctx, key)
 		}, every: s.liveRecheck, changed: s.changed.Heard, open: func(c *watched) func() {
-			return s.opened(c, OpenSession{IglooID: ig.ID.String(), App: app, UserID: v.userID.String(), User: v.user, Since: s.Now()})
+			return s.opened(c, OpenSession{IglooID: ig.ID.String(), App: app, UserID: v.ID, User: v.Name, Role: v.Role, Since: s.Now()})
 		}}
 	case !polls(rest):
 		s.touch(r.Context(), ig)
@@ -90,7 +99,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w = &kept{ResponseWriter: w, own: h.Clone()}
 	}
 	r.URL.Path, r.URL.RawPath = rest, ""
-	s.Upstream(ig, app).ServeHTTP(w, r)
+	s.Upstream(ig, v.Visitor).ServeHTTP(w, r)
 }
 
 // kept puts Iglu's own headers back on the real answer when the app answered
@@ -137,7 +146,17 @@ func (s *Service) exchange(w http.ResponseWriter, r *http.Request, short, app st
 		s.page(w, http.StatusNotFound, notFound, nil)
 		return
 	}
-	if session, err := s.sessions.SessionByKey(ctx, t.SessionHash); err != nil || session.UserID != t.UserID.String() {
+	session, err := s.sessions.SessionByKey(ctx, t.SessionHash)
+	if err != nil || session.UserID != t.UserID.String() {
+		s.page(w, http.StatusNotFound, notFound, nil)
+		return
+	}
+	v, ok, err := s.visitorOf(ctx, session, ig)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if !ok {
 		s.page(w, http.StatusNotFound, notFound, nil)
 		return
 	}
@@ -162,8 +181,11 @@ func (s *Service) exchange(w http.ResponseWriter, r *http.Request, short, app st
 		return
 	}
 	details := map[string]any{"app": app, "until": now.Add(sessionLife)}
-	if t.UserID != ig.OwnerID {
+	switch {
+	case v.Role == Support:
 		details["support"] = true
+	case v.guest():
+		details["guest"] = v.Role
 	}
 	s.record(ctx, audit.Event{Actor: audit.Actor{UserID: t.UserID.String(), IP: ip, UserAgent: r.UserAgent()}, Action: "igloo.app.session_start", TargetType: "igloo",
 		TargetID: ig.ID.String(), Outcome: audit.Success, Details: details})
@@ -230,9 +252,9 @@ func (s *Service) record(ctx context.Context, e audit.Event) {
 }
 
 // visitor returns the igloo a workspace cookie lets its holder into, and
-// who that is: its owner or support staff, through a workspace session whose
-// main session still lasts, checked again every recheck interval. Support
-// access is checked as often as a socket is.
+// who that is: its owner, support staff or a guest, through a workspace
+// session whose main session still lasts, checked again every recheck
+// interval. Everyone but the owner is checked as often as a socket is.
 func (s *Service) visitor(r *http.Request, short, app string) (store.Igloo, *visit, []byte, bool) {
 	c, err := r.Cookie(s.cookieName(site(short, app)))
 	if err != nil {
@@ -244,7 +266,7 @@ func (s *Service) visitor(r *http.Request, short, app string) (store.Igloo, *vis
 	s.mu.Lock()
 	v := s.known[key]
 	s.mu.Unlock()
-	if v == nil || now.Sub(v.checked) >= recheck || v.support && now.Sub(v.checked) >= socketRecheck {
+	if v == nil || now.Sub(v.checked) >= recheck || v.Role != Owner && now.Sub(v.checked) >= socketRecheck {
 		if v, err = s.check(ctx, []byte(key)); err != nil {
 			s.mu.Lock()
 			delete(s.known, key)
@@ -260,7 +282,7 @@ func (s *Service) visitor(r *http.Request, short, app string) (store.Igloo, *vis
 		s.mu.Unlock()
 	}
 	ig, err := store.New(s.pool).IglooByShortID(ctx, pgtype.Text{String: short, Valid: true})
-	if err != nil || ig.ID != v.iglooID || (ig.OwnerID != v.userID) != v.support || v.app != app {
+	if err != nil || ig.ID != v.iglooID || (ig.OwnerID.String() == v.ID) != (v.Role == Owner) || v.App != app {
 		return store.Igloo{}, nil, nil, false
 	}
 	return ig, v, []byte(key), true
@@ -310,12 +332,15 @@ func (s *Service) check(ctx context.Context, key []byte) (*visit, error) {
 	if err != nil {
 		return nil, err
 	}
-	if may, err := s.Opens(ctx, session, ig); err != nil {
+	v, ok, err := s.visitorOf(ctx, session, ig)
+	if err != nil {
 		return nil, err
-	} else if !may {
+	}
+	if !ok {
 		return nil, pgx.ErrNoRows
 	}
-	return &visit{userID: row.UserID, user: session.DisplayName, support: ig.OwnerID != row.UserID, iglooID: row.IglooID, app: row.App, checked: s.Now()}, nil
+	v.App = row.App
+	return &v, nil
 }
 
 // stillOpen says whether an open WebSocket may stay: its cookie still lets
@@ -348,13 +373,39 @@ func lists(values []string, token string) bool {
 	return false
 }
 
-// proxy proxies to the igloo's app on its port, HTTP and WebSocket, without
-// the browser's cookies or credentials (spec §20, §12.15).
-func (s *Service) proxy(ig store.Igloo, app string) http.Handler {
-	return s.proxyTo(&url.URL{Scheme: "http", Host: netip.AddrPortFrom(*ig.Ip, uint16(agentapi.AppPorts[app])).String()}, ig, app) //nolint:gosec // fixed ports below 8090
+// ownPage says whether the workspace's own page asks: a sibling's page is the
+// same site to the browser, so it sends the cookie along. Reading an answer
+// takes the same origin anyway.
+func ownPage(r *http.Request, origin string) bool {
+	if !isUpgrade(r) && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+		return true
+	}
+	return r.Header.Get("Origin") == origin || !isUpgrade(r) && r.Header.Get("Sec-Fetch-Site") == "same-origin"
 }
 
-func (s *Service) proxyTo(target *url.URL, ig store.Igloo, app string) http.Handler {
+// proxy proxies to the igloo's app on its port, HTTP and WebSocket, without
+// the browser's cookies or credentials (spec §20, §12.15). A guest and support
+// staff have an editor and a terminal of their own (spec §12.19).
+func (s *Service) proxy(ig store.Igloo, v Visitor) http.Handler {
+	if v.Role != Owner && (v.App == "vscode" || v.App == "terminal") {
+		return s.toPerson(ig, v)
+	}
+	return s.proxyTo(appURL(ig, v.App), ig, v)
+}
+
+func appURL(ig store.Igloo, app string) *url.URL {
+	return &url.URL{Scheme: "http", Host: netip.AddrPortFrom(*ig.Ip, uint16(agentapi.AppPorts[app])).String()} //nolint:gosec // fixed ports below 8090
+}
+
+func (s *Service) proxyTo(target *url.URL, ig store.Igloo, v Visitor) http.Handler {
+	if v.guest() && v.App == "jupyterlab" {
+		return s.guestJupyter(target, ig, v)
+	}
+	return s.reverse(target, ig, v)
+}
+
+func (s *Service) reverse(target *url.URL, ig store.Igloo, v Visitor) *httputil.ReverseProxy {
+	app := v.App
 	return &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
@@ -362,11 +413,24 @@ func (s *Service) proxyTo(target *url.URL, ig store.Igloo, app string) http.Hand
 			pr.Out.Header.Del("Cookie")
 			pr.Out.Header.Del("Authorization")
 			pr.Out.Header.Del("Range") // a file is checked whole, or its parts could slip past
-			if app != "vscode" || strings.HasSuffix(strings.ToLower(pr.Out.URL.Path), "/vscode-remote-resource") {
+			if app != "vscode" || strings.HasSuffix(strings.ToLower(pr.Out.URL.Path), "/vscode-remote-resource") || isPage(pr.Out) {
 				pr.Out.Header.Del("Accept-Encoding") // so it arrives as it is, not compressed
+			}
+			if app == "jupyterlab" {
+				// Jupyter compares it with the igloo's address. ServeHTTP has checked it.
+				pr.Out.Header.Del("Origin")
+				pr.Out.Header.Set(agentapi.JupyterUser, agentapi.JupyterUserOf(v.ID, v.Name))
 			}
 		},
 		ModifyResponse: func(res *http.Response) error {
+			if v.guest() && app == "jupyterlab" {
+				if err := s.guestContents(res, v); err != nil {
+					return err
+				}
+			}
+			if err := s.addBanner(res, site(ig.ShortID.String, app)); err != nil {
+				return err
+			}
 			if !downloadsOn(ig) {
 				if isAttachment(res.Header.Get("Content-Disposition")) {
 					return errDownload("Downloading files is not part of your access.")
@@ -417,8 +481,12 @@ func (s *Service) checked(res *http.Response, ig store.Igloo, app, name string, 
 	return nil
 }
 
-func (s *Service) about(ig store.Igloo) map[string]string {
-	return map[string]string{"Name": ig.Name, "Status": ig.Status, "Dashboard": s.cfg.BaseURL + "/?igloo=" + ig.ID.String()}
+func (s *Service) about(ig store.Igloo, v visit) map[string]string {
+	about := map[string]string{"Name": ig.Name, "Status": ig.Status, "Dashboard": s.cfg.BaseURL + "/?igloo=" + ig.ID.String()}
+	if v.guest() {
+		about["Session"] = s.cfg.BaseURL + v.as.Page
+	}
+	return about
 }
 
 func (s *Service) fail(w http.ResponseWriter, r *http.Request, err error) {

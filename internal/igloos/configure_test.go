@@ -100,6 +100,10 @@ func (d *dialled) Tunnel(context.Context, int) (agentapi.Stream, error) {
 	return nil, errors.New("no tunnels in this test")
 }
 
+func (d *dialled) PersonConn(ctx context.Context, person, app string) (agentapi.Stream, error) {
+	return agentapi.Fake{}.PersonConn(ctx, person, app)
+}
+
 func (d *dialled) SSHSession(ctx context.Context, req agentapi.SSHSession) (agentapi.SSHReady, error) {
 	return agentapi.Fake{}.SSHSession(ctx, req)
 }

@@ -27,6 +27,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
@@ -77,7 +78,7 @@ type Service struct {
 	cfg      Config
 	// Upstream is the handler a request for a running igloo's app goes to:
 	// the proxy to the app's port, or the mock workspace.
-	Upstream func(ig store.Igloo, app string) http.Handler
+	Upstream func(ig store.Igloo, v Visitor) http.Handler
 	// Record writes an audit event: app sessions starting and ending
 	// (spec §12.15). Nil records nothing.
 	Record func(ctx context.Context, e audit.Event) error
@@ -86,6 +87,18 @@ type Service struct {
 	// Supports says whether support staff may open the workspace of an igloo
 	// that is not theirs now (spec §20). Nil means nobody may.
 	Supports func(ctx context.Context, session identity.Session, igloo pgtype.UUID) (bool, error)
+	// Guest says what a person who works in somebody else's igloo with them may
+	// do there now (spec §12.19). Nil means there are no guests.
+	Guest func(ctx context.Context, userID string, igloo pgtype.UUID) (Guest, bool, error)
+	// Person connects to the editor or terminal that a guest or support staff
+	// has of their own in an igloo.
+	Person func(ctx context.Context, ig store.Igloo, person, app string) (agentapi.Stream, error)
+	// Together says who works in an igloo with its owner now, for the banner
+	// in its apps. Nil shows none.
+	Together func(ctx context.Context, igloo pgtype.UUID) (Together, error)
+	// Hidden says which files below the work folder guests never see, as for
+	// read-only shares (spec §12.14).
+	Hidden func() (func(p string) bool, error)
 	// Hosting says whether a person may host, which previewing ports needs
 	// (spec §20, hosting.enabled). Nil means nobody may.
 	Hosting func(ctx context.Context, userID string) bool
@@ -102,14 +115,56 @@ type Service struct {
 	active      map[pgtype.UUID]time.Time // when each igloo's activity was last written
 	sockets     map[*watched]OpenSession  // open WebSockets, for the live console
 	changed     workers.Bell              // rung by Recheck
+	people      *http.Transport           // to people's own editors and terminals
+}
+
+// The roles of a Visitor.
+const (
+	Owner   = "owner"
+	Support = "support"
+	Pair    = "pair"
+	Watch   = "watch"
+)
+
+// Visitor is who uses an igloo's app, and as what.
+type Visitor struct {
+	ID, Name, Role string
+	App            string
+	// Runs says that they may run code: open terminals, run a notebook's cells.
+	Runs bool
+}
+
+// guest says whether v came in by an invitation.
+func (v Visitor) guest() bool { return v.Role == Pair || v.Role == Watch }
+
+// Guest is what somebody invited into an igloo may do there: Role is Pair or
+// Watch, and Apps what they may open, the igloo's default first.
+type Guest struct {
+	Role  string
+	Runs  bool
+	Apps  []string
+	Until time.Time
+	Page  string // where Iglu shows them the session, a path
+}
+
+// Together is an igloo's owner, by name, and the guests who are in it.
+type Together struct {
+	Owner  string
+	Guests []Present
+}
+
+// Present is someone who is in an igloo.
+type Present struct {
+	ID   string `json:"-"`
+	Name string `json:"name"`
+	Role string `json:"role"`
 }
 
 // OpenSession is a person's browser session in an igloo's app, since its
-// earliest open WebSocket (spec §19.5). The person is the igloo's owner, or
-// support staff looking into it.
+// earliest open WebSocket (spec §19.5), and who the person is there.
 type OpenSession struct {
-	IglooID, App, UserID, User string
-	Since                      time.Time
+	IglooID, App, UserID, User, Role string
+	Since                            time.Time
 }
 
 // OpenSessions lists the browser sessions open on this instance.
@@ -146,11 +201,10 @@ func (s *Service) opened(c *watched, o OpenSession) func() {
 
 // visit is a workspace cookie checked within the last recheck interval.
 type visit struct {
-	userID, iglooID pgtype.UUID
-	user            string // their name
-	support         bool   // the igloo is not theirs
-	app             string
-	checked         time.Time
+	Visitor
+	iglooID pgtype.UUID
+	as      Guest // what a guest may do; nothing for others
+	checked time.Time
 }
 
 // ErrNoApp means the igloo does not run the app asked for.
@@ -204,6 +258,7 @@ func AppsOf(ig store.Igloo) []string {
 func New(pool *pgxpool.Pool, sessions Sessions, cfg Config) *Service {
 	s := &Service{pool: pool, sessions: sessions, cfg: cfg, Now: time.Now, known: map[string]*visit{}, liveRecheck: socketRecheck, active: map[pgtype.UUID]time.Time{}, sockets: map[*watched]OpenSession{}}
 	s.Upstream = s.proxy
+	s.people = s.peopleTransport()
 	return s
 }
 
@@ -221,9 +276,40 @@ func (s *Service) Opens(ctx context.Context, session identity.Session, ig store.
 	return s.Supports(ctx, session, ig.ID)
 }
 
-// Open mints a one-time ticket for a running igloo of the session's own, or
-// one it has support access to, and returns the workspace address that takes it (spec §20): app's host, or
-// the igloo's default app's when app is empty (spec §12.15).
+// visitorOf says who session's person is in ig and what they may open there,
+// if anything: the owner and support staff all its apps, a guest those of
+// their invitation.
+func (s *Service) visitorOf(ctx context.Context, session identity.Session, ig store.Igloo) (visit, bool, error) {
+	v := visit{Visitor: Visitor{ID: session.UserID, Name: session.DisplayName, Role: Owner, Runs: true}, iglooID: ig.ID, checked: s.Now()}
+	if ig.OwnerID.String() == session.UserID {
+		return v, true, nil
+	}
+	v.Role = Support
+	if may, err := s.Opens(ctx, session, ig); err != nil || may {
+		return v, may, err
+	}
+	if s.Guest == nil {
+		return visit{}, false, nil
+	}
+	g, ok, err := s.Guest(ctx, session.UserID, ig.ID)
+	if err != nil || !ok {
+		return visit{}, false, err
+	}
+	v.Role, v.Runs, v.as = g.Role, g.Runs, g
+	return v, true, nil
+}
+
+// opens lists what v may open in ig now, the default first.
+func (v visit) opens(ig store.Igloo) []string {
+	if v.guest() {
+		return v.as.Apps
+	}
+	return AppsOf(ig)
+}
+
+// Open mints a one-time ticket for a running igloo that the session's person
+// may use, and returns the workspace address that takes it (spec §20): app's
+// host, or their default app's when app is empty (spec §12.15).
 func (s *Service) Open(ctx context.Context, session identity.Session, iglooID, userAgent, app string) (string, error) {
 	var id pgtype.UUID
 	if err := id.Scan(iglooID); err != nil {
@@ -237,20 +323,22 @@ func (s *Service) Open(ctx context.Context, session identity.Session, iglooID, u
 	if err != nil {
 		return "", err
 	}
-	if may, err := s.Opens(ctx, session, ig); err != nil {
+	v, ok, err := s.visitorOf(ctx, session, ig)
+	if err != nil {
 		return "", err
-	} else if !may {
+	}
+	if !ok {
 		return "", ErrNotFound
 	}
 	var user pgtype.UUID
 	if err := user.Scan(session.UserID); err != nil {
 		return "", ErrNotFound
 	}
-	apps := AppsOf(ig)
-	if app == "" {
+	apps := v.opens(ig)
+	if app == "" && len(apps) > 0 {
 		app = apps[0]
 	}
-	if !slices.Contains(apps, app) {
+	if _, served := hostLabels[app]; !slices.Contains(apps, app) || !served && app != desktopApp {
 		return "", ErrNoApp
 	}
 	if app == desktopApp { // Iglu's own page: a picture, with nothing of the igloo running in it

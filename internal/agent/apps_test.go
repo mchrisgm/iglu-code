@@ -104,6 +104,7 @@ func TestAppsRunAsUnitsAndChangeLive(t *testing.T) {
 		}
 	}
 	if c := read("etc/iglu/jupyter/jupyter_server_config.json"); !strings.Contains(c, `"pre_save_hook": "iglu_jupyter.refuse_uploads"`) ||
+		!strings.Contains(c, `"identity_provider_class": "iglu_jupyter.Identity"`) || !strings.Contains(c, `"disable_check_xsrf": true`) ||
 		!strings.Contains(c, `"contents_manager_class": "jupyter_server.services.contents.filemanager.AsyncFileContentsManager"`) {
 		t.Error("JupyterLab uploads are not refused")
 	}

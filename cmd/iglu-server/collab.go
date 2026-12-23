@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
@@ -16,6 +17,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/sharing"
 	"github.com/mchrisgm/iglu-code/internal/ticketing"
 	"github.com/mchrisgm/iglu-code/internal/workers"
+	"github.com/mchrisgm/iglu-code/internal/workspace"
 )
 
 // newCollab keeps who works or watches in whose igloo (spec §12.19), and ends
@@ -50,4 +52,26 @@ func newCollab(ctx context.Context, cfg config, pool *pgxpool.Pool, set *setting
 	}
 	go monitor.OnLeader(ctx, "collab", time.Minute, nil, s.Sweep)
 	return s
+}
+
+// letGuestsIn opens igloos' apps to the people invited into them.
+func letGuestsIn(w *workspace.Service, guests *collab.Service, shares *sharing.Service) {
+	w.Hidden = shares.Hidden
+	w.Guest = func(ctx context.Context, user string, igloo pgtype.UUID) (workspace.Guest, bool, error) {
+		a, ok, err := guests.Guest(ctx, user, igloo)
+		return workspace.Guest{Role: a.Role, Runs: a.Runs, Apps: a.Apps, Until: a.EndsAt, Page: "/sessions/" + a.Session}, ok, err
+	}
+	w.Together = func(ctx context.Context, igloo pgtype.UUID) (workspace.Together, error) {
+		x, err := guests.Of(ctx, igloo)
+		if err != nil || x == nil {
+			return workspace.Together{}, err
+		}
+		out := workspace.Together{Owner: x.Owner}
+		for _, g := range x.Guests {
+			if g.Here() {
+				out.Guests = append(out.Guests, workspace.Present{ID: g.UserID, Name: g.Name, Role: g.Role})
+			}
+		}
+		return out, nil
+	}
 }

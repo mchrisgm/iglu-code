@@ -534,6 +534,12 @@ func (Fake) Tunnel(_ context.Context, port int) (Stream, error) {
 	})), nil
 }
 
+// PersonConn implements POST /collab/connect as an igloo that runs nothing for
+// anyone but its owner does. In mock mode the practice editor takes its place.
+func (Fake) PersonConn(context.Context, string, string) (Stream, error) {
+	return nil, &Refused{Status: http.StatusNotFound}
+}
+
 // SSHSession implements POST /ssh/session as an igloo without an SSH server
 // does. In mock mode the gateway uses sshgate.Mock in its place.
 func (Fake) SSHSession(context.Context, SSHSession) (SSHReady, error) {

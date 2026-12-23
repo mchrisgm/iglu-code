@@ -64,6 +64,10 @@ func appFiles(req agentapi.AppsRequest) []appFile {
 	server := map[string]any{
 		"ip": "0.0.0.0", "port": agentapi.AppPorts["jupyterlab"], "base_url": "/", "allow_remote_access": true,
 		"open_browser": false, "root_dir": "/home/dev",
+		// Iglu's proxy keeps every cookie from the apps, and Jupyter's own check
+		// compares one with a header. The proxy asks for the page's origin instead.
+		"disable_check_xsrf":      true,
+		"identity_provider_class": "iglu_jupyter.Identity",
 	}
 	// The file browser opens in work; ~/tutorials sits beside it (spec §29.3).
 	contents := map[string]any{"preferred_dir": "work"}
@@ -126,12 +130,28 @@ export R_PROFILE=` + rProfile + `
 exec /usr/lib/rstudio-server/bin/rsession "$@"
 `
 
-// jupyterHook refuses uploads. jupyter_server lets a pre-save hook's
-// tornado HTTPError reject the save; JupyterLab's uploader sends every file,
-// notebooks too, as type "file" in base64, which editors never save as.
+// jupyterHook names whoever Iglu's proxy says is there, so that people who
+// share a notebook see each other by name (spec §12.19), and refuses uploads.
+// jupyter_server lets a pre-save hook's tornado HTTPError reject the save;
+// JupyterLab's uploader sends every file, notebooks too, as type "file" in
+// base64, which editors never save as.
 // shortcut: a client calling the contents API itself can still send text, which pasting allows anyway.
 const jupyterHook = `"""Written by iglu-agent (spec §12.15); changes here are replaced."""
+from urllib.parse import unquote
+
+from jupyter_server.auth.identity import IdentityProvider, User
 from tornado.web import HTTPError
+
+
+class Identity(IdentityProvider):
+    def get_user(self, handler):
+        username, _, name = handler.request.headers.get("` + agentapi.JupyterUser + `", "").partition(" ")
+        if not name:
+            return super().get_user(handler)
+        name = unquote(name)
+        words = name.split()
+        initials = (words[0][0] + words[-1][0] if len(words) > 1 else name[:1]).upper()
+        return User(username=username, name=name, display_name=name, initials=initials)
 
 
 def refuse_uploads(model, path, contents_manager, **kwargs):

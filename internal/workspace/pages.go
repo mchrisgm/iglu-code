@@ -31,10 +31,14 @@ var (
 <a href="{{.Iglu}}/">Go to Iglu</a>{{end}}`)
 
 	notRunning = page(`{{define "title"}}{{.Name}}{{end}}{{define "head"}}{{if not (or (eq .Status "stopped") (eq .Status "saved") (eq .Status "archived"))}}<meta http-equiv="refresh" content="5">{{end}}{{end}}
-{{define "body"}}{{if or (eq .Status "stopped") (eq .Status "saved") (eq .Status "archived")}}<h1>{{.Name}} is {{.Status}}</h1>
+{{define "body"}}{{if .Session}}<h1>{{.Name}} is not running</h1><p>It is {{.Status}} just now, and only its owner starts it.</p>
+<a href="{{.Session}}">Go to the session</a>{{else if or (eq .Status "stopped") (eq .Status "saved") (eq .Status "archived")}}<h1>{{.Name}} is {{.Status}}</h1>
 <p>Start it from your dashboard, then open it again.</p><a href="{{.Dashboard}}">Start it?</a>
 {{else}}<h1>{{.Name}} is not ready</h1><p>It is {{.Status}} just now. This page tries again every few seconds.</p>
 <a href="{{.Dashboard}}">Go to the dashboard</a>{{end}}{{end}}`)
+
+	starting = page(`{{define "title"}}{{.Name}}{{end}}{{define "head"}}<meta http-equiv="refresh" content="3">{{end}}
+{{define "body"}}<h1>Your {{.App}} is starting</h1><p>You get one of your own in {{.Name}}. This page opens it as soon as it is there.</p>{{end}}`)
 
 	unreachable = page(`{{define "title"}}Can’t reach {{.Name}}{{end}}{{define "body"}}<h1>Can’t reach {{.Name}}</h1>
 <p>Its workspace is not answering. It may still be starting; try again in a moment.</p>

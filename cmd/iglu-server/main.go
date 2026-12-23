@@ -1431,6 +1431,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	workspaces.Record = func(ctx context.Context, e audit.Event) error { return auditLog.Write(ctx, e) }
 	go monitor.Every(ctx, "workspace-sessions", time.Minute, nil, workspaces.EndSessions)
 	workspaces.CheckFile = downloadRequests.CheckDirect
+	letGuestsIn(workspaces, guests, shares)
+	if iglooRecords != nil {
+		workspaces.Person = iglooRecords.Person
+	}
 	workspaces.Hosting = func(ctx context.Context, userID string) bool {
 		held, err := ents.For(ctx, userID)
 		if err != nil {
@@ -1482,7 +1486,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	catalogue := runtimes.New(pool)
 	catalogue.Scanner = scanRuntime
 	if cfg.mock {
-		workspaces.Upstream = func(ig store.Igloo, app string) http.Handler { return editors.page(ig.ID.String(), ig, app) }
+		workspaces.Upstream = func(ig store.Igloo, v workspace.Visitor) http.Handler { return editors.page(ig.ID.String(), ig, v.App) }
 		if err := errors.Join(mockRuntimeImports(ctx, config, catalogue), seedMockEncryption(ctx, encryption, config.Decode)); err != nil {
 			return err
 		}

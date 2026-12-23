@@ -39,8 +39,8 @@ func TestAnEarlyAnswerKeepsIglusOwnHeaders(t *testing.T) {
 		_, _ = http.ReadRequest(bufio.NewReader(c))
 		_, _ = io.WriteString(c, "HTTP/1.1 103 Early Hints\r\nLink: </a.css>; rel=preload\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi")
 	}()
-	f.Upstream = func(ig store.Igloo, _ string) http.Handler {
-		return f.proxyTo(&url.URL{Scheme: "http", Host: app.Addr().String()}, ig, "vscode")
+	f.Upstream = func(ig store.Igloo, v Visitor) http.Handler {
+		return f.proxyTo(&url.URL{Scheme: "http", Host: app.Addr().String()}, ig, v)
 	}
 	front := httptest.NewServer(f.Service)
 	defer front.Close()

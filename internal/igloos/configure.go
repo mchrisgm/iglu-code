@@ -85,6 +85,7 @@ type Agent interface {
 	SnapshotFolder(ctx context.Context, req agentapi.SnapshotRequest) (io.ReadCloser, error)
 	// Tunnel connects to a port on the igloo's loopback (spec §24.7).
 	Tunnel(ctx context.Context, port int) (agentapi.Stream, error)
+	PersonConn(ctx context.Context, person, app string) (agentapi.Stream, error)
 	// SSHSession lets one key sign in to the igloo's SSH server (spec §26.3).
 	SSHSession(ctx context.Context, req agentapi.SSHSession) (agentapi.SSHReady, error)
 	// ExportSettings, ImportSettings and InstallExtension carry the person's

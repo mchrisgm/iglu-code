@@ -188,7 +188,7 @@ func TestWebSocketMessagesMarkTheIglooActiveButHeartbeatsDoNot(t *testing.T) {
 	}))
 	defer backend.Close()
 	target, _ := url.Parse(backend.URL)
-	f.Upstream = func(ig store.Igloo, app string) http.Handler { return f.proxyTo(target, ig, app) }
+	f.Upstream = func(ig store.Igloo, v Visitor) http.Handler { return f.proxyTo(target, ig, v) }
 	front := httptest.NewServer(f.Service)
 	defer front.Close()
 
@@ -243,7 +243,7 @@ func webSocketClosesAfter(t *testing.T, every time.Duration, tell func(*fixture)
 	}))
 	defer backend.Close()
 	target, _ := url.Parse(backend.URL)
-	f.Upstream = func(ig store.Igloo, app string) http.Handler { return f.proxyTo(target, ig, app) }
+	f.Upstream = func(ig store.Igloo, v Visitor) http.Handler { return f.proxyTo(target, ig, v) }
 	front := httptest.NewServer(f.Service)
 	defer front.Close()
 
@@ -308,7 +308,7 @@ func TestTheCookieCacheForgetsOldVisits(t *testing.T) {
 func TestJupyterDownloadsAreBlockedAtTheProxyUnlessAllowed(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, Config{Domain: "ws.example", BaseURL: "https://iglu.example"})
-	f.Upstream = func(store.Igloo, string) http.Handler {
+	f.Upstream = func(store.Igloo, Visitor) http.Handler {
 		return http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	}
 	ada, id, short := f.person(t, "Ada")
@@ -400,7 +400,7 @@ func TestFilesLeavingThroughAnAppAreCheckedWhenDownloadsAreOn(t *testing.T) {
 		req := httptest.NewRequest("GET", c.path, nil)
 		req.Header.Set("Range", "bytes=0-1")
 		rec := httptest.NewRecorder()
-		f.proxyTo(target, ig, c.app).ServeHTTP(rec, req)
+		f.proxyTo(target, ig, Visitor{Role: Owner, App: c.app}).ServeHTTP(rec, req)
 		if rec.Code != c.code || !strings.Contains(rec.Body.String(), c.body) {
 			t.Errorf("%s %s = %d %.200q, want %d %q", c.app, c.path, rec.Code, rec.Body, c.code, c.body)
 		}
@@ -432,7 +432,7 @@ func TestQuarantineOrANetworkCutClosesTheWorkspace(t *testing.T) {
 			}))
 			defer backend.Close()
 			target, _ := url.Parse(backend.URL)
-			f.Upstream = func(ig store.Igloo, app string) http.Handler { return f.proxyTo(target, ig, app) }
+			f.Upstream = func(ig store.Igloo, v Visitor) http.Handler { return f.proxyTo(target, ig, v) }
 			front := httptest.NewServer(f.Service)
 			defer front.Close()
 
@@ -505,7 +505,7 @@ func TestAQuarantineCutsAnAnswerStillStreaming(t *testing.T) {
 	}))
 	defer backend.Close()
 	target, _ := url.Parse(backend.URL)
-	f.Upstream = func(ig store.Igloo, app string) http.Handler { return f.proxyTo(target, ig, app) }
+	f.Upstream = func(ig store.Igloo, v Visitor) http.Handler { return f.proxyTo(target, ig, v) }
 	front := httptest.NewServer(f.Service)
 	defer front.Close()
 

@@ -316,6 +316,7 @@ func (s *Service) barredFrom(ctx context.Context, others []string, guest string,
 type Access struct {
 	Session string // its id
 	Role    string // Watch or Pair
+	Runs    bool   // may run code: open terminals, run a notebook's cells
 	Apps    []string
 	EndsAt  time.Time
 }
@@ -340,7 +341,7 @@ func (s *Service) Guest(ctx context.Context, user string, igloo pgtype.UUID) (Ac
 	if err != nil {
 		return Access{}, false, err
 	}
-	return Access{Session: x.ID, Role: g.Role, Apps: s.apps(x, g, host), EndsAt: g.EndsAt}, true, s.seen(ctx, x.ID, me)
+	return Access{Session: x.ID, Role: g.Role, Runs: x.Terminal(g), Apps: s.apps(x, g, host), EndsAt: g.EndsAt}, true, s.seen(ctx, x.ID, me)
 }
 
 func (s *Service) seen(ctx context.Context, session string, user pgtype.UUID) error {
