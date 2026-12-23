@@ -1,11 +1,12 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, ButtonLink, Checkbox, EmptyState, ErrorState, Skeleton, StatusBadge, Time } from '../components'
 import { bytesText } from './iglooPageView'
-import { filesText, linkReady, maxFiles, statusNames, statusTone, toggled, within, type DownloadPreview, type DownloadRequest } from './downloadsView'
+import { exportText, filesText, linkReady, maxFiles, statusNames, statusTone, toggled, within, type DownloadExport, type DownloadPreview, type DownloadRequest, type ManifestFile } from './downloadsView'
 import { useLoad } from './useLoad'
+import './dashboard.css'
 import './downloads.css'
 import { dateFormat } from '../time'
 
@@ -13,6 +14,17 @@ type Folder = components['schemas']['IglooFolder']
 type Blocked = { file: string; reason: string }
 
 const when = dateFormat({ dateStyle: 'medium', timeStyle: 'short' }).format
+
+/** Reads the requests again while one of them is being packed (spec §25.3). */
+function usePacking(requests: DownloadRequest[], refresh: () => void) {
+  const packing = requests.some((r) => r.status === 'preparing')
+  useEffect(() => {
+    if (!packing) return
+    const timer = setInterval(refresh, 2000)
+    return () => clearInterval(timer)
+  }, [packing])
+}
+
 const failure = (e: unknown) => (e instanceof ApiError && e.detail) || 'Check your connection and try again.'
 
 /**
@@ -22,6 +34,7 @@ const failure = (e: unknown) => (e instanceof ApiError && e.detail) || 'Check yo
  */
 export function DownloadsTab({ iglooId, running, level }: { iglooId: string; running: boolean; level: string }) {
   const mine = useLoad(() => getJSON<{ requests: DownloadRequest[] }>('/api/downloads'))
+  usePacking(mine.status === 'ready' ? mine.data.requests : [], mine.refresh)
   if (level === 'off') {
     return <EmptyState title="Downloads are off for this igloo">Your policies don’t let files leave this igloo. Ask your admin if you need a file out.</EmptyState>
   }
@@ -227,8 +240,9 @@ function Requests({ requests, withIgloo }: { requests: DownloadRequest[]; withIg
               {r.auto_approved && <span className="rows__source">approved by the rules</span>}
             </div>
             <div className="rows__meta">
-              {withIgloo && <span>From {r.igloo_name}</span>}
-              <span>{bytesText(r.total_bytes)}</span>
+              {withIgloo && r.kind === 'files' && <span>From {r.igloo_name}</span>}
+              {r.status === 'preparing' ? <span>{bytesText(r.total_bytes)} packed so far</span> : r.status !== 'failed' && <span>{bytesText(r.total_bytes)}</span>}
+              {r.export && r.status !== 'preparing' && r.status !== 'failed' && <span>{exportText(r.export)}</span>}
               <span>
                 Asked <Time at={r.created_at}>{when(new Date(r.created_at))}</Time>
               </span>
@@ -239,6 +253,8 @@ function Requests({ requests, withIgloo }: { requests: DownloadRequest[]; withIg
               )}
               {r.findings.length > 0 && <span>{r.findings.length} possible secret(s) noted</span>}
             </div>
+            {r.export?.problem && <p className="settings__help">{r.export.problem}</p>}
+            {r.export && r.export.left_out > 0 && <LeftOut made={r.export} />}
           </div>
           {linkReady(r, now) && (
             <ButtonLink href={`/api/downloads/${r.id}/file`} download variant="primary">
@@ -251,13 +267,32 @@ function Requests({ requests, withIgloo }: { requests: DownloadRequest[]; withIg
   )
 }
 
+/** The files that Iglu kept out of an export, and why. */
+function LeftOut({ made }: { made: DownloadExport }) {
+  const more = made.left_out - made.left_out_first.length
+  return (
+    <details data-tour="downloads-left-out">
+      <summary>{made.left_out === 1 ? '1 file was left out' : `${made.left_out.toLocaleString('en')} files were left out`}</summary>
+      <ul className="finish__repos">
+        {made.left_out_first.map((f) => (
+          <li key={f.path}>
+            <code>{f.path}</code>: {f.left_out}
+          </li>
+        ))}
+        {more > 0 && <li>{more.toLocaleString('en')} more</li>}
+      </ul>
+    </details>
+  )
+}
+
 /** My downloads: every request a person made, from any igloo. */
 export function MyDownloads() {
   const loaded = useLoad(() => getJSON<{ requests: DownloadRequest[] }>('/api/downloads'))
+  usePacking(loaded.status === 'ready' ? loaded.data.requests : [], loaded.refresh)
   return (
     <main className="page">
       <h1>Downloads</h1>
-      <p className="page__hint">Files you asked to take out of your igloos. Ask from an igloo’s Downloads tab. A link works for a short time and a set number of times, and only while you’re signed in.</p>
+      <p className="page__hint">Files you asked to take out of igloos. Ask for some on an igloo’s Downloads tab, or for its whole work folder with Export. A link works for a short time and a set number of times, and only while you’re signed in.</p>
       {loaded.status === 'loading' && <Skeleton label="Loading your downloads" lines={5} />}
       {loaded.status === 'error' && (
         <ErrorState title="Unable to load your downloads" onRetry={loaded.retry}>
@@ -283,7 +318,7 @@ export function DownloadApprovals() {
         My approvals
       </Link>
       <h1>Download approvals</h1>
-      <p className="page__hint">People ask here to take files out of their igloos, or to publish them as a site. Look at what the checks found and the preview, then approve or reject. You can’t decide your own.</p>
+      <p className="page__hint">People ask here to take files or the whole work folder out of their igloos, to publish them as a site, or to duplicate an igloo. Look at what is asked and why, then approve or reject. You can’t decide your own.</p>
       {loaded.status === 'loading' && <Skeleton label="Loading download approvals" lines={5} />}
       {loaded.status === 'error' && (
         <ErrorState title="Unable to load download approvals" onRetry={loaded.retry}>
@@ -305,8 +340,12 @@ export function DownloadApprovals() {
                   {r.decided_by_me && r.status === 'pending' && <span className="rows__source">you approved; waiting for a second approver</span>}
                 </div>
                 <div className="rows__meta">
-                  <span>From {r.igloo_name}</span>
-                  <span>{bytesText(r.total_bytes)}</span>
+                  {r.kind !== 'duplicate' && (
+                    <>
+                      {r.kind === 'files' && <span>From {r.igloo_name}</span>}
+                      <span>{bytesText(r.total_bytes)}</span>
+                    </>
+                  )}
                   {r.findings.length > 0 && <span className="downloads__warn">{r.findings.length} possible secret(s)</span>}
                   <span>
                     Asked <Time at={r.created_at}>{when(new Date(r.created_at))}</Time>
@@ -346,18 +385,23 @@ export function DownloadApprovalPage() {
     )
   }
   const r = loaded.data
+  const copies = r.kind === 'duplicate'
   return (
     <main className="page downloads">
       {back}
       <div className="page__section-header">
         <h1>
-          {r.requester_name} asks {r.site ? `to publish ${r.site.name}` : `for ${r.file_count === 1 ? '1 file' : `${r.file_count} files`}`}
+          {r.requester_name} asks {copies ? `to duplicate ${r.igloo_name}` : r.export ? `to export the work folder of ${r.igloo_name}` : r.site ? `to publish ${r.site.name}` : `for ${r.file_count === 1 ? '1 file' : `${r.file_count} files`}`}
         </h1>
         <StatusBadge tone={statusTone(r.status)}>{statusNames[r.status]}</StatusBadge>
       </div>
       <p className="rows__meta">
-        <span>From {r.igloo_name}</span>
-        <span>{bytesText(r.total_bytes)}</span>
+        {!copies && (
+          <>
+            <span>From {r.igloo_name}</span>
+            <span>{bytesText(r.total_bytes)}</span>
+          </>
+        )}
         <span>
           Asked <Time at={r.created_at}>{when(new Date(r.created_at))}</Time>
         </span>
@@ -373,12 +417,17 @@ export function DownloadApprovalPage() {
           Approving puts {r.file_count === 1 ? 'this file' : `these ${r.file_count} files`} online at once as the site {r.site.name}. {r.site.summary}
         </p>
       )}
+      {copies && r.status === 'pending' && (
+        <p className="notice" data-tour="download-duplicate">
+          Approving lets {r.requester_name} make one copy of this igloo within 7 days. The copy has all its files and stays {r.requester_name}’s. It gets no data sources unless their access allows them, and it counts against their limits.
+        </p>
+      )}
       <section aria-labelledby="dl-why" className="downloads__section">
         <h2 id="dl-why">Why</h2>
         <p className="downloads__why">{r.justification || 'No reason given.'}</p>
       </section>
-      <Files request={r} />
-      <section aria-labelledby="dl-checks" className="downloads__section" data-tour="download-findings">
+      {r.export ? <Manifest id={r.id} made={r.export} /> : !copies && <Files request={r} />}
+      {!copies && <section aria-labelledby="dl-checks" className="downloads__section" data-tour="download-findings">
         <h2 id="dl-checks">What the checks found</h2>
         {r.findings.length === 0 ? (
           <p className="igloo-page__muted">Nothing that looks like a secret or a firm pattern.</p>
@@ -414,7 +463,7 @@ export function DownloadApprovalPage() {
             {r.findings.length >= 500 && <p className="downloads__warn">These are the first 500. There may be more.</p>}
           </div>
         )}
-      </section>
+      </section>}
       {r.decisions && r.decisions.length > 0 && (
         <section aria-labelledby="dl-decisions" className="downloads__section">
           <h2 id="dl-decisions">Decisions</h2>
@@ -435,6 +484,99 @@ export function DownloadApprovalPage() {
       )}
       {r.status === 'pending' && <DecisionForm id={r.id} onDone={loaded.retry} />}
     </main>
+  )
+}
+
+/** What an export holds, instead of a preview (spec §25.3). */
+function Manifest({ id, made }: { id: string; made: DownloadExport }) {
+  const [leftOut, setLeftOut] = useState(false)
+  return (
+    <section aria-labelledby="dl-files" className="downloads__section" data-tour="download-manifest">
+      <h2 id="dl-files">Files</h2>
+      <p>
+        {exportText(made)}. Unpacked they take {bytesText(made.bytes)}.
+      </p>
+      {made.left_out > 0 && (
+        <Checkbox
+          label="Show only what was left out"
+          note={made.left_out === 1 ? 'Iglu left 1 file out of the export.' : `Iglu left ${made.left_out.toLocaleString('en')} files out of the export.`}
+          checked={leftOut}
+          onChange={(e) => setLeftOut(e.target.checked)}
+        />
+      )}
+      <ManifestFiles key={String(leftOut)} id={id} leftOut={leftOut} />
+    </section>
+  )
+}
+
+function ManifestFiles({ id, leftOut }: { id: string; leftOut: boolean }) {
+  const [files, setFiles] = useState<ManifestFile[]>([])
+  const [next, setNext] = useState<number>()
+  const [state, setState] = useState<'loading' | 'ready' | ApiError>('loading')
+  const load = (after = 0) => {
+    setState('loading')
+    getJSON<{ files: ManifestFile[]; next?: number }>(`/api/downloads/${id}/manifest?after=${after}${leftOut ? '&left_out=true' : ''}`).then(
+      (page) => {
+        setFiles((before) => (after === 0 ? page.files : [...before, ...page.files]))
+        setNext(page.next)
+        setState('ready')
+      },
+      (e: unknown) => setState(e instanceof ApiError ? e : new ApiError(0)),
+    )
+  }
+  useEffect(() => load(), [])
+  if (state instanceof ApiError)
+    return state.status === 410 ? (
+      <p className="igloo-page__muted">{state.detail}</p>
+    ) : (
+      <ErrorState title="Unable to load the list of files" onRetry={() => load(files.length > 0 ? next : 0)}>
+        {failure(state)}
+      </ErrorState>
+    )
+  if (state === 'loading' && files.length === 0) return <Skeleton label="Loading the list of files" lines={6} />
+  return (
+    <>
+      <div className="table-scroll downloads__files" tabIndex={0} role="region" aria-label="Files in the export">
+        <table className="downloads__table">
+          <caption className="visually-hidden">The files, their sizes, SHA-256 hashes, where links point and what was left out</caption>
+          <thead>
+            <tr>
+              <th scope="col">Path</th>
+              <th scope="col" className="num">
+                Size
+              </th>
+              <th scope="col">SHA-256</th>
+            </tr>
+          </thead>
+          <tbody>
+            {files.map((f) => (
+              <tr key={f.path}>
+                <td>
+                  <code>{f.path}</code>
+                </td>
+                <td className="num">{bytesText(f.size)}</td>
+                <td className="downloads__hash">
+                  {f.link !== undefined ? (
+                    <>
+                      Link to <code>{f.link}</code>
+                    </>
+                  ) : f.sha256 ? (
+                    <code title={f.sha256}>{f.sha256.slice(0, 16)}…</code>
+                  ) : (
+                    <span className="downloads__warn">Left out: {f.left_out}</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {next !== undefined && (
+        <Button variant="ghost" loading={state === 'loading'} onClick={() => load(next)} data-tour="download-manifest-more">
+          Show more files
+        </Button>
+      )}
+    </>
   )
 }
 

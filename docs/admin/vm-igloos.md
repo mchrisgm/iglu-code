@@ -82,6 +82,12 @@ starts afresh. A container's backup leaves out the agent's credentials. Proxmox 
 of a virtual machine's backup, so they are in it. They stop working when the igloo next starts,
 and never work from another igloo. Encrypt the backups in any case ([Igloo backups](backups.md)).
 
+**Duplicating, handing over and exporting** work as for containers, with these differences. A running virtual
+machine is copied without a snapshot, and on ZFS its save points [cannot be copied](copies.md#what-happens-to-the-original).
+Save points with running programs [do not go to a new owner](transfers.md#what-stays-on-the-disk). A whole
+export holds the disk without the memory. A file you import must fit its template: a virtual machine needs a
+template of virtual machines.
+
 **Files of a stopped igloo.** Security's viewer opens a stopped container's disk on its node. For a
 virtual machine it does not, because the node would have to trust a file system that somebody else
 wrote. Use the forensic save point instead ([Quarantine](operations.md#quarantine)).

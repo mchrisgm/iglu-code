@@ -234,6 +234,9 @@ func connectProxmox(ctx context.Context, mock bool, secret string, read func(key
 		fake.AddNode("pve-mock-2", 16, 64) // a cluster for Admin → Cluster (spec §15.3)
 		fake.AddBackupStorage("pbs-mock", true)
 		fake.AddBackupStorage("pbs-archive", true)
+		fake.AddBackupStorage("exports-mock", true)
+		// A file from another site, for Admin → Exports (spec §25.3).
+		fake.BackUp(mockTemplate, "exports-mock", time.Now().Add(-26*time.Hour))
 		return fake, nil
 	}
 	if cfg.URL == "" {

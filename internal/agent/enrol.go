@@ -21,6 +21,42 @@ import (
 // is in its audit log.
 var ErrRefused = errors.New("the enrolment was refused by Iglu")
 
+// Claim makes the state in dir belong to the igloo with this MAC address. The
+// disk of a duplicate is a clone of another igloo's (spec §25.1), and that of a
+// virtual machine made from a backup is another's as it was: what that one's
+// agent kept, such as its tokens, SSH host keys and job records, goes, and the
+// new igloo enrols as itself.
+func Claim(dir, mac string) error {
+	name := filepath.Join(dir, "mac")
+	was, err := os.ReadFile(name) //nolint:gosec // dir is the agent's own state directory
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if string(was) == mac {
+		return nil
+	}
+	if err == nil {
+		// dir itself stays: the unit file may have made it. The mac file goes
+		// last, so a start that is cut short does this again.
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return err
+		}
+		for _, e := range entries {
+			if e.Name() == "mac" {
+				continue
+			}
+			if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+				return fmt.Errorf("the state of the igloo this one was copied from cannot be removed: %w", err)
+			}
+		}
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	return writeFile(name, []byte(mac))
+}
+
 // Enrolled returns the stored hash of Iglu's control token, or ok false if
 // this igloo has not enrolled yet.
 func Enrolled(dir string) (controlHash []byte, ok bool, err error) {
@@ -79,38 +115,6 @@ func Enrol(ctx context.Context, hc *http.Client, iglu string, req agentapi.Enrol
 	}
 	hash := agentapi.Hash(creds.Control)
 	return hash, writeFile(filepath.Join(dir, "control.sha256"), hash)
-}
-
-// KeepFor empties the agent's state in dir when it was kept for an igloo with
-// another network card: a virtual machine restored from a backup as a new igloo
-// holds the old one's certificate and tokens. It then enrols as any new one.
-func KeepFor(dir, mac string) error {
-	file := filepath.Join(dir, "mac")
-	was, err := os.ReadFile(file) //nolint:gosec // dir is the agent's own state directory
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	if string(was) == mac {
-		return nil
-	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	if was != nil {
-		kept, err := os.ReadDir(dir)
-		if err != nil {
-			return err
-		}
-		for _, k := range kept {
-			if k.Name() == "mac" { // replaced last, so a crash half way starts over
-				continue
-			}
-			if err := os.RemoveAll(filepath.Join(dir, k.Name())); err != nil {
-				return err
-			}
-		}
-	}
-	return writeFile(file, []byte(mac))
 }
 
 const (

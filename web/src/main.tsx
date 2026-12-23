@@ -102,6 +102,7 @@ const AlertRulePage = page(() => import('./pages/AlertRules'), 'AlertRulePage')
 const Live = page(() => import('./pages/Live'), 'Live')
 const Capacity = page(() => import('./pages/Capacity'), 'Capacity')
 const Cluster = page(() => import('./pages/Cluster'), 'Cluster')
+const Exports = page(() => import('./pages/Exports'), 'Exports')
 const AdminBackups = page(() => import('./pages/AdminBackups'), 'AdminBackups')
 const Upgrades = page(() => import('./pages/Upgrades'), 'Upgrades')
 const SystemStatus = page(() => import('./pages/SystemStatus'), 'SystemStatus')
@@ -264,6 +265,7 @@ function App() {
         <Route path="admin/alerts/:id" element={<AlertPageView />} />
         <Route path="admin/capacity" element={<Capacity />} />
         <Route path="admin/cluster" element={<Cluster />} />
+        <Route path="admin/exports" element={<Exports />} />
         <Route path="admin/backups" element={<AdminBackups />} />
         <Route path="admin/hosting" element={<AdminHosting />} />
         <Route path="admin/setup" element={<SetupWizard />} />

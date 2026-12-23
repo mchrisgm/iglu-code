@@ -12,6 +12,8 @@ import { RepoFilePanel, useRepoFile } from './RepoFile'
 import { SetupPanel, useSetup } from './SetupPanel'
 import { askValue, settingUp, suggest, suggested, unsuggest, type Choice, type Draft, type Refused } from './repoSetupView'
 import { mayCreateRepos, ProjectStart } from './ProjectFields'
+import { CopyFrom } from './CopyFrom'
+import { adjustedText, copyName, diskFor, stopFor, type DuplicateChoices } from './duplicateView'
 import { reposPath, type ProjectChoices, type ProjectDetail } from './projectView'
 import { busy, kindName, recordingText, statusLabel, type Igloo, type WorkspaceKind } from './iglooView'
 import { changedSettings, choiceWord, cloneProgress, type Drawn, fieldsOf, forKind, progress, quickStart, recording, rstudioWithoutR, ruledName, sections, startOfProject, startTemplate, suggestName, summary, withinSizes, withShippedApps } from './newIglooView'
@@ -61,7 +63,11 @@ type Props = {
   repo?: PickedRepo
   /** A pull request to open (spec §11.2): the igloo is for it, and clones nothing else. */
   pr?: PickedPR
+  /** Duplicate (spec §25.1): the igloo to copy, whose template is fixed and whose settings come first. */
+  copy?: Copying
 }
+
+export type Copying = { igloo: Igloo; choices: DuplicateChoices }
 
 export type PickedRepo = { provider: Clone['provider']; full_name: string; branch?: string }
 
@@ -70,14 +76,14 @@ type ForProject = { id: string; name: string; template?: string; repos: { provid
 type Edited = { igloo: Igloo; restart: string[] }
 
 /** Making an igloo (spec §6): every control drawn from the person's entitlements, checked as they choose. */
-export function NewIgloo({ taken = [], onClose, onCreated, editing, onSaved, project, start, repo, pr }: Props) {
+export function NewIgloo({ taken = [], onClose, onCreated, editing, onSaved, project, start, repo, pr, copy }: Props) {
   const [loaded, setLoaded] = useState<Loaded>()
   const [failed, setFailed] = useState(false)
   const [created, setCreated] = useState<Igloo>()
   const [dirty, setDirty] = useState(false)
   const [discarding, setDiscarding] = useState(false)
   // Tutorials wait for the dialog to open (spec §29.3).
-  useEffect(() => emitTutorialEvent({ event: 'dialog.opened', data: { dialog: editing ? 'edit-igloo' : 'new-igloo' } }), [editing])
+  useEffect(() => emitTutorialEvent({ event: 'dialog.opened', data: { dialog: editing ? 'edit-igloo' : copy ? 'duplicate-igloo' : 'new-igloo' } }), [editing])
 
   const load = () => {
     setFailed(false)
@@ -87,12 +93,12 @@ export function NewIgloo({ taken = [], onClose, onCreated, editing, onSaved, pro
       sendJSON<Checked>('POST', '/api/igloos/validate-settings', { settings: {} }),
       getJSON<Requestable>('/api/me/access-requests/fields'),
       // The project choices only add "Start from" options, so the dialog works without them.
-      editing || project || pr ? undefined : getJSON<ProjectChoices>('/api/projects/choices').catch(() => undefined),
+      editing || project || pr || copy ? undefined : getJSON<ProjectChoices>('/api/projects/choices').catch(() => undefined),
     ]).then(
       // Editing starts from the igloo's own values; a setting added since it was made takes its default.
       // A pull request's igloo starts smaller than the person's usual one.
       ([choices, { fields }, checked, requestable, projects]) =>
-        setLoaded({ projects, choices, ents: new Map(fields.map((f) => [f.key, f])), defaults: { ...checked.settings, ...(pr && choices.pr?.size), ...editing?.settings }, requestable }),
+        setLoaded({ projects, choices, ents: new Map(fields.map((f) => [f.key, f])), defaults: { ...checked.settings, ...(pr && choices.pr?.size), ...copy?.choices.settings, ...editing?.settings }, requestable }),
       () => setFailed(true),
     )
   }
@@ -104,7 +110,7 @@ export function NewIgloo({ taken = [], onClose, onCreated, editing, onSaved, pro
     <Dialog
       open
       size="large"
-      title={created ? `Making ${created.name}` : editing ? `Edit settings of ${editing.name}` : pr ? `Open PR #${pr.number} in an igloo` : 'New igloo'}
+      title={created ? `Making ${created.name}` : editing ? `Edit settings of ${editing.name}` : copy ? `Duplicate ${copy.igloo.name}` : pr ? `Open PR #${pr.number} in an igloo` : 'New igloo'}
       onClose={onClose}
       onCancel={(e) => {
         if (dirty && !created) {
@@ -120,9 +126,9 @@ export function NewIgloo({ taken = [], onClose, onCreated, editing, onSaved, pro
         ) : undefined
       }
     >
-      {!created && !editing && <Nudge feature="new-igloo" tutorial="first-igloo" />}
+      {!created && !editing && !copy && <Nudge feature="new-igloo" tutorial="first-igloo" />}
       {created ? (
-        <Progress first={created} />
+        <Progress first={created} copied={!!copy} />
       ) : loaded ? (
         <SetUp
           loaded={loaded}
@@ -132,6 +138,7 @@ export function NewIgloo({ taken = [], onClose, onCreated, editing, onSaved, pro
           start={start}
           repo={repo}
           pr={pr}
+          copy={copy}
           onDirty={() => setDirty(true)}
           onCancel={close}
           onCreated={(i) => {
@@ -154,7 +161,7 @@ export function NewIgloo({ taken = [], onClose, onCreated, editing, onSaved, pro
         <Dialog
           open
           onClose={() => setDiscarding(false)}
-          title={editing ? 'Discard your changes?' : 'Discard this igloo?'}
+          title={editing ? 'Discard your changes?' : copy ? 'Discard this copy?' : 'Discard this igloo?'}
           footer={
             <>
               <Button onClick={() => setDiscarding(false)}>Keep editing</Button>
@@ -179,13 +186,14 @@ type SetUpProps = {
   start?: 'notebook' | 'code'
   repo?: PickedRepo
   pr?: PickedPR
+  copy?: Copying
   onDirty: () => void
   onCancel: () => void
   onCreated: (i: Igloo) => void
   onSaved: (r: Edited) => void
 }
 
-function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr, onDirty, onCancel, onCreated, onSaved }: SetUpProps) {
+function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr, copy, onDirty, onCancel, onCreated, onSaved }: SetUpProps) {
   const { choices, defaults, requestable } = loaded
   // The page's project, or one made in "Start from".
   const [project, setProject] = useState(given)
@@ -195,13 +203,13 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
   const kindOf = (id: string): WorkspaceKind => choices.templates.find((t) => t.id === id)?.kind ?? 'lxc'
   // What a repository's file can suggest (spec §11.1) is held together, so a suggestion is made and undone as one.
   const [draft, setDraft] = useState<Draft>(() => {
-    const template = startTemplate(usable, given?.template ?? quick.template)
+    const template = copy?.igloo.template_id ?? startTemplate(usable, given?.template ?? quick.template)
     const settings = quick.app ? { ...defaults, 'workspace.default_app': quick.app } : defaults
     return {
       settings: editing ? settings : withinSizes(settings, forKind(loaded.ents, kindOf(template))),
       template,
-      // The Languages picker (spec §12.22): each language's default picked first.
-      langs: Object.fromEntries(choices.languages.map((l) => [l.lang, l.default ?? ''])),
+      // The Languages picker (spec §12.22): each language's default picked first, or what the copied igloo has.
+      langs: Object.fromEntries(choices.languages.map((l) => [l.lang, (copy ? copy.choices.runtimes[l.lang] : l.default) ?? ''])),
       data: {},
     }
   })
@@ -235,16 +243,20 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
   )
   const keys = useMemo(() => drawn.flatMap((s) => s.groups.flatMap((g) => g.fields.map((f) => f.def.key))), [drawn])
 
-  const [from, setFrom] = useState<'clone' | 'blank' | 'new' | 'existing'>(project && project.repos.length === 0 ? 'blank' : 'clone')
-  const [name, setName] = useState(() => (choices.naming_rule ? '' : suggestName(pr ? prName(pr) : '', taken)))
+  const [from, setFrom] = useState<'clone' | 'blank' | 'new' | 'existing'>(copy || (project && project.repos.length === 0) ? 'blank' : 'clone')
+  const [name, setName] = useState(() => (choices.naming_rule ? '' : copy ? copyName(copy.igloo.name, taken) : suggestName(pr ? prName(pr) : '', taken)))
   const [named, setNamed] = useState(false) // the person typed a name: stop suggesting one
-  const [description, setDescription] = useState('')
+  const [description, setDescription] = useState(copy ? `Copy of ${copy.igloo.name}` : '')
+  const [source, setSource] = useState('')
+  const [stop, setStop] = useState(false)
+  const [copyJobs, setCopyJobs] = useState(false)
   const [rows, setRows] = useState<Row[]>(() =>
     project?.repos.length ? project.repos.slice(0, maxRepos).map((r, id) => ({ id, provider: r.provider, repo: r.full_name })) : [{ id: 0, provider: preset?.provider ?? 'github', repo: preset?.full_name ?? '', branch: preset?.branch }],
   )
   // The team it is billed to (spec §14.2): the default's, unless the person may pick another.
-  const [billTo, setBillTo] = useState(editing ? (editing.billing_group ?? '') : (choices.billing?.default?.id ?? ''))
   const teams = choices.billing?.groups ?? []
+  const copiedTeam = teams.find((t) => t.id === copy?.igloo.billing_group)?.id
+  const [billTo, setBillTo] = useState(editing ? (editing.billing_group ?? '') : (copiedTeam ?? choices.billing?.default?.id ?? ''))
   const billing_group = billTo && billTo !== (editing ? editing.billing_group : choices.billing?.default?.id) ? billTo : undefined
   const [violations, setViolations] = useState<Violation[]>([])
   const [costs, setCosts] = useState<Pick<Checked, 'estimate' | 'budgets'>>({})
@@ -332,8 +344,8 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
   // naming rule when they have one.
   const rule = choices.naming_rule
   useEffect(() => {
-    if (named || editing) return
-    const from = pr ? prName(pr) : cloning ? (picked[0]?.repo ?? '') : ''
+    if (named || editing || (copy && !rule)) return
+    const from = copy ? copyName(copy.igloo.name, taken) : pr ? prName(pr) : cloning ? (picked[0]?.repo ?? '') : ''
     if (!rule) return setName(suggestName(from, taken))
     let stale = false
     sendJSON<components['schemas']['NamePreview']>('POST', '/api/naming/preview', ruledName(rule.id, from, project?.name)).then(
@@ -348,9 +360,12 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
   const [have, most] = pr ? [choices.pr?.igloos ?? 0, choices.pr?.max_igloos ?? 0] : [choices.counts.igloos, choices.counts.max_igloos]
   const full = !editing && have >= most
   const edits = editing && changedSettings(choices.fields, defaults, chosen())
+  const least = copy ? diskFor(copy.choices, source) : 0
+  const small = disk < least
+  const stops = copy ? stopFor(copy.choices, copy.igloo.status, source) : 'no'
   const stopped = editing
     ? (!edits?.changed.length && !billing_group) || violations.length > 0
-    : full || !template || making || file.status === 'loading' || (cloning && picked.length === 0) || violations.length > 0 || blocked(costs.budgets)
+    : full || !template || making || file.status === 'loading' || (cloning && picked.length === 0) || small || violations.length > 0 || blocked(costs.budgets)
 
   const save = () => {
     if (!editing) return
@@ -368,22 +383,34 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
     e.preventDefault()
     if (stopped) return
     if (editing) return save()
-    const body = {
+    const both = {
       name,
-      description: description.trim() || undefined,
-      template_id: template,
-      project: project?.id,
-      repos: cloning ? picked.map(({ id: _, ...clone }) => clone) : undefined,
-      pr: pr && { provider: pr.provider, repo: pr.repo, number: pr.number },
       settings: chosen(),
-      billing_group,
       runtimes: chosenRuntimes(langs),
       data: Object.entries(dataPicks).map(([source, mode]) => ({ source, mode })),
-      repo_config: config && { sha256: config.sha256 },
     }
+    const body = copy
+      ? {
+          ...both,
+          description: description.trim(),
+          save_point: source || undefined,
+          stop: stops === 'must' || (stops === 'ask' && stop),
+          copy_jobs: copyJobs,
+          billing_group: (teams.length > 0 && billTo) || undefined,
+        }
+      : {
+          ...both,
+          description: description.trim() || undefined,
+          template_id: template,
+          project: project?.id,
+          repos: cloning ? picked.map(({ id: _, ...clone }) => clone) : undefined,
+          pr: pr && { provider: pr.provider, repo: pr.repo, number: pr.number },
+          billing_group,
+          repo_config: config && { sha256: config.sha256 },
+        }
     setSending(true)
     setProblem({})
-    sendCreate<Igloo>('POST', '/api/igloos', body).then(onCreated, (err: unknown) => {
+    sendCreate<Igloo>('POST', copy ? `/api/igloos/${copy.igloo.id}/duplicate` : '/api/igloos', body).then(onCreated, (err: unknown) => {
       setSending(false)
       const { status, code, detail, details } = err instanceof ApiError ? err : new ApiError(0)
       if (code === 'settings_not_allowed' && Array.isArray(details.violations)) return setViolations(details.violations as Violation[])
@@ -405,7 +432,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
     ...(editing
       ? [...(teams.length ? [{ id: 'billing', name: 'Billing' }] : []), { id: 'languages', name: 'Languages' }]
       : [
-          { id: 'start', name: 'Start from' },
+          { id: 'start', name: copy ? 'Copy from' : 'Start from' },
           { id: 'basics', name: 'Basics' },
           ...(choices.languages.length ? [{ id: 'languages', name: 'Languages' }] : []),
           { id: 'data', name: 'Data' },
@@ -431,8 +458,20 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
       <form id={formId} className="new-igloo__form" onSubmit={create} noValidate>
         {!editing && (
           <>
-            <Part id={anchor('start')} title="Start from">
-              {pr ? (
+            <Part id={anchor('start')} title={copy ? 'Copy from' : 'Start from'}>
+              {copy ? (
+                <CopyFrom
+                  igloo={copy.igloo}
+                  choices={copy.choices}
+                  source={source}
+                  onSource={changed(setSource)}
+                  stop={stop}
+                  onStop={changed(setStop)}
+                  jobs={copyJobs}
+                  onJobs={changed(setCopyJobs)}
+                  adjusted={adjustedText(copy.choices.adjusted, (key) => choices.fields.find((d) => d.key === key && keys.includes(key))?.label)}
+                />
+              ) : pr ? (
                 <PullRequestStart pr={pr} graceHours={choices.pr?.grace_hours} />
               ) : (
                 <fieldset className="new-igloo__group" data-tour="new-igloo-start">
@@ -490,7 +529,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
                 data-tour="new-igloo-name"
               />
               <TextField label="Description (optional)" value={description} onChange={(e) => changed(setDescription)(e.target.value)} maxLength={500} />
-              {kinds.length > 1 && (
+              {!copy && kinds.length > 1 && (
                 <fieldset className="new-igloo__group" data-tour="new-igloo-kind">
                   <legend>Kind</legend>
                   {kinds.map((k) => (
@@ -505,7 +544,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
                   ))}
                 </fieldset>
               )}
-              <fieldset className="new-igloo__group" data-tour="new-igloo-templates">
+              {!copy && <fieldset className="new-igloo__group" data-tour="new-igloo-templates">
                 <legend>Template</legend>
                 {choices.templates.length === 0 ? (
                   <p className="page__hint">No templates are registered yet. Ask IT to add one.</p>
@@ -545,7 +584,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
                     })}
                   </div>
                 )}
-              </fieldset>
+              </fieldset>}
               {teams.length > 0 && <BillTo teams={teams} value={billTo} fallback={choices.billing?.default?.id} onChange={changed(setBillTo)} />}
               {offered && (from === 'new' || from === 'existing') && <ProjectStart key={from} choices={offered} from={from} onMade={made} />}
               {cloning && <Repositories repos={repos.list} refresh={repos.refresh} refreshing={repos.refreshing} rows={rows} onRows={changed(setRows)} />}
@@ -563,7 +602,11 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
               <Part id={anchor('languages')} title="Languages">
                 <fieldset className="new-igloo__group" data-tour="new-igloo-languages">
                   <legend className="visually-hidden">Languages</legend>
-                  <p className="page__hint">Installed when the igloo first starts. Your firm’s defaults are picked; choose None to leave one out.</p>
+                  <p className="page__hint">
+                    {copy
+                      ? `Those of ${copy.igloo.name} that you may still have are picked.`
+                      : 'Installed when the igloo first starts. Your firm’s defaults are picked; choose None to leave one out.'}
+                  </p>
                   {violationOf('runtimes') && (
                     <p className="notice notice--error" role="alert">
                       {violationOf('runtimes')?.message}
@@ -595,6 +638,11 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
             )}
             <Part id={anchor('data')} title="Data">
               <div data-tour="new-igloo-data">
+                {copy && (
+                  <p className="page__hint">
+                    A copy starts without the data of {copy.igloo.name}. Pick what it needs; your access is checked again.
+                  </p>
+                )}
                 <NewIglooData
                   template={template}
                   machine={kind !== 'lxc'}
@@ -602,7 +650,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
                   fixable={keys}
                   picks={dataPicks}
                   onPicks={changed((v: Choice['data']) => setPart('data', v))}
-                  fromRepo={(source) => suggested(draft, 'data', source) && <FromRepo />}
+                  fromRepo={(source) => (copy?.choices.data.includes(source) ? <span className="new-igloo__chip">In {copy.igloo.name}</span> : suggested(draft, 'data', source) && <FromRepo />)}
                   onFix={(key, value) => changed(setSettings)({ ...settings, [key]: value })}
                   onAsked={(source) => setAsked(`Request for ${source} sent. You’ll get a notice when it’s decided; then attach it from the igloo’s page.`)}
                 />
@@ -704,6 +752,11 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
             {fullText(most, !!pr)}
           </p>
         )}
+        {small && (
+          <p className="notice notice--error" role="alert" data-tour="duplicate-disk">
+            Choose a disk of at least {least} GB. A copy can’t have a smaller one than what it is copied from.
+          </p>
+        )}
         {violations.length > 0 && (
           <p className="notice notice--error" role="alert">
             {violations.length} {plural.select(violations.length) === 'one' ? 'setting needs' : 'settings need'} changing before you can{' '}
@@ -720,7 +773,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
             {asked}
           </p>
         )}
-        {!editing && (
+        {!editing && !copy && (
           <Presets
             current={{ template_id: template, settings: chosen() }}
             onUse={(p) => {
@@ -739,7 +792,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
             }}
             data-tour="new-igloo-reset"
           >
-            {editing ? 'Undo my changes' : 'Reset to my defaults'}
+            {editing || copy ? 'Undo my changes' : 'Reset to my defaults'}
           </Button>
           <Button onClick={onCancel}>Cancel</Button>
           {editing ? (
@@ -748,7 +801,7 @@ function SetUp({ loaded, taken, editing, project: given, start, repo: preset, pr
             </Button>
           ) : (
             <Button variant="primary" type="submit" form={formId} loading={sending} disabled={stopped} data-tour="new-igloo-create">
-              Create igloo
+              {copy ? 'Duplicate igloo' : 'Create igloo'}
             </Button>
           )}
         </div>
@@ -1407,9 +1460,9 @@ function RepoRow({
 }
 
 /** After Create: the steps to Ready, followed live until it gets there or fails (spec §6). */
-function Progress({ first }: { first: Igloo }) {
+function Progress({ first, copied }: { first: Igloo; copied: boolean }) {
   const [igloo, setIgloo] = useState(first)
-  const cloning = igloo.repos.length > 0
+  const cloning = !copied && igloo.repos.length > 0
   const reached = useRef(0) // the last step reached, to mark where an error stopped it
   const p = progress(igloo.status, cloning, igloo.setup)
   const hasSteps = igloo.status === 'running' && !!igloo.setup?.steps

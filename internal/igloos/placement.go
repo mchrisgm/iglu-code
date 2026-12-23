@@ -26,6 +26,9 @@ type spot struct {
 	current  string
 	// vm: it is a virtual machine, which a node labelled noVMs cannot run.
 	vm bool
+	// near is the node of the igloo that a new one is copied from, where its
+	// disk is made before any move.
+	near string
 	// drives: it has network drives attached, so only a node with
 	// iglu-hostd can take it.
 	drives bool
@@ -76,7 +79,8 @@ func place(nodes []nodeLoad, n need, storage string, cpu, mem float64, now time.
 		share float64
 	}
 	var fits []fit
-	there := n.current // the node an existing igloo's disk is on
+	there := n.current // the node an existing igloo's disk is on; a copy's is new
+	n.current = cmp.Or(n.current, n.near)
 	for _, nd := range nodes {
 		if n.current == "" && n.template != 0 && slices.Contains(nd.TemplateVmids, n.template) {
 			n.current = nd.Node

@@ -10791,6 +10791,156 @@ flags of an unprivileged container; and a container takes new flags only when it
   and use another to work. The driver's default of one for each core was less than the passes that
   can run at once on a small host, and they waited for each other.
 
+## D-706: Who may duplicate, transfer and export (§5.3, §25)
+
+- **The three levels are read from the owner's policies when someone asks**, not from the igloo's
+  settings. They say what the owner may do with an igloo, so nothing is stored on the igloo that
+  could go out of date.
+- **`off` means nobody**, an admin included, for duplicate and export. An admin can always
+  transfer, as §25.2 says.
+- **`admin_only`** is for the people who already look after others' igloos: `igloos.control`
+  (helpdesk, admin) to duplicate, `igloos.support_access` (helpdesk, admin) to export work files.
+  They give a reason, step up, and the owner is told. No permission is new.
+- **An admin can duplicate someone else's igloo under `approval` too**, with a reason, instead of asking an
+  approver: an approval is there for the owner's own wish. Under `admin_only` an admin's own igloo
+  needs `igloos.control` over themselves and a reason, like anyone's.
+- **Under `approval` staff cannot export the work of their own igloo as staff**: their reason would be
+  the only approval.
+- **A request about an igloo that is deleted or no longer the requester's ends by itself** at the next
+  pass, without a notice: nobody needs to decide it.
+- **`approval`** means a yes for each use. For an export it is the download approval of §16. For a
+  duplicate it is one approver of the same chain, whose yes is good for one duplicate within 7
+  days. For a transfer it is the recipient's own yes, which §18 already lists as the approval for a
+  transfer, so `approval` lets the owner offer an igloo and `admin_only` does not.
+- **Nobody approves for themselves**, and an information barrier between the approver and the
+  requester rules the approver out when they are asked and again when they decide.
+
+## D-707: How an igloo is duplicated (§25.1)
+
+- **The copy belongs to the owner of the source**, whoever makes it. Giving a copy to someone else
+  is a transfer, with its checks and the other person's yes.
+- **A running igloo is copied from a snapshot.** Proxmox refuses a full clone of a running
+  container without one (source and mailing list of pve-container, `PVE/API2/LXC.pm`). The agent
+  flushes open files first and Iglu then takes a snapshot named as an autosave, copies from it with
+  `snapname`, and removes it. If the server stops half way, an ordinary autosave is left, which the
+  normal retention removes. The Proxmox documentation does not say that ZFS storage allows a full
+  clone from a container's snapshot; the code copies the mounted snapshot, so it does not depend on
+  the storage. The first real cluster has to confirm it.
+- **The source shows as being saved while it is copied.** Proxmox locks it (`lock: disk`), so
+  nothing else could be done with it either. Open connections go on; new requests to the
+  workspace are refused, as for any igloo that is not running. The save and stop modes of an
+  emergency stop wait for the copy. Cutting the network works at once.
+- **An igloo that runs with network drives is stopped for the copy.** Proxmox refuses to clone a
+  container with a bind mount ("unable to clone mount point 'mp0' (type bind)", `PVE/API2/LXC.pm`), and
+  a snapshot keeps the configuration it was taken with. Iglu unbinds the drives of the stopped
+  container and the next start binds them again. A save point taken with drives connected is refused.
+- **The copy is built like any new igloo:** admission, quotas, placement, address, firewall. It is
+  cloned on the source's node and then moved if placement chose another. It keeps the source's
+  template version and starts with the source's settings, checked against what the owner may have
+  now. Its disk may not be smaller than the source's.
+- **A copy starts as nobody.** The agent keeps the MAC address that its state belongs to. When it
+  finds another one, it deletes its tokens, certificate, host keys and job records and enrols
+  again. A source whose template has an agent from before this row cannot do that: its copy fails to
+  enrol and ends in error, and the source must move to a newer template first.
+- **An igloo that changed hands is not copied for its previous owner**, also when they asked before. One
+  that an emergency stop cut off is not copied: the copy would have a network.
+- **What does not come along:** secrets, data sources (chosen again in the dialog and checked),
+  shares, sites, and the project, as when an igloo moves to a newer template. Jobs come along only when
+  asked, and are off until someone turns them on.
+
+## D-708: How a transfer works (§25.2)
+
+- **An admin's transfer is an offer too.** The recipient accepts it, because the igloo then counts
+  against their quota and its files become theirs to answer for. An admin gives a reason; the owner
+  need not be there.
+- **One open offer for each igloo**, and it ends after 7 days, when it is withdrawn, or when the
+  igloo or either person goes. The recipient, the limits and the barrier are checked when it is
+  made and again when it is accepted.
+- **Repository access is checked as the recipient, with their own connection.** When they have not
+  connected the provider, the check says that it could not tell. With
+  `igloos.transfer_requires_repo_access` on, that counts as missing.
+- **A practice igloo, one in quarantine and one on legal hold cannot be transferred.**
+- **The change of owner is one transaction**, after the igloo is stopped and saved. If a step before
+  it fails, the igloo stays with its owner. The agent's token is revoked in the same transaction,
+  and the agent enrols again on the next start. Its sites end right after, so that a transfer that fails
+  costs the owner none; hosting's own pass ends them if the server stops in between.
+- **The timeline goes along without what it says of the previous owner:** editor settings, dotfiles,
+  alerts about them, and the output of setup steps. The audit log keeps its own records.
+- **The home folder goes along as it is.** Iglu removes what it put there. It cannot know what else
+  someone keeps in it, so both dialogs say so.
+- **Only an owner under `approval`, or an admin, offers an igloo.** The admin's offer is not the owner's to
+  withdraw. The owner reads the reason and can talk to them.
+- **The barrier is judged between owner and recipient**, whoever acts. An admin who may reach both sides
+  would otherwise carry files across it.
+- **Only repositories that Iglu cloned are checked.** One that someone cloned by hand is not known to Iglu.
+  The credential broker refuses the new owner there anyway.
+- **The recipient sees only the data sources they could find in the catalogue**, and a count of the others.
+  Data access rules and secret names are left out of the settings that change, for the same reason. The
+  audit log has the full list.
+- **A disk is never made smaller**, so an igloo with a larger one than the recipient may have is refused, and
+  so is one from a template they may not use. An AI provider whose policy they have not accepted, and a
+  package profile with credentials that are not for them, are taken off.
+- **An igloo in the archive changes hands at once.** One for a pull request becomes an ordinary igloo. One
+  that another copy waits for, or that an emergency stop cut off, is refused.
+- **The recipient's own editor settings replace the old ones if they have saved any.** Their dotfiles are not
+  run in an igloo that is already set up. The project is kept only if they are in it.
+- **Shares and support access end with the ownership.** They were given for the previous owner's files. The
+  new owner shares anew, and support staff ask again.
+- **Closed offers are deleted after 30 days.** They hold a message and names; the audit log keeps the facts.
+
+## D-709: Exporting work files (§25.3, §16)
+
+- **It is a download request of another kind.** It has the same approvers, link, watermarking
+  rules, staging store and history. Making the archive takes minutes, so the request starts as
+  `preparing`.
+- **The server makes the archive it hands out.** The agent streams the folder, and the server
+  checks each file as for any download and writes what passes into a new `.tar.zst`. Files of a
+  blocked type are left out and named in the manifest, as one `.pem` should not stop an export of a
+  whole project.
+- **The approver sees a manifest instead of a preview**, with sizes, what was left out and what the
+  scan found.
+- **An export is never approved automatically**, however small. When someone with
+  `igloos.support_access` exports, their reason is the approval. They may under `approval` too, as for
+  a duplicate (D-706).
+- **One export holds at most 10 GB before compression** (`downloads.export_max_gb`) and 500,000 entries, and a server
+  makes two at a time, one for each owner. §25.3 names no limit, and an export fills the staging store that downloads
+  share.
+- **Links are in the manifest with where they point**, as a target is text that leaves too. A link is kept only
+  if it stays in the work folder whatever other links it meets, so `..` may only come first in it.
+- **The Git history is not scanned.** It goes along as Git stores it, compressed. Unpacking every version of every file
+  would take longer than the export, and hooks look for secrets before a commit.
+- **`file_download` clamps `export`** (§5.3): `export` counts as off while the igloo or its owner's
+  policies allow no plain download (#101).
+
+## D-710: Full exports and imports (§25.3, §15.3)
+
+- **`EXPORT_PATH` is a Proxmox directory storage**, named in `igloos.export_storage`. The Proxmox
+  API takes a path (`dumpdir`) only from root, and Iglu's token is never root. An admin mounts the
+  path as a storage; the installation guide says how.
+- **Only an admin, with a reason and a step-up.** The export is a `vzdump` backup with the same
+  exclusions as Iglu's own backups, so secrets and network drives are not in it.
+- **An import is a new igloo for someone an admin picks**, restored from a file in that storage.
+  Its settings are clamped to what that person may have. A file that Iglu did not write can be
+  imported when the admin says which template it came from.
+- **The storage is its own**, neither the one for backups nor the archive: backup jobs prune what
+  they find of a container, and an import may read any file there.
+- **`features.export: off` stops an admin too**, as it says that nothing leaves these igloos. The
+  admin changes the policy first, which is on the record.
+- **A running igloo is stopped while its disk is copied**, and starts again, so the copy is
+  consistent.
+- **The exported igloo's owner is told**, with the reason, when it is exported and again when
+  someone else gets an igloo made from it. An information barrier between the owner and the admin
+  hides the export; one between the two owners stops the import.
+- **An imported container is checked before it starts.** Iglu refuses one with extra mounts,
+  devices, network cards, raw LXC options or features that Docker does not need, and one whose disk
+  is larger than the new igloo may have. What is on the disk is the admin's judgement, as for a
+  template.
+- **An export stays until an admin deletes it**, also after its igloo is gone, and stops the
+  erasure of its owner (§21.1) until then. So does a failed one: Proxmox may finish the file after the
+  server that asked for it has stopped, and Iglu finds it by the export's number in its note. Iglu never
+  deletes a file there that it has no record of.
+- **A file on a node that left the cluster counts as removed**, or it would block that erasure for good.
+
 ## D-800: The iglu command signs in with the OAuth device flow (§24.7, §15.4)
 
 - **RFC 8628, word for word.** `POST /api/device/code`, `/token` and `/revoke` take and give
@@ -11665,3 +11815,18 @@ flags of an unprivileged container; and a container takes new flags only when it
   comes with §12.17 and Windows with its own row.
 - **The scan runs inside the build machine.** The nightly one opens the disks of templates on the
   node, read-only through `qemu-nbd`, never those of igloos.
+
+## D-917: Copying, handing over and importing virtual machines (§25, §12.18)
+
+- **A running virtual machine is copied without a snapshot.** Proxmox mirrors the disk of a running one and has
+  the guest agent hold its file systems still at the end (`clone_disk` in `PVE/QemuServer.pm`, `BlockJob.pm`,
+  read 2026-12-23). A container needs a snapshot for that (D-707).
+- **Its save points can be copied where the storage can.** Iglu asks Proxmox (`GET …/feature?feature=copy`) and
+  shows the ones that it cannot copy as such. LVM-thin and Ceph can, ZFS cannot. For a container Proxmox copies the
+  mounted snapshot, so there it does not matter.
+- **Save points with memory are deleted when an igloo changes hands**, after one of the disk alone is taken.
+  The memory has the owner's secrets, tokens and open sessions in it, and Proxmox cannot take it out of a
+  snapshot. They go before the igloo changes hands, so that a failure never leaves them with the new owner.
+- **An imported virtual machine may have only what is on a list**, where an imported container may have all but
+  what is on one. A restored configuration can pass options to QEMU itself, attach a disk or a device of the node,
+  or run a script there. Its drives must be volumes of its own number.

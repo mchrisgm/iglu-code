@@ -18,7 +18,7 @@ WHERE id = @id;
 -- name: SetIglooRestoredFrom :exec
 -- The igloo's disk now comes from a backup, so its next configure neither
 -- clones nor copies work into it (spec §15.3).
-UPDATE igloos SET restore_from = @volid WHERE id = @id;
+UPDATE igloos SET restore_from = @volid, import_node = NULL WHERE id = @id;
 
 -- name: IgloosAwaitingBackups :one
 -- How many igloos not yet built are to be restored from one of these backups

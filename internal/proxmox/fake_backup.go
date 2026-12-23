@@ -208,6 +208,7 @@ func (f *Fake) Restore(_ context.Context, req RestoreRequest) (string, error) {
 		name = "name"
 	}
 	f.containers[req.VMID] = &FakeContainer{VMID: req.VMID, VM: b.vm, Node: req.Node, Name: b.config.Get(name), Pool: req.Pool, Status: "stopped", Config: cloneValues(b.config), Disks: maps.Clone(b.disks)}
+	ownCloudInit(f.containers[req.VMID].Config, req.VMID)
 	return f.startTask(f.containers[req.VMID].task("restore"), req.VMID, ""), nil
 }
 

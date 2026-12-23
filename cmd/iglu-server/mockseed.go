@@ -59,7 +59,7 @@ var mockPolicies = []struct {
 		"igloos.max_igloos": 4, "igloos.max_running_igloos": 2, "igloos.cores": 8, "igloos.memory_mb": 16384, "igloos.disk_gb": 100,
 		"igloos.allowed_templates": []string{"base"}, "network.network_mode": "allowlist",
 		"features.terminal": true, "features.sudo": true, "features.docker": true, "features.snapshots": true, "features.reset": true,
-		"features.file_upload": "on", "features.file_download": "on", "saving.save_points_max": 5, "sync.local_ide": "ssh_gateway",
+		"features.file_upload": "on", "features.file_download": "on", "features.duplicate": "approval", "features.transfer": "approval", "features.export": "approval", "saving.save_points_max": 5, "sync.local_ide": "ssh_gateway",
 		"sync.settings_sync": true, "sync.dotfiles": true,
 		"sharing.share_view": true, "sharing.share_scope": "any_user", "sharing.share_max_days": 30,
 		"features.extensions": "allowlist", "features.extension_allowlist": []string{"charliermarsh.ruff", "ms-python.python", "redhat.vscode-yaml"},
@@ -94,7 +94,7 @@ var mockPolicies = []struct {
 		"igloos.max_igloos": 2, "igloos.max_running_igloos": 1, "igloos.cores": 4, "igloos.memory_mb": 8192, "igloos.disk_gb": 50,
 		"igloos.allowed_templates": []string{"base"}, "network.network_mode": "allowlist",
 		"features.terminal": true, "features.snapshots": true, "features.reset": true, "features.file_upload": "on",
-		"features.file_download": "approval", "saving.save_points_max": 3, "source.providers": []string{"azure_devops"},
+		"features.file_download": "approval", "features.duplicate": "admin_only", "features.transfer": "admin_only", "saving.save_points_max": 3, "source.providers": []string{"azure_devops"},
 		"source.repo_config": "trusted_only",
 		"runtimes.allowed":   map[string][]string{"python": {"3.11.*", "3.12.*"}}, "runtimes.defaults": map[string]string{"python": "3.12"},
 		"secrets.secret_names": []string{"market-*"}, "sharing.share_view": true, "sharing.share_max_days": 14,
@@ -423,12 +423,12 @@ func mockPerson(ctx context.Context, pool *pgxpool.Pool, code string) (string, e
 	return id, err
 }
 
-// seedMockBackups points igloo backups and archives at the Fake's backup
-// storages and labels its second node (spec §15.3, §12.8, §30), once: after that both are the admin's.
+// seedMockBackups points igloo backups, archives and exports at the Fake's
+// backup storages and labels its second node (spec §15.3, §12.8, §25.3, §30), once: after that both are the admin's.
 func seedMockBackups(ctx context.Context, pool *pgxpool.Pool) error {
 	// The fake's second node carries labels and a GPU (spec §15.3); the
 	// capacity sampler fills in the rest a minute later.
-	_, err := pool.Exec(ctx, `INSERT INTO settings (key, value_json) VALUES ('backup.storage', '"pbs-mock"'), ('saving.archive_storage', '"pbs-archive"') ON CONFLICT (key) DO NOTHING;
+	_, err := pool.Exec(ctx, `INSERT INTO settings (key, value_json) VALUES ('backup.storage', '"pbs-mock"'), ('saving.archive_storage', '"pbs-archive"'), ('igloos.export_storage', '"exports-mock"') ON CONFLICT (key) DO NOTHING;
 		INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, labels, gpus)
 		VALUES ('pve-mock-2', true, 16, 65536, 2048, 100, now(), '{gpu,fast-disk}', 1) ON CONFLICT (node) DO NOTHING`)
 	return err

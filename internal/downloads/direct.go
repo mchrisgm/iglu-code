@@ -32,7 +32,7 @@ func (s *Service) CheckDirect(ctx context.Context, owner, name string, body io.R
 	if s.Policy == nil {
 		return Passed{}, errors.New("downloads: no rules to check a file with")
 	}
-	rules, _, err := s.Policy(ctx, owner)
+	rules, _, err := s.Policy(ctx, owner, downloadField)
 	if err != nil {
 		return Passed{}, fmt.Errorf("downloads: rules: %w", err)
 	}

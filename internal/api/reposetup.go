@@ -248,7 +248,7 @@ func (a repoAsk) template(ctx context.Context, want string) error {
 	if err != nil {
 		return err
 	}
-	mine := slices.DeleteFunc(all, func(t igloos.LatestTemplate) bool { return t.Status == "blocked" || !mayUse(a.ents, t) })
+	mine := slices.DeleteFunc(all, func(t igloos.LatestTemplate) bool { return t.Status == "blocked" || !mayUse(a.ents, t.ID, t.Kind) })
 	i := slices.IndexFunc(mine, func(t igloos.LatestTemplate) bool { return t.ID == want })
 	if i < 0 {
 		i = slices.IndexFunc(mine, func(t igloos.LatestTemplate) bool { return t.Flavour == want })

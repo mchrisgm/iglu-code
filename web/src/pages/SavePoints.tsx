@@ -275,7 +275,7 @@ export function SavePoints({ igloo, reset, onClose, onChanged, onCreated }: { ig
 }
 
 /** The repositories of a running igloo holding work on no remote, once asked (spec §12.8). */
-export function useUnsaved(igloo: Igloo) {
+export function useUnsaved(igloo: Pick<Igloo, 'id' | 'status'>) {
   const [repos, setRepos] = useState<UnsavedRepo[] | undefined>(igloo.status === 'running' ? undefined : [])
   useEffect(() => {
     if (igloo.status !== 'running') return

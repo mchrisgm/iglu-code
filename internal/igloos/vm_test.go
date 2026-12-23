@@ -244,3 +244,66 @@ func TestEveryVersionOfATemplateIsOfOneKind(t *testing.T) {
 		t.Errorf("a second version of the same kind = %v", err)
 	}
 }
+
+// Proxmox copies the disk of a running VM as it is, and only some storages
+// copy one of its snapshots.
+func TestARunningVirtualMachineIsCopiedWithoutASnapshot(t *testing.T) {
+	ctx := context.Background()
+	d := &dialled{}
+	f, id := builtVM(t, d)
+	if _, err := f.fake.Snapshot(ctx, proxmox.FakeNode, f.vmidOf(t, id), "save-20261201-100000", ""); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `UPDATE igloos SET settings_json = settings_json || '{"igloos.disk_gb": 20}' WHERE id = $1`, id) // its template's
+	made, _ := f.duplicated(t, f.asked(t, id, "", false))
+	src, c := f.guest(t, id), f.guest(t, made.ID)
+	if made.Status != "starting" || made.WorkspaceKind != KindLinuxVM || !c.VM || c.Config.Get("name") != "iglu-second" || c.Disks["scsi0"] != "20G" {
+		t.Fatalf("the duplicate is %s (%s): %+v", made.Status, made.Error, c)
+	}
+	if src.Status != "running" || len(src.Snapshots) != 2 || f.get(t, id).Status != "running" {
+		t.Errorf("the source is %s with %v", src.Status, src.Snapshots)
+	}
+
+	why := func(want string) {
+		t.Helper()
+		choices, err := f.CopyChoices(ctx, f.get(t, id))
+		if err != nil || choices.DiskGB != 20 || len(choices.SavePoints) != 2 || choices.SavePoints[1].Why != want {
+			t.Errorf("choices %+v, %v; want %q", choices, err, want)
+		}
+	}
+	why("storage")
+	if code := f.refusedCopy(t, id, "save-20261201-100000", false); code != "save_point_storage" {
+		t.Errorf("copying a save point on ZFS: %s", code)
+	}
+	f.fake.SnapshotCopies = true
+	why("")
+	n := f.asked(t, id, "save-20261201-100000", false)
+	n.Name = "third"
+	if made, _ := f.duplicated(t, n); made.Status != "starting" {
+		t.Errorf("the copy of a save point is %s (%s)", made.Status, made.Error)
+	}
+}
+
+func TestSavedProgramsDoNotGoToANewOwner(t *testing.T) {
+	ctx := context.Background()
+	f, id := builtVM(t, &dialled{})
+	f.keepPrograms(t, id)
+	_, err := f.Finish(ctx, id.String(), Finish{Keep: 5, Anyway: true}, audit.Event{})
+	ig := f.done(t, id, err, "saved")
+	if points, err := f.ProgramPoints(ctx, ig); err != nil || len(points) != 1 {
+		t.Fatalf("save points with programs: %v, %v", points, err)
+	}
+	f.Now = func() time.Time { return time.Now().Add(time.Minute) } // the next save point has another name
+	o, to := f.offered(t, id)
+	ig = f.accepted(t, o, to)
+	if ig.OwnerID.String() != to.ID || ig.Status != "saved" || ig.ProgramsPoint.Valid {
+		t.Fatalf("the igloo is %s's, %s (%s), its programs in %q", ig.OwnerID.String(), ig.Status, ig.Error, ig.ProgramsPoint.String)
+	}
+	points, err := f.SavePoints(ctx, ig)
+	if err != nil || len(points) != 2 || points[1].Programs || points[1].Note != "Saved by Iglu before a transfer" {
+		t.Errorf("save points %+v, %v", points, err)
+	}
+	if c := f.guest(t, id); c.Config.Get("name") != "iglu-"+ig.Name || c.Config.Has("hostname") || !strings.Contains(c.Config.Get("tags"), tagOf(ig.OwnerID)) {
+		t.Errorf("the virtual machine is %v", c.Config)
+	}
+}

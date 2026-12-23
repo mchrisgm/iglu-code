@@ -452,8 +452,8 @@ func (s *Service) RestoreBackup(ctx context.Context, id, volid string, by audit.
 	return s.act(ctx, id, by, a)
 }
 
-// restorableVersion is the template version a backup was built from, if
-// igloos may still be made from it: a blocked version may not (spec §12.7).
+// restorableVersion is the template version a disk was built from, if igloos
+// may still be made from it: a blocked version may not (spec §12.7).
 func (s *Service) restorableVersion(ctx context.Context, template, version string) (string, error) {
 	all, err := store.New(s.pool).TemplateVersions(ctx)
 	if err != nil {
@@ -462,12 +462,12 @@ func (s *Service) restorableVersion(ctx context.Context, template, version strin
 	for _, t := range all {
 		if t.ID == template && t.Version == version {
 			if t.Status == "blocked" {
-				return "", &Refusal{"template_blocked", t.Name + " " + version + " is blocked, so its backups cannot become new igloos. Restore it in place instead."}
+				return "", &Refusal{"template_blocked", t.Name + " " + version + " is blocked, so no new igloo can be made from a disk that was built from it."}
 			}
 			return version, nil
 		}
 	}
-	return "", &Refusal{"template_gone", "The template version this backup was built from is gone."}
+	return "", &Refusal{"template_gone", "The template version that this disk was built from is gone."}
 }
 
 // RestoreAsNew is the new igloo that "Restore as new igloo" makes for src's

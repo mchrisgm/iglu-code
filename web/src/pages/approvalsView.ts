@@ -8,6 +8,9 @@ export const approvalKinds: Record<Approval['kind'], string> = {
   access: 'Access',
   data: 'Data',
   download: 'Download',
+  duplicate: 'Duplicate',
+  export: 'Export',
+  transfer: 'Transfer',
   publish: 'Publish',
   change: 'Change',
   crossing: 'Barrier crossing',
@@ -15,11 +18,14 @@ export const approvalKinds: Record<Approval['kind'], string> = {
 
 /** What is asked, in words: "Dave Diaz: download 3 files from alpha". */
 export function approvalTitle(a: Pick<Approval, 'kind' | 'requester' | 'subject'>): string {
+  if (a.kind === 'transfer') return `${a.requester} offers you the igloo ${a.subject}`
   const [n, from] = a.subject.split(' from ', 2)
   const what = {
     access: () => `more access: ${a.subject}`,
     data: () => `access to ${a.subject}`,
     download: () => `download ${n} ${n === '1' ? 'file' : 'files'} from ${from}`,
+    duplicate: () => `duplicate the igloo ${a.subject}`,
+    export: () => `export the work folder of ${a.subject}`,
     publish: () => `publish the site ${a.subject}`,
     change: () => changeTitle({ operation: a.subject }).replace(/^./, (c) => c.toLowerCase()),
     crossing: () => `cross ${a.subject}`,

@@ -395,6 +395,25 @@ func (d *Drives) mount(ctx context.Context, host hostapi.Host, t DriveTarget, sr
 	return binds, nil
 }
 
+// Unbind takes the drives out of a stopped igloo's container, which Proxmox
+// clones only without them. The next start binds them again.
+func (d *Drives) Unbind(ctx context.Context, node string, vmid int) error {
+	if d == nil {
+		return nil
+	}
+	host, err := d.Hosts.For(node)
+	if errors.Is(err, hostapi.ErrNoHelper) { // which is what bound them
+		return nil
+	}
+	if err == nil {
+		_, err = host.Bind(ctx, hostapi.Binds{VMID: vmid, Binds: []hostapi.Bind{}})
+	}
+	if err != nil {
+		return fmt.Errorf("its network drives could not be disconnected: %w", err)
+	}
+	return nil
+}
+
 // Release unmounts the igloo's own drive mounts (user-password drives) on
 // its node once it has stopped (spec §8.5). Shared mounts stay for others.
 func (d *Drives) Release(ctx context.Context, node, iglooID string) error {

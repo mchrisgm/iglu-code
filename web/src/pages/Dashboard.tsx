@@ -5,6 +5,9 @@ import type { components } from '../api/schema'
 import { Icon, Time, Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { MonthSoFar } from './MonthSoFar'
 import { NewIgloo, type PickedRepo } from './NewIgloo'
+import { Duplicate } from './Duplicate'
+import { ExportIgloo } from './Export'
+import { OfferDialog, Offers, Transfer } from './Transfer'
 import type { PickedPR } from './prView'
 import { PRBadge, PRNotice } from './PullRequest'
 import { GettingStarted } from './Onboarding'
@@ -88,6 +91,30 @@ export function Dashboard() {
     if (inProjects && !projects) getJSON<{ projects: Project[] }>('/api/projects').then((p) => setProjects(p.projects), () => setProjects([]))
   }, [inProjects])
 
+  // The igloo whose Duplicate dialog is open: from its card, or from a notice about its request (spec §25.1).
+  const [copying, setCopying] = useState<Igloo>()
+  const wanted = params.get('duplicate')
+  useEffect(() => {
+    if (!wanted || !igloos) return
+    setCopying(igloos.find((i) => i.id === wanted))
+    setParams({}, { replace: true })
+  }, [wanted, igloos])
+
+  // Transfers (spec §25.2): the igloo being offered, and the offer opened from the list, a notice or My approvals.
+  const [giving, setGiving] = useState<Igloo>()
+  const [offer, setOffer] = useState<string>()
+  const [offersTurn, setOffersTurn] = useState(0)
+  const offersChanged = () => {
+    setOffersTurn((n) => n + 1)
+    load()
+  }
+  const linked = params.get('transfer')
+  useEffect(() => {
+    if (!linked) return
+    setOffer(linked)
+    setParams({}, { replace: true })
+  }, [linked])
+
   // The checklist's Finish asks that igloo's card for its dialog.
   const [finishAsked, setFinishAsked] = useState<string>()
   const step = stepIgloos(igloos ?? [], (s) => actions(s))
@@ -138,6 +165,7 @@ export function Dashboard() {
           ))}
         </ul>
       )}
+      <Offers me={me.id} turn={offersTurn} onOpen={setOffer} onArrived={load} />
       <MonthSoFar />
       {igloos && (
         <div className="dashboard__quick" role="group" aria-label="Quick start" data-tour="quick-start">
@@ -192,6 +220,8 @@ export function Dashboard() {
                           taken={igloos.map((o) => o.name)}
                           onChanged={changed}
                           onMoved={() => load()}
+                          onDuplicate={() => setCopying(i)}
+                          onTransfer={() => setGiving(i)}
                           askFinish={finishAsked === i.id}
                           onFinishAsked={() => setFinishAsked(undefined)}
                           deepLink={deep?.igloo === i.id ? deep.action : undefined}
@@ -207,6 +237,9 @@ export function Dashboard() {
       )}
       <SavedDefinitions onProvisioned={load} />
       {making && <NewIgloo start={making === true ? undefined : making} taken={igloos?.map((i) => i.name) ?? []} repo={picked?.repo} pr={picked?.pr} onClose={() => (setMaking(undefined), setPicked(undefined))} onCreated={() => load()} />}
+      {copying && <Duplicate igloo={copying} taken={igloos?.map((i) => i.name)} onClose={() => setCopying(undefined)} onCreated={() => load()} />}
+      {giving && <Transfer igloo={giving} onClose={() => setGiving(undefined)} onChanged={offersChanged} />}
+      {offer && <OfferDialog key={offer} id={offer} me={me.id} onClose={() => setOffer(undefined)} onChanged={offersChanged} />}
     </main>
   )
 }
@@ -221,6 +254,8 @@ type CardProps = {
   taken: string[]
   onChanged: (i: Igloo) => void
   onMoved: () => void
+  onDuplicate: () => void
+  onTransfer: () => void
   /** The dialog an editor's deep link asks this card to open. */
   deepLink?: EditorAction
   /** The checklist asked for this card's Finish dialog. */
@@ -228,13 +263,14 @@ type CardProps = {
   onFinishAsked: () => void
 }
 
-function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink, askFinish, onFinishAsked }: CardProps) {
+function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, onDuplicate, onTransfer, deepLink, askFinish, onFinishAsked }: CardProps) {
   const [doing, setDoing] = useState<Action>()
   const [problem, setProblem] = useState('')
   const [done, setDone] = useState('')
   const [deleting, setDeleting] = useState(false)
   const [finishing, setFinishing] = useState(false)
   const [points, setPoints] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const [resetting, setResetting] = useState(false)
   const [editing, setEditing] = useState(false)
   const [moving, setMoving] = useState(false)
@@ -553,6 +589,21 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink, askF
                   Refresh secrets
                 </Button>
               )}
+              {can.savePoints && !igloo.practice && (
+                <Button variant="ghost" onClick={onDuplicate} data-tour="igloo-duplicate">
+                  Duplicate
+                </Button>
+              )}
+              {can.savePoints && !igloo.practice && (
+                <Button variant="ghost" onClick={() => setExporting(true)} data-tour="igloo-export">
+                  Export
+                </Button>
+              )}
+              {(can.savePoints || igloo.status === 'archived') && !igloo.practice && (
+                <Button variant="ghost" onClick={onTransfer} data-tour="igloo-transfer">
+                  Transfer
+                </Button>
+              )}
               {can.savePoints && (
                 <Button variant="ghost" onClick={() => (setResetting(true), setPoints(true))} data-tour="igloo-reset">
                   Reset
@@ -577,6 +628,7 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink, askF
           }}
         />
       )}
+      {exporting && <ExportIgloo igloo={igloo} onClose={() => setExporting(false)} />}
       {points && (
         <SavePoints
           igloo={igloo}

@@ -179,13 +179,13 @@ func (s *Service) archiving(storage string) *action {
 	return a
 }
 
-// unawaited refuses to archive an igloo while another is to be restored from
-// one of its backups, which would go.
+// unawaited refuses to archive an igloo while another is to be copied from it
+// or restored from one of its backups, which would go.
 func (s *Service) unawaited(ctx context.Context, ig Igloo) error {
 	if awaited, err := s.awaited(ctx, ig); err != nil || !awaited {
 		return err
 	}
-	return &Refusal{"in_use", "Another igloo is waiting to be restored from one of this igloo's backups."}
+	return &Refusal{"in_use", "Another igloo is waiting to be made from this one or from one of its backups."}
 }
 
 // keptByHold refuses, under the igloo's row lock, what a legal hold or a
@@ -458,7 +458,7 @@ func (s *Service) tendSaved(ctx context.Context) error {
 		return err
 	}
 	q := store.New(s.pool)
-	busy, err := q.Archiving(ctx)
+	busy, err := q.Archiving(ctx, []string{copyingTo, transferringTo, exportingAs})
 	if err != nil {
 		return err
 	}

@@ -57,9 +57,10 @@ type Service struct {
 	// Enrolled, if set, is called after an igloo enrols, so its first
 	// configure starts at once.
 	Enrolled func()
-	// EndSites, if set, ends an igloo's hosted sites before it is deleted,
-	// so their names go on cooldown (spec §24.6).
-	EndSites func(ctx context.Context, igloo pgtype.UUID) error
+	// EndSites, if set, ends an igloo's hosted sites before it is deleted or
+	// once it was handed over, so their names go on cooldown (spec §24.6).
+	// Their owner is told why.
+	EndSites func(ctx context.Context, igloo pgtype.UUID, why string) error
 	// Dial reaches an igloo's agent (DialAgent outside tests and mock mode).
 	Dial Dialer
 	// BaseURL is Iglu's own address, for the deep links editors open

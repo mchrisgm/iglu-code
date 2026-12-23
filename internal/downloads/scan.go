@@ -14,7 +14,7 @@ func (s *Service) Scanner(ctx context.Context, owner string) (func(name string, 
 	if s.Policy == nil {
 		return nil, errors.New("downloads: no rules to check a file with")
 	}
-	rules, _, err := s.Policy(ctx, owner)
+	rules, _, err := s.Policy(ctx, owner, downloadField)
 	if err != nil {
 		return nil, fmt.Errorf("downloads: rules: %w", err)
 	}

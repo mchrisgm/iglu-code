@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { durationText, filesText, linkReady, maxFiles, toggled, within, type DownloadRequest } from './downloadsView'
+import { durationText, exportText, filesText, linkReady, maxFiles, toggled, within, type DownloadRequest } from './downloadsView'
 
 const request = (patch: Partial<DownloadRequest>): DownloadRequest => ({
   id: 'r1',
+  kind: 'files',
   igloo_id: 'i1',
   igloo_name: 'risk',
   requester_id: 'u1',
@@ -27,6 +28,7 @@ describe('download requests', () => {
     expect(linkReady(request({ status: 'approved', uses_left: 0, link_expires_at: '2026-12-22T09:00:00Z' }), now)).toBe(false)
     expect(linkReady(request({ status: 'approved', uses_left: 1, link_expires_at: '2026-12-21T09:59:00Z' }), now)).toBe(false)
     expect(linkReady(request({ status: 'pending' }), now)).toBe(false)
+    expect(linkReady(request({ kind: 'duplicate', status: 'approved', uses_left: 1, link_expires_at: '2026-12-22T09:00:00Z' }), now)).toBe(false)
   })
   it('chooses at most 20 files, each once', () => {
     let chosen: string[] = []
@@ -51,7 +53,17 @@ describe('download requests', () => {
     // A site's request names the site, and never offers a download.
     const site = request({ site: { id: 's', name: 'ops-docs' }, file_count: 3200, status: 'approved', uses_left: 1, link_expires_at: '2026-12-22T09:00:00Z' })
     expect(filesText(site)).toBe('Publish ops-docs (3200 files)')
+    expect(filesText(request({ kind: 'duplicate', files: [], file_count: 0 }))).toBe('Duplicate risk')
     expect(linkReady(site, new Date('2026-12-21T10:00:00Z'))).toBe(false)
+  })
+  it('offers an export once it is approved, and says what is in it', () => {
+    const made = { files: 1204, bytes: 5_000_000, without: ['node_modules'], left_out: 1, left_out_first: [] }
+    const work = request({ kind: 'work', status: 'approved', uses_left: 1, link_expires_at: '2026-12-22T09:00:00Z', export: made })
+    expect(filesText(work)).toBe('Work folder of risk')
+    expect(linkReady(work, now)).toBe(true)
+    expect(exportText(made)).toBe('1,204 files, without node_modules')
+    expect(exportText({ ...made, files: 1, without: ['node_modules', '.venv'] })).toBe('1 file, without node_modules and .venv')
+    expect(exportText({ ...made, without: [] })).toBe('1,204 files')
   })
 })
 

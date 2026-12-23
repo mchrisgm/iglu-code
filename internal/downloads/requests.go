@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -51,6 +52,9 @@ type Rules struct {
 // Level is how an igloo's files may leave it: off, approval or on.
 type Level string
 
+// downloadField is the policy field that says so.
+const downloadField = "features.file_download"
+
 // LevelOf reads an igloo's download level from its settings. The rules are
 // not among them: they come from the requester's policies when they ask.
 func LevelOf(raw []byte) Level {
@@ -75,6 +79,8 @@ type File struct {
 
 // Request is a download request.
 type Request struct {
+	// Kind is Files, Duplicate or Work.
+	Kind                                                                      string
 	ID, IglooID, IglooName, RequesterID, RequesterName, Justification, Status string
 	// SiteID and SiteName are set when approving puts the files on a
 	// published site instead of giving a link (spec §24.2).
@@ -96,6 +102,8 @@ type Request struct {
 // Checks is what the checks found (spec §16.2 step 4).
 type Checks struct {
 	Findings []Finding `json:"findings"`
+	// Work is what an export of the work folder holds.
+	Work *Packed `json:"work,omitempty"`
 }
 
 // Finding is one DLP match, with the matched text masked.
@@ -137,7 +145,10 @@ type Service struct {
 	Dir string
 	// TTL is how long a request waits for a decision (downloads.request_ttl_hours).
 	TTL func() time.Duration
-	Now func() time.Time
+	// ExportMax is how many bytes of files an export of a work folder holds
+	// at most.
+	ExportMax func() int64
+	Now       func() time.Time
 	// Patterns is the DLP library a scan reads.
 	Patterns *Patterns
 	// Policy reads a person's download rules and the groups that set approval.
@@ -155,11 +166,19 @@ type Service struct {
 	// Publish puts an approved request's files, sent as a tar, on its site,
 	// once. why is what the site refuses; an error is tried again.
 	Publish func(ctx context.Context, req Request, files io.Reader) (why string, err error)
+
+	// work are the exports being made here, packing the few that may be made
+	// at once, beat how often each says that it goes on, and limit how long it
+	// may take.
+	work        sync.WaitGroup
+	packing     chan struct{}
+	beat, limit time.Duration
 }
 
 // New returns a Service staging files in dir.
 func New(pool *pgxpool.Pool, dir string, ttl func() time.Duration) *Service {
-	return &Service{pool: store.Route(pool), Dir: dir, TTL: ttl, Now: time.Now, Patterns: NewPatterns(pool)}
+	return &Service{pool: store.Route(pool), Dir: dir, TTL: ttl, Now: time.Now, Patterns: NewPatterns(pool), packing: make(chan struct{}, 2),
+		ExportMax: func() int64 { return 10 << 30 }}
 }
 
 // Submit stages the files and stores the request (spec §16.2 steps 2 and 3).
@@ -168,14 +187,14 @@ func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, er
 	if s.Policy == nil {
 		return Request{}, &Problem{Code: "unavailable", Message: "Iglu cannot read download rules yet."}
 	}
-	rules, granting, err := s.Policy(ctx, ask.RequesterID)
+	rules, granting, err := s.Policy(ctx, ask.RequesterID, downloadField)
 	if err != nil {
 		return Request{}, fmt.Errorf("downloads: rules: %w", err)
 	}
 	ask.Justification = strings.TrimSpace(ask.Justification)
 	switch {
 	case s.Dir == "":
-		return Request{}, &Problem{Code: "unavailable", Message: "Iglu has no download staging store set up. Ask an admin to set the download staging folder in Settings."}
+		return Request{}, noStaging
 	case level == "off":
 		return Request{}, &Problem{Code: "download_off", Message: "This igloo does not allow downloads."}
 	case ask.Site == nil && (len(ask.Paths) == 0 || len(ask.Paths) > agentapi.MaxStagedFiles):
@@ -224,12 +243,7 @@ func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, er
 		findings = []Finding{}
 	}
 	checksJSON, _ := json.Marshal(Checks{Findings: findings})
-	groups := []pgtype.UUID{}
-	for _, g := range granting {
-		if id := pgUUID(g); id.Valid {
-			groups = append(groups, id)
-		}
-	}
+	groups := groupIDs(granting)
 	// In on mode a request is approved at once and DLP only warns (spec §16.1);
 	// under approval, small clean requests approve themselves (step 5), but a
 	// site is for other people to read, so someone always looks at it.
@@ -237,12 +251,7 @@ func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, er
 	needed := min(max(rules.MinApprovals, 1), 2)
 	var approvers []pgtype.UUID
 	if !auto {
-		if approvers, err = s.approvers(ctx, ask.RequesterID, rules, groups); err == nil && len(approvers) == 0 {
-			err = &Problem{Code: "no_approvers", Message: "No one can approve your downloads: your policy names approvers who are not in Iglu. Ask an admin to check the download approval settings."}
-		} else if err == nil && len(approvers) < needed {
-			err = &Problem{Code: "no_approvers", Message: fmt.Sprintf("Your download needs %d approvals, but your policy names only %d person who can give one. Ask an admin to check the download approval settings.", needed, len(approvers))}
-		}
-		if err != nil {
+		if approvers, err = s.enoughApprovers(ctx, ask.RequesterID, rules, groups, needed); err != nil {
 			_ = os.RemoveAll(dir)
 			return Request{}, err
 		}
@@ -259,7 +268,7 @@ func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, er
 			}
 		}
 		if _, err := q.InsertDownloadRequest(ctx, store.InsertDownloadRequestParams{
-			ID: pid, IglooID: pgUUID(ask.IglooID), IglooName: ask.IglooName, RequesterID: pgUUID(ask.RequesterID),
+			ID: pid, Kind: Files, Status: "pending", IglooID: pgUUID(ask.IglooID), IglooName: ask.IglooName, RequesterID: pgUUID(ask.RequesterID),
 			Justification: ask.Justification, Files: filesJSON, TotalBytes: total, Checks: checksJSON, Rules: rulesJSON, GroupIds: groups, SiteID: pgUUID(site.ID), SiteName: site.Name,
 			ApprovalsNeeded: int32(needed), //nolint:gosec // G115: 1 or 2
 			ExpiresAt:       pgtype.Timestamptz{Time: s.Now().Add(s.TTL()), Valid: true},
@@ -282,22 +291,36 @@ func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, er
 		metrics.Downloads.WithLabelValues("auto_approved").Inc()
 	}
 	req, err := s.Get(ctx, id.String())
-	if err == nil && !auto && s.Notify != nil {
-		to := make([]string, len(approvers))
-		for i, a := range approvers {
-			to[i] = a.String()
-		}
-		// Approvers may all know who asks: they decide on it.
-		title := req.RequesterName + " asks to download files"
-		if req.SiteID != "" {
-			title = req.RequesterName + " asks to publish the site " + req.SiteName
-		}
-		if _, nerr := s.Notify.Send(ctx, to, notify.Notice{Kind: notify.DownloadPending, Title: title,
-			Body: fmt.Sprintf("%d file(s) from %s: %s", len(req.Files), req.IglooName, req.Justification), Link: "/approvals/downloads/" + req.ID}); nerr != nil {
-			slog.WarnContext(ctx, "approvers were not told of a download request", "event", "downloads.notify_failed", "error", nerr.Error())
-		}
+	if err == nil && !auto {
+		s.tellApprovers(ctx, req, approvers)
 	}
 	return req, err
+}
+
+// tellApprovers tells the people who may decide a request that it waits. They
+// may all know who asks: they decide on it.
+func (s *Service) tellApprovers(ctx context.Context, req Request, approvers []pgtype.UUID) {
+	if s.Notify == nil {
+		return
+	}
+	to := make([]string, len(approvers))
+	for i, a := range approvers {
+		to[i] = a.String()
+	}
+	title, body := req.RequesterName+" asks to download files", fmt.Sprintf("%d file(s) from %s: %s", len(req.Files), req.IglooName, req.Justification)
+	switch {
+	case req.Kind == Work:
+		w := req.Checks.Work
+		title = req.RequesterName + " asks to export the work of " + req.IglooName
+		body = fmt.Sprintf("%d file(s), %d MB: %s", w.Files, (w.Bytes+1<<20-1)>>20, req.Justification)
+	case req.Kind == Duplicate:
+		title, body = req.RequesterName+" asks to duplicate an igloo", req.IglooName+": "+req.Justification
+	case req.SiteID != "":
+		title = req.RequesterName + " asks to publish the site " + req.SiteName
+	}
+	if _, err := s.Notify.Send(ctx, to, notify.Notice{Kind: notify.DownloadPending, Title: title, Body: body, Link: "/approvals/downloads/" + req.ID}); err != nil {
+		slog.WarnContext(ctx, "approvers were not told of a download request", "event", "downloads.notify_failed", "error", err.Error())
+	}
 }
 
 // inTx runs fn in one transaction.
@@ -433,6 +456,8 @@ func (s *Service) Mine(ctx context.Context, userID string) ([]Request, error) {
 	return out, nil
 }
 
+var noStaging = &Problem{Code: "unavailable", Message: "Iglu has no download staging store set up. Ask an admin to set the download staging folder in Settings."}
+
 var errNoRequest = &Problem{Code: "not_found", Message: "There is no such download request."}
 
 func pgUUID(s string) pgtype.UUID {
@@ -441,7 +466,7 @@ func pgUUID(s string) pgtype.UUID {
 }
 
 func requestOf(r store.DownloadRequest, requester string) Request {
-	out := Request{ID: r.ID.String(), IglooID: r.IglooID.String(), IglooName: r.IglooName, RequesterID: r.RequesterID.String(), RequesterName: requester,
+	out := Request{Kind: r.Kind, ID: r.ID.String(), IglooID: r.IglooID.String(), IglooName: r.IglooName, RequesterID: r.RequesterID.String(), RequesterName: requester,
 		Justification: r.Justification, Status: r.Status, SiteName: r.SiteName, FileCount: int(r.FileCount), TotalBytes: r.TotalBytes, ApprovalsNeeded: int(r.ApprovalsNeeded),
 		AutoApproved: r.AutoApproved, Staged: r.Staged, CreatedAt: r.CreatedAt.Time, ExpiresAt: r.ExpiresAt.Time}
 	if r.SiteID.Valid {

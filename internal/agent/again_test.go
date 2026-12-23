@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"net/http/httptest"
@@ -52,6 +51,7 @@ func TestATokenTheAgentDoesNotKnowMakesItAskIgluAgain(t *testing.T) {
 	<-asked // failed
 	<-asked
 	s.asking.Lock() // done
+	s.asked = time.Time{}
 	s.asking.Unlock()
 	if code := call(s, "127.0.0.1:1234", fresh); code != 204 {
 		t.Errorf("the token of the second enrolment: %d", code)
@@ -73,41 +73,5 @@ func TestATokenTheAgentDoesNotKnowMakesItAskIgluAgain(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, prevControlFile)); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the older hash is still kept: %v", err)
-	}
-}
-
-func TestTheAgentsStateIsKeptForOneNetworkCard(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "iglu")
-	keep := func(mac string) {
-		t.Helper()
-		if err := KeepFor(dir, mac); err != nil {
-			t.Fatal(err)
-		}
-	}
-	keep("02:00:00:00:00:01")
-	for _, f := range []string{"token", "control.sha256", "agent.key"} {
-		if err := os.WriteFile(filepath.Join(dir, f), bytes.Repeat([]byte("x"), 32), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	keep("02:00:00:00:00:01")
-	if _, ok, err := Enrolled(dir); !ok || err != nil {
-		t.Fatalf("the same igloo lost its enrolment: %v", err)
-	}
-	keep("02:00:00:00:00:02") // restored as another igloo
-	left, err := os.ReadDir(dir)
-	if err != nil || len(left) != 1 || left[0].Name() != "mac" {
-		t.Errorf("left: %v, %v", left, err)
-	}
-	// An agent from before this file keeps its enrolment.
-	if err := os.Remove(filepath.Join(dir, "mac")); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "control.sha256"), bytes.Repeat([]byte("x"), 32), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	keep("02:00:00:00:00:02")
-	if _, ok, err := Enrolled(dir); !ok || err != nil {
-		t.Errorf("an updated agent lost its enrolment: %v", err)
 	}
 }

@@ -34,15 +34,18 @@ func (s *Service) deletion() *action {
 			if awaited, err := s.awaited(ctx, ig); err != nil || !awaited {
 				return err
 			}
-			return &Refusal{"in_use", "Another igloo is waiting to be restored from one of this igloo's backups, and deleting this one removes them. Delete it once that igloo is built, or delete that one first."}
+			return &Refusal{"in_use", "Another igloo is waiting to be made from this one or from one of its backups, and deleting this one removes them. Delete it once that igloo is built, or delete that one first."}
 		},
 		work: s.deleteWork,
 	}
 }
 
-// awaited says whether a new igloo is still to be built from one of this
-// igloo's backups, which go with its container.
+// awaited says whether a new igloo is still to be built from this one's disk
+// or from one of its backups, which go with its container.
 func (s *Service) awaited(ctx context.Context, ig Igloo) (bool, error) {
+	if n, err := store.New(s.pool).IgloosAwaitingCopy(ctx, ig.ID.String()); err != nil || n > 0 {
+		return n > 0, err
+	}
 	own, err := s.Backups(ctx, ig)
 	if err != nil || len(own) == 0 {
 		return false, err
@@ -84,7 +87,7 @@ func (s *Service) deleteWork(ctx context.Context, ig Igloo, _ string) error {
 		}
 	}
 	if s.EndSites != nil {
-		if err := s.EndSites(ctx, ig.ID); err != nil {
+		if err := s.EndSites(ctx, ig.ID, "Its igloo was deleted."); err != nil {
 			return err
 		}
 	}

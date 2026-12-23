@@ -2284,6 +2284,7 @@ Download requests.
 | `site_id` | `uuid` | yes |  |
 | `site_name` | `text` | no | `''::text` |
 | `file_count` | `integer` | no | `generated: jsonb_array_length(files)` |
+| `kind` | `text` | no | `'files'::text` |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (requester_id) REFERENCES users(id) ON DELETE CASCADE`
@@ -2700,6 +2701,36 @@ Igloo lifecycle history.
 - Index `igloo_events_igloo`: `(igloo_id, ts DESC)`
 - Index `igloo_events_setup_step`: `(ts) WHERE (kind = 'setup.step_ended'::text)`
 
+### Table `igloo_exports`
+
+Full exports of igloos on the export storage.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `igloo_id` | `uuid` | yes |  |
+| `igloo_name` | `text` | no |  |
+| `owner_id` | `uuid` | no |  |
+| `exported_by` | `uuid` | yes |  |
+| `reason` | `text` | no |  |
+| `made_of` | `jsonb` | no |  |
+| `status` | `text` | no | `'making'::text` |
+| `storage` | `text` | no |  |
+| `node` | `text` | no |  |
+| `file` | `text` | no | `''::text` |
+| `bytes` | `bigint` | no | `0` |
+| `problem` | `text` | no | `''::text` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `ended_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (exported_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE SET NULL`
+- `FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `igloo_exports_by`: `(exported_by)`
+- Index `igloo_exports_igloo`: `(igloo_id)`
+- Index `igloo_exports_owner`: `(owner_id)`
+
 ### Table `igloo_orphans`
 
 Containers on Proxmox that no igloo owns.
@@ -2859,6 +2890,8 @@ Igloos.
 | `finish_after_jobs` | `jsonb` | yes |  |
 | `backups_bytes` | `bigint` | no | `0` |
 | `backup_gap_since` | `timestamp with time zone` | yes |  |
+| `duplicate_from` | `jsonb` | yes |  |
+| `import_node` | `text` | yes |  |
 | `archived_at` | `timestamp with time zone` | yes |  |
 | `archive_vmid` | `integer` | yes |  |
 | `archive_node` | `text` | yes |  |
@@ -4310,6 +4343,35 @@ Required training.
 
 - `PRIMARY KEY (user_id, tutorial_id)`
 - `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+
+### Table `transfer_offers`
+
+Offers to hand an igloo to someone else.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `igloo_id` | `uuid` | no |  |
+| `from_user_id` | `uuid` | no |  |
+| `to_user_id` | `uuid` | no |  |
+| `offered_by` | `uuid` | no |  |
+| `message` | `text` | no | `''::text` |
+| `status` | `text` | no | `'open'::text` |
+| `problem` | `text` | no | `''::text` |
+| `created_at` | `timestamp with time zone` | no | `now()` |
+| `expires_at` | `timestamp with time zone` | no |  |
+| `decided_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (from_user_id) REFERENCES users(id) ON DELETE CASCADE`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
+- `FOREIGN KEY (offered_by) REFERENCES users(id) ON DELETE CASCADE`
+- `FOREIGN KEY (to_user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `transfer_offers_by`: `(offered_by)`
+- Index `transfer_offers_from`: `(from_user_id)`
+- Index `transfer_offers_igloo`: `(igloo_id)`
+- Index `transfer_offers_to`: `(to_user_id)`
+- Unique index `transfer_offers_open`: `(igloo_id) WHERE (status = 'open'::text)`
 
 ### Table `tunnels`
 

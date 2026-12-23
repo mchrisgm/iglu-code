@@ -245,6 +245,7 @@ wins. A value that is not valid stops the server from starting.
 | `DISK_CEILING_PCT` | `85` | `capacity.disk_ceiling_pct`: The share of the igloo storage that igloos' disks may take up. A new igloo that would go past it waits for capacity. |
 | `MAX_RUNNING_IGLOOS_GLOBAL` | `0` | `capacity.max_running_igloos_global`: How many igloos may run at once across the whole cluster. 0 sets no cap beyond CPU, memory and disk. |
 | `MIGRATE_MAX_GB` | `20` | `igloos.migrate_max_gb`: "Move to new template" copies the igloo's work folder to the new igloo. A folder larger than this is refused before anything is made; its owner can make it smaller first. |
+| `TRANSFER_REQUIRES_REPO_ACCESS` | `false` | `igloos.transfer_requires_repo_access`: Whether an igloo can only be transferred to someone who can use all the repositories Iglu cloned into it, checked with their own GitHub or Azure DevOps account. When off, they get the files either way and are told what they can't fetch or push. |
 | `RUNTIME_STORE_DIR` | `""` | `runtimes.store_dir`: The folder on the Iglu host where imported language and tool versions are kept, by checksum, and served to igloos. Put it on encrypted storage. Empty means nothing can be imported. |
 | `DEFAULT_COST_CENTRE` | `"UNALLOCATED"` | `usage.default_cost_centre`: Who pays for an igloo whose billing group has no cost centre and whose owner has none in the directory. A change counts from the next hour. |
 | `ALERT_WEBHOOK_URL` | `""` | `alerts.webhook_url`: The HTTPS address Iglu also sends each new alert to, as signed JSON: the firm's SIEM or a chat channel. The address may hold a token, so it is never shown again. The server must have IGLU_ALERT_WEBHOOK_SECRET, which signs what is sent. Empty sends nothing. |
@@ -282,6 +283,7 @@ wins. A value that is not valid stops the server from starting.
 | `AUDIT_RETENTION_DAYS` | `2555` | `privacy.retention_audit_days`: How many days audit events are kept. Older events are copied to an archive file, behind a signed checkpoint, and then deleted from the database. |
 | `COMMAND_AUDIT_RETENTION_DAYS` | `180` | `privacy.retention_command_events_days`: How many days the commands recorded in igloos' terminals are kept, where command audit applies. |
 | `IGLU_DOWNLOAD_REQUEST_TTL_HOURS` | `72` | `downloads.request_ttl_hours`: How many hours a download request waits for a decision before it expires and its files are deleted. A change counts for requests made after it. |
+| `PVE_EXPORT_STORAGE` | `""` | `igloos.export_storage`: The Proxmox storage that full igloo exports are written to and imported from: a directory storage on an encrypted path of the hosts, that holds nothing else. Leave empty to have no full exports or imports. Exports made before a change stay where they are. |
 <!-- seed-table:end -->
 
 `make build` also builds `bin/iglu-agent`, the agent that runs inside every igloo
@@ -655,8 +657,8 @@ Iglu is built in three tiers (spec §0). The core tier (P0) and governed use (P1
 built; the gaps they leave are listed under "Known gaps" in [STATUS.md](STATUS.md), each
 with its decision or issue.
 
-**Scale and convenience (P2), not built yet:** duplicate, transfer and export (§25), team templates
-(§12.16), GPU workspaces (§12.17), Windows workspaces (§12.18), live collaboration (§12.19) and
+**Scale and convenience (P2), not built yet:** team templates (§12.16), GPU workspaces (§12.17),
+Windows workspaces (§12.18), live collaboration (§12.19) and
 ticketing (§13.5).
 Kerberos sign-in to data sources (§8.2) is a future option and is not offered. Nor is a remote
 MCP endpoint (§26.4), which an AI assistant would reach over HTTPS and sign in to with OAuth:

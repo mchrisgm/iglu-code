@@ -69,6 +69,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `identities` | user id, provider login, refresh token (encrypted) | Sign-in accounts | Entra ID, GitHub | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `igloo_definitions` | owner id, settings, jobs | Saved igloo configurations | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `igloo_events` | linked to an igloo, so its owner | Igloo lifecycle history | Iglu | Until the igloo is deleted |
+| `igloo_exports` | user ids of the owner and the admin, the admin's reason, the igloo's name and settings | Full exports of igloos on the export storage | Admins | Until an admin deletes the export; it stops the owner's erasure |
 | `igloo_personal` | linked to an igloo, so its owner | What an igloo has of its owner's editor settings and dotfiles | Iglu | Until the igloo is deleted |
 | `igloo_presets` | user id, settings | New-igloo presets | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `igloo_runtimes` | linked to an igloo, so its owner | Installed runtimes | Iglu | Until the igloo is deleted |
@@ -131,6 +132,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `status_overrides` | a user id: who made or changed it | Status overrides | Admins | Until they expire |
 | `support_sessions` | user id, reason | Support access to an igloo | Support staff | 2 hours at most; the audit log keeps what happened |
 | `training_due` | user id, tutorials due and when | Required training | Policies | Until the person is deleted (inactive viewers, suspended people, erasure) |
+| `transfer_offers` | user ids of the owner, the recipient and who offered it, message | Offers to hand an igloo to someone else | The person, admins | 30 days after the answer |
 | `tunnels` | user id, igloo id, port, bytes | Connections into igloos from the person's computer: the iglu command's tunnels and SSH | The iglu command and the person's SSH client | `privacy.retention_usage_months` |
 | `tutorial_progress` | user id, tutorial steps, quiz answers and scores | Tutorial progress and training records | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `usage_hourly` | user id, igloo id and name, hourly totals | Metering, chargeback and budgets | usage_samples, the egress proxy, job runs | `privacy.retention_usage_months` |

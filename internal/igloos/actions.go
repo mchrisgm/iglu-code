@@ -104,6 +104,9 @@ type action struct {
 	limit time.Duration
 	// unattended: nobody asked for it, so a failure is told to the admins.
 	unattended bool
+	// quiet: who asked waits on ended and tells, so a failure that did the
+	// igloo no damage is not told to its owner.
+	quiet bool
 	// ended, if set, receives the work's outcome once the igloo has moved
 	// on; started says whether act began the work at all.
 	ended   chan error
@@ -569,9 +572,10 @@ func (s *Service) finish(ctx context.Context, ig Igloo, was string, a *action) {
 	}
 	if dbErr == nil && now != "" {
 		dbErr = event(ctx, q, ig.ID, "action.failed", map[string]any{"action": a.name, "error": reason})
-		if a.unattended {
+		switch {
+		case a.unattended:
 			s.archiveFailed(ctx, ig, reason)
-		} else {
+		case !a.quiet || now == "error":
 			s.failed(ctx, ig.ID, now, reason)
 		}
 	}

@@ -24,6 +24,7 @@ const (
 	SiteShare  = "site_share" // naming a person in a site's audience
 	Share      = "share"      // sharing an igloo's files with a person
 	ShareView  = "share_view" // opening the files a person shares
+	Transfer   = "transfer"   // giving an igloo to a person
 )
 
 // Stop is the barrier that keeps two people apart.

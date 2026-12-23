@@ -13,6 +13,8 @@ export function itemTitle(i: EncryptionItem): string {
       return `Backup storage ${i.name}${on}`
     case 'archive_storage':
       return `Archive storage ${i.name}${on}`
+    case 'export_storage':
+      return `Export storage ${i.name}${on}`
     case 'drives':
       return `Network drives${on}`
     case 'other':

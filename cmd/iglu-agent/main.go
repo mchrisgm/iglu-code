@@ -99,7 +99,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err := agent.KeepFor(*state, nic.HardwareAddr.String()); err != nil {
+	if err := agent.Claim(*state, nic.HardwareAddr.String()); err != nil {
 		return err
 	}
 	cert, err := agent.Certificate(*state)

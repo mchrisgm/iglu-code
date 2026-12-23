@@ -34,7 +34,9 @@ import (
 type API interface {
 	// Resources lists cluster resources of one kind: vm, storage or node.
 	Resources(ctx context.Context, kind string) ([]Resource, error)
-	// Clone full-clones a template, a container or a VM, into a new guest.
+	// Clone full-clones a container or a VM into a new one: a template, or an
+	// igloo. A container must be stopped or have a snapshot to copy, and
+	// Proxmox refuses one that binds a folder of its node.
 	Clone(ctx context.Context, req CloneRequest) (string, error)
 	// The calls below take a guest by its id, whether it is a container or a
 	// virtual machine (VM, spec §12.18): the client finds out which.
@@ -44,6 +46,11 @@ type API interface {
 	Configure(ctx context.Context, node string, vmid int, values url.Values) error
 	// Config reads a guest's current configuration, each value as text.
 	Config(ctx context.Context, node string, vmid int) (map[string]string, error)
+	// CopiesSnapshot says whether a VM can be cloned from one of its snapshots:
+	// LVM-thin and Ceph copy one, ZFS only the disk as it is.
+	CopiesSnapshot(ctx context.Context, node string, vmid int, snapshot string) (bool, error)
+	// SnapshotConfig reads the configuration a guest had at a snapshot.
+	SnapshotConfig(ctx context.Context, node string, vmid int, snapshot string) (map[string]string, error)
 	// Resize grows a guest's disk (rootfs, mpN or scsi0) to size, such as "20G".
 	Resize(ctx context.Context, node string, vmid int, disk, size string) (string, error)
 	Start(ctx context.Context, node string, vmid int) (string, error)
@@ -234,8 +241,10 @@ func (b *Flag) UnmarshalJSON(raw []byte) error {
 type CloneRequest struct {
 	Node     string
 	Template int
-	// VM says that the template is a virtual machine.
-	VM       bool
+	// VM says that Template is a virtual machine.
+	VM bool
+	// Snapshot is the snapshot of Template to copy; empty is its disk now.
+	Snapshot string
 	NewID    int
 	Hostname string
 	Pool     string
@@ -452,7 +461,7 @@ func (c *Client) Resources(ctx context.Context, kind string) ([]Resource, error)
 // Clone implements API.
 func (c *Client) Clone(ctx context.Context, req CloneRequest) (string, error) {
 	form := url.Values{"newid": {strconv.Itoa(req.NewID)}, "full": {"1"}}
-	for k, v := range map[string]string{"pool": req.Pool, "storage": req.Storage, "description": req.Description} {
+	for k, v := range map[string]string{"pool": req.Pool, "storage": req.Storage, "description": req.Description, "snapname": req.Snapshot} {
 		if v != "" {
 			form.Set(k, v)
 		}
@@ -486,8 +495,26 @@ func (c *Client) Configure(ctx context.Context, node string, vmid int, values ur
 
 // Config implements API.
 func (c *Client) Config(ctx context.Context, node string, vmid int) (map[string]string, error) {
+	return c.config(ctx, node, vmid, "/config")
+}
+
+// CopiesSnapshot implements API: GET /nodes/{node}/qemu/{vmid}/feature.
+func (c *Client) CopiesSnapshot(ctx context.Context, node string, vmid int, snapshot string) (bool, error) {
+	var out struct {
+		HasFeature Flag `json:"hasFeature"`
+	}
+	err := c.guest(ctx, http.MethodGet, node, vmid, "/feature?"+url.Values{"feature": {"copy"}, "snapname": {snapshot}}.Encode(), nil, &out)
+	return bool(out.HasFeature), err
+}
+
+// SnapshotConfig implements API.
+func (c *Client) SnapshotConfig(ctx context.Context, node string, vmid int, snapshot string) (map[string]string, error) {
+	return c.config(ctx, node, vmid, "/config?snapshot="+url.QueryEscape(snapshot))
+}
+
+func (c *Client) config(ctx context.Context, node string, vmid int, path string) (map[string]string, error) {
 	var raw map[string]any
-	if err := c.guest(ctx, http.MethodGet, node, vmid, "/config", nil, &raw); err != nil {
+	if err := c.guest(ctx, http.MethodGet, node, vmid, path, nil, &raw); err != nil {
 		return nil, err
 	}
 	out := make(map[string]string, len(raw))

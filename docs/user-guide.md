@@ -23,8 +23,8 @@ tools, your repositories and the data you may use.
   so far** is what your igloos have cost, and a notice says when your team's budget runs low.
 - A card shows its sites, the data attached to it, when it would stop for being idle, and a red
   dot with the count when its template has critical or high vulnerabilities.
-- **More** holds **Patch now**, **Refresh secrets**, **Reset** (back to how the igloo was first
-  set up, after you confirm) and **Delete**.
+- **More** holds **Patch now**, **Refresh secrets**, **Duplicate**, **Transfer**, **Export**, **Reset**
+  (back to how the igloo was first set up, after you confirm) and **Delete**.
 - **New igloo** makes one. Pick a template, give it a name, and choose its size within
   what your access allows. If you may use both a **container** and a **virtual machine**, choose
   under **Kind**: a container suits most work, and a virtual machine is for Docker, kernel modules and
@@ -45,6 +45,39 @@ tools, your repositories and the data you may use.
 - A badge on each card says what the igloo is doing. A **Practice** badge marks a practice
   igloo from a tutorial: it is deleted a day after it was made. A **PR #12** badge marks an igloo
   for a [pull request](#pull-requests) and links to it.
+
+### A copy of an igloo
+
+**Duplicate**, under **More** on an igloo's card, makes a second igloo with the same files. If your
+access asks for an approval, say why you need the copy; you get a notice when someone has decided,
+and a yes is good for one copy within a week.
+
+1. Choose what to copy: the igloo as it is now, or one of its save points.
+2. A running igloo is copied while it runs. Its pages wait until the copy is made. Tick **Stop** if a database
+   or a build is busy in it: a copy of a stopped igloo is always clean.
+3. Look at the settings. They start as those of the original, within what your access allows now.
+4. Pick the data the copy needs. It starts without any.
+
+The copy has everything in the home folder, and secrets of its own. It has no shares or hosted
+sites, and its jobs, if you copy them, are off until you turn them on.
+
+### Giving an igloo to someone else
+
+**Transfer**, under **More** on an igloo's card, offers the igloo to a colleague. If your access does not let
+you, an admin can do it for you.
+
+1. Look at the work that is not pushed yet, if Iglu lists any. It goes along, and you can't get at it afterwards.
+2. Find your colleague and read what changes for them: repositories they can't open, settings they may not
+   have, and the data, jobs and sites that don't go along.
+3. Add a message if you like, and choose **Offer igloo**.
+
+They have 7 days to accept. Until then the igloo is yours and you can withdraw the offer from your Dashboard.
+Everything on its disk goes along, so take out what they should not have, such as keys in your home folder.
+
+When someone offers you an igloo, it shows on your Dashboard and under **Approvals**. Choose **Answer** to
+read the message and the same list, then **Accept igloo** or **Decline**. If you accept, Iglu saves and stops
+it first, which can take a few minutes. Then it is yours: attach your own data sources, choose your secrets
+and start it.
 
 ## An igloo's page
 <!-- routes: /igloos/* -->
@@ -276,18 +309,25 @@ Files leave an igloo only where your access allows it. Where they need approval:
 
 Ask for the smallest set of files that does the job: it is quicker to approve.
 
+**The whole work folder.** To take everything, start the igloo, choose **More → Export** on its card and say
+why. Leave `node_modules`, `.venv` and `__pycache__` ticked unless someone needs them. Iglu packs the folder into
+one `.tar.zst` file and shows here how far it has got. Files that may not leave are left out, and this page
+names them. An approver then looks at the list of files. The archive can be downloaded once. To unpack
+it, use `tar --zstd -xf <file>`.
+
 ## My approvals
 <!-- routes: /approvals -->
 
 **Approvals** appears at the top when something waits for you: a request for more access, for
-a data source, to take files out of an igloo, a change to your firm's settings, or two people
-asking to work across an information barrier. The oldest is first. Open one to decide it.
+a data source, to take files out of an igloo or duplicate one, a change to your firm's settings, or two people
+asking to work across an information barrier. An igloo that someone [offers you](#giving-an-igloo-to-someone-else)
+is there too. The oldest is first. Open one to decide it.
 
 ## Approving downloads
 <!-- routes: /approvals/downloads /approvals/downloads/* -->
 
-People ask to take files out of their igloos. Open a request to see the files, the
-reason, what the checks found and a preview, then **Approve** or **Reject**. Say why when you
+People ask to take files out of their igloos, or to [duplicate one](#a-copy-of-an-igloo). Open a
+request to see the files, the reason, what the checks found and a preview, then **Approve** or **Reject**. Say why when you
 reject. Think about where the files are going as well as what is in them. You cannot decide
 your own request, and some need two people.
 

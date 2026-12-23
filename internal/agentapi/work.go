@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 )
 
@@ -22,11 +23,12 @@ type Restored struct {
 
 // WorkArchive implements GET /work-archive: a tar of the dev user's work
 // folder, and its size in file bytes. The caller closes the stream. Only ctx
-// bounds it, since a large folder takes as long as it takes.
-func (c *Client) WorkArchive(ctx context.Context) (io.ReadCloser, int64, error) {
+// bounds it, since a large folder takes as long as it takes. Folders named in
+// without are left out, wherever they are; an agent from before that sends them.
+func (c *Client) WorkArchive(ctx context.Context, without ...string) (io.ReadCloser, int64, error) {
 	long := *c.hc
 	long.Timeout = 0
-	resp, err := c.send(ctx, &long, http.MethodGet, "/work-archive", "", nil)
+	resp, err := c.send(ctx, &long, http.MethodGet, "/work-archive?"+url.Values{"without": without}.Encode(), "", nil)
 	if err != nil {
 		return nil, 0, err
 	}

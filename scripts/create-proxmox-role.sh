@@ -1,7 +1,7 @@
 #!/bin/sh
 # Creates the Proxmox user, role and API token Iglu uses (spec §12.1, §31).
 # Run it once as root on any node of the cluster:
-#   [IGLU_DATA=1] [IGLU_HA=1] [DRILL_POOL=iglu-drill] scripts/create-proxmox-role.sh [pool] [storage] [bridge] [backup storage] [archive storage]
+#   [IGLU_DATA=1] [IGLU_HA=1] [DRILL_POOL=iglu-drill] scripts/create-proxmox-role.sh [pool] [storage] [bridge] [backup storage] [archive storage] [export storage]
 #   TEMPLATE_BUILDER=1 [ISO_STORAGE=local] [BUILD_BRIDGE=vmbr0] scripts/create-proxmox-role.sh [pool] [storage]
 # It prints the token secret once; put it in Iglu's environment as
 # IGLU_PVE_TOKEN_SECRET and set cluster.pve_token_id to iglu@pve!iglu.
@@ -15,6 +15,7 @@ STORAGE=${2:-local-zfs}
 BRIDGE=${3:-vmbr1}
 BACKUP=${4:-}
 ARCHIVE=${5:-}
+EXPORTS=${6:-}
 DRILL_POOL=${DRILL_POOL:-iglu-drill}
 ROLE=IgluProvisioner
 PRIVS="VM.Allocate VM.Clone VM.Audit VM.Config.CPU VM.Config.Memory VM.Config.Disk VM.Config.Network VM.Config.Options VM.PowerMgmt VM.Snapshot VM.Snapshot.Rollback VM.Backup VM.Migrate VM.Config.Cloudinit VM.GuestAgent.Audit Datastore.AllocateSpace Datastore.Audit SDN.Use"
@@ -63,11 +64,13 @@ fi
 # The cold archive (spec §12.8): once an igloo's container is gone, Proxmox
 # checks Datastore.Allocate on the storage to list, restore or delete its
 # backup. That covers every backup there, so use a storage for archives only.
-if [ -n "$ARCHIVE" ]; then
+# Full exports (spec §25.3) outlive their igloos too, on a storage of their own.
+for KEPT in "$ARCHIVE" "$EXPORTS"; do
+  [ -n "$KEPT" ] || continue
   ARCHIVE_PRIVS="Datastore.Allocate Datastore.AllocateSpace Datastore.Audit"
   pveum role add IgluArchive -privs "$ARCHIVE_PRIVS" 2>/dev/null || pveum role modify IgluArchive -privs "$ARCHIVE_PRIVS"
-  pveum acl modify "/storage/$ARCHIVE" -user iglu@pve -role IgluArchive
-fi
+  pveum acl modify "/storage/$KEPT" -user iglu@pve -role IgluArchive
+done
 
 # Automatic recovery (spec §15.3, ha.auto_recover): Proxmox checks Sys.Audit
 # on "/" to list HA resources and Sys.Console on "/" to add or remove them.

@@ -156,6 +156,12 @@ func TestWritesAreFormEncoded(t *testing.T) {
 	if task != "UPID:pve1:0000ABCD:00000001:65000000:vzclone:9000:iglu@pve!api:" {
 		t.Errorf("task = %q", task)
 	}
+	if form.Has("snapname") {
+		t.Errorf("a template is cloned from snapshot %q", form.Get("snapname"))
+	}
+	if _, err := c.Clone(context.Background(), CloneRequest{Node: "pve1", Template: 20001, NewID: 20002, Hostname: "iglu-b", Snapshot: "save-1"}); err != nil || form.Get("snapname") != "save-1" {
+		t.Errorf("snapname = %q %v", form.Get("snapname"), err)
+	}
 }
 
 func TestMigrateMovesAContainer(t *testing.T) {
@@ -351,6 +357,46 @@ func TestConfigReadsEveryValueAsText(t *testing.T) {
 	cfg, err := c.Config(context.Background(), "pve1", 20001)
 	if err != nil || cfg["unprivileged"] != "1" || cfg["hostname"] != "iglu-demo" || cfg["memory"] != "4096" {
 		t.Fatalf("config = %v, %v", cfg, err)
+	}
+}
+
+func TestASnapshotHasItsOwnConfig(t *testing.T) {
+	var query string
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		query = r.URL.Path + "?" + r.URL.RawQuery
+		_, _ = io.WriteString(w, `{"data":{"cores":2,"mp0":"/srv/iglu/drives/x,mp=/mnt/drives/x"}}`)
+	})
+	got, err := c.SnapshotConfig(context.Background(), "pve1", 101, "save-1")
+	if err != nil || got["cores"] != "2" || got["mp0"] != "/srv/iglu/drives/x,mp=/mnt/drives/x" || query != "/api2/json/nodes/pve1/lxc/101/config?snapshot=save-1" {
+		t.Errorf("%v %v from %s", got, err, query)
+	}
+}
+
+func TestProxmoxSaysWhetherAVMsSnapshotCanBeCopied(t *testing.T) {
+	var calls []string
+	has := "1"
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.Method+" "+strings.TrimPrefix(r.URL.String(), "/api2/json")+" "+r.FormValue("snapname"))
+		if strings.HasSuffix(r.URL.Path, "/feature") {
+			_, _ = io.WriteString(w, `{"data":{"hasFeature":`+has+`,"nodes":["pve1"]}}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"data":"UPID:x"}`)
+	})
+	c.setVM(30001, true)
+	ctx := context.Background()
+	for _, want := range []bool{true, false} {
+		if got, err := c.CopiesSnapshot(ctx, "pve1", 30001, "save-1"); err != nil || got != want {
+			t.Errorf("%v %v, want %v", got, err, want)
+		}
+		has = "0"
+	}
+	if _, err := c.Clone(ctx, CloneRequest{Node: "pve1", Template: 30001, VM: true, Snapshot: "save-1", NewID: 30002, Hostname: "iglu-b"}); err != nil {
+		t.Fatal(err)
+	}
+	asks := "GET /nodes/pve1/qemu/30001/feature?feature=copy&snapname=save-1 save-1"
+	if want := []string{asks, asks, "POST /nodes/pve1/qemu/30001/clone save-1"}; !slices.Equal(calls, want) {
+		t.Errorf("calls %q", calls)
 	}
 }
 

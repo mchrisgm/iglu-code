@@ -253,7 +253,18 @@ func (b *build) run(ctx context.Context) error {
 	case plan.TemplateStatus.String == "blocked":
 		return errors.New(tpl + " is blocked, so no new igloo can be made from it")
 	}
-	from := int(plan.TemplateVmid.Int32)
+	from, whose := int(plan.TemplateVmid.Int32), tpl
+	var dup *CopyOf // the igloo whose disk it copies instead (spec §25.1)
+	if plan.DuplicateFrom != nil && !plan.RestoreFrom.Valid {
+		if err := json.Unmarshal(plan.DuplicateFrom, &dup); err != nil {
+			return fmt.Errorf("what the igloo is copied from cannot be read: %w", err)
+		}
+		src, err := svc.Get(ctx, dup.Igloo)
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
+		from, whose = int(src.Vmid.Int32), dup.Name // 0, which no container has, when it is gone
+	}
 
 	var node string
 	if archived && plan.Vmid.Valid {
@@ -279,7 +290,7 @@ func (b *build) run(ctx context.Context) error {
 			node = plan.Node
 		}
 		if node == "" {
-			return fmt.Errorf("%s: number %d is not on the cluster", tpl, from)
+			return fmt.Errorf("%s: number %d is not on the cluster", whose, from)
 		}
 		if !plan.Vmid.Valid {
 			vmid := int(plan.ArchiveVmid.Int32)
@@ -311,18 +322,20 @@ func (b *build) run(ctx context.Context) error {
 	}
 	vmid := int(plan.Vmid.Int32)
 
-	step, detail, create := "clone", "Copying the template", func() (string, error) {
-		return pve.Clone(ctx, proxmox.CloneRequest{
-			Node: node, Template: from, NewID: vmid, Hostname: "iglu-" + plan.Name,
-			Pool: b.p.pool, Storage: b.p.storage, Description: description(b.id, plan.Upn), VM: IsVM(plan.WorkspaceKind),
-		})
+	clone := proxmox.CloneRequest{
+		Node: node, Template: from, NewID: vmid, Hostname: "iglu-" + plan.Name,
+		Pool: b.p.pool, Storage: b.p.storage, Description: description(b.id, plan.Upn), VM: IsVM(plan.WorkspaceKind),
+	}
+	step, detail, create := "clone", "Copying the template", func() (string, error) { return pve.Clone(ctx, clone) }
+	if dup != nil {
+		detail = "Copying " + dup.Name
 	}
 	// Placement (spec §15.3) chose plan.Node at admission; a clone is made on
 	// the template's node and moved there, a backup restored there directly.
 	target := cmp.Or(plan.Node, node)
 	if plan.RestoreFrom.Valid { // "Restore as new igloo" (spec §15.3)
 		node = target
-		step, detail = "restore", "Restoring the backup"
+		step, detail, whose = "restore", "Restoring the backup", "The backup"
 		if archived {
 			detail = "Restoring, this may take a few minutes"
 		}
@@ -333,6 +346,12 @@ func (b *build) run(ctx context.Context) error {
 		}
 	}
 	err = b.do(ctx, step, detail, func() error {
+		if dup != nil {
+			node, err = svc.copyDisk(ctx, b.id, plan.OwnerID, *dup, size.DiskGB, clone, func() error {
+				return q.SetIglooDetail(ctx, store.SetIglooDetailParams{ID: b.id, Status: b.status, Detail: detail})
+			})
+			return err
+		}
 		upid, err := create()
 		if err != nil {
 			return err
@@ -374,7 +393,12 @@ func (b *build) run(ctx context.Context) error {
 		// Proxmox says unprivileged must not be changed after creation, so a
 		// privileged template is refused rather than converted.
 		if vm = proxmox.IsVM(have); !vm && have["unprivileged"] != "1" {
-			return errors.New(tpl + " is a privileged container; igloos must be unprivileged")
+			return errors.New(whose + " is a privileged container; igloos must be unprivileged")
+		}
+		if plan.ImportNode.Valid {
+			if err := importable(have, vmid, size.DiskGB); err != nil {
+				return err
+			}
 		}
 		grow = tooSmall(size, have)
 		if plan.ArchiveIsBackup && !isContainerOf(have, b.id, plan.ShortID.String) {
@@ -474,6 +498,11 @@ func description(id pgtype.UUID, upn string) string {
 	return "Iglu igloo " + id.String() + " owner " + upn
 }
 
+// tagOf is the Proxmox tag of an igloo's owner.
+func tagOf(owner pgtype.UUID) string {
+	return "owner-" + strings.ReplaceAll(owner.String(), "-", "")[:8]
+}
+
 // nameKey is the configuration key of a guest's name, which is also its
 // hostname.
 func nameKey(vm bool) string {
@@ -485,8 +514,7 @@ func nameKey(vm bool) string {
 
 // guestConfig is everything step 2 of spec §12.2 sets on the container or VM.
 func guestConfig(net network.Config, plan store.ProvisionPlanRow, size sizes, have map[string]string) url.Values {
-	owner := strings.ReplaceAll(plan.OwnerID.String(), "-", "")[:8]
-	tags := "iglu;iglu-" + plan.ShortID.String + ";owner-" + owner
+	tags := "iglu;iglu-" + plan.ShortID.String + ";" + tagOf(plan.OwnerID)
 	if plan.Practice { // an emergency stop's tag scope can drill on these alone (spec §29.3)
 		tags += ";iglu-practice"
 	}

@@ -90,7 +90,7 @@ func TestPeopleMuteKindsButNotCriticalOnes(t *testing.T) {
 		if k.Muted != (k.Id == "access_request.decided") {
 			t.Errorf("%s muted = %v", k.Id, k.Muted)
 		}
-		if k.Critical != (k.Id == "alert.audit_chain" || k.Id == "alert.break_glass" || k.Id == "alert.change_approval" || k.Id == "alert.critical" || k.Id == "alert.drive_unavailable" || k.Id == "igloo.workspace_logs" || k.Id == "igloo.support_access" || k.Id == "igloo.emergency_stop" || k.Id == "igloo.host_maintenance" || k.Id == "site.inspected") || k.Label == "" {
+		if k.Critical != (k.Id == "alert.audit_chain" || k.Id == "alert.break_glass" || k.Id == "alert.change_approval" || k.Id == "alert.critical" || k.Id == "alert.drive_unavailable" || k.Id == "igloo.duplicated" || k.Id == "igloo.exported" || k.Id == "igloo.workspace_logs" || k.Id == "igloo.support_access" || k.Id == "igloo.emergency_stop" || k.Id == "igloo.host_maintenance" || k.Id == "site.inspected") || k.Label == "" {
 			t.Errorf("%+v", k)
 		}
 	}

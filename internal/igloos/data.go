@@ -96,3 +96,13 @@ func (s *Service) releaseDrives(ctx context.Context, ig Igloo) {
 		slog.WarnContext(ctx, "an igloo's drives could not be unmounted", "event", "data.drive_release_failed", "igloo_id", ig.ID.String(), "error", err.Error())
 	}
 }
+
+// unbindDrives takes the network drives out of a stopped igloo's container,
+// which Proxmox copies only without them. The next start binds them again. A
+// virtual machine has none.
+func (s *Service) unbindDrives(ctx context.Context, ig Igloo) error {
+	if IsVM(ig.WorkspaceKind) {
+		return nil
+	}
+	return s.Drives.Unbind(ctx, ig.Node, int(ig.Vmid.Int32))
+}

@@ -56,7 +56,7 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 	for _, t := range templates {
 		choice := TemplateChoice{Id: t.ID, Version: t.Version, Name: t.Name, Description: t.Description, Flavour: t.Flavour,
 			ForAnalysts: t.Flavour == "python-data" || t.Flavour == "data-plus",
-			Status:      TemplateChoiceStatus(t.Status), Kind: WorkspaceKind(t.Kind), Allowed: t.Status != "blocked" && mayUse(ents, t), Apps: []TemplateChoiceApps{}}
+			Status:      TemplateChoiceStatus(t.Status), Kind: WorkspaceKind(t.Kind), Allowed: t.Status != "blocked" && mayUse(ents, t.ID, t.Kind), Apps: []TemplateChoiceApps{}}
 		for _, a := range t.Apps {
 			choice.Apps = append(choice.Apps, TemplateChoiceApps(a))
 		}
@@ -226,9 +226,9 @@ var workspaceKinds = map[string]string{igloos.KindContainer: "containers", igloo
 
 // mayUse says whether a person may make igloos from a template: it is one of
 // theirs, and of a kind they may have (spec §12.18).
-func mayUse(ents map[string]entitlements.Field, t igloos.LatestTemplate) bool {
-	return slices.Contains(entitled[[]string](ents, "igloos.allowed_templates"), t.ID) &&
-		slices.Contains(entitled[[]string](ents, "workspace.kinds"), t.Kind)
+func mayUse(ents map[string]entitlements.Field, template, kind string) bool {
+	return slices.Contains(entitled[[]string](ents, "igloos.allowed_templates"), template) &&
+		slices.Contains(entitled[[]string](ents, "workspace.kinds"), kind)
 }
 
 // forTemplate is ents as an igloo made from the template is held to: a virtual
@@ -385,12 +385,21 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 			return answer{}, err
 		}
 	}
+	typed := func(string) bool { return !moved }
+	if n.Copy != nil || n.Import != nil { // what was not sent is the source's, cut back likewise
+		sent := asked
+		typed = func(field string) bool { _, ok := sent[field]; return ok }
+		if asked, err = withinRights(ents, stored(n.Settings)); err != nil {
+			return answer{}, err
+		}
+		maps.Copy(asked, sent)
+	}
 	allowed := entitled[[]string](ents, "igloos.allowed_templates")
 	var wrong []entitlements.Violation
 	if !slices.Contains(allowed, n.Template) {
 		list, _ := json.Marshal(allowed)
 		wrong = append(wrong, entitlements.Violation{Field: "template_id", Code: "not_entitled", Message: "You may not use this template.", Allowed: list})
-	} else if template.ID != "" && !mayUse(ents, template) {
+	} else if template.ID != "" && !mayUse(ents, template.ID, template.Kind) {
 		wrong = append(wrong, entitlements.Violation{Field: "template_id", Code: "not_entitled", Message: "You may not have " + workspaceKinds[template.Kind] + ", which this template makes.", Allowed: ents["workspace.kinds"].Value})
 	}
 	// Versions are checked against the igloo's own runtimes.allowed, which
@@ -410,7 +419,7 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 	} else if err != nil {
 		return answer{}, err
 	}
-	normalised, refusal, err := s.checkSettings(ctx, n.Owner, ents, asked, func(string) bool { return !moved }, wrong...)
+	normalised, refusal, err := s.checkSettings(ctx, n.Owner, ents, asked, typed, wrong...)
 	if refusal != nil || err != nil {
 		return *refusal, err
 	}
@@ -445,6 +454,10 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 	}
 	n.BillingGroup = group
 	ig, err := s.igloos.Create(ctx, audit.Event{Actor: s.auditActor(ctx, session), RequestID: RequestID(ctx)}, n)
+	var busy *igloos.Busy
+	if errors.As(err, &busy) { // the igloo that a copy is made from
+		return refusedAnswer(copyBusy(busy))
+	}
 	var no *igloos.Refusal
 	if errors.As(err, &no) {
 		status := map[string]int{"bad_name": http.StatusBadRequest, "bad_description": http.StatusBadRequest, "bad_clone": http.StatusBadRequest,
@@ -588,6 +601,15 @@ func (s *Server) checkSettings(ctx context.Context, owner string, ents map[strin
 		body:    Error{Error: "settings_not_allowed", Message: "Some settings are beyond what you may choose."},
 		details: map[string]any{"violations": violationsOut(violations)}})
 	return nil, &a, err
+}
+
+// stored is an igloo's settings as withinRights takes them.
+func stored(raw map[string]json.RawMessage) map[string]any {
+	out := make(map[string]any, len(raw))
+	for k, v := range raw {
+		out[k] = v
+	}
+	return out
 }
 
 // withinRights cuts settings Iglu stored back to what the owner may have

@@ -80,3 +80,35 @@ func TestAVirtualMachineIsMadeWithinItsOwnLimits(t *testing.T) {
 		t.Errorf("an edit beyond its limits = %d %s", rec.Code, rec.Body)
 	}
 }
+
+// An igloo that is copied or given away keeps the size limits of its kind, and
+// goes only to someone who may have that kind.
+func TestAVirtualMachineIsCopiedAndGivenWithinItsOwnLimits(t *testing.T) {
+	s, pool := authServer(t)
+	alice := signIn(t, s, "microsoft", "alice")
+	signIn(t, s, "microsoft", "dave")
+	id := giveIgloo(t, s, pool, "approval")
+	if _, err := pool.Exec(t.Context(), `
+		UPDATE templates SET kind = 'vm_linux';
+		UPDATE policies SET fields = fields || '{"features.duplicate": "approval", "igloos.cores": 2, "workspace.vm_sizes": {"cores": 8}}';
+		UPDATE igloos SET workspace_kind = 'vm_linux', settings_json = settings_json || '{"igloos.cores": 8}'`); err != nil {
+		t.Fatal(err)
+	}
+	check := func() TransferCheck {
+		t.Helper()
+		c := decode[TransferChoices](t, call(s, http.MethodGet, "/api/igloos/"+id+"/transfer?to="+userID(t, pool, "Dave Diaz"), alice)).Check
+		if c == nil {
+			t.Fatal("nothing was checked")
+		}
+		return *c
+	}
+	if c := check(); c.Ok || c.Code == nil || *c.Code != "template_not_allowed" {
+		t.Errorf("to someone who may have containers only: %+v", c)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE policies SET fields = fields || '{"workspace.kinds": ["lxc", "vm_linux"]}'`); err != nil {
+		t.Fatal(err)
+	}
+	if c := check(); !c.Ok || len(c.Settings) != 0 {
+		t.Errorf("to someone who may have virtual machines: %+v", c)
+	}
+}

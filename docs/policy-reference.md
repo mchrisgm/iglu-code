@@ -124,7 +124,7 @@ write policies in [Policies](admin/policies.md).
 | Field | What it does | Type | Default | Several grants | A restrict | Control |
 |---|---|---|---|---|---|---|
 | `features.duplicate` | Duplicate igloos. Whether an igloo may be copied: never, by admins only, or by its owner after approval. | enum: off, admin_only, approval | `"off"` | the most permissive | lowers it to the restrict's level | hard |
-| `features.transfer` | Transfer igloos. Whether an igloo may be handed to another person: never, by admins only, or by its owner after approval. | enum: off, admin_only, approval | `"off"` | the most permissive | lowers it to the restrict's level | hard |
+| `features.transfer` | Transfer igloos. Whether an igloo's owner may hand it to another person: never, by asking an admin, or by themselves. The other person always has to accept, and admins can always transfer. | enum: off, admin_only, approval | `"off"` | the most permissive | lowers it to the restrict's level | hard |
 | `features.export` | Export igloos. Whether an igloo may be exported as an archive: never, by admins only, or by its owner after approval. | enum: off, admin_only, approval | `"off"` | the most permissive | lowers it to the restrict's level | hard |
 | `saving.autosave_interval_hours` | Autosave every. How often a running igloo is saved automatically. 0 turns it off. | int | `0` | the highest | lowers it to the restrict's value | hard |
 | `saving.save_points_max` | Named save points. How many named save points an igloo may keep, besides the rolling autosaves. | int | `0` | the highest | lowers it to the restrict's value | hard |
