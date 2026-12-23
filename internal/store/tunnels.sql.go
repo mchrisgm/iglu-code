@@ -13,7 +13,7 @@ import (
 
 const closeLostTunnels = `-- name: CloseLostTunnels :many
 UPDATE tunnels SET closed_at = seen_at, close_reason = 'server_stopped'
-WHERE closed_at IS NULL AND seen_at < $1 RETURNING id, user_id, igloo_id, token_id, site_id, port, opened_at, seen_at, closed_at, close_reason, bytes_in, bytes_out, killed_at, kind, ssh_key_id
+WHERE closed_at IS NULL AND seen_at < $1 RETURNING id, user_id, igloo_id, token_id, site_id, port, opened_at, seen_at, closed_at, close_reason, bytes_in, bytes_out, killed_at, kind, ssh_key_id, sign_in
 `
 
 // Ends the tunnels of a server that stopped without closing them.
@@ -42,6 +42,7 @@ func (q *Queries) CloseLostTunnels(ctx context.Context, before pgtype.Timestampt
 			&i.KilledAt,
 			&i.Kind,
 			&i.SshKeyID,
+			&i.SignIn,
 		); err != nil {
 			return nil, err
 		}
@@ -81,8 +82,8 @@ func (q *Queries) CloseTunnel(ctx context.Context, arg CloseTunnelParams) (int64
 }
 
 const insertTunnel = `-- name: InsertTunnel :one
-INSERT INTO tunnels (kind, user_id, igloo_id, token_id, ssh_key_id, site_id, port, opened_at, seen_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8) RETURNING id
+INSERT INTO tunnels (kind, user_id, igloo_id, token_id, ssh_key_id, sign_in, site_id, port, opened_at, seen_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9) RETURNING id
 `
 
 type InsertTunnelParams struct {
@@ -91,6 +92,7 @@ type InsertTunnelParams struct {
 	IglooID  pgtype.UUID
 	TokenID  pgtype.UUID
 	SshKeyID pgtype.UUID
+	SignIn   []byte
 	SiteID   pgtype.UUID
 	Port     pgtype.Int4
 	Now      pgtype.Timestamptz
@@ -103,6 +105,7 @@ func (q *Queries) InsertTunnel(ctx context.Context, arg InsertTunnelParams) (pgt
 		arg.IglooID,
 		arg.TokenID,
 		arg.SshKeyID,
+		arg.SignIn,
 		arg.SiteID,
 		arg.Port,
 		arg.Now,
@@ -180,7 +183,7 @@ func (q *Queries) MarkIgloosUsed(ctx context.Context, arg MarkIgloosUsedParams) 
 }
 
 const openTunnel = `-- name: OpenTunnel :one
-SELECT id, user_id, igloo_id, token_id, site_id, port, opened_at, seen_at, closed_at, close_reason, bytes_in, bytes_out, killed_at, kind, ssh_key_id FROM tunnels WHERE id = $1 AND closed_at IS NULL
+SELECT id, user_id, igloo_id, token_id, site_id, port, opened_at, seen_at, closed_at, close_reason, bytes_in, bytes_out, killed_at, kind, ssh_key_id, sign_in FROM tunnels WHERE id = $1 AND closed_at IS NULL
 `
 
 func (q *Queries) OpenTunnel(ctx context.Context, id pgtype.UUID) (Tunnel, error) {
@@ -202,6 +205,7 @@ func (q *Queries) OpenTunnel(ctx context.Context, id pgtype.UUID) (Tunnel, error
 		&i.KilledAt,
 		&i.Kind,
 		&i.SshKeyID,
+		&i.SignIn,
 	)
 	return i, err
 }
@@ -255,7 +259,7 @@ const tunnelsToCut = `-- name: TunnelsToCut :many
 SELECT x.id, x.why::text AS why FROM (
     SELECT t.id, CASE
         WHEN t.killed_at IS NOT NULL THEN 'killed'
-        WHEN i.id IS NULL OR i.owner_id <> t.user_id THEN 'not_owner'
+        WHEN i.id IS NULL OR i.owner_id <> t.user_id AND t.kind <> 'desktop' THEN 'not_owner'
         WHEN i.status = 'quarantined' OR i.quarantine_json <> '{}'::jsonb THEN 'quarantined'
         WHEN i.network_cut_at IS NOT NULL OR EXISTS (SELECT 1 FROM ops_stop_items o JOIN ops_freezes f ON f.stop_id = o.stop_id
             WHERE o.igloo_id = i.id AND f.lifted_at IS NULL) THEN 'emergency_stop'
@@ -282,7 +286,8 @@ type TunnelsToCutRow struct {
 // Which of these open tunnels must close, and why (spec §15.1, §15.2, §24.7).
 // An igloo that stops ends its connections itself, and one being saved or
 // patched keeps them. An SSH connection has no sign-in to end it, so its key,
-// its person and the igloo's own switch are looked at here (spec §26.3).
+// its person and the igloo's own switch are looked at here (spec §26.3). Who may
+// use a desktop is asked elsewhere, as support staff may too (§12.18, §20).
 func (q *Queries) TunnelsToCut(ctx context.Context, arg TunnelsToCutParams) ([]TunnelsToCutRow, error) {
 	rows, err := q.db.Query(ctx, tunnelsToCut, arg.Now, arg.Ids)
 	if err != nil {

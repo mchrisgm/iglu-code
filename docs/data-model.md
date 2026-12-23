@@ -2184,6 +2184,41 @@ Data source usage.
 - Index `data_usage_hour`: `(hour)`
 - Index `data_usage_source_hour`: `(source_id, hour)`
 
+### Table `desktop_files_gone`
+
+Files of desktop recordings to delete, because their record was.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `file` | `text` | no |  |
+| `since` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (file)`
+
+### Table `desktop_sessions`
+
+Session recording of Windows desktops, where a policy or the igloo's owner turned it on; seen only by command auditors, each viewing audited.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no |  |
+| `igloo_id` | `uuid` | no |  |
+| `igloo_name` | `text` | no |  |
+| `owner_id` | `uuid` | no |  |
+| `user_id` | `uuid` | no |  |
+| `started_at` | `timestamp with time zone` | no |  |
+| `ended_at` | `timestamp with time zone` | yes |  |
+| `bytes` | `bigint` | no | `0` |
+| `file` | `text` | no |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `desktop_sessions_igloo`: `(igloo_id, started_at DESC)`
+- Index `desktop_sessions_owner`: `(owner_id, started_at DESC)`
+- Index `desktop_sessions_started`: `(started_at DESC)`
+- Index `desktop_sessions_user`: `(user_id)`
+
 ### Table `device_codes`
 
 Sign-ins of the iglu command waiting for a person.
@@ -4519,7 +4554,7 @@ Offers to hand an igloo to someone else.
 
 ### Table `tunnels`
 
-Connections into igloos from the person's computer: the iglu command's tunnels and SSH.
+Connections into igloos from the person's computer: the iglu command's tunnels, SSH and Windows desktops.
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -4538,6 +4573,7 @@ Connections into igloos from the person's computer: the iglu command's tunnels a
 | `killed_at` | `timestamp with time zone` | yes |  |
 | `kind` | `text` | no | `'tunnel'::text` |
 | `ssh_key_id` | `uuid` | yes |  |
+| `sign_in` | `bytea` | yes |  |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE SET NULL`
@@ -4803,6 +4839,20 @@ People.
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (manager_user_id) REFERENCES users(id) ON DELETE SET NULL`
 - `FOREIGN KEY (merged_into) REFERENCES users(id) ON DELETE SET NULL`
+
+### Table `vm_credentials`
+
+Signing in to a Windows igloo's desktop.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `igloo_id` | `uuid` | no |  |
+| `secret_enc` | `bytea` | no |  |
+| `cert_sha256` | `text` | no |  |
+| `rotated_at` | `timestamp with time zone` | no |  |
+
+- `PRIMARY KEY (igloo_id)`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
 
 ### Table `workspace_session_ends`
 

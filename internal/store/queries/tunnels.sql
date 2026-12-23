@@ -1,6 +1,6 @@
 -- name: InsertTunnel :one
-INSERT INTO tunnels (kind, user_id, igloo_id, token_id, ssh_key_id, site_id, port, opened_at, seen_at)
-VALUES (@kind, @user_id, @igloo_id, @token_id, @ssh_key_id, @site_id, @port, @now, @now) RETURNING id;
+INSERT INTO tunnels (kind, user_id, igloo_id, token_id, ssh_key_id, sign_in, site_id, port, opened_at, seen_at)
+VALUES (@kind, @user_id, @igloo_id, @token_id, @ssh_key_id, @sign_in, @site_id, @port, @now, @now) RETURNING id;
 
 -- name: SaveTunnels :exec
 -- The bytes so far of the tunnels a server holds, and that it still does.
@@ -26,11 +26,12 @@ WHERE t.id = ANY(@ids::uuid[]) AND t.revoked_at IS NULL AND t.token_expires_at >
 -- Which of these open tunnels must close, and why (spec §15.1, §15.2, §24.7).
 -- An igloo that stops ends its connections itself, and one being saved or
 -- patched keeps them. An SSH connection has no sign-in to end it, so its key,
--- its person and the igloo's own switch are looked at here (spec §26.3).
+-- its person and the igloo's own switch are looked at here (spec §26.3). Who may
+-- use a desktop is asked elsewhere, as support staff may too (§12.18, §20).
 SELECT x.id, x.why::text AS why FROM (
     SELECT t.id, CASE
         WHEN t.killed_at IS NOT NULL THEN 'killed'
-        WHEN i.id IS NULL OR i.owner_id <> t.user_id THEN 'not_owner'
+        WHEN i.id IS NULL OR i.owner_id <> t.user_id AND t.kind <> 'desktop' THEN 'not_owner'
         WHEN i.status = 'quarantined' OR i.quarantine_json <> '{}'::jsonb THEN 'quarantined'
         WHEN i.network_cut_at IS NOT NULL OR EXISTS (SELECT 1 FROM ops_stop_items o JOIN ops_freezes f ON f.stop_id = o.stop_id
             WHERE o.igloo_id = i.id AND f.lifted_at IS NULL) THEN 'emergency_stop'

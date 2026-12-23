@@ -1115,6 +1115,39 @@ var globalSettings = []Definition{
 		EnvSeed: "IGLU_DOWNLOAD_STAGING_PATH", FourEyes: &yes, // it names where the server writes files
 	},
 	{
+		Key:   "desktop.guacd_address",
+		Label: "Remote desktop gateway",
+		Help: "The host name and port of guacd, Apache Guacamole's gateway, which shows a Windows igloo's desktop in the browser. The connection between Iglu and guacd is not encrypted, " +
+			"so run guacd on Iglu's own host, or on a network that only the two use.",
+		Type: TypeString, Pattern: `^([0-9A-Za-z]([0-9A-Za-z.-]{0,251}[0-9A-Za-z])?|\[[0-9A-Fa-f:.]+\]):[0-9]{1,5}$`, Default: "127.0.0.1:4822",
+		Category: "integrations", Subcategory: "Guacamole", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+		EnvSeed: "IGLU_GUACD", FourEyes: &yes, // it is given every igloo's desktop password
+	},
+	{
+		Key:   "desktop.recordings_path",
+		Label: "Desktop recordings folder",
+		Help: "The absolute path of the folder where guacd writes recorded desktop sessions, for people whose policies ask for recording. Iglu and guacd must both reach it by this path. " +
+			"Put it on an encrypted volume, and with several Iglu servers on one they share. While it is empty, a desktop that must be recorded does not open. Earlier recordings stay in their old folder.",
+		Type: TypeString, Pattern: `^$|^/[^\x00]{0,1000}$`, Default: "",
+		Category: "integrations", Subcategory: "Guacamole", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+		EnvSeed: "IGLU_RECORDINGS_PATH", FourEyes: &yes, // it names where files are written
+	},
+	{
+		Key:   "windows.licensing_model",
+		Label: "Windows licensing",
+		Help: "How the firm licenses the Windows igloos, for its own records: per person with a Windows subscription that includes virtual desktop access, per device with virtual desktop access, " +
+			"or Windows Server with Remote Desktop Services access licences. Iglu does not check a licence with Microsoft. The README's Licensing decisions for IT explains the choice.",
+		Type: TypeEnum, Allowed: []string{"not_recorded", "subscription_per_person", "vda_per_device", "server_rds", "other"}, Default: "not_recorded",
+		Category: "igloos_resources", Subcategory: "Windows licences", Scopes: []Scope{ScopeGlobal}, Control: ControlAdvisory, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "windows.licences",
+		Label: "Windows licences",
+		Help:  "How many Windows igloos the firm's licences cover. The admin area warns when there are more. 0 means no number was entered; it then warns as soon as there is one Windows igloo.",
+		Type:  TypeInt, Default: 0, Min: zero, Max: seconds(1000000), Unit: "igloos",
+		Category: "igloos_resources", Subcategory: "Windows licences", Scopes: []Scope{ScopeGlobal}, Control: ControlAdvisory, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
 		Key:         "configio.signing_key_ref",
 		Label:       "Configuration signing key",
 		Help:        "The name of the Key Vault secret holding Iglu's Ed25519 key for signing configuration bundles: the 32-byte seed in base64. Leave empty to let Iglu make a key and keep it sealed in its database, for a deployment without Key Vault.",
