@@ -408,17 +408,49 @@ type CodeQualityProfile struct {
 	UpdatedAt   pgtype.Timestamptz
 }
 
+type CollabParticipant struct {
+	SessionID pgtype.UUID
+	UserID    pgtype.UUID
+	Role      string
+	InvitedAt pgtype.Timestamptz
+	EndsAt    pgtype.Timestamptz
+	JoinedAt  pgtype.Timestamptz
+	SeenAt    pgtype.Timestamptz
+}
+
+type CollabRequest struct {
+	ID          pgtype.UUID
+	IglooID     pgtype.UUID
+	RequesterID pgtype.UUID
+	UserID      pgtype.UUID
+	Role        string
+	Minutes     int32
+	Reason      string
+	Status      string
+	CreatedAt   pgtype.Timestamptz
+	DecidedAt   pgtype.Timestamptz
+	DecidedBy   pgtype.UUID
+}
+
+type CollabSession struct {
+	ID        pgtype.UUID
+	IglooID   pgtype.UUID
+	StartedAt pgtype.Timestamptz
+	EndsAt    pgtype.Timestamptz
+}
+
 type CommandEvent struct {
-	ID         pgtype.UUID
-	IglooID    pgtype.UUID
-	IglooName  string
-	UserID     pgtype.UUID
-	At         pgtype.Timestamptz
-	ReceivedAt pgtype.Timestamptz
-	Tty        string
-	Cwd        string
-	ExitCode   int16
-	Command    string
+	ID            pgtype.UUID
+	IglooID       pgtype.UUID
+	IglooName     string
+	UserID        pgtype.UUID
+	At            pgtype.Timestamptz
+	ReceivedAt    pgtype.Timestamptz
+	Tty           string
+	Cwd           string
+	ExitCode      int16
+	Command       string
+	SessionUserID pgtype.UUID
 }
 
 type CommandExportRequest struct {

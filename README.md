@@ -463,6 +463,7 @@ could work around it (spec §5.6). The table is generated from the settings regi
 | `collab.audience` | Collaborate with | hard |
 | `collab.pair_terminal` | Guest terminals | hard |
 | `collab.max_minutes` | Longest session | hard |
+| `collab.require_tutorials` | Tutorials before collaborating | hard |
 | `saving.autosave_interval_hours` | Autosave every | hard |
 | `saving.save_points_max` | Named save points | hard |
 | `saving.archive_after_days` | Archive after | hard |

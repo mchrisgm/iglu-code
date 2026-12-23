@@ -38,6 +38,7 @@ type Flag struct {
 var flags = []Flag{
 	{Field: "jobs.jobs", Off: "off", Channels: Channels{true, true}},
 	{Field: "sharing.share_view", Off: false, Channels: Channels{true, true}},
+	{Field: "collab.collaboration", Off: "off", Channels: Channels{true, true}},
 	{Field: "sync.local_ide", Off: "off", Channels: Channels{true, true}},
 	{Field: "ai.mcp", Off: "off", Channels: Channels{true, true}},
 	{Field: "source.pr_environments", Off: false, Channels: Channels{true, true}},

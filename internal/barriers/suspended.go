@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -195,11 +196,34 @@ func (s *Service) crossing(ctx context.Context, q *store.Queries, id pgtype.UUID
 	if err != nil {
 		return nil, err
 	}
-	for _, ig := range shares {
-		owner, r := ig.OwnerID.String(), Resource{Igloo, ig.ID.String()}
-		if people := kept(unique(texts(ig.People)), owner, r); len(people) > 0 {
-			out = append(out, Suspension{Resource: r, Name: ig.Name, Owners: []string{owner}, People: people})
+	igloos := map[string]*Suspension{} // an igloo can be shared and have guests
+	keep := func(id, owner pgtype.UUID, name string, people []string) {
+		if len(people) == 0 {
+			return
 		}
+		if had := igloos[id.String()]; had != nil {
+			had.People = unique(append(had.People, people...))
+			return
+		}
+		igloos[id.String()] = &Suspension{Resource: Resource{Igloo, id.String()}, Name: name, Owners: []string{owner.String()}, People: people}
+	}
+	for _, ig := range shares {
+		keep(ig.ID, ig.OwnerID, ig.Name, kept(unique(texts(ig.People)), ig.OwnerID.String(), Resource{Igloo, ig.ID.String()}))
+	}
+	sessions, err := q.CollabBy(ctx, ids(everyone))
+	if err != nil {
+		return nil, err
+	}
+	for _, ig := range sessions {
+		guests, r := texts(ig.People), Resource{Igloo, ig.ID.String()}
+		out := kept(guests, ig.OwnerID.String(), r)
+		for i, g := range guests { // the first of two guests stays (spec §12.19)
+			out = append(out, kept(guests[i+1:], g, r)...)
+		}
+		keep(ig.ID, ig.OwnerID, ig.Name, unique(out))
+	}
+	for _, id := range slices.Sorted(maps.Keys(igloos)) {
+		out = append(out, *igloos[id])
 	}
 	sources, err := q.SidedDataSources(ctx)
 	if err != nil {

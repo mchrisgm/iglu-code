@@ -1494,6 +1494,23 @@ Longest session. How long one collaboration session may last.
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `collab.require_tutorials`
+
+Tutorials before collaborating. Tutorial IDs a person must have passed before they may invite others into an igloo. Every group's list adds up.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Collaboration |
+| Scopes | global, policy, user_override |
+| Policy merge | union |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `workspace.default_app`
 
 Default app. The app an igloo opens first, when it is one of the allowed apps. A suggestion: the person's own choice wins.

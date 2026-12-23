@@ -67,7 +67,7 @@ func TestSupportOpensAWorkspaceOnlyWhileItMay(t *testing.T) {
 	if got := code("/"); got != http.StatusNotFound {
 		t.Errorf("after the access ended = %d", got)
 	}
-	if err := f.EndSessions(ctx); err != nil || len(events) != 2 || events[1].Actor.UserID != carol.UserID || events[1].Details["reason"] != "support_ended" {
+	if err := f.EndSessions(ctx); err != nil || len(events) != 2 || events[1].Actor.UserID != carol.UserID || events[1].Details["reason"] != "access_ended" {
 		t.Errorf("the end = %v %+v", err, events)
 	}
 }

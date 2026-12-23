@@ -19,13 +19,14 @@ RETURNING *;
 DELETE FROM custom_tutorials WHERE id = $1;
 
 -- name: PoliciesNamingTutorial :many
--- The policies whose required training, data access rules or hosting gate
+-- The policies whose required training, data access rules or other gates
 -- name a tutorial, which deleting it would quietly undo.
 SELECT name FROM policies
 WHERE jsonb_path_exists(fields, '$."learning.required_tutorials"[*] ? (@.id == $id)', jsonb_build_object('id', @id::text))
    OR jsonb_path_exists(fields, '$."data.data_access"[*].conditions.require_tutorials[*] ? (@ == $id)', jsonb_build_object('id', @id::text))
    OR jsonb_path_exists(fields, '$."hosting.require_tutorials"[*] ? (@ == $id)', jsonb_build_object('id', @id::text))
    OR jsonb_path_exists(fields, '$."templates.require_tutorials"[*] ? (@ == $id)', jsonb_build_object('id', @id::text))
+   OR jsonb_path_exists(fields, '$."collab.require_tutorials"[*] ? (@ == $id)', jsonb_build_object('id', @id::text))
 ORDER BY name;
 
 -- name: InsertTutorialImage :exec

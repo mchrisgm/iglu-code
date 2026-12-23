@@ -81,7 +81,7 @@ func (q *Queries) AskCommandExport(ctx context.Context, arg AskCommandExportPara
 }
 
 const commandEvents = `-- name: CommandEvents :many
-SELECT e.id, e.igloo_id, e.igloo_name, e.user_id, e.at, e.received_at, e.tty, e.cwd, e.exit_code, e.command, u.display_name AS user_name
+SELECT e.id, e.igloo_id, e.igloo_name, e.user_id, e.at, e.received_at, e.tty, e.cwd, e.exit_code, e.command, e.session_user_id, u.display_name AS user_name
 FROM command_events e JOIN users u ON u.id = e.user_id
 WHERE ($1::uuid IS NULL OR e.user_id = $1)
   AND ($2::uuid IS NULL OR e.igloo_id = $2)
@@ -101,17 +101,18 @@ type CommandEventsParams struct {
 }
 
 type CommandEventsRow struct {
-	ID         pgtype.UUID
-	IglooID    pgtype.UUID
-	IglooName  string
-	UserID     pgtype.UUID
-	At         pgtype.Timestamptz
-	ReceivedAt pgtype.Timestamptz
-	Tty        string
-	Cwd        string
-	ExitCode   int16
-	Command    string
-	UserName   string
+	ID            pgtype.UUID
+	IglooID       pgtype.UUID
+	IglooName     string
+	UserID        pgtype.UUID
+	At            pgtype.Timestamptz
+	ReceivedAt    pgtype.Timestamptz
+	Tty           string
+	Cwd           string
+	ExitCode      int16
+	Command       string
+	SessionUserID pgtype.UUID
+	UserName      string
 }
 
 // A command auditor's read (spec §12.13): one person's, one igloo's or both,
@@ -143,6 +144,7 @@ func (q *Queries) CommandEvents(ctx context.Context, arg CommandEventsParams) ([
 			&i.Cwd,
 			&i.ExitCode,
 			&i.Command,
+			&i.SessionUserID,
 			&i.UserName,
 		); err != nil {
 			return nil, err
