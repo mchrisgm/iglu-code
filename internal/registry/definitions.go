@@ -978,7 +978,7 @@ var globalSettings = []Definition{
 	{
 		Key:   "storage.require_encrypted",
 		Label: "Require encrypted storage",
-		Help: "Iglu makes igloos only on nodes whose igloo storage was found encrypted in the last 7 days, and does not start when that storage, the backup storage or a folder of its own was not. " +
+		Help: "Iglu makes igloos only on nodes whose igloo storage was found encrypted in the last 7 days, and does not start when that storage, the backup or archive storage or a folder of its own was not. " +
 			"Iglu refuses to turn this on until every one of them is.",
 		Type: TypeBool, Default: false,
 		Category: "encryption_storage", Subcategory: "Encryption at rest", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",

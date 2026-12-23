@@ -3544,7 +3544,7 @@ Who also hears of urgent alerts. The roles whose holders are notified of high an
 
 ### `storage.require_encrypted`
 
-Require encrypted storage. Iglu makes igloos only on nodes whose igloo storage was found encrypted in the last 7 days, and does not start when that storage, the backup storage or a folder of its own was not. Iglu refuses to turn this on until every one of them is.
+Require encrypted storage. Iglu makes igloos only on nodes whose igloo storage was found encrypted in the last 7 days, and does not start when that storage, the backup or archive storage or a folder of its own was not. Iglu refuses to turn this on until every one of them is.
 
 | | |
 |---|---|
