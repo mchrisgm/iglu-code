@@ -97,8 +97,8 @@ type JobRun struct {
 // tunnel, with App the port or site the iglu command reaches, or ssh. Desktop
 // and collaboration sessions come with those features.
 type Session struct {
-	// ID names a tunnel or an SSH connection, for ending it; a browser
-	// session has none.
+	// ID names a tunnel, an SSH connection or a desktop, for ending it; a
+	// browser session has none.
 	ID     string    `json:"id,omitempty"`
 	Kind   string    `json:"kind"`
 	UserID string    `json:"userId"`

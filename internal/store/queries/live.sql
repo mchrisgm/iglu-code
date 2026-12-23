@@ -26,9 +26,11 @@ SELECT i.id, i.name, i.status, i.workspace_kind, i.template_id, i.template_versi
        coalesce((SELECT json_agg(json_build_object('id', s.id, 'name', s.name, 'exposure', s.exposure, 'state', s.state) ORDER BY s.name)
                  FROM sites s WHERE s.igloo_id = i.id AND s.ended_at IS NULL), '[]')::jsonb AS sites,
        -- The iglu command's open tunnels, by the port or site they reach
-       -- (§24.7), and the SSH gateway's connections (§26.3).
-       coalesce((SELECT json_agg(json_build_object('kind', t.kind, 'id', t.id, 'app', CASE t.kind WHEN 'ssh' THEN 'SSH' ELSE coalesce(ts.name, 'port ' || t.port, 'a site') END, 'since', t.opened_at) ORDER BY t.opened_at, t.id)
-                 FROM tunnels t LEFT JOIN sites ts ON ts.id = t.site_id WHERE t.igloo_id = i.id AND t.closed_at IS NULL), '[]')::jsonb AS tunnels,
+       -- (§24.7), the SSH gateway's connections (§26.3), and Windows desktops
+       -- (§12.18), which support staff may have open too.
+       coalesce((SELECT json_agg(json_build_object('kind', t.kind, 'id', t.id, 'app', CASE t.kind WHEN 'ssh' THEN 'SSH' WHEN 'desktop' THEN 'desktop' ELSE coalesce(ts.name, 'port ' || t.port, 'a site') END,
+                         'since', t.opened_at, 'userId', t.user_id, 'user', tu.display_name) ORDER BY t.opened_at, t.id)
+                 FROM tunnels t JOIN users tu ON tu.id = t.user_id LEFT JOIN sites ts ON ts.id = t.site_id WHERE t.igloo_id = i.id AND t.closed_at IS NULL), '[]')::jsonb AS tunnels,
        coalesce((SELECT json_agg(json_build_object('run', r.id, 'name', j.name, 'since', r.started_at) ORDER BY r.started_at, r.id)
                  FROM job_runs r JOIN jobs j ON j.id = r.job_id WHERE r.igloo_id = i.id AND r.status = 'running'), '[]')::jsonb AS jobs,
        EXISTS (SELECT 1 FROM templates mine JOIN templates n ON n.id = mine.id AND n.status = 'current' AND n.built_at > mine.built_at
