@@ -30,6 +30,10 @@
   margin: 0;
 }
 
+.shared__show {
+  justify-self: start;
+}
+
 .shared__panes {
   display: grid;
   grid-template-columns: minmax(12rem, 1fr) minmax(0, 3fr);
@@ -64,7 +68,7 @@
   display: block;
   width: 100%;
   min-height: var(--control-height);
-  padding: var(--space-1) var(--space-2) var(--space-1) calc(var(--space-2) + 1.25em);
+  padding: var(--space-1) var(--space-2) var(--space-1) calc(var(--space-2) + 1rem);
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
@@ -98,7 +102,10 @@
   outline-offset: -2px;
 }
 
-.shared__tree .shared__folder {
+.shared__tree .shared__folder:not(.btn) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
   padding-left: var(--space-1);
 }
 

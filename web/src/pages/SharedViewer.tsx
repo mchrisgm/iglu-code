@@ -173,7 +173,7 @@ function Work({ id }: { id: string }) {
     )
   return (
     <>
-      <div className="segmented" role="group" aria-label="What to look at" data-tour="shared-show">
+      <div className="segmented shared__show" role="group" aria-label="What to look at" data-tour="shared-show">
         <button type="button" aria-pressed={!commits} onClick={() => set((p) => p.delete('show'))}>
           Files
         </button>
@@ -311,14 +311,14 @@ function Commits({ id, folders, first }: { id: string; folders: string[]; first:
   const [folder, setFolder] = useState(folders.includes(first) ? first : (folders[0] ?? ''))
   if (!folder) return <EmptyState title="No repositories">The work folder has no folders, so there are no commits to show.</EmptyState>
   return (
-    <section className="shared__commits" aria-label="Commits" data-tour="shared-commits">
+    <div className="shared__commits" data-tour="shared-commits">
       <Select label="Folder" value={folder} onChange={(e) => setFolder(e.target.value)}>
         {folders.map((f) => (
           <option key={f}>{f}</option>
         ))}
       </Select>
       <CommitList key={folder} id={id} folder={folder} />
-    </section>
+    </div>
   )
 }
 

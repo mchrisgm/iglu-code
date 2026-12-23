@@ -411,8 +411,8 @@ func (f Fake) SharedLog(_ context.Context, dir string) (Log, error) {
 	}
 	at := time.Date(2026, 12, 19, 16, 5, 0, 0, time.UTC)
 	return Log{Commits: []Commit{
-		{Hash: "9f2c4a7be1d05c38a6f4e2b7d9103c5e8a7b6f42", Author: "Alice Ash", At: at, Subject: "Add the FX desk to the summary"},
-		{Hash: "4b81d6e03fa92c57e8d1b4a6c0f7395e2d8a1c6b", Author: "Alice Ash", At: at.Add(-26 * time.Hour), Subject: "Rebuild the curve from the new source"},
+		{Hash: "9f2c4a7be1d05c38a6f4e2b7d9103c5e8a7b6f42", Author: "Alice Adams", At: at, Subject: "Add the FX desk to the summary"},
+		{Hash: "4b81d6e03fa92c57e8d1b4a6c0f7395e2d8a1c6b", Author: "Alice Adams", At: at.Add(-26 * time.Hour), Subject: "Rebuild the curve from the new source"},
 		{Hash: "d07e35c9a1f84b62c7e0d5a93b18f46e2c9a7d51", Author: "Bob Brown", At: at.Add(-51 * time.Hour), Subject: "First results"},
 	}}, nil
 }

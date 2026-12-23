@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test'
 import { clientAddress, expect, freshIgloo, overflow, scan, settled, signInAs, skipFirstRun, test } from './helpers'
 
-const shot = async (page: Page, name: string, project: string) => {
-  if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/${name}-${project}.png`, fullPage: true })
+const shot = async (page: Page, name: string, project: string, fullPage = true) => {
+  if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/${name}-${project}.png`, fullPage })
 }
 
 const checked = async (page: Page) => {
@@ -43,7 +43,7 @@ test('an owner shares an igloo, its visitor reads it, and support looks in with 
   await dialog.getByLabel('Person', { exact: true }).selectOption({ label: visitor })
   await dialog.getByLabel('Message (optional)').fill('Does the summary match your notebook?')
   await checked(page)
-  await shot(page, 'sharing-dialog', project)
+  await shot(page, 'sharing-dialog', project, false)
   await dialog.getByRole('button', { name: 'Share', exact: true }).click()
   await expect(page.getByText(`Shared with ${visitor}, who has been told.`)).toBeVisible()
   const shares = page.getByRole('list', { name: 'People this igloo is shared with' })
@@ -101,10 +101,8 @@ test('an owner shares an igloo, its visitor reads it, and support looks in with 
   await form.getByLabel('Reason').fill('Ticket 4121: the summary has no rows')
   await settled(help)
   expect((await scan(help)).violations).toEqual([])
-  if (process.env.IGLU_SCREENSHOTS === '1') {
-    await form.scrollIntoViewIfNeeded()
-    await help.screenshot({ path: `../docs/screenshots/support-access-form-${project}.png` })
-  }
+  await form.scrollIntoViewIfNeeded()
+  await shot(help, 'support-access-form', project, false)
   await form.getByRole('button', { name: 'Look at the files' }).click()
   await expect(help.getByText('Support access: files')).toBeVisible()
   await expect(help.getByText('Ticket 4121: the summary has no rows')).toBeVisible()
@@ -123,7 +121,8 @@ test('an owner shares an igloo, its visitor reads it, and support looks in with 
   await page.goBack()
   await expect(shares.getByRole('listitem')).toContainText('Last opened a file')
   await checked(page)
-  await shot(page, 'igloo-sharing', project)
+  await shares.scrollIntoViewIfNeeded()
+  await shot(page, 'igloo-sharing', project, false)
   await shares.getByRole('button', { name: `Stop sharing with ${visitor}` }).click()
   await expect(page.getByText(`${visitor} can no longer look at ${name}.`)).toBeVisible()
   await guest.reload()
