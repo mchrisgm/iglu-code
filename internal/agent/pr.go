@@ -19,7 +19,7 @@ import (
 // The token is a header for that host alone, so it is in no command line, no
 // file and no remote URL.
 func (s *Server) gitEnv(req agentapi.CloneRequest) []string {
-	env := append(s.Git.env(), s.Files.proxyEnv()...)
+	env := append(s.Git.env(), s.proxyEnv()...)
 	if req.Authorization != "" {
 		u, _ := url.Parse(req.URL) // Check parsed it
 		env = append(env, "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=http."+u.Scheme+"://"+u.Host+"/.extraHeader", "GIT_CONFIG_VALUE_0=Authorization: "+req.Authorization)

@@ -15,10 +15,8 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
@@ -565,43 +563,4 @@ func (c *cleaning) empty(what, dir string, keep ...string) error {
 		}
 	}
 	return nil
-}
-
-// stopAll kills the processes of uid until there are none: one may start
-// another meanwhile.
-func stopAll(proc string, uid int, kill func(int, syscall.Signal) error) error {
-	want := strconv.Itoa(uid)
-	for try := range 50 {
-		left := 0
-		dirs, err := filepath.Glob(filepath.Join(proc, "[0-9]*"))
-		if err != nil {
-			return err
-		}
-		for _, d := range dirs {
-			pid, err := strconv.Atoi(filepath.Base(d))
-			if err != nil {
-				continue
-			}
-			// Not the folder's owner: that is root for a program that hides itself.
-			var mine, ended bool
-			for line := range strings.Lines(readText(filepath.Join(d, "status"))) {
-				if v, ok := strings.CutPrefix(line, "Uid:"); ok {
-					mine = slices.Contains(strings.Fields(v), want)
-				} else if v, ok := strings.CutPrefix(line, "State:"); ok {
-					ended = strings.HasPrefix(strings.TrimSpace(v), "Z") // it waits to be read
-				}
-			}
-			if mine && !ended {
-				left++
-				_ = kill(pid, syscall.SIGKILL)
-			}
-		}
-		if left == 0 {
-			return nil
-		}
-		if try > 0 {
-			time.Sleep(100 * time.Millisecond)
-		}
-	}
-	return errors.New("the dev user's programs do not stop")
 }

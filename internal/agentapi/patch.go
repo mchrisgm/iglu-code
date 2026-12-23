@@ -21,6 +21,8 @@ type PackageChange struct {
 // Patched is the answer to POST /patch: what changed, by package name.
 type Patched struct {
 	Changed []PackageChange `json:"changed"`
+	// Restart says that Windows needs to start again to finish.
+	Restart bool `json:"restart,omitempty"`
 }
 
 // Patch implements POST /patch. It may take up to PatchTimeout.

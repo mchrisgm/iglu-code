@@ -1,0 +1,829 @@
+package agent
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"net"
+	"net/http"
+	"net/netip"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+)
+
+// Windows is what the agent does its own way in a Windows igloo (spec §12.18).
+// What it asks of Windows goes through Machine, so that the rest is tested
+// anywhere.
+//
+// Everything the user's programs need, such as the proxy, the attached sources
+// and the secrets, reaches them as variables of their session. Those are in a
+// part of the registry that Windows keeps in memory, so no secret is written to
+// the disk that save points and backups copy.
+type Windows struct {
+	Machine Machine
+	// Public is agentapi.WindowsPublic, Home the user's own folder and State the
+	// agent's folder.
+	Public, Home, State string
+	// Desktop is the address of the machine's own remote desktop service.
+	Desktop string
+	// Broker asks Iglu for a drive's sign-in (Server.Broker).
+	Broker func(ctx context.Context, r agentapi.DataCredentialRequest) (status int, body []byte, err error)
+
+	// applying is held while the igloo's settings change, and connecting while
+	// its drives do, which waits for file servers. mu guards the fields below,
+	// which are only written with it held.
+	applying, connecting sync.Mutex
+
+	mu       sync.Mutex
+	password string
+	cfg      agentapi.Config
+	secrets  []agentapi.Secret
+	sources  []agentapi.DataSource
+	given    map[string]bool   // what Iglu gave since the agent started, of windowsParts
+	drives   map[string]string // what went wrong with drives, by slug
+}
+
+// windowsParts are what Iglu gives a Windows igloo that is only in memory.
+var windowsParts = []string{"password", "config", "secrets", "data"}
+
+// Machine is Windows itself.
+type Machine interface {
+	// Account gives the user a new password, makes the account when it is
+	// missing, has it among the administrators only if admin, and lets it and
+	// nobody else sign in over remote desktop. An empty password leaves the
+	// one there is, and makes no account.
+	Account(ctx context.Context, user, password string, admin bool) error
+	// SetValues changes values of a key of HKEY_LOCAL_MACHINE: a string, a
+	// uint32, or nil to remove one.
+	SetValues(key string, values map[string]any) error
+	// Value reads a string, "" when it is not there.
+	Value(key, name string) (string, error)
+	// Subkeys are the names of the keys in a key; DeleteKey removes one.
+	Subkeys(key string) ([]string, error)
+	DeleteKey(key string) error
+	// Trust makes these the only certificates that Iglu added to the machine's
+	// trusted roots, and Roots gives all of those as PEM.
+	Trust(ders [][]byte) error
+	Roots() ([]byte, error)
+	// WinHTTP sets the proxy of the machine's services, none for "".
+	WinHTTP(ctx context.Context, proxy, bypass string) error
+	// Sessions are the sessions the user is signed in to.
+	Sessions(user string) ([]uint32, error)
+	// SetVars makes these the only variables Iglu gave the session, and tells
+	// its programs.
+	SetVars(session uint32, vars map[string]string) error
+	// Map connects a drive letter in the session, and Unmap disconnects it.
+	Map(session uint32, d Drive) error
+	Unmap(session uint32, letter string) error
+	// Update installs the security updates there are.
+	Update(ctx context.Context) (agentapi.Patched, error)
+}
+
+// Drive is one drive letter for a folder of a file server.
+type Drive struct {
+	Letter         string // such as "Z:"
+	Share          string // such as `\\files\research\q3`
+	User, Password string
+	Encrypt        bool // the source asks for SMB encryption
+}
+
+// routes are the agent's routes that a Windows igloo has. Iglu asks it for
+// nothing else: what is missing here is for Linux only (docs/admin/windows.md).
+func (w *Windows) routes(s *Server, mux *http.ServeMux) {
+	mux.HandleFunc("POST /sync", func(rw http.ResponseWriter, _ *http.Request) {
+		s.Sync()
+		rw.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("POST /desktop", w.setDesktop)
+	mux.HandleFunc("POST /apply-config", func(rw http.ResponseWriter, r *http.Request) {
+		give(w, rw, r, 4<<20, "config", w.applyConfig, func(c agentapi.Config) { w.cfg = c })
+	})
+	mux.HandleFunc("POST /apply-secrets", func(rw http.ResponseWriter, r *http.Request) {
+		give(w, rw, r, 1<<20, "secrets", w.applySecrets, func(in agentapi.Secrets) { w.secrets = in.Secrets })
+	})
+	mux.HandleFunc("POST /apply-data", func(rw http.ResponseWriter, r *http.Request) {
+		give(w, rw, r, 1<<20, "data", w.applyData, func(d agentapi.Data) { w.sources = d.Sources })
+	})
+	mux.HandleFunc("POST /apps/apply", w.applyApps)
+	mux.HandleFunc("POST /patch", w.update(s))
+}
+
+// bad is a request that Iglu should not have sent.
+type bad struct{ error }
+
+// give reads what Iglu gives, keeps to it, and brings it to the sessions that
+// are open. Errors never hold a value.
+func give[T any](w *Windows, rw http.ResponseWriter, r *http.Request, most int64, part string, apply func(ctx context.Context, in T) error, set func(in T)) {
+	var in T
+	dec := json.NewDecoder(http.MaxBytesReader(rw, r.Body, most))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil {
+		http.Error(rw, "the request cannot be read", http.StatusBadRequest)
+		return
+	}
+	w.applying.Lock()
+	defer w.applying.Unlock()
+	err := apply(r.Context(), in)
+	if err == nil {
+		w.keep(part, func() { set(in) })
+		err = w.setVars()
+	}
+	if err == nil && part == "data" {
+		go w.connect(context.WithoutCancel(r.Context()))
+	}
+	var refused bad
+	switch {
+	case errors.As(err, &refused):
+		http.Error(rw, err.Error(), http.StatusBadRequest)
+	case err != nil:
+		slog.Error("what Iglu gave was not applied", "event", "agent.apply_failed", "part", part, "error", err.Error())
+		http.Error(rw, "the "+part+" could not be applied", http.StatusInternalServerError)
+	case part == "config":
+		rw.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(rw).Encode(agentapi.Applied{Restarted: []string{}})
+	default:
+		rw.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// keep notes that Iglu gave the part, and has set write down what it was.
+func (w *Windows) keep(part string, set func()) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.given == nil {
+		w.given = map[string]bool{}
+	}
+	w.given[part] = true
+	set()
+}
+
+// state is the Windows part of GET /status.
+func (w *Windows) state() *agentapi.DesktopState {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	st := &agentapi.DesktopState{Held: true, Drives: maps.Clone(w.drives)}
+	for _, p := range windowsParts {
+		st.Held = st.Held && w.given[p]
+	}
+	return st
+}
+
+// Password is the user's password, for starting programs as them; "" until Iglu
+// gives it.
+func (w *Windows) Password() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.password
+}
+
+// setDesktop is POST /desktop: the user gets the new password, and the answer
+// names the certificate that the remote desktop service shows.
+func (w *Windows) setDesktop(rw http.ResponseWriter, r *http.Request) {
+	var in agentapi.Desktop
+	dec := json.NewDecoder(http.MaxBytesReader(rw, r.Body, 4<<10))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil || len(in.Password) < 16 {
+		http.Error(rw, "the request cannot be read", http.StatusBadRequest)
+		return
+	}
+	w.applying.Lock()
+	err := w.Machine.Account(r.Context(), agentapi.DesktopUser, in.Password, in.Sudo)
+	if err == nil {
+		w.keep("password", func() { w.password = in.Password })
+	}
+	w.applying.Unlock()
+	var sum string
+	if err == nil {
+		sum, err = w.certificate(r.Context())
+	}
+	if err != nil {
+		slog.Error("the desktop is not ready", "event", "agent.desktop_failed", "error", err.Error())
+		http.Error(rw, "the desktop is not ready", http.StatusInternalServerError)
+		return
+	}
+	rw.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(rw).Encode(agentapi.DesktopReady{CertSHA256: sum})
+}
+
+// certificate waits for the remote desktop service, which Windows starts late.
+func (w *Windows) certificate(ctx context.Context) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, agentapi.DesktopTimeout-20*time.Second)
+	defer cancel()
+	for {
+		sum, err := DesktopCertificate(ctx, w.Desktop)
+		if err == nil {
+			return sum, nil
+		}
+		select {
+		case <-ctx.Done():
+			return "", err
+		case <-time.After(3 * time.Second):
+		}
+	}
+}
+
+// applyApps answers for the desktop, the one app a Windows igloo has. Nothing
+// is started: Windows runs its remote desktop service itself.
+func (w *Windows) applyApps(rw http.ResponseWriter, r *http.Request) {
+	var req agentapi.AppsRequest
+	if err := json.NewDecoder(http.MaxBytesReader(rw, r.Body, 1<<16)).Decode(&req); err != nil {
+		http.Error(rw, "the request cannot be read", http.StatusBadRequest)
+		return
+	}
+	rw.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(rw).Encode(agentapi.AppsApplied{Apps: w.apps(r.Context())})
+}
+
+func (w *Windows) apps(ctx context.Context) []agentapi.AppState {
+	st := agentapi.AppState{App: "desktop"}
+	c, err := (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "tcp", w.Desktop)
+	if err == nil {
+		_ = c.Close()
+		st.Active = true
+	} else {
+		st.Error = "Windows' remote desktop service does not answer"
+	}
+	return []agentapi.AppState{st}
+}
+
+func (w *Windows) update(s *Server) http.HandlerFunc {
+	return func(rw http.ResponseWriter, r *http.Request) {
+		s.patching.Add(1)
+		defer s.patching.Add(-1)
+		changed, err := w.Machine.Update(r.Context())
+		if err != nil {
+			slog.Error("the security updates failed", "event", "agent.patch_failed", "error", err.Error())
+			http.Error(rw, err.Error(), http.StatusUnprocessableEntity)
+			return
+		}
+		rw.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(rw).Encode(changed)
+	}
+}
+
+// The registry keys that hold the igloo's settings.
+const (
+	internetPolicy   = `SOFTWARE\Policies\Microsoft\Windows\CurrentVersion\Internet Settings`
+	internetSettings = `SOFTWARE\Microsoft\Windows\CurrentVersion\Internet Settings`
+	codePolicy       = `SOFTWARE\Policies\Microsoft\VSCode`
+	odbcKey          = `SOFTWARE\ODBC\ODBC.INI`
+	odbcNames        = odbcKey + `\ODBC Data Sources`
+	odbcDriversKey   = `SOFTWARE\ODBC\ODBCINST.INI`
+)
+
+// windowsPackages is where the package managers of Windows read the machine's
+// settings, by the path Iglu writes on Linux. The rest of PackagePaths has no
+// use here.
+var windowsPackages = map[string]string{
+	"/etc/pip.conf":                      `pip\pip.ini`,
+	"/etc/uv/uv.toml":                    `uv\uv.toml`,
+	"/etc/conda/.condarc":                `conda\.condarc`,
+	"/etc/npmrc":                         `Iglu\public\npmrc`,
+	"/etc/opt/NuGet/Config/NuGet.Config": `Iglu\public\NuGet.Config`,
+}
+
+// onWindows puts the places of a Windows igloo into text made for Linux.
+func (w *Windows) onWindows(s string) string {
+	public := filepath.ToSlash(w.Public)
+	return strings.NewReplacer(
+		systemCAs, public+"/ca.pem",
+		"/etc/iglu/data/", public+"/data/",
+		"/etc/iglu/data", public+"/data",
+		"/home/dev/", filepath.ToSlash(w.Home)+"/",
+		odbcDrivers["postgres"], "PostgreSQL Unicode(x64)",
+		dataHelper, `"`+strings.ReplaceAll(agentapi.WindowsPrograms, `\`, "/")+`/iglu-data.exe"`,
+		`"$IGLU_DATA_`, `"$env:IGLU_DATA_`, `,$IGLU_DATA_`, `,$env:IGLU_DATA_`,
+	).Replace(s)
+}
+
+func (w *Windows) applyConfig(ctx context.Context, cfg agentapi.Config) error {
+	if !proxyURL.MatchString(cfg.Proxy) || !noProxyList.MatchString(cfg.NoProxy) {
+		return bad{errors.New("the proxy settings are not a plain http URL and host list")}
+	}
+	if err := agentapi.CheckEnv(cfg.Env); err != nil {
+		return bad{err}
+	}
+	var ders [][]byte
+	for _, p := range cfg.Packages {
+		if !agentapi.CAPath.MatchString(p.Path) {
+			continue
+		}
+		if !onlyCertificates(p.Content) {
+			return bad{fmt.Errorf("%s is not a certificate", p.Path)}
+		}
+		for rest := []byte(p.Content); ; {
+			var b *pem.Block
+			if b, rest = pem.Decode(rest); b == nil {
+				break
+			}
+			ders = append(ders, b.Bytes)
+		}
+	}
+	if err := w.Machine.Trust(ders); err != nil {
+		return err
+	}
+	roots, err := w.Machine.Roots()
+	if err == nil {
+		_, err = replace(filepath.Join(w.Public, "ca.pem"), roots, 0o644)
+	}
+	if err != nil {
+		return err
+	}
+	if err := w.packages(cfg); err != nil {
+		return err
+	}
+	if err := w.proxy(ctx, cfg); err != nil {
+		return err
+	}
+	allowed := any(nil)
+	if cfg.ExtensionsAllowed != nil {
+		b, err := json.Marshal(cfg.ExtensionsAllowed)
+		if err != nil {
+			return err
+		}
+		allowed = string(b)
+	}
+	// code.visualstudio.com/docs/enterprise/policies
+	if err := w.Machine.SetValues(codePolicy, map[string]any{"AllowedExtensions": allowed, "TelemetryLevel": "off"}); err != nil {
+		return err
+	}
+	return w.Machine.Account(ctx, agentapi.DesktopUser, "", cfg.Sudo)
+}
+
+func (w *Windows) packages(cfg agentapi.Config) error {
+	programData := filepath.Dir(filepath.Dir(w.Public))
+	for from, to := range windowsPackages {
+		name := filepath.Join(programData, filepath.FromSlash(strings.ReplaceAll(to, `\`, "/")))
+		i := slices.IndexFunc(cfg.Packages, func(p agentapi.PackageFile) bool { return p.Path == from && p.Link == "" })
+		var err error
+		if i < 0 {
+			_, err = remove(name)
+		} else {
+			_, err = replace(name, []byte(w.onWindows(cfg.Packages[i].Content)), 0o644)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// proxy sends the machine's own services and the user's programs through Iglu's
+// egress proxy: WinHTTP for the first, the Internet settings, the same for every
+// user, for the rest, and variables for what reads neither.
+func (w *Windows) proxy(ctx context.Context, cfg agentapi.Config) error {
+	host, bypass := strings.TrimPrefix(cfg.Proxy, "http://"), bypassList(cfg.NoProxy)
+	if host == "" {
+		bypass = ""
+	}
+	if err := w.Machine.WinHTTP(ctx, host, bypass); err != nil {
+		return err
+	}
+	settings := map[string]any{"ProxyEnable": uint32(0), "ProxyServer": nil, "ProxyOverride": nil}
+	if host != "" {
+		settings = map[string]any{"ProxyEnable": uint32(1), "ProxyServer": host, "ProxyOverride": bypass}
+	}
+	return errors.Join(
+		w.Machine.SetValues(internetPolicy, map[string]any{"ProxySettingsPerUser": uint32(0)}),
+		w.Machine.SetValues(internetSettings, settings))
+}
+
+// proxyVars are the proxy's variables for programs the agent starts itself.
+func (w *Windows) proxyVars() (out []string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for k, v := range proxyVars(w.cfg) {
+		out = append(out, k+"="+v)
+	}
+	return out
+}
+
+// sessionEnv is what a session of the user has, for a program that the agent
+// starts as them.
+func (w *Windows) sessionEnv() (out []string) {
+	w.applying.Lock()
+	defer w.applying.Unlock()
+	for k, v := range w.vars() {
+		out = append(out, k+"="+v)
+	}
+	return out
+}
+
+// bypassList turns a NO_PROXY list into Windows' own, which knows host names
+// with *, addresses with * and <local>, and no network in CIDR form.
+// shortcut: a network that does not end at a dot is left out, so it is reached through the proxy.
+func bypassList(noProxy string) string {
+	out := []string{"<local>"}
+	for _, h := range strings.Split(noProxy, ",") {
+		h = strings.TrimSpace(h)
+		p, err := netip.ParsePrefix(h)
+		switch {
+		case h == "":
+			continue
+		case err == nil && p.Addr().Is4() && p.Bits() > 0 && p.Bits()%8 == 0:
+			parts := strings.Split(p.Masked().Addr().String(), ".")[:p.Bits()/8]
+			h = strings.Join(parts, ".")
+			if p.Bits() < 32 {
+				h += ".*"
+			}
+		case err == nil:
+			continue
+		case strings.HasPrefix(h, "."):
+			h = "*" + h
+		}
+		out = append(out, h)
+	}
+	return strings.Join(slices.Compact(out), ";")
+}
+
+func (w *Windows) applySecrets(_ context.Context, in agentapi.Secrets) error {
+	if err := errors.Join(checkSecrets(in.Secrets), checkCreds(in.Creds)); err != nil {
+		return bad{err}
+	}
+	return nil
+}
+
+func (w *Windows) applyData(_ context.Context, in agentapi.Data) error {
+	for _, src := range in.Sources {
+		if p := src.Problem(); p != "" {
+			return bad{errors.New(p)}
+		}
+	}
+	files := dataFiles(in.Sources)
+	if err := w.dsns(files[odbcINI]); err != nil {
+		return err
+	}
+	home, err := os.OpenRoot(w.Home)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = home.Close() }()
+	for _, dir := range []string{"data", ".iglu", ".iglu/data"} {
+		if err := home.Mkdir(dir, 0o755); err != nil && !errors.Is(err, os.ErrExist) { //nolint:gosec // the user's own folders
+			return err
+		}
+	}
+	for _, name := range []string{pgService, tnsNames, awsConfig, dataProfile} {
+		at := filepath.Join(w.Public, "data", filepath.FromSlash(strings.TrimPrefix(strings.TrimPrefix(name, "/etc/iglu/data"), path.Dir(dataProfile))))
+		if files[name] == "" {
+			_, err = remove(at)
+		} else {
+			_, err = replace(at, []byte(w.onWindows(files[name])), 0o644)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	// In the user's own folder, so through its os.Root (#320).
+	old, err := home.Open(".iglu/data")
+	if err != nil {
+		return err
+	}
+	names, err := old.Readdirnames(-1)
+	if err := errors.Join(err, old.Close()); err != nil {
+		return err
+	}
+	for _, n := range names {
+		if files[path.Join(dataJSONDir, n)] == "" {
+			if _, err := removeIn(home, filepath.Join(".iglu", "data", n)); err != nil {
+				return err
+			}
+		}
+	}
+	letters, err := w.letters(in.Sources)
+	if err != nil {
+		return err
+	}
+	for p, content := range files {
+		rel, mine := inHome(p)
+		if !mine {
+			continue
+		}
+		if p == dataReadme {
+			content = driveLines(content, in.Sources, letters)
+		}
+		if _, err := replaceIn(home, filepath.FromSlash(rel), []byte(w.onWindows(content)), 0o644); err != nil {
+			return err
+		}
+	}
+	if files[dataReadme] == "" {
+		if _, err := removeIn(home, filepath.Join("data", "README.md")); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// driveLines names each drive's letters where Linux igloos have a folder.
+func driveLines(readme string, sources []agentapi.DataSource, letters map[string]string) string {
+	for _, s := range sources {
+		var at []string
+		for _, share := range shares(s) {
+			at = append(at, letters[share.key])
+		}
+		if len(at) > 0 {
+			readme = strings.Replace(readme, fmt.Sprintf("- Drive: `/mnt/drives/%s`, also `~/drives/%s`, after the igloo's next restart\n", s.Slug, s.Slug),
+				"- Drive: `"+strings.Join(at, "`, `")+"`\n", 1)
+		}
+	}
+	return readme
+}
+
+// dsns writes the ODBC data sources, which Windows keeps in the registry, from
+// the odbc.ini that Linux igloos have. Only those named IGLU_… are Iglu's.
+func (w *Windows) dsns(ini string) error {
+	want := map[string]map[string]any{}
+	var in map[string]any
+	for line := range strings.Lines(w.onWindows(ini)) {
+		line = strings.TrimSpace(line)
+		if name, ok := strings.CutPrefix(line, "["); ok {
+			in = map[string]any{}
+			want[strings.TrimSuffix(name, "]")] = in
+		} else if k, v, ok := strings.Cut(line, " = "); ok && in != nil && !strings.HasPrefix(line, "#") {
+			in[k] = v
+		}
+	}
+	have, err := w.Machine.Subkeys(odbcKey)
+	if err != nil {
+		return err
+	}
+	for _, name := range have {
+		if strings.HasPrefix(name, "IGLU_") {
+			if err := errors.Join(w.Machine.DeleteKey(odbcKey+`\`+name), w.Machine.SetValues(odbcNames, map[string]any{name: nil})); err != nil {
+				return err
+			}
+		}
+	}
+	for name, values := range want {
+		driver := values["Driver"].(string)
+		dll, err := w.Machine.Value(odbcDriversKey+`\`+driver, "Driver")
+		if err != nil {
+			return err
+		}
+		// Without the driver the data source is still listed, and says which it needs.
+		values["Driver"] = cmp.Or(dll, driver)
+		if err := errors.Join(w.Machine.SetValues(odbcKey+`\`+name, values), w.Machine.SetValues(odbcNames, map[string]any{name: driver})); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// packageVar is a line of packages.env, as internal/packages writes them.
+var packageVar = regexp.MustCompile(`(?m)^([A-Z][A-Z0-9_]*)='?([^'\n]*)'?$`)
+
+// vars are the variables of the user's sessions. As in a Linux igloo, what Iglu
+// sets wins over what the repository's file says, and secrets over both.
+func (w *Windows) vars() map[string]string {
+	out := maps.Clone(w.cfg.Env)
+	if out == nil {
+		out = map[string]string{}
+	}
+	maps.Copy(out, proxyVars(w.cfg))
+	for _, p := range w.cfg.Packages {
+		switch p.Path {
+		case packageEnv:
+			for _, m := range packageVar.FindAllStringSubmatch(p.Content, -1) {
+				// The registry sign-ins are files in memory, which Windows has no place for.
+				if !strings.HasPrefix(m[2], agentapi.CredsDir) && m[1] != "EXTENSIONS_GALLERY" {
+					out[m[1]] = w.path(m[2])
+				}
+			}
+		case "/etc/npmrc":
+			out["NPM_CONFIG_GLOBALCONFIG"] = filepath.Join(w.Public, "npmrc")
+		}
+	}
+	for _, v := range dataVars(w.sources, dataFiles(w.sources)) {
+		out[v[0]] = w.path(v[1])
+	}
+	for _, sec := range w.secrets {
+		if !sec.File {
+			out[sec.Name] = sec.Value
+		}
+	}
+	return out
+}
+
+// path is a variable's value on Windows, with Windows' own separator when it is
+// one of the places onWindows knows.
+func (w *Windows) path(v string) string {
+	if to := w.onWindows(v); to != v {
+		return strings.ReplaceAll(to, "/", `\`)
+	}
+	return v
+}
+
+// Bring gives the user's open sessions what they should have now: the service
+// calls it when somebody signs in, and every few minutes for drives that could
+// not be connected.
+func (w *Windows) Bring(ctx context.Context) {
+	w.applying.Lock()
+	err := w.setVars()
+	w.applying.Unlock()
+	if err != nil {
+		slog.Error("the desktop session did not get its variables", "event", "agent.session_failed", "error", err.Error())
+	}
+	w.connect(ctx)
+}
+
+func (w *Windows) setVars() error {
+	sessions, err := w.Machine.Sessions(agentapi.DesktopUser)
+	if err != nil || len(sessions) == 0 {
+		return err
+	}
+	vars, errs := w.vars(), []error(nil)
+	for _, id := range sessions {
+		errs = append(errs, w.Machine.SetVars(id, vars))
+	}
+	return errors.Join(errs...)
+}
+
+// connect gives the open sessions their drives, takes those away that are not
+// attached any more, and notes what went wrong. It answers whether there was a
+// session.
+func (w *Windows) connect(ctx context.Context) bool {
+	w.connecting.Lock()
+	defer w.connecting.Unlock()
+	w.mu.Lock()
+	sources := w.sources
+	w.mu.Unlock()
+	sessions, err := w.Machine.Sessions(agentapi.DesktopUser)
+	var letters map[string]string
+	if err == nil && len(sessions) > 0 {
+		letters, err = w.letters(sources)
+	}
+	if err != nil {
+		slog.Error("the network drives were not connected", "event", "agent.drives_failed", "error", err.Error())
+	}
+	if err != nil || len(sessions) == 0 {
+		return false
+	}
+	drives, problems := w.signIns(ctx, sources, letters)
+	for _, id := range sessions {
+		for slug, list := range drives {
+			for _, d := range list {
+				if err := w.Machine.Map(id, d); err != nil {
+					slog.Warn("a drive was not connected", "event", "agent.drive_failed", "source", slug, "letter", d.Letter, "error", err.Error())
+					problems[slug] = err.Error()
+				}
+			}
+		}
+		for _, letter := range w.unused(letters) {
+			if err := w.Machine.Unmap(id, letter); err != nil {
+				slog.Error("a drive was not disconnected", "event", "agent.drive_failed", "letter", letter, "error", err.Error())
+			}
+		}
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.drives = problems
+	return true
+}
+
+// testDrive tries an attached drive (GET /data/test), and says false for a
+// source that is not one.
+func (w *Windows) testDrive(ctx context.Context, slug string) (agentapi.DataTest, bool) {
+	w.mu.Lock()
+	i := slices.IndexFunc(w.sources, func(s agentapi.DataSource) bool { return s.Slug == slug && len(shares(s)) > 0 })
+	w.mu.Unlock()
+	if i < 0 {
+		return agentapi.DataTest{}, false
+	}
+	if !w.connect(ctx) {
+		return agentapi.DataTest{Detail: "A network drive is connected while the desktop is open. Open the desktop, then test again."}, true
+	}
+	if p := w.state().Drives[slug]; p != "" {
+		return agentapi.DataTest{Detail: p}, true
+	}
+	return agentapi.DataTest{OK: true, Check: "Connection of the drive"}, true
+}
+
+// signIns asks Iglu for the sign-in of each attached drive, and says which it
+// refused.
+func (w *Windows) signIns(ctx context.Context, sources []agentapi.DataSource, letters map[string]string) (drives map[string][]Drive, problems map[string]string) {
+	drives, problems = map[string][]Drive{}, map[string]string{}
+	for _, s := range sources {
+		list := shares(s)
+		if len(list) == 0 {
+			continue
+		}
+		code, body, err := w.Broker(ctx, agentapi.DataCredentialRequest{Source: s.Slug, Purpose: agentapi.DriveMountPurpose})
+		var got struct {
+			Username string `json:"username"`
+			Password string `json:"password"`
+			Message  string `json:"message"`
+		}
+		if err == nil {
+			err = json.Unmarshal(body, &got)
+		}
+		switch {
+		case err != nil:
+			problems[s.Slug] = "Iglu cannot be reached for its sign-in."
+			continue
+		case code != http.StatusOK:
+			problems[s.Slug] = cmp.Or(got.Message, "Iglu gave no sign-in for it.")
+			continue
+		}
+		user := got.Username
+		if d := s.Settings["domain"]; d != "" && !strings.ContainsAny(user, `\@`) {
+			user = d + `\` + user
+		}
+		for _, share := range list {
+			drives[s.Slug] = append(drives[s.Slug], Drive{Letter: letters[share.key], Share: share.path, User: user, Password: got.Password, Encrypt: s.Settings["seal"] == "true"})
+		}
+	}
+	return drives, problems
+}
+
+// share is one folder of a file server that becomes a drive, and the key its
+// letter is remembered under.
+type share struct{ key, path string }
+
+// shares are the folders of an attached SMB source: those it allows, or the
+// whole share. Iglu sends them with slashes, which the agent turns round.
+func shares(s agentapi.DataSource) (out []share) {
+	if s.Type != "smb" || s.Settings["unc"] == "" {
+		return nil
+	}
+	root := strings.ReplaceAll(s.Settings["unc"], "/", `\`)
+	paths := strings.Split(s.Settings["paths"], "|")
+	for _, p := range paths {
+		p = strings.Trim(strings.ReplaceAll(p, "/", `\`), `\`)
+		at := share{key: s.Slug, path: root}
+		if p != "" {
+			at = share{key: s.Slug + `\` + p, path: root + `\` + p}
+		}
+		out = append(out, at)
+	}
+	return out
+}
+
+// lettersFile remembers which letter a drive has, so that it keeps it.
+func (w *Windows) lettersFile() string { return filepath.Join(w.State, "drives.json") }
+
+// letters gives each attached drive its letter: the one it had, else the last
+// free one from Z back to G, which leaves the first for the machine's own disks.
+func (w *Windows) letters(sources []agentapi.DataSource) (map[string]string, error) {
+	all := map[string]string{}
+	raw, err := os.ReadFile(w.lettersFile())
+	if err == nil {
+		err = json.Unmarshal(raw, &all)
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	taken := map[string]bool{}
+	for _, l := range all {
+		taken[l] = true
+	}
+	now, isNew := map[string]string{}, false
+	for _, s := range sources {
+		for _, at := range shares(s) {
+			for l := 'Z'; all[at.key] == "" && l >= 'G'; l-- {
+				if letter := string(l) + ":"; !taken[letter] {
+					all[at.key], taken[letter], isNew = letter, true, true
+				}
+			}
+			if all[at.key] == "" {
+				return nil, errors.New("there is no drive letter left; detach a network drive")
+			}
+			now[at.key] = all[at.key]
+		}
+	}
+	if !isNew {
+		return now, nil
+	}
+	if raw, err = json.Marshal(all); err != nil {
+		return nil, err
+	}
+	return now, writeFile(w.lettersFile(), raw)
+}
+
+// unused are the letters of drives that are not attached any more. Their file
+// keeps them, in case the drive comes back.
+func (w *Windows) unused(now map[string]string) (out []string) {
+	all := map[string]string{}
+	if raw, err := os.ReadFile(w.lettersFile()); err != nil || json.Unmarshal(raw, &all) != nil {
+		return nil
+	}
+	for key, letter := range all {
+		if now[key] == "" {
+			out = append(out, letter)
+		}
+	}
+	slices.Sort(out)
+	return out
+}

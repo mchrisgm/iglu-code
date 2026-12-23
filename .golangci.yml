@@ -14,6 +14,12 @@ linters:
         # Spec §33: doc comments on every exported identifier.
         - name: exported
         - name: package-comments
+  exclusions:
+    rules:
+      # Windows' own functions take pointers as numbers.
+      - path: _windows\.go$
+        linters: [gosec]
+        text: "G103"
 
 formatters:
   enable:

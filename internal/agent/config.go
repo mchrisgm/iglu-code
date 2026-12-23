@@ -392,11 +392,9 @@ func (f Files) proxy(cfg agentapi.Config) (bool, error) {
 	}
 	var env strings.Builder
 	env.WriteString("# Written by iglu-agent: Iglu's egress proxy (spec §7.5). Changes here are replaced.\n")
-	for _, k := range []string{"http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY"} {
-		fmt.Fprintf(&env, "%s=%s\n", k, cfg.Proxy)
-	}
-	for _, k := range []string{"no_proxy", "NO_PROXY"} {
-		fmt.Fprintf(&env, "%s=%s\n", k, cfg.NoProxy)
+	vars := proxyVars(cfg)
+	for _, k := range proxyNames {
+		fmt.Fprintf(&env, "%s=%s\n", k, vars[k])
 	}
 	changed, err := replace(f.ProxyEnv, []byte(env.String()), 0o644)
 	if err != nil {
@@ -405,6 +403,31 @@ func (f Files) proxy(cfg agentapi.Config) (bool, error) {
 	apt := fmt.Sprintf("// Written by iglu-agent: Iglu's egress proxy.\nAcquire::http::Proxy %q;\nAcquire::https::Proxy %q;\n", cfg.Proxy, cfg.Proxy)
 	_, err = replace(f.AptProxy, []byte(apt), 0o644)
 	return changed, err
+}
+
+// proxyNames are the variables that tools read the proxy from.
+var proxyNames = []string{"http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "no_proxy", "NO_PROXY"}
+
+// proxyVars are their values for cfg, none without a proxy.
+func proxyVars(cfg agentapi.Config) map[string]string {
+	out := map[string]string{}
+	for _, k := range proxyNames {
+		if cfg.Proxy != "" {
+			out[k] = cfg.Proxy
+			if strings.EqualFold(k, "no_proxy") {
+				out[k] = cfg.NoProxy
+			}
+		}
+	}
+	return out
+}
+
+// proxyEnv is the proxy's variables for commands the agent runs itself.
+func (s *Server) proxyEnv() []string {
+	if s.Windows != nil {
+		return s.Windows.proxyVars()
+	}
+	return s.Files.proxyEnv()
 }
 
 // proxyEnv is the variables the last apply-config wrote, for commands the

@@ -76,6 +76,8 @@ lint: generate web-build ## golangci-lint (with gosec and gofmt); generated code
 	golangci-lint run ./...
 	@# The command people run at home is built for their systems only at a release.
 	for os in windows darwin; do GOOS=$$os go vet ./cmd/iglu || exit 1; done
+	@# And the agent and iglu-data for Windows igloos (spec §12.18).
+	GOOS=windows golangci-lint run --tests=false ./cmd/iglu-agent ./cmd/iglu-data ./internal/agent ./internal/agentapi ./internal/release
 	npm --prefix web run typecheck
 
 # Mock mode's published values, not secrets (cmd/iglu-server/mockseed.go).

@@ -1,0 +1,207 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"time"
+
+	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/svc"
+
+	"github.com/mchrisgm/iglu-code/internal/agent"
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/release"
+)
+
+// What the agent does its own way in a Windows igloo (spec §12.18); service_unix.go has
+// the same for Linux igloos.
+const (
+	defaultKeyFile   = `C:\ProgramData\Iglu\enrol.key`
+	defaultInterface = ""
+	defaultState     = agentapi.WindowsState
+)
+
+// logTo is a file, for what a service prints is lost.
+// shortcut: it is cut only when the agent starts; use Windows' event log if an agent ever logs much.
+func logTo() io.Writer {
+	if isService, err := svc.IsWindowsService(); err != nil || !isService {
+		return os.Stdout
+	}
+	name := filepath.Join(agentapi.WindowsState, "agent.log")
+	if agent.Private(agentapi.WindowsState, false) != nil {
+		return io.Discard
+	}
+	if info, err := os.Stat(name); err == nil && info.Size() > 10<<20 {
+		_ = os.Rename(name, name+".1")
+	}
+	f, err := os.OpenFile(name, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600) //nolint:gosec // G304: a fixed name
+	if err != nil {
+		return io.Discard
+	}
+	return f
+}
+
+// signedIn wakes the agent when somebody signs in to the desktop, or comes back
+// to it.
+var signedIn = make(chan struct{}, 1)
+
+// serve runs the agent as the service that the template registers, or in a
+// console for a try.
+func serve(ctx context.Context, run func(ctx context.Context) error) error {
+	isService, err := svc.IsWindowsService()
+	if err != nil {
+		return err
+	}
+	if !isService {
+		return run(ctx)
+	}
+	return svc.Run(release.Agent, service{run})
+}
+
+type service struct {
+	run func(ctx context.Context) error
+}
+
+// Execute is the service's life as the service manager sees it.
+// Source: https://learn.microsoft.com/en-us/windows/win32/services/service-control-handler-function
+func (s service) Execute(_ []string, asked <-chan svc.ChangeRequest, tell chan<- svc.Status) (bool, uint32) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ended := make(chan error, 1)
+	go func() { ended <- s.run(ctx) }()
+	now := svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown | svc.AcceptSessionChange}
+	tell <- now
+	for {
+		select {
+		case err := <-ended:
+			// The agent ends by itself when it replaced itself or cannot go on. To
+			// go away without a word is what has the service manager start it again.
+			slog.Info("the agent ends", "error", err)
+			os.Exit(1)
+		case r := <-asked:
+			switch r.Cmd {
+			case svc.Interrogate:
+				tell <- now
+			case svc.SessionChange:
+				if r.EventType == windows.WTS_SESSION_LOGON || r.EventType == windows.WTS_REMOTE_CONNECT || r.EventType == windows.WTS_SESSION_UNLOCK {
+					select {
+					case signedIn <- struct{}{}:
+					default:
+					}
+				}
+			case svc.Stop, svc.Shutdown:
+				tell <- svc.Status{State: svc.StopPending, WaitHint: 10_000}
+				cancel()
+				if err := <-ended; err != nil {
+					slog.Warn("the agent did not end well", "error", err.Error())
+				}
+				return false, 0
+			}
+		}
+	}
+}
+
+// subcommand is what the agent does when it is started for one thing only.
+func subcommand(_ context.Context, args []string) (bool, error) {
+	if len(args) == 1 && args[0] == "announce" {
+		agent.Announce()
+		return true, nil
+	}
+	return false, nil
+}
+
+// network waits for the network card that leads to Iglu: Windows starts services
+// before its network, and gives cards names in its own language.
+func network(ctx context.Context, name string, iglu netip.Addr) (*net.Interface, error) {
+	if name != "" {
+		return net.InterfaceByName(name)
+	}
+	for {
+		if nic, err := towards(iglu); err == nil {
+			return nic, nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(3 * time.Second):
+		}
+	}
+}
+
+// towards is the network card that packets to addr leave through. Nothing is
+// sent.
+func towards(addr netip.Addr) (*net.Interface, error) {
+	c, err := net.Dial("udp", netip.AddrPortFrom(addr, 9).String())
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = c.Close() }()
+	mine := c.LocalAddr().(*net.UDPAddr).IP
+	all, err := net.Interfaces()
+	if err != nil {
+		return nil, err
+	}
+	for i := range all {
+		addrs, err := all[i].Addrs()
+		if err != nil {
+			continue
+		}
+		for _, a := range addrs {
+			if n, ok := a.(*net.IPNet); ok && n.IP.Equal(mine) && len(all[i].HardwareAddr) == 6 {
+				return &all[i], nil
+			}
+		}
+	}
+	return nil, errors.New("no network card leads to Iglu")
+}
+
+func prepare(state string) error {
+	return errors.Join(agent.Private(state, false), agent.Private(agentapi.WindowsRun, true), agent.Readable(agentapi.WindowsPublic))
+}
+
+// equip gives the agent what a Windows igloo has.
+func equip(_ context.Context, srv *agent.Server, _ string, _ *agent.Callers) {
+	w := &agent.Windows{
+		Machine: agent.System{Program: srv.Update.Path}, Broker: srv.Broker,
+		Public: agentapi.WindowsPublic, Home: agentapi.WindowsHome, State: srv.Dir,
+		Desktop: net.JoinHostPort("127.0.0.1", "3389"),
+	}
+	srv.Windows, srv.Root, srv.Sync = w, `C:\`, agent.Flush
+	srv.Git, srv.Work = agent.WindowsGit(w), agent.Work{Dir: filepath.Join(agentapi.WindowsHome, "work"), Owner: func() (int, int, error) { return 0, 0, nil }}
+}
+
+func resume(ctx context.Context, srv *agent.Server) {
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-signedIn:
+				srv.Windows.Bring(ctx)
+			}
+		}
+	}()
+}
+
+// recheck tries again what an open session did not get, such as a drive of a file
+// server that was away.
+func recheck(ctx context.Context, srv *agent.Server) { srv.Windows.Bring(ctx) }
+
+func stop(context.Context, *agent.Server) {}
+
+// The sockets are in a folder that only the igloo's user may use (agent.Private).
+func listenEditorSocket() (net.Listener, error)         { return listen(agentapi.SocketPath) }
+func listenGitSocket(path string) (net.Listener, error) { return listen(path) }
+
+func listen(path string) (net.Listener, error) {
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) { // left by the last run
+		return nil, err
+	}
+	return net.Listen("unix", path)
+}

@@ -12,7 +12,10 @@ import (
 	"os"
 	"os/exec"
 	"os/user"
+	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -26,6 +29,11 @@ const (
 	noFollow   = syscall.O_NOFOLLOW
 	onlyFolder = syscall.O_DIRECTORY
 )
+
+// GitSocket is where the agent answers git-credential-iglu (spec §10). The
+// template's provisioning makes /run/iglu; the agent makes the socket
+// root:dev 0660, so only the igloo's own user can ask.
+const GitSocket = "/run/iglu/git.sock"
 
 // ownerOf is who owns a file.
 func ownerOf(info fs.FileInfo) (uid, gid int, ok bool) {
@@ -171,4 +179,56 @@ func immutable(f *os.File, on bool) error {
 		flags &^= fsImmutableFL
 	}
 	return unix.IoctlSetPointerInt(fd, unix.FS_IOC_SETFLAGS, int(flags))
+}
+
+// outputTail keeps the last tailSize bytes written to it.
+type outputTail []byte
+
+const tailSize = 64 << 10
+
+func (t *outputTail) Write(p []byte) (int, error) {
+	*t = append(*t, p...)
+	if over := len(*t) - tailSize; over > 0 {
+		*t = slices.Delete(*t, 0, over)
+	}
+	return len(p), nil
+}
+
+// stopAll kills the processes of uid until there are none: one may start
+// another meanwhile.
+func stopAll(proc string, uid int, kill func(int, syscall.Signal) error) error {
+	want := strconv.Itoa(uid)
+	for try := range 50 {
+		left := 0
+		dirs, err := filepath.Glob(filepath.Join(proc, "[0-9]*"))
+		if err != nil {
+			return err
+		}
+		for _, d := range dirs {
+			pid, err := strconv.Atoi(filepath.Base(d))
+			if err != nil {
+				continue
+			}
+			// Not the folder's owner: that is root for a program that hides itself.
+			var mine, ended bool
+			for line := range strings.Lines(readText(filepath.Join(d, "status"))) {
+				if v, ok := strings.CutPrefix(line, "Uid:"); ok {
+					mine = slices.Contains(strings.Fields(v), want)
+				} else if v, ok := strings.CutPrefix(line, "State:"); ok {
+					ended = strings.HasPrefix(strings.TrimSpace(v), "Z") // it waits to be read
+				}
+			}
+			if mine && !ended {
+				left++
+				_ = kill(pid, syscall.SIGKILL)
+			}
+		}
+		if left == 0 {
+			return nil
+		}
+		if try > 0 {
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	return errors.New("the dev user's programs do not stop")
 }

@@ -1,7 +1,7 @@
 // Command iglu-data hands tools in an igloo the credential of an attached
 // data source (spec §8.6). It asks Iglu's data broker through the agent's
-// local socket, keeps the answer in tmpfs until it expires, and never
-// writes it anywhere else:
+// local socket, keeps the answer in tmpfs until it expires (nowhere on Windows,
+// which has no such place), and never writes it anywhere else:
 //
 //	iglu-data env <source> -- <command> [args]   run a command with the credential in its environment only
 //	iglu-data get <source>                       print the credential's variables as JSON (for iglu_data)
@@ -19,12 +19,10 @@ import (
 	"net"
 	"net/http"
 	"os"
-	osexec "os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
@@ -50,21 +48,11 @@ const usage = `usage:
   iglu-data aws-credentials <source>`
 
 func main() {
-	h := helper{socket: agentapi.SocketPath, cache: "/run/iglu/data", now: time.Now, stdout: os.Stdout, become: become}
+	h := helper{socket: agentapi.SocketPath, cache: cacheDir, now: time.Now, stdout: os.Stdout, become: become}
 	if err := h.run(context.Background(), os.Args[1:], os.Environ()); err != nil {
 		fmt.Fprintln(os.Stderr, "iglu-data:", err)
 		os.Exit(1)
 	}
-}
-
-// become finds name on PATH and runs it in place of iglu-data, as the
-// person, with the argument list as given.
-func become(name string, argv, env []string) error {
-	path, err := osexec.LookPath(name)
-	if err != nil {
-		return err
-	}
-	return syscall.Exec(path, argv, env) //nolint:gosec // G204: the command the person typed, as them, without a shell
 }
 
 func (h helper) run(ctx context.Context, args, environ []string) error {
@@ -119,6 +107,9 @@ func (h helper) credential(ctx context.Context, slug, purpose string) (map[strin
 		return nil, fmt.Errorf("%q is not a data source's name; see ~/data/README.md", slug)
 	}
 	file := filepath.Join(h.cache, slug+".env")
+	if h.cache == "" { // no place that is only in memory
+		return h.ask(ctx, req)
+	}
 	if vars, err := readCache(file); err == nil {
 		if until, err := time.Parse(time.RFC3339, vars[prefix(slug)+"EXPIRES"]); err == nil && h.now().Add(margin).Before(until) {
 			return vars, nil

@@ -3,8 +3,10 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -14,9 +16,9 @@ import (
 // testDataScript runs iglu_data.test as dev. -I keeps the work folder off
 // Python's path, so the module's own folder is added by hand.
 const testDataScript = `import json, sys
-sys.path.append("/usr/local/lib/iglu/python")
+sys.path.append(sys.argv[1])
 import iglu_data
-print(json.dumps(iglu_data.test(sys.argv[1])))`
+print(json.dumps(iglu_data.test(sys.argv[2])))`
 
 // testData implements GET /data/test: the attached source is tried as the
 // person would use it (spec §8.4), by dev, with the delivered files. The
@@ -55,8 +57,19 @@ func (s *Server) runDataTest(ctx context.Context, slug string) agentapi.DataTest
 	ctx, cancel := context.WithTimeout(ctx, 80*time.Second)
 	defer cancel()
 	start := time.Now()
-	out, err := s.Git.Run(ctx, []string{"bash", "-l", "-c", `exec "$@"`, "bash", "python3", "-I", "-c", testDataScript, slug},
-		[]string{"HOME=/home/dev", "USER=dev", "PATH=/usr/local/bin:/usr/bin:/bin"}, nil)
+	argv, env := []string{"bash", "-l", "-c", `exec "$@"`, "bash", "python3", "-I", "-c", testDataScript, "/usr/local/lib/iglu/python", slug},
+		[]string{"HOME=/home/dev", "USER=dev", "PATH=/usr/local/bin:/usr/bin:/bin"}
+	if s.Windows != nil {
+		if res, isDrive := s.Windows.testDrive(ctx, slug); isDrive {
+			res.LatencyMS = time.Since(start).Milliseconds()
+			return res
+		}
+		argv, env = []string{"python", "-I", "-c", testDataScript, agentapi.WindowsPrograms + `\python`, slug}, s.Windows.sessionEnv()
+	}
+	out, err := s.Git.Run(ctx, argv, env, nil)
+	if errors.Is(err, exec.ErrNotFound) {
+		return agentapi.DataTest{Detail: "This template has no Python, which Iglu tests a source with. Try the source with your own client."}
+	}
 	// The answer is the last line: a shell profile may print before it.
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
 	var res agentapi.DataTest

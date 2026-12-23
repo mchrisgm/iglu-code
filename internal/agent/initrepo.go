@@ -101,7 +101,7 @@ func (s *Server) initRepo(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	env := []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=" + filepath.Dir(s.Git.WorkDir), "GIT_TERMINAL_PROMPT=0",
 		"GIT_AUTHOR_NAME=" + req.AuthorName, "GIT_AUTHOR_EMAIL=" + req.AuthorEmail, "GIT_COMMITTER_NAME=" + req.AuthorName, "GIT_COMMITTER_EMAIL=" + req.AuthorEmail}
-	env = append(env, s.Files.proxyEnv()...)
+	env = append(env, s.proxyEnv()...)
 	git := func(args ...string) ([]byte, error) {
 		return s.Git.Run(ctx, append([]string{"git", "-C", dest}, args...), env, nil)
 	}

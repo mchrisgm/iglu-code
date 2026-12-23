@@ -354,16 +354,3 @@ func linkDotfiles(home *os.Root) (linked []string, err error) {
 
 // rootPath is the PATH for commands the agent runs.
 const rootPath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-
-// outputTail keeps the last tailSize bytes written to it.
-type outputTail []byte
-
-const tailSize = 64 << 10
-
-func (t *outputTail) Write(p []byte) (int, error) {
-	*t = append(*t, p...)
-	if over := len(*t) - tailSize; over > 0 {
-		*t = slices.Delete(*t, 0, over)
-	}
-	return len(p), nil
-}

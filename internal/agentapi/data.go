@@ -146,6 +146,11 @@ type DataCredentialRequest struct {
 	Purpose string `json:"purpose"`
 }
 
+// DriveMountPurpose is what the agent of a Windows igloo gives when it asks for the
+// sign-in of a network drive it connects itself (spec §12.18). The user's own
+// programs may not give it: the sign-in may be the firm's service account.
+const DriveMountPurpose = "mount"
+
 // Valid reports whether r names a source and a purpose in the shapes Iglu
 // accepts, so a malformed request never leaves the igloo.
 func (r DataCredentialRequest) Valid() bool {
