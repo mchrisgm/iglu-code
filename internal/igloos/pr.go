@@ -227,10 +227,7 @@ func (s *Service) updatePR(ctx context.Context, ig Igloo, ref RepoRef, anyway bo
 	if err != nil {
 		return fmt.Errorf("the pull request was not updated: %w", err)
 	}
-	if err := s.checkedOut(ctx, ig.ID, got.Head); err != nil {
-		return err
-	}
-	if err := event(ctx, store.New(s.pool), ig.ID, "pr.updated", map[string]any{"number": ref.PR, "head": got.Head}); err != nil || len(got.Pins) == 0 {
+	if err := s.checkedOut(ctx, ig.ID, got.Head); err != nil || len(got.Pins) == 0 {
 		return err
 	}
 	return s.honourPins(ctx, ig.ID, ig.OwnerID, agent, got.Dir, got.Pins)

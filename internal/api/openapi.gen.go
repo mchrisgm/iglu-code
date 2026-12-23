@@ -4270,6 +4270,7 @@ const (
 	ActionFinish          TimelineEventKind = "action.finish"
 	ActionMoveOff         TimelineEventKind = "action.move_off"
 	ActionPark            TimelineEventKind = "action.park"
+	ActionPrUpdate        TimelineEventKind = "action.pr_update"
 	ActionReset           TimelineEventKind = "action.reset"
 	ActionRestart         TimelineEventKind = "action.restart"
 	ActionRestore         TimelineEventKind = "action.restore"
@@ -4317,6 +4318,8 @@ func (e TimelineEventKind) Valid() bool {
 	case ActionMoveOff:
 		return true
 	case ActionPark:
+		return true
+	case ActionPrUpdate:
 		return true
 	case ActionReset:
 		return true
