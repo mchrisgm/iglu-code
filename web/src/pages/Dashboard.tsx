@@ -11,7 +11,7 @@ import { GettingStarted } from './Onboarding'
 import { byProject, type Project } from './projectView'
 import { SavedDefinitions } from './SavedDefinitions'
 import { SavePoints, Unsaved, useUnsaved } from './SavePoints'
-import { archiveEndsSoon, archiveText, chipReach, pendingItems, sectionsOf, vulnText, actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, badgeOf, hostDown, lifetimeOver, lifetimeText, moveName, policyText, practiceText, repoText, sizeText, startLabel, statusLabel, underReview, waitText, type Igloo, pollEvery } from './iglooView'
+import { archiveEndsSoon, archiveText, chipReach, pendingItems, sectionsOf, vulnText, actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, badgeOf, hostDown, keepsPrograms, kindName, lifetimeOver, lifetimeText, moveName, policyText, practiceText, repoText, sizeText, startLabel, statusLabel, underReview, waitText, type Igloo, pollEvery } from './iglooView'
 import { decidable, type ReviewItem } from './reviewView'
 import { cloneProgress } from './newIglooView'
 
@@ -309,6 +309,7 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink, askF
         <>
           {igloo.pr && <PRBadge pr={igloo.pr} />}
           {igloo.practice && <StatusBadge tone="info">Practice</StatusBadge>}
+          {igloo.workspace_kind !== 'lxc' && <StatusBadge tone="neutral">{kindName[igloo.workspace_kind]}</StatusBadge>}
           <StatusBadge tone={badgeOf(igloo).tone}>{badgeOf(igloo).label}</StatusBadge>
         </>
       }
@@ -795,7 +796,11 @@ function FinishWork({ igloo, onClose, onFinished }: { igloo: Igloo; onClose: () 
         </>
       }
     >
-      <p>Your files and installed tools are saved. Running programs stop, and the igloo uses no processors or memory until you resume it.</p>
+      <p>
+        {keepsPrograms(igloo)
+          ? 'Your files, installed tools and running programs are saved. The igloo uses no processors or memory until you resume it, and the programs then go on where they were. Connections they had to other systems are cut.'
+          : 'Your files and installed tools are saved. Running programs stop, and the igloo uses no processors or memory until you resume it.'}
+      </p>
       {awake.length > 0 && (
         <p className="notice" role="status">
           {awake.length === 1 ? 'This site keeps' : 'These sites keep'} the igloo awake and will go to sleep: {awake.join(', ')}.

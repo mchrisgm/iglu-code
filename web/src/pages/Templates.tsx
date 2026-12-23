@@ -7,6 +7,7 @@ import { historyPath } from './historyView'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { byTemplate, changesFrom, findings, serious, statusLabel, statusTone } from './templateView'
+import { kindName } from './iglooView'
 import { useLoad } from './useLoad'
 import { dateFormat } from '../time'
 
@@ -68,7 +69,7 @@ export function Templates() {
         ))}
       {loaded.status === 'ready' &&
         (loaded.data.templates.length === 0 ? (
-          <EmptyState title="No templates yet">Build one on the Proxmox host with scripts/build-template.sh, then register it with iglu-admin template register.</EmptyState>
+          <EmptyState title="No templates yet">Build one on the Proxmox host with scripts/build-template.sh, then register it with iglu-admin template register. Virtual machines are built and registered with iglu-admin template build.</EmptyState>
         ) : (
           byTemplate(loaded.data.templates).map((t) => (
             <section key={t.id} className="templates__group" aria-labelledby={`template-${t.id}`} data-tour="templates-group">
@@ -76,6 +77,7 @@ export function Templates() {
               <p className="rows__meta">
                 <span className="rows__source">{t.id}</span>
                 <span>Flavour {t.flavour}</span>
+                <span>{kindName[t.versions[0].kind]}</span>
               </p>
               {t.description && <p className="settings__help">{t.description}</p>}
               {me.permissions.includes('config.export') && <ExportLinks kind="templates" id={t.id} />}
@@ -88,7 +90,9 @@ export function Templates() {
                     </div>
                     <div className="rows__meta">
                       <span>Built {day(new Date(v.built_at))}</span>
-                      <span>Container {v.vmid}</span>
+                      <span>
+                        {v.kind === 'lxc' ? 'Container' : 'Virtual machine'} {v.vmid}
+                      </span>
                       <span>{v.agent_version ? `Agent ${v.agent_version}` : 'Agent version not recorded'}</span>
                       <span>{counted(v.igloos, 'igloo', 'igloos')}</span>
                       {v.blocked_at && <span>Blocked since {day(new Date(v.blocked_at))}</span>}
