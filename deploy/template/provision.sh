@@ -208,6 +208,9 @@ RestartSec=5
 WantedBy=multi-user.target
 UNIT
 systemctl enable iglu-agent.service code-server.service
+# The agent listens on these ports (internal/agentapi: sites and guests' editors),
+# so Linux must not give one to an outgoing connection.
+echo 'net.ipv4.ip_local_reserved_ports = 40000-41999' >/etc/sysctl.d/60-iglu.conf
 
 # git-credential-iglu (spec §10): git asks the agent, which asks Iglu's
 # credential broker with the igloo's token, for a short-lived credential for

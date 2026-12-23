@@ -49,6 +49,8 @@ type Guests struct {
 	Own func(dir string, uid, gid int) error
 	// Dev is the igloo's user (DevOwner outside tests).
 	Dev func() (uid, gid int, err error)
+	// Listen opens an editor's port (loopback outside tests).
+	Listen func(port int) (net.Listener, error)
 
 	changing sync.Mutex // one apply at a time
 	mu       sync.Mutex
@@ -61,7 +63,7 @@ type Guests struct {
 
 // DefaultGuests runs the real systemd.
 func DefaultGuests() *Guests {
-	return &Guests{Dir: "/var/lib/iglu-guests", Proxy: "/etc/iglu/proxy.env", Rules: "/etc/iglu/collab.json", Own: ownAll, Dev: DevOwner,
+	return &Guests{Dir: "/var/lib/iglu-guests", Proxy: "/etc/iglu/proxy.env", Rules: "/etc/iglu/collab.json", Own: ownAll, Dev: DevOwner, Listen: loopback,
 		Run: func(ctx context.Context, name string, args ...string) ([]byte, error) {
 			return exec.CommandContext(ctx, name, args...).CombinedOutput() //nolint:gosec // systemd-run and systemctl with fixed options
 		}}
@@ -181,6 +183,7 @@ func (g *Guests) apply(ctx context.Context, req agentapi.Collab) error {
 	if anew && req.Server != "" {
 		relay, err := newCollabRelay(req.Server, g.Proxy)
 		if err == nil {
+			relay.listen = g.Listen
 			err = relay.serve(agentapi.CollabPort, req.Token, true)
 		}
 		if err != nil {
