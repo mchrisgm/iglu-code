@@ -28,6 +28,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/commandaudit"
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
+	"github.com/mchrisgm/iglu-code/internal/desktop"
 	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
@@ -124,6 +125,9 @@ type Config struct {
 	// Tunnels are the iglu command's connections into igloos (spec §24.7).
 	// Nil refuses them.
 	Tunnels *tunnel.Service
+	// Desktops opens Windows igloos' desktops in the browser (spec §12.18). Nil
+	// answers 503.
+	Desktops *desktop.Service
 	// BaseURL is the main origin as browsers see it, for the address the
 	// iglu command shows.
 	BaseURL string
@@ -310,6 +314,7 @@ type Server struct {
 	sshKeys        *sshgate.Keys
 	sshGateway     *sshgate.Address
 	tunnels        *tunnel.Service
+	desktops       *desktop.Service
 	baseURL        string
 	stepUpWindow   func() time.Duration
 	roles          *roles.Service
@@ -425,6 +430,7 @@ func New(cfg Config) *Server {
 		sshKeys:        cfg.SSHKeys,
 		sshGateway:     cfg.SSHGateway,
 		tunnels:        cfg.Tunnels,
+		desktops:       cfg.Desktops,
 		baseURL:        cfg.BaseURL,
 		roles:          cfg.Roles,
 		settings:       cfg.Settings,

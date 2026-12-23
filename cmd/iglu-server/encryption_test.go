@@ -9,7 +9,7 @@ import (
 // The staging folder changes at a restart only, so until then the old one is
 // judged too (spec §18).
 func TestTheStagingFolderInUseIsJudged(t *testing.T) {
-	set := map[string]string{"storage.staging_path": "/srv/new", "configio.backup_path": "/srv/backups"}
+	set := map[string]string{"storage.staging_path": "/srv/new", "configio.backup_path": "/srv/backups", "desktop.shared_path": "/srv/desktops"}
 	decode := func(key string, into any) error {
 		raw, _ := json.Marshal(set[key])
 		return json.Unmarshal(raw, into)
@@ -25,7 +25,7 @@ func TestTheStagingFolderInUseIsJudged(t *testing.T) {
 		}
 		return out
 	}
-	if got := names("/srv/new"); !slices.Equal(got, []string{"Download staging=/srv/new", "Configuration backups=/srv/backups"}) {
+	if got := names("/srv/new"); !slices.Equal(got, []string{"Download staging=/srv/new", "Configuration backups=/srv/backups", "Desktop recordings and files=/srv/desktops"}) {
 		t.Errorf("after a restart: %q", got)
 	}
 	for _, was := range []string{"/srv/old", ""} {
