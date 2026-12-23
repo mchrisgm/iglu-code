@@ -8,9 +8,9 @@ const limits: HostingLimits = {
 
 describe('suggestName', () => {
   it('names a server after its process and port, or app-<port>', () => {
-    expect(suggestName({ port: 8501, process: 'streamlit', bound_to_localhost: false })).toBe('streamlit-8501')
-    expect(suggestName({ port: 3000, process: 'Node.js server', bound_to_localhost: false })).toBe('node-js-server-3000')
-    expect(suggestName({ port: 9000, process: 'r', bound_to_localhost: false })).toBe('app-9000')
+    expect(suggestName({ port: 8501, process: 'streamlit' })).toBe('streamlit-8501')
+    expect(suggestName({ port: 3000, process: 'Node.js server' })).toBe('node-js-server-3000')
+    expect(suggestName({ port: 9000, process: 'r' })).toBe('app-9000')
   })
 })
 

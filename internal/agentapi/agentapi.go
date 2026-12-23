@@ -144,6 +144,9 @@ type Config struct {
 	CommandRedaction []string `json:"command_redaction,omitzero"`
 	// SSH runs the igloo's SSH server for Iglu's gateway (spec §26.3).
 	SSH bool `json:"ssh,omitempty"`
+	// Env are the variables the igloo's repository gives dev's shells (spec
+	// §11.1), as CheckEnv allows. None is a secret.
+	Env map[string]string `json:"env,omitempty"`
 }
 
 // TemplateExtensions lists the extensions a template came with, one id a

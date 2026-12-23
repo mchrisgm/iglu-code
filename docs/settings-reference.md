@@ -2229,6 +2229,23 @@ Azure DevOps organisations. The firm's Azure DevOps organisations. People who si
 | Since | 0.1.0 |
 | First-start value from | the `ADO_ORGS` environment variable |
 
+### `source.trusted_repo_patterns`
+
+Trusted repositories. The repositories whose .iglu.yml or devcontainer.json may shape the igloos made from them, as globs over org/repo or org/project/repo, such as firm/*. Whoever can change such a repository chooses what its setup runs in those igloos, so list only repositories the firm controls. People also need the Repository settings files policy. With none listed, no file is honoured.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Repository settings files |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `TRUSTED_REPO_PATTERNS` environment variable |
+
 ### `source.ado_identity_client_id`
 
 Azure DevOps service identity. The application (client) ID of a Microsoft Entra app registration that Iglu protects the branches of new Azure DevOps repositories with. Add its service principal to each organisation with a Basic licence, and give it the Edit policies permission on the repositories. Leave empty to leave new branches there unprotected, with a warning on the project.

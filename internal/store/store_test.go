@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -24,6 +25,39 @@ func openTestPool(t *testing.T) *pgxpool.Pool {
 	}
 	t.Cleanup(pool.Close)
 	return pool
+}
+
+// Background passes each hold a connection for their lock while they work
+// through others. They must not be able to use up the pool between them.
+func TestPassesThatBeginTogetherDoNotWaitForEachOther(t *testing.T) {
+	dsn := storetest.NewDatabase(t)
+	pool, err := Open(t.Context(), dsn+"&pool_max_conns=4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	const passes = 8
+	var holding, done sync.WaitGroup
+	holding.Add(passes)
+	for range passes {
+		done.Go(func() {
+			err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+				_, err := tx.Exec(ctx, "SELECT 1")
+				holding.Done()
+				holding.Wait()
+				if err == nil {
+					_, err = pool.Exec(ctx, "SELECT 1")
+				}
+				return err
+			})
+			if err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	done.Wait()
 }
 
 // withExtraMigration returns the real migrations plus one that a newer release

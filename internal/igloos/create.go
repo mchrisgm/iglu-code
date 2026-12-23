@@ -54,6 +54,11 @@ type NewIgloo struct {
 	// for a normal igloo. A practice igloo skips the count limits and
 	// takes from the practice pool.
 	Practice string
+	// Setup, if set, is what the first of Repos declares for its igloos (spec
+	// §11.1), read and checked by the caller. SetupFrom is the igloo whose
+	// setup the new one keeps, as its work folder comes along; empty for none.
+	Setup     *RepoSetup
+	SetupFrom string
 }
 
 // LatestTemplate is the version of a template that new igloos get.
@@ -210,6 +215,15 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 				return err
 			}
 		}
+		switch {
+		case n.Setup != nil:
+			err = addSetup(ctx, q, id, *n.Setup, s.stamp())
+		case n.SetupFrom != "":
+			err = q.CopyIglooSetup(ctx, store.CopyIglooSetupParams{ToIgloo: id, FromIgloo: toUUID(n.SetupFrom), Now: s.stamp()})
+		}
+		if err != nil {
+			return err
+		}
 		if wt != nil { // it waits for its team's capacity (spec §5.8)
 			ig, _, err = s.enqueue(ctx, q, id, "create", "", wt)
 		} else {
@@ -228,6 +242,9 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		}
 		if n.RestoreFrom != "" {
 			by.Details["restored_from"] = n.RestoreFrom
+		}
+		if n.Setup != nil {
+			by.Details["repo_setup"] = map[string]any{"repo": n.Setup.Repo, "file": n.Setup.File, "sha256": n.Setup.SHA256, "steps": len(n.Setup.Config.Setup)}
 		}
 		if n.Practice != "" {
 			by.Details["practice_for"] = n.Practice

@@ -15,9 +15,9 @@ const replaced = <T,>(list: T[], i: number, v: T) => list.map((x, at) => (at ===
 /** Fields a refusal's code points at, so its message shows by the field. */
 const fieldOf: Record<string, string> = { name: 'name', command: 'command', notebook: 'notebook', params: 'params', schedule: 'schedule', max_schedules: 'schedule', timeout: 'timeout', outputs: 'outputs' }
 
-/** The job editor (spec §23.4): a new job in an igloo, or a change to job. */
-export function JobEditor({ iglooId, running, limits, job, onClose, onSaved }: { iglooId: string; running: boolean; limits: JobLimits; job?: Job; onClose: () => void; onSaved: (j: Job) => void }) {
-  const [f, setF] = useState(() => formOf(limits, job))
+/** The job editor (spec §23.4): a new job in an igloo, from start where one is suggested, or a change to job. */
+export function JobEditor({ iglooId, running, limits, job, start, onClose, onSaved }: { iglooId: string; running: boolean; limits: JobLimits; job?: Job; start?: Partial<Form>; onClose: () => void; onSaved: (j: Job) => void }) {
+  const [f, setF] = useState(() => formOf(limits, job, start))
   const [failure, setFailure] = useState<ApiError>()
   const [saving, setSaving] = useState(false)
   const form = useRef<HTMLDivElement>(null)

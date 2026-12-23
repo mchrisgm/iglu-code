@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -139,6 +140,12 @@ func (f Files) apply(cfg agentapi.Config) (agentapi.Applied, error) {
 			return applied, fmt.Errorf("%q is not a package manager's file", p.Path)
 		}
 	}
+	if err := agentapi.CheckEnv(cfg.Env); err != nil {
+		return applied, err
+	}
+	if err := f.repoEnv(cfg.Env); err != nil {
+		return applied, err
+	}
 	changed, err := replace(f.CodeServerConfig, codeServerConfig(cfg), 0o644)
 	if err != nil {
 		return applied, err
@@ -169,6 +176,28 @@ func (f Files) apply(cfg agentapi.Config) (agentapi.Applied, error) {
 		err = nil
 	}
 	return applied, err
+}
+
+// repoProfile gives dev's new shells, and so their jobs, the variables of the
+// igloo's repository (spec §11.1). Its name comes before Iglu's other files, so
+// what those set wins.
+const repoProfile = "/etc/profile.d/iglu-00-repo.sh"
+
+func (f Files) repoEnv(env map[string]string) error {
+	path := filepath.Join(f.Root, repoProfile)
+	if len(env) == 0 {
+		_, err := remove(path)
+		return err
+	}
+	var b strings.Builder
+	b.WriteString("# Written by iglu-agent from the repository's file; changes here are replaced.\n")
+	b.WriteString("if [ \"$(id -un)\" = dev ]; then\n") // never root's shell: a variable can change what a program loads
+	for _, k := range slices.Sorted(maps.Keys(env)) {
+		fmt.Fprintf(&b, "  export %s='%s'\n", k, strings.ReplaceAll(env[k], "'", `'\''`))
+	}
+	b.WriteString("fi\n")
+	_, err := replace(path, []byte(b.String()), 0o644)
+	return err
 }
 
 // packageEnv is the package files' variables, which code-server's unit

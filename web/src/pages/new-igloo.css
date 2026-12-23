@@ -382,3 +382,58 @@
   margin-left: var(--space-6);
   font-size: var(--text-sm);
 }
+
+/* What the repository's own file asks for (spec §11.1), under the repositories. */
+.repo-file {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  font-size: var(--text-md);
+}
+
+.repo-file :is(p, h4) {
+  margin: 0;
+}
+
+.repo-file summary {
+  min-height: 24px;
+  cursor: pointer;
+}
+
+.repo-file :is(ul, ol),
+.notice > ul {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  padding-inline-start: var(--space-5);
+}
+
+.repo-file code {
+  overflow-wrap: anywhere;
+}
+
+.repo-file__note {
+  color: var(--color-text-secondary);
+}
+
+.repo-file .repo-file__refused {
+  gap: var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.repo-file__refused li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.repo-file__refused span {
+  flex: 1 1 16rem;
+  min-width: 0;
+}

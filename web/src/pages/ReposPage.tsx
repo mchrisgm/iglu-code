@@ -110,6 +110,7 @@ function RepoRow({ repo, onOpen, onClone }: { repo: Repo; onOpen: (r: PickedRepo
           {repo.full_name}
         </a>
         {repo.private && <StatusBadge tone="neutral">Private</StatusBadge>}
+        {repo.trusted_config && <StatusBadge tone="info">Trusted repo config</StatusBadge>}
       </div>
       <div className="page__actions">
         <Button variant="ghost" aria-expanded={open} aria-label={`Branches of ${repo.full_name}`} onClick={toggle}>

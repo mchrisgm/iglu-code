@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { getJSON } from '../api/client'
 import { Button, Checkbox, ErrorState, Icon, Select, Skeleton } from '../components'
 import { AskForData } from './AskForData'
@@ -19,6 +19,8 @@ type Props = {
   onPicks: (p: Picks) => void
   onFix: (key: string, value: unknown) => void
   onAsked: (name: string) => void
+  /** The mark of a source the repository's file asked for. */
+  fromRepo: (source: string) => ReactNode
 }
 
 const kinds = ['Drives', 'Databases', 'Storage', 'APIs'] as const
@@ -30,7 +32,7 @@ const kindIcons = { Drives: 'drive', Databases: 'database', Storage: 'storage', 
  * igloo's settings still miss with a one-click fix; sources that need an
  * approval offer a request instead. Auto-attach sources start ticked.
  */
-export function NewIglooData({ template, settings, fixable, picks, onPicks, onFix, onAsked }: Props) {
+export function NewIglooData({ template, settings, fixable, picks, onPicks, onFix, onAsked, fromRepo }: Props) {
   const loaded = useLoad(() => getJSON<{ sources: MySource[]; tutorials: GateTutorial[] }>('/api/data-sources'))
   const [asking, setAsking] = useState<MySource>()
   // Tick the auto-attach sources once, when the list first arrives.
@@ -91,6 +93,7 @@ export function NewIglooData({ template, settings, fixable, picks, onPicks, onFi
                         <strong>{s.name}</strong>
                       )}
                       <span className={s.environment === 'prod' ? 'env env--prod' : 'env'}>{s.environment.toUpperCase()}</span>
+                      {fromRepo(s.slug)}
                     </div>
                     <p className="igloo-page__muted">
                       <Icon name={kindIcons[kind]} /> {cardFacts(s, option || undefined).join(' · ')}

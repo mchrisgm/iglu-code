@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": ".iglu.yml",
+  "description": "What a repository asks for in the igloos made for it. Every value is a request: a person never gets more than their policies allow. Iglu passes over keys it does not know, with a warning.",
+  "type": "object",
+  "required": ["version"],
+  "properties": {
+    "version": { "const": 1, "description": "The version of this format." },
+    "template": { "$ref": "#/$defs/id", "description": "The template's id, such as python-data. New igloos get its current version." },
+    "size": {
+      "type": "object",
+      "properties": {
+        "cores": { "$ref": "#/$defs/count" },
+        "memory_mb": { "$ref": "#/$defs/count" },
+        "disk_gb": { "$ref": "#/$defs/count" }
+      }
+    },
+    "network": {
+      "type": "object",
+      "properties": { "egress_sets": { "$ref": "#/$defs/ids", "description": "Egress sets, by id." } }
+    },
+    "data": {
+      "type": "array",
+      "maxItems": 50,
+      "description": "Data sources to attach. A source that needs approval still needs it.",
+      "items": {
+        "type": "object",
+        "required": ["source"],
+        "properties": {
+          "source": { "$ref": "#/$defs/id" },
+          "mode": { "enum": ["read", "read_write"], "default": "read" }
+        }
+      }
+    },
+    "packages": {
+      "type": "object",
+      "properties": { "profiles": { "$ref": "#/$defs/ids", "description": "Package profiles, by id." } }
+    },
+    "runtimes": {
+      "type": "object",
+      "maxProperties": 50,
+      "description": "Languages and versions, such as python: \"3.12\" for the newest 3.12 on offer.",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": { "type": ["string", "number"] }
+    },
+    "extensions": {
+      "type": "array",
+      "maxItems": 50,
+      "description": "VS Code extensions, by id.",
+      "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*\\.[A-Za-z0-9][A-Za-z0-9._-]{0,127}$" }
+    },
+    "ai_providers": { "$ref": "#/$defs/ids", "description": "AI providers, by id." },
+    "secrets": {
+      "type": "array",
+      "maxItems": 50,
+      "description": "Secrets from the firm's catalogue, by name. Never a value.",
+      "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_-]{0,63}$" }
+    },
+    "env": {
+      "type": "object",
+      "maxProperties": 50,
+      "description": "Variables that are not secret, for new terminals, setup steps and jobs.",
+      "propertyNames": { "pattern": "^[A-Z_][A-Z0-9_]{0,63}$" },
+      "additionalProperties": { "type": ["string", "number", "boolean"], "maxLength": 1024 }
+    },
+    "setup": {
+      "type": "array",
+      "maxItems": 20,
+      "description": "Commands run once after the clone, one after another, as dev in the repository's folder.",
+      "items": {
+        "type": "object",
+        "required": ["name", "run"],
+        "properties": {
+          "name": { "$ref": "#/$defs/line", "maxLength": 100 },
+          "run": { "$ref": "#/$defs/command" },
+          "timeout_minutes": { "type": "integer", "minimum": 1, "maximum": 60, "default": 15 }
+        }
+      }
+    },
+    "sites": {
+      "type": "array",
+      "maxItems": 20,
+      "description": "Sites to suggest on the igloo's Hosting tab. They start private.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "label": { "$ref": "#/$defs/line", "maxLength": 60 },
+          "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+          "start": { "$ref": "#/$defs/command" }
+        }
+      }
+    },
+    "jobs": {
+      "type": "array",
+      "maxItems": 20,
+      "description": "Jobs to suggest on the igloo's Jobs tab. They have no schedule until the owner sets one.",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "$ref": "#/$defs/line", "maxLength": 80 },
+          "run": { "$ref": "#/$defs/command" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" },
+    "ids": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/id" } },
+    "count": { "type": "integer", "minimum": 1 },
+    "line": { "type": "string", "minLength": 1, "pattern": "^[^\\r\\n]+$" },
+    "command": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 256,
+      "description": "A program and its arguments, one entry each. It is not a shell line.",
+      "items": { "type": ["string", "number", "boolean"] }
+    }
+  }
+}

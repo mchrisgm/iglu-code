@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -248,6 +249,9 @@ func (s *Service) exportSettings(ctx context.Context, ig Igloo, agent Agent) err
 		}
 		return errors.Join(err, checked())
 	}
+	if got.Extensions, err = s.withoutRepos(ctx, ig, got.Extensions); err != nil {
+		return err
+	}
 	// What the igloo could not have stays on the person's list.
 	got.Extensions = slices.Concat(got.Extensions, p.MissingExtensions)
 	slices.Sort(got.Extensions)
@@ -275,6 +279,26 @@ func (s *Service) exportSettings(ctx context.Context, ig Igloo, agent Agent) err
 	})
 }
 
+// withoutRepos leaves out the extensions that are in the igloo for its
+// repository, unless the person has them on their own list too.
+func (s *Service) withoutRepos(ctx context.Context, ig Igloo, ids []string) ([]string, error) {
+	setup, err := s.SetupOf(ctx, ig.ID)
+	if err != nil || setup == nil || len(setup.Config.Extensions) == 0 {
+		return ids, err
+	}
+	var own agentapi.EditorSettings
+	v, err := store.New(s.pool).LatestSettingsSync(ctx, ig.OwnerID)
+	if err == nil {
+		own, err = s.openSettings(v)
+	}
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return ids, err
+	}
+	return slices.DeleteFunc(slices.Clone(ids), func(id string) bool {
+		return slices.Contains(setup.Config.Extensions, strings.ToLower(id)) && !slices.Contains(own.Extensions, id)
+	}), nil
+}
+
 // keepSettings adds a version and drops the oldest past SettingsVersions.
 func (s *Service) keepSettings(ctx context.Context, q *store.Queries, ig Igloo, got agentapi.EditorSettings, hash string) error {
 	id := pgtype.UUID{Bytes: uuid.New(), Valid: true}
@@ -286,7 +310,7 @@ func (s *Service) keepSettings(ctx context.Context, q *store.Queries, ig Igloo, 
 	if err != nil {
 		return err
 	}
-	extensions, err := json.Marshal(slices.Concat([]string{}, got.Extensions))
+	extensions, err := json.Marshal(append([]string{}, got.Extensions...))
 	if err != nil {
 		return err
 	}
@@ -359,7 +383,7 @@ func (s *Service) giveUp(ctx context.Context, ig Igloo, was store.IglooPersonal,
 	if err != nil {
 		return err
 	}
-	if left.FilesDue || left.ExtensionsDue {
+	if left.FilesDue || left.ExtensionsDue || left.RepoExtensionsDue {
 		err = event(ctx, q, ig.ID, "settings.failed", map[string]any{"error": reason.Error()})
 	}
 	if was.DotfilesDue && left.DotfilesDue {
@@ -384,8 +408,22 @@ func (s *Service) tend(ctx context.Context, ig Igloo, p store.IglooPersonal) err
 		}
 	}
 	if p.ExtensionsDue {
-		if err := s.installExtensions(ctx, ig, agent, p.MissingExtensions); err != nil {
+		if err := s.installExtensions(ctx, ig, agent, p.MissingExtensions, "settings.extensions"); err != nil {
 			return err
+		}
+		if err := q.IglooPersonalDone(ctx, store.IglooPersonalDoneParams{IglooID: ig.ID, RepoExtensions: true, Dotfiles: true}); err != nil {
+			return err
+		}
+	}
+	if p.RepoExtensionsDue {
+		setup, err := s.SetupOf(ctx, ig.ID)
+		if err != nil {
+			return err
+		}
+		if setup != nil {
+			if err := s.installExtensions(ctx, ig, agent, setup.Config.Extensions, "setup.extensions"); err != nil {
+				return err
+			}
 		}
 		if err := q.IglooPersonalDone(ctx, store.IglooPersonalDoneParams{IglooID: ig.ID, Dotfiles: true}); err != nil {
 			return err
@@ -405,9 +443,10 @@ func (s *Service) tend(ctx context.Context, ig Igloo, p store.IglooPersonal) err
 	return nil
 }
 
-// installExtensions installs the person's extensions that the igloo's
-// policy allows (spec §26.1) and lists the others in its events.
-func (s *Service) installExtensions(ctx context.Context, ig Igloo, agent Agent, ids []string) error {
+// installExtensions installs the extensions of a person or a repository that
+// the igloo's policy allows (spec §26.1, §11.1) and lists the others in its
+// events, as kind.
+func (s *Service) installExtensions(ctx context.Context, ig Igloo, agent Agent, ids []string, kind string) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -444,7 +483,7 @@ func (s *Service) installExtensions(ctx context.Context, ig Igloo, agent Agent, 
 			return err
 		}
 	}
-	return event(ctx, q, ig.ID, "settings.extensions", map[string]any{"installed": installed, "skipped": skipped, "failed": failed})
+	return event(ctx, q, ig.ID, kind, map[string]any{"installed": installed, "skipped": skipped, "failed": failed})
 }
 
 // extensionAllowed reads the editor's own rule (extensionsAllowed), for the
@@ -528,7 +567,7 @@ func (s *Service) applyDotfiles(ctx context.Context, ig Igloo, agent Agent) erro
 	case err != nil:
 		return err
 	}
-	details := map[string]any{"provider": d.Provider, "repo": d.Repo, "script": got.Script, "linked": slices.Concat([]string{}, got.Linked), "output": lastRunes(got.Output, 4000)}
+	details := map[string]any{"provider": d.Provider, "repo": d.Repo, "script": got.Script, "linked": append([]string{}, got.Linked...), "output": lastRunes(got.Output, 4000)}
 	if got.Problem == "" {
 		return event(ctx, q, ig.ID, "dotfiles.applied", details)
 	}

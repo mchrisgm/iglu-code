@@ -63,6 +63,7 @@ func settingsEvent(ev *TimelineEvent, e igloos.TimelineEntry) {
 	}
 	ev.Installed, ev.Skipped, ev.Linked = list(e.Installed), list(e.Skipped), list(e.Linked)
 	ev.Script, ev.Output = optional(e.Script), optional(e.Output)
+	ev.Step, ev.Result = optional(e.Step), optional(e.Result)
 	if len(e.NotInstalled) > 0 {
 		problems := make([]ExtensionProblem, len(e.NotInstalled))
 		for i, p := range e.NotInstalled {

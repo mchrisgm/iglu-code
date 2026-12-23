@@ -227,6 +227,23 @@ var globalSettings = []Definition{
 		EnvSeed:     "ADO_ORGS",
 	},
 	{
+		Key:         "source.trusted_repo_patterns",
+		Label:       "Trusted repositories",
+		Help:        "The repositories whose .iglu.yml or devcontainer.json may shape the igloos made from them, as globs over org/repo or org/project/repo, such as firm/*. Whoever can change such a repository chooses what its setup runs in those igloos, so list only repositories the firm controls. People also need the Repository settings files policy. With none listed, no file is honoured.",
+		Type:        TypeList,
+		Elem:        TypeString,
+		Pattern:     `^[^\\\[\]\x00-\x1f]{1,200}$`,
+		Default:     []string{},
+		Category:    "source_control",
+		Subcategory: "Repository settings files",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		FourEyes:    &yes, // it widens what runs in people's igloos
+		Since:       "0.1.0",
+		EnvSeed:     "TRUSTED_REPO_PATTERNS",
+	},
+	{
 		Key:         "source.ado_identity_client_id",
 		Label:       "Azure DevOps service identity",
 		Help:        "The application (client) ID of a Microsoft Entra app registration that Iglu protects the branches of new Azure DevOps repositories with. Add its service principal to each organisation with a Basic licence, and give it the Edit policies permission on the repositories. Leave empty to leave new branches there unprotected, with a warning on the project.",

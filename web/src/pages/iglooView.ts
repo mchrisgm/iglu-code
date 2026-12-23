@@ -59,9 +59,16 @@ export const actions = (s: IglooStatus, waiting = false) => ({
 /** What the owner reads while security looks at their igloo (spec §15.2). */
 export const underReview = 'This igloo is under review by IT. You can’t open, start, delete or share it until IT releases it.'
 
+/** An igloo that runs although a setup step of its repository failed (spec §11.1). */
+export const setupFailed = (i: Pick<Igloo, 'status' | 'setup'>) => i.status === 'running' && i.setup?.state === 'failed'
+
 /** The badge: the status, or Host unavailable while its node is offline (spec §15.3). */
-export const badgeOf = (i: Igloo): { label: string; tone: ReturnType<typeof statusTone> } =>
-  i.host_unavailable ? { label: 'Host unavailable', tone: 'danger' } : { label: statusLabel(i.status), tone: statusTone(i.status) }
+export const badgeOf = (i: Pick<Igloo, 'status' | 'setup' | 'host_unavailable'>): { label: string; tone: ReturnType<typeof statusTone> } =>
+  i.host_unavailable
+    ? { label: 'Host unavailable', tone: 'danger' }
+    : setupFailed(i)
+      ? { label: `${statusLabel(i.status)} (setup failed)`, tone: 'danger' }
+      : { label: statusLabel(i.status), tone: statusTone(i.status) }
 
 /** What the owner reads while their igloo's server is down. */
 export const hostDown =
@@ -233,8 +240,12 @@ export function waitText(position: number, until: string): string {
   return `${position > 0 ? `Position ${position} in the queue. ` : ''}It gives up at ${at} if no room frees up.`
 }
 
+/** Its repository's setup steps still run, or are about to (spec §11.1). */
+const settingUp = (i: Partial<Pick<Igloo, 'setup'>>) => i.setup?.state === 'pending' || i.setup?.state === 'running'
+
 /** How often the dashboard asks again (spec §29): 2 s while anything is on its way, else 30 s. */
-export const pollEvery = (igloos: { status: IglooStatus; waiting?: unknown }[]) => (igloos.some((i) => busy(i.status) || i.waiting) ? 2000 : 30_000)
+export const pollEvery = (igloos: ({ status: IglooStatus; waiting?: unknown } & Partial<Pick<Igloo, 'setup'>>)[]) =>
+  igloos.some((i) => busy(i.status) || i.waiting || (i.status === 'running' && settingUp(i))) ? 2000 : 30_000
 
 const sectionNames = ['Running', 'Saved', 'Archived', 'Quarantined'] as const
 
