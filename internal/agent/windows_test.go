@@ -273,8 +273,8 @@ func TestIgluLearnsThatAWindowsIglooHasNothingYet(t *testing.T) {
 	w, m, post := windowsIgloo(t)
 	fake, sum := fakeRDP(t)
 	w.Desktop = fake
-	if w.state().Held {
-		t.Error("an agent that just started says that it has everything")
+	if got := w.state().Missing; !slices.Equal(got, agentapi.DesktopParts) {
+		t.Errorf("an agent that just started lacks only %v", got)
 	}
 	code, body := post("/desktop", agentapi.Desktop{Password: "a-long-password-1!", Sudo: true})
 	if code != http.StatusOK || !strings.Contains(body, sum) {
@@ -284,15 +284,15 @@ func TestIgluLearnsThatAWindowsIglooHasNothingYet(t *testing.T) {
 		t.Errorf("the user has the password %q, admin %v", m.password, m.admin)
 	}
 	for path, in := range map[string]any{"/apply-config": agentapi.Config{}, "/apply-secrets": agentapi.Secrets{}, "/apply-data": agentapi.Data{}} {
-		if w.state().Held {
+		if len(w.state().Missing) == 0 {
 			t.Errorf("without %s the agent says that it has everything", path)
 		}
 		if code, body := post(path, in); code >= 300 {
 			t.Fatalf("%s: %d %s", path, code, body)
 		}
 	}
-	if !w.state().Held {
-		t.Error("the agent does not say that it has everything")
+	if got := w.state().Missing; len(got) > 0 {
+		t.Errorf("the agent says that it lacks %v", got)
 	}
 	if apps := w.apps(t.Context()); len(apps) != 1 || apps[0].App != "desktop" || !apps[0].Active {
 		t.Errorf("apps %+v", apps)

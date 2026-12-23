@@ -269,7 +269,7 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 	until(t, time.Minute, "the agent does not answer", func() error { return c.Heartbeat(ctx) })
 	st, err := c.Status(ctx)
 	must(t, err)
-	if st.Version != "v1.0.0" || st.Desktop == nil || st.Desktop.Held || st.DiskTotal == 0 || st.DiskUsed == 0 {
+	if st.Version != "v1.0.0" || st.Desktop == nil || len(st.Desktop.Missing) != 4 || st.DiskTotal == 0 || st.DiskUsed == 0 {
 		t.Errorf("status %+v", st)
 	}
 
@@ -491,7 +491,7 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 		})
 		st, err := c.Status(ctx)
 		must(t, err)
-		if !st.Desktop.Held {
+		if len(st.Desktop.Missing) > 0 {
 			t.Errorf("the agent says that it lacks something: %+v", st.Desktop)
 		}
 		res, err := c.TestData(ctx, "risk")
@@ -512,7 +512,7 @@ func TestTheAgentOnARealWindowsMachine(t *testing.T) {
 		until(t, time.Minute, "the new agent does not answer", func() error { return is(ctx, c, "v1.1.0") })
 		st, err := c.Status(ctx)
 		must(t, err)
-		if st.Desktop.Held {
+		if len(st.Desktop.Missing) != 4 {
 			t.Error("a new agent says that it has what only the old one was given")
 		}
 		until(t, 3*time.Minute, "the check after the update does not end", func() error {

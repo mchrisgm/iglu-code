@@ -1124,13 +1124,13 @@ var globalSettings = []Definition{
 		EnvSeed: "IGLU_GUACD", FourEyes: &yes, // it is given every igloo's desktop password
 	},
 	{
-		Key:   "desktop.recordings_path",
-		Label: "Desktop recordings folder",
-		Help: "The absolute path of the folder where guacd writes recorded desktop sessions, for people whose policies ask for recording. Iglu and guacd must both reach it by this path. " +
-			"Put it on an encrypted volume, and with several Iglu servers on one they share. While it is empty, a desktop that must be recorded does not open. Earlier recordings stay in their old folder.",
+		Key:   "desktop.shared_path",
+		Label: "Folder shared with guacd",
+		Help: "The absolute path of a folder where guacd writes recorded desktop sessions, and where files wait on their way between a browser and a Windows igloo. Iglu and guacd must both reach it by this path and run as the same user. " +
+			"Put it on an encrypted volume of its own, and with several Iglu servers on one they share. While it is empty, a desktop that must be recorded does not open, and no files move. Earlier recordings stay in their old folder.",
 		Type: TypeString, Pattern: `^$|^/[^\x00]{0,1000}$`, Default: "",
 		Category: "integrations", Subcategory: "Guacamole", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
-		EnvSeed: "IGLU_RECORDINGS_PATH", FourEyes: &yes, // it names where files are written
+		EnvSeed: "IGLU_DESKTOP_PATH", FourEyes: &yes, // it names where files are written
 	},
 	{
 		Key:   "windows.licensing_model",

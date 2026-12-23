@@ -4287,9 +4287,9 @@ Remote desktop gateway. The host name and port of guacd, Apache Guacamole's gate
 | Since | 0.1.0 |
 | First-start value from | the `IGLU_GUACD` environment variable |
 
-### `desktop.recordings_path`
+### `desktop.shared_path`
 
-Desktop recordings folder. The absolute path of the folder where guacd writes recorded desktop sessions, for people whose policies ask for recording. Iglu and guacd must both reach it by this path. Put it on an encrypted volume, and with several Iglu servers on one they share. While it is empty, a desktop that must be recorded does not open. Earlier recordings stay in their old folder.
+Folder shared with guacd. The absolute path of a folder where guacd writes recorded desktop sessions, and where files wait on their way between a browser and a Windows igloo. Iglu and guacd must both reach it by this path and run as the same user. Put it on an encrypted volume of its own, and with several Iglu servers on one they share. While it is empty, a desktop that must be recorded does not open, and no files move. Earlier recordings stay in their old folder.
 
 | | |
 |---|---|
@@ -4302,7 +4302,7 @@ Desktop recordings folder. The absolute path of the folder where guacd writes re
 | Needs a second approver | yes |
 | Sensitive | no |
 | Since | 0.1.0 |
-| First-start value from | the `IGLU_RECORDINGS_PATH` environment variable |
+| First-start value from | the `IGLU_DESKTOP_PATH` environment variable |
 
 ## Privacy & records
 

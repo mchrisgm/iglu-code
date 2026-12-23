@@ -12,11 +12,9 @@ CREATE TABLE vm_credentials (
 );
 
 -- An open desktop is a row of tunnels too, checked, killed, metered and kept in
--- the same way. sign_in is the id_hash of the browser session that opened it:
--- the desktop ends when that does. No foreign key, as the record outlives it.
+-- the same way.
 ALTER TABLE tunnels DROP CONSTRAINT tunnels_kind_check,
-    ADD CONSTRAINT tunnels_kind_check CHECK (kind IN ('tunnel', 'ssh', 'desktop')),
-    ADD COLUMN sign_in bytea;
+    ADD CONSTRAINT tunnels_kind_check CHECK (kind IN ('tunnel', 'ssh', 'desktop'));
 
 -- The desktops that were recorded (audit.session_recording): one row for each
 -- file that guacd wrote. The id is the tunnel's.
@@ -58,6 +56,6 @@ DROP TABLE desktop_sessions;
 DROP FUNCTION desktop_file_gone;
 DROP TABLE desktop_files_gone;
 DELETE FROM tunnels WHERE kind = 'desktop';
-ALTER TABLE tunnels DROP CONSTRAINT tunnels_kind_check, DROP COLUMN sign_in,
+ALTER TABLE tunnels DROP CONSTRAINT tunnels_kind_check,
     ADD CONSTRAINT tunnels_kind_check CHECK (kind IN ('tunnel', 'ssh'));
 DROP TABLE vm_credentials;

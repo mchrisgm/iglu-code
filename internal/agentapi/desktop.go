@@ -40,13 +40,24 @@ type DesktopReady struct {
 
 // DesktopState is the part of GET /status that only a Windows igloo has.
 type DesktopState struct {
-	// Held says that the agent has the password and what else Iglu gave it. It
-	// keeps those in memory only, so they are gone when Windows or the agent
-	// starts again, and Iglu gives them again.
-	Held bool `json:"held"`
+	// Missing is what Iglu has yet to give of DesktopParts. The agent keeps
+	// them in memory only, so they are gone when Windows or the agent starts
+	// again, and Iglu gives them again.
+	Missing []string `json:"missing,omitempty"`
 	// Drives says what went wrong with attached network drives, by slug.
 	Drives map[string]string `json:"drives,omitempty"`
 }
+
+// The parts that a Windows igloo is given.
+const (
+	DesktopPassword = "password"
+	DesktopConfig   = "config"
+	DesktopSecrets  = "secrets"
+	DesktopData     = "data"
+)
+
+// DesktopParts are all of them.
+var DesktopParts = []string{DesktopPassword, DesktopConfig, DesktopSecrets, DesktopData}
 
 // DesktopTimeout bounds POST /desktop: Windows starts its remote desktop service
 // some time after the agent.

@@ -13,7 +13,7 @@ import (
 
 const closeLostTunnels = `-- name: CloseLostTunnels :many
 UPDATE tunnels SET closed_at = seen_at, close_reason = 'server_stopped'
-WHERE closed_at IS NULL AND seen_at < $1 RETURNING id, user_id, igloo_id, token_id, site_id, port, opened_at, seen_at, closed_at, close_reason, bytes_in, bytes_out, killed_at, kind, ssh_key_id, sign_in
+WHERE closed_at IS NULL AND seen_at < $1 RETURNING id, user_id, igloo_id, token_id, site_id, port, opened_at, seen_at, closed_at, close_reason, bytes_in, bytes_out, killed_at, kind, ssh_key_id
 `
 
 // Ends the tunnels of a server that stopped without closing them.
@@ -42,7 +42,6 @@ func (q *Queries) CloseLostTunnels(ctx context.Context, before pgtype.Timestampt
 			&i.KilledAt,
 			&i.Kind,
 			&i.SshKeyID,
-			&i.SignIn,
 		); err != nil {
 			return nil, err
 		}
@@ -82,8 +81,8 @@ func (q *Queries) CloseTunnel(ctx context.Context, arg CloseTunnelParams) (int64
 }
 
 const insertTunnel = `-- name: InsertTunnel :one
-INSERT INTO tunnels (kind, user_id, igloo_id, token_id, ssh_key_id, sign_in, site_id, port, opened_at, seen_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9) RETURNING id
+INSERT INTO tunnels (kind, user_id, igloo_id, token_id, ssh_key_id, site_id, port, opened_at, seen_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8) RETURNING id
 `
 
 type InsertTunnelParams struct {
@@ -92,7 +91,6 @@ type InsertTunnelParams struct {
 	IglooID  pgtype.UUID
 	TokenID  pgtype.UUID
 	SshKeyID pgtype.UUID
-	SignIn   []byte
 	SiteID   pgtype.UUID
 	Port     pgtype.Int4
 	Now      pgtype.Timestamptz
@@ -105,7 +103,6 @@ func (q *Queries) InsertTunnel(ctx context.Context, arg InsertTunnelParams) (pgt
 		arg.IglooID,
 		arg.TokenID,
 		arg.SshKeyID,
-		arg.SignIn,
 		arg.SiteID,
 		arg.Port,
 		arg.Now,
@@ -183,7 +180,7 @@ func (q *Queries) MarkIgloosUsed(ctx context.Context, arg MarkIgloosUsedParams) 
 }
 
 const openTunnel = `-- name: OpenTunnel :one
-SELECT id, user_id, igloo_id, token_id, site_id, port, opened_at, seen_at, closed_at, close_reason, bytes_in, bytes_out, killed_at, kind, ssh_key_id, sign_in FROM tunnels WHERE id = $1 AND closed_at IS NULL
+SELECT id, user_id, igloo_id, token_id, site_id, port, opened_at, seen_at, closed_at, close_reason, bytes_in, bytes_out, killed_at, kind, ssh_key_id FROM tunnels WHERE id = $1 AND closed_at IS NULL
 `
 
 func (q *Queries) OpenTunnel(ctx context.Context, id pgtype.UUID) (Tunnel, error) {
@@ -205,7 +202,6 @@ func (q *Queries) OpenTunnel(ctx context.Context, id pgtype.UUID) (Tunnel, error
 		&i.KilledAt,
 		&i.Kind,
 		&i.SshKeyID,
-		&i.SignIn,
 	)
 	return i, err
 }

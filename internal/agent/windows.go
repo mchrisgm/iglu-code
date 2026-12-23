@@ -52,12 +52,9 @@ type Windows struct {
 	cfg      agentapi.Config
 	secrets  []agentapi.Secret
 	sources  []agentapi.DataSource
-	given    map[string]bool   // what Iglu gave since the agent started, of windowsParts
+	given    map[string]bool   // what Iglu gave since the agent started, of agentapi.DesktopParts
 	drives   map[string]string // what went wrong with drives, by slug
 }
-
-// windowsParts are what Iglu gives a Windows igloo that is only in memory.
-var windowsParts = []string{"password", "config", "secrets", "data"}
 
 // Machine is Windows itself.
 type Machine interface {
@@ -109,13 +106,13 @@ func (w *Windows) routes(s *Server, mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST /desktop", w.setDesktop)
 	mux.HandleFunc("POST /apply-config", func(rw http.ResponseWriter, r *http.Request) {
-		give(w, rw, r, 4<<20, "config", w.applyConfig, func(c agentapi.Config) { w.cfg = c })
+		give(w, rw, r, 4<<20, agentapi.DesktopConfig, w.applyConfig, func(c agentapi.Config) { w.cfg = c })
 	})
 	mux.HandleFunc("POST /apply-secrets", func(rw http.ResponseWriter, r *http.Request) {
-		give(w, rw, r, 1<<20, "secrets", w.applySecrets, func(in agentapi.Secrets) { w.secrets = in.Secrets })
+		give(w, rw, r, 1<<20, agentapi.DesktopSecrets, w.applySecrets, func(in agentapi.Secrets) { w.secrets = in.Secrets })
 	})
 	mux.HandleFunc("POST /apply-data", func(rw http.ResponseWriter, r *http.Request) {
-		give(w, rw, r, 1<<20, "data", w.applyData, func(d agentapi.Data) { w.sources = d.Sources })
+		give(w, rw, r, 1<<20, agentapi.DesktopData, w.applyData, func(d agentapi.Data) { w.sources = d.Sources })
 	})
 	mux.HandleFunc("POST /apps/apply", w.applyApps)
 	mux.HandleFunc("POST /patch", w.update(s))
@@ -141,7 +138,7 @@ func give[T any](w *Windows, rw http.ResponseWriter, r *http.Request, most int64
 		w.keep(part, func() { set(in) })
 		err = w.setVars()
 	}
-	if err == nil && part == "data" {
+	if err == nil && part == agentapi.DesktopData {
 		go w.connect(context.WithoutCancel(r.Context()))
 	}
 	var refused bad
@@ -151,7 +148,7 @@ func give[T any](w *Windows, rw http.ResponseWriter, r *http.Request, most int64
 	case err != nil:
 		slog.Error("what Iglu gave was not applied", "event", "agent.apply_failed", "part", part, "error", err.Error())
 		http.Error(rw, "the "+part+" could not be applied", http.StatusInternalServerError)
-	case part == "config":
+	case part == agentapi.DesktopConfig:
 		rw.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(rw).Encode(agentapi.Applied{Restarted: []string{}})
 	default:
@@ -174,9 +171,11 @@ func (w *Windows) keep(part string, set func()) {
 func (w *Windows) state() *agentapi.DesktopState {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	st := &agentapi.DesktopState{Held: true, Drives: maps.Clone(w.drives)}
-	for _, p := range windowsParts {
-		st.Held = st.Held && w.given[p]
+	st := &agentapi.DesktopState{Drives: maps.Clone(w.drives)}
+	for _, p := range agentapi.DesktopParts {
+		if !w.given[p] {
+			st.Missing = append(st.Missing, p)
+		}
 	}
 	return st
 }
@@ -202,7 +201,7 @@ func (w *Windows) setDesktop(rw http.ResponseWriter, r *http.Request) {
 	w.applying.Lock()
 	err := w.Machine.Account(r.Context(), agentapi.DesktopUser, in.Password, in.Sudo)
 	if err == nil {
-		w.keep("password", func() { w.password = in.Password })
+		w.keep(agentapi.DesktopPassword, func() { w.password = in.Password })
 	}
 	w.applying.Unlock()
 	var sum string

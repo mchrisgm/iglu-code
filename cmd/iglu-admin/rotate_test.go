@@ -146,7 +146,7 @@ func TestEveryBinaryColumnIsRotatedOrIsNotSealed(t *testing.T) {
 		"identities.refresh_token": own, "ado_push_links.refresh_token": own, "break_glass.totp_secret_enc": own,
 		"internal_ca.key_sealed": own, "igloos.agent_control_sealed": own,
 		"audit_events.actor_display_enc": person, "audit_events.ip_enc": person, "audit_events.user_agent_enc": person,
-		"audit_events.actor_upn_hmac": hash, "site_blobs.sha256": hash, "tunnels.sign_in": hash,
+		"audit_events.actor_upn_hmac": hash, "site_blobs.sha256": hash,
 		"idempotency_keys.body": plain, "config_signing_keys.public_key": plain, "config_imports.bundle": plain, "tutorial_images.data": plain, "live_relay.snapshot": plain,
 		// Used within minutes of its sealing, by the same server.
 		"restore_drill_samples.control_sealed": "erased when the drill ends",

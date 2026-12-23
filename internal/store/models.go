@@ -2033,7 +2033,6 @@ type Tunnel struct {
 	KilledAt    pgtype.Timestamptz
 	Kind        string
 	SshKeyID    pgtype.UUID
-	SignIn      []byte
 }
 
 type TutorialImage struct {

@@ -1,6 +1,6 @@
 -- name: InsertTunnel :one
-INSERT INTO tunnels (kind, user_id, igloo_id, token_id, ssh_key_id, sign_in, site_id, port, opened_at, seen_at)
-VALUES (@kind, @user_id, @igloo_id, @token_id, @ssh_key_id, @sign_in, @site_id, @port, @now, @now) RETURNING id;
+INSERT INTO tunnels (kind, user_id, igloo_id, token_id, ssh_key_id, site_id, port, opened_at, seen_at)
+VALUES (@kind, @user_id, @igloo_id, @token_id, @ssh_key_id, @site_id, @port, @now, @now) RETURNING id;
 
 -- name: SaveTunnels :exec
 -- The bytes so far of the tunnels a server holds, and that it still does.
