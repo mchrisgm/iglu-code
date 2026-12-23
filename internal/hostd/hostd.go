@@ -64,6 +64,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /adopt_guest", s.adoptGuest)
 	mux.HandleFunc("POST /view_files", s.viewFiles)
 	mux.HandleFunc("POST /set_services", s.setServices)
+	mux.HandleFunc("POST /storage_encryption_check", s.storageEncryptionCheck)
 	return mux
 }
 
