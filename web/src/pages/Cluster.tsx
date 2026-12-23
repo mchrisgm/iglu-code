@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ApiError, getJSON, sendJSON } from '../api/client'
 import { Button, Checkbox, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
-import { drainText, nodeLoadText, recoverText, nodeState, parseLabels, seenText, type ClusterNode, type ClusterNodes, type NodeIgloo, type Orphan } from './clusterView'
+import { drainText, hostdText, nodeLoadText, recoverText, nodeState, parseLabels, seenText, type ClusterNode, type ClusterNodes, type NodeIgloo, type Orphan } from './clusterView'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 
@@ -76,6 +76,7 @@ export function Cluster() {
                     <span>Labels: {n.labels.length > 0 ? n.labels.join(', ') : 'none'}</span>
                     <span>Storage: {n.storage_ids.length > 0 ? n.storage_ids.join(', ') : 'none'}</span>
                     <span>{seenText(n.last_seen)}</span>
+                    {hostdText(n) && <span>{hostdText(n)}</span>}
                   </div>
                   {n.state_reason && <div className="rows__meta">{n.state_reason}</div>}
                   {n.state === 'draining' && (

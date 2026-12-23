@@ -145,6 +145,17 @@ func TestReadyzRunsTheOneCheckALoadBalancerNeeds(t *testing.T) {
 	}
 }
 
+func TestReadyzSendsTheLoadBalancerAwayFromAServerThatLeaves(t *testing.T) {
+	leaving := false
+	s := New(Config{Checks: map[string]Check{"database": func(context.Context) error { return nil }}, Leaving: func() bool { return leaving }})
+	for _, want := range []int{200, 503} {
+		if rec := do(t, s, http.MethodGet, "/readyz?check=database"); rec.Code != want {
+			t.Errorf("leaving %v: %d, want %d", leaving, rec.Code, want)
+		}
+		leaving = true
+	}
+}
+
 func TestReadyzTreatsAPanickingCheckAsFailing(t *testing.T) {
 	s := New(Config{Checks: map[string]Check{"database": func(context.Context) error { panic("boom") }}})
 	rec := do(t, s, http.MethodGet, "/readyz")

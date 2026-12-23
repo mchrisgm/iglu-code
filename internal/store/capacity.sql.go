@@ -131,7 +131,7 @@ func (q *Queries) CapacityHistory(ctx context.Context, arg CapacityHistoryParams
 }
 
 const capacityNodes = `-- name: CapacityNodes :many
-SELECT node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, state, state_reason, state_at, labels, gpus, storage_ids, shared_storage_ids, template_vmids, last_seen, drain_at, drain_note, recover_at FROM capacity_nodes ORDER BY node
+SELECT node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, state, state_reason, state_at, labels, gpus, storage_ids, shared_storage_ids, template_vmids, last_seen, drain_at, drain_note, recover_at, hostd_version, hostd_error FROM capacity_nodes ORDER BY node
 `
 
 func (q *Queries) CapacityNodes(ctx context.Context) ([]CapacityNode, error) {
@@ -163,6 +163,8 @@ func (q *Queries) CapacityNodes(ctx context.Context) ([]CapacityNode, error) {
 			&i.DrainAt,
 			&i.DrainNote,
 			&i.RecoverAt,
+			&i.HostdVersion,
+			&i.HostdError,
 		); err != nil {
 			return nil, err
 		}
@@ -213,7 +215,7 @@ func (q *Queries) ClusterCommitment(ctx context.Context) (ClusterCommitmentRow, 
 
 const clusterNodes = `-- name: ClusterNodes :many
 SELECT n.node, n.cores, n.memory_mb, n.storage_gb, n.storage_used_gb, n.labels, n.gpus, n.storage_ids, n.last_seen,
-       n.state_reason, n.state_at, n.drain_at, n.drain_note, n.recover_at,
+       n.state_reason, n.state_at, n.drain_at, n.drain_note, n.recover_at, n.hostd_version, n.hostd_error,
        (count(i.id) FILTER (WHERE i.status IN ('running', 'stopped', 'saved', 'moving', 'starting', 'configuring', 'stopping', 'saving', 'restoring', 'quarantined')))::int AS to_move,
        (CASE WHEN n.last_seen IS NULL OR n.last_seen < $1 THEN 'offline' ELSE n.state END)::text AS state,
        count(i.id)::int AS igloos,
@@ -239,6 +241,8 @@ type ClusterNodesRow struct {
 	DrainAt           pgtype.Timestamptz
 	DrainNote         string
 	RecoverAt         pgtype.Timestamptz
+	HostdVersion      string
+	HostdError        string
 	ToMove            int32
 	State             string
 	Igloos            int32
@@ -273,6 +277,8 @@ func (q *Queries) ClusterNodes(ctx context.Context, offlineBefore pgtype.Timesta
 			&i.DrainAt,
 			&i.DrainNote,
 			&i.RecoverAt,
+			&i.HostdVersion,
+			&i.HostdError,
 			&i.ToMove,
 			&i.State,
 			&i.Igloos,
@@ -645,7 +651,7 @@ func (q *Queries) LatestCapacitySample(ctx context.Context) (CapacitySample, err
 }
 
 const lockCapacityNodes = `-- name: LockCapacityNodes :many
-SELECT node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, state, state_reason, state_at, labels, gpus, storage_ids, shared_storage_ids, template_vmids, last_seen, drain_at, drain_note, recover_at FROM capacity_nodes WHERE online ORDER BY node FOR UPDATE
+SELECT node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, state, state_reason, state_at, labels, gpus, storage_ids, shared_storage_ids, template_vmids, last_seen, drain_at, drain_note, recover_at, hostd_version, hostd_error FROM capacity_nodes WHERE online ORDER BY node FOR UPDATE
 `
 
 // The online nodes, locked for an admission check (spec §12.9 "No races").
@@ -678,6 +684,8 @@ func (q *Queries) LockCapacityNodes(ctx context.Context) ([]CapacityNode, error)
 			&i.DrainAt,
 			&i.DrainNote,
 			&i.RecoverAt,
+			&i.HostdVersion,
+			&i.HostdError,
 		); err != nil {
 			return nil, err
 		}

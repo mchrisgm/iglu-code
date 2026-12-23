@@ -38,6 +38,8 @@ type Input struct {
 	Temporary []Temporary
 	// Ceilings cap numbers and enums whatever a policy says (spec §5.3 step 5).
 	Ceilings map[string]json.RawMessage
+	// Flags hold features back from a release channel (spec §15.4).
+	Flags []Flag
 }
 
 // Override sets fields for one person (spec §5.1). It comes after every
@@ -120,6 +122,9 @@ func Compute(defs []registry.Definition, in Input) (map[string]Field, error) {
 			return nil, fmt.Errorf("entitlements: %s: %w", def.Key, err)
 		}
 		out[def.Key] = f
+	}
+	if err := holdBack(out, in.Flags); err != nil {
+		return nil, err
 	}
 	return out, crossField(out)
 }

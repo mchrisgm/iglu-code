@@ -35,6 +35,8 @@ type mockEditors struct {
 	done  map[string]bool
 	// own is each mock igloo's editor settings, by its address.
 	own map[netip.AddrPort]*agentapi.FakeSettings
+	// agents are the agents in the mock igloos, by their address.
+	agents map[netip.AddrPort]*agentapi.FakeAgent
 }
 
 // dial is mockDial with the editor information, the settings, the jobs and the setup
@@ -51,6 +53,13 @@ func (m *mockEditors) dial(addr netip.AddrPort, fingerprint, token string) igloo
 		m.own[addr] = agentapi.NewFakeSettings()
 	}
 	a.Own = m.own[addr]
+	if m.agents == nil {
+		m.agents = map[netip.AddrPort]*agentapi.FakeAgent{}
+	}
+	if m.agents[addr] == nil {
+		m.agents[addr] = agentapi.NewFakeAgent(mockOldRelease)
+	}
+	a.Agent = m.agents[addr]
 	return a
 }
 

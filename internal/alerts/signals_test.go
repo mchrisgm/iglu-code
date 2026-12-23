@@ -131,6 +131,12 @@ func TestEachBuiltInRule(t *testing.T) {
 			"Has had no new backup for 49 hours, though it should be backed up."},
 		{"restore-drill-failed", func(t *testing.T, f *fixture) { f.drill(t, "passed") }, func(t *testing.T, f *fixture) { f.drill(t, "passed", "failed", "passed") },
 			"1 of 3 backups did not come back in the last restore drill."},
+		{"agent-rollout-paused", func(t *testing.T, f *fixture) {
+			f.exec(t, `INSERT INTO agent_rollouts (version, paused_reason) VALUES ('v1.5.0', 'Month end')`) // a person did
+		}, func(t *testing.T, f *fixture) {
+			f.exec(t, `UPDATE agent_rollouts SET paused_reason = '1 of the 1 igloos it reached have no working new agent.', paused_at = $1`, f.now)
+			f.exec(t, `INSERT INTO agent_rollout_igloos (version, igloo_id, from_version, ok) VALUES ('v1.5.0', $1, 'v1.4.0', false)`, f.igloo)
+		}, "The rollout of the agent v1.5.0 is paused. 1 of the 1 igloos it reached have no working new agent."},
 		{"credential-spike", many(git, 30), many(git, 1), "Asked for Git credentials 31 times in 10 minutes."},
 		{"login-anomalies", func(t *testing.T, f *fixture) {
 			for range 5 {

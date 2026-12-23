@@ -11,6 +11,13 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Upgrades (§15.4): `iglu-admin upgrade` checks a new release, backs up, installs it on a server and goes
+  back by itself when it does not work. Servers of the last release keep running meanwhile. New agents,
+  editor extensions and `iglu-hostd` reach igloos and nodes by themselves, signed with your own key and
+  in stages, from **Admin → Upgrades**. The same page turns newer features on or off for groups on the
+  stable or the preview channel. Read [Upgrading](docs/admin/upgrading.md). **Make a release key, then
+  rebuild your templates and install `iglu-hostd` by hand once more**: only programs that were built with the key take
+  updates.
 - High availability and disaster recovery (§15.3): two or more Iglu servers can share one database. One
   leads and the others take over within seconds, consoles and limits are shared, and **Admin → System
   status** lists them. Read [High availability](docs/admin/high-availability.md). Every week Iglu

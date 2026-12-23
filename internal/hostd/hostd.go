@@ -20,6 +20,7 @@ import (
 	"sync"
 
 	"github.com/mchrisgm/iglu-code/internal/hostapi"
+	"github.com/mchrisgm/iglu-code/internal/release"
 )
 
 // Server answers Iglu's calls.
@@ -40,6 +41,12 @@ type Server struct {
 	// Probe checks a mounted drive still answers (Statfs outside tests); nil
 	// reports none stale.
 	Probe func(path string) (free uint64, err error)
+
+	// Update replaces iglu-hostd with a newer one (spec §15.4), which must
+	// answer at Addr; Leave then ends this one, and systemd starts the new one.
+	Update release.Program
+	Addr   string
+	Leave  func()
 
 	probes probes
 
@@ -65,6 +72,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /view_files", s.viewFiles)
 	mux.HandleFunc("POST /set_services", s.setServices)
 	mux.HandleFunc("POST /storage_encryption_check", s.storageEncryptionCheck)
+	mux.HandleFunc("POST /version", s.version)
+	mux.HandleFunc("POST /update", s.update)
 	return mux
 }
 

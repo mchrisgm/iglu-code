@@ -122,6 +122,7 @@ var Signals = []Signal{
 	{"quota_pressure", "Use of a team's pooled quota", "percent", nil, aboutGroup, week, toOwners, quotaPressure},
 	{"backup_gap", "Time an igloo went without a backup", "hours", nil, aboutIgloo, 0, toAdmins, backupGaps},
 	{"restore_drill", "Backups that failed the last restore drill", "count", nil, []string{ActAlert}, 0, toAdmins, failedDrills},
+	{"agent_rollout", "Igloos without a working new agent, once the rollout paused", "count", nil, []string{ActAlert}, 0, toAdmins, pausedRollouts},
 	{"job_runtime", "Time a job has been running", "hours", nil, aboutIgloo, 0, toSecurity, longJobs},
 }
 
@@ -470,6 +471,20 @@ func failedDrills(ctx context.Context, r *reading) ([]finding, error) {
 		summary = fmt.Sprintf("%d of %d backups did not come back in the last restore drill.", d.Failed, d.Tried)
 	}
 	return []finding{{key: "drill:" + d.ID.String(), value: failed, last: d.FinishedAt.Time, summary: summary}}, nil
+}
+
+// pausedRollouts finds the agent rollout that Iglu paused (spec §15.4): one
+// alert each time it does.
+func pausedRollouts(ctx context.Context, r *reading) ([]finding, error) {
+	ro, err := r.q.StoppedRollout(ctx)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil || float64(ro.Failed) <= r.rule.Threshold {
+		return nil, err
+	}
+	return []finding{{key: "rollout:" + ro.Version + ro.PausedAt.Time.Format(time.RFC3339), value: float64(ro.Failed), last: ro.PausedAt.Time,
+		summary: "The rollout of the agent " + ro.Version + " is paused. " + ro.PausedReason}}, nil
 }
 
 func longJobs(ctx context.Context, r *reading) ([]finding, error) {

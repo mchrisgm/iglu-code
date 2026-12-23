@@ -155,8 +155,9 @@ template it builds (see [templates](templates.md)):
   store, so the agent installs the addin, with `jsonlite` and `rstudioapi` from the
   firm's CRAN profile, into each R version it applies.
 
-New versions arrive with template rebuilds. Pushing them to running igloos waits for
-the staged agent rollout (§15.4, P2).
+New versions arrive with template rebuilds, and in running igloos with the [agent
+rollout](upgrading.md#agents): the agent checks their signatures and installs them before it starts
+as the new agent. An editor that is open uses the new extension after it is reloaded.
 
 ## Which extensions may be installed
 

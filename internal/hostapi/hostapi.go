@@ -517,7 +517,11 @@ func (c *Client) call(ctx context.Context, action string, in, out any) error {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := c.http.Do(req)
+	return send(c.http, req, out)
+}
+
+func send(hc *http.Client, req *http.Request, out any) error {
+	resp, err := hc.Do(req)
 	if err != nil {
 		return err
 	}

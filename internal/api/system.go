@@ -2,11 +2,11 @@ package api
 
 import (
 	"context"
-	"runtime/debug"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/mchrisgm/iglu-code/internal/release"
 	"github.com/mchrisgm/iglu-code/internal/servers"
 	"github.com/mchrisgm/iglu-code/internal/workers"
 )
@@ -81,18 +81,5 @@ func systemServer(i servers.Instance, now time.Time) SystemServer {
 	return out
 }
 
-// Version is Iglu's version as the Go toolchain stamped it: the module
-// version, or the commit for a build from a checkout.
-func Version() string {
-	info, ok := debug.ReadBuildInfo()
-	if !ok {
-		return "unknown"
-	}
-	v := info.Main.Version
-	for _, s := range info.Settings {
-		if s.Key == "vcs.revision" && (v == "" || v == "(devel)") && len(s.Value) >= 12 {
-			v = "commit " + s.Value[:12]
-		}
-	}
-	return v
-}
+// Version is Iglu's version.
+func Version() string { return release.Version() }

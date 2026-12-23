@@ -134,7 +134,7 @@ iglu-hostd that has the `iglu_gateway` table, replaces the elements of the nft s
 `iglu_services` with the IPSet's (`set_services`). The nft set follows the IPSet:
 **an address you add by hand goes in the IPSet, not in the nft file**, or the next pass
 removes it from the gateway. An entry that a `nomatch` entry overlaps, an alias and an
-IPv6 address are left out. Upgrade iglu-hostd on the nodes with the server.
+IPv6 address are left out. This needs the `iglu-hostd` of the same release on the nodes.
 
 What stays by hand:
 

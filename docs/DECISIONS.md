@@ -7468,7 +7468,7 @@ Slice 9g.
   Jupyter kernels, through the same proxy and CRAN profile. A failure is logged
   (`agent.addin_missing`), not reported: R works without it.
 - **Pushing new versions to running igloos** needs the staged agent rollout (§15.4),
-  which is P2. Until then new versions come with template rebuilds.
+  which is P2. Until then new versions come with template rebuilds. (Built since: D-907.)
 
 ## D-330: hosted sites, web names and what caps them (§24.3–24.5)
 
@@ -11515,3 +11515,80 @@ flags of an unprivileged container; and a container takes new flags only when it
   D-826. The runbook grants it for the recovery and takes it away afterwards.
 - **Not tried against a real Proxmox or Proxmox Backup Server.** The guide asks for a rehearsal, which is also the only
   honest measurement of the recovery time.
+
+## D-906: Signed programs for igloos and nodes (§15.4)
+
+- **One Ed25519 key, made by the firm, compiled in.** `make build RELEASE_KEY=<file>` puts the public
+  half into every program and signs `iglu-agent`, `iglu-hostd` and the editor extensions. There is
+  no central release of Iglu that could hold a key for everybody. A program built without a key
+  takes no update.
+- **The signature covers the name, version, platform and checksum**, so an old or other program
+  cannot be passed off as the new one, and a program takes only versions newer than its own. Undoing
+  a bad agent means signing a newer one.
+- **The agent builds the download address itself** from the checksum and Iglu's internal address,
+  instead of taking "the new binary's URL" from the call. A call can then never send it elsewhere.
+- **Windows agents come with row 21.** The platform is part of the signature already.
+
+## D-907: The staged agent rollout (§15.4)
+
+- **Stages count igloos, rounded up**, so a small firm has a canary too. A stage lasts
+  `upgrades.rollout_stage_hours` from when its first igloo has a working new agent. At most ten
+  igloos update at the same time.
+- **An admin starts it.** Upgrading the servers and touching every igloo are two decisions.
+- **It pauses when more than 2% of the igloos it reached have no working new agent**, and raises the
+  alert `agent-rollout-paused`. "Health check" is the agent's own status, asked over the network: the
+  new version answers 2 minutes after it was put in place.
+- **The replaced program is the way back.** 90 seconds after an update it looks whether the new one
+  answers, and puts itself back if not, because nobody can reach an igloo without a working agent. A
+  systemd timer that stays enabled until then starts it, so an igloo that stops earlier is looked
+  after when it starts again. `iglu-hostd` does the same.
+- **At 100% it stays active** until the next rollout, so igloos that were stopped or restored get the
+  agent when they run.
+- **Nothing is sent while servers run different versions**, because the one that goes back would
+  find igloos with a newer agent than it offers.
+- **Editor extensions travel in the same call** and are signed for the same release (amends D-442).
+
+## D-908: iglu-hostd updates in maintenance, after the servers (§15.4)
+
+- The leading server sends the new `iglu-hostd` to a node in maintenance, once per maintenance: a
+  failure, or one that was sent and does not run, is for a person to look at. So a server has to work with the `iglu-hostd` of the release
+  before. The old advice, nodes first, is gone.
+- A cluster of one node cannot be drained, so its `iglu-hostd` is updated by hand.
+
+## D-909: Release channels and feature flags (§15.4)
+
+- **The channel is a policy field**, `upgrades.release_channel`, so groups get it as they get
+  everything else. Where policies disagree, preview wins.
+- **A flag names a policy field and can only take it away.** It holds the field at its off value for a
+  channel and gives nobody a feature that their policies do not. A flag counts as one more rule in the
+  explanation of where a value comes from.
+- **Features that exist already are on for both channels.** The next new feature can start with
+  preview only by one line in `internal/entitlements/flags.go`.
+- Flags are not in the configuration export and need no second admin: they belong to one
+  installation and a release, and switching one off must be quick.
+
+## D-910: `iglu-admin upgrade` (§15.4)
+
+- **It runs on each server, from the new release.** Only that one knows its own migrations and notes,
+  and a tool that reaches into every server over the network would need root on all of them.
+  `iglu-server` itself never replaces its program.
+- **Expand and contract is a rule with a test.** A migration that drops, renames or tightens
+  something carries `-- contract: vX.Y.Z`, the first release that no longer used it. A test fails
+  without it. An older server starts on a newer database unless an applied migration names a release
+  newer than itself, and `run` and `rollback` refuse where that would happen. Going back therefore
+  never restores a database.
+- **`.previous` is always the release that worked last.** An upgrade that was cut off, or that could not
+  go back, has to be undone with `rollback` before the next `run`, which would otherwise keep the broken
+  one. `rollback` can be run again wherever it or the upgrade stopped.
+- **Backups before the first server of a release:** the running server writes the configuration
+  bundle, since only it has the settings and keys loaded, and `iglu-admin` runs `pg_basebackup` or
+  the firm's own command.
+- **Ready means `/readyz` passes for 2 minutes in a row, within 5.** Checks that failed before the
+  upgrade do not count, or a broken Proxmox would send every upgrade back. The same rule holds with
+  one server and with several.
+- **A server that leaves says so first:** with others running, `/readyz` fails for 20 seconds before
+  it stops, so the load balancer drains it. Sockets that Iglu serves itself close with "service
+  restart"; editor and terminal streams that it only passes on are cut, which editors treat as a lost
+  connection and open again.
+- **The maintenance banner** is the status page's: planned maintenance now shows in the app from 15
+  minutes before. With several servers nobody is told, because nothing stops.

@@ -33,6 +33,7 @@ Commands:
   breakglass disable            Switch it off and end its sessions
   status post FLAGS             Post an incident or maintenance to the status page's static copy, even while Iglu is down
   emergency-stop FLAGS          Stop, or cut off, every igloo in a scope through the database and Proxmox, even while the web UI is down
+  upgrade check|run|rollback    Move this server to the release this program came with, or back (docs/admin/upgrading.md)
   dr check|bundle|point|restore Bring Iglu and its igloos back at the recovery site (docs/dr-runbook.md)
 
 rotate-keys, verify-audit, template import-scan, storage import-check,
@@ -40,10 +41,11 @@ internal-ca and breakglass read
 IGLU_DATABASE_URL and IGLU_ENC_KEYS from the environment, as iglu-server does;
 template register, orphans, runtimes export, resolver-config and gateway-config
 need IGLU_DATABASE_URL; verify-audit-archive needs neither;
-status post also stores the post when the database answers; emergency-stop
-and dr need both, and IGLU_PVE_TOKEN_SECRET.
+status post also stores the post when the database answers; upgrade needs both;
+emergency-stop and dr need both, and IGLU_PVE_TOKEN_SECRET.
 Run "iglu-admin template register -h", "iglu-admin template import-scan -h",
-"iglu-admin status post -h", "iglu-admin emergency-stop -h" or "iglu-admin dr" for more.
+"iglu-admin status post -h", "iglu-admin emergency-stop -h", "iglu-admin upgrade" or
+"iglu-admin dr" for more.
 `
 
 func main() {
@@ -94,6 +96,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 	}
 	if flags.NArg() >= 1 && flags.Arg(0) == "emergency-stop" {
 		return emergencyStop(ctx, flags.Args()[1:], getenv, stdin, stdout, stderr)
+	}
+	if flags.NArg() >= 1 && flags.Arg(0) == "upgrade" {
+		return upgradeIglu(ctx, flags.Args()[1:], getenv, stdin, stdout, stderr)
 	}
 	if flags.NArg() >= 1 && flags.Arg(0) == "dr" {
 		return dr(ctx, flags.Args()[1:], getenv, stdin, stdout, stderr)

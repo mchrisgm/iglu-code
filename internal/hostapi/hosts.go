@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -17,6 +18,8 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
+
+	"github.com/mchrisgm/iglu-code/internal/release"
 )
 
 // Host is one node's iglu-hostd as Iglu uses it. *Client is the real one;
@@ -38,6 +41,8 @@ type Host interface {
 	AdoptGuest(ctx context.Context, a Adopt) error
 	ViewFiles(ctx context.Context, v View) (Viewed, error)
 	CheckEncryption(ctx context.Context, c EncryptionCheck) (EncryptionReport, error)
+	Version(ctx context.Context) (string, error)
+	Update(ctx context.Context, f release.File, program io.Reader) error
 }
 
 // ErrNoHelper says a node has no iglu-hostd configured.
@@ -146,6 +151,9 @@ type Fake struct {
 	Snapshots func(node string) []SavePoints
 	// Unencrypted names storages and folders the encryption check finds open.
 	Unencrypted []string
+	// Versions are the versions of the nodes' iglu-hostd, by node; Update
+	// changes them.
+	Versions map[string]string
 }
 
 // NewFake returns an empty Fake.
@@ -323,6 +331,30 @@ func (f *Fake) savePoints(node string) []SavePoints {
 		return nil
 	}
 	return f.Snapshots(node)
+}
+
+func (n fakeOn) Version(context.Context) (string, error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.Versions[n.node], nil
+}
+
+// Version on the Fake itself, outside Hosts, answers for FakeNode.
+func (f *Fake) Version(ctx context.Context) (string, error) { return fakeOn{f, FakeNode}.Version(ctx) }
+
+func (n fakeOn) Update(_ context.Context, r release.File, _ io.Reader) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.Versions == nil {
+		n.Versions = map[string]string{}
+	}
+	n.Versions[n.node] = r.Version
+	return nil
+}
+
+// Update on the Fake itself, outside Hosts, updates FakeNode.
+func (f *Fake) Update(ctx context.Context, r release.File, program io.Reader) error {
+	return fakeOn{f, FakeNode}.Update(ctx, r, program)
 }
 
 func (n fakeOn) CheckEncryption(_ context.Context, c EncryptionCheck) (EncryptionReport, error) {

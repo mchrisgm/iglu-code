@@ -179,6 +179,7 @@ ids of their own that are not listed.
 | Admin Usage | `rates-add`, `rates-remove-confirm`, `rates-remove`, `rates-save`, `rates`, `usage-statement` |
 | Admins | `admins-last-action`, `admins-list` |
 | Ado Push | `ado-push-allow-button`, `ado-push-stop-button`, `ado-push-stop-confirm`, `profile-ado-push` |
+| Agent Rollouts | `upgrades-agent-failures`, `upgrades-agent-pause`, `upgrades-agent-resume`, `upgrades-agent-start`, `upgrades-agents` |
 | Alert Rules | `alert-rule-actions`, `alert-rule-edit`, `alert-rule-facts`, `alert-rule-form`, `alert-rule-save`, `alert-rule-signal`, `alert-rule-suggestion`, `alert-rule-threshold`, `alert-rules-list`, `alert-rules-new` |
 | Alerts | `alert-ack`, `alert-actions`, `alert-assignee`, `alert-close`, `alert-evidence`, `alert-facts`, `alert-handle`, `alert-note`, `alert-quarantine`, `alert-resolve`, `alert-status`, `alerts-counts`, `alerts-filters`, `alerts-list`, `alerts-rules-tab`, `alerts-tabs` |
 | Approvals | `approvals` |
@@ -215,6 +216,7 @@ ids of their own that are not listed.
 | Editor Settings | `editor-settings-clear`, `editor-settings-confirm-clear`, `editor-settings-download`, `editor-settings-locked`, `editor-settings-use`, `editor-settings-version`, `profile-editor-settings` |
 | Egress Sets | `egress-set-domain-list`, `egress-set-domains`, `egress-set-edit`, `egress-set-form`, `egress-set-owner`, `egress-set-save`, `egress-sets-list`, `egress-sets-new` |
 | Encryption | `encryption-check`, `encryption-items`, `encryption-status` |
+| Feature Flags | `upgrades-flags` |
 | File Viewer | `ops-file-viewer` |
 | First Day | `first-day-preview` |
 | Give Role | `assignment-eligible`, `assignment-group`, `assignment-person`, `assignment-role`, `assignment-save`, `assignment-scope-groups`, `assignment-scope-warning`, `assignment-scope` |
@@ -296,6 +298,7 @@ ids of their own that are not listed.
 | Tutorial Editor | `tutorial-add-step`, `tutorial-delete-confirm`, `tutorial-delete`, `tutorial-duplicate`, `tutorial-form`, `tutorial-history`, `tutorial-preview`, `tutorial-save` |
 | Tutorial Library | `tutorials-list`, `tutorials-new` |
 | Tutorial Player | `tutorial-answer`, `tutorial-back`, `tutorial-done`, `tutorial-exit`, `tutorial-next`, `tutorial-panel`, `tutorial-pause`, `tutorial-practice-status`, `tutorial-practice`, `tutorial-quiz`, `tutorial-result`, `tutorial-resume`, `tutorial-retry`, `tutorial-skip`, `tutorial-take-back` |
+| Upgrades | `upgrades-next`, `upgrades-now`, `upgrades-past` |
 | Usage | `usage-breakdown`, `usage-budget`, `usage-export`, `usage-filters`, `usage-igloos`, `usage-months`, `usage-rows`, `usage-tabs`, `usage-total` |
 | User Definitions | `users-build-saved` |
 | Users | `users-invitations`, `users-list`, `users-merge`, `users-saved-igloos`, `users-search` |

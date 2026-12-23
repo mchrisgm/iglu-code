@@ -32,7 +32,9 @@ export interface paths {
          * Readiness. Every dependency Iglu needs is working.
          * @description A load balancer in front of several Iglu servers asks for
          *     `?check=database`: a dependency that is down for all of them, such as
-         *     Proxmox, would otherwise take every server out of service.
+         *     Proxmox, would otherwise take every server out of service. A server
+         *     that is about to stop while others run answers 503 to every request,
+         *     with the one check `leaving`.
          */
         get: operations["getReadyz"];
         put?: never;
@@ -3463,6 +3465,30 @@ export interface paths {
          *     checks again after downloading.
          */
         get: operations["getRuntimeArtifact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/releases/{sha256}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An igloo's agent downloads the agent it is to become.
+         * @description Served only on the internal listener (spec §15.4). The agent sends its
+         *     token as a bearer token, from its igloo's address; anything else is a
+         *     bare 403. Only the agents that came with this Iglu are served, by
+         *     their SHA-256. The agent checks the signature before it asks, and the
+         *     checksum after.
+         */
+        get: operations["getReleaseProgram"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8895,6 +8921,148 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/upgrade/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show what runs, what the next release changes, and the last upgrades.
+         * @description Needs `upgrades.manage`. Iglu cannot look for releases itself. The
+         *     next one appears once `iglu-admin upgrade check` of that release ran
+         *     on a server (spec §15.4), with its release notes, its database
+         *     migrations, what is too old for it and what has to be done by hand.
+         */
+        get: operations["getUpgradeCheck"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/feature-flags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the features that can be held back from a release channel.
+         * @description Needs `upgrades.manage`. A group's policies put its members on the
+         *     `stable` or `preview` channel (`upgrades.release_channel`, spec §15.4).
+         *     A feature that is off for a channel is off for everybody on it,
+         *     whatever their policies give.
+         */
+        get: operations["listFeatureFlags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/feature-flags/{field}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Turn a feature on or off by release channel.
+         * @description Needs `upgrades.manage`. It takes effect on every server at once.
+         *     Audited as `feature_flag.update`.
+         */
+        put: operations["setFeatureFlag"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/agent-rollouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show which agents igloos run and how their rollouts go.
+         * @description Needs `upgrades.manage`. Iglu comes with a signed agent (spec §15.4).
+         *     Its rollout reaches 5% of the running igloos, then 25%, then all of
+         *     them, each stage after `upgrades.rollout_stage_hours`, and pauses
+         *     once more than 2% of the igloos it reached have no working new
+         *     agent. Rollouts are newest first.
+         */
+        get: operations["listAgentRollouts"];
+        put?: never;
+        /**
+         * Start the rollout of the agent this Iglu came with.
+         * @description Needs `upgrades.manage`. Ends the rollout before it. Audited as
+         *     `agent.rollout.start`. 409 `no_agent` when this Iglu came with no
+         *     signed agent, `already_started` when this or a newer agent has a
+         *     rollout.
+         */
+        post: operations["startAgentRollout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/agent-rollouts/{version}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause an agent rollout.
+         * @description Needs `upgrades.manage`. Igloos it has not reached keep their agent
+         *     until it is resumed. Audited as `agent.rollout.pause`. 409
+         *     `not_running` if it is paused or complete already.
+         */
+        post: operations["pauseAgentRollout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/agent-rollouts/{version}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume a paused agent rollout.
+         * @description Needs `upgrades.manage`. The igloos that failed are tried again and
+         *     the current stage's wait starts over. Audited as
+         *     `agent.rollout.resume`. 409 `not_paused` if it is not paused.
+         */
+        post: operations["resumeAgentRollout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/runtimes/rollouts": {
         parameters: {
             query?: never;
@@ -12308,6 +12476,168 @@ export interface components {
         };
         /** @enum {string} */
         RuntimeStatus: "current" | "supported" | "deprecated" | "blocked";
+        FeatureChannels: {
+            stable: boolean;
+            preview: boolean;
+        };
+        FeatureFlag: {
+            /** @description The policy field that the flag holds at its off value. */
+            field: string;
+            label: string;
+            help: string;
+            stable: boolean;
+            preview: boolean;
+            /** @description Who set it last. Empty while it is as the release has it. */
+            updated_by: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        UpgradeStatus: {
+            /** @description The release of the server that answers. */
+            version: string;
+            servers: components["schemas"]["UpgradeServer"][];
+            /** @description The template versions igloos can be made from. */
+            templates: components["schemas"]["UpgradeTemplate"][];
+            nodes: components["schemas"]["UpgradeNode"][];
+            next?: components["schemas"]["UpgradeReport"];
+            /** @description The last 20 upgrades of servers, newest first. */
+            upgrades: components["schemas"]["ServerUpgrade"][];
+        };
+        /** @description What a newer release changes, as its `iglu-admin upgrade check` found. */
+        UpgradeReport: {
+            version: string;
+            /** Format: date-time */
+            checked_at: string;
+            /** @description The release notes since the release that ran. */
+            notes: components["schemas"]["UpgradeNote"][];
+            /** @description What has to be done by hand. */
+            steps: components["schemas"]["UpgradeStep"][];
+            /** @description The database migrations it applies. */
+            migrations: components["schemas"]["UpgradeMigration"][];
+            agents: components["schemas"]["AgentInUse"][];
+            templates: components["schemas"]["UpgradeTemplate"][];
+            /** @description What keeps it from being installed. */
+            problems: string[];
+        };
+        UpgradeNote: {
+            version: string;
+            title: string;
+            /** @description Markdown. */
+            body: string;
+        };
+        UpgradeStep: {
+            version: string;
+            step: string;
+        };
+        UpgradeMigration: {
+            name: string;
+            /**
+             * @description For a migration that takes something away, the oldest release
+             *     that still works afterwards; otherwise empty.
+             */
+            needs: string;
+        };
+        UpgradeServer: {
+            host: string;
+            version: string;
+        };
+        UpgradeTemplate: {
+            id: string;
+            version: string;
+            /** @description The agent it was built with; empty when the build did not say. */
+            agent: string;
+            /** @description Whether Iglu works with that agent. Left out when no igloo runs it, so nothing is known. */
+            supported?: boolean;
+        };
+        UpgradeNode: {
+            node: string;
+            /** @description The iglu-hostd it runs. */
+            hostd: string;
+        };
+        ServerUpgrade: {
+            host: string;
+            /** @description The release before; empty when it is not known. */
+            from: string;
+            version: string;
+            /**
+             * @description Preparing and called_off have changed nothing on the server; failed could not go back.
+             * @enum {string}
+             */
+            state: "preparing" | "called_off" | "running" | "done" | "failed" | "rolled_back";
+            /** @description Why it failed or went back. */
+            detail: string;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            ended_at?: string;
+        };
+        AgentRollouts: {
+            /** @description The agent this Iglu came with; empty when it came with no signed one. */
+            version: string;
+            /** @description Why no igloo is updated now, such as Iglu servers of different versions; empty when they are. */
+            hold: string;
+            /** @description The agents that igloos run. */
+            agents: components["schemas"]["AgentInUse"][];
+            rollouts: components["schemas"]["AgentRollout"][];
+            /** @description The igloos where the newest rollout failed, newest first, at most 50. */
+            failures: components["schemas"]["AgentRolloutFailure"][];
+        };
+        AgentInUse: {
+            version: string;
+            /** @description What such an agent can do (docs/compatibility.md). */
+            protocol: number;
+            /** @description Whether this Iglu still works with it. */
+            supported: boolean;
+            /** @description How many igloos run it. */
+            igloos: number;
+        };
+        AgentRolloutFailure: {
+            /** Format: uuid */
+            igloo_id: string;
+            name: string;
+            owner: string;
+            /** Format: date-time */
+            at: string;
+            error: string;
+        };
+        /** @description The staged rollout of an agent (spec §15.4). */
+        AgentRollout: {
+            version: string;
+            /**
+             * @description The share of the running igloos it reaches now, in percent.
+             * @enum {integer}
+             */
+            stage: 5 | 25 | 100;
+            /** Format: date-time */
+            started_at: string;
+            /** @description Who started it; empty once that person is erased. */
+            started_by: string;
+            /**
+             * Format: date-time
+             * @description When the current stage started, or was resumed.
+             */
+            stage_at: string;
+            /**
+             * Format: date-time
+             * @description When it moves to the next stage at the earliest, if it is running and not at 100%.
+             */
+            next_stage_at?: string;
+            /** @description Why it is paused; empty while it runs. */
+            paused_reason: string;
+            /** @description Set when too many igloos failed, not when a person paused it. */
+            paused_by_iglu: boolean;
+            /**
+             * Format: date-time
+             * @description When the rollout of a newer agent took over.
+             */
+            completed_at?: string;
+            /** @description Igloos whose new agent works. */
+            updated: number;
+            /** @description Igloos without a working new agent. */
+            failed: number;
+            /** @description Igloos whose new agent has not answered yet. */
+            waiting: number;
+        };
         /** @description A staged patch rollout (spec §12.22). */
         RuntimeRollout: {
             lang: string;
@@ -14910,6 +15240,12 @@ export interface components {
             drain_at?: string;
             /** @description While draining or recovering, why the next igloo could not move. */
             drain_note: string;
+            /** @description The iglu-hostd that runs on it; empty without one, or with one from before it said so. */
+            hostd_version: string;
+            /** @description The newer iglu-hostd this Iglu came with, which the node gets while it is in maintenance; empty when it has it. */
+            hostd_update: string;
+            /** @description Why it does not have the newer iglu-hostd, once that was sent while the node is in maintenance. */
+            hostd_error: string;
             /** @description An admin started recovering this failed node's igloos. */
             recovering?: boolean;
         };
@@ -17746,6 +18082,7 @@ export interface components {
         LogLimit: number;
         TutorialID: string;
         PendingID: string;
+        ReleaseVersion: string;
         RolloutLang: string;
         RolloutVersion: string;
         /** @description A component's id, such as `egress` or `node-2`. */
@@ -22506,6 +22843,32 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description The artifact. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getReleaseProgram: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sha256: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The program. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -31803,6 +32166,184 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    getUpgradeCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What runs and what the next release changes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpgradeStatus"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listFeatureFlags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The feature flags. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeatureFlag"][];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    setFeatureFlag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The policy field of the feature. */
+                field: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeatureChannels"];
+            };
+        };
+        responses: {
+            /** @description The feature flag as it is set now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeatureFlag"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listAgentRollouts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The agents and their rollouts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRollouts"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    startAgentRollout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rollout. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRollout"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    pauseAgentRollout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version: components["parameters"]["ReleaseVersion"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The rollout as it now stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRollout"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    resumeAgentRollout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version: components["parameters"]["ReleaseVersion"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rollout as it now stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRollout"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     listRuntimeRollouts: {
