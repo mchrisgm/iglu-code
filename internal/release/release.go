@@ -124,9 +124,13 @@ func Newer(a, b string) bool {
 // Programs are signed programs, by where each is.
 type Programs map[string]File
 
-// Platform is what igloos and nodes run on.
+// Platform is what nodes and most igloos run on, and WindowsPlatform what the
+// others do (spec §12.18).
 // shortcut: 64-bit Intel and AMD only, like the templates; look for the igloo's own platform when there are others.
-const Platform = "linux/amd64"
+const (
+	Platform        = "linux/amd64"
+	WindowsPlatform = "windows/amd64"
+)
 
 // AnyPlatform is what the editor extensions of a release are for (spec §12.20).
 const AnyPlatform = "any"
@@ -143,10 +147,10 @@ func (p Programs) With(f File) []File {
 	return out
 }
 
-// Find is a program for igloos or nodes and where it is; "" when there is none.
-func (p Programs) Find(program string) (string, File) {
+// Find is a program for igloos or nodes of a platform and where it is; "" when there is none.
+func (p Programs) Find(program, platform string) (string, File) {
 	for path, f := range p {
-		if f.Program == program && f.Platform == Platform {
+		if f.Program == program && f.Platform == platform {
 			return path, f
 		}
 	}

@@ -158,7 +158,7 @@ func (q *Queries) AgentRollouts(ctx context.Context) ([]AgentRolloutsRow, error)
 }
 
 const agentsToUpdate = `-- name: AgentsToUpdate :many
-SELECT i.id, i.agent_version FROM igloos i
+SELECT i.id, i.agent_version, i.workspace_kind FROM igloos i
 WHERE i.status = 'running' AND i.agent_protocol >= $1 AND i.agent_version <> '' AND i.agent_version <> $2::text
   AND NOT EXISTS (SELECT 1 FROM agent_rollout_igloos ri WHERE ri.version = $2::text AND ri.igloo_id = i.id)
 ORDER BY md5(i.id::text || $2::text)
@@ -170,8 +170,9 @@ type AgentsToUpdateParams struct {
 }
 
 type AgentsToUpdateRow struct {
-	ID           pgtype.UUID
-	AgentVersion string
+	ID            pgtype.UUID
+	AgentVersion  string
+	WorkspaceKind string
 }
 
 // The running igloos a rollout has not reached whose agent can update
@@ -186,7 +187,7 @@ func (q *Queries) AgentsToUpdate(ctx context.Context, arg AgentsToUpdateParams) 
 	var items []AgentsToUpdateRow
 	for rows.Next() {
 		var i AgentsToUpdateRow
-		if err := rows.Scan(&i.ID, &i.AgentVersion); err != nil {
+		if err := rows.Scan(&i.ID, &i.AgentVersion, &i.WorkspaceKind); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

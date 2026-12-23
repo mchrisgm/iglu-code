@@ -36,7 +36,7 @@ WHERE ri.version = @version AND ri.ok IS NULL ORDER BY ri.at;
 -- The running igloos a rollout has not reached whose agent can update
 -- itself, in an order of the rollout's own, so that not the same people are first
 -- each time.
-SELECT i.id, i.agent_version FROM igloos i
+SELECT i.id, i.agent_version, i.workspace_kind FROM igloos i
 WHERE i.status = 'running' AND i.agent_protocol >= @protocol AND i.agent_version <> '' AND i.agent_version <> @version::text
   AND NOT EXISTS (SELECT 1 FROM agent_rollout_igloos ri WHERE ri.version = @version::text AND ri.igloo_id = i.id)
 ORDER BY md5(i.id::text || @version::text);

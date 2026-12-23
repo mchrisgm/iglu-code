@@ -47,15 +47,22 @@ type Updates struct {
 	Settled time.Duration
 }
 
-func (u Updates) agent() release.File {
-	_, f := u.Programs.Find(release.Agent)
+func (u Updates) agent() release.File { return u.agentFor(KindContainer) }
+
+// agentFor is the agent for igloos of a kind, all of one release.
+func (u Updates) agentFor(kind string) release.File {
+	platform := release.Platform
+	if kind == KindWindowsVM {
+		platform = release.WindowsPlatform
+	}
+	_, f := u.Programs.Find(release.Agent, platform)
 	return f
 }
 
 // HostdAfter is the version of the iglu-hostd that came with this Iglu when it is
 // newer than version, else "".
 func (u Updates) HostdAfter(version string) string {
-	if _, f := u.Programs.Find(release.Hostd); f.Version != "" && release.Newer(f.Version, version) {
+	if _, f := u.Programs.Find(release.Hostd, release.Platform); f.Version != "" && release.Newer(f.Version, version) {
 		return f.Version
 	}
 	return ""
@@ -223,7 +230,9 @@ func (s *Service) tendAgents(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	due = slices.DeleteFunc(due, func(ig store.AgentsToUpdateRow) bool { return !release.Newer(version, ig.AgentVersion) })
+	due = slices.DeleteFunc(due, func(ig store.AgentsToUpdateRow) bool {
+		return !release.Newer(version, ig.AgentVersion) || s.Updates.agentFor(ig.WorkspaceKind).Version != version
+	})
 	reached := int(ro.Updated + ro.Failed + ro.Waiting)
 	// Rounded up, so that a few igloos have a canary too.
 	want := ((reached+len(due))*int(ro.Stage)+99)/100 - reached
@@ -284,7 +293,7 @@ func (s *Service) sendAgents(ctx context.Context, due []store.AgentsToUpdateRow,
 // sendAgent has one igloo's agent become the new one. sent is false when
 // nothing happened to it. Only store errors are returned.
 func (s *Service) sendAgent(ctx context.Context, ig store.AgentsToUpdateRow) (sent bool, err error) {
-	q, f := store.New(s.pool), s.Updates.agent()
+	q, f := store.New(s.pool), s.Updates.agentFor(ig.WorkspaceKind)
 	agent, status, err := s.agentStatus(ctx, ig.ID)
 	if err != nil {
 		slog.InfoContext(ctx, "an igloo's agent does not answer, so it is not updated now", "event", "agent.update_later", "igloo_id", ig.ID.String(), "error", err.Error())
@@ -297,7 +306,11 @@ func (s *Service) sendAgent(ctx context.Context, ig store.AgentsToUpdateRow) (se
 	if err := q.ReachIgloo(ctx, row); err != nil {
 		return false, err
 	}
-	err = agent.Update(ctx, agentapi.Update{File: f, Clients: s.Updates.Programs.With(f)})
+	update := agentapi.Update{File: f}
+	if ig.WorkspaceKind != KindWindowsVM { // which has no editor of ours
+		update.Clients = s.Updates.Programs.With(f)
+	}
+	err = agent.Update(ctx, update)
 	var no *agentapi.Refused
 	switch {
 	case errors.As(err, &no) && no.Status == 409:
@@ -392,7 +405,7 @@ func (s *Service) tendHostd(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	path, f := s.Updates.Programs.Find(release.Hostd)
+	path, f := s.Updates.Programs.Find(release.Hostd, release.Platform)
 	var errs []error
 	for _, n := range nodes {
 		host, err := s.Drives.Hosts.For(n.Node)
