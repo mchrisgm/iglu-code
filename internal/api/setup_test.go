@@ -4,6 +4,9 @@ import (
 	"context"
 	"net/http"
 	"testing"
+	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/hostapi"
 )
 
 func setupStep(t *testing.T, st SetupState, id SetupWizardStepId) SetupWizardStep {
@@ -96,7 +99,14 @@ func TestTheSetupWizardTracksEightSteps(t *testing.T) {
 	}
 	signIn(t, s, "github", "hugo")    // the other provider's test sign-in
 	signIn(t, s, "microsoft", "lucy") // a second admin, who can approve too
-	for _, step := range []string{"proxmox", "storage", "security"} {
+	if rec := send(s, http.MethodPatch, "/api/admin/settings", `{"changes":[{"key":"cluster.pve_storage","value":"tank"}]}`, carol); rec.Code != http.StatusOK {
+		t.Fatal(rec.Body)
+	}
+	if err := s.encryption.Import(ctx, hostapi.EncryptionReport{Version: 1, Node: "pve1", CheckedAt: time.Now(),
+		Storages: []hostapi.EncryptedStorage{{ID: "tank", Type: "zfspool", Encryption: hostapi.Encryption{Encrypted: true}}}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []string{"proxmox", "security"} {
 		if st.Finished {
 			t.Errorf("finished before %s", step)
 		}
@@ -106,7 +116,7 @@ func TestTheSetupWizardTracksEightSteps(t *testing.T) {
 		t.Errorf("after every step: %d of %d done, finished %v: %+v", st.Done, st.Total, st.Finished, st.Steps)
 	}
 	var audited int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE action IN ('setup.step', 'setup.web_zone_test')`).Scan(&audited); err != nil || audited != 8 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE action IN ('setup.step', 'setup.web_zone_test')`).Scan(&audited); err != nil || audited != 7 {
 		t.Errorf("setup audit = %d (%v)", audited, err)
 	}
 }

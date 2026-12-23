@@ -3959,6 +3959,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/storage-encryption": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether what Iglu keeps is encrypted at rest.
+         * @description Needs `system.read` for the whole organisation (spec §18). The storage
+         *     igloos and their backups are on, node by node, Iglu's own folders,
+         *     the drive folder of each node and the connection to the database,
+         *     each as the last check found it. A check counts for 7 days.
+         */
+        get: operations["getStorageEncryption"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/storage-encryption/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask every node now whether its storage is encrypted.
+         * @description Needs `settings.manage` for the whole organisation (spec §18). Iglu
+         *     asks the `iglu-hostd` of every node, and answers with the status
+         *     after that; `failed` names the nodes that did not answer. Hosts
+         *     without `iglu-hostd` need `scripts/check-storage-encryption.sh` and
+         *     `iglu-admin storage import-check`.
+         */
+        post: operations["checkStorageEncryption"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/config-backups": {
         parameters: {
             query?: never;
@@ -12204,6 +12251,47 @@ export interface components {
             mock: boolean;
             /** @description True when Iglu runs with `IGLU_ALLOW_INSECURE_DEV=1`, which every page says (spec §31). */
             insecure_dev?: boolean;
+        };
+        StorageEncryption: {
+            /** @description Whether encrypted storage is required (`storage.require_encrypted`). */
+            required: boolean;
+            /** @description Whether every item was found encrypted in the last 7 days, but for those of kind `other`. */
+            encrypted: boolean;
+            /**
+             * Format: date-time
+             * @description When the last check ran; absent before the first.
+             */
+            checked_at?: string;
+            /** @description What keeps Iglu from starting while encryption is required, or would. */
+            problems: string[];
+            items: components["schemas"]["StorageEncryptionItem"][];
+            /** @description The nodes that did not answer the check just asked for. */
+            failed: components["schemas"]["StorageCheckFailure"][];
+        };
+        StorageCheckFailure: {
+            node: string;
+            reason: string;
+        };
+        StorageEncryptionItem: {
+            /**
+             * @description `other` is a folder that was checked and is none of Iglu's.
+             * @enum {string}
+             */
+            kind: "igloo_storage" | "backup_storage" | "drives" | "folder" | "database" | "other";
+            name: string;
+            /** @description The node of a storage, the path of a folder of Iglu's, or the host of the database. Empty when no node has the storage. */
+            where: string;
+            /**
+             * @description `stale` was encrypted when last checked, more than 7 days ago.
+             * @enum {string}
+             */
+            state: "encrypted" | "unencrypted" | "stale" | "unchecked";
+            cipher: string;
+            keys_loaded: boolean;
+            /** @description What the check looked at, or what is wrong. */
+            detail: string;
+            /** Format: date-time */
+            checked_at?: string;
         };
         ConfigBackups: {
             /** @description Where nightly backups go; empty when there are none. */
@@ -21661,6 +21749,52 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    getStorageEncryption: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The encryption status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageEncryption"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    checkStorageEncryption: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The encryption status after the check. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageEncryption"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     getConfigBackups: {
