@@ -110,12 +110,13 @@ DELETE FROM site_viewers WHERE (site_id, user_id) IN (
 -- or roles of their own) whose last sign-in, site visit and creation are all
 -- before @inactive_before, or a person suspended before @suspended_before
 -- whose igloos are gone. Never a break-glass account, a group or project owner, or
--- anyone with an igloo on legal hold.
+-- anyone with an igloo on legal hold or an open alert about them.
 SELECT u.id, (u.status = 'suspended')::bool AS suspended FROM users u
 WHERE NOT EXISTS (SELECT 1 FROM igloos i WHERE i.owner_id = u.id)
   AND NOT EXISTS (SELECT 1 FROM break_glass b WHERE b.user_id = u.id)
   AND NOT EXISTS (SELECT 1 FROM group_owners o WHERE o.user_id = u.id)
   AND NOT EXISTS (SELECT 1 FROM projects p WHERE p.owner_id = u.id)
+  AND NOT EXISTS (SELECT 1 FROM alerts a WHERE a.user_id = u.id AND a.status IN ('open', 'acknowledged'))
   AND (
     (u.status = 'suspended' AND u.suspended_at < @suspended_before)
     OR (u.status = 'active'
@@ -222,6 +223,11 @@ SELECT json_build_object(
   'muted_notifications', (SELECT coalesce(json_agg(n.kind ORDER BY n.kind), '[]') FROM notification_mutes n WHERE n.user_id = @user_id),
   'invitation', (SELECT coalesce(json_agg(json_build_object('email', p.email_normalised, 'directory_id', p.resolved_oid, 'github_login', p.github_login, 'display_name', p.display_name, 'department', p.department, 'persona', p.persona, 'welcome_note', p.welcome_note, 'note', p.note, 'status', p.status, 'created_at', p.created_at, 'claimed_at', p.claimed_at) ORDER BY p.created_at), '[]')
       FROM pending_users p WHERE p.claimed_user_id = @user_id),
+  -- Closed ones only: an open alert would tell who it is about of it.
+  'alerts', (SELECT coalesce(json_agg(json_build_object('rule', a.rule_name, 'severity', a.severity, 'igloo', a.subject_json->>'igloo_name', 'what', a.evidence_json->>'summary', 'status', a.status, 'times', a.count, 'first_at', a.first_at, 'last_at', a.last_at) ORDER BY a.first_at), '[]')
+      FROM alerts a WHERE a.user_id = @user_id AND a.status IN ('resolved', 'false_positive')),
+  'sign_in_places', (SELECT coalesce(json_agg(json_build_object('at', e.at, 'provider', e.provider, 'network', e.network, 'country', nullif(e.country, '')) ORDER BY e.at), '[]')
+      FROM sign_in_events e WHERE e.user_id = @user_id),
   'usage', (SELECT coalesce(json_agg(json_build_object('day', x.day, 'egress_connections', x.connections, 'egress_bytes_up', x.up, 'egress_bytes_down', x.down) ORDER BY x.day), '[]')
       FROM (SELECT date_trunc('day', e.at)::date AS day, sum(e.connections) AS connections, sum(e.bytes_up) AS up, sum(e.bytes_down) AS down
             FROM (SELECT minute AS at, connections, bytes_up, bytes_down FROM egress_usage WHERE user_id = @user_id
@@ -246,11 +252,13 @@ SELECT json_build_object(
 
 -- name: ErasureBlockers :many
 -- What stops a person's erasure (spec §21.1): an igloo on legal hold, one
--- under investigation (quarantined), one in use (running, queued, busy or
--- archived: its owner saves, transfers or stops it first), a break-glass account, groups or projects they own.
+-- under investigation (quarantined), an alert about them nobody closed, an igloo in use (running, queued or
+-- busy: its owner saves, transfers or stops it first), a break-glass account, groups or projects they own.
 SELECT 'legal_hold'::text AS code, i.name FROM igloos i WHERE i.owner_id = @user_id AND i.legal_hold
 UNION ALL
 SELECT 'investigation', i.name FROM igloos i WHERE i.owner_id = @user_id AND i.quarantine_json <> '{}'::jsonb
+UNION ALL
+SELECT 'open_alert', a.rule_name FROM alerts a WHERE a.user_id = @user_id AND a.status IN ('open', 'acknowledged')
 UNION ALL
 SELECT 'active_igloo', i.name FROM igloos i WHERE i.owner_id = @user_id AND i.status NOT IN ('stopped', 'saved', 'archived', 'error', 'deleting')
   AND NOT i.legal_hold AND i.quarantine_json = '{}'::jsonb

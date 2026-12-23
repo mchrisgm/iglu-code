@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/alerts"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/hosting"
@@ -185,7 +186,7 @@ func TestTheLiveSocketStreamsToWhoeverMayWatch(t *testing.T) {
 	}
 
 	// A topic that does not exist yet is refused on the connection, which stays open.
-	if err := wsjson.Write(t.Context(), conn, map[string]any{"type": "subscribe", "topics": []string{"alerts"}}); err != nil {
+	if err := wsjson.Write(t.Context(), conn, map[string]any{"type": "subscribe", "topics": []string{"weather"}}); err != nil {
 		t.Fatal(err)
 	}
 	var refusal struct {
@@ -225,7 +226,7 @@ func TestTheLiveStreamIsTheFallback(t *testing.T) {
 	s, pool := authServer(t)
 	jane := signIn(t, s, "microsoft", "jane")
 	s.live = live.NewSampler(live.Sources{Resources: proxmox.NewFake(9000).Resources, Workers: func() []live.Worker { return nil }}.WithDatabase(store.New(pool)))
-	if rec := call(s, http.MethodGet, "/api/admin/live/stream?topics=igloos,alerts", jane); rec.Code != http.StatusBadRequest {
+	if rec := call(s, http.MethodGet, "/api/admin/live/stream?topics=igloos,weather", jane); rec.Code != http.StatusBadRequest {
 		t.Errorf("an unavailable topic = %d, want 400", rec.Code)
 	}
 	srv := httptest.NewServer(s)
@@ -496,6 +497,32 @@ func iglooID(t *testing.T, pool *pgxpool.Pool, name string) string {
 	return id
 }
 
+func TestTheLiveConsoleCountsAlertsForThoseWhoReadThem(t *testing.T) {
+	s, pool := authServer(t)
+	carol, jane := signIn(t, s, "microsoft", "carol"), signIn(t, s, "microsoft", "jane")
+	signIn(t, s, "microsoft", "bob")
+	if _, err := pool.Exec(t.Context(), `WITH i AS (INSERT INTO igloos (owner_id, name, status) SELECT id, 'bobs', 'stopped' FROM users WHERE display_name = 'Bob Brown' RETURNING id, owner_id)
+		INSERT INTO alerts (rule_id, rule_name, severity, status, user_id, igloo_id, subject_key, subject_json, evidence_json, evidence_at, status_at, first_at, last_at)
+		SELECT 'r' || n, 'A rule', x.severity, x.status, i.owner_id, CASE WHEN x.here THEN i.id END, 'k' || n, '{}', '{}', now(), now(), now(), now()
+		FROM i, (VALUES (1, 'medium', 'open', true), (2, 'high', 'acknowledged', true), (3, 'critical', 'resolved', true), (4, 'low', 'open', false)) AS x(n, severity, status, here)`); err != nil {
+		t.Fatal(err)
+	}
+	s.live = live.NewSampler(live.Sources{Resources: proxmox.NewFake(9000).Resources, Workers: func() []live.Worker { return nil }}.WithDatabase(store.New(pool)))
+	get := func(who *http.Cookie) LiveSnapshot {
+		return decode[LiveSnapshot](t, call(s, http.MethodGet, "/api/admin/live/snapshot", who))
+	}
+	snap := get(carol)
+	if got := snap.Header.Alerts; got == nil || *got != (AlertCounts{Low: 1, Medium: 1, High: 1}) {
+		t.Errorf("header = %+v", got)
+	}
+	if ig := snap.Igloos[0]; ig.Alerts != 2 || ig.AlertSeverity != "high" {
+		t.Errorf("igloo = %d %q, want 2 and high", ig.Alerts, ig.AlertSeverity)
+	}
+	if snap := get(jane); snap.Header.Alerts != nil || snap.Igloos[0].Alerts != 0 || snap.Igloos[0].AlertSeverity != "" {
+		t.Errorf("without alerts.read = %+v, %d %q", snap.Header.Alerts, snap.Igloos[0].Alerts, snap.Igloos[0].AlertSeverity)
+	}
+}
+
 func TestTheLiveFeedShowsWhatTheRoleReaches(t *testing.T) {
 	s, pool := authServer(t)
 	ctx := t.Context()
@@ -520,6 +547,18 @@ func TestTheLiveFeedShowsWhatTheRoleReaches(t *testing.T) {
 		t.Fatal(err)
 	}
 	igloo, change := iglooID(t, pool, "bobs"), "7d3c1a52-6f0e-4c8e-9d0b-2f1a5b6c7d8e"
+	alert := func(who string) string {
+		t.Helper()
+		var id string
+		if err := pool.QueryRow(ctx, `INSERT INTO alerts (rule_id, rule_name, severity, user_id, subject_key, subject_json, evidence_json, evidence_at, status_at, first_at, last_at)
+			VALUES ('miner_cpu', 'Possible crypto-miner', 'high', $1, $1::uuid::text, '{"igloo_name": "desk"}', '{}', now(), now(), now(), now()) RETURNING id::text`, who).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	raised := func(who string) audit.Event {
+		return audit.Event{Action: "alert.raise", TargetType: "alert", TargetID: alert(who), Outcome: audit.Success, Details: map[string]any{"severity": "high"}}
+	}
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -532,6 +571,7 @@ func TestTheLiveFeedShowsWhatTheRoleReaches(t *testing.T) {
 		audit.Event{Action: "access_request.decide", TargetType: "access_request", TargetID: asked, Outcome: audit.Success, Details: map[string]any{"status": "approved"}},
 		audit.Event{Action: "change_request.propose", TargetType: "change_request", TargetID: change, Outcome: audit.Success, Details: map[string]any{"operation": "updatePolicy"}},
 		audit.Event{Action: "ops.freeze", TargetType: "freeze", TargetID: change, Outcome: audit.Success, Details: map[string]any{"scope": "all"}},
+		raised(bob),
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -554,6 +594,8 @@ func TestTheLiveFeedShowsWhatTheRoleReaches(t *testing.T) {
 		return strings.Join(out, ", ")
 	}
 	quarantine, decided, proposed, freeze := "igloo.quarantine bobs", "access_request.decide  approved", "change_request.propose  updatePolicy", "ops.freeze  all"
+	storm := "alert.raise Possible crypto-miner on desk high"
+	alertsOf := func(v alerts.Viewer) live.Reach { return live.Reach{Alerts: &v} }
 	for name, c := range map[string]struct {
 		reach live.Reach
 		want  []string
@@ -563,6 +605,12 @@ func TestTheLiveFeedShowsWhatTheRoleReaches(t *testing.T) {
 		"another":                       {live.Reach{CostCentres: []string{"CC-2"}}, []string{decided, freeze}},
 		"everyone but across a wall":    {live.Reach{Everywhere: true, Barred: map[string]bool{bob: true}}, []string{decided, proposed, freeze}},
 		"a cost centre across the wall": {live.Reach{CostCentres: []string{"CC-1"}, Barred: map[string]bool{bob: true}}, []string{freeze}},
+		// Alerts are for alerts.read, whatever else the role watches.
+		"alerts everywhere":       {alertsOf(alerts.Viewer{ID: nina, Everywhere: true}), []string{freeze, storm}},
+		"alerts of a cost centre": {alertsOf(alerts.Viewer{ID: nina, CostCentres: []string{"CC-1"}}), []string{freeze, storm}},
+		"alerts of another":       {alertsOf(alerts.Viewer{ID: nina, CostCentres: []string{"CC-2"}}), []string{freeze}},
+		"alerts about oneself":    {alertsOf(alerts.Viewer{ID: bob, Everywhere: true}), []string{freeze}},
+		"alerts across the wall":  {alertsOf(alerts.Viewer{ID: nina, Everywhere: true, Barred: []string{bob}}), []string{freeze}},
 	} {
 		if got := feed(c.reach); got != strings.Join(c.want, ", ") {
 			t.Errorf("%s: feed = %q, want %q", name, got, strings.Join(c.want, ", "))

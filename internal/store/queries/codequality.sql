@@ -42,7 +42,7 @@ ORDER BY week DESC, g.name, g.id;
 -- name: NoteSecretScanEvent :one
 -- Whether this finding is new: true once, on the first report.
 WITH ins AS (
-    INSERT INTO secret_scan_events (igloo_id, event_id) VALUES (@igloo_id, @event_id)
+    INSERT INTO secret_scan_events (igloo_id, event_id, blocked) VALUES (@igloo_id, @event_id, @blocked)
     ON CONFLICT DO NOTHING RETURNING 1
 )
 SELECT EXISTS (SELECT 1 FROM ins) AS new;

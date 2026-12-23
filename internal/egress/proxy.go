@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"golang.org/x/time/rate"
@@ -87,6 +88,10 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "This is Iglu's egress proxy: use CONNECT, or an absolute http:// URL.", http.StatusBadRequest)
 		return
 	}
+
+	// One name for a host, however the igloo writes it: the logs and the
+	// anomaly rules compare what is counted here.
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
 
 	ctx := r.Context()
 	src, err := netip.ParseAddrPort(r.RemoteAddr)

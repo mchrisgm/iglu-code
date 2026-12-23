@@ -86,6 +86,7 @@ func TestThePurgeDeletesExpiredDataSkipsLegalHoldAndReports(t *testing.T) {
 	newViewer := user("New viewer", "active", "10 days")
 	member := user("Old member", "active", "400 days")
 	gone := user("Long suspended", "suspended", "100 days")
+	watched := user("Suspended under an open alert", "suspended", "100 days")
 	recent := user("Just suspended", "suspended", "10 days")
 	held := user("Held", "active", "400 days")
 	group := row(t, pool, `INSERT INTO groups (name) VALUES ('Quants') RETURNING id::text`)
@@ -105,6 +106,12 @@ func TestThePurgeDeletesExpiredDataSkipsLegalHoldAndReports(t *testing.T) {
 		(gen_random_uuid(), gen_random_uuid(), 'quant', $1, now(), now() - interval '200 days', '', '', 0, 'old'),
 		(gen_random_uuid(), $2, 'kept', $3, now(), now() - interval '200 days', '', '', 0, 'held'),
 		(gen_random_uuid(), gen_random_uuid(), 'quant', $1, now(), now(), '', '', 0, 'new') RETURNING command`, newViewer, heldIgloo, held)
+	row(t, pool, `INSERT INTO alerts (rule_id, rule_name, severity, user_id, igloo_id, subject_key, subject_json, evidence_json, evidence_at, status, status_at, first_at, last_at)
+		SELECT x.rule, x.rule, 'low', x.person, x.igloo, '', '{}', '{}', x.at, x.status, x.at, x.at, x.at FROM (VALUES
+			('old', $1::uuid, NULL::uuid, 'resolved', now() - interval '370 days'), ('old open', $1, NULL, 'open', now() - interval '370 days'),
+			('held', $2, $3::uuid, 'resolved', now() - interval '370 days'), ('new', $1, NULL, 'false_positive', now())) AS x(rule, person, igloo, status, at) RETURNING id::text`, newViewer, held, heldIgloo)
+	row(t, pool, `INSERT INTO alerts (rule_id, rule_name, severity, user_id, subject_key, subject_json, evidence_json, evidence_at, status_at, first_at, last_at)
+		VALUES ('watched', 'watched', 'high', $1, '', '{}', '{}', now(), now(), now(), now()) RETURNING id::text`, watched)
 	// Per-minute counts past 90 days become hourly ones that name only AI services.
 	noon := "date_trunc('day', now()) - interval '100 days' + interval '12 hours'"
 	row(t, pool, `INSERT INTO egress_usage (igloo_id, user_id, host, minute, connections, bytes_up, bytes_down) VALUES
@@ -129,7 +136,7 @@ func TestThePurgeDeletesExpiredDataSkipsLegalHoldAndReports(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]int64{InactiveViewers: 1, SuspendedUsers: 1, Notifications: 1, PlatformLogs: 1, Usage: 2, EdgeLogs: 5, CommandEvents: 1}
+	want := map[string]int64{InactiveViewers: 1, SuspendedUsers: 1, Notifications: 1, PlatformLogs: 1, Usage: 2, EdgeLogs: 5, CommandEvents: 1, Alerts: 1}
 	for k, n := range want {
 		if r.Counts[k] != n {
 			t.Errorf("%s: %d, want %d (report %+v)", k, r.Counts[k], n, r)
@@ -138,7 +145,7 @@ func TestThePurgeDeletesExpiredDataSkipsLegalHoldAndReports(t *testing.T) {
 	if r.Skipped[AuditLog] == "" || r.Skipped[SessionRecordings] != "not stored yet" {
 		t.Errorf("skipped = %v", r.Skipped)
 	}
-	for id, kept := range map[string]bool{oldViewer: false, gone: false, newViewer: true, member: true, recent: true, held: true} {
+	for id, kept := range map[string]bool{oldViewer: false, gone: false, watched: true, newViewer: true, member: true, recent: true, held: true} {
 		if got := count(t, pool, `SELECT count(*) FROM users WHERE id = $1`, id) == 1; got != kept {
 			t.Errorf("user %s kept = %v, want %v", id, got, kept)
 		}
@@ -151,6 +158,9 @@ func TestThePurgeDeletesExpiredDataSkipsLegalHoldAndReports(t *testing.T) {
 	}
 	if got := row(t, pool, `SELECT string_agg(command, ' ' ORDER BY command) FROM command_events`); got != "held new" {
 		t.Errorf("commands left = %q", got)
+	}
+	if got := row(t, pool, `SELECT string_agg(rule_id, ', ' ORDER BY rule_id) FROM alerts`); got != "held, new, old open, watched" {
+		t.Errorf("alerts left = %q", got)
 	}
 	if got := row(t, pool, `SELECT string_agg(concat_ws(' ', host, to_char(hour AT TIME ZONE 'UTC', 'HH24:MI'), connections, bytes_up, bytes_down), '; ' ORDER BY host) FROM egress_usage_hours`); got != " 12:00 3 30 300; api.ai.example 12:00 4 40 400" {
 		t.Errorf("hourly usage = %q", got)

@@ -513,3 +513,7 @@ a.live__chip:hover {
   font-size: var(--text-xs);
   overflow-wrap: anywhere;
 }
+
+.live__alert {
+  text-decoration: none;
+}

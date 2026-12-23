@@ -195,7 +195,7 @@ WITH v AS (
 INSERT INTO site_request_hours (site_id, hour, requests, errors, bytes)
 VALUES ($1, date_trunc('hour', $2::timestamptz), $3, $4, $5)
 ON CONFLICT (site_id, hour) DO UPDATE SET requests = site_request_hours.requests + EXCLUDED.requests,
-    errors = site_request_hours.errors + EXCLUDED.errors, bytes = site_request_hours.bytes + EXCLUDED.bytes
+    errors = site_request_hours.errors + EXCLUDED.errors, bytes = site_request_hours.bytes + EXCLUDED.bytes, updated_at = now()
 `
 
 type CountSiteVisitParams struct {

@@ -2,11 +2,13 @@ import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useOutletContext } from 'react-router'
 import type { Me } from '../api/client'
 import { Button, Card, Checkbox, Dialog, EmptyState, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField, Time } from '../components'
+import { countsText } from './alertView'
 import { exposureNames, stateOf } from './hostingView'
 import { bytesText, percentText } from './iglooPageView'
 import { statusTone, type IglooStatus } from './iglooView'
 import './live.css'
 import {
+  alertBadge,
   choices,
   columns,
   cpuText,
@@ -164,6 +166,14 @@ function HeaderStrip({ header }: { header: Header }) {
           <dd>{header.sshSessions} open</dd>
           <dt>Hosted sites</dt>
           <dd>{`${header.sitesUp} up, ${header.sitesDown} down`}</dd>
+          {header.alerts && (
+            <>
+              <dt>Unresolved alerts</dt>
+              <dd data-tour="live-alerts">
+                <Link to="/admin/alerts">{countsText(header.alerts)}</Link>
+              </dd>
+            </>
+          )}
           <dt>Egress refused</dt>
           <dd>{Math.round(header.egressDeniesPerMinute)} a minute</dd>
           <dt>Sign-ins</dt>
@@ -241,6 +251,7 @@ function IglooFilters({ snap, filters, onChange }: { snap: Snapshot; filters: Fi
       <Checkbox label="CPU over 80%" checked={filters.hot} onChange={(e) => set('hot', e.target.checked)} />
       <Checkbox label="Idle over 2 hours" checked={filters.idle} onChange={(e) => set('idle', e.target.checked)} />
       <Checkbox label="Has a firm-wide site" checked={filters.firm} onChange={(e) => set('firm', e.target.checked)} />
+      {snap.header.alerts && <Checkbox label="Has alerts" checked={filters.alerts} onChange={(e) => set('alerts', e.target.checked)} />}
     </div>
   )
 }
@@ -417,11 +428,17 @@ function IglooTable(props: {
 
 function IglooRow(props: { igloo: LiveIgloo; history?: Snapshot['history'][string]; index: number; shown: Column[]; grid: { gridTemplateColumns: string }; onOpen: (id: string) => void }) {
   const { igloo: ig, history, index, shown, grid, onOpen } = props
+  const alert = alertBadge(ig)
   const content: Record<SortKey, ReactNode> = {
     status: <StatusBadge tone={statusTone(ig.status as IglooStatus) ?? 'neutral'}>{liveStatus(ig.status)}</StatusBadge>,
     name: (
       <span className="live__name">
         <Link to={`/igloos/${ig.id}`}>{ig.name}</Link>
+        {alert && (
+          <Link to={`/admin/alerts?igloo=${ig.id}`} title={alert.title} aria-label={`${ig.name}: ${alert.title}`} className="live__alert">
+            <StatusBadge tone={alert.tone}>{alert.label}</StatusBadge>
+          </Link>
+        )}
         {flags(ig).map((f) => (
           <StatusBadge key={f.label} tone={f.tone}>
             {f.label}
@@ -539,7 +556,7 @@ function EventsFeed({ events }: { events: LiveEvent[] }) {
     <aside className="live__events" aria-labelledby="live-events" data-tour="live-events">
       <h2 id="live-events">Events</h2>
       {events.length === 0 ? (
-        <p className="live__muted">Lifecycle changes, approvals, change requests, freezes, quarantines and site changes appear here as they happen while the page is open.</p>
+        <p className="live__muted">Lifecycle changes, alerts, approvals, change requests, freezes, quarantines and site changes appear here as they happen while the page is open.</p>
       ) : (
         <ol className="rows" aria-label="Events" aria-live="polite">
           {events.map((e) => (

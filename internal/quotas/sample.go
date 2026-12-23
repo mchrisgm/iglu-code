@@ -7,7 +7,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -53,25 +52,30 @@ func (s *Service) GroupRatios(ctx context.Context) (map[string]map[string]float6
 	return out, nil
 }
 
-// Notifier tells group owners about a pool kept nearly full.
-type Notifier interface {
-	SendOnce(ctx context.Context, key string, users []string, n notify.Notice) (bool, error)
+// HotPool is one limit of a group that stayed nearly full.
+type HotPool struct {
+	Group, GroupName string
+	// Resource is one of Resources, and Words how people call it.
+	Resource, Words string
+	// Used is the lowest share of the limit in the time looked at.
+	Used   float64
+	Shares []Share
 }
 
-// Hot is how full a pool must stay, and for how long, before its group's
-// owners are told (spec §5.8: 90% sustained for an hour).
+// Share is how much of a limit was used at a time.
+type Share struct {
+	At   time.Time
+	Used float64
+}
+
 const (
-	Hot       = 0.9
-	HotFor    = time.Hour
 	keepFor   = 30 * 24 * time.Hour
 	sampleGap = 5 * time.Minute
 )
 
-// Sample records what every group with quotas uses now, drops samples past
-// 30 days, and tells the owners of a group that has used 90% or more of a
-// limit for the last hour, once a day for each limit. now is passed in so
-// tests can move time.
-func (s *Service) Sample(ctx context.Context, now time.Time, notices Notifier) error {
+// Sample records what every group with quotas uses now and drops samples
+// past 30 days. now is passed in so tests can move time.
+func (s *Service) Sample(ctx context.Context, now time.Time) error {
 	all, err := s.List(ctx)
 	if err != nil {
 		return err
@@ -93,68 +97,52 @@ func (s *Service) Sample(ctx context.Context, now time.Time, notices Notifier) e
 	if err := q.DeleteGroupQuotaSamplesBefore(ctx, pgtype.Timestamptz{Time: now.Add(-keepFor), Valid: true}); err != nil {
 		return fmt.Errorf("quotas: prune samples: %w", err)
 	}
-	if notices == nil {
-		return nil
-	}
-	return s.warnHot(ctx, now, all, notices)
+	return nil
 }
 
-func (s *Service) warnHot(ctx context.Context, now time.Time, all []Quota, notices Notifier) error {
-	q := store.New(s.db)
-	rows, err := q.GroupQuotaSamplesSince(ctx, pgtype.Timestamptz{Time: now.Add(-HotFor), Valid: true})
+// Hot lists the limits of which groups used share or more all through the
+// window before now (spec §5.8: 90% sustained for an hour), which an anomaly
+// rule tells their owners about.
+func (s *Service) Hot(ctx context.Context, now time.Time, window time.Duration, share float64) ([]HotPool, error) {
+	all, err := s.List(ctx)
 	if err != nil {
-		return fmt.Errorf("quotas: recent samples: %w", err)
+		return nil, err
+	}
+	rows, err := store.New(s.db).GroupQuotaSamplesSince(ctx, pgtype.Timestamptz{Time: now.Add(-window), Valid: true})
+	if err != nil {
+		return nil, fmt.Errorf("quotas: recent samples: %w", err)
 	}
 	byGroup := map[string][]store.GroupQuotaSample{}
 	for _, r := range rows {
 		byGroup[r.GroupID.String()] = append(byGroup[r.GroupID.String()], r)
 	}
+	var out []HotPool
 	for _, g := range all {
 		samples := byGroup[g.Group]
-		// The hour must be covered, not just its last few minutes.
-		if len(samples) == 0 || samples[0].At.Time.After(now.Add(-HotFor+sampleGap)) {
+		// The whole window must be covered, not just its last few minutes.
+		if len(samples) == 0 || samples[0].At.Time.After(now.Add(-window+sampleGap)) {
 			continue
 		}
-		low := map[string]float64{}
+		hot := map[string]*HotPool{}
 		for _, r := range samples {
 			ratios := Ratios(g.Limits, Usage{RunningCores: int(r.RunningCores), RunningMemoryMB: int(r.RunningMemoryMb),
 				RunningIgloos: int(r.RunningIgloos), TotalDiskGB: int(r.TotalDiskGb), GPUs: int(r.Gpus), Sites: int(r.Sites)})
 			for res, v := range ratios {
-				if m, seen := low[res]; !seen || v < m {
-					low[res] = v
+				p := hot[res]
+				if p == nil {
+					p = &HotPool{Group: g.Group, GroupName: g.GroupName, Resource: res, Words: resourceWords[res], Used: v}
+					hot[res] = p
 				}
+				p.Used, p.Shares = min(p.Used, v), append(p.Shares, Share{At: r.At.Time, Used: v})
 			}
 		}
 		for _, res := range Resources {
-			if v, ok := low[res]; !ok || v < Hot {
-				continue
-			}
-			k, _ := key(g.Group)
-			owners, err := q.GroupOwnerIDs(ctx, k)
-			if err != nil {
-				return fmt.Errorf("quotas: owners: %w", err)
-			}
-			users := make([]string, 0, len(owners))
-			for _, o := range owners {
-				users = append(users, o.String())
-			}
-			if len(users) == 0 {
-				continue
-			}
-			body := "New igloos and starts for the team wait once the pool is full. Ask people to finish idle igloos, or ask an admin for a larger quota."
-			if res == "sites" {
-				body = "A new site is refused once the pool is full. Ask people to end sites they no longer need, or ask an admin for a larger quota."
-			}
-			if _, err := notices.SendOnce(ctx, "group_quota:"+g.Group+"/"+res+":"+now.UTC().Format("2006-01-02"), users, notify.Notice{
-				Kind: notify.GroupQuotaHigh, Severity: "warning", Link: "/admin/groups/" + g.Group,
-				Title: fmt.Sprintf("%s has used %d%% or more of its %s for an hour", g.GroupName, int(Hot*100), resourceWords[res]),
-				Body:  body,
-			}); err != nil {
-				return err
+			if p := hot[res]; p != nil && p.Used >= share {
+				out = append(out, *p)
 			}
 		}
 	}
-	return nil
+	return out, nil
 }
 
 var resourceWords = map[string]string{

@@ -74,7 +74,7 @@ func (q *Queries) DeleteSignInWorkspaceSessions(ctx context.Context, sessionHash
 }
 
 const iglooByShortID = `-- name: IglooByShortID :one
-SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, data_files_hash, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json, scm_providers, save_points_bytes, finish_after_jobs, backups_bytes, archived_at, archive_vmid, archive_node, archive_ip, archive_bytes, archive_notice, archive_notice_at FROM igloos WHERE short_id = $1
+SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, data_files_hash, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json, scm_providers, save_points_bytes, finish_after_jobs, backups_bytes, backup_gap_since, archived_at, archive_vmid, archive_node, archive_ip, archive_bytes, archive_notice, archive_notice_at FROM igloos WHERE short_id = $1
 `
 
 func (q *Queries) IglooByShortID(ctx context.Context, shortID pgtype.Text) (Igloo, error) {
@@ -137,6 +137,7 @@ func (q *Queries) IglooByShortID(ctx context.Context, shortID pgtype.Text) (Iglo
 		&i.SavePointsBytes,
 		&i.FinishAfterJobs,
 		&i.BackupsBytes,
+		&i.BackupGapSince,
 		&i.ArchivedAt,
 		&i.ArchiveVmid,
 		&i.ArchiveNode,
@@ -217,10 +218,28 @@ type MarkIglooActiveParams struct {
 	ID pgtype.UUID
 }
 
-// Someone used the igloo's workspace (spec §20). Each instance writes at
-// most once a minute per igloo; a later time never goes back.
+// Counts as the igloo's last use for its idle stop, such as a job's end. A
+// later time never goes back.
 func (q *Queries) MarkIglooActive(ctx context.Context, arg MarkIglooActiveParams) error {
 	_, err := q.db.Exec(ctx, markIglooActive, arg.At, arg.ID)
+	return err
+}
+
+const markIglooUsed = `-- name: MarkIglooUsed :exec
+WITH u AS (UPDATE igloos i SET last_active_at = $1 WHERE i.id = $2 AND i.last_active_at < $1 RETURNING i.owner_id)
+INSERT INTO active_hours (user_id, hour) SELECT u.owner_id, date_trunc('hour', $1::timestamptz) FROM u
+WHERE EXISTS (SELECT 1 FROM anomaly_rules WHERE signal = 'out_of_hours' AND enabled) ON CONFLICT DO NOTHING
+`
+
+type MarkIglooUsedParams struct {
+	At pgtype.Timestamptz
+	ID pgtype.UUID
+}
+
+// Someone used the igloo (spec §20). Each instance writes at most once a
+// minute per igloo. While a rule asks for it, the hour is kept too (§17.2).
+func (q *Queries) MarkIglooUsed(ctx context.Context, arg MarkIglooUsedParams) error {
+	_, err := q.db.Exec(ctx, markIglooUsed, arg.At, arg.ID)
 	return err
 }
 

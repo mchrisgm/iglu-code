@@ -11,7 +11,7 @@ import (
 
 // TimelineKinds are the igloo events an owner sees on the igloo page (spec
 // §19.3): what was done to it and by whom, how it ended, settings and
-// policy changes applied, repositories cloned. Provisioning's step timings
+// policy changes applied, repositories cloned, alerts its owner was told of. Provisioning's step timings
 // stay out. A new kind is shown only once it is listed here.
 var TimelineKinds = []string{
 	"action.start", "action.stop", "action.restart", "action.finish", "action.park", "action.autosave",
@@ -19,6 +19,7 @@ var TimelineKinds = []string{
 	"action.done", "action.failed", "provision.failed", "agent.enrolled", "settings.edited", "reconcile.fixed",
 	"clone.done", "clone.failed", "recovery.error", "action.runtime.upgrade", "placement", "moved", "action.move_off",
 	"settings.imported", "settings.extensions", "settings.not_saved", "settings.failed", "dotfiles.applied", "dotfiles.failed",
+	"alert.raised",
 	"setup.step_ended", "setup.done", "setup.extensions",
 }
 
@@ -32,13 +33,14 @@ type TimelineEntry struct {
 	By string
 	// Action names the action a done or failed event ends.
 	Action string
-	// Error says why something failed, as the igloo showed it.
+	// Error says why something failed, as the igloo showed it, or what an
+	// alert noticed.
 	Error string
 	// Repo is the repository of a clone.
 	Repo string
 	// Keys are the settings an edit changed.
 	Keys []string
-	// What is what the reconcile loop put right.
+	// What is what the reconcile loop put right, or the rule an alert came from.
 	What string
 	// Installed and Skipped are the owner's editor extensions that an igloo
 	// took and those its policy does not allow (spec §26.1).

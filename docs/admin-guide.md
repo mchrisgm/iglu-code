@@ -229,6 +229,7 @@ who hold an admin permission, signed in with Microsoft, can open it.
 | [The archive](admin/archive.md) | Moving igloos saved for long to cheaper storage, resuming them, legal hold |
 | [Encryption keys](admin/encryption-keys.md) | The key register and rotation |
 | [Live console](admin/live-console.md) and [platform logs](admin/logs.md) | What is happening now |
-| [Metrics](admin/metrics.md) | Prometheus, Grafana, alerts |
+| [Alerts](admin/alerts.md) | What the anomaly rules notice, and dealing with it |
+| [Metrics](admin/metrics.md) | Prometheus, Grafana and their alerts |
 | [Status page](admin/status-page.md) | Telling people what is down or planned |
 | [Installable app](admin/installable-app.md) | Iglu as an app from Chrome or Edge |

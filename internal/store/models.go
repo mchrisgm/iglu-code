@@ -60,6 +60,11 @@ type AccessReviewItem struct {
 	ApplyError   string
 }
 
+type ActiveHour struct {
+	UserID pgtype.UUID
+	Hour   pgtype.Timestamptz
+}
+
 type AdoPushLink struct {
 	UserID       pgtype.UUID
 	Subject      string
@@ -87,6 +92,52 @@ type AiProvider struct {
 	Version       int32
 	CreatedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
+}
+
+type Alert struct {
+	ID             pgtype.UUID
+	RuleID         string
+	RuleName       string
+	Severity       string
+	UserID         pgtype.UUID
+	IglooID        pgtype.UUID
+	SubjectKey     string
+	SubjectJson    []byte
+	EvidenceJson   []byte
+	EvidenceAt     pgtype.Timestamptz
+	Status         string
+	StatusAt       pgtype.Timestamptz
+	StatusBy       pgtype.UUID
+	AssigneeID     pgtype.UUID
+	Count          int32
+	FirstAt        pgtype.Timestamptz
+	LastAt         pgtype.Timestamptz
+	ResolutionNote string
+	ActionsJson    []byte
+	ActingUntil    pgtype.Timestamptz
+	ToldAt         pgtype.Timestamptz
+	WebhookDueAt   pgtype.Timestamptz
+	WebhookTries   int32
+}
+
+type AnomalyRule struct {
+	ID              string
+	Name            string
+	Description     string
+	Signal          string
+	ConditionJson   []byte
+	WindowMinutes   int32
+	Threshold       float64
+	Severity        string
+	ScopeGroupIds   []pgtype.UUID
+	ExemptGroupIds  []pgtype.UUID
+	Actions         []string
+	CooldownMinutes int32
+	Enabled         bool
+	Builtin         bool
+	Version         int32
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
 }
 
 type AuditEvent struct {
@@ -160,6 +211,14 @@ type BarrierSuspension struct {
 	Owners    []pgtype.UUID
 	People    []pgtype.UUID
 	FoundAt   pgtype.Timestamptz
+}
+
+type Baseline struct {
+	Signal     string
+	Subject    string
+	P95        float64
+	Days       int32
+	ComputedAt pgtype.Timestamptz
 }
 
 type BranchProtectionProfile struct {
@@ -521,6 +580,7 @@ type DataUsage struct {
 	Connections int64
 	BytesUp     int64
 	BytesDown   int64
+	UpdatedAt   pgtype.Timestamptz
 }
 
 type DeviceCode struct {
@@ -847,6 +907,7 @@ type Igloo struct {
 	SavePointsBytes      int64
 	FinishAfterJobs      []byte
 	BackupsBytes         int64
+	BackupGapSince       pgtype.Timestamptz
 	ArchivedAt           pgtype.Timestamptz
 	ArchiveVmid          pgtype.Int4
 	ArchiveNode          pgtype.Text
@@ -1420,6 +1481,7 @@ type SecretScanEvent struct {
 	IglooID pgtype.UUID
 	EventID string
 	SeenAt  pgtype.Timestamptz
+	Blocked bool
 }
 
 type SecretsCatalog struct {
@@ -1473,6 +1535,16 @@ type SetupProgress struct {
 	ID        bool
 	Steps     []byte
 	UpdatedAt pgtype.Timestamptz
+}
+
+type SignInEvent struct {
+	ID       int64
+	At       pgtype.Timestamptz
+	UserID   pgtype.UUID
+	Provider string
+	Outcome  string
+	Network  string
+	Country  string
 }
 
 type Site struct {
@@ -1532,11 +1604,12 @@ type SiteName struct {
 }
 
 type SiteRequestHour struct {
-	SiteID   pgtype.UUID
-	Hour     pgtype.Timestamptz
-	Requests int64
-	Errors   int64
-	Bytes    int64
+	SiteID    pgtype.UUID
+	Hour      pgtype.Timestamptz
+	Requests  int64
+	Errors    int64
+	Bytes     int64
+	UpdatedAt pgtype.Timestamptz
 }
 
 type SiteSession struct {
@@ -1811,6 +1884,7 @@ type UsageSample struct {
 	GpuModel        string
 	Gpus            int32
 	Windows         bool
+	GpuUsed         pgtype.Float4
 }
 
 type User struct {

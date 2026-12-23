@@ -34,7 +34,7 @@ func (q *Queries) AgeIgloo(ctx context.Context, arg AgeIglooParams) error {
 
 const archiveCandidates = `-- name: ArchiveCandidates :many
 
-SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, data_files_hash, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json, scm_providers, save_points_bytes, finish_after_jobs, backups_bytes, archived_at, archive_vmid, archive_node, archive_ip, archive_bytes, archive_notice, archive_notice_at FROM igloos
+SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, data_files_hash, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json, scm_providers, save_points_bytes, finish_after_jobs, backups_bytes, backup_gap_since, archived_at, archive_vmid, archive_node, archive_ip, archive_bytes, archive_notice, archive_notice_at FROM igloos
 WHERE status = 'saved' AND saved_at IS NOT NULL
   AND NOT practice AND wait_action IS NULL AND archive_ref = '' AND vmid IS NOT NULL
 ORDER BY saved_at, id
@@ -110,6 +110,7 @@ func (q *Queries) ArchiveCandidates(ctx context.Context) ([]Igloo, error) {
 			&i.SavePointsBytes,
 			&i.FinishAfterJobs,
 			&i.BackupsBytes,
+			&i.BackupGapSince,
 			&i.ArchivedAt,
 			&i.ArchiveVmid,
 			&i.ArchiveNode,
@@ -129,7 +130,7 @@ func (q *Queries) ArchiveCandidates(ctx context.Context) ([]Igloo, error) {
 }
 
 const archives = `-- name: Archives :many
-SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, data_files_hash, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json, scm_providers, save_points_bytes, finish_after_jobs, backups_bytes, archived_at, archive_vmid, archive_node, archive_ip, archive_bytes, archive_notice, archive_notice_at FROM igloos
+SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, data_files_hash, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json, scm_providers, save_points_bytes, finish_after_jobs, backups_bytes, backup_gap_since, archived_at, archive_vmid, archive_node, archive_ip, archive_bytes, archive_notice, archive_notice_at FROM igloos
 WHERE archive_ref <> '' AND status IN ('archived', 'running', 'stopped', 'saved', 'error')
 ORDER BY archived_at, id
 `
@@ -202,6 +203,7 @@ func (q *Queries) Archives(ctx context.Context) ([]Igloo, error) {
 			&i.SavePointsBytes,
 			&i.FinishAfterJobs,
 			&i.BackupsBytes,
+			&i.BackupGapSince,
 			&i.ArchivedAt,
 			&i.ArchiveVmid,
 			&i.ArchiveNode,

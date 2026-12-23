@@ -118,13 +118,14 @@ DELETE FROM usage_hourly WHERE (igloo_id, hour) IN (
     LIMIT @max_rows);
 
 -- name: RecordBackupBytes :exec
--- What each igloo's backups take now; one not named has none. An igloo on a
--- node that did not answer keeps what was listed last.
-WITH sizes AS (SELECT unnest(@igloo_ids::uuid[]) AS id, unnest(@bytes::bigint[]) AS bytes)
-UPDATE igloos i SET backups_bytes = n.bytes
-FROM (SELECT igloos.id, coalesce(sizes.bytes, 0) AS bytes FROM igloos LEFT JOIN sizes ON sizes.id = igloos.id
+-- What each igloo's backups take now and, when it should have them, the time
+-- of its newest; one not named has none and needs none. An igloo on a node
+-- that did not answer keeps what was listed last.
+WITH sizes AS (SELECT unnest(@igloo_ids::uuid[]) AS id, unnest(@bytes::bigint[]) AS bytes, unnest(@since::timestamptz[]) AS since)
+UPDATE igloos i SET backups_bytes = n.bytes, backup_gap_since = n.since
+FROM (SELECT igloos.id, coalesce(sizes.bytes, 0) AS bytes, sizes.since FROM igloos LEFT JOIN sizes ON sizes.id = igloos.id
       WHERE NOT (igloos.node = ANY(@unreachable::text[]))) n
-WHERE i.id = n.id AND i.backups_bytes <> n.bytes;
+WHERE i.id = n.id AND (i.backups_bytes <> n.bytes OR i.backup_gap_since IS DISTINCT FROM n.since);
 
 -- name: InsertUsageRates :one
 INSERT INTO usage_rates (effective_from, currency, basis, per_vcpu_hour_running, per_gb_ram_hour_running, per_gb_day_disk, per_gb_day_snapshot,

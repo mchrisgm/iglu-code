@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/alerts"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -45,6 +46,8 @@ type Sources struct {
 	SiteAddress func(name string) string
 	// Sessions are the open workspace sessions by igloo id; nil means none.
 	Sessions func() map[string][]Session
+	// Alerts counts the open alerts a viewer may see; nil has none.
+	Alerts func(ctx context.Context, v alerts.Viewer) (alerts.Unresolved, error)
 	// Feed reads the events feed's actions; nil has none.
 	Feed func(ctx context.Context, reach Reach, after int64) ([]Event, int64, error)
 	// Detail reads an igloo's attachments and sites with this hour's counts.
@@ -63,6 +66,9 @@ type Reach struct {
 	// Barred are owners an information barrier keeps the viewer from, whose
 	// igloos are left out whatever else reaches them.
 	Barred map[string]bool
+	// Alerts is what the viewer sees of the alerts, by its own permission,
+	// alerts.read; nil without it.
+	Alerts *alerts.Viewer
 }
 
 type counters struct {
@@ -301,10 +307,20 @@ func (s *Sampler) Fresh(ctx context.Context) (Snapshot, error) {
 // For is Fresh limited to the igloos of the people reach covers.
 func (s *Sampler) For(ctx context.Context, reach Reach) (Snapshot, error) {
 	snap, err := s.reached(ctx, reach)
-	if err != nil || len(reach.Barred) == 0 {
+	if err != nil {
 		return snap, err
 	}
-	return snap.Only(func(id string) bool { return !reach.Barred[id] }), nil
+	if len(reach.Barred) > 0 {
+		snap = snap.Only(func(id string) bool { return !reach.Barred[id] })
+	}
+	if reach.Alerts == nil || s.src.Alerts == nil {
+		return snap, nil
+	}
+	open, err := s.src.Alerts(ctx, *reach.Alerts)
+	if err != nil {
+		return Snapshot{}, fmt.Errorf("live: %w", err)
+	}
+	return snap.withAlerts(open), nil
 }
 
 func (s *Sampler) reached(ctx context.Context, reach Reach) (Snapshot, error) {
@@ -330,10 +346,11 @@ func (s *Sampler) reached(ctx context.Context, reach Reach) (Snapshot, error) {
 }
 
 // WithDatabase fills in the sources the database answers: igloos, sign-ins,
-// the owners inside a reach and the events feed.
+// the owners inside a reach, alerts and the events feed.
 func (src Sources) WithDatabase(q *store.Queries) Sources {
 	src.Igloos = q.LiveIgloos
 	src.Feed = feedOf(q)
+	src.Alerts = func(ctx context.Context, v alerts.Viewer) (alerts.Unresolved, error) { return alerts.Open(ctx, q, v) }
 	src.Detail = func(ctx context.Context, igloo pgtype.UUID, since time.Time) (Detail, error) {
 		at := pgtype.Timestamptz{Time: since, Valid: true}
 		data, err := q.LiveIglooData(ctx, store.LiveIglooDataParams{Since: at, IglooID: igloo})

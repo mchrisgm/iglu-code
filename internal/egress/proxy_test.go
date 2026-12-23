@@ -186,6 +186,7 @@ func TestConnectRefusals(t *testing.T) {
 		want         string
 	}{
 		{"a host the rules refuse", "blocked.example:443", []string{"93.184.216.34"}, "igloo-1 blocked.example:443 not_allowed"},
+		{"a host written another way", "Blocked.EXAMPLE.:443", []string{"93.184.216.34"}, "igloo-1 blocked.example:443 not_allowed"},
 		{"a name that resolves inside the firm", "allowed.example:443", []string{"10.1.2.3"}, "igloo-1 allowed.example:443 internal_address"},
 		{"one internal address among public ones", "allowed.example:443", []string{"93.184.216.34", "127.0.0.1"}, "igloo-1 allowed.example:443 internal_address"},
 		{"the shared address space", "allowed.example:443", []string{"100.64.0.9"}, "igloo-1 allowed.example:443 internal_address"},

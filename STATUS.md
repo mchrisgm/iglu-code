@@ -4,12 +4,13 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P2 (scale and convenience). P1 is closed; see "P1 tier summary".
-**Next task:** P2 row 5, alerts (§17), in the thread for group A. The rows and which
-of them can run side by side are under "P2 order of work".
+**Next task:** P2 row 4, encryption-at-rest checks (§18), then the rest of group B, in the
+thread that did group A. The rows and which of them can run side by side are under "P2 order
+of work".
 
 ## Open pull requests
 
-- [#390](https://github.com/mchrisgm/iglu-code/pull/390) P2 row 3: command auditing (§12.13).
+- [#395](https://github.com/mchrisgm/iglu-code/pull/395) P2 row 5: anomaly rules and alerts (§17).
 
 ## Merged pull requests
 
@@ -242,6 +243,7 @@ of them can run side by side are under "P2 order of work".
 - [#384](https://github.com/mchrisgm/iglu-code/pull/384) P2 row 9: the `iglu` command, device sign-in and tunnels (§24.7).
 - [#387](https://github.com/mchrisgm/iglu-code/pull/387) P2 row 2: usage metering, rates, budgets and chargeback (§14).
 - [#388](https://github.com/mchrisgm/iglu-code/pull/388) P2 row 10: settings sync, dotfiles and the SSH gateway (§26.1 to §26.3).
+- [#390](https://github.com/mchrisgm/iglu-code/pull/390) P2 row 3: command auditing (§12.13).
 
 ## P0 order of work
 
@@ -888,9 +890,9 @@ Mock mode, tests and docs land with the row. The issues named in a row close wit
 |---|---|---|---|---|
 | 1 | Scheduled and long-running jobs: definitions, runs, the scheduler, the agent's job units, admission, after-run, the Jobs tab and My jobs; jobs in search, bundles and the live console ([#295](https://github.com/mchrisgm/iglu-code/issues/295), part of [#315](https://github.com/mchrisgm/iglu-code/issues/315) and [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §23, §12.9 | none | done ([#385](https://github.com/mchrisgm/iglu-code/pull/385)); D-623 to D-627 |
 | 2 | Usage metering and chargeback: samples, hourly rows, billing group choice, rates, budgets with hard stop and top-ups, My usage, finance reports, the Dashboard widget, always-on sites and usage in access reviews ([#290](https://github.com/mchrisgm/iglu-code/issues/290), part of [#285](https://github.com/mchrisgm/iglu-code/issues/285)); a budget's hard stop also holds job starts (§23.3, [#383](https://github.com/mchrisgm/iglu-code/issues/383)) | §14, §24.5 | 1 | done ([#387](https://github.com/mchrisgm/iglu-code/pull/387)); D-628 to D-631. GPU hours and Windows hours fill in with rows 20 and 21 |
-| 3 | Command auditing: the shell hook, redaction, `command_events` with its own retention, audited reads for `command_auditor`, the notices, commands in the privacy tools | §12.13 | none | in review ([#390](https://github.com/mchrisgm/iglu-code/pull/390)); D-632 to D-635. The person behind a command in a shared session comes with row 22 |
+| 3 | Command auditing: the shell hook, redaction, `command_events` with its own retention, audited reads for `command_auditor`, the notices, commands in the privacy tools | §12.13 | none | done ([#390](https://github.com/mchrisgm/iglu-code/pull/390)); D-632 to D-635. The person behind a command in a shared session comes with row 22 |
 | 4 | Encryption-at-rest checks: the host script, `iglu-admin storage import-check`, the status card, `REQUIRE_ENCRYPTED_STORAGE`, the staging-volume check, key management docs | §18 | none | |
-| 5 | Anomaly detection and alerts: rules under change approval, evaluator and baselines, actions, the Alerts page, the webhook; alerts in search and the live console (rest of [#315](https://github.com/mchrisgm/iglu-code/issues/315), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §17 | 1, 2, 3 | |
+| 5 | Anomaly detection and alerts: rules under change approval, evaluator and baselines, actions, the Alerts page, the webhook; alerts in search and the live console (rest of [#315](https://github.com/mchrisgm/iglu-code/issues/315), part of [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §17 | 1, 2, 3 | in review ([#395](https://github.com/mchrisgm/iglu-code/pull/395)); D-636 to D-640. The GPU rule has nothing to measure until row 20 |
 | 6 | Read-only sharing and support access: shares, the file viewer, "Shared with me", reasoned and time-limited support access (part of [#280](https://github.com/mchrisgm/iglu-code/issues/280) and [#322](https://github.com/mchrisgm/iglu-code/issues/322)) | §12.14, §20 | none | |
 | 7 | Duplicate, transfer and export, with import of a full igloo by an admin (part of [#101](https://github.com/mchrisgm/iglu-code/issues/101) and [#280](https://github.com/mchrisgm/iglu-code/issues/280)) | §25 | 1, 6 | |
 | 8 | Cold archive: archive to `PVE_ARCHIVE_STORAGE`, resume from it, expiry with warnings, legal hold | §12.8 | 7 (backup and restore path) | done (D-822 to D-826), before row 7, which reuses its backup calls; tried against the simulated Proxmox only |

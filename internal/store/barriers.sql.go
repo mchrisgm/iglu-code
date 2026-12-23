@@ -363,23 +363,6 @@ func (q *Queries) Barriers(ctx context.Context) ([]BarriersRow, error) {
 	return items, nil
 }
 
-const countBarrierEventsBy = `-- name: CountBarrierEventsBy :one
-SELECT count(*) FROM barrier_events WHERE actor_id = $1 AND created_at >= $2
-`
-
-type CountBarrierEventsByParams struct {
-	ActorID pgtype.UUID
-	Since   pgtype.Timestamptz
-}
-
-// How many attempts of one person barriers stopped since a time.
-func (q *Queries) CountBarrierEventsBy(ctx context.Context, arg CountBarrierEventsByParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countBarrierEventsBy, arg.ActorID, arg.Since)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const crossingsInForce = `-- name: CrossingsInForce :many
 SELECT user_id, counterpart_json FROM barrier_crossings WHERE barrier_id = $1 AND status = 'approved' AND expires_at > now()
 `

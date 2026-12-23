@@ -76,6 +76,13 @@ changes nothing and records nothing, except a refused sign-in.
 | `policy.delete` | policy | A policy is deleted. | |
 | `barrier.create`, `barrier.change` | barrier | An information barrier is made or changed, switched off included (spec §5.9). | `name`, `mode`, `enabled`, `owner`, `side_a`, `side_b` (group IDs), `version` |
 | `barrier.blocked` | barrier | An information barrier stopped someone reaching a person or their igloo (spec §5.9); outcome `denied`. Hiding people from a search or list is not recorded. | `other` (user ID), `purpose` (`inspect`, `membership`, `site_view` or `site_share`), `mode`; `group` for a membership |
+| `anomaly_rule.create`, `anomaly_rule.change` | anomaly_rule | Someone with `alerts.manage` adds or changes an anomaly rule (spec §17.2). | The rule: `name`, `version`, `signal`, `condition`, `window_minutes`, `threshold`, `severity`, `scope_groups`, `exempt_groups`, `actions`, `cooldown_minutes`, `enabled` |
+| `anomaly_rule.delete` | anomaly_rule | Someone with `alerts.manage` deletes an anomaly rule that did not come with Iglu. | |
+| `alert.raise` | alert | An anomaly rule raised an alert (spec §17); no actor. More of the same within the rule's cooldown is counted on the alert and not recorded again. | `rule`, `severity`, `value`, `threshold`; `user_id`, `igloo_id` or `group_id` for what it is about |
+| `alert.action` | alert | Iglu did what the rule asks besides alerting, or could not (`failure`); no actor. A stop, a quarantine or a freeze has its own event too. | `rule`, `action` (`notify_owner`, `stop`, `quarantine` or `freeze_user`) |
+| `alert.acknowledge` | alert | Someone with `alerts.manage` says they are looking at an alert. | `rule`, `severity` |
+| `alert.assign` | alert | Someone gives an alert to a person, or takes it from them. | `rule`, `severity`, `assignee` (null for nobody) |
+| `alert.resolve`, `alert.false_positive` | alert | Someone closes an alert. | `rule`, `severity`, `note` |
 | `barrier.report` | barrier | Iglu newly finds people on both sides of a barrier in force, or something shared before that it now cuts off (spec §5.9). | `both_sides` (user IDs), or `suspended` (`kind`, `id` and `people` of each) |
 | `barrier.override` | group | A `barriers.manage` holder adds people to a group although it puts them on both sides of a barrier (spec §5.9). | `conflicts` (each `user`, `barrier`, `barrier_id`), `reason` |
 | `barrier.crossing_request` | barrier_crossing | Someone asks to cross a barrier, for themselves or, with `barriers.manage`, for someone else (spec §5.9). | `barrier`, `user`, `counterpart` (IDs), `reason`, `days`, `status`; for a crossing to one igloo, site or project, `resource_kind` and `resource` too |

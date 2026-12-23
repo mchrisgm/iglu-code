@@ -13,8 +13,8 @@ import (
 )
 
 // feedActions are the audited actions the events feed shows (spec §19.5):
-// new igloos, approvals, change requests, kill switches, quarantine and
-// sites. The value names the audit detail that completes the sentence, empty
+// new igloos, approvals, change requests, kill switches, quarantine, sites
+// and alerts. The value names the audit detail that completes the sentence, empty
 // for none. An igloo's or a site's change of state is seen in the samples.
 var feedActions = map[string]string{
 	"igloo.create":               "",
@@ -38,6 +38,7 @@ var feedActions = map[string]string{
 	"site.create":                "",
 	"site.revoke":                "",
 	"site.expire":                "",
+	"alert.raise":                "severity",
 }
 
 // Feed reads the events feed's actions after an audit event, for the people
@@ -67,8 +68,23 @@ func feedOf(q *store.Queries) func(context.Context, Reach, int64) ([]Event, int6
 		if err != nil {
 			return nil, after, err
 		}
-		rows, err := q.LiveFeed(ctx, store.LiveFeedParams{After: after, Upto: upto, Actions: actions, Everywhere: reach.Everywhere,
-			CostCentres: reach.CostCentres, Groups: groups, Barred: barred})
+		p := store.LiveFeedParams{After: after, Upto: upto, Actions: actions, Everywhere: reach.Everywhere,
+			CostCentres: reach.CostCentres, Groups: groups, Barred: barred}
+		if v := reach.Alerts; v != nil {
+			for _, ids := range []struct {
+				from []string
+				into *[]pgtype.UUID
+			}{{v.Groups, &p.AlertGroups}, {v.Barred, &p.AlertBarred}, {v.Opened, &p.AlertOpened}} {
+				if *ids.into, err = uuids(ids.from); err != nil {
+					return nil, after, err
+				}
+			}
+			if err := p.Viewer.Scan(v.ID); err != nil {
+				return nil, after, fmt.Errorf("live: viewer: %w", err)
+			}
+			p.AlertsEverywhere, p.AlertCostCentres = v.Everywhere, append([]string{}, v.CostCentres...)
+		}
+		rows, err := q.LiveFeed(ctx, p)
 		if err != nil {
 			return nil, after, fmt.Errorf("live: feed: %w", err)
 		}

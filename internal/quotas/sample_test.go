@@ -1,12 +1,9 @@
 package quotas
 
 import (
-	"context"
-	"strings"
 	"testing"
 	"time"
 
-	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/store/storetest"
 )
@@ -19,14 +16,7 @@ func TestRatiosLeaveOutResourcesWithNoLimit(t *testing.T) {
 	}
 }
 
-type told struct{ keys, users []string }
-
-func (t *told) SendOnce(_ context.Context, key string, users []string, _ notify.Notice) (bool, error) {
-	t.keys, t.users = append(t.keys, key), append(t.users, users...)
-	return true, nil
-}
-
-func TestAPoolKeptNinetyPercentFullForAnHourTellsTheOwners(t *testing.T) {
+func TestAPoolKeptNinetyPercentFullForAnHourIsHot(t *testing.T) {
 	ctx := t.Context()
 	pool, err := store.Open(ctx, storetest.NewDatabase(t))
 	if err != nil {
@@ -44,7 +34,6 @@ func TestAPoolKeptNinetyPercentFullForAnHourTellsTheOwners(t *testing.T) {
 		t.Fatal(err)
 	}
 	for stmt, args := range map[string][]any{
-		`INSERT INTO group_owners (group_id, user_id) VALUES ($1, $2)`:                                                                                                {group, owner},
 		`INSERT INTO group_quotas (group_id, running_cores, total_disk_gb) VALUES ($1, 10, 1000)`:                                                                     {group},
 		`INSERT INTO igloos (owner_id, name, status, billing_group_id, settings_json) VALUES ($1, 'big', 'running', $2, '{"igloos.cores": 9, "igloos.disk_gb": 20}')`: {owner, group},
 	} {
@@ -54,21 +43,29 @@ func TestAPoolKeptNinetyPercentFullForAnHourTellsTheOwners(t *testing.T) {
 	}
 	s := New(pool)
 	start := time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)
-	n := &told{}
-	// Fifty minutes at 90% is not yet an hour.
-	for m := 0; m <= 50; m += 5 {
-		if err := s.Sample(ctx, start.Add(time.Duration(m)*time.Minute), n); err != nil {
+	hot := func(after time.Duration) []HotPool {
+		t.Helper()
+		if err := s.Sample(ctx, start.Add(after)); err != nil {
 			t.Fatal(err)
 		}
+		got, err := s.Hot(ctx, start.Add(after), time.Hour, 0.9)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
 	}
-	if len(n.keys) != 0 {
-		t.Fatalf("told before an hour: %v", n.keys)
+	// Fifty minutes at 90% is not yet an hour.
+	for m := 0; m <= 50; m += 5 {
+		if got := hot(time.Duration(m) * time.Minute); len(got) != 0 {
+			t.Fatalf("hot after %d minutes: %+v", m, got)
+		}
 	}
-	if err := s.Sample(ctx, start.Add(time.Hour), n); err != nil {
-		t.Fatal(err)
+	got := hot(time.Hour)
+	if len(got) != 1 || got[0].Group != group || got[0].GroupName != "Technology" || got[0].Resource != "running_cores" || got[0].Words != "cores" || got[0].Used != 0.9 || len(got[0].Shares) < 11 {
+		t.Errorf("hot = %+v, want cores alone (disk is at 2%%)", got)
 	}
-	if len(n.keys) != 1 || !strings.Contains(n.keys[0], "/running_cores:2026-12-21") || n.users[0] != owner {
-		t.Errorf("told %v %v, want the owner once about cores (disk is at 2%%)", n.keys, n.users)
+	if got, err := s.Hot(ctx, start.Add(time.Hour), time.Hour, 0.95); err != nil || len(got) != 0 {
+		t.Errorf("hot at 95%% = %+v, %v", got, err)
 	}
 
 	history, err := s.History(ctx, group, start)
@@ -76,7 +73,7 @@ func TestAPoolKeptNinetyPercentFullForAnHourTellsTheOwners(t *testing.T) {
 		t.Errorf("history = %+v, %v", history, err)
 	}
 	// Samples older than 30 days go.
-	if err := s.Sample(ctx, start.Add(31*24*time.Hour), nil); err != nil {
+	if err := s.Sample(ctx, start.Add(31*24*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if history, err := s.History(ctx, group, start); err != nil || len(history) != 1 {
