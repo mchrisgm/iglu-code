@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
@@ -84,23 +85,33 @@ type Status struct {
 	Problems []string
 }
 
-// Folder is one folder Iglu keeps data in.
-type Folder struct{ Name, Path string }
+// Folder is one folder Iglu keeps data in. With no Path, Setting names what
+// is missing, and the data is in the system's temporary folder meanwhile.
+type Folder struct{ Name, Path, Setting string }
+
+// Decode reads one setting.
+type Decode func(key string, into any) error
 
 // Service keeps the checks and judges them.
 type Service struct {
 	pool   *pgxpool.Pool
-	config interface{ Decode(string, any) error }
+	config Decode
 	Now    func() time.Time
-	// Folders lists Iglu's own folders as they are set now.
-	Folders func() []Folder
+	// Folders lists Iglu's own folders as the settings have them.
+	Folders func(Decode) ([]Folder, error)
 	// Hosts reaches each node's iglu-hostd; nil when there is none.
 	Hosts hostapi.Hosts
 	Audit *audit.Log
+	// Storage is the igloo storage while cluster.pve_storage is empty, as it
+	// is in mock mode.
+	Storage string
+
+	mu    sync.Mutex
+	asked time.Time // when every node last answered
 }
 
 // New returns the service.
-func New(pool *pgxpool.Pool, config interface{ Decode(string, any) error }) *Service {
+func New(pool *pgxpool.Pool, config Decode) *Service {
 	return &Service{pool: pool, config: config, Now: time.Now}
 }
 
@@ -209,7 +220,7 @@ func (s *Service) Check(ctx context.Context) (failed map[string]string, err erro
 	if err != nil {
 		return nil, fmt.Errorf("atrest: nodes: %w", err)
 	}
-	igloos, backups, err := s.storages()
+	igloos, backups, err := s.storages(s.config)
 	if err != nil {
 		return nil, err
 	}
@@ -245,21 +256,88 @@ func (s *Service) Check(ctx context.Context) (failed map[string]string, err erro
 		})
 	}
 	wg.Wait()
+	if len(nodes) > 0 && len(failed) == 0 { // else Watch asks again soon
+		s.mu.Lock()
+		s.asked = s.Now()
+		s.mu.Unlock()
+	}
 	return failed, nil
+}
+
+// Watch checks again once the last check is storage.check_every_hours old. A
+// node that did not answer is asked again at the next call. It runs from a
+// ticker.
+func (s *Service) Watch(ctx context.Context) error {
+	var hours int
+	if err := s.config("storage.check_every_hours", &hours); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	due := s.Now().Sub(s.asked) >= time.Duration(hours)*time.Hour
+	s.mu.Unlock()
+	if !due {
+		return nil
+	}
+	failed, err := s.Check(ctx)
+	for node, why := range failed {
+		slog.WarnContext(ctx, "a node did not say whether its storage is encrypted", "event", "storage.check_failed", "node", node, "error", why)
+	}
+	return err
+}
+
+// Nodes says whether encrypted storage is required, and which nodes' storage
+// of this name was found so in the last 7 days.
+func (s *Service) Nodes(ctx context.Context, storage string) (required bool, nodes []string, err error) {
+	if err := s.config("storage.require_encrypted", &required); err != nil || !required {
+		return false, nil, err
+	}
+	nodes, err = store.New(s.pool).EncryptedNodes(ctx, store.EncryptedNodesParams{Storage: cmp.Or(storage, s.Storage),
+		Since: pgtype.Timestamptz{Time: s.Now().Add(-Fresh), Valid: true}})
+	return true, nodes, err
 }
 
 // storages are the Proxmox storages of igloos and of their backups; either
 // may be empty.
-func (s *Service) storages() (igloos, backups string, err error) {
-	return igloos, backups, errors.Join(s.config.Decode("cluster.pve_storage", &igloos), s.config.Decode("backup.storage", &backups))
+func (s *Service) storages(config Decode) (igloos, backups string, err error) {
+	err = errors.Join(config("cluster.pve_storage", &igloos), config("backup.storage", &backups))
+	return cmp.Or(igloos, s.Storage), backups, err
 }
 
 // Status judges everything that should be encrypted.
-func (s *Service) Status(ctx context.Context) (Status, error) {
+func (s *Service) Status(ctx context.Context) (Status, error) { return s.status(ctx, s.config) }
+
+// Stops says what these settings, once changed, would keep Iglu from
+// starting over (spec §31): nothing when encryption is not required then, or
+// when it was missing before too.
+func (s *Service) Stops(ctx context.Context, changed map[string]json.RawMessage) ([]string, error) {
+	touched := false
+	after, err := s.status(ctx, func(key string, into any) error {
+		raw, ok := changed[key]
+		if !ok {
+			return s.config(key, into)
+		}
+		touched = true
+		return json.Unmarshal(raw, into)
+	})
+	if err != nil || !touched || !after.Required {
+		return nil, err
+	}
+	before, err := s.Status(ctx)
+	if err != nil || !before.Required {
+		return after.Problems, err
+	}
+	return slices.DeleteFunc(after.Problems, func(p string) bool { return slices.Contains(before.Problems, p) }), nil
+}
+
+func (s *Service) status(ctx context.Context, config Decode) (Status, error) {
 	var out Status
-	igloos, backups, err := s.storages()
+	igloos, backups, err := s.storages(config)
 	if err == nil {
-		err = s.config.Decode("storage.require_encrypted", &out.Required)
+		err = config("storage.require_encrypted", &out.Required)
+	}
+	var folders []Folder
+	if err == nil && s.Folders != nil {
+		folders, err = s.Folders(config)
 	}
 	if err != nil {
 		return out, err
@@ -284,6 +362,9 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	}
 	for _, st := range []struct{ kind, id, what string }{{IglooStorage, igloos, "the igloo storage "}, {BackupStorage, backups, "the backup storage "}} {
 		if st.id == "" {
+			if st.kind == IglooStorage {
+				out.Items = append(out.Items, Item{Kind: st.kind, State: Unchecked, Detail: "Set the storage that igloos go on first (cluster.pve_storage)"})
+			}
 			continue
 		}
 		one := false
@@ -297,22 +378,26 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 		}
 	}
 	mine := map[string]bool{}
-	if s.Folders != nil {
-		for _, f := range s.Folders() {
-			mark, err := marker(f.Path)
-			var c *store.StorageCheck
-			if err == nil {
-				mine[mark] = true
-				c = find(func(c store.StorageCheck) bool { return c.Kind == "path" && c.Marker == mark })
-			}
-			item := s.judge(OwnFolder, f.Name, f.Path, c)
-			if err != nil {
-				item.Detail = "Iglu cannot write to it: " + err.Error()
-			}
-			out.Items = append(out.Items, item)
-			if item.State != Encrypted {
-				out.Problems = append(out.Problems, "the folder "+f.Path+" ("+f.Name+") was not found encrypted in the last 7 days")
-			}
+	for _, f := range folders {
+		if f.Path == "" {
+			out.Items = append(out.Items, Item{Kind: OwnFolder, Name: f.Name, Where: os.TempDir(), State: Unencrypted,
+				Detail: "No folder is set (" + f.Setting + "), so this is in the temporary folder, which no check can vouch for"})
+			out.Problems = append(out.Problems, "no folder is set for "+f.Name+" ("+f.Setting+")")
+			continue
+		}
+		mark, err := marker(f.Path)
+		var c *store.StorageCheck
+		if err == nil {
+			mine[mark] = true
+			c = find(func(c store.StorageCheck) bool { return c.Kind == "path" && c.Marker == mark })
+		}
+		item := s.judge(OwnFolder, f.Name, f.Path, c)
+		if err != nil {
+			item.Detail = "Iglu cannot write to it: " + err.Error()
+		}
+		out.Items = append(out.Items, item)
+		if item.State != Encrypted {
+			out.Problems = append(out.Problems, "the folder "+f.Path+" ("+f.Name+") was not found encrypted in the last 7 days")
 		}
 	}
 	var others []Item
@@ -395,6 +480,9 @@ func (s *Service) judge(kind, name, where string, c *store.StorageCheck) Item {
 // there yet. The host's check reads it back, which proves that the folder it
 // looked at is this one, whatever each side calls it.
 func marker(dir string) (string, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil { // as whatever fills it does
+		return "", err
+	}
 	file := filepath.Join(dir, ".iglu-volume")
 	read := func() (string, error) {
 		raw, err := os.ReadFile(file) //nolint:gosec // G304: a folder from Iglu's own configuration

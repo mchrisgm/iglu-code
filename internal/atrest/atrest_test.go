@@ -43,7 +43,7 @@ func service(t *testing.T, config values) (*atrest.Service, *pgxpool.Pool) {
 	if err := store.Prepare(t.Context(), pool); err != nil {
 		t.Fatal(err)
 	}
-	s := atrest.New(pool, config)
+	s := atrest.New(pool, config.Decode)
 	s.Now = func() time.Time { return now }
 	return s, pool
 }
@@ -75,6 +75,10 @@ func imported(t *testing.T, s *atrest.Service, r hostapi.EncryptionReport) {
 	if err := s.Import(t.Context(), r); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func folders(s *atrest.Service, f ...atrest.Folder) {
+	s.Folders = func(atrest.Decode) ([]atrest.Folder, error) { return f, nil }
 }
 
 // states is each item as "what@where: state", but for the connection to the
@@ -142,11 +146,12 @@ func TestStatusOfTheStorageIgloosUse(t *testing.T) {
 func TestStatusOfIglusOwnFolders(t *testing.T) {
 	s, _ := service(t, values{})
 	dir := t.TempDir()
-	s.Folders = func() []atrest.Folder {
-		return []atrest.Folder{{Name: "Download staging", Path: dir}, {Name: "Forensic bundles", Path: filepath.Join(dir, "none")}}
+	if err := os.WriteFile(filepath.Join(dir, "none"), nil, 0o600); err != nil {
+		t.Fatal(err)
 	}
+	folders(s, atrest.Folder{Name: "Download staging", Path: dir}, atrest.Folder{Name: "Forensic bundles", Path: filepath.Join(dir, "none")})
 	st := status(t, s)
-	if got, want := states(st), []string{"folder Download staging@" + dir + ": unchecked", "folder Forensic bundles@" + dir + "/none: unchecked"}; !slices.Equal(got, want) {
+	if got, want := states(st), []string{"igloo_storage @: unchecked", "folder Download staging@" + dir + ": unchecked", "folder Forensic bundles@" + dir + "/none: unchecked"}; !slices.Equal(got, want) {
 		t.Fatalf("got %q", got)
 	}
 	if len(st.Problems) != 2 {
@@ -162,12 +167,12 @@ func TestStatusOfIglusOwnFolders(t *testing.T) {
 			Encryption: hostapi.Encryption{Encrypted: encrypted, KeysLoaded: encrypted, Detail: "LUKS device iglu"}}}}
 	}
 	imported(t, s, on("iglu", "/host/iglu/downloads", now.Add(-time.Hour), true))
-	if st = status(t, s); st.Items[0].State != "encrypted" || st.Items[0].Detail != "LUKS device iglu" {
+	if st = status(t, s); st.Items[1].State != "encrypted" || st.Items[1].Detail != "LUKS device iglu" {
 		t.Errorf("checked from the host: %q", states(st))
 	}
 	// Copied to another machine, marker and all: the newest check counts.
 	imported(t, s, on("iglu2", "/var/lib/iglu/downloads", now, false))
-	if st = status(t, s); st.Items[0].State != "unencrypted" {
+	if st = status(t, s); st.Items[1].State != "unencrypted" {
 		t.Errorf("moved to an open disk: %q", states(st))
 	}
 }
@@ -300,8 +305,116 @@ func TestStartingWhileEncryptionIsRequired(t *testing.T) {
 		t.Errorf("encrypted since: %v", err)
 	}
 	dir := t.TempDir()
-	s.Folders = func() []atrest.Folder { return []atrest.Folder{{Name: "Download staging", Path: dir}} }
+	folders(s, atrest.Folder{Name: "Download staging", Path: dir})
 	if err := s.MayStart(t.Context()); err == nil || !strings.Contains(err.Error(), dir) {
 		t.Errorf("an unchecked folder: %v", err)
+	}
+}
+
+// Placement asks which nodes may take an igloo (spec §18).
+func TestNodesWithEncryptedStorage(t *testing.T) {
+	config := values{}
+	s, _ := service(t, config)
+	imported(t, s, report("pve1", now, "igloos"))
+	imported(t, s, report("pve2", now, "open:igloos"))
+	imported(t, s, report("pve3", now.Add(-8*24*time.Hour), "igloos"))
+	if required, nodes, err := s.Nodes(t.Context(), "igloos"); required || nodes != nil || err != nil {
+		t.Errorf("not required = %v %v %v", required, nodes, err)
+	}
+	config["storage.require_encrypted"] = true
+	if required, nodes, err := s.Nodes(t.Context(), "igloos"); !required || !slices.Equal(nodes, []string{"pve1"}) || err != nil {
+		t.Errorf("required = %v %v %v", required, nodes, err)
+	}
+	s.Storage = "igloos" // what mock mode calls it, with no setting
+	if _, nodes, _ := s.Nodes(t.Context(), ""); !slices.Equal(nodes, []string{"pve1"}) {
+		t.Errorf("without a storage set = %v", nodes)
+	}
+}
+
+// The check repeats on its schedule, and a node that was off is asked again
+// before that.
+func TestCheckingOnSchedule(t *testing.T) {
+	s, pool := service(t, values{"cluster.pve_storage": "igloos", "storage.check_every_hours": 24})
+	node(t, pool, "pve1", "igloos")
+	asked, up := 0, false
+	fake := hostapi.NewFake()
+	s.Hosts = func(name string) (hostapi.Host, error) {
+		asked++
+		if !up {
+			return broken{}, nil
+		}
+		return fake.Hosts()(name)
+	}
+	at := now
+	s.Now = func() time.Time { return at }
+	for _, step := range []struct {
+		wait time.Duration
+		up   bool
+		want int
+	}{{0, false, 1}, {10 * time.Minute, true, 2}, {10 * time.Minute, true, 2}, {24 * time.Hour, true, 3}} {
+		at, up = at.Add(step.wait), step.up
+		if err := s.Watch(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if asked != step.want {
+			t.Errorf("after %s: asked %d times, want %d", at.Sub(now), asked, step.want)
+		}
+	}
+}
+
+// A settings change that would keep Iglu from starting is refused before it
+// is made (spec §31), with what to do first.
+func TestSettingsThatWouldStopIglu(t *testing.T) {
+	config := values{"cluster.pve_storage": "igloos"}
+	s, pool := service(t, config)
+	node(t, pool, "pve1", "igloos")
+	s.Folders = func(decode atrest.Decode) ([]atrest.Folder, error) {
+		f := atrest.Folder{Name: "download staging", Setting: "storage.staging_path"}
+		err := decode(f.Setting, &f.Path)
+		return []atrest.Folder{f}, err
+	}
+	stops := func(changed string) []string {
+		t.Helper()
+		var c map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(changed), &c); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.Stops(t.Context(), c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := stops(`{"storage.staging_path": ""}`); got != nil {
+		t.Errorf("while it is not required: %q", got)
+	}
+	if got := stops(`{"storage.require_encrypted": true}`); len(got) != 2 || !strings.Contains(got[0], "igloo storage igloos") || !strings.Contains(got[1], "storage.staging_path") {
+		t.Errorf("requiring it with nothing checked: %q", got)
+	}
+	dir := t.TempDir()
+	config["storage.staging_path"] = dir
+	if got := stops(`{"storage.require_encrypted": true}`); len(got) != 2 {
+		t.Errorf("an unchecked folder: %q", got)
+	}
+	mark, err := os.ReadFile(filepath.Join(dir, ".iglu-volume")) //nolint:gosec // the test's own folder
+	if err != nil {
+		t.Fatal(err) // Iglu left its marker, so the check can find the folder
+	}
+	r := report("pve1", now, "igloos")
+	r.Paths = []hostapi.EncryptedPath{{Path: "/srv/staging", Marker: strings.TrimSpace(string(mark)), Encryption: hostapi.Encryption{Encrypted: true}}}
+	imported(t, s, r)
+	if got := stops(`{"storage.require_encrypted": true}`); len(got) != 0 {
+		t.Errorf("all checked: %q", got)
+	}
+	config["storage.require_encrypted"] = true
+	if got := stops(`{"storage.staging_path": ""}`); len(got) != 1 {
+		t.Errorf("taking the folder away: %q", got)
+	}
+	config["cluster.pve_storage"] = "other" // open already, so not this change's doing
+	if got := stops(`{"storage.staging_path": "` + dir + `"}`); len(got) != 0 {
+		t.Errorf("a change that fixes nothing and breaks nothing: %q", got)
+	}
+	if got := stops(`{"storage.require_encrypted": false}`); got != nil {
+		t.Errorf("switching it off: %q", got)
 	}
 }

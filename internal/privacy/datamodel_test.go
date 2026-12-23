@@ -57,6 +57,7 @@ var purposes = map[string]string{
 	"setup_progress":             "Which setup steps are done",
 	"site_health_checks":         "The last health checks of hosted sites",
 	"status_days":                "How long each component was up on each day",
+	"storage_checks":             "Which storages and folders were found encrypted at rest",
 	"templates":                  "The images igloos are made from",
 	"tutorial_images":            "Pictures in custom tutorials",
 	"goose_db_version":           "Which migrations have run",
