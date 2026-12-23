@@ -24,6 +24,10 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
+// workerPage is the page code-server frames in the editor for extensions that
+// run in the browser.
+const workerPage = "/out/vs/workbench/services/extensions/worker/webWorkerExtensionHostIframe.html"
+
 // ServeHTTP serves a workspace request that Route accepted.
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	short, app, rest, ok := s.Route(r)
@@ -33,8 +37,15 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	h := w.Header()
 	// code-server's own CSP is left as it is; this one only forbids framing.
-	h.Add("Content-Security-Policy", "frame-ancestors 'none'")
-	h.Set("X-Frame-Options", "DENY")
+	// Its page for extensions that run in the browser is the exception: the
+	// editor itself frames it, and waits for it before it reads the shared
+	// files of a session (spec §12.19).
+	ancestors, frames := "'none'", "DENY"
+	if app == "vscode" && strings.HasSuffix(rest, workerPage) {
+		ancestors, frames = "'self'", "SAMEORIGIN"
+	}
+	h.Add("Content-Security-Policy", "frame-ancestors "+ancestors)
+	h.Set("X-Frame-Options", frames)
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 	if s.cfg.Domain != "" {

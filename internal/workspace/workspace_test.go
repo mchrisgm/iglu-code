@@ -171,7 +171,11 @@ func TestOpeningTakesATicketToTheWorkspaceAndSetsItsCookie(t *testing.T) {
 
 	// The cookie reaches code-server's pages, without the browser's credentials.
 	jar := http.Header{"Cookie": {cookie.Name + "=" + cookie.Value}, "Authorization": {"Bearer x"}}
-	if rec := f.do("GET", host+"/static/app.js", jar); rec.Code != http.StatusOK || rec.Body.String() != "code-server" {
+	// Only the page code-server itself frames may be framed, by the igloo's own pages.
+	if h := f.do("GET", host+"/stable-1/static"+workerPage, jar).Header(); h.Get("X-Frame-Options") != "SAMEORIGIN" || !slices.Contains(h.Values("Content-Security-Policy"), "frame-ancestors 'self'") {
+		t.Errorf("the page of browser extensions = %v", h)
+	}
+	if rec := f.do("GET", host+"/static/app.js", jar); rec.Code != http.StatusOK || rec.Body.String() != "code-server" || rec.Header().Get("X-Frame-Options") != "DENY" {
 		t.Fatalf("proxied = %d %s", rec.Code, rec.Body)
 	}
 	got := f.seen[len(f.seen)-1]
