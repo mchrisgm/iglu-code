@@ -182,6 +182,7 @@ who hold an admin permission, signed in with Microsoft, can open it.
 | [Secrets](admin/secrets.md) | Key Vault secrets and people's own secrets |
 | [Data sources](admin/data-sources.md) | The catalogue, access, credentials, network drives |
 | [Repository setup](admin/repo-setup.md) | Trusted repositories, `.iglu.yml`, setup steps |
+| [Pull request igloos](admin/pr-environments.md) | Reviewing in an igloo, forks, cleaning up, webhooks |
 | [Projects](admin/projects.md) | Projects, new repositories, naming rules |
 | [Git credentials](admin/git-credentials.md) | How igloos clone and push |
 | [Code quality](admin/code-quality.md) | Hooks and the firm's checks |
