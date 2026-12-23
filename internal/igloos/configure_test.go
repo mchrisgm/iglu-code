@@ -420,7 +420,7 @@ func TestAgentConfigFollowsTheIgloosSettings(t *testing.T) {
 }
 
 func TestCommandAuditFollowsTheIglooAndItsOwnersPolicies(t *testing.T) {
-	ctx := t.Context()
+	ctx, f := t.Context(), newFixture(t, 20000, 20099)
 	for _, tc := range []struct {
 		settings string
 		policy   ents
@@ -431,7 +431,7 @@ func TestCommandAuditFollowsTheIglooAndItsOwnersPolicies(t *testing.T) {
 		{`{"audit.command_audit":"commands"}`, ents{"audit.command_audit": `"off"`}, true}, // the owner asked for it
 		{`{"audit.command_audit":"off"}`, ents{"audit.command_audit": `"commands"`}, true}, // required since the igloo was made
 	} {
-		s := &Service{Entitlements: tc.policy}
+		s := &Service{Entitlements: tc.policy, pool: f.pool}
 		cfg, err := s.agentConfig(ctx, pgtype.UUID{}, pgtype.UUID{}, []byte(tc.settings))
 		on, err2 := s.CommandAudit(ctx, store.Igloo{SettingsJson: []byte(tc.settings)})
 		if err != nil || err2 != nil || cfg.CommandAudit != tc.want || on != tc.want {
