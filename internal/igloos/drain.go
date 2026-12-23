@@ -112,7 +112,7 @@ func (s *Service) placeAway(ctx context.Context, ig Igloo, not ...string) (p pla
 		if n.spot, err = spotOf(ctx, q, ig.ID, ig.TemplateID, ig.TemplateVersion, ig.Node); err != nil {
 			return err
 		}
-		loads, err := s.loadsOf(ctx, nodes, committed)
+		loads, err := s.loadsOf(ctx, q, nodes, committed)
 		if err != nil {
 			return err
 		}

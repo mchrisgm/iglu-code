@@ -40,6 +40,9 @@ const Fresh = 7 * 24 * time.Hour
 // keep is how long a check that is not repeated stays listed.
 const keep = 30 * 24 * time.Hour
 
+// mostPaths is how many folders one report may hold. Iglu has five.
+const mostPaths = 20
+
 // What an Item is about.
 const (
 	IglooStorage  = "igloo_storage"
@@ -81,7 +84,8 @@ type Status struct {
 	CheckedAt *time.Time
 	Items     []Item
 	// Problems are what keeps Iglu from starting while encryption is
-	// required: a storage no node has encrypted, or a folder of Iglu's own.
+	// required: an igloo storage no node has encrypted, a backup storage that
+	// some node has not, or a folder of Iglu's own.
 	Problems []string
 }
 
@@ -143,6 +147,8 @@ func (s *Service) valid(r hostapi.EncryptionReport) error {
 		return errors.New("the report does not say when the check ran")
 	case r.CheckedAt.After(s.Now().Add(5 * time.Minute)):
 		return errors.New("the report is from the future: set the clock of " + r.Node)
+	case len(r.Paths) > mostPaths:
+		return fmt.Errorf("the report holds more than %d folders", mostPaths)
 	}
 	var ids []string
 	for _, st := range r.Storages {
@@ -286,12 +292,13 @@ func (s *Service) Watch(ctx context.Context) error {
 }
 
 // Nodes says whether encrypted storage is required, and which nodes' storage
-// of this name was found so in the last 7 days.
-func (s *Service) Nodes(ctx context.Context, storage string) (required bool, nodes []string, err error) {
+// of this name was found so in the last 7 days. It asks on q, which may be
+// inside a transaction that others wait for.
+func (s *Service) Nodes(ctx context.Context, q *store.Queries, storage string) (required bool, nodes []string, err error) {
 	if err := s.config("storage.require_encrypted", &required); err != nil || !required {
 		return false, nil, err
 	}
-	nodes, err = store.New(s.pool).EncryptedNodes(ctx, store.EncryptedNodesParams{Storage: cmp.Or(storage, s.Storage),
+	nodes, err = q.EncryptedNodes(ctx, store.EncryptedNodesParams{Storage: cmp.Or(storage, s.Storage),
 		Since: pgtype.Timestamptz{Time: s.Now().Add(-Fresh), Valid: true}})
 	return true, nodes, err
 }
@@ -368,13 +375,23 @@ func (s *Service) status(ctx context.Context, config Decode) (Status, error) {
 			continue
 		}
 		one := false
+		var not []string
 		for _, n := range having(nodes, checks, st.id) {
 			item := s.judge(st.kind, st.id, n, find(func(c store.StorageCheck) bool { return c.Kind == "storage" && c.Name == st.id && c.Node == n }))
 			one = one || item.State == Encrypted
+			// A node that is off makes no backups, and nobody can check it.
+			off := slices.ContainsFunc(nodes, func(nd store.CapacityNode) bool { return nd.Node == n && !nd.Online })
+			if item.State != Encrypted && (item.State == Unencrypted || !off) {
+				not = append(not, n)
+			}
 			out.Items = append(out.Items, item)
 		}
+		// Placement keeps igloos off the nodes that are not encrypted. Every
+		// node makes backups.
 		if !one {
 			out.Problems = append(out.Problems, st.what+st.id+" was not found encrypted on any node in the last 7 days")
+		} else if st.kind == BackupStorage && len(not) > 0 {
+			out.Problems = append(out.Problems, st.what+st.id+" was not found encrypted on "+strings.Join(not, ", ")+" in the last 7 days")
 		}
 	}
 	mine := map[string]bool{}

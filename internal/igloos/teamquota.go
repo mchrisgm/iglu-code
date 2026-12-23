@@ -348,7 +348,12 @@ func (s *Service) admitHost(ctx context.Context, q *store.Queries, self, owner p
 	if err != nil {
 		return nil, placement{}, err
 	}
-	ahead, err := q.CountHostWaitsAhead(ctx, store.CountHostWaitsAheadParams{ID: self, Priority: priority})
+	required, encrypted, err := s.encrypted(ctx, q)
+	if err != nil {
+		return nil, placement{}, err
+	}
+	ahead, err := q.CountHostWaitsAhead(ctx, store.CountHostWaitsAheadParams{ID: self, Priority: priority,
+		PastCreates: required && n.current != "" && !slices.Contains(encrypted, n.current)})
 	if err != nil {
 		return nil, placement{}, err
 	}
@@ -370,8 +375,8 @@ func (s *Service) admitHost(ctx context.Context, q *store.Queries, self, owner p
 		return &wait{reason: fmt.Sprintf("Waiting for capacity: %d of %d igloos are running.", used.RunningIgloos, running)}, placement{}, nil
 	}
 	if len(nodes) == 0 {
-		if required, _, err := s.encrypted(ctx); err != nil || !required {
-			return nil, placement{}, err
+		if !required {
+			return nil, placement{}, nil
 		}
 		return &wait{reason: "Waiting until Iglu has seen the cluster: only a node with encrypted storage may take it."}, placement{}, nil
 	}
@@ -412,7 +417,7 @@ func (s *Service) admitHost(ctx context.Context, q *store.Queries, self, owner p
 			return &wait{reason: fmt.Sprintf("Waiting for capacity: the cluster has %d of %d %s committed%s.", r.used, r.limit, r.unit, why)}, placement{}, nil
 		}
 	}
-	loads, err := s.loadsOf(ctx, nodes, committed)
+	loads, err := s.loadsOf(ctx, q, nodes, committed)
 	if err != nil {
 		return nil, placement{}, err
 	}
@@ -425,19 +430,19 @@ func (s *Service) admitHost(ctx context.Context, q *store.Queries, self, owner p
 }
 
 // encrypted is Encrypted for the igloo storage.
-func (s *Service) encrypted(ctx context.Context) (required bool, nodes []string, err error) {
+func (s *Service) encrypted(ctx context.Context, q *store.Queries) (required bool, nodes []string, err error) {
 	if s.Encrypted == nil {
 		return false, nil, nil
 	}
 	storage, _, _ := s.placing()
-	return s.Encrypted(ctx, storage)
+	return s.Encrypted(ctx, q, storage)
 }
 
 // loadsOf joins each node with what running igloos have taken of it, whether
 // it can mount drives (any node can when drives are not set up), and whether
 // its storage may take a disk.
-func (s *Service) loadsOf(ctx context.Context, nodes []store.CapacityNode, committed []store.NodeCommitmentsRow) ([]nodeLoad, error) {
-	required, encrypted, err := s.encrypted(ctx)
+func (s *Service) loadsOf(ctx context.Context, q *store.Queries, nodes []store.CapacityNode, committed []store.NodeCommitmentsRow) ([]nodeLoad, error) {
+	required, encrypted, err := s.encrypted(ctx, q)
 	if err != nil {
 		return nil, err
 	}

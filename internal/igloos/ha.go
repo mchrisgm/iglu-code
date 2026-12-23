@@ -163,7 +163,7 @@ func (s *Service) unplaceable(ctx context.Context, q *store.Queries, id, node st
 	if n.spot, err = spotOf(ctx, q, ig.ID, ig.TemplateID, ig.TemplateVersion, ig.Node); err != nil {
 		return "", err
 	}
-	loads, err := s.loadsOf(ctx, nodes, committed)
+	loads, err := s.loadsOf(ctx, q, nodes, committed)
 	if err != nil {
 		return "", err
 	}

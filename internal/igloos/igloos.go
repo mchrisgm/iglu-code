@@ -111,7 +111,7 @@ type Service struct {
 	Budget func(ctx context.Context, owner, group pgtype.UUID) (string, error)
 	// Encrypted, if set, says whether encrypted storage is required, and which
 	// nodes' storage of this name was found so in the last 7 days (spec §18).
-	Encrypted func(ctx context.Context, storage string) (required bool, nodes []string, err error)
+	Encrypted func(ctx context.Context, q *store.Queries, storage string) (required bool, nodes []string, err error)
 	// KeptAwake, if set, says whether a hosted site keeps an igloo from its
 	// idle stop (spec §24.5); unset, a shared one set to does.
 	KeptAwake func(ctx context.Context, igloo pgtype.UUID) (bool, error)

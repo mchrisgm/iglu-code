@@ -123,7 +123,8 @@ func TestStatusOfTheStorageIgloosUse(t *testing.T) {
 	st = status(t, s)
 	want = []string{"igloo_storage igloos@pve1: encrypted", "igloo_storage igloos@pve2: stale",
 		"backup_storage backups@pve1: encrypted", "backup_storage backups@pve2: unencrypted"}
-	if got := states(st); !slices.Equal(got, want) || st.Encrypted || len(st.Problems) != 0 {
+	// Placement keeps igloos off pve2. Nothing keeps its backups off it.
+	if got := states(st); !slices.Equal(got, want) || st.Encrypted || len(st.Problems) != 1 || !strings.Contains(st.Problems[0], "backups was not found encrypted on pve2") {
 		t.Errorf("one node checked: %q, problems %q", got, st.Problems)
 	}
 	if st.CheckedAt == nil || !st.CheckedAt.Equal(now.Add(-time.Hour)) || st.Items[0].Cipher != "aes-256-gcm" || !st.Items[0].KeysLoaded {
@@ -273,6 +274,7 @@ func TestReportsThatCannotBeUsed(t *testing.T) {
 		"a relative folder": strings.Replace(good, `"paths":[]`, `"paths":[{"path":"srv"}]`, 1),
 		"a bad marker":      strings.Replace(good, `"paths":[]`, `"paths":[{"path":"/srv","marker":"<b>"}]`, 1),
 		"a long detail":     strings.Replace(good, `"paths":[]`, `"paths":[{"path":"/srv","detail":"`+strings.Repeat("x", 1001)+`"}]`, 1),
+		"too many folders":  strings.Replace(good, `"paths":[]`, `"paths":[`+strings.Repeat(`{"path":"/srv"},`, 20)+`{"path":"/srv"}]`, 1),
 		"two reports":       good + good,
 	} {
 		if _, err := s.Parse(strings.NewReader(text)); err == nil {
@@ -311,22 +313,44 @@ func TestStartingWhileEncryptionIsRequired(t *testing.T) {
 	}
 }
 
+// A node that is off makes no backups, so it does not hold Iglu up. One that
+// is on and was not checked does.
+func TestBackupsOfEveryNode(t *testing.T) {
+	s, pool := service(t, values{"backup.storage": "backups"})
+	node(t, pool, "pve1", "backups")
+	node(t, pool, "pve2", "backups")
+	imported(t, s, report("pve1", now, "backups"))
+	if st := status(t, s); len(st.Problems) != 1 || !strings.Contains(st.Problems[0], "pve2") {
+		t.Errorf("an unchecked node: %q", st.Problems)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE capacity_nodes SET online = false WHERE node = 'pve2'`); err != nil {
+		t.Fatal(err)
+	}
+	if st := status(t, s); len(st.Problems) != 0 {
+		t.Errorf("a node that is off: %q", st.Problems)
+	}
+	imported(t, s, report("pve2", now, "open:backups"))
+	if st := status(t, s); len(st.Problems) != 1 {
+		t.Errorf("a node that is off, found open: %q", st.Problems)
+	}
+}
+
 // Placement asks which nodes may take an igloo (spec §18).
 func TestNodesWithEncryptedStorage(t *testing.T) {
 	config := values{}
-	s, _ := service(t, config)
+	s, pool := service(t, config)
 	imported(t, s, report("pve1", now, "igloos"))
 	imported(t, s, report("pve2", now, "open:igloos"))
 	imported(t, s, report("pve3", now.Add(-8*24*time.Hour), "igloos"))
-	if required, nodes, err := s.Nodes(t.Context(), "igloos"); required || nodes != nil || err != nil {
+	if required, nodes, err := s.Nodes(t.Context(), store.New(pool), "igloos"); required || nodes != nil || err != nil {
 		t.Errorf("not required = %v %v %v", required, nodes, err)
 	}
 	config["storage.require_encrypted"] = true
-	if required, nodes, err := s.Nodes(t.Context(), "igloos"); !required || !slices.Equal(nodes, []string{"pve1"}) || err != nil {
+	if required, nodes, err := s.Nodes(t.Context(), store.New(pool), "igloos"); !required || !slices.Equal(nodes, []string{"pve1"}) || err != nil {
 		t.Errorf("required = %v %v %v", required, nodes, err)
 	}
 	s.Storage = "igloos" // what mock mode calls it, with no setting
-	if _, nodes, _ := s.Nodes(t.Context(), ""); !slices.Equal(nodes, []string{"pve1"}) {
+	if _, nodes, _ := s.Nodes(t.Context(), store.New(pool), ""); !slices.Equal(nodes, []string{"pve1"}) {
 		t.Errorf("without a storage set = %v", nodes)
 	}
 }

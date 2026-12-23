@@ -222,7 +222,7 @@ func TestANewIglooWaitsForEncryptedStorage(t *testing.T) {
 	f.templates(t, store.UpsertTemplateParams{ID: "base", Version: "2026.12.1", Name: "Base", Flavour: "base", Status: "current", Vmid: 9000})
 	f.Settings = settingsMap{"cluster.pve_storage": "tank"}
 	var encrypted []string
-	f.Encrypted = func(_ context.Context, storage string) (bool, []string, error) {
+	f.Encrypted = func(_ context.Context, _ *store.Queries, storage string) (bool, []string, error) {
 		if storage != "tank" {
 			t.Errorf("asked about the storage %q", storage)
 		}
@@ -258,4 +258,43 @@ func TestANewIglooWaitsForEncryptedStorage(t *testing.T) {
 	}
 	encrypted = nil
 	create("second", "pve-mock (storage not found encrypted in the last 7 days)")
+}
+
+// Igloos whose disk is on a node keep starting there while new ones wait for
+// encrypted storage (D-702): those are not in line for the same room.
+func TestAStartDoesNotWaitBehindOneForEncryptedStorage(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id := f.built(t, &dialled{})
+	by := audit.Event{Actor: audit.Actor{UserID: f.owner}}
+	if _, err := f.Stop(ctx, id.String(), by); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	f.Settings = settingsMap{"cluster.pve_storage": "local-zfs"}
+	var encrypted []string
+	f.Encrypted = func(context.Context, *store.Queries, string) (bool, []string, error) { return true, encrypted, nil }
+	if _, err := f.pool.Exec(ctx, `
+		INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, last_seen, storage_ids, shared_storage_ids, template_vmids)
+		VALUES ('pve-mock', true, 16, 65536, 1000, 0, now(), now(), '{local-zfs}', '{local-zfs}', '{9000}')`); err != nil {
+		t.Fatal(err)
+	}
+	ig, err := f.Create(ctx, by, NewIgloo{Owner: f.owner, Name: "new", Template: "base", MaxIgloos: 5, MaxRunning: 5,
+		Settings: map[string]json.RawMessage{"igloos.cores": json.RawMessage("2"), "igloos.memory_mb": json.RawMessage("2048"), "igloos.disk_gb": json.RawMessage("8")}})
+	if err != nil || ig.Status != "waiting" {
+		t.Fatalf("the new igloo is %s, %v", ig.Status, err)
+	}
+	if ig, err = f.Start(ctx, id.String(), by); err != nil || ig.WaitAction.Valid {
+		t.Fatalf("the start waits: %q, %v", ig.WaitReason, err)
+	}
+	f.actions.Wait()
+	if _, err := f.Stop(ctx, id.String(), by); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	// On an encrypted node both want the same room, and the first in line has it.
+	encrypted = []string{"pve-mock"}
+	if ig, err = f.Start(ctx, id.String(), by); err != nil || !strings.Contains(ig.WaitReason, "requests made earlier go first") {
+		t.Errorf("the start on an encrypted node: %q, %v", ig.WaitReason, err)
+	}
 }
