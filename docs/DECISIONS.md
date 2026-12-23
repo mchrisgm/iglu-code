@@ -11781,6 +11781,8 @@ flags of an unprivileged container; and a container takes new flags only when it
   igloo is saved like a container. So a person never loses files because the memory could not be saved.
 - Resume goes back to that save point only if it is still the newest one, the size is the same and no
   blocked runtime has to be replaced. Otherwise the igloo starts afresh from the same disk.
+- Proxmox starts a machine that goes back to such a save point, so on a stopped igloo Iglu shuts it down
+  again. What forbids a start, such as a freeze, forbids this too.
 - Forensic save points never hold the memory: security would have to read a person's secrets.
 - Backups and archives do not hold it, because Proxmox leaves snapshots out of both.
 

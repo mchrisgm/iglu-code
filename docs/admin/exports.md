@@ -134,7 +134,7 @@ Its owner chooses **Retry** and starts it again; nothing on its disk is lost.
 
 A file that this Iglu did not make, for example one copied over from another cluster, shows as **From elsewhere**. To
 import it, say which template it was made from. Iglu starts nothing that has extra mounts, devices or network
-cards, raw LXC options, or a larger disk than you allowed. A virtual machine may have only the options on a short
+cards, raw LXC options, a CPU weight, protection from deletion, or a larger disk than you allowed. A virtual machine may have only the options on a short
 list, and only disks of its own. It does not judge what is on the disk, and that
 runs as the new owner, so import only files whose origin you know.
 

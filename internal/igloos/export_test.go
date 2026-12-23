@@ -448,12 +448,16 @@ func TestAnImportedContainerHasOnlyWhatDockerNeeds(t *testing.T) {
 	if err := importable(have, 105, 10); err == nil || !strings.Contains(err.Error(), "mount=nfs") {
 		t.Errorf("with a feature that mounts: %v", err)
 	}
+	have["features"], have["protection"] = "", "1"
+	if err := importable(have, 105, 10); err == nil || !strings.Contains(err.Error(), "protection") {
+		t.Errorf("one that Iglu could not delete: %v", err)
+	}
 }
 
 func TestAnImportedVirtualMachineReachesNothingOfItsNode(t *testing.T) {
 	plain := map[string]string{"agent": "1", "boot": "order=scsi0", "cores": "2", "ide2": "local-zfs:vm-105-cloudinit,media=cdrom,size=4M", "ipconfig0": "ip=10.0.0.9/24",
 		"memory": "4096", "name": "x", "net0": "virtio=02:00:00:00:00:01,bridge=vmbr1", "scsi0": "local-zfs:vm-105-disk-0,iothread=1,size=20G", "scsihw": "virtio-scsi-single",
-		"serial0": "socket", "smbios1": "uuid=1", "vga": "serial0", "vmgenid": "1"}
+		"serial0": "socket", "smbios1": "uuid=1", "sockets": "1", "vga": "serial0", "vmgenid": "1"}
 	if err := importable(plain, 105, 20); err != nil {
 		t.Error(err)
 	}
@@ -463,6 +467,7 @@ func TestAnImportedVirtualMachineReachesNothingOfItsNode(t *testing.T) {
 	for key, value := range map[string]string{
 		"args": "-device vfio-pci", "hookscript": "local:snippets/x.sh", "hostpci0": "0000:01:00", "usb0": "host=1-1", "virtiofs0": "srv", "cicustom": "user=local:snippets/u.yml",
 		"cipassword": "x", "sshkeys": "ssh-ed25519", "net1": "virtio,bridge=vmbr0", "serial0": "/dev/ttyS0", "serial1": "socket", "parallel0": "/dev/parport0",
+		"sockets": "16", "vcpus": "64", "cpuunits": "10000", "protection": "1",
 		"scsi1": "local-zfs:vm-105-disk-1,size=1G", "scsi0": "/dev/sda", "efidisk0": "local-zfs:vm-200-disk-0", "ide2": "local:iso/x.iso,media=cdrom", "virtio0": "local-zfs:vm-105-disk-0",
 	} {
 		have := maps.Clone(plain)

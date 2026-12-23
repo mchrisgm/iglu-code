@@ -230,12 +230,8 @@ func (s *Service) start(ctx context.Context, ig Igloo, up bool) error {
 		}
 	}
 	s.Drives.Started(ctx, ig.Node, int(ig.Vmid.Int32), ig.ID.String())
-	now, agent, err := s.awaitAgent(ctx, ig.ID)
+	agent, err := s.renewAgent(ctx, ig)
 	if err != nil {
-		return fmt.Errorf("the agent did not answer after the start: %w", err)
-	}
-	ig.AgentControlSealed = now.AgentControlSealed
-	if agent, err = s.rotateAgent(ctx, ig, agent); err != nil {
 		return err
 	}
 	if len(due) > 0 {
@@ -246,7 +242,8 @@ func (s *Service) start(ctx context.Context, ig Igloo, up bool) error {
 	s.rereadPins(ctx, ig, agent)
 	// Entitlements may have changed while it was stopped (spec §12.8, Resume);
 	// the reconciler brings the firewall and anything else back in line.
-	if now, err = s.Get(ctx, ig.ID.String()); err != nil {
+	now, err := s.Get(ctx, ig.ID.String())
+	if err != nil {
 		return err
 	}
 	if err := s.applyConfig(ctx, ig.ID, now.OwnerID, agent, now.SettingsJson); err != nil {

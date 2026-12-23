@@ -192,16 +192,20 @@ func (s *Service) rollback(ctx context.Context, id, name, verb string, by audit.
 		a.from, a.done = []string{"saved"}, "running" // the CAS refuses if it moved meanwhile
 	}
 	a.check = func(ctx context.Context, ig Igloo) error {
-		if a.done == "running" {
-			if err := s.startable(ctx, ig); err != nil {
-				return err
-			}
-		}
 		p, err := s.find(ctx, ig, name)
 		if err != nil {
 			return err
 		}
 		programs = p.Programs
+		// Going back to running programs runs them, also in a stopped igloo,
+		// for as long as it takes to shut it down again.
+		// shortcut: that half minute at most counts against no running limit
+		// and no capacity; admit it like a start if nodes feel it.
+		if a.done == "running" || programs && ig.Status == "stopped" {
+			if err := s.startable(ctx, ig); err != nil {
+				return err
+			}
+		}
 		if later, err = s.Later(ctx, ig, name); err != nil {
 			return err
 		}

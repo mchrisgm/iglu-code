@@ -2,6 +2,7 @@ package igloos
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -179,6 +180,12 @@ func TestAParkedVirtualMachineKeepsItsProgramsAndRestoresStopped(t *testing.T) {
 	_, err = f.Stop(ctx, id.String(), audit.Event{})
 	f.done(t, id, err, "stopped")
 
+	f.Frozen = func(context.Context, pgtype.UUID, string) (string, error) { return "stop all", nil }
+	var refused *Refusal
+	if _, err = f.Restore(ctx, id.String(), name, audit.Event{}); !errors.As(err, &refused) || refused.Code != "frozen" {
+		t.Errorf("programs run during a freeze: %v", err)
+	}
+	f.Frozen = nil
 	_, err = f.Restore(ctx, id.String(), name, audit.Event{})
 	f.done(t, id, err, "stopped")
 	if g := f.guest(t, id); g.Status != "stopped" || len(g.RolledBack) != 2 {
