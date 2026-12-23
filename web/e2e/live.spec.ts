@@ -14,6 +14,8 @@ test('the live console connects and shows the hosts and the platform', async ({ 
   await expect(page.locator('[data-tour="live-connection"]')).toHaveText(/^Live · sampled/)
   await expect(page.getByRole('region', { name: 'Platform' })).toContainText('pve-mock')
   await expect(page.getByRole('list', { name: 'Background workers' })).toContainText('provisioner')
+  // Alerts need alerts.read, which helpdesk does not have.
+  await expect(page.getByText('Unresolved alerts')).toHaveCount(0)
 })
 
 // Igloo rows are played back: every person entitled to make igloos in mock mode
@@ -22,7 +24,7 @@ const running = (id: string, name: string, cpu: number, over: Record<string, unk
   id, name, status: 'running', kind: 'lxc', owner: 'Maya Moore', ownerId: '6a1f0c52-0000-4000-8000-000000000001', groups: [], template: 'base', version: '2026.12.1',
   node: 'pve-mock', ip: '10.77.0.12', uptime: 5400, idle: 120, cpu, memory: 1.5 * 2 ** 30, memoryMax: 4 * 2 ** 30, netIn: 42_000, netOut: 8_100, disk: 0.31,
   apps: ['vscode'], gpus: 0, dataSources: [], sites: [], jobs: [], sessions: [], updateAvailable: false, templateBlocked: false, setupFailed: false, practice: false,
-  quarantined: false, legalHold: false, ...over,
+  quarantined: false, legalHold: false, alerts: 0, alertSeverity: '', ...over,
 })
 
 const rates = { id: '9b0e7a10-0000-4000-8000-000000000001', name: 'Rates' }
@@ -33,11 +35,14 @@ const playBack = async (page: Page) => {
   await page.route(/\/api\/admin\/live\/stream/, (route) => route.fulfill({ status: 503, body: '' }))
   await page.route('**/api/admin/live/snapshot', async (route) => {
     const real = await (await route.fetch()).json()
+    real.header.alerts = { critical: 0, high: 2, medium: 0, low: 0 }
     real.igloos = [
       running('3e0c1a52-0000-4000-8000-000000000001', 'pricing-model', 0.92, {
         groups: [rates, quants],
         apps: ['vscode', 'jupyter'],
         gpus: 1,
+        alerts: 2,
+        alertSeverity: 'high',
         updateAvailable: true,
         dataSources: [{ slug: 'trades', name: 'Trades', prod: true }],
         sites: [{ id: '5c1d0e20-0000-4000-8000-000000000001', name: 'riskapp', exposure: 'firm', state: 'live', address: 'https://riskapp.apps.firm.internal/' }],
@@ -66,17 +71,19 @@ test('the header strip says what is halted and draining, and the feed links each
       header: {
         nodes: [{ ...node, name: 'pve1', running: 9, state: 'draining', toMove: 3 }, { ...node, name: 'pve2', running: 12, state: 'active', toMove: 0 }],
         queue: 1, workers: [{ name: 'provisioner', state: 'ok' }], egressDeniesPerMinute: 2, loginsLastHour: 7,
-        running: 21, runningCap: 40, browserSessions: 14, tunnels: 3, sitesUp: 5, sitesDown: 1,
+        running: 21, runningCap: 40, browserSessions: 14, tunnels: 3, sshSessions: 2, sitesUp: 5, sitesDown: 1,
         halts: [
           { kind: 'emergency_stop', scope: 'groups', targets: 1, message: '', finished: 4, total: 11 },
           { kind: 'freeze', scope: 'all', targets: 0, message: 'Upgrading Proxmox tonight.', finished: 0, total: 0 },
         ],
+        alerts: { critical: 1, high: 0, medium: 3, low: 0 },
       },
     })
     const at = (s: number) => `2026-12-20T10:00:0${s}Z`
     send('event', { at: at(1), kind: 'site', igloo: 'i1', name: 'riskapp', from: 'live', to: 'down' })
     send('event', { at: at(2), kind: 'action', action: 'change_request.propose', detail: 'changePolicy', target: 'change_request', id: 'c1', name: '' })
     send('event', { at: at(3), kind: 'action', action: 'igloo.quarantine', target: 'igloo', id: 'i2', name: 'pricing-model' })
+    send('event', { at: at(4), kind: 'action', action: 'alert.raise', detail: 'critical', target: 'alert', id: 'a1', name: 'Mining pool access' })
   })
   await openLive(page)
   const strip = page.getByRole('region', { name: 'Platform' })
@@ -87,11 +94,13 @@ test('the header strip says what is halted and draining, and the feed links each
   await expect(strip).toContainText('21 of at most 40 igloos')
   await expect(strip).toContainText('5 up, 1 down')
   await expect(strip).toContainText('3 open')
+  await expect(strip.getByRole('link', { name: '1 critical, 3 medium' })).toHaveAttribute('href', '/admin/alerts')
 
   const feed = page.getByRole('list', { name: 'Events', exact: true })
   await expect(feed.getByRole('link', { name: 'The site riskapp went from Live to Down' })).toHaveAttribute('href', '/admin/hosting')
   await expect(feed.getByRole('link', { name: 'Change proposed: change a policy' })).toHaveAttribute('href', '/admin/changes/c1')
   await expect(feed.getByRole('link', { name: 'pricing-model was quarantined' })).toHaveAttribute('href', '/igloos/i2')
+  await expect(feed.getByRole('link', { name: 'Critical alert: Mining pool access' })).toHaveAttribute('href', '/admin/alerts/a1')
   await settled(page)
   expect((await scan(page)).violations).toEqual([])
   expect(await overflow(page)).toBe(0)
@@ -121,6 +130,10 @@ test('without WebSocket or event stream the console polls, and its table sorts a
   await page.getByRole('checkbox', { name: 'Has a firm-wide site' }).check()
   await expect(rows).toHaveCount(2)
   await page.getByRole('checkbox', { name: 'Has a firm-wide site' }).uncheck()
+  await expect(hot.getByRole('link', { name: 'pricing-model: 2 unresolved alerts, the worst high' })).toBeVisible()
+  await page.getByRole('checkbox', { name: 'Has alerts' }).check()
+  await expect(rows).toHaveCount(2)
+  await page.getByRole('checkbox', { name: 'Has alerts' }).uncheck()
 
   // Sorting is announced on the column header; missing values go last.
   const cpu = page.getByRole('columnheader', { name: /CPU/ })
