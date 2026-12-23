@@ -120,14 +120,41 @@ func Newer(a, b string) bool {
 	return x[4] > y[4]
 }
 
+// Programs are signed programs, by where each is.
+type Programs map[string]File
+
+// Platform is what igloos and nodes run on.
+// shortcut: 64-bit Intel and AMD only, like the templates; look for the igloo's own platform when there are others.
+const Platform = "linux/amd64"
+
+// Find is a program for igloos or nodes and where it is; "" when there is none.
+func (p Programs) Find(program string) (string, File) {
+	for path, f := range p {
+		if f.Program == program && f.Platform == Platform {
+			return path, f
+		}
+	}
+	return "", File{}
+}
+
+// Path is where the program with this checksum is, or "".
+func (p Programs) Path(sum string) string {
+	for path, f := range p {
+		if f.SHA256 == sum {
+			return path
+		}
+	}
+	return ""
+}
+
 // Dir finds the signed programs in a folder, each with its checksum checked.
 // A folder that is not there has none.
-func Dir(dir string) (map[string]File, error) {
+func Dir(dir string) (Programs, error) {
 	names, err := filepath.Glob(filepath.Join(dir, "*.json"))
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]File{} // by path of the program
+	out := Programs{}
 	for _, name := range names {
 		raw, err := os.ReadFile(name) //nolint:gosec // the administrator's own folder
 		if err != nil {

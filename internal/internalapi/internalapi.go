@@ -37,6 +37,9 @@ type Server struct {
 	// Artifact is the runtime store path of an artifact igloos may install,
 	// by SHA-256, or "" (spec §12.22); nil serves none.
 	Artifact func(ctx context.Context, sha256 string) (string, error)
+	// Release is the same for the agents that came with this Iglu (spec
+	// §15.4); nil serves none.
+	Release func(ctx context.Context, sha256 string) (string, error)
 	// Job takes an agent's report on a run of its igloo (spec §23.3); nil
 	// takes none.
 	Job func(ctx context.Context, igloo string, e agentapi.JobEvent) error
@@ -148,41 +151,71 @@ func (s *Server) GitCredential(ctx context.Context, req GitCredentialRequestObje
 // GetRuntimeArtifact implements StrictServerInterface: an enrolled agent
 // downloads a runtime artifact from the store (spec §12.22).
 func (s *Server) GetRuntimeArtifact(ctx context.Context, req GetRuntimeArtifactRequestObject) (GetRuntimeArtifactResponseObject, error) {
-	token, _ := ctx.Value(bearerKey{}).(string)
-	if s.igloos == nil || s.Artifact == nil {
+	f, size, err := s.program(ctx, "runtime", req.Sha256, s.Artifact)
+	switch {
+	case errors.Is(err, errRefused):
 		return GetRuntimeArtifact403JSONResponse{Error: "refused", Message: "Refused."}, nil
+	case errors.Is(err, os.ErrNotExist):
+		return GetRuntimeArtifact404JSONResponse{Error: "not_found", Message: "No runtime igloos may install has this checksum."}, nil
+	case err != nil:
+		return nil, err
+	}
+	return GetRuntimeArtifact200ApplicationoctetStreamResponse{Body: f, ContentLength: size}, nil
+}
+
+// GetReleaseProgram implements StrictServerInterface: an enrolled agent
+// downloads the agent it is to become (spec §15.4).
+func (s *Server) GetReleaseProgram(ctx context.Context, req GetReleaseProgramRequestObject) (GetReleaseProgramResponseObject, error) {
+	f, size, err := s.program(ctx, "release", req.Sha256, s.Release)
+	switch {
+	case errors.Is(err, errRefused):
+		return GetReleaseProgram403JSONResponse{Error: "refused", Message: "Refused."}, nil
+	case errors.Is(err, os.ErrNotExist):
+		return GetReleaseProgram404JSONResponse{Error: "not_found", Message: "This Iglu came with no agent that has this checksum."}, nil
+	case err != nil:
+		return nil, err
+	}
+	return GetReleaseProgram200ApplicationoctetStreamResponse{Body: f, ContentLength: size}, nil
+}
+
+var errRefused = errors.New("refused")
+
+// program opens the file an enrolled agent asks for by its checksum. kind
+// names it in the log; find gives its path, or "" when igloos may not have it.
+func (s *Server) program(ctx context.Context, kind, sum string, find func(context.Context, string) (string, error)) (*os.File, int64, error) {
+	token, _ := ctx.Value(bearerKey{}).(string)
+	if s.igloos == nil || find == nil {
+		return nil, 0, errRefused
 	}
 	igloo, err := s.igloos.AgentAt(ctx, api.ClientIP(ctx), token)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if igloo == "" {
-		slog.WarnContext(ctx, "runtime download refused", "event", "runtime.download_refused", "source", api.ClientIP(ctx).String())
-		return GetRuntimeArtifact403JSONResponse{Error: "refused", Message: "Refused."}, nil
+		slog.WarnContext(ctx, kind+" download refused", "event", kind+".download_refused", "source", api.ClientIP(ctx).String())
+		return nil, 0, errRefused
 	}
-	path, err := s.Artifact(ctx, req.Sha256)
+	path, err := find(ctx, sum)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	notFound := GetRuntimeArtifact404JSONResponse{Error: "not_found", Message: "No runtime igloos may install has this checksum."}
 	if path == "" {
-		return notFound, nil
+		return nil, 0, os.ErrNotExist
 	}
-	f, err := os.Open(path) //nolint:gosec // a SHA-256 named file in the runtime store folder
+	f, err := os.Open(path) //nolint:gosec // a file the server chose by its SHA-256
 	if errors.Is(err, os.ErrNotExist) {
-		slog.ErrorContext(ctx, "a published runtime is missing from the store", "event", "runtime.missing", "sha256", req.Sha256)
-		return notFound, nil
+		slog.ErrorContext(ctx, "a "+kind+" file that igloos may have is missing", "event", kind+".missing", "sha256", sum)
 	}
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	info, err := f.Stat()
 	if err != nil {
 		_ = f.Close()
-		return nil, err
+		return nil, 0, err
 	}
-	slog.InfoContext(ctx, "runtime downloaded", "event", "runtime.download", "igloo_id", igloo, "sha256", req.Sha256)
-	return GetRuntimeArtifact200ApplicationoctetStreamResponse{Body: f, ContentLength: info.Size()}, nil
+	slog.InfoContext(ctx, kind+" downloaded", "event", kind+".download", "igloo_id", igloo, "sha256", sum)
+	return f, info.Size(), nil
 }
 
 // IssueDataCredential implements StrictServerInterface: the data broker

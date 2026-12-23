@@ -5273,6 +5273,41 @@ paths:
           $ref: "#/components/responses/Error"
         "429":
           $ref: "#/components/responses/Error"
+  /internal/releases/{sha256}:
+    get:
+      operationId: getReleaseProgram
+      summary: An igloo's agent downloads the agent it is to become.
+      description: |
+        Served only on the internal listener (spec §15.4). The agent sends its
+        token as a bearer token, from its igloo's address; anything else is a
+        bare 403. Only the agents that came with this Iglu are served, by
+        their SHA-256. The agent checks the signature before it asks, and the
+        checksum after.
+      tags: [internal]
+      security: []
+      parameters:
+        - name: sha256
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[0-9a-f]{64}$"
+      responses:
+        "200":
+          description: The program.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /internal/starter:
     get:
       operationId: getStarter

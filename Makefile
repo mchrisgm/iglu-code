@@ -13,10 +13,29 @@ COMPOSE := docker compose -f deploy/docker-compose.yml
 TEST_DB_DEFAULT := postgres://iglu:iglu@127.0.0.1:5432/iglu?sslmode=disable
 export IGLU_TEST_DATABASE_URL ?= $(TEST_DB_DEFAULT)
 
-.PHONY: build lint test test-go test-web audit generate db-up db-down web-deps web-build demo demo-fresh clients-deps clients
+.PHONY: build programs lint test test-go test-web audit generate db-up db-down web-deps web-build demo demo-fresh clients-deps clients
 
-build: web-build ## Static binaries in ./bin, with the web app embedded
-	go build $(GOFLAGS_BUILD) -o bin/ ./cmd/...
+build: web-build programs ## Static binaries in ./bin, with the web app embedded
+
+# RELEASE_KEY=<file> puts the key's public half into the programs and signs the
+# agent and iglu-hostd into bin/release, for Iglu to update them by itself.
+# IGLU_VERSION=<tag> names the version where Go cannot read it from Git.
+# docs/admin/upgrading.md has both.
+RELEASE_PACKAGE := github.com/mchrisgm/iglu-code/internal/release
+ifdef RELEASE_KEY
+RELEASE_LDFLAGS += -X $(RELEASE_PACKAGE).Key=$(shell openssl pkey -in '$(RELEASE_KEY)' -pubout -outform DER | tail -c 32 | base64)
+endif
+ifdef IGLU_VERSION
+RELEASE_LDFLAGS += -X $(RELEASE_PACKAGE).version=$(IGLU_VERSION)
+endif
+
+programs: ## The Go programs alone, around the web app that web-build made
+	go build $(GOFLAGS_BUILD) $(if $(RELEASE_LDFLAGS),-ldflags '$(strip $(RELEASE_LDFLAGS))') -o bin/ ./cmd/...
+	mkdir -p bin/release
+ifdef RELEASE_KEY
+	cp bin/iglu-agent bin/iglu-hostd bin/release/
+	scripts/sign-release.sh '$(RELEASE_KEY)' "$$(bin/iglu-agent -version)" "$$(go env GOOS)/$$(go env GOARCH)" bin/release/iglu-agent bin/release/iglu-hostd
+endif
 
 generate: web/apitypes/node_modules/.package-lock.json ## Regenerate code (sqlc, API server and web API types); the result is committed
 	GOTOOLCHAIN=$$(go env GOVERSION) go generate ./...
