@@ -189,6 +189,38 @@ func (b *broken) Delete(ctx context.Context, node string, vmid int) (string, err
 	return b.Fake.Delete(ctx, node, vmid)
 }
 
+// A resumed igloo has a container number that others had before it.
+func TestAResumedIglooHasNoBackupsFromBeforeItsResume(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id := f.archived(t, &dialled{})
+	f.exec(t, "UPDATE igloos SET created_at = now() - interval '60 days' WHERE id = $1", id)
+	if _, err := f.Start(ctx, id.String(), audit.Event{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewProvisioner(f.Service, testNetwork, "iglu", "local-zfs").Next(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.fake.AddBackupStorage("pbs", true)
+	f.Settings = settingsMap{"backup.storage": "pbs"}
+	f.Entitlements = ents{"backup.schedule": `"daily"`}
+	f.fake.BackUp(f.vmidOf(t, id), "pbs", time.Now().Add(-time.Hour)) // whoever had the number then
+
+	if got, err := f.Backups(ctx, f.get(t, id)); err != nil || len(got) != 0 {
+		t.Errorf("backups %+v, %v", got, err)
+	}
+	if cov, err := f.BackupCoverage(ctx); err != nil || len(cov.Igloos) != 1 || cov.Igloos[0].Count != 0 {
+		t.Errorf("coverage %+v, %v", cov, err)
+	}
+	// Nor has it gone 60 days without one (spec §17.2).
+	if err := f.MeasureBackups(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if age := time.Since(f.OldestBackup()); age > time.Hour {
+		t.Errorf("without a backup for %s", age)
+	}
+}
+
 func TestAFailedArchivingLeavesTheIglooSavedAndTellsTheAdmins(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, 20000, 20099)

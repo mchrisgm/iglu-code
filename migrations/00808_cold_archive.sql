@@ -12,7 +12,10 @@ ALTER TABLE igloos
     ADD COLUMN archive_bytes bigint NOT NULL DEFAULT 0 CHECK (archive_bytes >= 0),
     -- The last warning its owner got, as <stage>:<date>, and when.
     ADD COLUMN archive_notice    text NOT NULL DEFAULT '',
-    ADD COLUMN archive_notice_at timestamptz;
+    ADD COLUMN archive_notice_at timestamptz,
+    -- When its last resume from the archive began: a backup filed under its
+    -- container id before that is an earlier igloo's.
+    ADD COLUMN resumed_at timestamptz;
 
 -- saved_at is now kept: since when the igloo has been saved, through a move
 -- to another node or an archiving that failed.
@@ -20,6 +23,7 @@ UPDATE igloos SET saved_at = status_at WHERE status = 'saved';
 
 -- +goose Down
 ALTER TABLE igloos
+    DROP COLUMN resumed_at,
     DROP COLUMN archive_notice_at,
     DROP COLUMN archive_notice,
     DROP COLUMN archive_bytes,

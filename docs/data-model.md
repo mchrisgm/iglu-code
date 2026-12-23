@@ -2785,6 +2785,7 @@ Igloos.
 | `archive_bytes` | `bigint` | no | `0` |
 | `archive_notice` | `text` | no | `''::text` |
 | `archive_notice_at` | `timestamp with time zone` | yes |  |
+| `resumed_at` | `timestamp with time zone` | yes |  |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (moved_from) REFERENCES igloos(id) ON DELETE SET NULL`

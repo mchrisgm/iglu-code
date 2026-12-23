@@ -78,7 +78,8 @@ WITH next AS (
     SELECT id, status_at FROM igloos WHERE status = 'queued'
     ORDER BY CASE WHEN archived_at IS NULL THEN created_at ELSE status_at END, id
     FOR UPDATE SKIP LOCKED LIMIT 1)
-UPDATE igloos i SET status = CASE WHEN archived_at IS NULL THEN 'creating' ELSE 'restoring' END, status_detail = '', error = '', status_at = now()
+UPDATE igloos i SET status = CASE WHEN archived_at IS NULL THEN 'creating' ELSE 'restoring' END, status_detail = '', error = '', status_at = now(),
+    resumed_at = CASE WHEN archived_at IS NULL THEN resumed_at ELSE now() END
 FROM next WHERE i.id = next.id
 RETURNING i.id, i.status, extract(epoch FROM now() - next.status_at)::float8 AS waited_seconds;
 

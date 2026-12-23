@@ -11237,6 +11237,8 @@ flags of an unprivileged container; and a container takes new flags only when it
   a new igloo. It takes its old address when nobody else has it, and needs no template.
 - **An archive on one node's own storage resumes on that node only.** With that node gone or full, the resume
   waits and says so.
+- **A resumed igloo's backups start at its resume.** Its container has a new number, and Proxmox files backups by
+  number, so an older one there is an earlier igloo's and may hold somebody else's files.
 
 ## D-824: When an archive is deleted (§12.8)
 
