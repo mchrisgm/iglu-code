@@ -57,6 +57,8 @@ const actions: Record<string, string> = {
   clone: 'Clone',
   pr_update: 'Update from the pull request',
   delete: 'Delete',
+  archive: 'Archive',
+  archive_tidy: 'Cleaning up after a failed resume',
   'runtime.upgrade': 'Language upgrade',
   move_off: 'Move to another server',
 }

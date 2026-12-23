@@ -37,7 +37,7 @@ export function LiveDrawer({ igloo: ig, permissions, logs, transport, onClose }:
   const [stopToo, setStopToo] = useState(false)
   const [send] = useState(sendOnce)
   const running = ig.status === 'running'
-  const startable = ig.status === 'stopped' || ig.status === 'saved'
+  const startable = ig.status === 'stopped' || ig.status === 'saved' || ig.status === 'archived'
   const quarantinable = (permissions.includes('igloos.quarantine') || permissions.includes('igloos.control')) && !ig.quarantined && ig.status !== 'deleting'
   const holdable = permissions.includes('igloos.legal_hold')
   useEffect(() => emitTutorialEvent({ event: 'dialog.opened', data: { dialog: 'live-drawer' } }), [])
