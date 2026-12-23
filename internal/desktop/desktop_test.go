@@ -280,13 +280,14 @@ func TestThePoliciesDecideWhatADesktopMayDo(t *testing.T) {
 	for _, c := range []struct {
 		who, download, upload           string
 		noCopy, noPaste, drive, recordd string
+		told                            string
 	}{
-		{"Alice", "on", "on", "false", "false", "true", ""},
-		{"Alice", "on", "off", "false", "true", "false", ""},
-		{"Alice", "off", "on", "true", "false", "false", ""},
-		{"Alice", "approval", "on", "true", "false", "false", ""},
-		{"Alice", "approval", "off", "true", "true", "false", "recorded"},
-		{"Bob", "on", "on", "true", "true", "false", "recorded"},
+		{"Alice", "on", "on", "false", "false", "true", "", "copy paste files"},
+		{"Alice", "on", "off", "false", "true", "false", "", "copy"},
+		{"Alice", "off", "on", "true", "false", "false", "", "paste"},
+		{"Alice", "approval", "on", "true", "false", "false", "", "paste"},
+		{"Alice", "approval", "off", "true", "true", "false", "recorded", "recorded"},
+		{"Bob", "on", "on", "true", "true", "false", "recorded", "recorded"},
 	} {
 		t.Run(c.who+" "+c.download+" "+c.upload, func(t *testing.T) {
 			f := newFixture(t)
@@ -313,6 +314,9 @@ func TestThePoliciesDecideWhatADesktopMayDo(t *testing.T) {
 			}
 			if d := f.events[0].Details; d["recorded"] != f.record || (d["support"] == true) != (c.who == "Bob") {
 				t.Errorf("audited %v", d)
+			}
+			if got, want := b.got[1], append([]string{guac.Notice, "opened", "risk"}, strings.Fields(c.told)...); !slices.Equal(got, want) {
+				t.Errorf("the page was told %q, want %q", got, want)
 			}
 			for _, i := range b.got {
 				if strings.Contains(strings.Join(i, " "), "aA1-made-up") {

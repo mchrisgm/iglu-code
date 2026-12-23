@@ -54,6 +54,8 @@ type File struct {
 // Rules are what a session may do beyond drawing and typing. guacd was told
 // the same, and what it should not do is stopped here again.
 type Rules struct {
+	// Opened is an instruction that the browser gets before the desktop's first.
+	Opened      []byte
 	Copy, Paste bool
 	// Check holds a file that the desktop sends to the browser to the download
 	// rules. Nil means no files, in either direction.
@@ -81,7 +83,7 @@ func (c *Conn) Relay(ctx context.Context, b Browser, rules Rules) error {
 		defer cancel()
 		up <- x.up()
 	}()
-	err := b.Write(Encode("", c.ID)) // opens the browser's tunnel
+	err := b.Write(append(Encode("", c.ID), rules.Opened...)) // the first opens the browser's tunnel
 	if err == nil {
 		err = x.down(ctx)
 	}

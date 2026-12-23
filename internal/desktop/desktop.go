@@ -346,6 +346,16 @@ func (x *session) run(ctx context.Context, v Visitor, address string, b page) er
 		}
 	})
 	rules := guac.Rules{Copy: x.may.copy, Paste: x.may.paste, Worked: x.held.Worked, Drawn: x.saw}
+	opened := []string{guac.Notice, "opened", x.ig.Name}
+	for _, may := range []struct {
+		what string
+		is   bool
+	}{{"copy", d.Copy}, {"paste", d.Paste}, {"files", d.Drive != ""}, {"recorded", x.may.record}} {
+		if may.is {
+			opened = append(opened, may.what)
+		}
+	}
+	rules.Opened = guac.Encode(opened...)
 	if d.Drive != "" {
 		rules.Check = x.check(v)
 	}
