@@ -5071,6 +5071,7 @@ Open workspace sessions.
 | `started_at` | `timestamp with time zone` | no | `now()` |
 | `client_ip` | `text` | no | `''::text` |
 | `user_agent` | `text` | no | `''::text` |
+| `ended_at` | `timestamp with time zone` | yes |  |
 
 - `PRIMARY KEY (hash)`
 - `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`

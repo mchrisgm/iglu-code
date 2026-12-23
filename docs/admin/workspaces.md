@@ -43,7 +43,9 @@ Iglu refuses to start without `IGLU_WORKSPACE_DOMAIN`, except in mock mode and w
   address may make 3,000 a minute.
 - Anyone else, and any address that is not a running igloo of theirs, gets "Nothing to
   open here" (404). A stopped or saved igloo shows that it is stopped, with a link back
-  to the dashboard; one that is starting or stopping refreshes until it settles.
+  to the dashboard; one that is starting or stopping refreshes until it settles. The cookie
+  shows this for as long as it lasts, but lets nobody in once the igloo runs again: they
+  open it from Iglu.
 - WebSocket connections are refused unless they come from the workspace's own address.
 - Iglu's own cookies and `Authorization` headers never reach the igloo. Workspace pages
   cannot be framed by another site.

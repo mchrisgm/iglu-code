@@ -2387,6 +2387,7 @@ type WorkspaceSession struct {
 	StartedAt   pgtype.Timestamptz
 	ClientIp    string
 	UserAgent   string
+	EndedAt     pgtype.Timestamptz
 }
 
 type WorkspaceSessionEnd struct {

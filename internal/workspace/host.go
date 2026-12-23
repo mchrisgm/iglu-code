@@ -56,18 +56,19 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ig, v, key, ok := s.visitor(r, short, app)
-	if !ok {
+	running := ig.Status == "running" && ig.Ip != nil && !ig.NetworkCutAt.Valid
+	if !ok || v.ended && running {
 		s.page(w, http.StatusNotFound, notFound, nil)
 		return
 	}
 	if v.Role != Owner {
 		ig.SettingsJson = nil // no download setting: the owner's files stay in their igloo
 	}
-	if strings.HasPrefix(rest, ownPath) {
+	if strings.HasPrefix(rest, ownPath) && !v.ended {
 		s.together(w, r, ig, *v, rest)
 		return
 	}
-	if ig.Status != "running" || ig.Ip == nil || ig.NetworkCutAt.Valid {
+	if !running {
 		s.page(w, http.StatusServiceUnavailable, notRunning, s.about(ig, *v))
 		return
 	}
@@ -218,7 +219,8 @@ func (s *Service) exchange(w http.ResponseWriter, r *http.Request, short, app st
 // whose support access is over, and audits every session that ended since the last run (spec §12.13, §12.15).
 // It runs on a timer.
 func (s *Service) EndSessions(ctx context.Context) error {
-	return errors.Join(store.New(s.pool).DeleteEndedWorkspaceSessions(ctx, at(s.Now())), s.auditEnds(ctx))
+	q, now := store.New(s.pool), at(s.Now())
+	return errors.Join(q.EndStoppedWorkspaceSessions(ctx, now), q.DeleteEndedWorkspaceSessions(ctx, now), s.auditEnds(ctx))
 }
 
 // SignedOut ends the app sessions of the sign-in kept under key and audits
@@ -350,7 +352,7 @@ func (s *Service) check(ctx context.Context, key []byte) (*visit, error) {
 	if !ok {
 		return nil, pgx.ErrNoRows
 	}
-	v.App = row.App
+	v.App, v.ended = row.App, row.EndedAt.Valid
 	return &v, nil
 }
 
@@ -361,7 +363,7 @@ func (s *Service) check(ctx context.Context, key []byte) (*visit, error) {
 // ends its own connections.
 func (s *Service) stillOpen(ctx context.Context, key []byte, was Visitor) bool {
 	v, err := s.check(ctx, key)
-	if err != nil {
+	if err != nil || v.ended {
 		return false
 	}
 	ig, err := store.New(s.pool).IglooByID(ctx, v.iglooID)

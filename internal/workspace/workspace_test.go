@@ -374,7 +374,7 @@ func TestAppSessionEndsAreAuditedWithTheirReason(t *testing.T) {
 	f.ClientIP = func(context.Context) netip.Addr { return netip.MustParseAddr("192.0.2.7") }
 	var events []audit.Event
 	f.Record = func(_ context.Context, e audit.Event) error { events = append(events, e); return nil }
-	ada, id, _ := f.person(t, "Ada")
+	ada, id, short := f.person(t, "Ada")
 	exec := func(sql string, args ...any) {
 		t.Helper()
 		if _, err := f.pool.Exec(ctx, sql, args...); err != nil {
@@ -382,6 +382,7 @@ func TestAppSessionEndsAreAuditedWithTheirReason(t *testing.T) {
 		}
 	}
 	// start opens an app 90 minutes before now.
+	var cookie *http.Cookie
 	start := func() {
 		t.Helper()
 		f.clock = f.clock.Add(-90 * time.Minute)
@@ -389,9 +390,11 @@ func TestAppSessionEndsAreAuditedWithTheirReason(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if rec := f.do("GET", link, nil); rec.Code != http.StatusSeeOther {
+		rec := f.do("GET", link, nil)
+		if rec.Code != http.StatusSeeOther {
 			t.Fatalf("exchange %d", rec.Code)
 		}
+		cookie = rec.Result().Cookies()[0]
 		f.clock = f.clock.Add(90 * time.Minute)
 	}
 	ended := func(reason string, lasted time.Duration) {
@@ -422,7 +425,22 @@ func TestAppSessionEndsAreAuditedWithTheirReason(t *testing.T) {
 	start()
 	exec(`UPDATE igloos SET status = 'stopped' WHERE id = $1`, id)
 	ended("stopped", 90*time.Minute)
+	// The tab still says why, whenever it is asked, but gets nobody back in.
+	shows := func(want int, text string) {
+		t.Helper()
+		f.Recheck()
+		for _, path := range []string{"/", ownPath + "together"} {
+			if rec := f.do("GET", "https://"+short+".ws.example"+path, http.Header{"Cookie": {cookie.String()}}); rec.Code != want || !strings.Contains(rec.Body.String(), text) {
+				t.Errorf("%s = %d %s, want %d with %q", path, rec.Code, rec.Body, want, text)
+			}
+		}
+	}
+	shows(http.StatusServiceUnavailable, "Start it?")
 	exec(`UPDATE igloos SET status = 'running' WHERE id = $1`, id)
+	shows(http.StatusNotFound, "Nothing to open here")
+	if f.stillOpen(ctx, hashOf(cookie.Value), Visitor{Role: Owner, App: "vscode"}) {
+		t.Error("a connection stays open on a session that ended")
+	}
 	start()
 	f.clock = f.clock.Add(9 * time.Hour)
 	kept := f.Record

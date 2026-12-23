@@ -45,16 +45,16 @@ func (q *Queries) BurnWorkspaceTicket(ctx context.Context, arg BurnWorkspaceTick
 
 const deleteEndedWorkspaceSessions = `-- name: DeleteEndedWorkspaceSessions :exec
 DELETE FROM workspace_sessions w USING igloos i
-WHERE i.id = w.igloo_id AND (w.expires_at <= $1 OR i.status IN ('stopping', 'stopped', 'saved', 'archived', 'quarantined', 'deleting')
+WHERE i.id = w.igloo_id AND (w.expires_at <= $1
   OR i.owner_id <> w.user_id AND NOT EXISTS (SELECT 1 FROM support_sessions s
     WHERE s.igloo_id = w.igloo_id AND s.user_id = w.user_id AND s.level = 'workspace' AND s.expires_at > $1)
     AND NOT EXISTS (SELECT 1 FROM collab_participants p JOIN collab_sessions c ON c.id = p.session_id
       WHERE c.igloo_id = w.igloo_id AND p.user_id = w.user_id AND p.joined_at IS NOT NULL AND p.ends_at > $1))
 `
 
-// App sessions that expired, whose igloo no longer runs (spec §12.15) or
-// whose person is not its owner and has neither support access (spec §20) nor a
-// place in its collaboration session (spec §12.19) left.
+// App sessions that expired, or whose person is not the igloo's owner and has
+// neither support access (spec §20) nor a place in its collaboration session
+// (spec §12.19) left.
 func (q *Queries) DeleteEndedWorkspaceSessions(ctx context.Context, now pgtype.Timestamptz) error {
 	_, err := q.db.Exec(ctx, deleteEndedWorkspaceSessions, now)
 	return err
@@ -76,6 +76,18 @@ DELETE FROM workspace_sessions WHERE session_hash = $1
 // The app sessions of a sign-in that is ending.
 func (q *Queries) DeleteSignInWorkspaceSessions(ctx context.Context, sessionHash []byte) error {
 	_, err := q.db.Exec(ctx, deleteSignInWorkspaceSessions, sessionHash)
+	return err
+}
+
+const endStoppedWorkspaceSessions = `-- name: EndStoppedWorkspaceSessions :exec
+UPDATE workspace_sessions w SET ended_at = $1 FROM igloos i
+WHERE i.id = w.igloo_id AND w.ended_at IS NULL AND i.status IN ('stopping', 'stopped', 'saved', 'archived', 'quarantined', 'deleting')
+`
+
+// App sessions whose igloo no longer runs (spec §12.15). They stay until they
+// expire, for the page that says so.
+func (q *Queries) EndStoppedWorkspaceSessions(ctx context.Context, now pgtype.Timestamptz) error {
+	_, err := q.db.Exec(ctx, endStoppedWorkspaceSessions, now)
 	return err
 }
 
@@ -295,7 +307,7 @@ func (q *Queries) TakeWorkspaceSessionEnds(ctx context.Context) ([]WorkspaceSess
 }
 
 const workspaceSession = `-- name: WorkspaceSession :one
-SELECT user_id, session_hash, igloo_id, expires_at, app FROM workspace_sessions WHERE hash = $1 AND expires_at > $2
+SELECT user_id, session_hash, igloo_id, expires_at, app, ended_at FROM workspace_sessions WHERE hash = $1 AND expires_at > $2
 `
 
 type WorkspaceSessionParams struct {
@@ -309,6 +321,7 @@ type WorkspaceSessionRow struct {
 	IglooID     pgtype.UUID
 	ExpiresAt   pgtype.Timestamptz
 	App         string
+	EndedAt     pgtype.Timestamptz
 }
 
 func (q *Queries) WorkspaceSession(ctx context.Context, arg WorkspaceSessionParams) (WorkspaceSessionRow, error) {
@@ -320,6 +333,7 @@ func (q *Queries) WorkspaceSession(ctx context.Context, arg WorkspaceSessionPara
 		&i.IglooID,
 		&i.ExpiresAt,
 		&i.App,
+		&i.EndedAt,
 	)
 	return i, err
 }
