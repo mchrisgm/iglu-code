@@ -53,6 +53,10 @@ type Rules struct {
 	DataNetworks []netip.Prefix
 	// DataSource is the slug of the source each entry of Data belongs to.
 	DataSource map[string]string
+	// Collab is the collaboration server while someone is invited into the
+	// igloo (spec §12.19), exactly as host:port. It usually runs on Iglu's own
+	// host, so it may resolve to addresses that no other rule opens.
+	Collab []string
 	// Internal is the igloo's own registry and AI provider hosts, which may
 	// resolve to internal addresses inside InternalNetworks
 	// (network.internal_service_cidrs). It allows nothing by itself.
@@ -65,9 +69,10 @@ type Rules struct {
 func (r Rules) Allows(host string, port int) (bool, string) {
 	host = strings.TrimSuffix(strings.ToLower(host), ".")
 	if a, ok := literal(host); ok {
-		// Only an attached data source or a profile registry given by address
-		// (§7.5); the address is still checked before it is dialled.
-		if listed(r.Data, a, port) || listed(r.Always, a, port) {
+		// Only an attached data source, a profile registry or the collaboration
+		// server given by address (§7.5); the address is still checked before
+		// it is dialled.
+		if listed(r.Data, a, port) || listed(r.Always, a, port) || listed(r.Collab, a, port) {
 			return true, ""
 		}
 		return false, DenyIPLiteral
@@ -87,7 +92,7 @@ func (r Rules) Allows(host string, port int) (bool, string) {
 	if !r.PublicRegistries && matchAny(r.Registries, host, port, true) {
 		return false, DenyPublicRegistry
 	}
-	if matchAny(r.Always, host, port, false) || matchAny(r.Data, host, port, false) {
+	if matchAny(r.Always, host, port, false) || matchAny(r.Data, host, port, false) || matchAny(r.Collab, host, port, false) {
 		return true, ""
 	}
 	switch r.Mode {

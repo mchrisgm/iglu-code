@@ -41,6 +41,15 @@ NBSTRIPOUT_VERSION=0.9.2
 PRETTIER_VERSION=3.10.3
 PRETTIER_SHA256=ffa3b7561988ecf005bf73684c2a04364470f11c8c12834224bc8915d797467c
 JUPYTERLAB_CODE_FORMATTER_VERSION=3.1.0
+# internal/workspace/jupyter.go knows the messages of its shared documents, and
+# internal/agent/jupyter/iglu_jupyter.py guards them (`make test-web` tries it with these).
+JUPYTER_COLLABORATION_VERSION=5.0.4
+JUPYTER_SERVER_YDOC_VERSION=3.0.4
+JUPYTER_YDOC_VERSION=4.2.1
+PYCRDT_VERSION=0.14.13
+# Open Collaboration Tools (spec §12.19). collab/patch.mjs knows this version only.
+OCT_VERSION=0.4.1
+OCT_SHA256=5e635982a9512e0d10f8f1cb73fab0ce8292fcbd269a987d70df2eeacfa02c82
 VSCODE_RUFF_VERSION=2026.102.0
 VSCODE_PRETTIER_VERSION=12.4.0
 # NVIDIA's packages (spec §12.17). The keyring package brings the key that apt
@@ -218,6 +227,17 @@ done
 install -d -m 0755 /opt/iglu/clients
 install -m 0644 "$BUILD/iglu.vsix" "$BUILD/igluaddin.tar.gz" /opt/iglu/clients/
 su - dev -c 'code-server --install-extension /opt/iglu/clients/iglu.vsix'
+# The shared editor (spec §12.19), with Iglu's changes: for the owner, and in a
+# folder of its own for the editors that guests get, which have nothing else.
+fetch "https://open-vsx.org/api/typefox/open-collaboration-tools/$OCT_VERSION/file/typefox.open-collaboration-tools-$OCT_VERSION.vsix" "$OCT_SHA256" oct.vsix
+unzip -q oct.vsix -d oct
+node "$BUILD/patch.mjs" oct
+(cd oct && python3 -m zipfile -c /opt/iglu/clients/open-collaboration.vsix '[Content_Types].xml' extension.vsixmanifest extension)
+chmod 0644 /opt/iglu/clients/open-collaboration.vsix
+su - dev -c 'code-server --install-extension /opt/iglu/clients/open-collaboration.vsix'
+code-server --user-data-dir /tmp/oct/user --extensions-dir /opt/iglu/collab/extensions --install-extension /opt/iglu/clients/open-collaboration.vsix
+chmod -R a+rX /opt/iglu/collab
+rm -r oct oct.vsix
 # The formatters the Iglu extension sets, reading the firm configs (spec §12.21).
 su - dev -c "code-server --install-extension charliermarsh.ruff@$VSCODE_RUFF_VERSION --install-extension esbenp.prettier-vscode@$VSCODE_PRETTIER_VERSION"
 
@@ -241,7 +261,8 @@ APT
 VENV=/opt/iglu/venv
 if [ "$FLAVOUR" != base ]; then
 	uv venv --python "$PYTHON_VERSION" "$VENV"
-	uv pip install --python "$VENV" jupyterlab jupyter-collaboration ipykernel pandas papermill \
+	uv pip install --python "$VENV" jupyterlab "jupyter-collaboration==$JUPYTER_COLLABORATION_VERSION" ipykernel pandas papermill \
+		"jupyter-server-ydoc==$JUPYTER_SERVER_YDOC_VERSION" "jupyter-ydoc==$JUPYTER_YDOC_VERSION" "pycrdt==$PYCRDT_VERSION" \
 		"jupyterlab-code-formatter==$JUPYTERLAB_CODE_FORMATTER_VERSION" "$BUILD"/jupyterlab_iglu-*.whl
 	# Notebook cells format with ruff and the firm's ruff.toml (spec §12.21).
 	install -d "$VENV/share/jupyter/lab/settings"

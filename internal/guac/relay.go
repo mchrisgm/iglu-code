@@ -58,6 +58,9 @@ type Rules struct {
 	// Opened is an instruction that the browser gets before the desktop's first.
 	Opened      []byte
 	Copy, Paste bool
+	// Joined is one more view of someone else's desktop, whose size is not its
+	// to change, and Watch one that only shows it.
+	Joined, Watch bool
 	// Check holds a file that the desktop sends to the browser to the download
 	// rules. Nil means no files, in either direction.
 	Check func(ctx context.Context, name string, body io.Reader) (File, error)
@@ -165,6 +168,7 @@ func (x *relay) shows(ctx context.Context, i Instruction) (bool, error) {
 	switch i.Opcode {
 	case "error":
 		x.problem = ProblemOf(i.Raw)
+		return !x.rules.Joined, nil // it is about someone else's sign-in
 	case "sync":
 		if x.rules.Drawn != nil {
 			x.rules.Drawn(drawnAt(i.Raw))
@@ -256,9 +260,14 @@ func (x *relay) up() error {
 
 func (x *relay) takes(i Instruction) (bool, error) {
 	switch i.Opcode {
-	case "sync", "size", "nop", "disconnect":
+	case "sync", "nop", "disconnect":
 		return true, nil
+	case "size":
+		return !x.rules.Joined, nil
 	case "key", "mouse", "touch":
+		if x.rules.Watch {
+			return false, nil
+		}
 		x.worked()
 		return true, nil
 	}

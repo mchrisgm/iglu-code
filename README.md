@@ -89,6 +89,7 @@ In this order. Each guide names what it needs from the one before.
 |---|---|
 | Building templates, scanning them and the monthly rebuild | [Template versions](docs/admin/templates.md) |
 | Igloos that are virtual machines: allowing them, saving running programs, what differs | [Virtual machine igloos](docs/admin/vm-igloos.md) |
+| Working in one igloo together | [Live collaboration](docs/admin/collaboration.md) |
 | Igloos with Windows: licences, the desktop gateway, building the template, recording | [Windows igloos](docs/admin/windows-igloos.md), [Licensing decisions for IT](#licensing-decisions-for-it) |
 | Igloos with a graphics card: preparing the nodes, sharing or splitting cards, policies, driver updates | [Graphics cards](docs/admin/gpu.md) |
 | Letting people share the igloos they set up as templates | [Team templates](docs/admin/team-templates.md) |
@@ -210,6 +211,7 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | `METRICS_ALLOW_CIDRS` | none (this machine, in mock mode) | Address ranges that may read `/metrics` without a token, comma-separated, such as `10.0.5.12/32`. |
 | `AUDIT_ARCHIVE_DIR` | none | An absolute path to an existing folder for audit archive files. Unset, old audit events are kept forever. Back this folder up: it is the only copy of purged events. See [Audit log](docs/admin/audit.md). |
 | `IGLU_ALERT_WEBHOOK_SECRET` | none | Signs the alerts Iglu sends to the alert webhook, set in **Settings → Security & monitoring**. At least 32 characters (`openssl rand -hex 32`). Without it nothing is sent. See [Alerts](docs/admin/alerts.md#the-webhook). |
+| `IGLU_COLLAB_KEY` | none | Signs the passes by which the collaboration server knows people who work in one igloo together. At least 32 characters (`openssl rand -hex 32`), and the same on the collaboration server. Without it nobody shares VS Code; the other apps are shared. See [Live collaboration](docs/admin/collaboration.md). |
 | `GEOIP_DATABASE_FILE` | none | The path of a country database in `.mmdb` format, such as the free GeoLite2 Country or DB-IP Country Lite. With it, a sign-in from a new country raises an alert; without it, one from a new address range does. Read at start. |
 | `IGLU_WORKSPACE_DOMAIN` | none (required, except in mock mode and with `IGLU_ALLOW_INSECURE_DEV`) | The domain igloos' workspaces are served under, such as `ws.iglu.firm.example`: each igloo opens at `https://<short id>.ws.iglu.firm.example/`. It needs a wildcard DNS record (`*.ws.iglu.firm.example`) pointing at Iglu's reverse proxy and a wildcard TLS certificate for it. Keep it off the main address's cookie scope: not a parent of `IGLU_BASE_URL`'s host. See [Workspaces](docs/admin/workspaces.md). |
 | `IGLU_ALLOW_PATH_WORKSPACES` | off | `1` serves workspaces at `/w/<short id>/` on Iglu's own address instead. Only with `IGLU_MOCK=1` or `IGLU_ALLOW_INSECURE_DEV=1`: a workspace on the main origin runs its JavaScript next to Iglu's, so it could call Iglu's API as you. Never with real users or data. |
@@ -262,6 +264,7 @@ wins. A value that is not valid stops the server from starting.
 | `REQUIRE_FOUR_EYES` | `true` | `admins.require_four_eyes`: When on, a change to policies, roles, settings marked for it and the catalogues waits as a change request until someone else with the approver role approves it. Turn it off only in a small deployment that cannot spare a second person: every change then applies at once, and the admin pages say so. Until two people can approve, Iglu is in bootstrap mode and changes apply at once whatever this says. |
 | `REQUIRE_ENCRYPTED_STORAGE` | `false` | `storage.require_encrypted`: Iglu makes igloos only on nodes whose igloo storage was found encrypted in the last 7 days, and does not start when that storage, the backup or archive storage or a folder of its own was not. Iglu refuses to turn this on until every one of them is. |
 | `IGLU_DOWNLOAD_STAGING_PATH` | `""` | `storage.staging_path`: The absolute path of the folder on the Iglu host where files wait while a download is approved. Put it on an encrypted volume, and with several Iglu servers on one they share. Empty means nobody can ask for a download, and direct ones pass through the system's temporary folder. Files waiting in the old folder do not move along. |
+| `IGLU_COLLAB_URL` | `""` | `collab.server_url`: The address of the Open Collaboration server that joins the editors of people who work in one igloo together, such as http://127.0.0.1:8100 on Iglu's own host. An igloo reaches this one address, wherever it leads, only while someone is invited into it, and never with no network access. The server must have IGLU_COLLAB_KEY. Empty shares everything in an igloo but VS Code. |
 | `IGLU_GUACD` | `"127.0.0.1:4822"` | `desktop.guacd_address`: The host name and port of guacd, Apache Guacamole's gateway, which shows a Windows igloo's desktop in the browser. The connection between Iglu and guacd is not encrypted, so run guacd on Iglu's own host, or on a network that only the two use. |
 | `IGLU_DESKTOP_PATH` | `""` | `desktop.shared_path`: The absolute path of a folder where guacd writes recorded desktop sessions, and where files wait on their way between a browser and a Windows igloo. Iglu and guacd must both reach it by this path and run as the same user. Put it on an encrypted volume of its own, and with several Iglu servers on one they share. While it is empty, a desktop that must be recorded does not open, and no files move. Earlier recordings stay in their old folder. |
 | `PVE_URL` | `""` | `cluster.pve_url`: The address of the Proxmox VE API, such as https://pve1.firm.example:8006. Iglu creates and runs igloos through it. The API token's secret is set in the environment as IGLU_PVE_TOKEN_SECRET. Leave empty until Proxmox is connected; no igloo can be created before. |
@@ -463,6 +466,7 @@ could work around it (spec §5.6). The table is generated from the settings regi
 | `collab.audience` | Collaborate with | hard |
 | `collab.pair_terminal` | Guest terminals | hard |
 | `collab.max_minutes` | Longest session | hard |
+| `collab.require_tutorials` | Tutorials before collaborating | hard |
 | `saving.autosave_interval_hours` | Autosave every | hard |
 | `saving.save_points_max` | Named save points | hard |
 | `saving.archive_after_days` | Archive after | hard |
@@ -635,6 +639,7 @@ copy of each key marked *vault* in the firm's vault, apart from backups.
 | Token of the configuration repository | Key Vault (`configio.git_token_ref`) | Platform team | Making a second token, changing the secret, then deleting the first | Changes are committed once a new one is set |
 | Secrets of the webhooks Iglu receives from GitHub and Azure DevOps | Key Vault (`source.github_webhook_secret_ref`, `source.ado_webhook_secret_ref`) | Platform team | Changing the Key Vault secret and the webhook at the provider together | Iglu refuses their events, and hears of closed pull requests within 10 minutes instead of at once |
 | Secret that signs what Iglu sends to the alert webhook | `IGLU_ALERT_WEBHOOK_SECRET` | Security team | Changing it on the servers and at the receiver together | Alerts reach nobody outside Iglu until a new one is set |
+| Key of the collaboration server | `IGLU_COLLAB_KEY` | Platform team | Changing it on the Iglu servers and restarting them and the collaboration servers together | Editors that people share close and join again with new passes |
 | Host key of the SSH gateway | The database, sealed | Nobody: Iglu makes it | Not needed while the database is safe | People's SSH programs warn once that the gateway's key has changed |
 
 ## Patching Proxmox nodes
@@ -692,11 +697,10 @@ alerts to a SIEM or a chat channel.
 
 ## Not implemented
 
-Iglu is built in three tiers (spec §0). The core tier (P0) and governed use (P1) are
+Iglu is built in three tiers (spec §0). All three are
 built; the gaps they leave are listed under "Known gaps" in [STATUS.md](STATUS.md), each
 with its decision or issue.
 
-**Scale and convenience (P2), not built yet:** live collaboration (§12.19).
 Kerberos sign-in to data sources (§8.2) is a future option and is not offered. Nor is a remote
 MCP endpoint (§26.4), which an AI assistant would reach over HTTPS and sign in to with OAuth:
 `iglu mcp` runs on the person's own computer.

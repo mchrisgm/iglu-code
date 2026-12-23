@@ -1,0 +1,13 @@
+{
+  "name": "iglu-collab-server",
+  "description": "The Open Collaboration server that joins the editors of people who work in one igloo together (spec §12.19)",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "open-collaboration-server": "0.3.1"
+  },
+  "overrides": {
+    "semver": "7.8.6",
+    "ws": "8.23.4"
+  }
+}

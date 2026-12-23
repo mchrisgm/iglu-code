@@ -43,7 +43,7 @@ A connection cannot be deleted, because tickets point to it. Switch it off inste
 ## Which requests become tickets
 
 Under **Which requests become tickets**, choose a kind of request: access, data access, downloads, transfers, change
-requests, team templates, information barrier crossings or problem reports. **Preview with a sample request** shows the ticket
+requests, team templates, information barrier crossings, problem reports or collaboration invites. **Preview with a sample request** shows the ticket
 that a made-up request would become, and sends nothing.
 
 | Setting | What it means |
@@ -79,6 +79,10 @@ value that your process closes with.
 - **The ticket**: nobody can decide in Iglu. The request shows its ticket and leaves everybody's approvals.
   The person who asked can still withdraw, and whoever is offered an igloo can still decline it.
 - **Either**: the first decision counts.
+
+A **collaboration invite** becomes a ticket only when the guest is in none of the owner's groups. With **the ticket** the
+invitation waits until it is approved, and the owner has a week to use it. Otherwise it goes out at once and the ticket is a
+record, because nobody decides invitations in Iglu.
 
 For the last two, say which states mean yes and which mean no. In ServiceNow, name the field that holds them too, usually
 `approval`; a state matches by its value or by the words people see. In Jira it is the issue's status. Check these

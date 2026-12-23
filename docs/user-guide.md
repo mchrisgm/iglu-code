@@ -132,6 +132,17 @@ firm allows it. Find the person by name, choose for how many days, and add a mes
   not shown. A password inside another file is, so look before you share.
 - The list shows when each person last opened a file. **Stop sharing** ends it at once.
 
+To let colleagues watch you work, or work in the igloo with you, choose **Invite to session** under **Working together**
+while it runs, if your firm allows it. Choose who, for how long, and what they may do:
+
+- **Watch**: they see your files, notebooks and what you do in VS Code. They change nothing.
+- **Pair**: they edit with you. If your firm allows it, they also get a terminal of their own and can run notebook cells.
+
+They get a notice with a link, and use your apps under their own names. Every app shows who is there. VS Code and a Windows
+desktop show them something only while you have them open too. You can change what someone may do, take them out or end the
+session at any time. What they changed stays in your igloo. They can take nothing out of it, but what they see they can copy
+by hand, and in a terminal they can read every file.
+
 Your firm's support staff can look at an igloo to help its owner, for two hours at most. You get a
 notice with who it is and why.
 
@@ -305,7 +316,7 @@ removed, which packages are new and what the scan found. Then you can **Edit** i
 **Delete** it. Igloos made from it stay.
 
 ## Shared with me
-<!-- routes: /shared /shared/* -->
+<!-- routes: /shared /shared/* /sessions/* -->
 
 **Shared with me** lists what other people let you see, with who owns each.
 
@@ -316,6 +327,9 @@ removed, which packages are new and what the scan found. Then you can **Edit** i
 - If the igloo is saved, its owner must start it first. Some firms let your visit start it, which
   takes a minute or two.
 - **Sites** are apps and folders others host. Search finds them too.
+- **Sessions** are igloos you are invited into right now. **Join** one to open the owner's apps under your own name, and
+  **Leave session** when you are done; you can come back until your time ends. If a notebook asks for a kernel and you may not run code,
+  choose **No Kernel**.
 
 A share ends on the day its owner chose, or when they stop it.
 

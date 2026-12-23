@@ -82,6 +82,12 @@ func TestASharedViewShowsTheWorkFolderOnly(t *testing.T) {
 			t.Errorf("%s was listed: %+v", p, l)
 		}
 	}
+	// What a guest opens in JupyterLab is asked about the same way.
+	for p, link := range map[string]bool{"up": true, "file": true, "risk/inside/token": true, "risk": false, "risk/model.py": false, "risk/new.py": false} {
+		if _, err := c.SharedFiles(ctx, p); agentapi.IsLink(err) != link {
+			t.Errorf("%s: a link %v, want %v (%v)", p, !link, link, err)
+		}
+	}
 }
 
 func TestASharedFileIsCapped(t *testing.T) {

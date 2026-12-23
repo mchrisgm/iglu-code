@@ -12,19 +12,32 @@ type Detail = components['schemas']['LiveIglooDetail']
 
 const clock = dateFormat({ timeStyle: 'short' })
 
-const kinds = { browser: { name: 'Browser', joins: 'in' }, tunnel: { name: 'Tunnel', joins: 'reaches' }, ssh: { name: 'Own editor or terminal', joins: 'over' }, desktop: { name: 'Remote desktop', joins: 'in' } }
+const kinds = { browser: { name: 'Browser', joins: 'in' }, tunnel: { name: 'Tunnel', joins: 'reaches' }, ssh: { name: 'Own editor or terminal', joins: 'over' }, desktop: { name: 'Remote desktop', joins: 'in' }, collaboration: { name: 'Live collaboration', joins: 'invited in, as' } }
 
-/** Who is in the igloo now, from the snapshot, and closing a tunnel or an SSH connection (spec §19.5). */
+type LiveSession = LiveIgloo['sessions'][number]
+
+/** The button that ends a session: what it says, and what it says to a screen reader. */
+const ending = (s: LiveSession): [string, string] =>
+  s.kind === 'ssh'
+    ? ['Close connection', `Close the SSH connection of ${s.user}`]
+    : s.kind === 'desktop'
+      ? ['Close desktop', `Close the desktop of ${s.user}`]
+      : s.kind === 'collaboration'
+        ? ['Take out', `Take ${s.user} out of the session`]
+        : ['Close tunnel', `Close tunnel to ${s.app}`]
+
+/** Who is in the igloo now, from the snapshot, and ending what is not a browser's (spec §19.5). */
 export function DrawerSessions({ igloo: ig, permissions }: { igloo: LiveIgloo; permissions: string[] }) {
   // A closed one stays in the snapshot for some seconds.
   const [closing, setClosing] = useState<string[]>([])
   const [failed, setFailed] = useState(false)
-  const close = (id: string) => {
+  const keyOf = (s: LiveSession) => `${s.id ?? s.since}-${s.app}-${s.userId}`
+  const close = (s: LiveSession) => {
     setFailed(false)
-    setClosing((ids) => [...ids, id])
-    sendJSON('DELETE', `/api/igloos/${ig.id}/tunnels/${id}`).catch((e: unknown) => {
+    setClosing((keys) => [...keys, keyOf(s)])
+    sendJSON('DELETE', s.kind === 'collaboration' ? `/api/collab-sessions/${s.id}/participants/${s.userId}` : `/api/igloos/${ig.id}/tunnels/${s.id}`).catch((e: unknown) => {
       if (e instanceof ApiError && e.status === 404) return // closed already
-      setClosing((ids) => ids.filter((x) => x !== id))
+      setClosing((keys) => keys.filter((x) => x !== keyOf(s)))
       setFailed(true)
     })
   }
@@ -41,7 +54,7 @@ export function DrawerSessions({ igloo: ig, permissions }: { igloo: LiveIgloo; p
       ) : (
         <ul className="rows" aria-label="Open sessions">
           {ig.sessions.map((s) => (
-            <li key={s.id ?? `${s.app}-${s.since}`}>
+            <li key={keyOf(s)}>
               <div className="rows__title">
                 {s.user} {kinds[s.kind].joins} {s.app}
               </div>
@@ -52,8 +65,8 @@ export function DrawerSessions({ igloo: ig, permissions }: { igloo: LiveIgloo; p
               </div>
               {s.id && permissions.includes('igloos.control') && (
                 <div className="page__actions">
-                  <Button variant="ghost" loading={closing.includes(s.id)} onClick={() => close(s.id!)} aria-label={s.kind === 'ssh' ? `Close the SSH connection of ${s.user}` : s.kind === 'desktop' ? `Close the desktop of ${s.user}` : `Close tunnel to ${s.app}`} data-tour="live-close-tunnel">
-                    {s.kind === 'ssh' ? 'Close connection' : s.kind === 'desktop' ? 'Close desktop' : 'Close tunnel'}
+                  <Button variant="ghost" loading={closing.includes(keyOf(s))} onClick={() => close(s)} aria-label={ending(s)[1]} data-tour="live-close-tunnel">
+                    {ending(s)[0]}
                   </Button>
                 </div>
               )}

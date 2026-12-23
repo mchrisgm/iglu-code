@@ -15,7 +15,7 @@ import (
 //	0  agents from before protocols were numbered
 //	1  POST /agent/update, with the editor extensions; a copy of the igloo's
 //	   disk enrols as an igloo of its own; GET /work-archive?without=;
-//	   POST /sanitise
+//	   POST /sanitise; POST /collab, with an editor and a terminal for each guest
 const Protocol = 1
 
 // ProtocolUpdate is the first protocol whose agents can update themselves.
@@ -24,6 +24,10 @@ const ProtocolUpdate = 1
 // ProtocolCopy is the first protocol whose agents notice that their disk was
 // copied to another igloo (spec §25.1).
 const ProtocolCopy = 1
+
+// ProtocolGuests is the first protocol whose agents run an editor and a
+// terminal for each guest and support person (spec §12.19).
+const ProtocolGuests = 1
 
 // Supported says whether this Iglu still works with an agent of a protocol. A
 // newer one counts: it is there while a server goes back to its last version.

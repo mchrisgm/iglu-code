@@ -30,6 +30,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/store/storetest"
 	"github.com/mchrisgm/iglu-code/internal/tunnel"
+	"github.com/mchrisgm/iglu-code/internal/workspace"
 )
 
 // fixture is Alice's Windows igloo, with a practice guacd in front of it. It
@@ -49,8 +50,9 @@ type fixture struct {
 	noSignIn error
 	renewed  int
 	record   bool
-	support  string // who may open igloos that are not theirs
-	out      bool   // signed out
+	support  string            // who may open igloos that are not theirs
+	guest    workspace.Visitor // what Bob is in the igloo, if he is a guest
+	out      bool              // signed out
 	events   []audit.Event
 }
 
@@ -130,10 +132,18 @@ func newFixture(t *testing.T) *fixture {
 	}()
 	f.Igloos, f.Tunnels = f, f.tunnels
 	f.Settings = func() (string, string, error) { return ln.Addr().String(), f.folder, nil }
-	f.May = func(_ context.Context, session identity.Session, ig store.Igloo) (bool, error) {
+	f.May = func(_ context.Context, session identity.Session, ig store.Igloo) (workspace.Visitor, bool, error) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
-		return session.UserID == ig.OwnerID.String() || session.UserID == f.support, nil
+		switch session.UserID {
+		case ig.OwnerID.String():
+			return workspace.Visitor{Role: workspace.Owner, Runs: true}, true, nil
+		case f.support:
+			return workspace.Visitor{Role: workspace.Support, Runs: true}, true, nil
+		case f.people["Bob"]:
+			return f.guest, f.guest.Role != "", nil
+		}
+		return workspace.Visitor{}, false, nil
 	}
 	f.Session = func(_ context.Context, key []byte) (identity.Session, error) {
 		f.mu.Lock()
@@ -400,6 +410,87 @@ func TestAnOpenDesktopIsCut(t *testing.T) {
 				t.Errorf("no words for %s", c.want)
 			}
 		})
+	}
+}
+
+// Spec §12.19: a guest sees the desktop that the owner has open, types in it if
+// they may, takes nothing out of it, and leaves with its owner.
+func TestAGuestJoinsTheOwnersDesktop(t *testing.T) {
+	f := newFixture(t)
+	f.settings(t, "on", "on")
+	f.record = true
+	f.guest = workspace.Visitor{Role: workspace.Pair, Runs: true}
+	early, over := f.open(t, "Bob")
+	<-over
+	if got := early.ended(); got != ownerAway {
+		t.Fatalf("before the owner opened it: %q", got)
+	}
+	alice, left := f.shown(t, "Alice")
+	pair, done := f.shown(t, "Bob")
+	if got, want := pair.got[1], []string{guac.Notice, "opened", "risk", "recorded", "joined"}; !slices.Equal(got, want) {
+		t.Errorf("the page was told %q, want %q", got, want)
+	}
+	for _, i := range [][]string{{"key", "97", "1"}, {"key", "65507", "1"}, {"key", "99", "1"}} { // a, Ctrl+C
+		pair.send <- guac.Encode(i...)
+	}
+	eventually(t, "the owner has what was typed", func() bool { return alice.has("clipboard") })
+	if n := f.one(t, `SELECT count(*)::text FROM desktop_sessions`); n != "1" {
+		t.Errorf("%s recordings of one desktop", n)
+	}
+
+	// As a watcher, or without shared terminals, nothing they press goes in.
+	f.set(func() { f.guest.Runs = false })
+	f.pass(t)
+	<-done
+	if got := pair.ended(); got != tunnel.Changed {
+		t.Errorf("a changed part ended with %q", got)
+	}
+	watcher, done := f.shown(t, "Bob")
+	if got, want := watcher.got[1], []string{guac.Notice, "opened", "risk", "recorded", "joined", "watch"}; !slices.Equal(got, want) {
+		t.Errorf("the page was told %q, want %q", got, want)
+	}
+	f.mu.Lock()
+	if f.asked["read-only"] != "true" {
+		t.Errorf("guacd was asked for %v", f.asked)
+	}
+	f.mu.Unlock()
+	alice.Close()
+	<-left
+	<-done
+	if got := watcher.ended(); got != tunnel.OwnerLeft {
+		t.Errorf("when the owner left it ended with %q", got)
+	}
+	if pair.has("clipboard") || watcher.has("clipboard") || watcher.has("error") {
+		t.Error("a guest got what was copied")
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var opened []string
+	for _, e := range f.events {
+		if e.Action == "desktop_session.open" {
+			opened = append(opened, fmt.Sprint(e.Details["guest"], " ", e.Details["watches"], " ", e.Details["support"], " ", e.Details["owner"] == f.people["Alice"]))
+		}
+	}
+	if want := []string{"<nil> <nil> <nil> false", "pair false <nil> true", "pair true <nil> true"}; !slices.Equal(opened, want) {
+		t.Errorf("audited %q, want %q", opened, want)
+	}
+}
+
+// A desktop that another server holds is gone from the table when it closes.
+func TestAGuestLeavesWithAnOwnerOnAnotherServer(t *testing.T) {
+	f := newFixture(t)
+	f.guest = workspace.Visitor{Role: workspace.Watch}
+	f.shown(t, "Alice")
+	watcher, done := f.shown(t, "Bob")
+	f.pass(t)
+	if got := watcher.ended(); got != "" {
+		t.Fatalf("ended with %q while the owner is there", got)
+	}
+	f.exec(t, `UPDATE tunnels SET closed_at = now() WHERE joined_id IS NULL`)
+	f.pass(t)
+	<-done
+	if got := watcher.ended(); got != tunnel.OwnerLeft {
+		t.Errorf("ended with %q", got)
 	}
 }
 

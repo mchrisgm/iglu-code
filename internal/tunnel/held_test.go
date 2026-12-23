@@ -24,7 +24,7 @@ func (f *fixture) desktop(t *testing.T, user string, answer *error) *Held {
 	if err != nil {
 		t.Fatal(err)
 	}
-	x, err := f.OpenDesktop(context.Background(), id, ig, func(context.Context) error { return *answer }, func(_ context.Context, opened bool, d Tunnel) {
+	x, err := f.OpenDesktop(context.Background(), id, ig, pgtype.UUID{}, func(context.Context) error { return *answer }, func(_ context.Context, opened bool, d Tunnel) {
 		f.hear(map[bool]string{true: "open ", false: "close "}[opened]+d.Object(), d)
 	})
 	if err != nil {

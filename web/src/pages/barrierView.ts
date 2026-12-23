@@ -87,6 +87,7 @@ export const purposeWords: Record<BarrierEvent['purpose'], string> = {
   site_share: 'sharing a site with',
   share: 'sharing an igloo with',
   share_view: 'opening files shared by',
+  collaborate: 'working in one igloo with',
   transfer: 'transferring an igloo from or to',
 }
 

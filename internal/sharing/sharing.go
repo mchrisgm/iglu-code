@@ -119,9 +119,13 @@ func (s *Service) scopeGroups(ctx context.Context, owner string) ([]string, erro
 	return out, nil
 }
 
-// inScope says whether owner's policies let them share with viewer.
-func (s *Service) inScope(ctx context.Context, l Limits, owner, viewer string) (bool, error) {
-	if l.Scope == "any_user" {
+// AnyUser is the scope of a person who may share with everyone at Iglu.
+const AnyUser = "any_user"
+
+// InScope says whether viewer is someone whom owner may share with under a
+// scope: same_group or any_user.
+func (s *Service) InScope(ctx context.Context, scope, owner, viewer string) (bool, error) {
+	if scope == AnyUser {
 		return true, nil
 	}
 	mine, err := s.scopeGroups(ctx, owner)
@@ -146,16 +150,21 @@ type Person struct{ ID, Name string }
 // it with. Someone across an information barrier is left out, not refused:
 // finding nobody is no attempt (D-228).
 func (s *Service) Candidates(ctx context.Context, ig store.Igloo, q string) ([]Person, error) {
-	owner := ig.OwnerID.String()
-	l, err := s.Limits(ctx, owner)
+	l, err := s.Limits(ctx, ig.OwnerID.String())
 	if err != nil || !l.Allowed {
 		return []Person{}, err
 	}
+	return s.People(ctx, ig, l.Scope, q)
+}
+
+// People are those in a scope whose names contain q, for ig's owner to pick.
+func (s *Service) People(ctx context.Context, ig store.Igloo, scope, q string) ([]Person, error) {
+	owner := ig.OwnerID.String()
 	in, err := s.scopeGroups(ctx, owner)
 	if err != nil {
 		return nil, err
 	}
-	people, err := store.New(s.pool).ListUsers(ctx, store.ListUsersParams{Everywhere: l.Scope == "any_user", Groups: uuids(in), Status: "active", Query: q, MaxRows: maxCandidates})
+	people, err := store.New(s.pool).ListUsers(ctx, store.ListUsersParams{Everywhere: scope == AnyUser, Groups: uuids(in), Status: "active", Query: q, MaxRows: maxCandidates})
 	if err != nil {
 		return nil, fmt.Errorf("sharing: people: %w", err)
 	}
@@ -227,7 +236,7 @@ func (s *Service) Create(ctx context.Context, ig store.Igloo, user string, days 
 	if n, err := q.CountActiveUsersIn(ctx, []pgtype.UUID{grantee}); err != nil || n != 1 {
 		return Share{}, firstErr(err, cannot)
 	}
-	if ok, err := s.inScope(ctx, l, owner, user); err != nil || !ok {
+	if ok, err := s.InScope(ctx, l.Scope, owner, user); err != nil || !ok {
 		return Share{}, firstErr(err, cannot)
 	}
 	if barred, err := s.barred(ctx, owner, user, ig.ID.String()); err != nil || barred {
@@ -376,7 +385,7 @@ func (s *Service) mayView(ctx context.Context, ig store.Igloo, viewer string) (m
 	if err != nil || !l.Allowed {
 		return false, false, err
 	}
-	if in, err := s.inScope(ctx, l, owner, viewer); err != nil || !in {
+	if in, err := s.InScope(ctx, l.Scope, owner, viewer); err != nil || !in {
 		return false, false, err
 	}
 	barred, err = s.barred(ctx, owner, viewer, ig.ID.String())

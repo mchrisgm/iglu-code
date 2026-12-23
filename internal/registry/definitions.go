@@ -1128,6 +1128,16 @@ var globalSettings = []Definition{
 		EnvSeed: "IGLU_DOWNLOAD_STAGING_PATH", FourEyes: &yes, // it names where the server writes files
 	},
 	{
+		Key:   "collab.server_url",
+		Label: "Collaboration server",
+		Help: "The address of the Open Collaboration server that joins the editors of people who work in one igloo together, such as http://127.0.0.1:8100 on Iglu's own host. " +
+			"An igloo reaches this one address, wherever it leads, only while someone is invited into it, and never with no network access. " +
+			"The server must have IGLU_COLLAB_KEY. Empty shares everything in an igloo but VS Code.",
+		Type: TypeString, Pattern: `^$|^https?://([0-9A-Za-z]([0-9A-Za-z.-]{0,251}[0-9A-Za-z])?|\[[0-9A-Fa-f:.]+\])(:[0-9]{1,5})?$`, Default: "",
+		Category: "integrations", Subcategory: "Live collaboration", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+		EnvSeed: "IGLU_COLLAB_URL", FourEyes: &yes, // igloos may reach it inside the firm, and it sees who shares with whom
+	},
+	{
 		Key:   "desktop.guacd_address",
 		Label: "Remote desktop gateway",
 		Help: "The host name and port of guacd, Apache Guacamole's gateway, which shows a Windows igloo's desktop in the browser. The connection between Iglu and guacd is not encrypted, " +

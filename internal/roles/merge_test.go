@@ -54,6 +54,11 @@ func TestMergeMovesEverythingToTheUserKept(t *testing.T) {
 		WHERE i.name IN ('thesis', 'plan') AND i.owner_id <> u OR i.owner_id = $1 AND i.name = 'notes' AND u = $2 OR i.name = 'log' AND u = $2`, kept, gone)
 	exec(t, f.pool, `INSERT INTO support_sessions (igloo_id, user_id, level, reason, security_investigation, created_at, expires_at)
 		SELECT id, $1, 'view', 'Help', false, now(), now() + interval '1 hour' FROM igloos WHERE name = 'plan'`, gone)
+	// Nobody is a guest in their own igloo (spec §12.19), and one invited as the
+	// user merged is invited anew.
+	exec(t, f.pool, `WITH c AS (INSERT INTO collab_sessions (igloo_id, started_at, ends_at) SELECT id, now(), now() + interval '1 hour' FROM igloos WHERE name IN ('notes', 'plan') RETURNING id, igloo_id)
+		INSERT INTO collab_participants (session_id, user_id, role, invited_at, ends_at) SELECT c.id, u, 'pair', now(), now() + interval '1 hour' FROM c JOIN igloos i ON i.id = c.igloo_id, unnest(ARRAY[$1::uuid, $2::uuid]) u WHERE i.owner_id <> u`, kept, gone)
+	exec(t, f.pool, `INSERT INTO collab_requests (igloo_id, requester_id, user_id, role, minutes, status, created_at) SELECT id, owner_id, $1, 'pair', 60, 'pending', now() FROM igloos WHERE name IN ('notes', 'plan')`, admin)
 	// An offer between the two is gone; one to the admin comes along.
 	exec(t, f.pool, "INSERT INTO transfer_offers (igloo_id, from_user_id, to_user_id, offered_by, expires_at) SELECT id, $2, $1, $2, now() + interval '7 days' FROM igloos WHERE owner_id = $2 AND name = 'notes'", kept, gone)
 	exec(t, f.pool, "INSERT INTO transfer_offers (igloo_id, from_user_id, to_user_id, offered_by, expires_at) SELECT id, $1, $2, $1, now() + interval '7 days' FROM igloos WHERE name = 'thesis'", gone, admin)
@@ -76,28 +81,31 @@ func TestMergeMovesEverythingToTheUserKept(t *testing.T) {
 		t.Errorf("renamed = %v, want %v", renamed, want)
 	}
 	for sql, want := range map[string]int{
-		"SELECT count(*) FROM identities WHERE user_id = $1":                                                       2,
-		"SELECT count(*) FROM igloos WHERE owner_id = $1":                                                          4,
-		"SELECT count(*) FROM group_members WHERE user_id = $1":                                                    1,
-		"SELECT count(*) FROM group_owners WHERE user_id = $1":                                                     1,
-		"SELECT count(*) FROM role_assignments WHERE principal_type = 'user' AND principal_id = $1::text":          1,
-		"SELECT count(*) FROM notifications WHERE user_id = $1":                                                    1,
-		"SELECT count(*) FROM notification_mutes WHERE user_id = $1":                                               1,
-		"SELECT count(*) FROM users WHERE manager_user_id = $1":                                                    1,
-		"SELECT cardinality(owner_user_ids) FROM data_sources WHERE $1 = ALL(owner_user_ids)":                      1,
-		"SELECT count(*) FROM data_access_requests WHERE user_id = $1 AND status = 'pending'":                      1,
-		"SELECT count(*) FROM data_access_requests WHERE user_id = $1 AND status = 'withdrawn'":                    1,
-		"SELECT count(*) FROM data_access_grants WHERE user_id = $1":                                               1,
-		"SELECT count(*) FROM data_usage WHERE user_id = $1":                                                       1,
-		"SELECT count(*) FROM usage_samples s JOIN usage_hourly h ON h.user_id = s.user_id WHERE s.user_id = $1":   1,
-		"SELECT sum(connections) FROM egress_usage_hours WHERE user_id = $1":                                       5,
-		"SELECT count(*) FROM shares WHERE grantee_user_id = $1":                                                   2,
-		"SELECT count(*) FROM shares s JOIN igloos i ON i.id = s.igloo_id WHERE i.owner_id = $1":                   0,
-		"SELECT count(*) FROM user_settings_sync WHERE user_id = $1":                                               1,
-		"SELECT count(*) FROM user_dotfiles WHERE user_id = $1 AND repo = 'maya/mine'":                             1,
-		"SELECT count(*) FROM transfer_offers WHERE from_user_id = $1 AND offered_by = $1":                         1,
-		"SELECT count(*) FROM transfer_offers WHERE $1 IN (from_user_id, to_user_id)":                              1,
-		"SELECT count(*) FROM jobs j JOIN job_runs r ON r.job_id = j.id WHERE j.owner_id = $1 AND r.owner_id = $1": 1,
+		"SELECT count(*) FROM identities WHERE user_id = $1":                                                                                                2,
+		"SELECT count(*) FROM igloos WHERE owner_id = $1":                                                                                                   4,
+		"SELECT count(*) FROM group_members WHERE user_id = $1":                                                                                             1,
+		"SELECT count(*) FROM group_owners WHERE user_id = $1":                                                                                              1,
+		"SELECT count(*) FROM role_assignments WHERE principal_type = 'user' AND principal_id = $1::text":                                                   1,
+		"SELECT count(*) FROM notifications WHERE user_id = $1":                                                                                             1,
+		"SELECT count(*) FROM notification_mutes WHERE user_id = $1":                                                                                        1,
+		"SELECT count(*) FROM users WHERE manager_user_id = $1":                                                                                             1,
+		"SELECT cardinality(owner_user_ids) FROM data_sources WHERE $1 = ALL(owner_user_ids)":                                                               1,
+		"SELECT count(*) FROM data_access_requests WHERE user_id = $1 AND status = 'pending'":                                                               1,
+		"SELECT count(*) FROM data_access_requests WHERE user_id = $1 AND status = 'withdrawn'":                                                             1,
+		"SELECT count(*) FROM data_access_grants WHERE user_id = $1":                                                                                        1,
+		"SELECT count(*) FROM data_usage WHERE user_id = $1":                                                                                                1,
+		"SELECT count(*) FROM usage_samples s JOIN usage_hourly h ON h.user_id = s.user_id WHERE s.user_id = $1":                                            1,
+		"SELECT sum(connections) FROM egress_usage_hours WHERE user_id = $1":                                                                                5,
+		"SELECT count(*) FROM collab_participants WHERE user_id = $1":                                                                                       1,
+		"SELECT count(*) FROM collab_participants p JOIN collab_sessions c ON c.id = p.session_id JOIN igloos i ON i.id = c.igloo_id WHERE i.owner_id = $1": 0,
+		"SELECT count(*) FROM collab_requests WHERE requester_id = $1":                                                                                      2,
+		"SELECT count(*) FROM shares WHERE grantee_user_id = $1":                                                                                            2,
+		"SELECT count(*) FROM shares s JOIN igloos i ON i.id = s.igloo_id WHERE i.owner_id = $1":                                                            0,
+		"SELECT count(*) FROM user_settings_sync WHERE user_id = $1":                                                                                        1,
+		"SELECT count(*) FROM user_dotfiles WHERE user_id = $1 AND repo = 'maya/mine'":                                                                      1,
+		"SELECT count(*) FROM transfer_offers WHERE from_user_id = $1 AND offered_by = $1":                                                                  1,
+		"SELECT count(*) FROM transfer_offers WHERE $1 IN (from_user_id, to_user_id)":                                                                       1,
+		"SELECT count(*) FROM jobs j JOIN job_runs r ON r.job_id = j.id WHERE j.owner_id = $1 AND r.owner_id = $1":                                          1,
 	} {
 		if got := f.count(t, sql, kept); got != want {
 			t.Errorf("%s = %d, want %d", sql, got, want)

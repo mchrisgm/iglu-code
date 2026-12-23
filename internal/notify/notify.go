@@ -65,6 +65,8 @@ const (
 	TeamTemplateBlocked   = "team_template.deprecated"
 	IglooSupportAccess    = "igloo.support_access"
 	IglooShared           = "igloo.shared"
+	CollabInvited         = "collab.invited"
+	CollabDecided         = "collab.decided"
 	IglooEmergencyStop    = "igloo.emergency_stop"
 	IglooHostMaintenance  = "igloo.host_maintenance"
 	SiteChanged           = "site.changed"
@@ -153,6 +155,8 @@ var Kinds = []Kind{
 	{IglooWorkspaceLogs, "An administrator reading your igloo's logs", true},
 	{IglooSupportAccess, "An administrator looking into your igloo to help you", true},
 	{IglooShared, "Someone sharing an igloo's files with you", false},
+	{CollabInvited, "An invitation to work or watch in someone's igloo", false},
+	{CollabDecided, "What became of an invitation of yours that needed approval", false},
 	{IglooEmergencyStop, "An emergency stop of your igloos", true},
 	{IglooHostMaintenance, "A running igloo about to restart on another server", true},
 	{JobFinished, "A job of yours that finished", false},

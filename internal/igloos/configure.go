@@ -55,6 +55,8 @@ type Agent interface {
 	ApplyApps(ctx context.Context, req agentapi.AppsRequest) (agentapi.AppsApplied, error)
 	// SetEditor tells the editor extensions about the igloo (spec §12.20).
 	SetEditor(ctx context.Context, info agentapi.EditorInfo) error
+	// SetCollab says who works in the igloo beside its owner (spec §12.19, §20).
+	SetCollab(ctx context.Context, req agentapi.Collab) error
 	// ApplyHooks writes the firm's code-quality checks (spec §12.21).
 	ApplyHooks(ctx context.Context, req agentapi.HooksRequest) error
 	// Pins reads every repository's pins again (spec §12.22).
@@ -83,6 +85,7 @@ type Agent interface {
 	SnapshotFolder(ctx context.Context, req agentapi.SnapshotRequest) (io.ReadCloser, error)
 	// Tunnel connects to a port on the igloo's loopback (spec §24.7).
 	Tunnel(ctx context.Context, port int) (agentapi.Stream, error)
+	PersonConn(ctx context.Context, person, app string) (agentapi.Stream, error)
 	// SSHSession lets one key sign in to the igloo's SSH server (spec §26.3).
 	SSHSession(ctx context.Context, req agentapi.SSHSession) (agentapi.SSHReady, error)
 	// ExportSettings, ImportSettings and InstallExtension carry the person's

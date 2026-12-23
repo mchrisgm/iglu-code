@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -246,6 +247,11 @@ func (s *Service) SignIn(ctx context.Context, p Profile, c Client) (string, erro
 			err = q.CreateIdentity(ctx, store.CreateIdentityParams{
 				Provider: string(p.Provider), Subject: p.Subject, UserID: userID, Login: p.Login, LinkedAt: timestamp(now),
 			})
+			if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "23505" {
+				// They signed in for the first time in another browser meanwhile.
+				_ = tx.Rollback(ctx)
+				return s.SignIn(ctx, p, c)
+			}
 		}
 		if err == nil && s.Claim != nil {
 			err = s.Claim(ctx, tx, userID.String(), p)

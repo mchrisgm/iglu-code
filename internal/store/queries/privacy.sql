@@ -270,6 +270,11 @@ SELECT (json_build_object(
       FROM notifications n WHERE n.user_id = @user_id),
   'shares', (SELECT coalesce(json_agg(json_build_object('igloo', i.name, 'given', i.owner_id = @user_id, 'person', u.display_name, 'message', s.message, 'created_at', s.created_at, 'expires_at', s.expires_at, 'last_viewed_at', s.last_viewed_at) ORDER BY s.created_at), '[]')
       FROM shares s JOIN igloos i ON i.id = s.igloo_id JOIN users u ON u.id = CASE WHEN i.owner_id = @user_id THEN s.grantee_user_id ELSE i.owner_id END WHERE i.owner_id = @user_id OR s.grantee_user_id = @user_id),
+  'collaborations', (SELECT coalesce(json_agg(json_build_object('igloo', x.igloo, 'invited_by', x.owner, 'guest', x.guest, 'role', x.role, 'reason', x.reason, 'status', x.status, 'at', x.at) ORDER BY x.at), '[]')
+      FROM (SELECT i.name AS igloo, o.display_name AS owner, g.display_name AS guest, p.role, '' AS reason, CASE WHEN p.joined_at IS NULL THEN 'invited' ELSE 'joined' END AS status, p.invited_at AS at
+            FROM collab_participants p JOIN collab_sessions c ON c.id = p.session_id JOIN igloos i ON i.id = c.igloo_id JOIN users o ON o.id = i.owner_id JOIN users g ON g.id = p.user_id WHERE @user_id IN (i.owner_id, p.user_id)
+            UNION ALL SELECT i.name, o.display_name, g.display_name, q.role, q.reason, q.status, q.created_at
+            FROM collab_requests q JOIN igloos i ON i.id = q.igloo_id JOIN users o ON o.id = q.requester_id JOIN users g ON g.id = q.user_id WHERE @user_id IN (q.requester_id, q.user_id)) x),
   'support_access', (SELECT coalesce(json_agg(json_build_object('igloo_id', s.igloo_id, 'level', s.level, 'reason', s.reason, 'created_at', s.created_at, 'expires_at', s.expires_at) ORDER BY s.created_at), '[]')
       FROM support_sessions s WHERE s.user_id = @user_id),
   'hosted_sites', (SELECT coalesce(json_agg(json_build_object('name', s.name, 'type', s.type, 'exposure', s.exposure, 'state', s.state, 'created_at', s.created_at, 'ended_at', s.ended_at) ORDER BY s.created_at), '[]')

@@ -1825,6 +1825,66 @@ The checks run on each commit.
 - `PRIMARY KEY (id)`
 - Unique index `code_quality_profiles_name`: `(lower(name))`
 
+### Table `collab_participants`
+
+Who works or watches in whose igloo now.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `session_id` | `uuid` | no |  |
+| `user_id` | `uuid` | no |  |
+| `role` | `text` | no |  |
+| `invited_at` | `timestamp with time zone` | no |  |
+| `ends_at` | `timestamp with time zone` | no |  |
+| `joined_at` | `timestamp with time zone` | yes |  |
+| `seen_at` | `timestamp with time zone` | yes |  |
+
+- `PRIMARY KEY (session_id, user_id)`
+- `FOREIGN KEY (session_id) REFERENCES collab_sessions(id) ON DELETE CASCADE`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `collab_participants_user`: `(user_id)`
+
+### Table `collab_requests`
+
+Invitations to someone outside the owner's groups, which can need approval.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `igloo_id` | `uuid` | no |  |
+| `requester_id` | `uuid` | no |  |
+| `user_id` | `uuid` | no |  |
+| `role` | `text` | no |  |
+| `minutes` | `integer` | no |  |
+| `reason` | `text` | no | `''::text` |
+| `status` | `text` | no |  |
+| `created_at` | `timestamp with time zone` | no |  |
+| `decided_at` | `timestamp with time zone` | yes |  |
+| `decided_by` | `uuid` | yes |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (decided_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
+- `FOREIGN KEY (requester_id) REFERENCES users(id) ON DELETE CASCADE`
+- `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- Index `collab_requests_people`: `(requester_id, user_id)`
+- Unique index `collab_requests_pending`: `(igloo_id, user_id) WHERE (status = 'pending'::text)`
+
+### Table `collab_sessions`
+
+Igloos that others work or watch in now.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `gen_random_uuid()` |
+| `igloo_id` | `uuid` | no |  |
+| `started_at` | `timestamp with time zone` | no |  |
+| `ends_at` | `timestamp with time zone` | no |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
+- Unique index `collab_sessions_igloo_id_key`: `(igloo_id)`
+
 ### Table `command_events`
 
 Command audit, where a policy or the igloo's owner turned it on; read only by command auditors, each read audited.
@@ -1841,12 +1901,15 @@ Command audit, where a policy or the igloo's owner turned it on; read only by co
 | `cwd` | `text` | no |  |
 | `exit_code` | `smallint` | no |  |
 | `command` | `text` | no |  |
+| `session_user_id` | `uuid` | yes |  |
 
 - `PRIMARY KEY (id)`
+- `FOREIGN KEY (session_user_id) REFERENCES users(id) ON DELETE SET NULL`
 - `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
 - Index `command_events_igloo`: `(igloo_id, at DESC, id DESC)`
 - Index `command_events_igloo_received`: `(igloo_id, received_at)`
 - Index `command_events_received`: `(received_at)`
+- Index `command_events_session_user`: `(session_user_id, at DESC, id DESC) WHERE (session_user_id IS NOT NULL)`
 - Index `command_events_user`: `(user_id, at DESC, id DESC)`
 
 ### Table `command_export_requests`
@@ -4692,6 +4755,8 @@ Connections into igloos from the person's computer: the iglu command's tunnels, 
 | `killed_at` | `timestamp with time zone` | yes |  |
 | `kind` | `text` | no | `'tunnel'::text` |
 | `ssh_key_id` | `uuid` | yes |  |
+| `gateway_id` | `text` | no | `''::text` |
+| `joined_id` | `uuid` | yes |  |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE SET NULL`

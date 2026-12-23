@@ -17,6 +17,8 @@ const endings: Record<string, [title: string, then: Then, text?: string]> = {
   not_running: ['The igloo is not running', 'ask', 'Start it on the dashboard, then connect again.'],
   killed: ['The desktop was closed', 'ask'],
   signed_out: ['You are signed out', 'sign-in', 'Sign in to Iglu to go on. Your work in the desktop stays open.'],
+  owner_away: ['The owner does not have the desktop open', 'retry', 'You see it here as soon as they open it.'],
+  owner_left: ['The owner closed the desktop', 'retry', 'You see it here again as soon as they open it.'],
   not_allowed: ['You may not open this desktop', 'stop'],
   not_owner: ['This igloo is not yours any more', 'stop'],
   quarantined: ['This igloo is quarantined', 'stop'],

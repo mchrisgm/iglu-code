@@ -64,6 +64,7 @@ var mockPolicies = []struct {
 		"features.file_upload": "on", "features.file_download": "on", "features.duplicate": "approval", "features.transfer": "approval", "features.export": "approval", "saving.save_points_max": 5, "sync.local_ide": "ssh_gateway",
 		"sync.settings_sync": true, "sync.dotfiles": true,
 		"sharing.share_view": true, "sharing.share_scope": "any_user", "sharing.share_max_days": 30,
+		"collab.collaboration": "pair", "collab.audience": "any_user", "collab.pair_terminal": true,
 		"features.extensions": "allowlist", "features.extension_allowlist": []string{"charliermarsh.ruff", "ms-python.python", "redhat.vscode-yaml"},
 		"source.providers": []string{"github", "azure_devops"}, "source.git_push": true, "source.repo_config": "trusted_only",
 		"source.pr_environments": true, "igloos.max_pr_igloos": 2,
@@ -108,7 +109,7 @@ var mockPolicies = []struct {
 		"templates.publish_team": "owner_approval", "templates.max_team_templates": 3,
 		"source.repo_config": "trusted_only",
 		"runtimes.allowed":   map[string][]string{"python": {"3.11.*", "3.12.*"}}, "runtimes.defaults": map[string]string{"python": "3.12"},
-		"secrets.secret_names": []string{"market-*"}, "sharing.share_view": true, "sharing.share_max_days": 14,
+		"secrets.secret_names": []string{"market-*"}, "sharing.share_view": true, "sharing.share_max_days": 14, "collab.collaboration": "watch",
 		"data.data_access": []map[string]any{
 			{"source": "slug:research-drive", "mode": "read", "auth_mode": "service", "auto_attach": true},
 			{"source": "slug:trades-uat", "mode": "read", "auth_mode": "service"},

@@ -291,11 +291,12 @@ ids of their own that are not listed.
 | Saved Definitions | `saved-definitions` |
 | Search Page | `search-page-input`, `search-page-type` |
 | Secrets | `secret-edit`, `secret-facts`, `secret-form`, `secret-save`, `secrets-list`, `secrets-new` |
+| Session Page | `session-apps`, `session-join`, `session-leave`, `session-page`, `session-people` |
 | Settings | `settings-catalogues`, `settings-categories`, `settings-ceiling`, `settings-environment`, `settings-history`, `settings-list`, `settings-search`, `settings-unsaved` |
 | Settings Edit | `settings-save` |
 | Setup Panel | `igloo-setup-retry`, `igloo-setup` |
 | Setup Wizard | `setup-demo-data`, `setup-progress` |
-| Shared Page | `shared-igloos`, `shared-list` |
+| Shared Page | `shared-igloos`, `shared-list`, `shared-sessions` |
 | Shared Viewer | `shared-commits`, `shared-file`, `shared-show`, `shared-tree`, `shared-viewer`, `shared-waiting`, `support-actions`, `support-end`, `support-open-workspace` |
 | Sharing | `igloo-share-form`, `igloo-share`, `igloo-sharing` |
 | Shell | `admin-link`, `admin-mode-bar`, `admin-sections`, `approvals-link`, `break-glass-bar`, `freeze-banner`, `jobs-link`, `learn-link`, `notifications-bell`, `profile-link`, `projects-link`, `repos-link`, `requests-link`, `reviews-link`, `session-ended`, `setup-card`, `shared-link`, `sign-out-button`, `status-dot`, `status-incident-banner`, `team-templates-link`, `usage-link`, `user-menu` |
@@ -311,6 +312,7 @@ ids of their own that are not listed.
 | Ticket | `request-ticket` |
 | Ticket Connection | `ticket-connection-edit`, `ticket-connection-form`, `ticket-connection-save`, `ticket-connection-test` |
 | Ticket Mapping | `ticket-mapping-edit`, `ticket-mapping-form`, `ticket-mapping-save`, `ticket-preview` |
+| Together | `igloo-end-session`, `igloo-invite-form`, `igloo-invite`, `igloo-together` |
 | Transfer | `dashboard-transfers`, `transfer-accept`, `transfer-check`, `transfer-decline`, `transfer-form`, `transfer-offer`, `transfer-refused`, `transfer-withdraw` |
 | Tutorial Editor | `tutorial-add-step`, `tutorial-delete-confirm`, `tutorial-delete`, `tutorial-duplicate`, `tutorial-form`, `tutorial-history`, `tutorial-preview`, `tutorial-save` |
 | Tutorial Library | `tutorials-list`, `tutorials-new` |

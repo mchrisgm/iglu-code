@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -190,10 +191,18 @@ func polls(p string) bool {
 // refusal is why a workspace request is not passed on, if it is not:
 // previewed ports need hosting, and reading files through code-server or
 // downloading them from JupyterLab needs downloads to be on (spec §20, §12.15).
-// Support staff get neither.
-func (s *Service) refusal(ctx context.Context, ig store.Igloo, support bool, app, rest string, query url.Values) string {
+// Only the owner gets either.
+func (s *Service) refusal(r *http.Request, ig store.Igloo, v Visitor, rest string) (string, error) {
+	query := r.URL.Query()
+	if why := s.refused(r.Context(), ig, v, rest, query); why != "" || v.App != "jupyterlab" || v.Role == Owner {
+		return why, nil
+	}
+	return s.jupyterRefusal(r, ig, v, rest)
+}
+
+func (s *Service) refused(ctx context.Context, ig store.Igloo, v Visitor, rest string, query url.Values) string {
 	p := strings.ToLower(path.Clean("/" + rest))
-	if app == "jupyterlab" {
+	if v.App == "jupyterlab" {
 		// JupyterLab hands out whole files at /files/, converted notebooks at
 		// /nbconvert/ and any of them with ?download (spec §12.15). Opening a
 		// file to work on it reads /api/contents, which stays.
@@ -202,12 +211,12 @@ func (s *Service) refusal(ctx context.Context, ig store.Igloo, support bool, app
 		}
 		return ""
 	}
-	if app != "vscode" {
+	if v.App != "vscode" {
 		return ""
 	}
 	if strings.HasPrefix(p, "/proxy/") || strings.HasPrefix(p, "/absproxy/") {
-		if support {
-			return "Support access does not include the owner's ports."
+		if v.Role != Owner {
+			return "Only the igloo's owner opens its ports here."
 		}
 		if s.Hosting == nil || !s.Hosting(ctx, ig.OwnerID.String()) {
 			return "Previewing ports is not part of your access. Ask for hosting to use it."
@@ -217,7 +226,8 @@ func (s *Service) refusal(ctx context.Context, ig store.Igloo, support bool, app
 		// VS Code serves any file named by path here; with downloads off only
 		// code-server's own files, such as built-in extensions' icons, may go.
 		files := query["path"]
-		if len(files) != 1 || !strings.HasPrefix(path.Clean(files[0]), codeServerFiles) {
+		own := func(folder string) bool { return len(files) == 1 && strings.HasPrefix(path.Clean(files[0]), folder) }
+		if !own(codeServerFiles) && (v.Role == Owner || !own(agentapi.CollabExtensions+"/")) {
 			return "Downloading files is not part of your access, so this file cannot be read here."
 		}
 	}
@@ -248,7 +258,7 @@ func leaves(app string, res *http.Response) (name string, saved, ok bool) {
 			return "", false, false
 		}
 		file := path.Clean(files[len(files)-1])
-		own := len(files) == 1 && (strings.HasPrefix(file, codeServerFiles) || strings.HasPrefix(file, extensionFiles))
+		own := len(files) == 1 && (strings.HasPrefix(file, codeServerFiles) || strings.HasPrefix(file, extensionFiles) || strings.HasPrefix(file, agentapi.CollabExtensions+"/"))
 		return path.Base(file), false, !own
 	}
 	return "", false, false

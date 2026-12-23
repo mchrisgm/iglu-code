@@ -20,6 +20,9 @@ MariaDB and SQLite clients, and the Python `oracledb`, SQLAlchemy, psycopg and p
 packages) and `gpu` (`python-data` with NVIDIA's libraries and PyTorch, for one version of
 the [nodes' driver](gpu.md#3-build-a-template)).
 
+Every template brings the shared editor for [live collaboration](collaboration.md), with Iglu's changes in `deploy/template/collab`.
+Igloos of older versions do not have it.
+
 Every template ships Iglu's editor integrations (spec §12.20). Build them once per
 release with `make clients`, which needs Node.js, Python 3 with `build` and R, and puts
 `iglu.vsix`, the `jupyterlab_iglu` wheel and `igluaddin.tar.gz` in `bin/clients`. Copy

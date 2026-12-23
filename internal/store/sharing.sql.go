@@ -456,6 +456,44 @@ func (q *Queries) SharesWith(ctx context.Context, arg SharesWithParams) ([]Share
 	return items, nil
 }
 
+const supportInside = `-- name: SupportInside :many
+SELECT s.user_id, u.display_name, i.apps_json
+FROM support_sessions s JOIN users u ON u.id = s.user_id JOIN igloos i ON i.id = s.igloo_id
+WHERE s.igloo_id = $1 AND s.level = 'workspace' AND s.expires_at > $2 ORDER BY s.user_id
+`
+
+type SupportInsideParams struct {
+	IglooID pgtype.UUID
+	Now     pgtype.Timestamptz
+}
+
+type SupportInsideRow struct {
+	UserID      pgtype.UUID
+	DisplayName string
+	AppsJson    []byte
+}
+
+// Who has support access to an igloo's workspace now.
+func (q *Queries) SupportInside(ctx context.Context, arg SupportInsideParams) ([]SupportInsideRow, error) {
+	rows, err := q.db.Query(ctx, supportInside, arg.IglooID, arg.Now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SupportInsideRow
+	for rows.Next() {
+		var i SupportInsideRow
+		if err := rows.Scan(&i.UserID, &i.DisplayName, &i.AppsJson); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const supportSessionsOf = `-- name: SupportSessionsOf :many
 SELECT s.id, s.level, s.reason, s.created_at, s.expires_at, i.id, i.owner_id, i.name, i.description, i.kind, i.workspace_kind, i.node, i.apps_json, i.gpu_json, i.pr_ref_json, i.template_id, i.template_version, i.vmid, i.ip, i.mac, i.status, i.status_at, i.status_detail, i.error, i.settings_json, i.settings_hash, i.billing_group_id, i.agent_token_hash, i.agent_cert_fingerprint, i.agent_version, i.repo_refs_json, i.legal_hold, i.quarantine_json, i.saved_at, i.archive_ref, i.created_at, i.last_active_at, i.expires_at, i.agent_control_sealed, i.short_id, i.delivered_secrets, i.project_id, i.data_files_hash, i.policy_versions_json, i.wait_action, i.wait_save_point, i.wait_group_id, i.wait_reason, i.wait_since, i.wait_until, i.wait_priority, i.restore_from, i.practice, i.practice_tutorial, i.network_cut_at, i.moved_from, i.runtimes_json, i.scm_providers, i.save_points_bytes, i.finish_after_jobs, i.backups_bytes, i.backup_gap_since, i.duplicate_from, i.import_node, i.archived_at, i.archive_vmid, i.archive_node, i.archive_ip, i.archive_bytes, i.archive_notice, i.archive_notice_at, i.archive_is_backup, i.vmid_at, i.agent_protocol, i.programs_point, i.agent_rolled_back, i.wait_gpu, i.had_admin, u.display_name AS owner_name
 FROM support_sessions s JOIN igloos i ON i.id = s.igloo_id JOIN users u ON u.id = i.owner_id

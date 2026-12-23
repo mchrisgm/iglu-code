@@ -10,7 +10,7 @@ const isV = (keysym: number) => keysym === 0x76 || keysym === 0x56
 
 /** What the desktop tells the page. */
 export type Hears = {
-  /** `may` holds what applies of copy, paste, files and recorded. */
+  /** `may` holds what applies of copy, paste, files and recorded, and for a guest joined (it is the owner's screen) and watch. */
   opened: (name: string, may: string[]) => void
   ended: (why: Ending) => void
   /** The connection is slow to answer, or answers again. */
@@ -59,7 +59,7 @@ export function openDesktop(igloo: string, box: HTMLElement, hears: Hears): Sess
     window.clearTimeout(settling)
     settling = window.setTimeout(() => {
       const now = room()
-      if (now.width === asked.width && now.height === asked.height) return
+      if (may.includes('joined') || (now.width === asked.width && now.height === asked.height)) return
       asked = now
       client.sendSize(now.width, now.height)
     }, 300)
@@ -71,7 +71,7 @@ export function openDesktop(igloo: string, box: HTMLElement, hears: Hears): Sess
     from.onEach(['mousedown', 'mousemove', 'mouseup'], (event) => {
       const e = event as Guacamole.Mouse.Event
       e.preventDefault() // or the browser takes the focus from the keyboard's field, and drags the picture
-      client.sendMouseState(e.state, true)
+      if (!may.includes('watch')) client.sendMouseState(e.state, true)
     })
   const focus = () => keys.focus({ preventScroll: true })
   mouse.on('mousedown', () => {
@@ -202,6 +202,7 @@ export function openDesktop(igloo: string, box: HTMLElement, hears: Hears): Sess
       case 'opened':
         opened = true
         may = rest.slice(1)
+        keys.disabled = may.includes('watch')
         hears.opened(rest[0], may)
         break
       case 'ended':

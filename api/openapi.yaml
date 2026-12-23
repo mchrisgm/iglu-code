@@ -1931,7 +1931,8 @@ paths:
       operationId: openIgloo
       summary: Open a running igloo's workspace.
       description: |
-        For the igloo's owner, while it runs (spec §20): mints a one-time
+        For the igloo's owner, support staff with access to it, and the guests
+        of its live session, while it runs (spec §12.19, §20): mints a one-time
         workspace ticket that lasts 30 seconds and is bound to the person,
         their session, the igloo and the browser's User-Agent, and redirects
         to the workspace host (`https://<short id>.<IGLU_WORKSPACE_DOMAIN>/`,
@@ -7099,7 +7100,7 @@ paths:
             maxLength: 4500
         - name: user
           in: query
-          description: The user ID of the igloo's owner at the time. Needed without `igloo`.
+          description: The user ID of who typed them. Needed without `igloo`.
           schema:
             type: string
             format: uuid
@@ -19879,6 +19880,291 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/collab-sessions:
+    get:
+      operationId: getIglooCollab
+      summary: Who works or watches in an igloo with its owner, and what the owner may invite to.
+      description: |
+        Only for the igloo's owner (spec §12.19); anyone else gets 404. `mode`
+        is what their policies and the igloo's own setting allow, and `why`
+        says in words why it is `off`. `requests` are invitations to people
+        in none of the owner's groups that wait for their ticket, or that one
+        approved in the last week.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "200":
+          description: The session, if one is open, and what may be offered.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IglooCollab"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: inviteToIgloo
+      summary: Invite people into a running igloo, to watch or to work in it.
+      description: |
+        Only for the igloo's owner (spec §12.19). Opens a session unless one
+        is open; it lasts `collab.max_minutes` at most. Everyone must be
+        within `collab.audience`, active, and across no information barrier
+        from the owner or another guest. Inviting someone again gives them the
+        new role and time. They are told, with a link to join. Where
+        invitations outside the owner's groups are decided in a ticket (spec
+        §13.5), those wait and need a `reason`. 403 `tutorials` is for an owner with
+        `locked_tutorials`. 422 says what is wrong.
+        Audited as `collab.invite`, or `collab.request` for one that waits.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [user_ids, role, minutes]
+              properties:
+                user_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 10
+                  items:
+                    type: string
+                    format: uuid
+                role:
+                  $ref: "#/components/schemas/CollabRole"
+                minutes:
+                  type: integer
+                  minimum: 1
+                  maximum: 100000
+                reason:
+                  type: string
+                  maxLength: 500
+      responses:
+        "201":
+          description: Invited, or asked for.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IglooCollab"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/collab-sessions/people:
+    get:
+      operationId: listCollabPeople
+      summary: The people an igloo's owner may invite into it, by name.
+      description: |
+        Only for the igloo's owner, 20 at most. `outside` marks those in none
+        of the owner's groups, whose invitation can need approval. People
+        across an information barrier from the owner or a guest are left out.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        "200":
+          description: The people.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [people]
+                properties:
+                  people:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, outside]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        name:
+                          type: string
+                        outside:
+                          type: boolean
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/collab-requests/{invitation}:
+    delete:
+      operationId: withdrawCollabRequest
+      summary: Take back an invitation that waits for its ticket.
+      description: Only for the igloo's owner. Audited as `collab.request_withdraw`.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - name: invitation
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Taken back.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/collab-sessions:
+    get:
+      operationId: listCollabSessions
+      summary: The sessions the caller is invited into, in other people's igloos.
+      tags: [igloos]
+      responses:
+        "200":
+          description: The sessions they may join now or are in.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sessions]
+                properties:
+                  sessions:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CollabSession"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/collab-sessions/{session}:
+    get:
+      operationId: getCollabSession
+      summary: One session, for the igloo's owner and its guests.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/CollabSessionId"
+      responses:
+        "200":
+          description: The session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollabSession"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/collab-sessions/{session}/join:
+    post:
+      operationId: joinCollabSession
+      summary: Join a session as one of its guests.
+      description: |
+        From then on the guest may open what `apps` lists, as themselves, until
+        `you.ends_at`. Someone who left may join again. Audited as
+        `collab.join`.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/CollabSessionId"
+      responses:
+        "200":
+          description: The caller is in the session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollabSession"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/collab-sessions/{session}/end:
+    post:
+      operationId: endCollabSession
+      summary: End a session for everyone.
+      description: Only for the igloo's owner. Audited as `collab.end`.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/CollabSessionId"
+      responses:
+        "204":
+          description: Ended.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/collab-sessions/{session}/participants/{user}:
+    put:
+      operationId: setCollabRole
+      summary: Change what a guest may do.
+      description: |
+        Only for the igloo's owner. It takes effect at once; what the guest has
+        open is closed and opens again in the new role. Audited as
+        `collab.role`.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/CollabSessionId"
+        - $ref: "#/components/parameters/CollabGuestId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [role]
+              properties:
+                role:
+                  $ref: "#/components/schemas/CollabRole"
+      responses:
+        "200":
+          description: The session as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollabSession"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: removeCollabGuest
+      summary: Take a guest out of a session, or leave it.
+      description: |
+        The igloo's owner removes anyone; what they have open closes. A guest
+        gives their own id to leave, and may join again while their time lasts,
+        or to turn the invitation down. Whoever holds `igloos.control` for the
+        owner may take out a guest who is in. Audited as `collab.remove` or
+        `collab.leave`.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/CollabSessionId"
+        - $ref: "#/components/parameters/CollabGuestId"
+      responses:
+        "204":
+          description: They are out.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/shared-with-me:
     get:
       operationId: listSharedWithMe
@@ -19912,7 +20198,7 @@ paths:
         - $ref: "#/components/parameters/SharedViewId"
       responses:
         "200":
-          description: The share or support access.
+          description: The share, the support access, or the live session the caller joined (spec §12.19).
           content:
             application/json:
               schema:
@@ -21454,6 +21740,21 @@ components:
       schema:
         type: string
         maxLength: 4096
+    CollabSessionId:
+      name: session
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    CollabGuestId:
+      name: user
+      in: path
+      required: true
+      description: The guest's user id.
+      schema:
+        type: string
+        format: uuid
     IglooId:
       name: id
       in: path
@@ -21804,7 +22105,7 @@ components:
     TicketKind:
       type: string
       description: A kind of request that can become tickets.
-      enum: [access_request, data_access_request, download_request, transfer, change_request, template_publish, barrier_crossing, problem_report]
+      enum: [access_request, data_access_request, download_request, transfer, change_request, template_publish, barrier_crossing, problem_report, collab_invite]
     TicketMapping:
       type: object
       description: What one kind of request becomes in a ticketing tool (spec §13.5).
@@ -23402,10 +23703,10 @@ components:
         id:
           type: string
           format: uuid
-          description: The id of a tunnel, an SSH connection or a desktop, for ending it. Browser sessions have none.
+          description: The id of a tunnel, an SSH connection, a desktop or a collaboration session, for ending it. Browser sessions have none.
         kind:
           type: string
-          enum: [browser, tunnel, ssh, desktop]
+          enum: [browser, tunnel, ssh, desktop, collaboration]
         userId:
           type: string
           format: uuid
@@ -23413,7 +23714,7 @@ components:
           type: string
         app:
           type: string
-          description: The workspace app, for a tunnel its port or site, and `SSH` for an SSH connection.
+          description: The workspace app, for a tunnel its port or site, `SSH` for an SSH connection, and for a guest in a collaboration session `watch` or `pair`.
         since:
           type: string
           format: date-time
@@ -31151,7 +31452,7 @@ components:
           $ref: "#/components/schemas/NamedRef"
         purpose:
           type: string
-          enum: [inspect, approve, find, membership, site_view, site_share, share, share_view, transfer]
+          enum: [inspect, approve, find, membership, site_view, site_share, share, share_view, collaborate, transfer]
         at:
           type: string
           format: date-time
@@ -32264,6 +32565,137 @@ components:
           type: boolean
         text:
           type: string
+    CollabRole:
+      type: string
+      description: Watch only, or work in the igloo too (spec §12.19).
+      enum: [watch, pair]
+    CollabGuest:
+      type: object
+      required: [user_id, name, role, invited_role, terminal, joined, blocked, ends_at]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        role:
+          type: string
+          description: |
+            What they may do now: the role they were invited in, held to the
+            owner's policies.
+          enum: ["off", watch, pair]
+        invited_role:
+          $ref: "#/components/schemas/CollabRole"
+        terminal:
+          type: boolean
+          description: Whether they may open terminals (`collab.pair_terminal`).
+        joined:
+          type: boolean
+        blocked:
+          type: boolean
+          description: The owner's policies or an information barrier keep them out now.
+        ends_at:
+          type: string
+          format: date-time
+    CollabSession:
+      type: object
+      description: |
+        An igloo others are invited into (spec §12.19). A guest sees the others
+        who have joined; the owner sees everyone invited.
+      required: [id, igloo_id, igloo_name, owner, mine, started_at, ends_at, guests]
+      properties:
+        id:
+          type: string
+          format: uuid
+        igloo_id:
+          type: string
+          format: uuid
+        igloo_name:
+          type: string
+        owner:
+          $ref: "#/components/schemas/NamedRef"
+        mine:
+          type: boolean
+          description: Whether the caller owns the igloo.
+        started_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        guests:
+          type: array
+          items:
+            $ref: "#/components/schemas/CollabGuest"
+        apps:
+          type: array
+          description: What the caller may open in the igloo once they have joined, its default first; files is the read-only viewer. Only for a guest.
+          items:
+            type: string
+            enum: [vscode, jupyterlab, terminal, desktop, files]
+        you:
+          $ref: "#/components/schemas/CollabGuest"
+    CollabRequest:
+      type: object
+      description: An invitation to someone in none of the owner's groups, which a ticket decides (spec §13.5).
+      required: [id, user_id, name, role, minutes, reason, status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        role:
+          $ref: "#/components/schemas/CollabRole"
+        minutes:
+          type: integer
+        reason:
+          type: string
+        status:
+          type: string
+          enum: [pending, approved]
+        created_at:
+          type: string
+          format: date-time
+        ticket:
+          $ref: "#/components/schemas/RequestTicket"
+    IglooCollab:
+      type: object
+      required: [mode, audience, terminals, max_minutes, max_guests, approval, locked_tutorials, requests]
+      properties:
+        mode:
+          type: string
+          enum: ["off", watch, pair]
+        why:
+          type: string
+          description: Why nobody can be invited, when `mode` is off.
+        audience:
+          type: string
+          enum: [same_group, any_user]
+        terminals:
+          type: boolean
+          description: Guests who work in the igloo may open terminals.
+        max_minutes:
+          type: integer
+        max_guests:
+          type: integer
+        approval:
+          type: boolean
+          description: Invitations outside the owner's groups wait for a ticket.
+        locked_tutorials:
+          type: array
+          description: Tutorials still to pass before inviting anyone (`collab.require_tutorials`, spec §29.3).
+          items:
+            $ref: "#/components/schemas/GateTutorial"
+        session:
+          $ref: "#/components/schemas/CollabSession"
+        requests:
+          type: array
+          items:
+            $ref: "#/components/schemas/CollabRequest"
     IglooShare:
       type: object
       description: Someone an igloo's files are shared with (spec §12.14).
@@ -32316,7 +32748,8 @@ components:
           format: uuid
         kind:
           type: string
-          enum: [share, support]
+          enum: [share, support, guest]
+          description: guest is a live session that the caller joined (spec §12.19), by its id.
         level:
           type: string
           enum: [view, workspace]
@@ -32803,6 +33236,7 @@ components:
               cwd: {type: string, maxLength: 4096, description: The folder it was typed in.}
               exit_code: {type: integer, minimum: 0, maximum: 255}
               command: {type: string, minLength: 1, maxLength: 4096}
+              session_user: {type: string, format: uuid, description: "Who typed it, in a terminal of a guest's or of support staff's own. Absent for the igloo's own terminals."}
         lost:
           type: integer
           minimum: 0
@@ -32843,14 +33277,16 @@ components:
         bytes: {type: integer, format: int64, description: The size of the recording once it ended.}
     CommandEvent:
       type: object
-      required: [id, at, igloo_id, igloo_name, user_id, user_name, tty, cwd, exit_code, command]
+      required: [id, at, igloo_id, igloo_name, owner_id, owner_name, user_id, user_name, tty, cwd, exit_code, command]
       properties:
         id: {type: string, format: uuid}
         at: {type: string, format: date-time}
         igloo_id: {type: string, format: uuid}
         igloo_name: {type: string, description: The igloo's name at the time.}
+        owner_id: {type: string, format: uuid}
+        owner_name: {type: string, description: The igloo's owner at the time.}
         user_id: {type: string, format: uuid}
-        user_name: {type: string, description: The igloo's owner at the time.}
+        user_name: {type: string, description: "Who typed it: the owner, or a guest or support staff in a terminal of their own."}
         tty: {type: string, description: The terminal.}
         cwd: {type: string, description: The folder it was typed in.}
         exit_code: {type: integer}

@@ -66,7 +66,7 @@ func newFixture(t *testing.T, cfg Config) *fixture {
 	f := &fixture{pool: pool, sessions: &sessions{keys: map[string]identity.Session{}}, clock: time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)}
 	f.Service = New(pool, f.sessions, cfg)
 	f.Now = func() time.Time { return f.clock }
-	f.Upstream = func(store.Igloo, string) http.Handler {
+	f.Upstream = func(store.Igloo, Visitor) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			f.seen = append(f.seen, r)
 			_, _ = w.Write([]byte("code-server"))
@@ -171,7 +171,11 @@ func TestOpeningTakesATicketToTheWorkspaceAndSetsItsCookie(t *testing.T) {
 
 	// The cookie reaches code-server's pages, without the browser's credentials.
 	jar := http.Header{"Cookie": {cookie.Name + "=" + cookie.Value}, "Authorization": {"Bearer x"}}
-	if rec := f.do("GET", host+"/static/app.js", jar); rec.Code != http.StatusOK || rec.Body.String() != "code-server" {
+	// Only the page code-server itself frames may be framed, by the igloo's own pages.
+	if h := f.do("GET", host+"/stable-1/static"+workerPage, jar).Header(); h.Get("X-Frame-Options") != "SAMEORIGIN" || !slices.Contains(h.Values("Content-Security-Policy"), "frame-ancestors 'self'") {
+		t.Errorf("the page of browser extensions = %v", h)
+	}
+	if rec := f.do("GET", host+"/static/app.js", jar); rec.Code != http.StatusOK || rec.Body.String() != "code-server" || rec.Header().Get("X-Frame-Options") != "DENY" {
 		t.Fatalf("proxied = %d %s", rec.Code, rec.Body)
 	}
 	got := f.seen[len(f.seen)-1]
@@ -280,7 +284,7 @@ func TestCodeServerProxyDropsCredentials(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got = r.Header.Clone() }))
 	defer upstream.Close()
 	addr, _ := url.Parse(upstream.URL)
-	h := (&Service{}).proxyTo(addr, store.Igloo{Name: "alpha"}, "vscode")
+	h := (&Service{}).proxyTo(addr, store.Igloo{Name: "alpha"}, Visitor{Role: Owner, App: "vscode"})
 	r := httptest.NewRequest("GET", "https://abc.ws.example/x", nil)
 	r.Header.Set("Cookie", "__Host-iglu-ws=secret")
 	r.Header.Set("Authorization", "Bearer secret")
@@ -289,7 +293,7 @@ func TestCodeServerProxyDropsCredentials(t *testing.T) {
 		t.Errorf("upstream saw %v", got)
 	}
 	rec := httptest.NewRecorder()
-	(&Service{}).proxyTo(&url.URL{Scheme: "http", Host: "127.0.0.1:1"}, store.Igloo{Name: "alpha"}, "vscode").ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+	(&Service{}).proxyTo(&url.URL{Scheme: "http", Host: "127.0.0.1:1"}, store.Igloo{Name: "alpha"}, Visitor{Role: Owner, App: "vscode"}).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
 	if rec.Code != http.StatusBadGateway || !bytes.Contains(rec.Body.Bytes(), []byte("Can’t reach alpha")) {
 		t.Errorf("unreachable = %d %s", rec.Code, rec.Body)
 	}
@@ -299,8 +303,8 @@ func TestEachAppHasItsOwnHostTicketAndCookie(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, Config{Domain: "ws.example", BaseURL: "https://iglu.example"})
 	var reached []string
-	f.Upstream = func(_ store.Igloo, app string) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached = append(reached, app) })
+	f.Upstream = func(_ store.Igloo, v Visitor) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached = append(reached, v.App) })
 	}
 	var events []audit.Event
 	f.Record = func(_ context.Context, e audit.Event) error { events = append(events, e); return nil }

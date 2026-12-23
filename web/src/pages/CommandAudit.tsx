@@ -244,7 +244,7 @@ function CommandRow({ event: e, person, igloo }: { event: CommandEvent; person: 
         <Time at={e.at} exact>
           {when(e.at)}
         </Time>
-        {person && <span>{e.user_name}</span>}
+        {(person || e.user_id !== e.owner_id) && <span>{e.user_id === e.owner_id ? e.user_name : `${e.user_name}, in the igloo of ${e.owner_name}`}</span>}
         {igloo && <span>{e.igloo_name}</span>}
         <span className="rows__wrap">in {e.cwd}</span>
         {e.tty && <span>{terminalName(e.tty)}</span>}

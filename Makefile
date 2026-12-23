@@ -114,12 +114,22 @@ test: test-go test-web ## Every test
 test-go: web-build ## Go tests with the race detector (which needs cgo) against real Postgres
 	CGO_ENABLED=1 go test -race -timeout 20m ./... # internal/api takes about 7 of them on a CI machine
 
-test-web: build clients-deps ## Vitest, Playwright against the built server in mock mode, and the editor integrations' tests
+# The Jupyter packages that templates have, for the tests of what iglu-agent adds to JupyterLab.
+JUPYTER_TEST := bin/jupyter-test
+$(JUPYTER_TEST)/installed: deploy/template/provision.sh
+	python3 -m venv $(JUPYTER_TEST)
+	version() { sed -n "s/^$$1=//p" deploy/template/provision.sh; }; $(JUPYTER_TEST)/bin/pip install --quiet --disable-pip-version-check \
+		"jupyter-server-ydoc==$$(version JUPYTER_SERVER_YDOC_VERSION)" "jupyter-ydoc==$$(version JUPYTER_YDOC_VERSION)" "pycrdt==$$(version PYCRDT_VERSION)"
+	touch $@
+
+test-web: build clients-deps $(JUPYTER_TEST)/installed ## Vitest, Playwright against the built server in mock mode, and the editor integrations' tests
 	npm --prefix web test
 	npm --prefix web run e2e
 	npm --prefix $(VSCODE_IGLU) test
+	node --test deploy/template/collab/*.test.mjs
 	python3 -m unittest discover -s $(JUPYTERLAB_IGLU)/tests
 	python3 -m unittest discover -s clients/iglu_data/tests
+	$(JUPYTER_TEST)/bin/python -m unittest discover -s internal/agent/jupyter
 	@# shortcut: CI has no R, so the RStudio addin's checks run only where Rscript is installed; add R to CI with the template build.
 	if command -v Rscript >/dev/null; then Rscript clients/igluaddin/check/run.R; else echo 'igluaddin checks skipped: no Rscript'; fi
 
@@ -138,3 +148,4 @@ audit: web-deps clients-deps ## Known vulnerabilities: reachable ones in Go, any
 	npm --prefix web/apitypes audit
 	npm --prefix $(VSCODE_IGLU) audit
 	npm --prefix $(JUPYTERLAB_IGLU) audit
+	npm --prefix deploy/collab audit

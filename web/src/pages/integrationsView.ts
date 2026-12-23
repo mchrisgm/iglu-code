@@ -96,6 +96,7 @@ export const kindName: Record<MappingKind, string> = {
   template_publish: 'Team template approvals',
   barrier_crossing: 'Information barrier crossings',
   problem_report: 'Problem reports',
+  collab_invite: 'Collaboration invites',
 }
 
 /** What waits in the retry queue. */

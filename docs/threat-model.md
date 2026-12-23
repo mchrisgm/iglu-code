@@ -1,8 +1,6 @@
 # Threat model
 
-What Iglu protects, from whom, how, and what is left over. It covers what is built now (the
-core and governed-use tiers); [the last section](#added-with-the-next-tier) lists what the
-next tier will add. To report a weakness, see [SECURITY.md](../SECURITY.md).
+What Iglu protects, from whom, how, and what is left over. To report a weakness, see [SECURITY.md](../SECURITY.md).
 
 ## What Iglu protects
 
@@ -275,6 +273,11 @@ A test checks that the tests named here exist.
 | Nobody sees a Windows igloo's password: it is new at each start, sealed in the database, and used only by the desktop of the igloo's owner, or of support staff while they may | `internal/igloos/desktop.go`, `internal/desktop` | `TestAWindowsIglooGetsAPasswordNobodySees`, `TestEveryStartGivesTheDesktopANewPassword`, `TestADesktopIsForItsOwner` |
 | Policy decides what a desktop lets in and out, and an open one is cut when that changes | `internal/desktop/desktop.go`, `internal/guac` | `TestThePoliciesDecideWhatADesktopMayDo`, `TestTheClipboardAndFilesStayShut`, `TestFilesGoThroughTheRulesAndDoNotStay`, `TestAnOpenDesktopIsCut` |
 | A desktop that must be recorded is, or it closes; only command auditors play recordings, with a reason that is audited first | `internal/desktop/desktop.go`, `internal/desktop/recordings.go` | `TestADesktopEndsWhenItsRecordingStops`, `TestEachReadOfARecordingIsAuditedFirst` |
+| A guest in someone's igloo does no more than the owner invited them to and the owner's policies allow at that moment, and is out when either ends | `internal/collab`, `internal/workspace` | `TestAGuestHoldsTheirRoleOnlyWhileTheyAreIn`, `TestTheOwnersPoliciesHoldAtEveryCheck`, `TestAGuestOpensWhatTheirInvitationGives`, `TestSweepEndsWhatIsOver` |
+| A guest who watches changes nothing: in VS Code the owner's editor refuses it, in JupyterLab Iglu's proxy does, and the desktop takes no input | `deploy/template/collab/guard.js`, `internal/workspace/jupyter.go`, `internal/guac/relay.go` | `TestWhatAGuestSendsToASharedDocument`, `TestWhatAGuestMayDoInJupyterLab`, `TestAGuestJoinsTheOwnersDesktop`, `TestOthersJoinADesktop` |
+| A guest who may not run code gets no script into a notebook, where it would run in the owner's browser: they put in no results, not through the file either | `internal/agent/jupyter/iglu_jupyter.py`, `internal/workspace/jupyter.go` | `test_a_guest_puts_in_no_result`, `test_a_changed_file_brings_no_result_into_a_trusted_cell`, `TestWhatAGuestSendsToASharedDocument` |
+| A guest's editor runs inside the igloo and reaches nothing there but its own folder and the shared session | `internal/agent/guests.go`, `internal/agent/sandbox_linux.go` | `TestAGuestsEditorReachesOnlyItsOwn`, `TestAGuestsEditorNeedsAUserOfItsOwn`, `TestTheRelaySaysWhoIsWhoAndKeepsTheTokens` |
+| An igloo reaches the collaboration server only while someone is invited into it | `internal/egress` | `TestTheIglooIsFoundByItsActiveAddress`, `TestTheCollaborationServerMayBeOnIglusOwnHost` |
 | A repository sets igloos up only where the policy and the administrator's list allow it, asks for no more than the person may have, and runs only the steps of the file the person was shown | `internal/api/reposetup.go`, `internal/repoconfig`, `internal/agent/setup.go` | `TestARepositorysFileIsCheckedAgainstWhatThePersonMayHave`, `TestAnIglooIsSetUpFromTheFileThePersonAgreedTo`, `TestASetupStepComesFromTheCloneAndOnlyFromTheFileIgluChecked`, `TestTheRepositorysVariablesReachDevsShellsAndNoOneElses` |
 | Only a pull request its reviewer can see opens in an igloo, a fork's only where the administrator allows it and never with its own setup, no git hook of its own runs while Iglu fetches it, and no work that is not pushed is deleted with it | `internal/igloos/pr.go`, `internal/api/pulls.go`, `internal/agent/pr.go` | `TestForPRSaysWhatToClone`, `TestAPullRequestOpensInASmallerIglooOfItsOwn`, `TestAStoppedPullRequestIglooIsDeletedOnlyWhenNothingIsLost`, `TestAPullRequestIsCheckedOutAndUpdated` |
 | A webhook proves itself, and only makes Iglu look a pull request up | `internal/api/webhooks.go` | `TestAWebhookProvesItselfAndOnlyNamesThePullRequest` |
@@ -312,6 +315,10 @@ These risks are known and accepted, or need the firm to do something:
 | **A recorded desktop shows whatever was on the screen**, private things too | Only command auditors play it, with an audited reason; keep recordings no longer than you need ([recording](admin/windows-igloos.md#recording)) |
 | **A Windows igloo is scanned less well.** The scan knows the programs, not the holes in Windows itself | Rebuild the template after Microsoft's monthly updates; let Iglu install them in the igloos |
 | **A virtual machine's backup holds its agent's credentials**, which a container's leaves out | They end at the igloo's next start and work from no other igloo; encrypt the backups |
+| **A guest with a terminal, or who runs notebook cells, is as powerful in the igloo as its owner**, and can read its secrets and data there | Leave `collab.pair_terminal` off, or allow it where every guest may see what the igloo holds ([live collaboration](admin/collaboration.md#what-guests-can-do)) |
+| **A guest who works along can put code into a file that the owner then runs**, as any colleague who commits to a repository can | Invite people to pair whom you would let push; let others watch |
+| **Hidden files are hidden by name** from guests too | As for shares, above |
+| **Cells that a guest runs in JupyterLab run as the owner**, and no log says who ran them | The audit log says who had JupyterLab open, and as what |
 | **Admins of the systems around Iglu** (Proxmox, the host, Entra, Key Vault) can bypass it | Keep them few, separate and audited there |
 | **The audit chain shows tampering but cannot undo it.** Someone who controls the database could cut off its end and rebuild | Archive it to storage that cannot be rewritten ([audit](admin/audit.md)) |
 | **An event can be lost** if Iglu stops between a change and its record | [Issue 113](https://github.com/mchrisgm/iglu-code/issues/113) |
@@ -325,7 +332,3 @@ These risks are known and accepted, or need the firm to do something:
 | **Tickets leave Iglu.** Reasons and names of data sources go into a tool with its own readers and its own retention | Map only the fields the process needs; restrict who reads the table or the project |
 | **Iglu's Proxmox token can delete or restore everything on the archive storage and the export storage**, because Proxmox asks for that right once a container is gone, and an archive is an igloo's only copy | Use each for nothing else, and sync them to a second storage that the token cannot reach ([the archive](admin/archive.md), [exports](admin/exports.md#set-up-the-storage)) |
 | **While Iglu is down nobody can sign in, and igloos lose the proxy** | Run [two or more servers](admin/high-availability.md), monitor them, and test restoring them |
-
-## Added with the next tier
-
-Live collaboration (guests in an igloo) changes this model when it is built.

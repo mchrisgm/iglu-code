@@ -305,6 +305,13 @@ func TestANewBarrierReportsWhatItCutsOff(t *testing.T) {
 	for _, who := range []string{"Tess", "Ravi"} {
 		f.id(`INSERT INTO shares (igloo_id, grantee_user_id, created_by, created_at, expires_at) VALUES ($1, $2, $3, now(), now() + interval '1 day') RETURNING id::text`, notes, f.ids[who], f.ids["Rita"])
 	}
+	// Live collaboration (spec §12.19): Tom is a guest of Rita's, and Quinn's
+	// guests stand on two sides, where the one who came first stays.
+	neutral := f.id(`INSERT INTO igloos (owner_id, name, status) VALUES ($1, 'neutral', 'running') RETURNING id::text`, f.ids["Quinn"])
+	for _, g := range [][2]string{{notes, "Tom"}, {neutral, "Ravi"}, {neutral, "Tom"}} {
+		f.id(`WITH c AS (INSERT INTO collab_sessions (igloo_id, started_at, ends_at) VALUES ($1, now(), now() + interval '1 hour') ON CONFLICT (igloo_id) DO UPDATE SET ends_at = excluded.ends_at RETURNING id)
+			INSERT INTO collab_participants (session_id, user_id, role, invited_at, ends_at) SELECT id, $2, 'pair', clock_timestamp(), now() + interval '1 hour' FROM c RETURNING session_id::text`, g[0], f.ids[g[1]])
+	}
 	f.barrier("wall", CrossingRequired, "Research", "Trading")
 	scan := func(exempt ...string) map[string][]string {
 		t.Helper()
@@ -329,7 +336,7 @@ func TestANewBarrierReportsWhatItCutsOff(t *testing.T) {
 		}
 		return out
 	}
-	want := map[string][]string{"named": {"Tom"}, "grouped": {"Tess", "Tom"}, "model": {"Rita"}, "notes": {"Tess"}, "Prices": {"Rita"}}
+	want := map[string][]string{"named": {"Tom"}, "grouped": {"Tess", "Tom"}, "model": {"Rita"}, "notes": {"Tess", "Tom"}, "neutral": {"Tom"}, "Prices": {"Rita"}}
 	if got := scan(f.ids["Quinn"]); !reflect.DeepEqual(got, want) {
 		t.Errorf("cut off = %v, want %v", got, want)
 	}
@@ -337,7 +344,7 @@ func TestANewBarrierReportsWhatItCutsOff(t *testing.T) {
 		t.Errorf("reported again: %v", got)
 	}
 	all, err := f.s.Suspended(ctx, f.ids["wall"])
-	if err != nil || len(all) != 5 {
+	if err != nil || len(all) != 6 {
 		t.Fatalf("the report = %+v, %v", all, err)
 	}
 	for _, x := range all {
@@ -354,6 +361,7 @@ func TestANewBarrierReportsWhatItCutsOff(t *testing.T) {
 	f.crossing("wall", "Rita", "Tom", "7 days")
 	f.crossing("wall", "Rita", "Tess", "7 days")
 	f.crossing("wall", "Theo", "Rita", "7 days")
+	f.crossing("wall", "Tom", "Ravi", "7 days")
 	if got := scan(); len(got) != 0 {
 		t.Errorf("after the crossings: %v", got)
 	}

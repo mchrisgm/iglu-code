@@ -115,10 +115,11 @@ WHERE jsonb_path_exists(fields, '$."learning.required_tutorials"[*] ? (@.id == $
    OR jsonb_path_exists(fields, '$."data.data_access"[*].conditions.require_tutorials[*] ? (@ == $id)', jsonb_build_object('id', $1::text))
    OR jsonb_path_exists(fields, '$."hosting.require_tutorials"[*] ? (@ == $id)', jsonb_build_object('id', $1::text))
    OR jsonb_path_exists(fields, '$."templates.require_tutorials"[*] ? (@ == $id)', jsonb_build_object('id', $1::text))
+   OR jsonb_path_exists(fields, '$."collab.require_tutorials"[*] ? (@ == $id)', jsonb_build_object('id', $1::text))
 ORDER BY name
 `
 
-// The policies whose required training, data access rules or hosting gate
+// The policies whose required training, data access rules or other gates
 // name a tutorial, which deleting it would quietly undo.
 func (q *Queries) PoliciesNamingTutorial(ctx context.Context, id string) ([]string, error) {
 	rows, err := q.db.Query(ctx, policiesNamingTutorial, id)

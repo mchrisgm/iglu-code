@@ -354,6 +354,7 @@ var environment = []EnvironmentSetting{
 	{Name: "AUDIT_ARCHIVE_DIR", Label: "Audit archive folder", Help: "Where old audit events are archived before they are purged. Unset, they are kept for ever."},
 	{Name: "IGLU_FORENSIC_EXPORT_PATH", Label: "Forensic bundles folder", Help: "Where the evidence of quarantined igloos is written. It should be on an encrypted volume."},
 	{Name: "IGLU_ALERT_WEBHOOK_SECRET", Label: "Alert webhook secret", Help: "Signs what Iglu sends to the alert webhook, so the receiver can tell it is from Iglu. Without it nothing is sent."},
+	{Name: "IGLU_COLLAB_KEY", Label: "Collaboration server key", Help: "Signs the passes by which the collaboration server knows people. It must be the same there. Without it nobody shares VS Code."},
 	{Name: "GEOIP_DATABASE_FILE", Label: "GeoIP database", Help: "A country database file in .mmdb format. With it, alerts about sign-ins from somewhere new go by country; without it, by address range."},
 	{Name: "METRICS_TOKEN", Label: "Metrics token", Help: "Lets a caller that sends it read /metrics."},
 	{Name: "METRICS_ALLOW_CIDRS", Label: "Metrics addresses", Help: "Address ranges that may read /metrics without a token."},

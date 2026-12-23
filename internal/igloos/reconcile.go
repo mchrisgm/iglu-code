@@ -81,6 +81,9 @@ type Reconciler struct {
 	// Learning gives the owner's required tutorials to the editors (§12.20);
 	// nil sends none.
 	Learning *learning.Progress
+	// Inside is who works in an igloo beside its owner (§12.19, §20); nil
+	// lets nobody in.
+	Inside func(ctx context.Context, igloo pgtype.UUID) (agentapi.Collab, error)
 	// Activity records data traffic (§8.7); nil leaves it uncounted.
 	Activity *datasources.Activity
 	// flowsPrimed says this server has read the gateways' data counters
@@ -517,7 +520,26 @@ func (r *Reconciler) agentSteps(ctx context.Context, t store.ReconcileTargetsRow
 			return nil, nil, err
 		}
 	}
-	return agent, st.Desktop, nil
+	return agent, st.Desktop, r.inside(ctx, t, agent, st)
+}
+
+// inside tells the agent who works in the igloo beside its owner when it has
+// others. One that never had any is left alone, and so is an older agent.
+func (r *Reconciler) inside(ctx context.Context, t store.ReconcileTargetsRow, agent Agent, st agentapi.Status) error {
+	if r.Inside == nil || st.Protocol < agentapi.ProtocolGuests {
+		return nil
+	}
+	want, err := r.Inside(ctx, t.ID)
+	if err != nil {
+		return err
+	}
+	if len(want.People) == 0 && st.CollabHash == "" || agentapi.CollabHash(want) == st.CollabHash {
+		return nil
+	}
+	if err := agent.SetCollab(ctx, want); err != nil {
+		return fmt.Errorf("agent: who else is in the igloo: %w", err)
+	}
+	return nil
 }
 
 // firewall keeps the igloo's rules to the baseline, its site ports and what

@@ -1,5 +1,6 @@
 # With no profile: Postgres for development and tests. Profiles (spec §3):
 #   iglu         Iglu and its own Postgres, for a real installation
+#   collab       the server that joins the editors of people in one igloo
 #   windows      guacd, which shows the desktops of Windows igloos
 #   monitoring   Prometheus and Grafana, reading Iglu on this host
 #   demo-data    the demo market-data database
@@ -88,6 +89,21 @@ services:
       retries: 30
     restart: unless-stopped
     profiles: [iglu]
+
+  # Joins the editors of people who work in one igloo together (spec §12.19,
+  # docs/admin/collaboration.md). Igloos reach it through Iglu's egress proxy,
+  # so it listens on this host's loopback only. It keeps nothing.
+  collab:
+    build: ./collab
+    image: iglu-collab
+    network_mode: host
+    environment:
+      OCT_JWT_PRIVATE_KEY: ${IGLU_COLLAB_KEY:-}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    profiles: [collab]
 
   # Apache Guacamole's gateway to the desktops of Windows igloos (spec §12.18,
   # docs/admin/windows-igloos.md). Iglu speaks to it unencrypted and hands it

@@ -100,6 +100,27 @@ func Dial(ctx context.Context, address string, d Desktop) (_ *Conn, err error) {
 	if err != nil {
 		return nil, err
 	}
+	hello := [][]string{{"size", strconv.Itoa(d.Width), strconv.Itoa(d.Height), strconv.Itoa(d.DPI)}}
+	if d.Timezone != "" {
+		hello = append(hello, []string{"timezone", d.Timezone})
+	}
+	return dial(ctx, address, "rdp", want, hello)
+}
+
+// Join opens one more view of the desktop that the connection with an id shows
+// (spec §12.19). Nothing goes in through it with watch, and nothing but the
+// keyboard and the mouse without. guacd keeps a desktop until its last view
+// closes, so the caller ends this one when the first does.
+// Source: https://guacamole.apache.org/doc/1.6.0/gug/guacamole-protocol.html#joining-an-existing-connection
+func Join(ctx context.Context, address, id string, watch bool) (*Conn, error) {
+	if !strings.HasPrefix(id, "$") { // guacd would take it for the name of a protocol
+		return nil, errors.New("guac: this is no connection's id")
+	}
+	return dial(ctx, address, id, map[string]string{"read-only": strconv.FormatBool(watch), "disable-copy": "true", "disable-paste": "true",
+		"enable-drive": "false", "enable-printing": "false", "enable-audio-input": "false", "enable-sftp": "false"}, [][]string{{"size", "1024", "768", "96"}})
+}
+
+func dial(ctx context.Context, address, what string, want map[string]string, hello [][]string) (_ *Conn, err error) {
 	ctx, cancel := context.WithTimeout(ctx, dialTimeout)
 	defer cancel()
 	nc, err := (&net.Dialer{}).DialContext(ctx, "tcp", address)
@@ -113,7 +134,7 @@ func Dial(ctx context.Context, address string, d Desktop) (_ *Conn, err error) {
 	}()
 	stop := context.AfterFunc(ctx, func() { _ = nc.SetDeadline(time.Unix(1, 0)) })
 	c := &Conn{net: nc, r: NewReader(nc)}
-	if err := c.Send("select", "rdp"); err != nil {
+	if err := c.Send("select", what); err != nil {
 		return nil, err
 	}
 	names, err := c.expect("args")
@@ -137,14 +158,8 @@ func Dial(ctx context.Context, address string, d Desktop) (_ *Conn, err error) {
 		slices.Sort(missing)
 		return nil, fmt.Errorf("guac: guacd does not know %s", strings.Join(missing, ", "))
 	}
-	hello := [][]string{
-		{"size", strconv.Itoa(d.Width), strconv.Itoa(d.Height), strconv.Itoa(d.DPI)},
-		{"audio", "audio/L16"}, {"video"}, {"image", "image/png", "image/jpeg"},
-	}
-	if d.Timezone != "" {
-		hello = append(hello, []string{"timezone", d.Timezone})
-	}
-	for _, i := range append(hello, append([]string{"connect"}, values...)) {
+	hello = append(hello, []string{"audio", "audio/L16"}, []string{"video"}, []string{"image", "image/png", "image/jpeg"}, append([]string{"connect"}, values...))
+	for _, i := range hello {
 		if err := c.Send(i...); err != nil {
 			return nil, err
 		}
@@ -200,6 +215,11 @@ func (c *Conn) write(b []byte) error {
 	return nil
 }
 
-// Close ends the connection, and the desktop's with it. The programs in the
-// desktop keep running.
-func (c *Conn) Close() error { return c.net.Close() }
+// Close ends the connection, and with the last one to a desktop the desktop's.
+// The programs in it keep running. guacd 1.6.0 takes 15 seconds to see that a
+// connection is gone, and holds up the others for its answers, so it is told.
+func (c *Conn) Close() error {
+	_ = c.net.SetWriteDeadline(time.Now().Add(time.Second))
+	_ = c.Send("disconnect") // it may be gone already
+	return c.net.Close()
+}

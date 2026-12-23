@@ -119,6 +119,12 @@ belongs in `C:\Users\iglu`, and the igloo's repository is in its folder `work`. 
 
 Sound comes out of the browser. Microphones and printers are not passed on.
 
+### Working together
+
+The owner can [invite colleagues](collaboration.md) to see the desktop while they have it open. With **Guest terminals** in the owner's policy,
+those who pair can use its mouse and keyboard, because a keyboard on a desktop can start any program. A guest's clipboard and files
+stay out of it.
+
 ### Clipboard and files
 
 | Policy | Copy text out | Paste text in | Move files |

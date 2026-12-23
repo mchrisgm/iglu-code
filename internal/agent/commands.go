@@ -299,7 +299,7 @@ func (c *Commands) take(msg []byte) {
 	}
 	mask := c.mask(secretValues(c.Root))
 	e := agentapi.CommandEvent{ID: uuid.NewString(), At: typed.UTC(), ExitCode: code,
-		TTY: storable(f[2]), Dir: storable(mask(unescape.Replace(f[3]))), Command: storable(mask(unescape.Replace(f[4])))}
+		TTY: storable(f[2]), SessionUser: typedBy("/proc", f[2]), Dir: storable(mask(unescape.Replace(f[3]))), Command: storable(mask(unescape.Replace(f[4])))}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.keep([]agentapi.CommandEvent{e}, nil)

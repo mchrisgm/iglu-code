@@ -1494,6 +1494,23 @@ Longest session. How long one collaboration session may last.
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `collab.require_tutorials`
+
+Tutorials before collaborating. Tutorial IDs a person must have passed before they may invite others into an igloo. Every group's list adds up.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Collaboration |
+| Scopes | global, policy, user_override |
+| Policy merge | union |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `workspace.default_app`
 
 Default app. The app an igloo opens first, when it is one of the allowed apps. A suggestion: the person's own choice wins.
@@ -4301,6 +4318,23 @@ Backups kept. How many daily, weekly and monthly backups of an igloo are kept.
 | Since | 0.1.0 |
 
 ## Integrations
+
+### `collab.server_url`
+
+Collaboration server. The address of the Open Collaboration server that joins the editors of people who work in one igloo together, such as http://127.0.0.1:8100 on Iglu's own host. An igloo reaches this one address, wherever it leads, only while someone is invited into it, and never with no network access. The server must have IGLU_COLLAB_KEY. Empty shares everything in an igloo but VS Code.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Live collaboration |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `IGLU_COLLAB_URL` environment variable |
 
 ### `desktop.guacd_address`
 

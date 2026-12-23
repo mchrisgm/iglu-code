@@ -25,6 +25,8 @@ const (
 	Share      = "share"      // sharing an igloo's files with a person
 	ShareView  = "share_view" // opening the files a person shares
 	Transfer   = "transfer"   // giving an igloo to a person
+
+	Collaborate = "collaborate" // joining a person's igloo, or asking them into it
 )
 
 // Stop is the barrier that keeps two people apart.

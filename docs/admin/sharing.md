@@ -1,7 +1,8 @@
 # Sharing and support access
 
 Two ways to look into someone else's igloo: its owner shares its files with a colleague, or support
-staff look in to help. Both use the same read-only viewer.
+staff look in to help. Both use the same read-only viewer. To work in one together, there is
+[live collaboration](collaboration.md).
 
 ## Sharing files read only
 
@@ -67,9 +68,9 @@ characters and how long it lasts, 2 hours at most. A recent sign-in is asked for
 - An igloo in quarantine has [a viewer of its own](operations.md) for security.
 
 In the workspace the person has the owner's apps and can change files, but cannot download any and cannot
-open the owner's ports. Open windows close within half a minute of the end. Commands typed
-there are recorded under the igloo's owner where [command audit](command-audit.md) is on; the audit log says
-who had the workspace open at that time.
+open the owner's ports. Open windows close within half a minute of the end. VS Code and the terminal are their own, so where
+[command audit](command-audit.md) is on, what they type there is recorded under their name. JupyterLab and RStudio run as the
+owner. Commands in RStudio's terminal are recorded under the owner's name, and support staff have no terminals in JupyterLab.
 
 ## What is recorded
 

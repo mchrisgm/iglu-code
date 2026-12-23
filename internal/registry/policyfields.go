@@ -178,6 +178,8 @@ var policyFields = []Definition{
 		Type: TypeBool, Default: false, Category: "igloos_resources", Subcategory: "Collaboration", Merge: MergeOr, Control: ControlHard}),
 	policy(Definition{Key: "collab.max_minutes", Label: "Longest session", Help: "How long one collaboration session may last.",
 		Type: TypeInt, Default: 240, Min: zero, Unit: "minutes", Category: "igloos_resources", Subcategory: "Collaboration", Merge: MergeMax, Control: ControlHard}),
+	policy(Definition{Key: "collab.require_tutorials", Label: "Tutorials before collaborating", Help: "Tutorial IDs a person must have passed before they may invite others into an igloo. Every group's list adds up.",
+		Type: TypeList, Elem: TypeString, Default: []string{}, Category: "igloos_resources", Subcategory: "Collaboration", Merge: MergeUnion, Control: ControlHard}),
 
 	// Saving and archive.
 	policy(Definition{Key: "saving.autosave_interval_hours", Label: "Autosave every", Help: "How often a running igloo is saved automatically. 0 turns it off.",

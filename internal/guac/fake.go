@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -32,11 +33,15 @@ type Fake struct {
 	Lacks []string
 	// Every is how often the picture changes; 0 means each second.
 	Every time.Duration
+
+	mu      sync.Mutex
+	next    int
+	screens map[string]*screen // by the id of their first connection
 }
 
 var fakeParameters = []string{"hostname", "port", "username", "password", "security", "ignore-cert", "cert-tofu", "cert-fingerprints",
 	"disable-copy", "disable-paste", "enable-printing", "enable-audio-input", "enable-sftp", "enable-drive", "drive-name", "drive-path", "create-drive-path",
-	"resize-method", "enable-font-smoothing", "client-name", "recording-path", "recording-name", "create-recording-path", "recording-write-existing", "recording-include-keys"}
+	"resize-method", "read-only", "enable-font-smoothing", "client-name", "recording-path", "recording-name", "create-recording-path", "recording-write-existing", "recording-include-keys"}
 
 // Serve answers on ln until ctx ends.
 func (f *Fake) Serve(ctx context.Context, ln net.Listener) error {
@@ -59,35 +64,112 @@ func (f *Fake) Serve(ctx context.Context, ln net.Listener) error {
 	}
 }
 
-// screen is one connection to the fake.
+// screen is one desktop, which any number of views show.
 type screen struct {
-	mu            sync.Mutex
-	c             net.Conn
+	turn sync.Mutex // held while something a browser sent is answered
+
+	mu            sync.Mutex // held while writing
+	views         []*view
 	record        *os.File
 	width, height int
-	params        map[string]string
-	clip          string // the clipboard inside
-	file          string // the last file that came in, by name
-	received      []byte
-	download      []byte // what is left to send of a file on its way out
-	streams       map[string]string
-	ctrl          bool
-	typed         string
+	stop          chan struct{}
+	moving        sync.Once // starts tick, once there is a picture
+
+	copies   bool
+	clip     string // the clipboard inside
+	file     string // the last file that came in, by name
+	received []byte
+	download []byte // what is left to send of a file on its way out
+	streams  map[string]string
+	ctrl     bool
+	typed    string
+}
+
+// view is one connection to a screen.
+type view struct {
+	*screen
+	c      net.Conn
+	params map[string]string
 }
 
 const fakeStream = "1" // the only stream the fake has open to the browser
 
+// draw shows the instructions in every view. One that is gone ends itself.
 func (s *screen) draw(instructions ...[]byte) error {
+	all := bytes.Join(instructions, nil)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	all := bytes.Join(instructions, nil)
 	if s.record != nil {
 		if _, err := s.record.Write(all); err != nil {
 			return err
 		}
 	}
-	_, err := s.c.Write(all)
+	s.tell(all)
+	return nil
+}
+
+// tell sends b to every view. The caller holds mu.
+func (s *screen) tell(b []byte) {
+	for _, v := range s.views {
+		_, _ = v.c.Write(b)
+	}
+}
+
+// say answers this view alone.
+func (v *view) say(b []byte) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	_, err := v.c.Write(b)
 	return err
+}
+
+// enter adds v to the screen with an id, or to a new one for "rdp".
+func (f *Fake) enter(v *view, what string, size []string) (id string, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	id, v.screen = what, f.screens[what]
+	if v.screen == nil {
+		f.next++
+		id = "$practice-desktop-" + strconv.Itoa(f.next)
+		v.screen = &screen{streams: map[string]string{}, width: 1024, height: 768, stop: make(chan struct{}), copies: v.params["disable-copy"] != "true"}
+		v.resize(size)
+		if name := v.params["recording-name"]; name != "" {
+			file, err := os.OpenFile(filepath.Join(v.params["recording-path"], filepath.Base(name)), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o640) //nolint:gosec // G302: as guacd makes it
+			if err == nil {
+				v.record = file
+			}
+		}
+		if f.screens == nil {
+			f.screens = map[string]*screen{}
+		}
+		f.screens[id] = v.screen
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.views = append(v.views, v)
+	// guacd greets a page with a sync that its recording does not have.
+	if _, err := v.c.Write(append(Encode("ready", id), Encode("sync", now())...)); err != nil {
+		return id, err
+	}
+	return id, nil
+}
+
+// leave ends a screen with its last view.
+func (f *Fake) leave(v *view, id string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.views = slices.DeleteFunc(v.views, func(o *view) bool { return o == v })
+	if len(v.views) > 0 {
+		return
+	}
+	delete(f.screens, id)
+	close(v.stop)
+	if v.record != nil {
+		_ = v.record.Close()
+		v.record = nil
+	}
 }
 
 func (f *Fake) session(c net.Conn) error {
@@ -97,6 +179,7 @@ func (f *Fake) session(c net.Conn) error {
 	for _, l := range f.Lacks {
 		names = deleteName(names, l)
 	}
+	what := ""
 	for hello["connect"] == nil {
 		in, err := r.Next()
 		if err != nil {
@@ -108,44 +191,46 @@ func (f *Fake) session(c net.Conn) error {
 				return err
 			}
 			hello[i.Opcode] = append([]string{}, args...)
-			if i.Opcode == "select" {
-				if _, err := c.Write(Encode(append([]string{"args"}, names...)...)); err != nil {
-					return err
-				}
+			if i.Opcode != "select" || len(args) == 0 {
+				continue
+			}
+			answer := Encode(append([]string{"args"}, names...)...)
+			what = args[0]
+			f.mu.Lock()
+			gone := strings.HasPrefix(what, "$") && f.screens[what] == nil
+			f.mu.Unlock()
+			if gone {
+				answer = Encode("error", "Connection does not exist", "516")
+			}
+			if _, err := c.Write(answer); err != nil || gone {
+				return err
 			}
 		}
 	}
-	s := &screen{c: c, params: map[string]string{}, streams: map[string]string{}, width: 1024, height: 768}
-	for i, v := range hello["connect"] {
+	v := &view{c: c, params: map[string]string{}}
+	for i, value := range hello["connect"] {
 		if i < len(names) {
-			s.params[names[i]] = v
+			v.params[names[i]] = value
 		}
 	}
 	if f.Asked != nil {
-		f.Asked(s.params)
+		f.Asked(v.params)
 	}
-	s.resize(hello["size"])
-	if name := s.params["recording-name"]; name != "" {
-		file, err := os.OpenFile(filepath.Join(s.params["recording-path"], filepath.Base(name)), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o640) //nolint:gosec // G302: as guacd makes it
-		if err == nil {
-			s.record = file
-			defer func() { _ = file.Close() }()
-		}
-	}
-	// guacd greets a page with a sync that its recording does not have.
-	if _, err := c.Write(append(Encode("ready", "$practice-desktop"), Encode("sync", now())...)); err != nil {
+	id, err := f.enter(v, what, hello["size"])
+	defer f.leave(v, id)
+	if err != nil {
 		return err
 	}
-	if s.params["username"] == "" || s.params["password"] == "" {
-		_, err := c.Write(Encode("error", "The sign-in failed.", "769"))
+	if !strings.HasPrefix(what, "$") && (v.params["username"] == "" || v.params["password"] == "") {
+		return v.say(Encode("error", "The sign-in failed.", "769"))
+	}
+	v.turn.Lock()
+	err = v.paint()
+	v.turn.Unlock()
+	if err != nil {
 		return err
 	}
-	if err := s.paint(); err != nil {
-		return err
-	}
-	stop := make(chan struct{})
-	defer close(stop)
-	go s.tick(stop, f.Every)
+	v.moving.Do(func() { go v.tick(f.Every) })
 	for {
 		in, err := r.Next()
 		if err != nil {
@@ -159,7 +244,10 @@ func (f *Fake) session(c net.Conn) error {
 			if i.Opcode == "disconnect" {
 				return nil
 			}
-			if err := s.answer(i.Opcode, args); err != nil {
+			v.turn.Lock()
+			err = v.answer(i.Opcode, args)
+			v.turn.Unlock()
+			if err != nil {
 				return err
 			}
 		}
@@ -236,7 +324,7 @@ func (s *screen) line() []byte {
 }
 
 // tick moves a mark along the bars, so that a recording has something to play.
-func (s *screen) tick(stop <-chan struct{}, every time.Duration) {
+func (s *screen) tick(every time.Duration) {
 	if every <= 0 {
 		every = time.Second
 	}
@@ -244,7 +332,7 @@ func (s *screen) tick(stop <-chan struct{}, every time.Duration) {
 	defer t.Stop()
 	for i := 0; ; i++ {
 		select {
-		case <-stop:
+		case <-s.stop:
 			return
 		case <-t.C:
 		}
@@ -260,140 +348,139 @@ func (s *screen) tick(stop <-chan struct{}, every time.Duration) {
 
 const ctrlLeft, ctrlRight, keyC, keyV, backspace = "65507", "65508", "99", "118", "65288"
 
-func (s *screen) answer(opcode string, args []string) error {
+func (v *view) answer(opcode string, args []string) error {
+	if v.params["read-only"] == "true" {
+		return nil
+	}
 	switch opcode {
 	case "size":
-		s.mu.Lock()
-		s.resize(args)
-		s.mu.Unlock()
-		return s.paint()
+		v.mu.Lock()
+		v.resize(args)
+		v.mu.Unlock()
+		return v.paint()
 	case "mouse":
 		if len(args) > 2 && args[2] == "1" {
 			x, _ := strconv.Atoi(args[0])
 			y, _ := strconv.Atoi(args[1])
 			if x >= 24 && x < 72 && y >= 24 && y < 80 {
-				return s.send()
+				return v.send()
 			}
 		}
 	case "key":
 		if len(args) < 2 {
 			return nil
 		}
-		return s.key(args[0], args[1] == "1")
+		return v.key(args[0], args[1] == "1")
 	case "clipboard", "file":
 		if len(args) > 1 {
-			s.streams[args[0]], s.received = opcode, nil
+			v.streams[args[0]], v.received = opcode, nil
 			if opcode == "file" && len(args) > 2 {
-				s.file = strings.Map(func(r rune) rune {
+				v.file = strings.Map(func(r rune) rune {
 					if r == '/' || r == '\\' {
 						return '_'
 					}
 					return r
 				}, args[2])
 			}
-			return s.say(Encode("ack", args[0], "OK", success))
+			return v.say(Encode("ack", args[0], "OK", success))
 		}
 	case "blob":
-		if len(args) > 1 && s.streams[args[0]] != "" {
+		if len(args) > 1 && v.streams[args[0]] != "" {
 			data, err := base64.StdEncoding.DecodeString(args[1])
 			if err != nil {
 				return err
 			}
-			s.received = append(s.received, data...)
-			return s.say(Encode("ack", args[0], "OK", success))
+			v.received = append(v.received, data...)
+			return v.say(Encode("ack", args[0], "OK", success))
 		}
 	case "end":
 		if len(args) > 0 {
-			return s.arrived(args[0])
+			return v.arrived(args[0])
 		}
 	case "ack":
-		if len(args) > 2 && args[0] == fakeStream && s.download != nil {
-			return s.more(args[2])
+		if len(args) > 2 && args[0] == fakeStream && v.download != nil {
+			return v.more(args[2])
 		}
 	}
 	return nil
 }
 
-func (s *screen) say(b []byte) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	_, err := s.c.Write(b)
-	return err
-}
-
-func (s *screen) arrived(stream string) error {
-	kind := s.streams[stream]
-	delete(s.streams, stream)
+func (v *view) arrived(stream string) error {
+	kind := v.streams[stream]
+	delete(v.streams, stream)
 	switch kind {
 	case "clipboard":
-		if s.params["disable-paste"] != "true" {
-			s.clip = string(s.received)
+		if v.params["disable-paste"] != "true" {
+			v.clip = string(v.received)
 		}
 	case "file":
-		if s.params["enable-drive"] == "true" && s.file != "" {
-			if err := os.WriteFile(filepath.Join(s.params["drive-path"], s.file), s.received, 0o600); err != nil {
+		if v.params["enable-drive"] == "true" && v.file != "" {
+			if err := os.WriteFile(filepath.Join(v.params["drive-path"], v.file), v.received, 0o600); err != nil {
 				return err
 			}
-			s.typed = "received " + s.file
-			return s.draw(s.line(), Encode("sync", now()))
+			v.typed = "received " + v.file
+			return v.draw(v.line(), Encode("sync", now()))
 		}
 	}
 	return nil
 }
 
-func (s *screen) key(sym string, down bool) error {
+func (v *view) key(sym string, down bool) error {
 	switch {
 	case sym == ctrlLeft || sym == ctrlRight:
-		s.ctrl = down
+		v.ctrl = down
 		return nil
 	case !down:
 		return nil
-	case s.ctrl && sym == keyC:
-		if s.params["disable-copy"] == "true" || s.typed == "" {
+	case v.ctrl && sym == keyC:
+		if !v.copies || v.typed == "" {
 			return nil
 		}
-		return s.say(bytes.Join([][]byte{Encode("clipboard", "2", "text/plain"), Encode("blob", "2", base64.StdEncoding.EncodeToString([]byte(s.typed))), Encode("end", "2")}, nil))
-	case s.ctrl && sym == keyV:
-		s.typed += s.clip
+		v.mu.Lock() // guacd tells every view what was copied
+		defer v.mu.Unlock()
+		v.tell(bytes.Join([][]byte{Encode("clipboard", "2", "text/plain"), Encode("blob", "2", base64.StdEncoding.EncodeToString([]byte(v.typed))), Encode("end", "2")}, nil))
+		return nil
+	case v.ctrl && sym == keyV:
+		v.typed += v.clip
 	case sym == backspace:
-		if r := []rune(s.typed); len(r) > 0 {
-			s.typed = string(r[:len(r)-1])
+		if r := []rune(v.typed); len(r) > 0 {
+			v.typed = string(r[:len(r)-1])
 		}
 	default:
 		if n, err := strconv.Atoi(sym); err == nil && n >= 0x20 && n < 0x7f {
-			s.typed += string(rune(n))
+			v.typed += string(rune(n))
 		}
 	}
-	return s.draw(s.line(), Encode("sync", now()))
+	return v.draw(v.line(), Encode("sync", now()))
 }
 
 // send starts to send the last file that came in, or one of its own.
-func (s *screen) send() error {
-	if s.params["enable-drive"] != "true" || s.download != nil {
+func (v *view) send() error {
+	if v.params["enable-drive"] != "true" || v.download != nil {
 		return nil
 	}
 	name, body := "practice.csv", []byte("month,amount\n2026-10,120\n2026-11,135\n")
-	if s.file != "" {
-		if b, err := os.ReadFile(filepath.Join(s.params["drive-path"], s.file)); err == nil { //nolint:gosec // G304: the name has no folder in it
-			name, body = s.file, b
+	if v.file != "" {
+		if b, err := os.ReadFile(filepath.Join(v.params["drive-path"], v.file)); err == nil { //nolint:gosec // G304: the name has no folder in it
+			name, body = v.file, b
 		}
 	}
-	s.download = body
-	return s.say(Encode("file", fakeStream, "application/octet-stream", name))
+	v.download = body
+	return v.say(Encode("file", fakeStream, "application/octet-stream", name))
 }
 
 // more sends the next piece of a file once the last was acknowledged.
-func (s *screen) more(status string) error {
+func (v *view) more(status string) error {
 	if status != success {
-		s.download = nil
+		v.download = nil
 		return nil
 	}
-	if len(s.download) == 0 {
-		s.download = nil
-		return s.say(Encode("end", fakeStream))
+	if len(v.download) == 0 {
+		v.download = nil
+		return v.say(Encode("end", fakeStream))
 	}
-	n := min(len(s.download), 4096)
-	piece := s.download[:n]
-	s.download = s.download[n:]
-	return s.say(Encode("blob", fakeStream, base64.StdEncoding.EncodeToString(piece)))
+	n := min(len(v.download), 4096)
+	piece := v.download[:n]
+	v.download = v.download[n:]
+	return v.say(Encode("blob", fakeStream, base64.StdEncoding.EncodeToString(piece)))
 }

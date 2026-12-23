@@ -51,6 +51,8 @@ delivery are not part of Iglu.
 | `team_template.approval` | The owners of the groups a [team template](team-templates.md) is to be shared with, apart from its author; for a group nobody else owns, everyone whose role gives `catalog.templates.manage` | It is made and scanned, and waits for them |
 | `team_template.decided` | The template's author | It is published, denied with a reason, failed, or was not answered within 30 days (warning, but for a published one) |
 | `team_template.deprecated` | The owners of its group and its author | The official version it came from was blocked, or a nightly scan found something with a fix (warning) |
+| `collab.invited` | The person invited | Someone invites them [into an igloo](collaboration.md), to watch or to work in it, with for how long (info) |
+| `collab.decided` | The igloo's owner | A ticket approved their invitation of someone outside their groups (info) or rejected it (warning) |
 | `problem_report.new` | Everyone whose role gives `igloos.support_access` for the person who sent it, on their side of any information barrier | Someone sent a [problem report](ticketing.md#problem-reports), and those make no ticket |
 | `problem_report.closed` | Who sent it | Helpdesk closed their problem report, or its ticket was closed (info, with the note) |
 | `alert.template_vulnerable` | Everyone whose role gives `catalog.templates.manage` for the whole organisation | A [vulnerability scan](templates.md#vulnerability-scans) deprecates a template version (warning) |

@@ -12,10 +12,15 @@ import (
 )
 
 const addCommandEvents = `-- name: AddCommandEvents :execrows
-INSERT INTO command_events (id, igloo_id, igloo_name, user_id, at, received_at, tty, cwd, exit_code, command)
-SELECT t.id, $1, $2, $3, least(t.at, now()), now(), t.tty, t.cwd, t.exit_code, t.command
+INSERT INTO command_events (id, igloo_id, igloo_name, user_id, session_user_id, at, received_at, tty, cwd, exit_code, command)
+SELECT t.id, $1, $2, $3,
+       (SELECT a.actor_user_id FROM audit_events a JOIN users u ON u.id = a.actor_user_id
+        WHERE a.target_type = 'igloo' AND a.target_id = CAST(CAST($1 AS uuid) AS text) AND a.actor_user_id = t.typed_by
+          AND a.action IN ('collab.join', 'support_access.start') AND a.outcome = 'success' AND a.ts > now() - interval '30 days' LIMIT 1),
+       least(t.at, now()), now(), t.tty, t.cwd, t.exit_code, t.command
 FROM (SELECT unnest($4::uuid[]) AS id, unnest($5::timestamptz[]) AS at, unnest($6::text[]) AS tty,
-             unnest($7::text[]) AS cwd, unnest($8::smallint[]) AS exit_code, unnest($9::text[]) AS command) t
+             unnest($7::text[]) AS cwd, unnest($8::smallint[]) AS exit_code, unnest($9::text[]) AS command,
+             unnest($10::uuid[]) AS typed_by) t
 ON CONFLICT DO NOTHING
 `
 
@@ -29,9 +34,12 @@ type AddCommandEventsParams struct {
 	Cwds      []string
 	ExitCodes []int16
 	Commands  []string
+	TypedBy   []pgtype.UUID
 }
 
-// Stores a report of typed commands (spec §12.13).
+// Stores a report of typed commands (spec §12.13). The report says who typed
+// one in a terminal of their own (spec §12.19, §20), which counts only for
+// someone whom the audit log knows in the igloo; it is the owner's otherwise.
 func (q *Queries) AddCommandEvents(ctx context.Context, arg AddCommandEventsParams) (int64, error) {
 	result, err := q.db.Exec(ctx, addCommandEvents,
 		arg.IglooID,
@@ -43,6 +51,7 @@ func (q *Queries) AddCommandEvents(ctx context.Context, arg AddCommandEventsPara
 		arg.Cwds,
 		arg.ExitCodes,
 		arg.Commands,
+		arg.TypedBy,
 	)
 	if err != nil {
 		return 0, err
@@ -81,9 +90,9 @@ func (q *Queries) AskCommandExport(ctx context.Context, arg AskCommandExportPara
 }
 
 const commandEvents = `-- name: CommandEvents :many
-SELECT e.id, e.igloo_id, e.igloo_name, e.user_id, e.at, e.received_at, e.tty, e.cwd, e.exit_code, e.command, u.display_name AS user_name
-FROM command_events e JOIN users u ON u.id = e.user_id
-WHERE ($1::uuid IS NULL OR e.user_id = $1)
+SELECT e.id, e.igloo_id, e.igloo_name, e.user_id, e.at, e.received_at, e.tty, e.cwd, e.exit_code, e.command, e.session_user_id, u.display_name AS owner_name, coalesce(t.display_name, u.display_name) AS user_name
+FROM command_events e JOIN users u ON u.id = e.user_id LEFT JOIN users t ON t.id = e.session_user_id
+WHERE ($1::uuid IS NULL OR (e.user_id = $1 AND e.session_user_id IS NULL) OR e.session_user_id = $1)
   AND ($2::uuid IS NULL OR e.igloo_id = $2)
   AND e.at >= $3 AND e.at < $4
   AND ($5::uuid IS NULL OR (e.at, e.id) < (SELECT b.at, b.id FROM command_events b WHERE b.id = $5))
@@ -101,21 +110,23 @@ type CommandEventsParams struct {
 }
 
 type CommandEventsRow struct {
-	ID         pgtype.UUID
-	IglooID    pgtype.UUID
-	IglooName  string
-	UserID     pgtype.UUID
-	At         pgtype.Timestamptz
-	ReceivedAt pgtype.Timestamptz
-	Tty        string
-	Cwd        string
-	ExitCode   int16
-	Command    string
-	UserName   string
+	ID            pgtype.UUID
+	IglooID       pgtype.UUID
+	IglooName     string
+	UserID        pgtype.UUID
+	At            pgtype.Timestamptz
+	ReceivedAt    pgtype.Timestamptz
+	Tty           string
+	Cwd           string
+	ExitCode      int16
+	Command       string
+	SessionUserID pgtype.UUID
+	OwnerName     string
+	UserName      string
 }
 
-// A command auditor's read (spec §12.13): one person's, one igloo's or both,
-// newest first, before another command.
+// A command auditor's read (spec §12.13): what one person typed, in one igloo
+// or both, newest first, before another command.
 func (q *Queries) CommandEvents(ctx context.Context, arg CommandEventsParams) ([]CommandEventsRow, error) {
 	rows, err := q.db.Query(ctx, commandEvents,
 		arg.UserID,
@@ -143,6 +154,8 @@ func (q *Queries) CommandEvents(ctx context.Context, arg CommandEventsParams) ([
 			&i.Cwd,
 			&i.ExitCode,
 			&i.Command,
+			&i.SessionUserID,
+			&i.OwnerName,
 			&i.UserName,
 		); err != nil {
 			return nil, err
@@ -240,7 +253,7 @@ WITH RECURSIVE newest AS (
 SELECT n.igloo_id, n.igloo_name, u.display_name AS owner_name
 FROM recorded n JOIN users u ON u.id = n.user_id
 WHERE strpos(lower(n.igloo_name), lower($1::text)) > 0
-  AND ($2::uuid IS NULL OR n.igloo_id IN (SELECT e.igloo_id FROM command_events e WHERE e.user_id = $2
+  AND ($2::uuid IS NULL OR n.igloo_id IN (SELECT e.igloo_id FROM command_events e WHERE e.user_id = $2 OR e.session_user_id = $2
        UNION SELECT d.igloo_id FROM desktop_sessions d WHERE $2 IN (d.owner_id, d.user_id)))
 ORDER BY n.igloo_name, n.igloo_id
 LIMIT 50
@@ -327,7 +340,7 @@ const purgeCommandEvents = `-- name: PurgeCommandEvents :execrows
 DELETE FROM command_events WHERE id IN (
     SELECT e.id FROM command_events e
     WHERE e.received_at < $1
-      AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND (h.id = e.igloo_id OR h.owner_id = e.user_id))
+      AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND (h.id = e.igloo_id OR h.owner_id IN (e.user_id, e.session_user_id)))
     LIMIT $2)
 `
 

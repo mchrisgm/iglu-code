@@ -25,6 +25,8 @@ type Fake struct {
 	Repos   []RepoStatus
 	// Editor keeps what SetEditor receives; nil keeps none of it.
 	Editor func(EditorInfo) error
+	// Inside keeps what SetCollab receives; nil keeps none of it.
+	Inside *FakeInside
 	// Jobs runs the mock igloos' jobs; nil takes them and runs none.
 	Jobs *FakeJobs
 	// Setup finds a setup step as an agent would in its clone; nil has none.
@@ -34,6 +36,20 @@ type Fake struct {
 	// Agent is the agent in this igloo, which updates replace; nil is always
 	// Version, and takes none.
 	Agent *FakeAgent
+}
+
+// FakeInside is who works in a mock igloo beside its owner.
+type FakeInside struct {
+	mu   sync.Mutex
+	now  Collab
+	hash string
+}
+
+// Now is what the igloo's agent was told last.
+func (f *FakeInside) Now() Collab {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.now
 }
 
 // FakeAgent is the agent of a mock igloo.
@@ -284,7 +300,13 @@ func (f Fake) Status(context.Context) (Status, error) {
 		defer f.Agent.mu.Unlock()
 		version, protocol = f.Agent.version, Protocol
 	}
-	return Status{Version: version, Protocol: protocol, UptimeSeconds: 1, DiskTotal: 10 << 30, DiskUsed: 2 << 30, Repos: append([]RepoStatus{}, f.Repos...)}, nil
+	st := Status{Version: version, Protocol: protocol, UptimeSeconds: 1, DiskTotal: 10 << 30, DiskUsed: 2 << 30, Repos: append([]RepoStatus{}, f.Repos...)}
+	if f.Inside != nil {
+		f.Inside.mu.Lock()
+		defer f.Inside.mu.Unlock()
+		st.CollabHash = f.Inside.hash
+	}
+	return st, nil
 }
 
 // Patch implements the agent's POST /patch with a made-up upgrade.
@@ -361,6 +383,16 @@ func (f Fake) SetEditor(_ context.Context, info EditorInfo) error {
 		return nil
 	}
 	return f.Editor(info)
+}
+
+// SetCollab hands who else is in the igloo to Inside (spec §30).
+func (f Fake) SetCollab(_ context.Context, req Collab) error {
+	if f.Inside != nil {
+		f.Inside.mu.Lock()
+		defer f.Inside.mu.Unlock()
+		f.Inside.now, f.Inside.hash = req, CollabHash(req)
+	}
+	return nil
 }
 
 // ApplyApps reports every requested app running (spec §30).
@@ -522,6 +554,12 @@ func (Fake) Tunnel(_ context.Context, port int) (Stream, error) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		_, _ = fmt.Fprintf(w, "This is mock mode, so no app runs here. You reached port %d of the igloo and asked for %q.\n", port, r.URL.Path) //nolint:gosec // it is plain text
 	})), nil
+}
+
+// PersonConn implements POST /collab/connect as an igloo that runs nothing for
+// anyone but its owner does. In mock mode the practice editor takes its place.
+func (Fake) PersonConn(context.Context, string, string) (Stream, error) {
+	return nil, &Refused{Status: http.StatusNotFound}
 }
 
 // SSHSession implements POST /ssh/session as an igloo without an SSH server

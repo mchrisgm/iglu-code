@@ -134,10 +134,11 @@ function Screen({ igloo }: { igloo: string }) {
         </Link>
         <h1 className="desktop__name">{name || 'Remote desktop'}</h1>
         {open && may.includes('recorded') && <StatusBadge tone="info">Recorded</StatusBadge>}
+        {open && may.includes('watch') && <StatusBadge tone="info">You are watching</StatusBadge>}
         {open && shaky && <StatusBadge tone="danger">Slow connection</StatusBadge>}
         {open && (
           <>
-            <p className="desktop__hint">Ctrl+Alt+Shift leaves the desktop</p>
+            {!may.includes('watch') && <p className="desktop__hint">Ctrl+Alt+Shift leaves the desktop</p>}
             <div className="desktop__tools">
               {(may.includes('copy') || may.includes('paste')) && (
                 <Tool icon="clipboard" onClick={() => setDialog('clipboard')} tour="desktop-clipboard">
@@ -149,12 +150,16 @@ function Screen({ igloo }: { igloo: string }) {
                   Files
                 </Tool>
               )}
-              <Tool icon="keycap" onClick={() => setDialog('keys')} tour="desktop-keys">
-                Special keys
-              </Tool>
-              <Tool icon="keyboard" className="desktop__touch" onClick={() => session.current?.focus()} tour="desktop-keyboard">
-                Show keyboard
-              </Tool>
+              {!may.includes('watch') && (
+                <>
+                  <Tool icon="keycap" onClick={() => setDialog('keys')} tour="desktop-keys">
+                    Special keys
+                  </Tool>
+                  <Tool icon="keyboard" className="desktop__touch" onClick={() => session.current?.focus()} tour="desktop-keyboard">
+                    Show keyboard
+                  </Tool>
+                </>
+              )}
               {document.fullscreenEnabled && (
                 <Tool icon="expand" onClick={() => void fullScreen(page.current!)} tour="desktop-full-screen">
                   Full screen

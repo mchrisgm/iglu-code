@@ -371,6 +371,9 @@ func (s *Server) ReportCommandEvents(ctx context.Context, req ReportCommandEvent
 	b := agentapi.CommandEvents{Events: make([]agentapi.CommandEvent, len(req.Body.Events))}
 	for i, e := range req.Body.Events {
 		b.Events[i] = agentapi.CommandEvent{ID: e.Id.String(), At: e.At, TTY: e.Tty, Dir: e.Cwd, ExitCode: e.ExitCode, Command: e.Command}
+		if e.SessionUser != nil {
+			b.Events[i].SessionUser = e.SessionUser.String()
+		}
 	}
 	if req.Body.Lost != nil {
 		b.Lost = *req.Body.Lost

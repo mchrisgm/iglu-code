@@ -1,6 +1,15 @@
 -- name: InsertTunnel :one
-INSERT INTO tunnels (kind, user_id, igloo_id, token_id, ssh_key_id, site_id, port, opened_at, seen_at)
-VALUES (@kind, @user_id, @igloo_id, @token_id, @ssh_key_id, @site_id, @port, @now, @now) RETURNING id;
+INSERT INTO tunnels (kind, user_id, igloo_id, token_id, ssh_key_id, site_id, port, joined_id, opened_at, seen_at)
+VALUES (@kind, @user_id, @igloo_id, @token_id, @ssh_key_id, @site_id, @port, @joined_id, @now, @now) RETURNING id;
+
+-- name: ShareDesktop :exec
+-- An open desktop can be joined from now on.
+UPDATE tunnels SET gateway_id = @gateway_id WHERE id = @id AND closed_at IS NULL;
+
+-- name: OwnersDesktop :one
+-- The desktop of an igloo that its owner has open, which guests join (spec §12.19).
+SELECT t.id, t.gateway_id FROM tunnels t JOIN igloos i ON i.id = t.igloo_id AND i.owner_id = t.user_id
+WHERE t.igloo_id = @igloo_id AND t.kind = 'desktop' AND t.closed_at IS NULL AND t.gateway_id <> '' ORDER BY t.opened_at DESC LIMIT 1;
 
 -- name: SaveTunnels :exec
 -- The bytes so far of the tunnels a server holds, and that it still does.
@@ -38,6 +47,7 @@ SELECT x.id, x.why::text AS why FROM (
             WHERE o.igloo_id = i.id AND f.lifted_at IS NULL) THEN 'emergency_stop'
         WHEN t.kind = 'desktop' AND i.status = 'starting' THEN 'not_ready'
         WHEN t.kind = 'desktop' AND i.status IN ('queued', 'creating', 'stopped', 'saved', 'archived', 'error', 'deleting') THEN 'not_running'
+        WHEN t.joined_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM tunnels o WHERE o.id = t.joined_id AND o.closed_at IS NULL) THEN 'owner_left'
         WHEN s.ended_at IS NOT NULL OR s.state IN ('paused', 'suspended') THEN 'site_closed'
         WHEN t.kind = 'ssh' AND (k.id IS NULL OR k.expires_at <= @now::timestamptz OR u.status <> 'active') THEN 'signed_out'
         WHEN t.kind = 'ssh' AND i.settings_json->>'sync.local_ide' IS DISTINCT FROM 'ssh_gateway' THEN 'not_allowed'

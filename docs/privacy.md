@@ -34,6 +34,9 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `change_requests` | author and decider ids, reasons, before and after | Change approval | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `cli_tokens` | user id, machine name, operating system, IP | Machines signed in with the iglu command | The person's iglu command | 30 days after the sign-in, or until it ends |
 | `code_quality_blocks` | igloo and owner ids, daily counts | Code-quality hook blocks | Igloos | Until the igloo is deleted |
+| `collab_participants` | user id, role, when they joined and were last there | Who works or watches in whose igloo now | The igloo's owner; the guest | Until the session ends |
+| `collab_requests` | user ids, the owner's reason | Invitations to someone outside the owner's groups, which can need approval | The igloo's owner | Until the igloo is deleted |
+| `collab_sessions` | linked to an igloo, so its owner | Igloos that others work or watch in now | The igloo's owner | Until the session ends; the audit log keeps what happened |
 | `command_events` | user id, igloo id, command lines (redacted), folder, terminal, exit code | Command audit, where a policy or the igloo's owner turned it on; read only by command auditors, each read audited | The igloo's agent | `privacy.retention_command_events_days` |
 | `command_export_requests` | ids of the person, the officer and the command auditor, reason, comment | Requests to include typed commands in an export of a person's data | The privacy officer; the command auditor | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `config_exports` | a user id: who made or changed it | Configuration exports | Admins | `configio.backup_retention_days` for backups; otherwise until deleted |

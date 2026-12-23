@@ -4,14 +4,31 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httputil"
+	"net/netip"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/store"
 )
+
+// Spec §15.4: where the agent cannot start an editor for them, support staff
+// use the owner's, as before.
+func TestSupportStaffWithAnOlderAgent(t *testing.T) {
+	s, ip := New(nil, nil, Config{}), netip.MustParseAddr("10.80.0.7")
+	for protocol, own := range map[int32]bool{0: false, agentapi.ProtocolGuests: true} {
+		ig := store.Igloo{Ip: &ip, AgentVersion: "v1.0.0", AgentProtocol: protocol}
+		p, ok := s.proxy(ig, Visitor{Role: Support, App: "vscode"}).(*httputil.ReverseProxy)
+		if !ok || (p.Transport == s.people) != own {
+			t.Errorf("protocol %d: their own editor: %v, want %v", protocol, !own, own)
+		}
+	}
+}
 
 // Spec §20: support staff open someone's workspace while they may, in their
 // own name, and take no file and no port of the owner's with them.
@@ -67,7 +84,7 @@ func TestSupportOpensAWorkspaceOnlyWhileItMay(t *testing.T) {
 	if got := code("/"); got != http.StatusNotFound {
 		t.Errorf("after the access ended = %d", got)
 	}
-	if err := f.EndSessions(ctx); err != nil || len(events) != 2 || events[1].Actor.UserID != carol.UserID || events[1].Details["reason"] != "support_ended" {
+	if err := f.EndSessions(ctx); err != nil || len(events) != 2 || events[1].Actor.UserID != carol.UserID || events[1].Details["reason"] != "access_ended" {
 		t.Errorf("the end = %v %+v", err, events)
 	}
 }

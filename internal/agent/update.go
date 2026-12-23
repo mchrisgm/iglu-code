@@ -29,7 +29,7 @@ func cutShort(r *http.Request) bool {
 	switch r.URL.Path {
 	case "/work-archive":
 		return true
-	case "/agent/update", "/heartbeat", "/tunnel", "/ssh/session":
+	case "/agent/update", "/heartbeat", "/tunnel", "/collab/connect", "/ssh/session":
 		return false
 	}
 	return r.Method == http.MethodPost

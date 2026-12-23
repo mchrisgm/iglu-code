@@ -25,6 +25,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/clitoken"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
+	"github.com/mchrisgm/iglu-code/internal/collab"
 	"github.com/mchrisgm/iglu-code/internal/commandaudit"
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
@@ -282,6 +283,8 @@ type Config struct {
 	// Sharing keeps read-only shares and support access (spec §12.14, §20).
 	// Nil shares nothing.
 	Sharing *sharing.Service
+	// Collab lets others into a running igloo (spec §12.19). Nil lets nobody.
+	Collab *collab.Service
 	// Hosting keeps hosted sites (spec §24). Nil hosts nothing.
 	Hosting *hosting.Service
 	// Jobs runs commands and notebooks in igloos (spec §23); nil has none.
@@ -386,6 +389,7 @@ type Server struct {
 	workspace      *workspace.Service
 	hosting        *hosting.Service
 	sharing        *sharing.Service
+	collab         *collab.Service
 	jobs           *jobs.Service
 	commands       *commandaudit.Service
 	metering       *metering.Service
@@ -501,6 +505,7 @@ func New(cfg Config) *Server {
 		workspace:      cfg.Workspace,
 		hosting:        cfg.Hosting,
 		sharing:        cfg.Sharing,
+		collab:         cfg.Collab,
 		jobs:           cfg.Jobs,
 		commands:       cfg.Commands,
 		metering:       cfg.Metering,

@@ -34,6 +34,9 @@ type dialled struct {
 	freezeErr     error
 	editor        []agentapi.EditorInfo
 	editorHash    string
+	inside        []agentapi.Collab // what SetCollab was told
+	insideHash    string
+	old           bool // from before protocols were numbered
 	hooks         []agentapi.HooksRequest
 	hooksHash     string
 	hookBlocks    map[string]int
@@ -96,6 +99,10 @@ func (d *dialled) SetDesktop(_ context.Context, x agentapi.Desktop) (agentapi.De
 
 func (d *dialled) Tunnel(context.Context, int) (agentapi.Stream, error) {
 	return nil, errors.New("no tunnels in this test")
+}
+
+func (d *dialled) PersonConn(ctx context.Context, person, app string) (agentapi.Stream, error) {
+	return agentapi.Fake{}.PersonConn(ctx, person, app)
 }
 
 func (d *dialled) SSHSession(ctx context.Context, req agentapi.SSHSession) (agentapi.SSHReady, error) {
@@ -249,12 +256,22 @@ func (d *dialled) Status(context.Context) (agentapi.Status, error) {
 	}
 	drift := d.drift
 	d.drift = nil
-	return agentapi.Status{Version: "2026.12.1", Protocol: agentapi.Protocol, Repos: d.repos, ReposUnread: d.unread, PackageDrift: drift, EditorHash: d.editorHash, KeptWorkingAt: d.keptWorking, HooksHash: d.hooksHash, HookBlocks: d.hookBlocks, SecretEvents: d.secretEvents, Desktop: d.desktop}, nil
+	protocol := agentapi.Protocol
+	if d.old {
+		protocol = 0
+	}
+	return agentapi.Status{Version: "2026.12.1", Protocol: protocol, Repos: d.repos, ReposUnread: d.unread, PackageDrift: drift, EditorHash: d.editorHash, CollabHash: d.insideHash, KeptWorkingAt: d.keptWorking, HooksHash: d.hooksHash, HookBlocks: d.hookBlocks, SecretEvents: d.secretEvents, Desktop: d.desktop}, nil
 }
 
 func (d *dialled) SetEditor(_ context.Context, info agentapi.EditorInfo) error {
 	d.editor = append(d.editor, info)
 	d.editorHash = agentapi.EditorHash(info)
+	return nil
+}
+
+func (d *dialled) SetCollab(_ context.Context, req agentapi.Collab) error {
+	d.inside = append(d.inside, req)
+	d.insideHash = agentapi.CollabHash(req)
 	return nil
 }
 

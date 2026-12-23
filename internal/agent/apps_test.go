@@ -103,7 +103,13 @@ func TestAppsRunAsUnitsAndChangeLive(t *testing.T) {
 			t.Errorf("%s lacks %q:\n%s", file, want, read(file))
 		}
 	}
+	for _, header := range []string{agentapi.JupyterUser, agentapi.JupyterGuard} {
+		if !strings.Contains(read("etc/iglu/jupyter/iglu_jupyter.py"), `"`+header+`"`) {
+			t.Errorf("JupyterLab doesn't know the header %s of Iglu's proxy", header)
+		}
+	}
 	if c := read("etc/iglu/jupyter/jupyter_server_config.json"); !strings.Contains(c, `"pre_save_hook": "iglu_jupyter.refuse_uploads"`) ||
+		!strings.Contains(c, `"identity_provider_class": "iglu_jupyter.Identity"`) || !strings.Contains(c, `"disable_check_xsrf": true`) ||
 		!strings.Contains(c, `"contents_manager_class": "jupyter_server.services.contents.filemanager.AsyncFileContentsManager"`) {
 		t.Error("JupyterLab uploads are not refused")
 	}

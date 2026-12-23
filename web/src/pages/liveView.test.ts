@@ -162,9 +162,9 @@ describe('sessions, sites and flags', () => {
 
   it('sorts by how many sessions an igloo has', () => {
     const s = { kind: 'browser' as const, userId: 'u1', user: 'Alice Adams', since: '2026-12-21T10:00:00Z' }
-    const rows = [igloo({ id: 'a', sessions: [] }), igloo({ id: 'b', name: 'beta', sessions: [{ ...s, app: 'vscode' }, { ...s, app: 'jupyter' }, { ...s, id: 't1', kind: 'tunnel', app: 'port 8501' }] })]
+    const rows = [igloo({ id: 'a', sessions: [] }), igloo({ id: 'b', name: 'beta', sessions: [{ ...s, app: 'vscode' }, { ...s, app: 'jupyter' }, { ...s, id: 't1', kind: 'tunnel', app: 'port 8501' }, { ...s, id: 'c1', kind: 'collaboration', user: 'Bob Brown', app: 'pair' }] })]
     expect(sortIgloos(rows, 'sessions', true).map((ig) => ig.id)).toEqual(['b', 'a'])
-    expect(sessionText(rows[1])).toBe('Alice Adams in vscode, jupyter, a tunnel to port 8501')
+    expect(sessionText(rows[1])).toBe('Alice Adams in vscode, jupyter, a tunnel to port 8501; Bob Brown in a session as pair')
   })
   it('lists flags worst first and keeps saved views’ firm filter', () => {
     expect(flags(igloo({ updateAvailable: true, quarantined: true, setupFailed: true })).map((f) => f.label)).toEqual(['Quarantined', 'Setup failed', 'Update available'])

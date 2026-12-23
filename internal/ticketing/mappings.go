@@ -18,7 +18,6 @@ import (
 // The kinds of request that can become tickets (spec §13.5). A new kind needs
 // an entry in Kinds and its rows in the view ticket_requests; what decides it
 // is given to the worker.
-// Collaboration invites join with live collaboration (STATUS.md, P2 row 22).
 const (
 	AccessRequest     = "access_request"
 	DataAccessRequest = "data_access_request"
@@ -28,6 +27,7 @@ const (
 	TeamTemplate      = "template_publish"
 	BarrierCrossing   = "barrier_crossing"
 	ProblemReport     = "problem_report"
+	CollabInvite      = "collab_invite"
 )
 
 // Kind is one kind of request.
@@ -53,6 +53,7 @@ var Kinds = []Kind{
 	{Transfer, "Transfer", Request{Summary: "risk-models, from Dave Okafor to Fiona Berg", Justification: "I am moving to another team.", Igloo: "risk-models"}, "/?transfer=ID", sumTransfer},
 	{ChangeRequest, "Change request", Request{Summary: "Change a policy: Developer-Standard", Justification: "Developers need a bigger disk."}, "/admin/changes/ID", sumChange},
 	{TeamTemplate, "Team template approval", Request{Summary: "Quant base, for Quants", Justification: "Adds the pricing library.", Igloo: "risk-models"}, "/team-templates?publish=ID", sumTemplate},
+	{CollabInvite, "Collaboration invite", Request{Summary: "Fiona Berg, to work in risk-models, for 60 minutes", Justification: "Fiona knows the pricing library.", Igloo: "risk-models"}, "/", sumCollab},
 	{BarrierCrossing, "Information barrier crossing", Request{Summary: "Research and Trading, for 7 days", Justification: "Legal asked for a joint review."}, "/admin/barriers", sumCrossing},
 	{ProblemReport, "Problem report", Request{Summary: "A problem in risk-models", Justification: "The terminal stops after a minute. It started this morning. Restarting did not help.", Igloo: "risk-models"}, "/admin/problems/ID", sumProblem},
 }

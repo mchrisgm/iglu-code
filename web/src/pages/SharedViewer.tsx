@@ -26,17 +26,22 @@ export function SharedViewer() {
 
 function Viewer({ id }: { id: string }) {
   const { data, error, reload } = useWatched<SharedView>(`/api/shared-with-me/${encodeURIComponent(id)}`, (v) => (v.state === 'starting' ? 3000 : 30_000))
-  const back = (
-    <Link to="/shared" className="page__back">
-      Back to Shared with me
-    </Link>
-  )
+  const back =
+    data?.kind === 'guest' ? (
+      <Link to={`/sessions/${data.id}`} className="page__back">
+        Back to the session
+      </Link>
+    ) : (
+      <Link to="/shared" className="page__back">
+        Back to Shared with me
+      </Link>
+    )
   if (error?.status === 404 || error?.status === 400)
     return (
       <main className="page">
         {back}
         <h1>Not shared with you</h1>
-        <EmptyState title="There is nothing to see here">This share or support access has ended, or it was never yours. Ask the owner to share the igloo again.</EmptyState>
+        <EmptyState title="There is nothing to see here">This share, session or support access has ended, or it was never yours. Ask the owner to share the igloo again.</EmptyState>
       </main>
     )
   if (!data)
@@ -61,7 +66,7 @@ function Viewer({ id }: { id: string }) {
         <StatusBadge tone={data.kind === 'support' ? 'info' : 'neutral'}>{looksInWords(data)}</StatusBadge>
       </header>
       <p className="shared__facts">
-        {data.kind === 'support' ? 'Belongs to' : 'Shared by'} {data.owner_name}. Ends <Time at={data.expires_at}>{`on ${shortTime(new Date(data.expires_at))}`}</Time>.{' '}
+        {data.kind === 'share' ? 'Shared by' : 'Belongs to'} {data.owner_name}. Ends <Time at={data.expires_at}>{`on ${shortTime(new Date(data.expires_at))}`}</Time>.{' '}
         {data.kind === 'support' ? 'Each file you open is recorded with your name.' : 'You can look, but not change, run or download anything. The files you open are recorded.'}
       </p>
       {data.note && (

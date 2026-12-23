@@ -93,6 +93,16 @@ func (s *Service) SharedFiles(ctx context.Context, ig Igloo, path string) (l age
 	return agent.SharedFiles(ctx, path)
 }
 
+// Linked says whether a path in a running igloo's work folder is a link or
+// goes through one, which could lead a guest out of what is shared.
+func (s *Service) Linked(ctx context.Context, ig Igloo, path string) (bool, error) {
+	_, err := s.SharedFiles(ctx, ig, path)
+	if _, refused := errors.AsType[*agentapi.Refused](err); refused {
+		return agentapi.IsLink(err), nil // a file is no folder, and one yet to be made is not there
+	}
+	return false, err
+}
+
 // SharedFile is SharedFiles for the start of one file.
 func (s *Service) SharedFile(ctx context.Context, ig Igloo, path string) (f agentapi.FileContent, err error) {
 	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)

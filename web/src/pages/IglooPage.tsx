@@ -16,6 +16,7 @@ import { HostingTab } from './Hosting'
 import { DownloadsTab } from './Downloads'
 import { SetupPanel, useSetup } from './SetupPanel'
 import { Sharing } from './Sharing'
+import { Together } from './Together'
 import { JobsTab, watchJobs, type IglooJobs } from './Jobs'
 import { useWatched } from './useWatched'
 import './igloo-page.css'
@@ -191,6 +192,7 @@ function IglooOverview({ igloo, onChanged }: { igloo: Igloo; onChanged: () => vo
       ) : (
         <>
           {status === 'running' && <Now igloo={live.igloo} off={live.off} />}
+          {me?.id === igloo.owner_id && status !== 'quarantined' && <Together igloo={igloo.id} name={igloo.name} running={status === 'running'} windows={windows} />}
           {!!igloo.setup?.steps && <SetupPanel iglooId={igloo.id} owner={me?.id === igloo.owner_id} running={status === 'running'} setup={setup} />}
           <Usage id={igloo.id} />
           <IglooData id={igloo.id} kind={igloo.workspace_kind} owner={me?.id === igloo.owner_id} running={status === 'running'} ask={deep?.action === 'request-access' ? deep.data : undefined} onAsked={done} />

@@ -320,6 +320,15 @@ func TestAnIdleIglooIsWarnedThenSavedAndStopped(t *testing.T) {
 		t.Fatalf("with a job running: %s", status)
 	}
 	f.exec(t, `UPDATE job_runs SET status = 'succeeded', ended_at = now() WHERE id = $1`, run)
+	// So does a guest, once they have joined (spec §12.19).
+	f.exec(t, `INSERT INTO collab_sessions (igloo_id, started_at, ends_at) VALUES ($1, now(), now() + interval '1 hour')`, id)
+	f.exec(t, `INSERT INTO collab_participants (session_id, user_id, role, invited_at, ends_at, joined_at, seen_at)
+		SELECT id, $2, 'watch', now(), ends_at, now(), now() FROM collab_sessions WHERE igloo_id = $1`, id, f.owner)
+	pass()
+	if status, _ := f.statusOf(t, id); status != "running" {
+		t.Fatalf("with a guest in it: %s", status)
+	}
+	f.exec(t, `UPDATE collab_participants SET joined_at = NULL, seen_at = NULL`)
 	pass()
 	if status, reason := f.statusOf(t, id); status != "saved" {
 		t.Fatalf("idle for 31 minutes: %s (%s)", status, reason)

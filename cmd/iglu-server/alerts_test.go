@@ -62,7 +62,7 @@ func TestFreezeUserHoldsOnePersonOnce(t *testing.T) {
 	}
 }
 
-func TestLoadConfigChecksTheAlertSecretAndTheGeoIPFile(t *testing.T) {
+func TestLoadConfigChecksSecretsAndTheGeoIPFile(t *testing.T) {
 	junk := filepath.Join(t.TempDir(), "country.mmdb")
 	if err := os.WriteFile(junk, []byte("not a database"), 0o600); err != nil {
 		t.Fatal(err)
@@ -74,6 +74,8 @@ func TestLoadConfigChecksTheAlertSecretAndTheGeoIPFile(t *testing.T) {
 		{"no secret", "IGLU_ALERT_WEBHOOK_SECRET", "", false},
 		{"a short secret", "IGLU_ALERT_WEBHOOK_SECRET", "hunter2", true},
 		{"a long secret", "IGLU_ALERT_WEBHOOK_SECRET", strings.Repeat("x", 32), false},
+		{"no collaboration key", "IGLU_COLLAB_KEY", "", false},
+		{"a short collaboration key", "IGLU_COLLAB_KEY", "hunter2", true},
 		{"a missing file", "GEOIP_DATABASE_FILE", junk + ".gone", true},
 		{"another kind of file", "GEOIP_DATABASE_FILE", junk, true},
 	} {

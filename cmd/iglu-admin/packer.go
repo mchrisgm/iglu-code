@@ -410,6 +410,9 @@ func (b *packerBuild) gatherLinux(work, iglu string) (map[string][]byte, error) 
 	sources := []string{
 		filepath.Join(b.repo, "deploy", "template", "provision.sh"),
 		filepath.Join(b.repo, "deploy", "template", "iglu-hooks", "pre-commit"),
+		filepath.Join(b.repo, "deploy", "template", "collab", "patch.mjs"),
+		filepath.Join(b.repo, "deploy", "template", "collab", "guard.js"),
+		filepath.Join(b.repo, "deploy", "template", "collab", "room.js"),
 		filepath.Join(b.repo, "clients", "iglu_data", "iglu_data.py"),
 		filepath.Join(b.repo, "bin", "iglu-agent"),
 		filepath.Join(b.repo, "bin", "iglu-data"),

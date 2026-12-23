@@ -1236,7 +1236,8 @@ export interface paths {
         };
         /**
          * Open a running igloo's workspace.
-         * @description For the igloo's owner, while it runs (spec §20): mints a one-time
+         * @description For the igloo's owner, support staff with access to it, and the guests
+         *     of its live session, while it runs (spec §12.19, §20): mints a one-time
          *     workspace ticket that lasts 30 seconds and is bound to the person,
          *     their session, the igloo and the browser's User-Agent, and redirects
          *     to the workspace host (`https://<short id>.<IGLU_WORKSPACE_DOMAIN>/`,
@@ -11771,6 +11772,190 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/collab-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who works or watches in an igloo with its owner, and what the owner may invite to.
+         * @description Only for the igloo's owner (spec §12.19); anyone else gets 404. `mode`
+         *     is what their policies and the igloo's own setting allow, and `why`
+         *     says in words why it is `off`. `requests` are invitations to people
+         *     in none of the owner's groups that wait for their ticket, or that one
+         *     approved in the last week.
+         */
+        get: operations["getIglooCollab"];
+        put?: never;
+        /**
+         * Invite people into a running igloo, to watch or to work in it.
+         * @description Only for the igloo's owner (spec §12.19). Opens a session unless one
+         *     is open; it lasts `collab.max_minutes` at most. Everyone must be
+         *     within `collab.audience`, active, and across no information barrier
+         *     from the owner or another guest. Inviting someone again gives them the
+         *     new role and time. They are told, with a link to join. Where
+         *     invitations outside the owner's groups are decided in a ticket (spec
+         *     §13.5), those wait and need a `reason`. 403 `tutorials` is for an owner with
+         *     `locked_tutorials`. 422 says what is wrong.
+         *     Audited as `collab.invite`, or `collab.request` for one that waits.
+         */
+        post: operations["inviteToIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/collab-sessions/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The people an igloo's owner may invite into it, by name.
+         * @description Only for the igloo's owner, 20 at most. `outside` marks those in none
+         *     of the owner's groups, whose invitation can need approval. People
+         *     across an information barrier from the owner or a guest are left out.
+         */
+        get: operations["listCollabPeople"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/collab-requests/{invitation}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take back an invitation that waits for its ticket.
+         * @description Only for the igloo's owner. Audited as `collab.request_withdraw`.
+         */
+        delete: operations["withdrawCollabRequest"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/collab-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The sessions the caller is invited into, in other people's igloos. */
+        get: operations["listCollabSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/collab-sessions/{session}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One session, for the igloo's owner and its guests. */
+        get: operations["getCollabSession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/collab-sessions/{session}/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Join a session as one of its guests.
+         * @description From then on the guest may open what `apps` lists, as themselves, until
+         *     `you.ends_at`. Someone who left may join again. Audited as
+         *     `collab.join`.
+         */
+        post: operations["joinCollabSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/collab-sessions/{session}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End a session for everyone.
+         * @description Only for the igloo's owner. Audited as `collab.end`.
+         */
+        post: operations["endCollabSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/collab-sessions/{session}/participants/{user}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change what a guest may do.
+         * @description Only for the igloo's owner. It takes effect at once; what the guest has
+         *     open is closed and opens again in the new role. Audited as
+         *     `collab.role`.
+         */
+        put: operations["setCollabRole"];
+        post?: never;
+        /**
+         * Take a guest out of a session, or leave it.
+         * @description The igloo's owner removes anyone; what they have open closes. A guest
+         *     gives their own id to leave, and may join again while their time lasts,
+         *     or to turn the invitation down. Whoever holds `igloos.control` for the
+         *     owner may take out a guest who is in. Audited as `collab.remove` or
+         *     `collab.leave`.
+         */
+        delete: operations["removeCollabGuest"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/shared-with-me": {
         parameters: {
             query?: never;
@@ -12725,7 +12910,7 @@ export interface components {
          * @description A kind of request that can become tickets.
          * @enum {string}
          */
-        TicketKind: "access_request" | "data_access_request" | "download_request" | "transfer" | "change_request" | "template_publish" | "barrier_crossing" | "problem_report";
+        TicketKind: "access_request" | "data_access_request" | "download_request" | "transfer" | "change_request" | "template_publish" | "barrier_crossing" | "problem_report" | "collab_invite";
         /** @description What one kind of request becomes in a ticketing tool (spec §13.5). */
         TicketMapping: {
             kind: components["schemas"]["TicketKind"];
@@ -13735,15 +13920,15 @@ export interface components {
         LiveSession: {
             /**
              * Format: uuid
-             * @description The id of a tunnel, an SSH connection or a desktop, for ending it. Browser sessions have none.
+             * @description The id of a tunnel, an SSH connection, a desktop or a collaboration session, for ending it. Browser sessions have none.
              */
             id?: string;
             /** @enum {string} */
-            kind: "browser" | "tunnel" | "ssh" | "desktop";
+            kind: "browser" | "tunnel" | "ssh" | "desktop" | "collaboration";
             /** Format: uuid */
             userId: string;
             user: string;
-            /** @description The workspace app, for a tunnel its port or site, and `SSH` for an SSH connection. */
+            /** @description The workspace app, for a tunnel its port or site, `SSH` for an SSH connection, and for a guest in a collaboration session `watch` or `pair`. */
             app: string;
             /** Format: date-time */
             since: string;
@@ -18899,7 +19084,7 @@ export interface components {
             actor: components["schemas"]["NamedRef"];
             other: components["schemas"]["NamedRef"];
             /** @enum {string} */
-            purpose: "inspect" | "approve" | "find" | "membership" | "site_view" | "site_share" | "share" | "share_view" | "transfer";
+            purpose: "inspect" | "approve" | "find" | "membership" | "site_view" | "site_share" | "share" | "share_view" | "collaborate" | "transfer";
             /** Format: date-time */
             at: string;
         };
@@ -19546,6 +19731,86 @@ export interface components {
             truncated: boolean;
             text: string;
         };
+        /**
+         * @description Watch only, or work in the igloo too (spec §12.19).
+         * @enum {string}
+         */
+        CollabRole: "watch" | "pair";
+        CollabGuest: {
+            /** Format: uuid */
+            user_id: string;
+            name: string;
+            /**
+             * @description What they may do now: the role they were invited in, held to the
+             *     owner's policies.
+             * @enum {string}
+             */
+            role: "off" | "watch" | "pair";
+            invited_role: components["schemas"]["CollabRole"];
+            /** @description Whether they may open terminals (`collab.pair_terminal`). */
+            terminal: boolean;
+            joined: boolean;
+            /** @description The owner's policies or an information barrier keep them out now. */
+            blocked: boolean;
+            /** Format: date-time */
+            ends_at: string;
+        };
+        /**
+         * @description An igloo others are invited into (spec §12.19). A guest sees the others
+         *     who have joined; the owner sees everyone invited.
+         */
+        CollabSession: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            igloo_id: string;
+            igloo_name: string;
+            owner: components["schemas"]["NamedRef"];
+            /** @description Whether the caller owns the igloo. */
+            mine: boolean;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            ends_at: string;
+            guests: components["schemas"]["CollabGuest"][];
+            /** @description What the caller may open in the igloo once they have joined, its default first; files is the read-only viewer. Only for a guest. */
+            apps?: ("vscode" | "jupyterlab" | "terminal" | "desktop" | "files")[];
+            you?: components["schemas"]["CollabGuest"];
+        };
+        /** @description An invitation to someone in none of the owner's groups, which a ticket decides (spec §13.5). */
+        CollabRequest: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            user_id: string;
+            name: string;
+            role: components["schemas"]["CollabRole"];
+            minutes: number;
+            reason: string;
+            /** @enum {string} */
+            status: "pending" | "approved";
+            /** Format: date-time */
+            created_at: string;
+            ticket?: components["schemas"]["RequestTicket"];
+        };
+        IglooCollab: {
+            /** @enum {string} */
+            mode: "off" | "watch" | "pair";
+            /** @description Why nobody can be invited, when `mode` is off. */
+            why?: string;
+            /** @enum {string} */
+            audience: "same_group" | "any_user";
+            /** @description Guests who work in the igloo may open terminals. */
+            terminals: boolean;
+            max_minutes: number;
+            max_guests: number;
+            /** @description Invitations outside the owner's groups wait for a ticket. */
+            approval: boolean;
+            /** @description Tutorials still to pass before inviting anyone (`collab.require_tutorials`, spec §29.3). */
+            locked_tutorials: components["schemas"]["GateTutorial"][];
+            session?: components["schemas"]["CollabSession"];
+            requests: components["schemas"]["CollabRequest"][];
+        };
         /** @description Someone an igloo's files are shared with (spec §12.14). */
         IglooShare: {
             /** Format: uuid */
@@ -19576,8 +19841,11 @@ export interface components {
         SharedView: {
             /** Format: uuid */
             id: string;
-            /** @enum {string} */
-            kind: "share" | "support";
+            /**
+             * @description guest is a live session that the caller joined (spec §12.19), by its id.
+             * @enum {string}
+             */
+            kind: "share" | "support" | "guest";
             /**
              * @description view shows files; workspace, for support, opens the igloo's apps too.
              * @enum {string}
@@ -19900,6 +20168,11 @@ export interface components {
                 cwd: string;
                 exit_code: number;
                 command: string;
+                /**
+                 * Format: uuid
+                 * @description Who typed it, in a terminal of a guest's or of support staff's own. Absent for the igloo's own terminals.
+                 */
+                session_user?: string;
             }[];
             /** @description How many commands the agent could not keep while Iglu did not answer. Audited as `igloo.commands_lost`. */
             lost?: number;
@@ -19967,8 +20240,12 @@ export interface components {
             /** @description The igloo's name at the time. */
             igloo_name: string;
             /** Format: uuid */
-            user_id: string;
+            owner_id: string;
             /** @description The igloo's owner at the time. */
+            owner_name: string;
+            /** Format: uuid */
+            user_id: string;
+            /** @description Who typed it: the owner, or a guest or support staff in a terminal of their own. */
             user_name: string;
             /** @description The terminal. */
             tty: string;
@@ -20354,6 +20631,9 @@ export interface components {
         SharedViewId: string;
         /** @description Relative to the igloo's work folder; empty for the folder itself. */
         WorkPath: string;
+        CollabSessionId: string;
+        /** @description The guest's user id. */
+        CollabGuestId: string;
         IglooId: string;
         TeamTemplateId: string;
         TemplateVersionName: string;
@@ -26672,7 +26952,7 @@ export interface operations {
     listCommandEvents: {
         parameters: {
             query: {
-                /** @description The user ID of the igloo's owner at the time. Needed without `igloo`. */
+                /** @description The user ID of who typed them. Needed without `igloo`. */
                 user?: string;
                 /** @description An igloo's ID, also one that is deleted. Needed without `user`. */
                 igloo?: string;
@@ -39178,6 +39458,276 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    getIglooCollab: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session, if one is open, and what may be offered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IglooCollab"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    inviteToIgloo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    user_ids: string[];
+                    role: components["schemas"]["CollabRole"];
+                    minutes: number;
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Invited, or asked for. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IglooCollab"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listCollabPeople: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The people. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        people: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            outside: boolean;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    withdrawCollabRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+                invitation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Taken back. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listCollabSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sessions they may join now or are in. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        sessions: components["schemas"]["CollabSession"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    getCollabSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session: components["parameters"]["CollabSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollabSession"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    joinCollabSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session: components["parameters"]["CollabSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller is in the session. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollabSession"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    endCollabSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session: components["parameters"]["CollabSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ended. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    setCollabRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session: components["parameters"]["CollabSessionId"];
+                /** @description The guest's user id. */
+                user: components["parameters"]["CollabGuestId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    role: components["schemas"]["CollabRole"];
+                };
+            };
+        };
+        responses: {
+            /** @description The session as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollabSession"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    removeCollabGuest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session: components["parameters"]["CollabSessionId"];
+                /** @description The guest's user id. */
+                user: components["parameters"]["CollabGuestId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description They are out. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
     listSharedWithMe: {
         parameters: {
             query?: never;
@@ -39213,7 +39763,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The share or support access. */
+            /** @description The share, the support access, or the live session the caller joined (spec §12.19). */
             200: {
                 headers: {
                     [name: string]: unknown;

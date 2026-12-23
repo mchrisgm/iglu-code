@@ -177,7 +177,7 @@ HAVING count(DISTINCT regexp_replace(e.event_id, '-[0-9]+$', '')) > @threshold::
 -- command in lower case, with one space for each run of them and none around
 -- a pipe.
 WITH c AS (
-    SELECT e.id, e.igloo_id, e.user_id, e.received_at, regexp_replace(regexp_replace(lower(e.command), '\s+', ' ', 'g'), ' ?\| ?', '|', 'g') AS command
+    SELECT e.id, e.igloo_id, coalesce(e.session_user_id, e.user_id)::uuid AS user_id, e.received_at, regexp_replace(regexp_replace(lower(e.command), '\s+', ' ', 'g'), ' ?\| ?', '|', 'g') AS command
     FROM command_events e WHERE e.received_at > @since
 )
 SELECT c.igloo_id, c.user_id, count(DISTINCT c.id)::float8 AS value, max(c.received_at)::timestamptz AS last, array_agg(DISTINCT k)::text[] AS keywords

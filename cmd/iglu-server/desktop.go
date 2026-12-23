@@ -17,6 +17,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/guac"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/tunnel"
 	"github.com/mchrisgm/iglu-code/internal/workers"
 	"github.com/mchrisgm/iglu-code/internal/workspace"
@@ -32,7 +33,10 @@ func newDesktops(ctx context.Context, cfg config, pool *pgxpool.Pool, decode atr
 	}
 	d := desktop.New(pool)
 	d.Igloos, d.Tunnels, d.Log = records, tunnels, log.Write
-	d.May, d.Session, d.CheckFile = workspaces.Opens, sessions.SessionByKey, files.CheckDirect
+	d.May = func(ctx context.Context, session identity.Session, ig store.Igloo) (workspace.Visitor, bool, error) {
+		return workspaces.Visits(ctx, session, ig, desktop.App)
+	}
+	d.Session, d.CheckFile = sessions.SessionByKey, files.CheckDirect
 	practice := ""
 	if cfg.mock {
 		ln, err := net.Listen("tcp", "127.0.0.1:0")

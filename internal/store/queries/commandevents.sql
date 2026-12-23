@@ -1,9 +1,16 @@
 -- name: AddCommandEvents :execrows
--- Stores a report of typed commands (spec §12.13).
-INSERT INTO command_events (id, igloo_id, igloo_name, user_id, at, received_at, tty, cwd, exit_code, command)
-SELECT t.id, @igloo_id, @igloo_name, @user_id, least(t.at, now()), now(), t.tty, t.cwd, t.exit_code, t.command
+-- Stores a report of typed commands (spec §12.13). The report says who typed
+-- one in a terminal of their own (spec §12.19, §20), which counts only for
+-- someone whom the audit log knows in the igloo; it is the owner's otherwise.
+INSERT INTO command_events (id, igloo_id, igloo_name, user_id, session_user_id, at, received_at, tty, cwd, exit_code, command)
+SELECT t.id, @igloo_id, @igloo_name, @user_id,
+       (SELECT a.actor_user_id FROM audit_events a JOIN users u ON u.id = a.actor_user_id
+        WHERE a.target_type = 'igloo' AND a.target_id = CAST(CAST(@igloo_id AS uuid) AS text) AND a.actor_user_id = t.typed_by
+          AND a.action IN ('collab.join', 'support_access.start') AND a.outcome = 'success' AND a.ts > now() - interval '30 days' LIMIT 1),
+       least(t.at, now()), now(), t.tty, t.cwd, t.exit_code, t.command
 FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@ats::timestamptz[]) AS at, unnest(@ttys::text[]) AS tty,
-             unnest(@cwds::text[]) AS cwd, unnest(@exit_codes::smallint[]) AS exit_code, unnest(@commands::text[]) AS command) t
+             unnest(@cwds::text[]) AS cwd, unnest(@exit_codes::smallint[]) AS exit_code, unnest(@commands::text[]) AS command,
+             unnest(@typed_by::uuid[]) AS typed_by) t
 ON CONFLICT DO NOTHING;
 
 -- name: CommandsReceived :one
@@ -11,11 +18,11 @@ ON CONFLICT DO NOTHING;
 SELECT count(*) FROM command_events WHERE igloo_id = @igloo_id AND received_at > @since;
 
 -- name: CommandEvents :many
--- A command auditor's read (spec §12.13): one person's, one igloo's or both,
--- newest first, before another command.
-SELECT e.*, u.display_name AS user_name
-FROM command_events e JOIN users u ON u.id = e.user_id
-WHERE (sqlc.narg(user_id)::uuid IS NULL OR e.user_id = sqlc.narg(user_id))
+-- A command auditor's read (spec §12.13): what one person typed, in one igloo
+-- or both, newest first, before another command.
+SELECT e.*, u.display_name AS owner_name, coalesce(t.display_name, u.display_name) AS user_name
+FROM command_events e JOIN users u ON u.id = e.user_id LEFT JOIN users t ON t.id = e.session_user_id
+WHERE (sqlc.narg(user_id)::uuid IS NULL OR (e.user_id = sqlc.narg(user_id) AND e.session_user_id IS NULL) OR e.session_user_id = sqlc.narg(user_id))
   AND (sqlc.narg(igloo_id)::uuid IS NULL OR e.igloo_id = sqlc.narg(igloo_id))
   AND e.at >= @from_at AND e.at < @to_at
   AND (sqlc.narg(before)::uuid IS NULL OR (e.at, e.id) < (SELECT b.at, b.id FROM command_events b WHERE b.id = sqlc.narg(before)))
@@ -26,7 +33,7 @@ LIMIT @max_rows;
 DELETE FROM command_events WHERE id IN (
     SELECT e.id FROM command_events e
     WHERE e.received_at < @before
-      AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND (h.id = e.igloo_id OR h.owner_id = e.user_id))
+      AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND (h.id = e.igloo_id OR h.owner_id IN (e.user_id, e.session_user_id)))
     LIMIT @max_rows);
 
 -- name: CommandIgloos :many
@@ -46,7 +53,7 @@ WITH RECURSIVE newest AS (
 SELECT n.igloo_id, n.igloo_name, u.display_name AS owner_name
 FROM recorded n JOIN users u ON u.id = n.user_id
 WHERE strpos(lower(n.igloo_name), lower(@q::text)) > 0
-  AND (sqlc.narg(user_id)::uuid IS NULL OR n.igloo_id IN (SELECT e.igloo_id FROM command_events e WHERE e.user_id = sqlc.narg(user_id)
+  AND (sqlc.narg(user_id)::uuid IS NULL OR n.igloo_id IN (SELECT e.igloo_id FROM command_events e WHERE e.user_id = sqlc.narg(user_id) OR e.session_user_id = sqlc.narg(user_id)
        UNION SELECT d.igloo_id FROM desktop_sessions d WHERE sqlc.narg(user_id) IN (d.owner_id, d.user_id)))
 ORDER BY n.igloo_name, n.igloo_id
 LIMIT 50;

@@ -18,7 +18,9 @@ get around it:
 - by running commands from a script, a notebook, an editor task, a [job](jobs.md), or as an
   argument of `ssh`. Only what is typed at a bash or zsh prompt is recorded, also over the
   [SSH gateway](local-editor.md), and never what is typed into another program, such as a database
-  client.
+  client;
+- by reporting a command as if it came from another terminal. A [guest](collaboration.md) with a terminal could have one recorded under
+  somebody else's name that way.
 
 Someone with administrator rights in the igloo (`features.sudo`) can also remove the hook. The
 agent puts it back within 10 seconds, but could be stopped the same way. For what an igloo can reach, rely on the
@@ -51,7 +53,9 @@ The person sees it:
 
 ## What is recorded
 
-For each command: the line as typed, when it started, the folder, the terminal and the exit code.
+For each command: the line as typed, when it started, the folder, the terminal and the exit code, and who typed it: the owner, or
+a [guest](collaboration.md) or a member of [support staff](sharing.md#support-access) in a terminal of their own. The agent
+sees whose terminal it is by the process it belongs to, which the person in it cannot change.
 Lines that start with a space are recorded too, and stay out of the shell's own history as the
 person asked. The igloo's agent sends them every 10 seconds, or sooner after 50 commands.
 

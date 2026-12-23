@@ -18,6 +18,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
+	"github.com/mchrisgm/iglu-code/internal/collab"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/notify"
@@ -191,6 +192,9 @@ func (s *Server) sharedView(v sharing.View) (SharedView, error) {
 		out.Opens = v.Level == sharing.LevelWorkspace && v.Igloo.Status == "running" // as workspace.Open asks
 		return out, nil
 	}
+	if v.Kind == kindGuest { // a session is over when its igloo stops
+		return out, nil
+	}
 	on, err := s.sharing.StartsIgloo()
 	out.Starts = on && v.State() == sharing.Saved && startable(v)
 	return out, err
@@ -241,13 +245,34 @@ func (s *Server) viewOfMine(ctx context.Context, id string, opening bool) (v sha
 	}
 	v, err = s.sharing.View(ctx, session.UserID, id, opening)
 	if errors.Is(err, sharing.ErrNotFound) {
-		return v, false, nil
+		return s.guestView(ctx, session.UserID, id, opening)
 	}
 	if err != nil {
 		return v, false, err
 	}
 	found, err = s.looksInto(ctx, session, v, opening)
 	return v, found, err
+}
+
+// kindGuest is a sharing.View of an igloo whose live session the person joined.
+const kindGuest = "guest"
+
+// guestView shows a guest of the live session with the id its igloo's files,
+// where their invitation has them (spec §12.19).
+func (s *Server) guestView(ctx context.Context, user, id string, opening bool) (v sharing.View, found bool, err error) {
+	if s.collab == nil {
+		return v, false, nil
+	}
+	x, err := s.collab.Get(ctx, user, id, opening)
+	if errors.Is(err, collab.ErrNotFound) {
+		return v, false, nil
+	}
+	if err != nil {
+		return v, false, err
+	}
+	a, in, err := s.collab.Guest(ctx, user, x.Igloo.ID)
+	v = sharing.View{ID: x.ID, Kind: kindGuest, Level: sharing.LevelView, Igloo: x.Igloo, Owner: x.Owner, CreatedAt: x.StartedAt, ExpiresAt: a.EndsAt}
+	return v, in && slices.Contains(a.Apps, collab.FilesApp), err
 }
 
 // GetSharedView is one of the igloos the caller may look into.
@@ -416,9 +441,12 @@ func (s *Server) fileSeen(ctx context.Context, v sharing.View, f agentapi.FileCo
 	e := s.adminEvent(ctx)
 	e.Action, e.TargetType, e.TargetID, e.Outcome = "share.view", "igloo", v.Igloo.ID.String(), audit.Success
 	e.Details = map[string]any{"owner": v.Igloo.OwnerID.String(), "path": f.Path, "bytes": f.Size}
-	if v.Kind == sharing.KindSupport {
+	switch v.Kind {
+	case sharing.KindSupport:
 		e.Action, e.Details["session_id"] = "support_access.view", v.ID
-	} else {
+	case kindGuest:
+		e.Action, e.Details["session_id"] = "collab.view", v.ID
+	default:
 		e.Details["share_id"] = v.ID
 	}
 	if s.audit != nil {

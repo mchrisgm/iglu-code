@@ -53,6 +53,7 @@ CLIENTS=${CLIENTS:-$HERE/bin/clients}
 VSIX=$CLIENTS/iglu.vsix
 ADDIN=$CLIENTS/igluaddin.tar.gz
 HOOKS=$HERE/deploy/template/iglu-hooks/pre-commit
+COLLAB=$HERE/deploy/template/collab # Iglu's changes to the shared editor (spec §12.19)
 WHEEL=$(find "$CLIENTS" -maxdepth 1 -name 'jupyterlab_iglu-*-py3-none-any.whl' 2>/dev/null | sort -V | tail -n 1)
 { [ -r "$VSIX" ] && [ -r "$ADDIN" ] && [ -n "$WHEEL" ]; } || die "no editor integrations in $CLIENTS; run make clients first"
 RUNTIMES=${RUNTIMES:-}
@@ -112,7 +113,7 @@ done
 printf 'FLAVOUR=%s\nIGLU_URL=%s\nBUILD_ID=%s\nGPU_DRIVER=%s\n' "$FLAVOUR" "$IGLU_URL" "$BUILD_ID" "${GPU_DRIVER:-}" >"$WORK/build.env"
 printf '%s\n' "$KEY" >"$WORK/enrol.key"
 pct exec "$VMID" -- install -d -m 0700 /root/iglu-build
-for f in "$WORK/build.env" "$WORK/enrol.key" "$PROVISION" "$AGENT" "$CA" "$VSIX" "$ADDIN" "$WHEEL" "$HOOKS" "$DATA_HELPER" "$DATA_MODULE"; do
+for f in "$WORK/build.env" "$WORK/enrol.key" "$PROVISION" "$AGENT" "$CA" "$VSIX" "$ADDIN" "$WHEEL" "$HOOKS" "$COLLAB/patch.mjs" "$COLLAB/guard.js" "$COLLAB/room.js" "$DATA_HELPER" "$DATA_MODULE"; do
 	name=$(basename "$f")
 	[ "$f" = "$CA" ] && name=iglu-internal-ca.pem
 	[ "$f" = "$AGENT" ] && name=iglu-agent

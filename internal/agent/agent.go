@@ -80,6 +80,8 @@ type Server struct {
 	// StopDev ends the dev user's programs (StopDev outside tests), before
 	// sanitise removes what they write.
 	StopDev func(ctx context.Context) error
+	// Guests runs what guests and support staff have of their own (spec §12.19).
+	Guests *Guests
 	// SSH is the igloo's SSH server for Iglu's gateway (spec §26.3).
 	SSH *SSH
 	// Jobs runs jobs (spec §23).
@@ -224,6 +226,8 @@ func (s *Server) linuxRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /apps/apply", s.applyApps)
 	mux.HandleFunc("POST /editor", s.setEditor)
 	mux.HandleFunc("POST /hooks/apply", s.applyHooks)
+	mux.HandleFunc("POST /collab", s.setCollab)
+	mux.HandleFunc("POST /collab/connect", s.collabConnect)
 	mux.HandleFunc("GET /gpu", s.gpu)
 	mux.HandleFunc("POST /sanitise", s.sanitise)
 	mux.HandleFunc("GET /shared/log", s.sharedLog)
@@ -253,7 +257,7 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 		st.Apps = s.Apps.lastStates(r.Context())
 	}
 	st.KeptWorkingAt, st.EditorHash, st.HooksHash, st.HookBlocks = s.keptWorking(), s.editorHash(), s.hooksHash(), s.hookBlocks()
-	st.SecretEvents = s.secretEvents()
+	st.SecretEvents, st.CollabHash = s.secretEvents(), s.Guests.Hash()
 	if s.Jobs != nil {
 		st.Jobs = s.Jobs.going()
 	}

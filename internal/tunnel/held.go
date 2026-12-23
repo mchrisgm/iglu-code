@@ -25,10 +25,26 @@ type Held struct {
 // The caller has checked that they may use it; check asks that again while it is
 // open, and answers with Refuse or End. Refusal says why it failed when it is
 // the person's to know. record is as in Serve; when ctx ends, so does the
-// connection.
-func (s *Service) OpenDesktop(ctx context.Context, user pgtype.UUID, ig store.Igloo, check func(ctx context.Context) error, record func(ctx context.Context, opened bool, t Tunnel)) (*Held, error) {
-	h := &held{Tunnel: Tunnel{UserID: user.String(), Kind: KindDesktop}, check: check}
-	return s.hold(ctx, &s.desktops, h, "desktops", ig, store.InsertTunnelParams{UserID: user}, record)
+// connection. With joins it is one more view of the desktop with that id, and
+// ends with it (spec §12.19).
+func (s *Service) OpenDesktop(ctx context.Context, user pgtype.UUID, ig store.Igloo, joins pgtype.UUID, check func(ctx context.Context) error, record func(ctx context.Context, opened bool, t Tunnel)) (*Held, error) {
+	h := &held{Tunnel: Tunnel{UserID: user.String(), Kind: KindDesktop}, check: check, joined: joins}
+	return s.hold(ctx, &s.desktops, h, "desktops", ig, store.InsertTunnelParams{UserID: user, JoinedID: joins}, record)
+}
+
+// Share lets others join the desktop, by the gateway's own id of it.
+func (x *Held) Share(ctx context.Context, gateway string) error {
+	return store.New(x.c.s.pool).ShareDesktop(ctx, store.ShareDesktopParams{ID: x.h.id, GatewayID: gateway})
+}
+
+// endViews ends the views of a desktop that closed. Those that another server
+// holds end with its next Pass.
+func (s *Service) endViews(desktop pgtype.UUID) {
+	for h, c := range s.open() {
+		if h.joined == desktop {
+			c.cut(h, OwnerLeft)
+		}
+	}
 }
 
 // hold opens h, a connection to ig of the many that seats has room for.
@@ -108,6 +124,7 @@ func (x *Held) Why() string {
 func (x *Held) Close(why string) {
 	x.End(why)
 	x.c.s.leave(x.c)
+	x.c.s.endViews(x.h.id)
 	x.leave()
 }
 

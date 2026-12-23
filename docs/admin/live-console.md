@@ -85,6 +85,9 @@ people's [own editors and terminals](local-editor.md) in the same way. **Close t
 
 **Running jobs** counts an igloo's jobs that run now; point at it for their names.
 
+The drawer also lists who is [invited into the igloo](collaboration.md) and joined, and as what. **Take out** removes someone until the
+owner invites them again, and needs `igloos.control`. The audit log has it as `collab.remove`.
+
 **Support access** in an igloo's drawer lets support staff look at its files, or open its
 workspace after a second admin agrees ([sharing and support access](sharing.md#support-access)).
 
@@ -95,9 +98,7 @@ follow what you may see on the Alerts page. Without `alerts.read` there is no tr
 For an igloo with a [graphics card](gpu.md), **GPU** says how many it has and how busy they are. On a shared
 card that includes what other igloos do. A slice shows no use, as NVIDIA does not measure it.
 
-Not shown yet, because the features behind them are not built: desktop
-and collaboration sessions (and killing them)
-([#322](https://github.com/mchrisgm/iglu-code/issues/322)).
+Open [desktops of Windows igloos](windows-igloos.md) are in the drawer too, with who looks at each. **Close desktop** needs `igloos.control`.
 
 ## How it is sampled
 

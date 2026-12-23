@@ -72,6 +72,18 @@ func (s *Service) Makes(ctx context.Context, kind string) (bool, error) {
 	return c.Enabled, err
 }
 
+// For says of one kind whether requests become tickets just now, and whether
+// only those decide them.
+func (s *Service) For(kind string) func(ctx context.Context) (makes, decides bool, err error) {
+	return func(ctx context.Context) (makes, decides bool, err error) {
+		if makes, err = s.Makes(ctx, kind); err != nil || !makes {
+			return false, false, err
+		}
+		decides, err = s.Decides(ctx, kind)
+		return makes, decides, err
+	}
+}
+
 // Exempt says whether changes of a kind get no ticket and are decided in Iglu
 // alone: those to ticketing itself, so that a broken tool cannot keep Iglu from
 // being set right (D-715). The view ticket_requests leaves the same ones out.
