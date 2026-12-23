@@ -63,6 +63,18 @@ To share something you run in the igloo:
 4. **Host it**, then copy the address from the site's page. It works on the firm's network
    only.
 
+To let a colleague read your files, choose **Share…** under **Sharing** on the igloo's page, if your
+firm allows it. Find the person by name, choose for how many days, and add a message if you like.
+
+- They can read the files in your work folder and its last commits, while the igloo runs. They
+  cannot change, run or download anything.
+- `.git` folders, `.env` files, and names your firm keeps back, such as keys and password files, are
+  not shown. A password inside another file is, so look before you share.
+- The list shows when each person last opened a file. **Stop sharing** ends it at once.
+
+Your firm's support staff can look at an igloo to help its owner, for two hours at most. You get a
+notice with who it is and why.
+
 VS Code and JupyterLab in your igloo have an **Iglu** panel with the same things: your data
 sources with ready snippets and **Test connection**, the ports your apps listen on, your
 sites, your required tutorials and Help. Anything that changes something, such as naming a
@@ -184,11 +196,19 @@ A repository without the file but with a `.devcontainer/devcontainer.json` works
 extensions, `postCreateCommand` and `forwardPorts`, and says which other keys it ignores.
 
 ## Shared with me
-<!-- routes: /shared -->
+<!-- routes: /shared /shared/* -->
 
-**Shared with me** lists the sites other people host that you may open, with who owns each.
-A site is there while its owner shares it with you; search finds it too. Shared files are not
-part of Iglu yet.
+**Shared with me** lists what other people let you see, with who owns each.
+
+- **Igloos** are work folders you may read. Open one to browse its files, or choose **Commits** for
+  the last 20 commits of a repository in it. You cannot change, run or download anything, and the
+  owner can see when you last opened a file. A file over 2 MB shows only its beginning, and one
+  that is not text shows only its size and date.
+- If the igloo is saved, its owner must start it first. Some firms let your visit start it, which
+  takes a minute or two.
+- **Sites** are apps and folders others host. Search finds them too.
+
+A share ends on the day its owner chose, or when they stop it.
 
 ## Projects
 <!-- routes: /projects /projects/* -->

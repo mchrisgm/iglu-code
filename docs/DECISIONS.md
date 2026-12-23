@@ -10971,6 +10971,60 @@ flags of an unprivileged container; and a container takes new flags only when it
   not tried against the real GitHub or Azure DevOps. Mock mode has a repository in memory,
   where a colleague edits a group after Iglu's first commit.
 
+## D-703: Who an igloo is shared with, and for how long (§12.14)
+
+- **Policies let nobody share until one says so**, as for every other way data moves. `share_max_days` has
+  no default in the spec: 0 or nothing means the usual 7 days.
+- **Everyone is not a group two people have in common.** Otherwise `same_group` would mean `any_user`.
+- **A share holds to the rules of today.** The owner's policies, the group in common, barriers and
+  suspensions are read again at every request, so nobody has to clean up after a change.
+- **The refusal does not say why**: "You cannot share this igloo with that person" is the same for a
+  suspended account, another group and a barrier. The search leaves such people out.
+- **Sharing again with the same person starts the share anew.** Two shares with one person would have
+  two dates, and stopping one would seem not to work.
+- **The owner sees when each person last opened a file**, not which one. The audit log has the paths.
+- **Opening a share starts a saved igloo once for each time the page is loaded**, or a visitor's open tab would
+  bring back an igloo its owner has just saved.
+
+## D-704: What the viewer never shows (§12.14)
+
+- **More than the spec's list:** all of `.git` and any `x.git`, where it names `.git/config`. Hooks and
+  stored credentials there can hold tokens too.
+- **`SHARE_DENY_GLOBS` starts with the names common tools keep credentials under.** The spec gives no value.
+  An empty start would share `id_rsa` on the first day. Letter case is ignored, and a hidden folder hides what
+  is in it.
+- **`[` and `\` are refused in a pattern.** One that cannot be read would have to hide everything.
+- **A hidden name is answered as one that does not exist.** The listing leaves it out.
+- **The server filters, not the agent.** A change of the list then holds at once for every igloo.
+- **The agent has endpoints of its own for the view**, where the spec names `GET /files` and `GET /file`. Those
+  show the home folder to other callers, and an agent from before this change would answer them for a share.
+- **Links are not followed at all**, so the check on where one leads cannot be raced.
+- **Names decide, contents do not.** Looking for secrets in every file someone opens would be slow, and
+  would seem to promise more than it can keep. The guide says so.
+- **Colours stop at 200,000 characters.** A longer file is shown plain, since every coloured word is an
+  element of the page.
+
+## D-705: Support access (§20)
+
+- **Reading files needs `igloos.support_access`**, for owners within the role's reach, a reason and a recent
+  sign-in. It is the same viewer, with the same hidden names, as a share.
+- **The workspace always waits for a second admin**, also where change approval is off, because §20 asks for
+  one. The time runs from the approval. There is no emergency way round it: quarantine and the forensic viewer
+  are for that.
+- **"Requires `admin`" means the role for the whole organisation.** Someone who administers one group cannot
+  become everyone's colleague.
+- **"Flagged `security_investigation` by `security`"** needs `forensics.export` on top of
+  `igloos.support_access`. The `security` role has the first and not the second in §4.1's table, and security
+  has a viewer of its own for igloos in quarantine.
+- **A security investigation of a workspace is refused when the owner can read change requests.** They would
+  find it among them. Their files can still be looked at.
+- **Support staff get no downloads and none of the owner's ports.** They come to look and repair. The rest
+  of the workspace is the owner's, since code-server has no read-only mode.
+- **Open windows are checked every 30 seconds**, and close when the time is up, the role is gone or a barrier
+  came between.
+- **Commands typed there are recorded as the owner's** until row 22 brings `IGLU_SESSION_USER`: the apps run
+  as one user in one igloo. The audit log says who had the workspace open.
+
 ## D-814: Which repositories may set igloos up, and what counts as the file (§11.1)
 
 - **Trust is a list of names, empty at first.** `source.trusted_repo_patterns` holds globs over the

@@ -84,9 +84,12 @@ people's [own editors and terminals](local-editor.md) in the same way. **Close t
 
 **Running jobs** counts an igloo's jobs that run now; point at it for their names.
 
+**Support access** in an igloo's drawer lets support staff look at its files, or open its
+workspace after a second admin agrees ([sharing and support access](sharing.md#support-access)).
+
 Not shown yet, because the features behind them are not built: desktop
-and collaboration sessions (and killing them), alerts, GPU utilisation and
-support access ([#322](https://github.com/mchrisgm/iglu-code/issues/322)).
+and collaboration sessions (and killing them), alerts and GPU utilisation
+([#322](https://github.com/mchrisgm/iglu-code/issues/322)).
 
 ## How it is sampled
 

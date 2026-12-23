@@ -233,7 +233,7 @@ ids of their own that are not listed.
 | Learn | `learn-tutorials`, `learn-workspace` |
 | Learning Report | `learning-report-csv`, `learning-report`, `learning-tutorials` |
 | Live | `live-columns`, `live-connection`, `live-events`, `live-export`, `live-filters`, `live-halts`, `live-header`, `live-igloos`, `live-views`, `live-workers` |
-| Live Drawer | `live-actions`, `live-drawer`, `live-legal-hold`, `live-quarantine` |
+| Live Drawer | `live-actions`, `live-drawer`, `live-legal-hold`, `live-quarantine`, `live-support-access` |
 | Live Drawer Parts | `live-close-tunnel`, `live-drawer-data`, `live-drawer-sessions`, `live-drawer-sites`, `live-revoke-site` |
 | Live Logs | `live-logs-controls`, `live-logs` |
 | Merge User | `merge-user-people`, `merge-user-search`, `merge-user-submit` |
@@ -277,13 +277,16 @@ ids of their own that are not listed.
 | Settings Edit | `settings-save` |
 | Setup Panel | `igloo-setup-retry`, `igloo-setup` |
 | Setup Wizard | `setup-demo-data`, `setup-progress` |
-| Shared Page | `shared-list` |
+| Shared Page | `shared-igloos`, `shared-list` |
+| Shared Viewer | `shared-commits`, `shared-file`, `shared-show`, `shared-tree`, `shared-viewer`, `shared-waiting`, `support-actions`, `support-end`, `support-open-workspace` |
+| Sharing | `igloo-share-form`, `igloo-share`, `igloo-sharing` |
 | Shell | `admin-link`, `admin-mode-bar`, `admin-sections`, `approvals-link`, `break-glass-bar`, `freeze-banner`, `jobs-link`, `learn-link`, `notifications-bell`, `profile-link`, `projects-link`, `repos-link`, `requests-link`, `reviews-link`, `session-ended`, `setup-card`, `shared-link`, `sign-out-button`, `status-dot`, `status-incident-banner`, `usage-link`, `user-menu` |
 | Site Not Found | `site-not-found` |
 | Site Page | `site-actions`, `site-address`, `site-ask-publish`, `site-logs`, `site-page`, `site-publish`, `site-qr`, `site-requests`, `site-traffic`, `site-versions`, `site-viewers`, `site-waiting` |
 | Ssh Keys | `profile-ssh-keys`, `ssh-keys-confirm-remove`, `ssh-keys-connect`, `ssh-keys-expiry`, `ssh-keys-label`, `ssh-keys-locked`, `ssh-keys-new`, `ssh-keys-public-key`, `ssh-keys-remove`, `ssh-keys-save` |
 | Status Admin | `status-admin-components`, `status-admin-new`, `status-admin-override`, `status-admin-posts` |
 | Step Up | `step-up-sign-in` |
+| Support Form | `live-support-form` |
 | System Status | `system-checks`, `system-versions`, `system-workers` |
 | Templates | `templates-actions`, `templates-cves`, `templates-group`, `templates-versions` |
 | Tutorial Editor | `tutorial-add-step`, `tutorial-delete-confirm`, `tutorial-delete`, `tutorial-duplicate`, `tutorial-form`, `tutorial-history`, `tutorial-preview`, `tutorial-save` |

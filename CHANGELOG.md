@@ -11,6 +11,12 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Read-only sharing (§12.14): an owner can let a colleague read their igloo's files and last commits for
+  some days. Policies turn it on with **Share files read only**. Key and credential files stay hidden; look
+  at **Files never shared** in Settings before you turn it on.
+- Support access (§20): helpdesk and admins can look at the files of an igloo to help its owner, with a
+  reason and for two hours at most. The owner is told. An admin can open the workspace once a second admin
+  approves. Read [Sharing and support access](docs/admin/sharing.md).
 - Command audit (§12.13): a policy can have the commands typed in igloos' terminals recorded, with
   secrets hidden. The person sees that it is on wherever they work. Only command auditors can
   read them, with a reason that goes in the audit log. The audit log also says how long each

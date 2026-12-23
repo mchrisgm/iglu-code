@@ -116,6 +116,10 @@ tenant. Each of those can do everything Iglu can.
 - **Information barriers** keep two sides apart in search, sharing, approvals, projects and
   hosted sites ([barriers](admin/barriers.md)).
 
+- **Looking into someone's igloo** is read only, whether its owner shares it or support staff look in.
+  Support access needs a reason, ends within two hours and is told to the owner. Opening the
+  workspace needs a second admin ([sharing and support access](admin/sharing.md)).
+
 ### From one igloo to another, to Iglu or to the cluster
 
 - Igloos are unprivileged containers in their own network. The Proxmox firewall drops traffic
@@ -228,6 +232,8 @@ A test checks that the tests named here exist.
 | Jobs are the owner's alone, run as `dev`, and no shell reads their arguments | `internal/jobs`, `internal/agent/jobs.go`, `internal/api/jobs.go` | `TestAJobIsHeldToThePoliciesAndToItsForm`, `TestAJobRunsAsDevInItsOwnUnitAndItsEndIsReported`, `TestAJobIsRefusedWhereItCannotRun`, `TestAnAdminCancelsAJobButDoesNotRunOrReadIt` |
 | People see their own usage, owners their teams', and finance what its role reaches; amounts and top-ups are never decided by who asks | `internal/api/usage.go`, `internal/metering` | `TestUsageShowsEachPersonWhatTheyMaySee`, `TestBudgetsAreSetByFinanceAndReadByOwners`, `TestATopUpIsDecidedBySomeoneElse`, `TestRatesGoThroughChangeApproval` |
 | Recorded commands are read only by command auditors, with a reason that is audited first; secrets are hidden before they are stored, and an igloo cannot flood them | `internal/commandaudit`, `internal/agent/commands.go`, `internal/api/commandaudit.go` | `TestOnlyCommandAuditorsReadCommandsAndSayWhy`, `TestEveryReadIsAuditedFirst`, `TestAReportIsStoredOnceRedactedAgain`, `TestReportsThatAreRefused`, `TestAnExportHoldsCommandsOnlyWithAnAuditorsYes` |
+| A shared igloo shows its work folder only, never credential files, follows no link, and records each file before it is shown | `internal/sharing`, `internal/agent/shared.go`, `internal/api/sharing.go` | `TestASharedViewShowsTheWorkFolderOnly`, `TestHidden`, `TestAShareHoldsToTheRulesOfToday`, `TestAnIglooIsSharedReadOnly` |
+| Support access is reasoned, timed and told to the owner; the workspace needs a second admin | `internal/api/sharing.go`, `internal/workspace` | `TestSupportAccessToFilesIsTimedAndTold`, `TestSupportAccessToAWorkspaceNeedsASecondAdmin`, `TestSupportOpensAWorkspaceOnlyWhileItMay` |
 | The agent checks the address, the token and the time of each call; Iglu checks its certificate | `internal/agent`, `internal/agentapi` | `TestAuthorizeChecksAddressTokenAndTime`, `TestIgluCallsTheAgentThroughThePinnedCertificate` |
 | Iglu refuses to start without HTTPS and a workspace domain; development mode shows a red bar | `cmd/iglu-server/main.go` | `TestLoadConfigChecksTheBaseURL`, `TestWorkspaceConfigNeedsADomainOutsideDevelopment` |
 | When a check cannot be made, the answer is no | `internal/roles`, `internal/entitlements` | `TestAnAdminAccountRuleThatCannotBeReadMatchesNobody`, `TestSessionLimitsFailWhenRolesCannotBeRead`, `TestAScopeIgluDoesNotUnderstandMatchesNothing` |
@@ -254,7 +260,7 @@ A test checks that the tests named here exist.
 | Dependencies are pinned and checked | `go.sum`, `web/package-lock.json` | `make audit`, on every pull request |
 
 Not met yet, because the feature comes later: refusing to start without encrypted storage, signed
-updates of the agent and of `iglu-hostd`, Windows desktop passwords and support access.
+updates of the agent and of `iglu-hostd`, and Windows desktop passwords.
 Builds are reproducible (`-trimpath`, no C code). Releases of the `iglu` command carry a
 signed list of checksums ([versions](admin/command-line.md#versions)).
 
@@ -268,6 +274,7 @@ These risks are known and accepted, or need the firm to do something:
 | **An allowed host can carry data out.** The proxy sees host names, not contents | Keep egress sets short; use mirrors; watch the traffic counts |
 | **DNS queries can carry data out** a little at a time | A resolver that answers only what igloos need |
 | **What people can see, they can copy**, by clipboard, typing or a phone | Limit who can open the data at all |
+| **Files are kept back from a share by name.** A password inside `notes.md` is shown to whoever the igloo is shared with | [Secret scanning](admin/secret-scanning.md); leave `sharing.share_view` off where it matters |
 | **Controls inside the igloo can be worked around** by the person in it: extensions, git hooks, the terminal switch, [command audit](admin/command-audit.md) | They are marked *advisory* in the [README](../README.md#hard-and-advisory-controls); use push protection at the git host as the hard control |
 | **Containers share the node's kernel.** A kernel flaw could let an igloo reach its node | Patch nodes often ([README](../README.md#patching-proxmox-nodes)); do not allow Docker or administrator rights where they are not needed |
 | **Admins of the systems around Iglu** (Proxmox, the host, Entra, Key Vault) can bypass it | Keep them few, separate and audited there |
@@ -283,6 +290,6 @@ These risks are known and accepted, or need the firm to do something:
 
 Each of these changes this model when it is built: virtual machine and Windows igloos
 (another kernel boundary, desktop passwords, clipboard limits), GPU pass-through, live
-collaboration (guests in an igloo), read-only sharing and support access,
+collaboration (guests in an igloo),
 encryption-at-rest checks, anomaly alerts, pull request environments (code from outside the
 firm), igloo export, running Iglu on more than one server, and signed updates for agents.

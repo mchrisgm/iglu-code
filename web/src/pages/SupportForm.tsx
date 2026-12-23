@@ -53,7 +53,7 @@ export function SupportForm({ igloo: ig, workspace, secret, onClose, onSignIn, o
       <h3 id="live-support">Support access to {ig.name}</h3>
       <p>
         {level === 'view' ? `You can look at the files in its work folder, read only. ` : `You can open its apps and change its files as ${ig.owner} can, once a second admin approves. `}
-        {quiet ? `${ig.owner} is not told.` : `${ig.owner} is told, with your name and reason.`} Everything you open is recorded in the audit log.
+        {quiet ? `${ig.owner} is not told.` : `${ig.owner} is told, with your name and reason.`} The audit log records {level === 'view' ? 'each file you open' : 'when you open each app'}.
       </p>
       {workspace && (
         <Select label="Access" value={level} onChange={(e) => setLevel(e.target.value as SharedView['level'])}>

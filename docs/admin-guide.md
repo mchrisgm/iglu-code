@@ -197,6 +197,7 @@ who hold an admin permission, signed in with Microsoft, can open it.
 | [Download approval](admin/downloads.md) | Levels, checks, approvers |
 | [Secret scanning](admin/secret-scanning.md) | Catching secrets before they are committed |
 | [Hosted sites](admin/hosting.md) | Sharing an app from an igloo inside the firm |
+| [Sharing and support access](admin/sharing.md) | Reading a colleague's files, and looking into an igloo to help its owner |
 | [The iglu command](admin/command-line.md) | An igloo's ports and sites on a person's own computer |
 | [Local editors over SSH](admin/local-editor.md) | VS Code and terminals on a person's own computer, connected to their igloos |
 
