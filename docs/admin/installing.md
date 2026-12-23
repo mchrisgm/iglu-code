@@ -45,14 +45,15 @@ IGLU_BOOTSTRAP_ADMIN_UPNS=you@firm.example
 # The reverse proxy, as Iglu sees it
 TRUSTED_PROXY_CIDRS=10.0.5.10/32
 
-# What Iglu keeps on disk. Put /var/lib/iglu on an encrypted volume.
+# What Iglu keeps on disk. Put /var/lib/iglu on an encrypted volume, and have it
+# checked: docs/admin/storage-encryption.md
 AUDIT_ARCHIVE_DIR=/var/lib/iglu/audit
 IGLU_DOWNLOAD_STAGING_PATH=/var/lib/iglu/downloads
 IGLU_FORENSIC_EXPORT_PATH=/var/lib/iglu/forensics
 RUNTIME_STORE_DIR=/var/lib/iglu/runtimes
 ```
 
-`TRUSTED_PROXY_CIDRS`, `ENTRA_TENANT_ID` and the others under [First values of
+`TRUSTED_PROXY_CIDRS`, `ENTRA_TENANT_ID`, `IGLU_DOWNLOAD_STAGING_PATH` and the others under [First values of
 settings](../../README.md#first-values-of-settings) count at the first start only. After
 that, change them in Admin → Settings.
 

@@ -270,6 +270,7 @@ These risks are known and accepted, or need the firm to do something:
 | **The GitHub App's private key can administer every repository the app is installed on**, and the Azure DevOps identity can change policies where it is allowed to | Install the app only where Iglu makes repositories; allow the identity *Edit policies* and *Read* only; keep both in Key Vault |
 | **Repository administrators can remove branch protection** at the provider, and Iglu does not put it back | Let few people administer repositories; use an organisation ruleset for what must always hold |
 | **Backups hold everything.** Whoever has the database, `IGLU_ENC_KEYS` and the backup key has it all | Keep the three apart ([platform backups](admin/platform-backups.md)) |
+| **Encryption at rest protects disks that are off.** Root on a running node reads every igloo on it, and a check trusts what the node says about itself | Keep the nodes' administrators few; bind disk keys to the TPM ([encryption at rest](admin/storage-encryption.md)) |
 | **Iglu is one server.** While it is down nobody can sign in, and igloos lose the proxy | Monitor it, and test restoring it |
 
 ## Added with the next tier
@@ -277,5 +278,5 @@ These risks are known and accepted, or need the firm to do something:
 Each of these changes this model when it is built: virtual machine and Windows igloos
 (another kernel boundary, desktop passwords, clipboard limits), GPU pass-through, live
 collaboration (guests in an igloo), read-only sharing and support access,
-encryption-at-rest checks, anomaly alerts, repository-declared setup and pull request
+anomaly alerts, repository-declared setup and pull request
 environments (code from outside the firm), `iglu mcp` on laptops, igloo export, running Iglu on more than one server, and signed updates for agents.

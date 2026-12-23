@@ -2,7 +2,9 @@
 
 Iglu encrypts the secrets it stores, such as the refresh tokens Microsoft and GitHub
 issue at sign-in, with AES-256-GCM before they reach the database. The keys come from
-`IGLU_ENC_KEYS` and never enter the database.
+`IGLU_ENC_KEYS` and never enter the database. The keys of disks are another matter:
+[Encryption at rest](storage-encryption.md). The [key register](../../README.md#key-register) lists
+every key Iglu works with.
 
 ## The format
 

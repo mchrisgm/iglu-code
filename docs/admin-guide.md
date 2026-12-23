@@ -224,7 +224,8 @@ who hold an admin permission, signed in with Microsoft, can open it.
 | [Workspaces](admin/workspaces.md) | The workspace domain |
 | [Operations](admin/operations.md) | Freezes, emergency stop, quarantine |
 | [Igloo backups](admin/backups.md) and [platform backups](admin/platform-backups.md) | Backing up igloos, and Iglu itself |
-| [Encryption keys](admin/encryption-keys.md) | The key register and rotation |
+| [Encryption at rest](admin/storage-encryption.md) | What Iglu checks on the nodes, backups and its own folders, and how to set each up |
+| [Encryption keys](admin/encryption-keys.md) and the [key register](../README.md#key-register) | Iglu's own keys and their rotation; who holds every key |
 | [Live console](admin/live-console.md) and [platform logs](admin/logs.md) | What is happening now |
 | [Metrics](admin/metrics.md) | Prometheus, Grafana, alerts |
 | [Status page](admin/status-page.md) | Telling people what is down or planned |

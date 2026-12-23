@@ -11,6 +11,13 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Encryption at rest (§18): **Admin → Encryption status** shows whether the storage of igloos and
+  backups and Iglu's own folders are encrypted. Nodes with iglu-hostd are asked every day;
+  `scripts/check-storage-encryption.sh` and `iglu-admin storage import-check` cover the other hosts.
+  **Require encrypted storage** keeps new igloos off storage that was not found encrypted in the last
+  7 days, and Iglu from starting without it. Read
+  [Encryption at rest](docs/admin/storage-encryption.md) before turning it on, and upgrade iglu-hostd
+  on every node. The README has a register of every key.
 - Command audit (§12.13): a policy can have the commands typed in igloos' terminals recorded, with
   secrets hidden. The person sees that it is on wherever they work. Only command auditors can
   read them, with a reason that goes in the audit log. The audit log also says how long each
@@ -861,6 +868,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Changed
 
+- **`IGLU_DOWNLOAD_STAGING_PATH` is only read at the first start.** After that the folder is the
+  setting **Download staging folder** (`storage.staging_path`), and changing it needs a second
+  person. An install that has the variable keeps its folder.
 - **Run `iglu-admin rotate-keys` once more before you remove an old encryption key.** Until now
   it left audit keys, personal secrets, data credentials, uploaded starters, the export
   signing key and published files on the old key. Removing that key would have lost them.

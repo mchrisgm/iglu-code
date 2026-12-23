@@ -95,7 +95,9 @@ In this order. Each guide names what it needs from the one before.
 | Upgrading Iglu, and going back | [Installing](docs/admin/installing.md#upgrading) |
 | When someone leaves | [Offboarding](docs/admin/offboarding.md) |
 | Incidents: freeze, emergency stop, quarantine, forensic export | [Operations](docs/admin/operations.md), [Break-glass account](docs/admin/break-glass.md) |
-| The encryption key register, and rotating keys | [Encryption keys](docs/admin/encryption-keys.md) |
+| Encrypting disks and backups, and the Encryption status card | [Encryption at rest](docs/admin/storage-encryption.md) |
+| Every key: where it is, who holds it, how to replace it | [Key register](#key-register), below |
+| Rotating the keys of Iglu's own encryption | [Encryption keys](docs/admin/encryption-keys.md) |
 | Setting up a cluster: network, shared storage, gateway pair, node labels | [Cluster](docs/admin/cluster.md), [More than one node](docs/admin/network.md#more-than-one-node) |
 | Draining and patching nodes, and a node that fails | [Cluster](docs/admin/cluster.md) |
 | Monitoring and alerts | [Metrics](docs/admin/metrics.md), [Live console](docs/admin/live-console.md), [Status page](docs/admin/status-page.md) |
@@ -554,6 +556,26 @@ Iglu backs up igloos through Proxmox ([Igloo backups](docs/admin/backups.md)). B
 Iglu itself, its database and keys, is yours to set up: [Platform
 backups](docs/admin/platform-backups.md).
 
+## Key register
+
+Every key Iglu works with. The holder is a suggestion: write the names in your own copy, and keep a
+copy of each key marked *vault* in the firm's vault, apart from backups.
+
+| Key | Where it lives | Holder | Replace it by | If it is lost |
+|---|---|---|---|---|
+| `IGLU_ENC_KEYS`, for secrets in the database (*vault*) | The Iglu servers' environment | Platform team | Adding a new key in front and running `iglu-admin rotate-keys` ([guide](docs/admin/encryption-keys.md#rotating-a-key)) | Stored sign-ins, agent tokens, people's secrets and published sites cannot be read again. Names in the audit log are gone for good |
+| Disk keys of ZFS or LUKS (*vault*) | A file only root reads on each node and on the Iglu host, or sealed by the TPM | Infrastructure team | `zfs change-key`, or `cryptsetup luksAddKey` and then `luksRemoveKey` ([guide](docs/admin/storage-encryption.md)) | Everything on those disks |
+| Proxmox Backup Server encryption key (*vault* and an offline copy) | `/etc/pve/priv/storage/<storage>.enc` on the cluster | Infrastructure team | A new key in Datacenter → Storage. Older backups still need the old one, so keep it until they have expired | Every backup made with it |
+| Private key of the GitHub App | Key Vault (`source.github_app_key_ref`), or the file in `IGLU_GITHUB_APP_KEY_FILE` | Owners of the GitHub organisation | Making a second key in the App's settings, changing the secret, then deleting the first | Nothing: make a new one. Until then new repositories get no branch protection |
+| Client secrets of the GitHub App and of Entra (sign-in app and push app) | `IGLU_GITHUB_CLIENT_SECRET`, `IGLU_ENTRA_CLIENT_SECRET`, `IGLU_ENTRA_PUSH_CLIENT_SECRET` | Identity team | Adding a second secret at the provider, changing the environment, restarting, then deleting the first. Entra's expire, so note the date | Nobody can sign in with that provider, or push to Azure DevOps, until a new one is set |
+| Entra secret or certificate Iglu opens Key Vault with | `AZURE_CLIENT_SECRET`, or the file in `AZURE_CLIENT_CERTIFICATE_PATH` | Identity team | The same way | Igloos get no secrets from Key Vault until a new one is set |
+| Service identity for Azure DevOps | Key Vault (`source.ado_identity_secret_ref`) | Identity team | The same way | New Azure DevOps repositories get no branch policies until a new one is set |
+| Proxmox API token | `IGLU_PVE_TOKEN_SECRET` | Infrastructure team | Making a second token for the same Proxmox user, changing `cluster.pve_token_id` and the environment, then deleting the first ([guide](docs/admin/proxmox.md#create-the-api-token)) | Iglu cannot start or stop igloos until a new one is set |
+| The agent TLS CA: Iglu's internal CA, which signs the certificate igloo agents check when they reach Iglu | The database, sealed with `IGLU_ENC_KEYS`. Valid 10 years | Nobody: Iglu makes it and it never leaves | It cannot be replaced in place: a new one means new templates | Every template needs the new CA and a rebuild ([guide](docs/admin/proxmox.md#templates-and-enrolment)), and agents in running igloos no longer trust Iglu |
+| CA of `iglu-hostd` (`ca.key`), offline (*vault*) | Where `scripts/install-hostd.sh ca` was run, never on a node or on Iglu | Infrastructure team | Making a new CA and installing each node again ([guide](docs/admin/iglu-hostd.md#certificates)). Certificates last 825 days | No certificate for a new node, until a new CA is on all of them |
+| Key that signs configuration exports and forensic bundles | Key Vault (`configio.signing_key_ref`), or the database, sealed | Platform team | A new seed in the secret ([guide](docs/admin/config-export.md#the-signing-key)) | New bundles are signed by a new key, and importing one signed by the old key asks for an extra confirmation |
+| Host key of the SSH gateway | The database, sealed | Nobody: Iglu makes it | Not needed while the database is safe | People's SSH programs warn once that the gateway's key has changed |
+
 ## Patching Proxmox nodes
 
 Patch one node at a time: drain it in Admin → Cluster, run `scripts/patch-node.sh` on it
@@ -576,8 +598,7 @@ built; the gaps they leave are listed under "Known gaps" in [STATUS.md](STATUS.m
 with its decision or issue.
 
 **Scale and convenience (P2), not built yet:** Packer VM templates (§12.7), anomaly alerts
-(§17), encryption-at-rest checks
-(§18), repo-declared setup (§11.1), PR environments (§11.2), duplicate,
+(§17), repo-declared setup (§11.1), PR environments (§11.2), duplicate,
 transfer and export (§25), read-only sharing and support access (§12.14), cold archive, server HA and DR
 (§15.3), rolling upgrades (§15.4), team templates (§12.16), GPU workspaces (§12.17), VM
 and Windows workspaces (§12.18), live collaboration (§12.19) and ticketing (§13.5).
