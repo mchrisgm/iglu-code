@@ -112,7 +112,8 @@ the export is ready, and it is listed under **Admin → Exports**.
 
 The file is a Proxmox backup with everything on the disk, the home folder included. It does not hold secrets
 that Iglu delivers, network drives or save points. What someone keeps on the disk themselves, such as a key they
-made, is in it. Iglu checks nothing in it, which is why only admins can make one.
+made, is in it. Iglu checks nothing in it, which is why only admins can make one. The file of a
+[virtual machine](vm-igloos.md) also holds its agent's own credentials, which stop working when it next starts.
 
 An igloo in quarantine or in the archive, one cut off from the network by an emergency stop, a practice igloo, and
 one that is busy cannot be exported this way. If Iglu itself stops during an export, the igloo ends in **Error**.
@@ -133,7 +134,8 @@ Its owner chooses **Retry** and starts it again; nothing on its disk is lost.
 
 A file that this Iglu did not make, for example one copied over from another cluster, shows as **From elsewhere**. To
 import it, say which template it was made from. Iglu starts nothing that has extra mounts, devices or network
-cards, raw LXC options, or a larger disk than you allowed. It does not judge what is on the disk, and that
+cards, raw LXC options, a CPU weight, protection from deletion, or a larger disk than you allowed. A virtual machine may have only the options on a short
+list, and only disks of its own. It does not judge what is on the disk, and that
 runs as the new owner, so import only files whose origin you know.
 
 The igloo needs an agent that notices it was copied (protocol 1, see

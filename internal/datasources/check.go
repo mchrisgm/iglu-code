@@ -131,6 +131,11 @@ func (c *Checker) For(ctx context.Context, owner, iglooID, template string, sett
 		now = c.Now
 	}
 	ig := Igloo{Template: template, Now: now().In(c.zone())}
+	if c.Access != nil {
+		if ig.Machine, err = c.Access.machine(ctx, template); err != nil {
+			return Check{}, err
+		}
+	}
 	_ = json.Unmarshal(settings["network.network_mode"], &ig.NetworkMode)
 	_ = json.Unmarshal(settings["features.file_download"], &ig.FileDownload)
 	var cmdAudit string
@@ -253,8 +258,15 @@ func (c *Checker) Choose(ctx context.Context, ch Check, slug, mode string) (Sour
 		grants = append(grants, g)
 	}
 	use, no := Choose(src, mode, ch.Options[slug], grants, GuardrailsFrom(c.Decode), ig)
+	if no == nil && ig.Machine && IsDrive(src.Type) {
+		return src, Use{}, &Refusal{Code: "blocked", Unmet: []string{NoMachineDrives}}, nil
+	}
 	return src, use, no, nil
 }
+
+// NoMachineDrives is why a virtual machine has no network drives: iglu-hostd
+// mounts them on the node, and binds them into containers.
+const NoMachineDrives = "Network drives cannot be used in a virtual machine yet, only in a container"
 
 // StatusOf is an attachment's status as Choose last answered: attached, or
 // blocked, outside its hours, or expired, with the reason shown.

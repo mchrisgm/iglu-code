@@ -71,6 +71,9 @@ func (s *Server) SaveIglooPreset(ctx context.Context, request SaveIglooPresetReq
 	if err != nil {
 		return nil, err
 	}
+	if ents, _, err = s.forTemplate(ctx, ents, deref(b.TemplateId)); err != nil {
+		return nil, err
+	}
 	if _, violations, err := entitlements.ValidateSettings(registry.All(), ents, settings); err != nil {
 		return nil, err
 	} else if len(violations) > 0 {

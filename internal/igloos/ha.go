@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
@@ -63,12 +62,8 @@ func (s *Service) SyncHA(ctx context.Context) error {
 	}
 	ours, taken := map[int]bool{}, map[int]bool{}
 	for _, r := range have {
-		vmid, err := strconv.Atoi(strings.TrimPrefix(r.SID, "ct:"))
-		if err != nil {
-			continue
-		}
-		taken[vmid] = true
-		ours[vmid] = r.Comment == proxmox.HAComment
+		taken[r.VMID()] = true
+		ours[r.VMID()] = r.Comment == proxmox.HAComment
 	}
 	keep := map[int]bool{}
 	for _, ig := range igs {

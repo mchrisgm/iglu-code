@@ -1,9 +1,10 @@
 #!/bin/sh
 # The profile.d lines are written with $PATH unexpanded on purpose.
 # shellcheck disable=SC2016
-# Provisions an igloo template from inside the build container (spec §12.7).
-# scripts/build-template.sh pushes this file, build.env and the files it
-# names into /root/iglu-build and runs it as root. It ends by writing
+# Provisions an igloo template from inside the build container or, for the
+# flavour linux-vm, the build VM (spec §12.7). scripts/build-template.sh or
+# Packer (deploy/packer/linux) puts this file, build.env and the files it names
+# into /root/iglu-build and runs it as root. It ends by writing
 # /root/iglu-build/manifest.json.
 #
 # Pinned downloads are checked against the SHA-256 below. To move to a newer
@@ -44,7 +45,8 @@ VSCODE_RUFF_VERSION=2026.102.0
 VSCODE_PRETTIER_VERSION=12.4.0
 
 die() { echo "provision: $*" >&2; exit 1; }
-case $FLAVOUR in base | python-data | data-plus) ;; *) die "unknown flavour $FLAVOUR" ;; esac
+# linux-vm has what python-data has.
+case $FLAVOUR in base | python-data | data-plus | linux-vm) ;; *) die "unknown flavour $FLAVOUR" ;; esac
 export DEBIAN_FRONTEND=noninteractive
 
 # fetch URL SHA256 FILE downloads URL to FILE and refuses it unless it hashes to SHA256.
@@ -273,8 +275,6 @@ fi
 
 apt-get clean
 rm -rf /var/lib/apt/lists/* /tmp/*
-# The agent makes each igloo a host key of its own; these would be the same in all.
-rm -f /etc/ssh/ssh_host_*
 
 # The workspace apps the template ships (spec §12.15): what is installed.
 apps='"vscode"'

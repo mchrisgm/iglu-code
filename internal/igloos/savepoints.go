@@ -36,6 +36,8 @@ type SavePoint struct {
 	// Kind is base, save, auto, forensic or other (taken outside Iglu).
 	Kind  string
 	Taken time.Time
+	// Programs: it holds the programs that ran (spec §12.18).
+	Programs bool
 }
 
 func kindOf(name string) string {
@@ -64,7 +66,7 @@ func (s *Service) SavePoints(ctx context.Context, ig Igloo) ([]SavePoint, error)
 	}
 	out := make([]SavePoint, len(snaps))
 	for i, sn := range snaps {
-		out[i] = SavePoint{Name: sn.Name, Note: sn.Description, Kind: kindOf(sn.Name), Taken: sn.Time}
+		out[i] = SavePoint{Name: sn.Name, Note: sn.Description, Kind: kindOf(sn.Name), Taken: sn.Time, Programs: sn.RAM}
 	}
 	return out, nil
 }
@@ -181,6 +183,7 @@ func (s *Service) rollback(ctx context.Context, id, name, verb string, by audit.
 		return now, err
 	}
 	var later []string
+	var programs bool
 	a := &action{
 		name: verb, from: savable, to: "restoring", detail: "Restoring " + name,
 		details: map[string]any{"save_point": name},
@@ -189,12 +192,20 @@ func (s *Service) rollback(ctx context.Context, id, name, verb string, by audit.
 		a.from, a.done = []string{"saved"}, "running" // the CAS refuses if it moved meanwhile
 	}
 	a.check = func(ctx context.Context, ig Igloo) error {
-		if a.done == "running" {
+		p, err := s.find(ctx, ig, name)
+		if err != nil {
+			return err
+		}
+		programs = p.Programs
+		// Going back to running programs runs them, also in a stopped igloo,
+		// for as long as it takes to shut it down again.
+		// shortcut: that half minute at most counts against no running limit
+		// and no capacity; admit it like a start if nodes feel it.
+		if a.done == "running" || programs && ig.Status == "stopped" {
 			if err := s.startable(ctx, ig); err != nil {
 				return err
 			}
 		}
-		var err error
 		if later, err = s.Later(ctx, ig, name); err != nil {
 			return err
 		}
@@ -222,7 +233,11 @@ func (s *Service) rollback(ctx context.Context, id, name, verb string, by audit.
 		if err := s.noteWork(ctx, ig.ID, WorkUnknown); err != nil {
 			return err
 		}
-		if err := s.task(ctx, func() (string, error) { return s.pve.Rollback(ctx, ig.Node, vmid, name) }); err != nil {
+		// Before, as a virtual machine's memory comes back with the disk.
+		if err := store.New(s.pool).AgentRolledBack(ctx, ig.ID); err != nil {
+			return err
+		}
+		if err := s.telling(ctx, ig, a.detail, func() (string, error) { return s.pve.Rollback(ctx, ig.Node, vmid, name) }); err != nil {
 			return fmt.Errorf("the igloo could not go back to %s: %w", name, err)
 		}
 		if err := store.New(s.pool).IglooPersonalRolledBack(ctx, store.IglooPersonalRolledBackParams{IglooID: ig.ID, Reset: name == BaseSnapshot}); err != nil {
@@ -237,10 +252,13 @@ func (s *Service) rollback(ctx context.Context, id, name, verb string, by audit.
 			}
 		}
 		if was == "stopped" {
+			if programs { // the rollback started it
+				return s.shutDown(ctx, ig)
+			}
 			return nil
 		}
 		// The disk holds the agent's configuration as it was then; the start pushes today's.
-		return s.startWork(ctx, ig)
+		return s.start(ctx, ig, programs)
 	}
 	return s.act(ctx, id, by, a)
 }

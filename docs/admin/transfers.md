@@ -73,6 +73,10 @@ there: secrets, data credentials and Git credentials exist only while an igloo r
 replace them. Iglu cannot know what else someone keeps there, such as keys they made themselves or a password
 in a notebook. Both dialogs say so, and the owner's lists work that is not pushed yet.
 
+A [virtual machine](vm-igloos.md) may have save points with running programs. Their memory holds the previous
+owner's secrets and sign-ins, so Iglu deletes those save points before step 2 and takes one of the files alone.
+Both dialogs say how many there are. They stay deleted if the igloo is not handed over after all.
+
 ## What cannot be transferred
 
 A practice igloo, one in quarantine, one on [legal hold](operations.md), one cut off from the network by an

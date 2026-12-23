@@ -723,6 +723,102 @@ Severity that deprecates a template version. When a vulnerability scan finds som
 | Since | 0.1.0 |
 | First-start value from | the `VULN_BLOCK_SEVERITY` environment variable |
 
+### `templates.build_node`
+
+Node that builds templates. The Proxmox node on which iglu-admin template build makes the virtual machine a template comes from. Leave empty to name it each time with --node.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Templates |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `templates.build_bridge`
+
+Bridge for template builds. The Proxmox bridge the build's virtual machine is attached to. It needs DHCP and the internet, and the machine that runs iglu-admin must reach it, and be reached from it. Never use the igloos' bridge, which has no way out.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"vmbr0"` |
+| Subcategory | Templates |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `templates.iso_storage`
+
+Storage for installer images. The Proxmox storage that template builds put operating system installers on. It must hold ISO images.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"local"` |
+| Subcategory | Templates |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `templates.iso_mirror`
+
+Debian installer mirror. Where template builds download Debian's installer from: the folder that holds one folder for each release. A mirror inside the firm works as well, because every build checks the image against a SHA-256 kept with Iglu's code.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"https://cdimage.debian.org/cdimage/archive"` |
+| Subcategory | Templates |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `templates.build_token_id`
+
+API token for template builds. The Proxmox API token template builds sign in with, written user@realm!token-name. It may do more than Iglu's own token, so keep the two apart; scripts/create-proxmox-role.sh makes it when TEMPLATE_BUILDER=1 is set.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Templates |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `templates.build_token_ref`
+
+Secret of the template build token. The name of the Key Vault secret holding the secret of the API token above. Leave empty to give it to iglu-admin in the environment as IGLU_PVE_BUILD_TOKEN_SECRET.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Templates |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `sharing.share_starts_igloo`
 
 Opening a share starts the igloo. Whether opening someone's shared files starts their saved igloo. The start counts against the owner's limits. When off, the viewer is told that the owner must start it.
@@ -1155,7 +1251,7 @@ Igloo kinds. What an igloo may be: a Linux container, a Linux virtual machine or
 | | |
 |---|---|
 | Type | list of enum (lxc, vm_linux, vm_windows) |
-| Default | `[]` |
+| Default | `["lxc"]` |
 | Subcategory | Workspace apps |
 | Scopes | global, policy, user_override, igloo |
 | Policy merge | union |
@@ -1337,7 +1433,7 @@ Default app. The app an igloo opens first, when it is one of the allowed apps. A
 
 ### `workspace.vm_sizes`
 
-Virtual machine sizes. The largest virtual machine an igloo may be, apart from the container limits, since virtual machines need more memory.
+Virtual machine sizes. The largest virtual machine an igloo may be, apart from the container limits, since virtual machines need more memory. A part left out keeps the container's limit.
 
 | | |
 |---|---|

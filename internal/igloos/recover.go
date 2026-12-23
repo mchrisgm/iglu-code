@@ -93,7 +93,7 @@ func (s *Service) RecoverIgloo(ctx context.Context, id string, by audit.Event) (
 			return err
 		}
 		if err := host.AdoptGuest(ctx, hostapi.Adopt{VMID: int(ig.Vmid.Int32), From: from}); err != nil {
-			return fmt.Errorf("%s did not take the container over: %w", to.node, err)
+			return fmt.Errorf("%s did not take the igloo over: %w", to.node, err)
 		}
 		q := store.New(s.pool)
 		ig.Node = to.node

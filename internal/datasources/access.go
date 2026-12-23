@@ -122,6 +122,12 @@ func (a *Access) Practice(ctx context.Context, iglooID string) (bool, error) {
 	return practice, err
 }
 
+// machine says whether the template's igloos are virtual machines.
+func (a *Access) machine(ctx context.Context, template string) (bool, error) {
+	kinds, err := store.New(a.pool).TemplateKinds(ctx, template)
+	return len(kinds) > 0 && kinds[0] != "lxc", err
+}
+
 // siteExposure is the widest exposure of the igloo's sites that have not
 // ended, for max_site_exposure; "" when it has none.
 func (a *Access) siteExposure(ctx context.Context, iglooID string) (string, error) {

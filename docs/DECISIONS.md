@@ -11838,3 +11838,97 @@ flags of an unprivileged container; and a container takes new flags only when it
   connection and open again.
 - **The maintenance banner** is the status page's: planned maintenance now shows in the app from 15
   minutes before. With several servers nobody is told, because nothing stops.
+
+## D-911: An agent enrols again after its disk went back (§12.3, §12.8)
+
+- Every start replaces an igloo's tokens, so a save point from before the last start held tokens that
+  Iglu no longer had. Containers had this fault too.
+- The agent asks for new ones when it boots, and when Iglu calls with a token it does not know. It
+  is told no more than that.
+- Iglu answers only for an igloo it has just taken back itself, from that igloo's own network address and
+  card, with the template's key and the certificate it enrolled with. The permission ends when the
+  start has given it new tokens.
+- The agent notes the network card it enrolled with. A copy of a virtual machine has another card and drops the first
+  one's certificate and tokens.
+- The agent's protocol number stays 1, because no release has shipped with it.
+
+## D-912: What a virtual machine igloo is (§12.18, §12.7)
+
+- **The template decides the kind**, and all versions of a template are of one kind. An igloo cannot turn
+  into the other kind. The dialog asks for the kind first and shows its templates.
+- **One lifecycle.** The Proxmox client finds out what a guest is, so create, start, Finish, archive,
+  drain and drill are the same code for both. Only what Proxmox sets differently differs.
+- **`workspace.vm_sizes` replaces the container's ceilings part by part.** A part left out keeps the
+  container's. Sizes above the new ceiling come down when a person changes the kind.
+- **The address is set through cloud-init and checked once**, by asking the guest agent at the first boot.
+  From then on the firewall holds it to that address.
+- **cloud-init does not upgrade packages at the first start.** The monthly rebuild patches templates,
+  and an upgrade would add minutes and need the internet.
+- **`features.docker` has no effect in a virtual machine.** It switches nesting on the hypervisor, which is
+  the node's risk. Docker in a machine with a kernel of its own is not.
+- **"Supports virtual machines" is a label** (`no-vms`), because Proxmox tells it only to tokens that
+  may audit the node, and nearly every node supports them.
+
+## D-913: Saving running programs (§12.18)
+
+- `saving.vm_ram_snapshots` is off by default, because the saved memory holds secrets that Iglu
+  otherwise keeps on tmpfs. It applies to Finish and to every stop by Iglu that saves.
+- The save point is taken while the programs run, then the machine shuts down cleanly. If it fails, the
+  igloo is saved like a container. So a person never loses files because the memory could not be saved.
+- Resume goes back to that save point only if it is still the newest one, the size is the same and no
+  blocked runtime has to be replaced. Otherwise the igloo starts afresh from the same disk.
+- Proxmox starts a machine that goes back to such a save point, so on a stopped igloo Iglu shuts it down
+  again. What forbids a start, such as a freeze, forbids this too.
+- Forensic save points never hold the memory: security would have to read a person's secrets.
+- Backups and archives do not hold it, because Proxmox leaves snapshots out of both.
+
+## D-914: Draining moves running virtual machines (§15.3)
+
+- Iglu tries a live migration first and falls back to stop, move and start. Proxmox refuses the first when
+  the disk is on local storage with save points. Owners get the same notice in both cases, with words that fit.
+- The Proxmox role now has `VM.Migrate`. The script had left it out, so that draining failed for containers
+  too on a cluster set up with it.
+
+## D-915: No network drives and no file viewer in virtual machines yet (§8.5, §15.2)
+
+- `iglu-hostd` mounts a drive on the node and binds it into a container, which a virtual machine cannot use.
+  virtiofs needs an administrator per folder, cannot be read-only there, and stops live migration and
+  memory snapshots. Mounting inside the machine would show its owner the service account's password. Iglu
+  refuses with a reason ([#406](https://github.com/mchrisgm/iglu-code/issues/406)).
+- The viewer for a stopped igloo's files does not open a virtual machine's disk. Its file system was written by the
+  igloo's owner, and mounting it would hand that to the node's kernel. The forensic save point has
+  the files.
+
+## D-916: Virtual machine templates are built from the Iglu host with Packer (§12.7)
+
+- **`iglu-admin template build`** runs Packer with the `hashicorp/proxmox` plugin, both with pinned versions. A
+  build script on a node, as for containers, would need Packer and the internet on a hypervisor.
+- **A token of its own.** Builds type on a console and upload an installer. Iglu's own token cannot,
+  and the server never reads the build token.
+- **From Debian's network installer**, with the checksum in the repository and the preseed file
+  checked by its digest. A cloud image would be quicker, but its contents are decided elsewhere.
+- **No passwords.** The build signs in with an SSH key made for it, which the last step removes together
+  with the host keys, the machine id and cloud-init's traces.
+- **`linux-vm` has what `python-data` has**, from the same `provision.sh`. A graphics card template
+  comes with §12.17 and Windows with its own row.
+- **The scan runs inside the build machine.** The nightly one opens the disks of templates on the
+  node, read-only through `qemu-nbd`, never those of igloos.
+- **Tried in QEMU, without Proxmox** (2026-12-23): the installer with `preseed.cfg`, `setup.sh`, `seal.sh`, and a
+  clone on a larger disk with a cloud-init drive like Proxmox's. The clone got its name, address, DNS server, disk
+  size and machine id, let nobody in over SSH, and its agent asked for its first tokens. Left to try: `packer build` on a real
+  Proxmox, the downloads in `provision.sh`, and the clock, which needs KVM.
+
+## D-917: Copying, handing over and importing virtual machines (§25, §12.18)
+
+- **A running virtual machine is copied without a snapshot.** Proxmox mirrors the disk of a running one and has
+  the guest agent hold its file systems still at the end (`clone_disk` in `PVE/QemuServer.pm`, `BlockJob.pm`,
+  read 2026-12-23). A container needs a snapshot for that (D-707).
+- **Its save points can be copied where the storage can.** Iglu asks Proxmox (`GET …/feature?feature=copy`) and
+  shows the ones that it cannot copy as such. LVM-thin and Ceph can, ZFS cannot. For a container Proxmox copies the
+  mounted snapshot, so there it does not matter.
+- **Save points with memory are deleted when an igloo changes hands**, after one of the disk alone is taken.
+  The memory has the owner's secrets, tokens and open sessions in it, and Proxmox cannot take it out of a
+  snapshot. They go before the igloo changes hands, so that a failure never leaves them with the new owner.
+- **An imported virtual machine may have only what is on a list**, where an imported container may have all but
+  what is on one. A restored configuration can pass options to QEMU itself, attach a disk or a device of the node,
+  or run a script there. Its drives must be volumes of its own number.

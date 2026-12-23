@@ -10,6 +10,11 @@ const when = dateFormat({ dateStyle: 'medium', timeStyle: 'short' }).format
 /** A name for the copy of an igloo: a copy's own copy counts on, instead of ending in -copy-copy. */
 export const copyName = (name: string, taken: string[]) => suggestName(`${name.replace(/-copy(-\d+)?$/, '')}-copy`, taken)
 
+const whyNot = {
+  drives: 'network drives were connected, so it can’t be copied',
+  storage: 'this storage can’t copy a virtual machine’s save points',
+}
+
 export type CopySource = { value: string; label: string; usable: boolean }
 
 /** What an igloo can be copied from: its disk now, then its save points, newest first (spec §25.1). */
@@ -17,7 +22,7 @@ export const sourcesOf = (c: DuplicateChoices): CopySource[] => [
   { value: '', label: 'As it is now', usable: true },
   ...savePointRows(c.save_points).map((p) => ({
     value: p.name,
-    label: [p.note || savePointKind(p.kind), p.taken_at && when(new Date(p.taken_at)), !p.usable && 'network drives were connected, so it can’t be copied'].filter(Boolean).join(' · '),
+    label: [p.note || savePointKind(p.kind), p.taken_at && when(new Date(p.taken_at)), p.why && whyNot[p.why]].filter(Boolean).join(' · '),
     usable: p.usable,
   })),
 ]

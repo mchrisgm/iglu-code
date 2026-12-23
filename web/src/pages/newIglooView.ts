@@ -1,5 +1,5 @@
 import type { Entitlement, SettingCategory, SettingDefinition } from '../api/client'
-import { setupFailed, type Igloo, type IglooStatus } from './iglooView'
+import { setupFailed, type Igloo, type IglooStatus, type WorkspaceKind } from './iglooView'
 import { settingUp } from './repoSetupView'
 import { showValue } from './settingsView'
 
@@ -11,8 +11,33 @@ export type Control =
   | { kind: 'pick'; options: string[]; locked: boolean }
   | { kind: 'hidden' }
 
-// Languages and data access have their own parts of the dialog. shortcut: VM sizes take their defaults until VM igloos exist (§12.18, P2).
-const drawn = (def: SettingDefinition) => def.type !== 'object' && def.elem !== 'object' && def.key !== 'igloos.allowed_templates'
+// Languages and data access have their own parts of the dialog, and the template says what an igloo is.
+const byTemplate = ['igloos.allowed_templates', 'workspace.kinds', 'workspace.windows_templates']
+const drawn = (def: SettingDefinition) => def.type !== 'object' && def.elem !== 'object' && !byTemplate.includes(def.key)
+
+/** The part of `workspace.vm_sizes` that is each setting's ceiling in a virtual machine (spec §12.18). */
+const vmSizes: Record<string, string> = { 'igloos.cores': 'cores', 'igloos.memory_mb': 'memory_mb', 'igloos.disk_gb': 'disk_gb' }
+
+/** The person's entitlements as an igloo of this kind is held to them, as the server's entitlements.ForKind: virtual machines have sizes of their own. */
+export function forKind(ents: Map<string, Entitlement>, kind: WorkspaceKind): Map<string, Entitlement> {
+  const sizes = ents.get('workspace.vm_sizes')
+  if (kind === 'lxc' || !sizes) return ents
+  const parts = sizes.value as Record<string, unknown>
+  return new Map([...ents].map(([key, e]) => [key, vmSizes[key] in parts ? { ...e, value: parts[vmSizes[key]], steps: sizes.steps } : e]))
+}
+
+/** Settings with the igloo's size cut to what these entitlements allow, for a template of another kind. */
+export function withinSizes(settings: Record<string, unknown>, ents: Map<string, Entitlement>): Record<string, unknown> {
+  const out = { ...settings }
+  for (const key of Object.keys(vmSizes)) {
+    const most = ents.get(key)?.value
+    if (typeof most === 'number' && typeof out[key] === 'number') out[key] = Math.min(out[key], most)
+  }
+  return out
+}
+
+/** The fields an igloo of this kind has: only a virtual machine's memory can be saved. */
+export const fieldsOf = (fields: SettingDefinition[], kind: WorkspaceKind) => (kind === 'lxc' ? fields.filter((f) => f.key !== 'saving.vm_ram_snapshots') : fields)
 
 export function control(def: SettingDefinition, ent: unknown): Control {
   if (!drawn(def)) return { kind: 'hidden' }

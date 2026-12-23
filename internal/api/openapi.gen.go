@@ -1158,6 +1158,24 @@ func (e CopyPointKind) Valid() bool {
 	}
 }
 
+// Defines values for CopyPointWhy.
+const (
+	CopyPointDrives  CopyPointWhy = "drives"
+	CopyPointStorage CopyPointWhy = "storage"
+)
+
+// Valid indicates whether the value is a known member of the CopyPointWhy enum.
+func (e CopyPointWhy) Valid() bool {
+	switch e {
+	case CopyPointDrives:
+		return true
+	case CopyPointStorage:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DataAccessHolderMode.
 const (
 	DataAccessHolderModeRead      DataAccessHolderMode = "read"
@@ -5694,6 +5712,27 @@ func (e UsageReportScopes) Valid() bool {
 	}
 }
 
+// Defines values for WorkspaceKind.
+const (
+	Lxc       WorkspaceKind = "lxc"
+	VmLinux   WorkspaceKind = "vm_linux"
+	VmWindows WorkspaceKind = "vm_windows"
+)
+
+// Valid indicates whether the value is a known member of the WorkspaceKind enum.
+func (e WorkspaceKind) Valid() bool {
+	switch e {
+	case Lxc:
+		return true
+	case VmLinux:
+		return true
+	case VmWindows:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExportFormat.
 const (
 	ExportFormatJson ExportFormat = "json"
@@ -9573,15 +9612,26 @@ type CopyPoint struct {
 	Name   string        `json:"name"`
 	Note   string        `json:"note"`
 
+	// Programs It holds the programs that were running, so going back to it brings them back too (spec §12.18). Only a virtual machine has these; absent otherwise.
+	Programs *bool `json:"programs,omitempty"`
+
 	// TakenAt Absent when Proxmox does not say.
 	TakenAt *time.Time `json:"taken_at,omitempty"`
+	Usable  bool       `json:"usable"`
 
-	// Usable False for one taken with network drives connected.
-	Usable bool `json:"usable"`
+	// Why Why it can't be copied, when it is not usable: `drives` for one
+	// taken with network drives connected, `storage` where the storage
+	// copies no save point of a virtual machine.
+	Why *CopyPointWhy `json:"why,omitempty"`
 }
 
 // CopyPointKind defines model for CopyPoint.Kind.
 type CopyPointKind string
+
+// CopyPointWhy Why it can't be copied, when it is not usable: `drives` for one
+// taken with network drives connected, `storage` where the storage
+// copies no save point of a virtual machine.
+type CopyPointWhy string
 
 // CostEstimate defines model for CostEstimate.
 type CostEstimate struct {
@@ -10528,6 +10578,9 @@ type EmergencyStopItemStatus string
 
 // EnrolRequest defines model for EnrolRequest.
 type EnrolRequest struct {
+	// Again Set by an agent that has credentials and asks whether Iglu expects it to take new ones, as after its disk went back to a save point. A refusal is then expected and not recorded.
+	Again *bool `json:"again,omitempty"`
+
 	// CertSha256 SHA-256 of the agent's self-signed TLS certificate (DER), which Iglu pins.
 	CertSha256 string `json:"cert_sha256"`
 
@@ -11453,6 +11506,10 @@ type Igloo struct {
 		TutorialId string    `json:"tutorial_id"`
 	} `json:"practice,omitempty"`
 
+	// ProgramsSaved Saved with its programs running (spec §12.18): resuming brings them
+	// back as they were. Absent otherwise.
+	ProgramsSaved *bool `json:"programs_saved,omitempty"`
+
 	// ProjectId The project the igloo was made for, if any (spec §10.1).
 	ProjectId *openapi_types.UUID `json:"project_id,omitempty"`
 
@@ -11489,6 +11546,10 @@ type Igloo struct {
 
 	// Waiting A create, start or resume waiting for capacity (spec §5.8, §12.9); absent when it does not wait.
 	Waiting *IglooWait `json:"waiting,omitempty"`
+
+	// WorkspaceKind What an igloo is (spec §12.18), as its template says: a container
+	// (`lxc`), a Linux virtual machine or a Windows one.
+	WorkspaceKind WorkspaceKind `json:"workspace_kind"`
 }
 
 // IglooStatus `waiting` is a new igloo waiting for capacity (see `waiting`).
@@ -13932,6 +13993,10 @@ type ProvisionedIgloo struct {
 		TutorialId string    `json:"tutorial_id"`
 	} `json:"practice,omitempty"`
 
+	// ProgramsSaved Saved with its programs running (spec §12.18): resuming brings them
+	// back as they were. Absent otherwise.
+	ProgramsSaved *bool `json:"programs_saved,omitempty"`
+
 	// ProjectId The project the igloo was made for, if any (spec §10.1).
 	ProjectId *openapi_types.UUID `json:"project_id,omitempty"`
 
@@ -13972,6 +14037,10 @@ type ProvisionedIgloo struct {
 
 	// Waiting A create, start or resume waiting for capacity (spec §5.8, §12.9); absent when it does not wait.
 	Waiting *IglooWait `json:"waiting,omitempty"`
+
+	// WorkspaceKind What an igloo is (spec §12.18), as its template says: a container
+	// (`lxc`), a Linux virtual machine or a Windows one.
+	WorkspaceKind WorkspaceKind `json:"workspace_kind"`
 }
 
 // ProvisionedIglooStatus `waiting` is a new igloo waiting for capacity (see `waiting`).
@@ -14722,6 +14791,9 @@ type SavePoint struct {
 	Name string        `json:"name"`
 	Note string        `json:"note"`
 
+	// Programs It holds the programs that were running, so going back to it brings them back too (spec §12.18). Only a virtual machine has these; absent otherwise.
+	Programs *bool `json:"programs,omitempty"`
+
 	// TakenAt Absent when Proxmox does not say.
 	TakenAt *time.Time `json:"taken_at,omitempty"`
 }
@@ -15031,6 +15103,9 @@ type SettingsCheck struct {
 
 	// Settings Igloo setting key → chosen value. Leave a setting out to take its default.
 	Settings map[string]any `json:"settings"`
+
+	// TemplateId The template it is made from. A virtual machine is held to sizes of its own (`workspace.vm_sizes`); a container when left out.
+	TemplateId *string `json:"template_id,omitempty"`
 }
 
 // SettingsChecked defines model for SettingsChecked.
@@ -15694,9 +15769,9 @@ type TemplateCVE struct {
 // TemplateChoice The version of a template new igloos get: the newest that is not
 // blocked, or the newest when every version is (spec §12.7).
 type TemplateChoice struct {
-	// Allowed In the person's `igloos.allowed_templates`; a blocked template is
-	// never offered. Team templates are listed only for whoever may use
-	// them.
+	// Allowed In the person's `igloos.allowed_templates`, and of a kind in their
+	// `workspace.kinds`; a blocked template is never offered. Team
+	// templates are listed only for whoever may use them.
 	Allowed bool `json:"allowed"`
 
 	// Apps The workspace apps the version ships (spec §12.15); an igloo made from it may run only these.
@@ -15705,10 +15780,14 @@ type TemplateChoice struct {
 	Flavour     string               `json:"flavour"`
 
 	// ForAnalysts The flavour is meant for analysts (python-data and data-plus), so the dialog tags it "Recommended for analysts" (spec §6).
-	ForAnalysts bool                 `json:"for_analysts"`
-	Id          string               `json:"id"`
-	Name        string               `json:"name"`
-	Status      TemplateChoiceStatus `json:"status"`
+	ForAnalysts bool   `json:"for_analysts"`
+	Id          string `json:"id"`
+
+	// Kind What an igloo is (spec §12.18), as its template says: a container
+	// (`lxc`), a Linux virtual machine or a Windows one.
+	Kind   WorkspaceKind        `json:"kind"`
+	Name   string               `json:"name"`
+	Status TemplateChoiceStatus `json:"status"`
 
 	// Team Whose a team template is and where it came from (spec §12.16).
 	Team            *TeamTemplateOrigin `json:"team,omitempty"`
@@ -15814,8 +15893,12 @@ type TemplateVersion struct {
 	Id          string     `json:"id"`
 
 	// Igloos How many igloos were built from this version.
-	Igloos int    `json:"igloos"`
-	Name   string `json:"name"`
+	Igloos int `json:"igloos"`
+
+	// Kind What an igloo is (spec §12.18), as its template says: a container
+	// (`lxc`), a Linux virtual machine or a Windows one.
+	Kind WorkspaceKind `json:"kind"`
+	Name string        `json:"name"`
 
 	// ScannedAt When the newest vulnerability scan was imported; absent until one is.
 	ScannedAt *time.Time     `json:"scanned_at,omitempty"`
@@ -15825,7 +15908,7 @@ type TemplateVersion struct {
 	Team    *TeamTemplateOrigin `json:"team,omitempty"`
 	Version string              `json:"version"`
 
-	// Vmid The template container on Proxmox.
+	// Vmid The template's number on Proxmox.
 	Vmid int `json:"vmid"`
 
 	// Vulnerabilities The newest vulnerability scan of a template version (spec §12.7):
@@ -15926,6 +16009,10 @@ type TransferCheck struct {
 
 	// Ok Whether the igloo can go to them now.
 	Ok bool `json:"ok"`
+
+	// ProgramPoints How many save points of a virtual machine are deleted, because they
+	// hold its running programs and with them its owner's secrets.
+	ProgramPoints int `json:"program_points"`
 
 	// Repos The repositories Iglu cloned into it.
 	Repos []TransferRepo `json:"repos"`
@@ -16526,6 +16613,10 @@ type UserOverride struct {
 	UserId  openapi_types.UUID `json:"user_id"`
 	Version int                `json:"version"`
 }
+
+// WorkspaceKind What an igloo is (spec §12.18), as its template says: a container
+// (`lxc`), a Linux virtual machine or a Windows one.
+type WorkspaceKind string
 
 // WorkspaceTutorial defines model for WorkspaceTutorial.
 type WorkspaceTutorial struct {

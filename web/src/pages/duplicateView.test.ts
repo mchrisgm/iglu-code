@@ -15,7 +15,7 @@ const choices = (over: Partial<DuplicateChoices> = {}): DuplicateChoices => ({
   save_points: [
     { name: 'base', kind: 'base', note: '', disk_gb: 10, usable: true },
     { name: 'iglu-1', kind: 'save', note: 'before the upgrade', taken_at: '2026-12-18T10:00:00Z', disk_gb: 20, usable: true },
-    { name: 'iglu-2', kind: 'auto', note: '', taken_at: '2026-12-19T10:00:00Z', disk_gb: 40, usable: false },
+    { name: 'iglu-2', kind: 'auto', note: '', taken_at: '2026-12-19T10:00:00Z', disk_gb: 40, usable: false, why: 'drives' },
   ],
   ...over,
 })
@@ -39,6 +39,8 @@ describe('sourcesOf', () => {
     expect(s[0].label).toBe('As it is now')
     expect(s[1].label).toContain('network drives were connected')
     expect(s[2].label).toContain('before the upgrade')
+    const onZFS = choices({ save_points: [{ name: 'iglu-1', kind: 'save', note: '', disk_gb: 20, usable: false, why: 'storage' }] })
+    expect(sourcesOf(onZFS)[1].label).toContain('this storage can’t copy')
   })
 })
 

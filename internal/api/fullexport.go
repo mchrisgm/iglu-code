@@ -18,6 +18,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
 
 // Full exports and imports (spec §25.3). The guard checked igloos.export_any
@@ -234,9 +235,17 @@ func (s *Server) importIgloo(ctx context.Context, session identity.Session, b Im
 	if err != nil {
 		return answer{}, err
 	}
-	if ok, err := s.mayUseTemplate(ctx, to, ents, n.Template); err != nil {
+	ents, t, err := s.forTemplate(ctx, ents, n.Template)
+	if err != nil {
 		return answer{}, err
-	} else if !ok {
+	}
+	allowed, err := s.mayUseTemplate(ctx, to, ents, n.Template)
+	switch vm := proxmox.VMBackup(e.File); {
+	case err != nil:
+		return answer{}, err
+	case t.ID != "" && vm != igloos.IsVM(t.Kind):
+		return refusedAnswer(invalid("template_id", "This file holds "+map[bool]string{true: "a virtual machine", false: "a container"}[vm]+", and the template makes "+workspaceKinds[t.Kind]+"."))
+	case !allowed || !mayHave(ents, cmp.Or(t.Kind, igloos.KindContainer)):
 		return refusedAnswer(refused{status: http.StatusConflict, body: Error{Error: "template_not_allowed", Message: "They may not use the igloo's template."}})
 	}
 	if n.Settings, err = s.settingsFor(ctx, to, ents, n.Settings); err != nil {

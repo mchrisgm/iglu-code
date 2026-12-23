@@ -10,6 +10,26 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
+// errRenewed: the agent got other credentials since Iglu read them.
+var errRenewed = errors.New("the agent's credentials changed while they were being rotated")
+
+// renewAgent waits for a started igloo's agent and rotates its tokens. An
+// agent whose disk went back asks for new ones as it boots (AskAgain). When it
+// gets them in between, they are the ones to rotate.
+func (s *Service) renewAgent(ctx context.Context, ig Igloo) (Agent, error) {
+	for again := true; ; again = false {
+		now, agent, err := s.awaitAgent(ctx, ig.ID)
+		if err != nil {
+			return nil, fmt.Errorf("the agent did not answer after the start: %w", err)
+		}
+		ig.AgentControlSealed = now.AgentControlSealed
+		agent, err = s.rotateAgent(ctx, ig, agent)
+		if !again || !errors.Is(err, errRenewed) {
+			return agent, err
+		}
+	}
+}
+
 // rotateAgent gives a started igloo's agent a new agent token and control
 // token (spec §12.3: rotated on every resume; D-122). The new hash and sealed
 // control token are written in a transaction that commits only once the
@@ -38,7 +58,7 @@ func (s *Service) rotateAgent(ctx context.Context, ig Igloo, agent Agent) (Agent
 		return nil, err
 	}
 	if n == 0 {
-		return nil, errors.New("the agent's credentials changed while they were being rotated")
+		return nil, errRenewed
 	}
 	if err := agent.Rotate(ctx, creds); err != nil {
 		// The call may have failed because ctx ended.

@@ -22312,7 +22312,7 @@ components:
       type: object
       description: What Iglu finds before an igloo goes to someone (spec §25.2), for both sides.
       additionalProperties: false
-      required: [ok, name, repos, repos_required, settings, data, data_hidden, jobs, sites]
+      required: [ok, name, repos, repos_required, settings, data, data_hidden, jobs, sites, program_points]
       properties:
         ok:
           type: boolean
@@ -22351,6 +22351,11 @@ components:
         sites:
           type: integer
           description: How many hosted sites are taken offline.
+        program_points:
+          type: integer
+          description: |
+            How many save points of a virtual machine are deleted, because they
+            hold its running programs and with them its owner's secrets.
     TransferRepo:
       type: object
       required: [provider, repo, access]
@@ -22470,7 +22475,14 @@ components:
             disk_gb: {type: integer}
             usable:
               type: boolean
-              description: False for one taken with network drives connected.
+            why:
+              type: string
+              enum: [drives, storage]
+              x-enum-varnames: [CopyPointDrives, CopyPointStorage]
+              description: |
+                Why it can't be copied, when it is not usable: `drives` for one
+                taken with network drives connected, `storage` where the storage
+                copies no save point of a virtual machine.
     DuplicateIgloo:
       type: object
       additionalProperties: false
@@ -23186,6 +23198,12 @@ components:
     TemplateStatus:
       type: string
       enum: [current, deprecated, blocked]
+    WorkspaceKind:
+      type: string
+      description: |
+        What an igloo is (spec §12.18), as its template says: a container
+        (`lxc`), a Linux virtual machine or a Windows one.
+      enum: [lxc, vm_linux, vm_windows]
     TeamTemplateOrigin:
       type: object
       description: Whose a team template is and where it came from (spec §12.16).
@@ -23454,8 +23472,10 @@ components:
     TemplateVersion:
       type: object
       description: One built version of an igloo template (spec §12.7).
-      required: [id, version, name, description, flavour, status, vmid, built_at, agent_version, igloos]
+      required: [id, version, name, description, flavour, status, vmid, built_at, agent_version, igloos, kind]
       properties:
+        kind:
+          $ref: "#/components/schemas/WorkspaceKind"
         id:
           type: string
         version:
@@ -23470,7 +23490,7 @@ components:
           $ref: "#/components/schemas/TemplateStatus"
         vmid:
           type: integer
-          description: The template container on Proxmox.
+          description: The template's number on Proxmox.
         built_at:
           type: string
           format: date-time
@@ -23931,10 +23951,12 @@ components:
       description: |
         The version of a template new igloos get: the newest that is not
         blocked, or the newest when every version is (spec §12.7).
-      required: [id, version, name, description, flavour, status, allowed, for_analysts, apps]
+      required: [id, version, name, description, flavour, status, allowed, for_analysts, apps, kind]
       properties:
         id:
           type: string
+        kind:
+          $ref: "#/components/schemas/WorkspaceKind"
         version:
           type: string
         name:
@@ -23953,9 +23975,9 @@ components:
         allowed:
           type: boolean
           description: |
-            In the person's `igloos.allowed_templates`; a blocked template is
-            never offered. Team templates are listed only for whoever may use
-            them.
+            In the person's `igloos.allowed_templates`, and of a kind in their
+            `workspace.kinds`; a blocked template is never offered. Team
+            templates are listed only for whoever may use them.
         team:
           $ref: "#/components/schemas/TeamTemplateOrigin"
           description: Present for a team template (spec §12.16).
@@ -24455,6 +24477,9 @@ components:
         kind:
           type: string
           enum: [base, save, auto, forensic, other]
+        programs:
+          type: boolean
+          description: It holds the programs that were running, so going back to it brings them back too (spec §12.18). Only a virtual machine has these; absent otherwise.
         taken_at:
           type: string
           format: date-time
@@ -24639,8 +24664,15 @@ components:
         state: {type: string}
     Igloo:
       type: object
-      required: [id, owner_id, name, description, status, status_detail, error, template_id, template_version, created_at, status_at, repos, settings, policy_versions, apps]
+      required: [id, owner_id, name, description, status, status_detail, error, template_id, template_version, workspace_kind, created_at, status_at, repos, settings, policy_versions, apps]
       properties:
+        workspace_kind:
+          $ref: "#/components/schemas/WorkspaceKind"
+        programs_saved:
+          type: boolean
+          description: |
+            Saved with its programs running (spec §12.18): resuming brings them
+            back as they were. Absent otherwise.
         practice:
           description: |
             Only on a practice igloo (spec §29.3): the tutorial it was made
@@ -26611,6 +26643,10 @@ components:
           type: string
           format: uuid
           description: The group it would be billed to, as for creating one; the default when left out.
+        template_id:
+          type: string
+          maxLength: 63
+          description: The template it is made from. A virtual machine is held to sizes of its own (`workspace.vm_sizes`); a container when left out.
     SettingsChecked:
       type: object
       required: [settings, violations]
@@ -30081,6 +30117,9 @@ components:
           type: string
           pattern: "^[0-9a-f]{64}$"
           description: SHA-256 of the agent's self-signed TLS certificate (DER), which Iglu pins.
+        again:
+          type: boolean
+          description: Set by an agent that has credentials and asks whether Iglu expects it to take new ones, as after its disk went back to a save point. A refusal is then expected and not recorded.
     Error:
       type: object
       description: The shape of every API error.

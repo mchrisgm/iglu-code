@@ -27,8 +27,12 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
-// mockTemplate is the template container the mock Proxmox starts with.
-const mockTemplate = 9000
+// The templates the mock Proxmox starts with: a container and a virtual
+// machine.
+const (
+	mockTemplate   = 9000
+	mockVMTemplate = 9100
+)
 
 // The mock template's build and enrolment key, which the mock agent enrols
 // with (spec §30). Mock mode only, so not a secret.
@@ -40,8 +44,8 @@ const (
 	mockAgentPin = "0000000000000000000000000000000000000000000000000000000000000000"
 )
 
-// registerMockTemplate makes the mock Proxmox's template container the
-// "base" template, so mock igloos can be built (spec §30).
+// registerMockTemplate makes the mock Proxmox's templates the "base" and the
+// "linux-vm" template, so mock igloos can be built (spec §30).
 func registerMockTemplate(ctx context.Context, pool *pgxpool.Pool) error {
 	q := store.New(pool)
 	if err := q.UpsertTemplate(ctx, store.UpsertTemplateParams{
@@ -68,6 +72,18 @@ func registerMockTemplate(ctx context.Context, pool *pgxpool.Pool) error {
 	}); err != nil {
 		return err
 	}
+	if err := q.UpsertTemplate(ctx, store.UpsertTemplateParams{
+		ID: "linux-vm", Version: "2026.12.1", Name: "Linux virtual machine", Description: "Debian on a computer of its own, with Python and data tools.",
+		Flavour: "linux-vm", Kind: pgtype.Text{String: igloos.KindLinuxVM, Valid: true}, Status: "current", Vmid: mockVMTemplate,
+		Apps: []string{"vscode", "jupyterlab", "terminal"},
+	}); err != nil {
+		return err
+	}
+	if err := q.SetTemplateEnrolKey(ctx, store.SetTemplateEnrolKeyParams{
+		ID: "linux-vm", Version: "2026.12.1", BuildID: "linux-vm-2026.12.1-mock", EnrolKeyHash: agentapi.Hash(mockEnrolKey),
+	}); err != nil {
+		return err
+	}
 	for version, sum := range mockScans {
 		raw, err := json.Marshal(sum)
 		if err != nil {
@@ -80,7 +96,7 @@ func registerMockTemplate(ctx context.Context, pool *pgxpool.Pool) error {
 	return nil
 }
 
-// mockScans are made-up vulnerability summaries of the mock templates.
+// mockScans are made-up vulnerability summaries of the mock base template.
 var mockScans = map[string]igloos.ScanSummary{
 	"2026.12.1": {Scanner: "trivy", Counts: map[string]int{"high": 1, "medium": 3, "low": 12}, Fixable: map[string]int{"medium": 1, "low": 2},
 		Top: []igloos.CVE{
@@ -253,6 +269,7 @@ func connectProxmox(ctx context.Context, mock bool, secret string, read func(key
 	}
 	if mock {
 		fake := proxmox.NewFake(mockTemplate)
+		fake.AddVMTemplate(mockVMTemplate)
 		fake.Delay = 300 * time.Millisecond
 		fake.ShareStorage()                // as Ceph would be, so placement can use either node
 		fake.AddNode("pve-mock-2", 16, 64) // a cluster for Admin → Cluster (spec §15.3)

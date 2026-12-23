@@ -11,6 +11,7 @@ const check = (over: Partial<TransferCheck> = {}): TransferCheck => ({
   data_hidden: 0,
   jobs: 0,
   sites: 0,
+  program_points: 0,
   ...over,
 })
 
@@ -51,12 +52,13 @@ describe('changesOf', () => {
   })
 
   it('names what does not go along, for either side', () => {
-    const c = check({ name: 'alpha-2', data: ['trades', 'prices'], data_hidden: 1, jobs: 2, sites: 1 })
+    const c = check({ name: 'alpha-2', data: ['trades', 'prices'], data_hidden: 1, jobs: 2, sites: 1, program_points: 2 })
     expect(changesOf(c, 'alpha', 'Zoe Zhang')).toEqual([
       'Its name becomes alpha-2, as Zoe Zhang has another alpha.',
       'Its data sources are detached: trades, prices, and 1 you can’t see.',
       'Its 2 jobs are deleted.',
       'Its hosted site is taken offline.',
+      '2 save points with running programs are deleted, as they hold its owner’s secrets.',
     ])
     expect(changesOf(c, 'alpha', undefined)[0]).toBe('Its name becomes alpha-2, as you have another alpha.')
   })

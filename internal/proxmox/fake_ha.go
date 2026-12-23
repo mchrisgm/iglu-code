@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 )
 
 // HAResources implements API.
@@ -24,16 +25,18 @@ func (f *Fake) AddHAResource(_ context.Context, vmid int, state string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	op := "POST /cluster/ha/resources"
-	if _, ok := f.containers[vmid]; !ok {
-		return &Error{Kind: NotFound, Op: op, Status: http.StatusInternalServerError, Message: "no such guest " + HASID(vmid)}
+	c, ok := f.containers[vmid]
+	if !ok {
+		return &Error{Kind: NotFound, Op: op, Status: http.StatusInternalServerError, Message: "no such guest " + strconv.Itoa(vmid)}
 	}
+	sid := HASID(vmid, c.VM)
 	if _, ok := f.ha[vmid]; ok {
-		return &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: "resource ID '" + HASID(vmid) + "' already defined"}
+		return &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: "resource ID '" + sid + "' already defined"}
 	}
 	if f.ha == nil {
 		f.ha = map[int]HAResource{}
 	}
-	f.ha[vmid] = HAResource{SID: HASID(vmid), State: state, Comment: HAComment}
+	f.ha[vmid] = HAResource{SID: sid, State: state, Comment: HAComment}
 	return nil
 }
 
@@ -42,7 +45,7 @@ func (f *Fake) DeleteHAResource(_ context.Context, vmid int) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if _, ok := f.ha[vmid]; !ok {
-		return &Error{Kind: NotFound, Op: "DELETE /cluster/ha/resources", Status: http.StatusInternalServerError, Message: "no such resource " + HASID(vmid)}
+		return &Error{Kind: NotFound, Op: "DELETE /cluster/ha/resources", Status: http.StatusInternalServerError, Message: "no such resource " + strconv.Itoa(vmid)}
 	}
 	delete(f.ha, vmid)
 	return nil

@@ -122,7 +122,7 @@ tenant. Each of those can do everything Iglu can.
 
 ### From one igloo to another, to Iglu or to the cluster
 
-- Igloos are unprivileged containers in their own network. The Proxmox firewall drops traffic
+- Igloos are unprivileged containers or virtual machines in their own network. The Proxmox firewall drops traffic
   between them, and allows only Iglu's listener, the DNS resolver and the igloo gateway.
 - The internal listener asks for the igloo's own token on a call from the igloo's own address,
   limits how often each igloo may call, and never returns anything about another igloo.
@@ -248,7 +248,7 @@ A test checks that the tests named here exist.
 | Only members of its groups who may use the official template use a team template, nobody approves their own, and a barrier hides it | `internal/igloos/teamuse.go`, `internal/igloos/teamtemplates.go` | `TestATeamTemplateIsForMembersOfItsGroupsWhoMayUseItsBase`, `TestTheNextVersionIsApprovedByEveryGroupThatHasTheTemplate`, `TestABarrierKeepsATeamTemplateOnItsSide`, `TestABarrierHidesATeamTemplateBeforeAndAfterItsApproval` |
 | A scan of a person's files on a node writes only its cache and follows no link out of the disk | `internal/hostd/scan.go` | `TestScanTemplateRunsTheScannersInASandboxAndListsThePackages`, `TestScanTemplateNeverFollowsALinkOutOfTheDisk` |
 | A work folder leaves whole only where plain downloads are on, checked file by file, after an approver read the list or with a reason that the owner reads | `internal/downloads/work.go`, `internal/api/export.go` | `TestAnExportPacksTheWorkFolderForAnApprover`, `TestAnAgentCannotTalkItsWayPastTheLimits`, `TestAnExportNeedsPlainDownloadsAndARunningIgloo`, `TestStaffDoNotApproveTheirOwnExport`, `TestStaffExportSomeonesWorkWithAReason` |
-| Only an admin exports or imports a whole igloo, and an imported container starts only without mounts, devices and other options an igloo never has | `internal/api/fullexport.go`, `internal/igloos/export.go` | `TestAnAdminExportsAnIglooAndImportsItForSomeoneElse`, `TestAnImportedContainerHasOnlyWhatDockerNeeds` |
+| Only an admin exports or imports a whole igloo, and an imported container or virtual machine starts only without mounts, devices and other options an igloo never has | `internal/api/fullexport.go`, `internal/igloos/export.go` | `TestAnAdminExportsAnIglooAndImportsItForSomeoneElse`, `TestAnImportedContainerHasOnlyWhatDockerNeeds`, `TestAnImportedVirtualMachineReachesNothingOfItsNode` |
 | The agent checks the address, the token and the time of each call; Iglu checks its certificate | `internal/agent`, `internal/agentapi` | `TestAuthorizeChecksAddressTokenAndTime`, `TestIgluCallsTheAgentThroughThePinnedCertificate` |
 | Iglu refuses to start without HTTPS and a workspace domain; development mode shows a red bar | `cmd/iglu-server/main.go` | `TestLoadConfigChecksTheBaseURL`, `TestWorkspaceConfigNeedsADomainOutsideDevelopment` |
 | When a check cannot be made, the answer is no | `internal/roles`, `internal/entitlements` | `TestAnAdminAccountRuleThatCannotBeReadMatchesNobody`, `TestSessionLimitsFailWhenRolesCannotBeRead`, `TestAScopeIgluDoesNotUnderstandMatchesNothing` |
@@ -276,8 +276,7 @@ A test checks that the tests named here exist.
 | A webhook proves itself, and only makes Iglu look a pull request up | `internal/api/webhooks.go` | `TestAWebhookProvesItselfAndOnlyNamesThePullRequest` |
 | Dependencies are pinned and checked | `go.sum`, `web/package-lock.json` | `make audit`, on every pull request |
 
-Not met yet, because the feature comes later: refusing to start without encrypted storage, signed
-updates of the agent and of `iglu-hostd`, and Windows desktop passwords.
+Not met yet, because the feature comes later: Windows desktop passwords.
 Builds are reproducible (`-trimpath`, no C code). Releases of the `iglu` command carry a
 signed list of checksums ([versions](admin/command-line.md#versions)).
 
@@ -297,7 +296,9 @@ These risks are known and accepted, or need the firm to do something:
 | **The scan does not read the Git history** of an exported work folder | [Secret scanning](admin/secret-scanning.md) before each commit; `features.export` left `off` where it matters |
 | **An imported disk is trusted.** Iglu checks the container around it, not the programs on it, and they run as the new owner | Import only files whose origin you know ([imports](admin/exports.md#import)) |
 | **Controls inside the igloo can be worked around** by the person in it: extensions, git hooks, the terminal switch, [command audit](admin/command-audit.md) | They are marked *advisory* in the [README](../README.md#hard-and-advisory-controls); use push protection at the git host as the hard control |
-| **Containers share the node's kernel.** A kernel flaw could let an igloo reach its node | Patch nodes often ([README](../README.md#patching-proxmox-nodes)); do not allow Docker or administrator rights where they are not needed |
+| **Containers share the node's kernel.** A kernel flaw could let an igloo reach its node | Patch nodes often ([README](../README.md#patching-proxmox-nodes)); do not allow Docker or administrator rights where they are not needed; give work that needs both a [virtual machine](admin/vm-igloos.md) |
+| **The saved memory of a virtual machine holds secrets.** With `saving.vm_ram_snapshots` on, whatever its programs had in memory lies on the igloo storage until the save point goes | It is off by default; turn it on only on encrypted storage ([virtual machine igloos](admin/vm-igloos.md#saving-with-programs-running)) |
+| **A virtual machine's backup holds its agent's credentials**, which a container's leaves out | They end at the igloo's next start and work from no other igloo; encrypt the backups |
 | **Admins of the systems around Iglu** (Proxmox, the host, Entra, Key Vault) can bypass it | Keep them few, separate and audited there |
 | **The audit chain shows tampering but cannot undo it.** Someone who controls the database could cut off its end and rebuild | Archive it to storage that cannot be rewritten ([audit](admin/audit.md)) |
 | **An event can be lost** if Iglu stops between a change and its record | [Issue 113](https://github.com/mchrisgm/iglu-code/issues/113) |
@@ -308,10 +309,9 @@ These risks are known and accepted, or need the firm to do something:
 | **Backups hold everything.** Whoever has the database, `IGLU_ENC_KEYS` and the backup key has it all | Keep the three apart ([platform backups](admin/platform-backups.md)) |
 | **Encryption at rest protects disks that are off.** Root on a running node reads every igloo on it, and a check trusts what the node says about itself | Keep the nodes' administrators few; bind disk keys to the TPM ([encryption at rest](admin/storage-encryption.md)) |
 | **Iglu's Proxmox token can delete or restore everything on the archive storage and the export storage**, because Proxmox asks for that right once a container is gone, and an archive is an igloo's only copy | Use each for nothing else, and sync them to a second storage that the token cannot reach ([the archive](admin/archive.md), [exports](admin/exports.md#set-up-the-storage)) |
-| **Iglu is one server.** While it is down nobody can sign in, and igloos lose the proxy | Monitor it, and test restoring it |
+| **While Iglu is down nobody can sign in, and igloos lose the proxy** | Run [two or more servers](admin/high-availability.md), monitor them, and test restoring them |
 
 ## Added with the next tier
 
-Each of these changes this model when it is built: virtual machine and Windows igloos
-(another kernel boundary, desktop passwords, clipboard limits), GPU pass-through, live
-collaboration (guests in an igloo), running Iglu on more than one server, and signed updates for agents.
+Each of these changes this model when it is built: Windows igloos
+(desktop passwords, clipboard limits), GPU pass-through, and live collaboration (guests in an igloo).

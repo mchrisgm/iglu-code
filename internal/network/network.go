@@ -179,11 +179,24 @@ func Release(ctx context.Context, pool *pgxpool.Pool, iglooID pgtype.UUID) error
 	return err
 }
 
-// Net0 is the container's network device: the igloo bridge, its fixed MAC,
-// its static address and gateway, and the Proxmox firewall on.
-func Net0(cfg Config, ip netip.Addr, mac net.HardwareAddr) string {
-	return fmt.Sprintf("name=eth0,bridge=%s,hwaddr=%s,ip=%s/%d,gw=%s,firewall=1",
-		cfg.Bridge, strings.ToUpper(mac.String()), ip, cfg.Subnet.Bits(), cfg.Gateway)
+// Guest is the network part of a guest's configuration: one card on the igloo
+// bridge with its fixed MAC and the Proxmox firewall on, its static address and
+// gateway, and the igloo resolver. A VM gets the address through cloud-init
+// (spec §12.18).
+func Guest(cfg Config, ip netip.Addr, mac net.HardwareAddr, vm bool) url.Values {
+	card, address := strings.ToUpper(mac.String()), fmt.Sprintf("ip=%s/%d,gw=%s", ip, cfg.Subnet.Bits(), cfg.Gateway)
+	v := url.Values{}
+	if vm {
+		v.Set("net0", "virtio="+card+",bridge="+cfg.Bridge+",firewall=1")
+		v.Set("ipconfig0", address)
+	} else {
+		v.Set("net0", "name=eth0,bridge="+cfg.Bridge+",hwaddr="+card+","+address+",firewall=1")
+	}
+	// §7.4: the firewall lets DNS out to the igloo resolver alone.
+	if cfg.DNS.IsValid() {
+		v.Set("nameserver", cfg.DNS.String())
+	}
+	return v
 }
 
 // Options are the firewall options of every igloo: on, with IP and MAC

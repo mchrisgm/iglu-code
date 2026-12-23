@@ -290,3 +290,52 @@ func TestTheFakeBacksUpOneContainerAndRestoresItUnderAnotherId(t *testing.T) {
 		t.Errorf("restored %+v", c)
 	}
 }
+
+func TestTheFakesVMsKeepTheirMemoryAndMoveWhileRunning(t *testing.T) {
+	ctx := context.Background()
+	f := NewFake()
+	f.AddVMTemplate(9100)
+	f.AddNode("pve-two", 16, 64)
+	must := func(upid string, err error) {
+		t.Helper()
+		if err == nil {
+			err = f.Wait(ctx, upid)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := f.Clone(ctx, CloneRequest{Node: FakeNode, Template: 9100, NewID: 30001, Hostname: "iglu-a"}); err == nil {
+		t.Fatal("a VM template was cloned as a container")
+	}
+	must(f.Clone(ctx, CloneRequest{Node: FakeNode, Template: 9100, VM: true, NewID: 30001, Hostname: "iglu-a"}))
+	cfg, _ := f.Config(ctx, FakeNode, 30001)
+	if !IsVM(cfg) || cfg["name"] != "iglu-a" || cfg[SystemDisk(true)] == "" {
+		t.Fatalf("config %v", cfg)
+	}
+	if err := f.Configure(ctx, FakeNode, 30001, url.Values{"swap": {"0"}}); err == nil {
+		t.Fatal("a VM took a container's setting")
+	}
+	must(f.Start(ctx, FakeNode, 30001))
+	if got, _ := f.Resources(ctx, "vm"); got[1].Type != "qemu" || got[1].ID != "qemu/30001" {
+		t.Fatalf("listed as %+v", got[1])
+	}
+	must(f.Migrate(ctx, MigrateRequest{Node: FakeNode, VMID: 30001, Target: "pve-two", Online: true}))
+	if vm, _ := f.Container(30001); vm.Status != "running" || vm.Node != "pve-two" {
+		t.Fatalf("after the move: %+v", vm)
+	}
+
+	must(f.SnapshotRAM(ctx, "pve-two", 30001, "save-1", ""))
+	must(f.Stop(ctx, "pve-two", 30001))
+	must(f.Rollback(ctx, "pve-two", 30001, "save-1"))
+	if vm, _ := f.Container(30001); vm.Status != "running" {
+		t.Fatal("a VM returned to a snapshot with its memory does not run")
+	}
+	// Its save point is on local storage now, which cannot follow a running VM.
+	upid, err := f.Migrate(ctx, MigrateRequest{Node: "pve-two", VMID: 30001, Target: FakeNode, Online: true})
+	if err != nil || f.Wait(ctx, upid) == nil {
+		t.Fatalf("moved online with a snapshot on local storage: %v", err)
+	}
+	f.ShareStorage()
+	must(f.Migrate(ctx, MigrateRequest{Node: "pve-two", VMID: 30001, Target: FakeNode, Online: true}))
+}

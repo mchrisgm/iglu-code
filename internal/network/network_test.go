@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/netip"
 	"net/url"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -87,12 +88,17 @@ func TestMACIsFixedLocalAndUnicast(t *testing.T) {
 	}
 }
 
-func TestNet0(t *testing.T) {
-	id := pgtype.UUID{Bytes: [16]byte{1}, Valid: true}
-	got := Net0(config("10.77.0.0/22"), netip.MustParseAddr("10.77.0.4"), MAC(id))
-	want := "name=eth0,bridge=vmbr1,hwaddr=" + strings.ToUpper(MAC(id).String()) + ",ip=10.77.0.4/22,gw=10.77.0.1,firewall=1"
-	if got != want {
-		t.Errorf("net0 = %q, want %q", got, want)
+func TestAGuestGetsItsCardAndAddress(t *testing.T) {
+	mac := MAC(pgtype.UUID{Bytes: [16]byte{1}, Valid: true})
+	card := strings.ToUpper(mac.String())
+	cfg, ip := config("10.77.0.0/22"), netip.MustParseAddr("10.77.0.4")
+	for vm, want := range map[bool]url.Values{
+		false: {"net0": {"name=eth0,bridge=vmbr1,hwaddr=" + card + ",ip=10.77.0.4/22,gw=10.77.0.1,firewall=1"}, "nameserver": {cfg.DNS.String()}},
+		true:  {"net0": {"virtio=" + card + ",bridge=vmbr1,firewall=1"}, "ipconfig0": {"ip=10.77.0.4/22,gw=10.77.0.1"}, "nameserver": {cfg.DNS.String()}},
+	} {
+		if got := Guest(cfg, ip, mac, vm); !reflect.DeepEqual(got, want) {
+			t.Errorf("VM %v: %v, want %v", vm, got, want)
+		}
 	}
 }
 

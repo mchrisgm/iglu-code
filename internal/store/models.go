@@ -957,6 +957,8 @@ type Igloo struct {
 	ArchiveIsBackup      bool
 	VmidAt               pgtype.Timestamptz
 	AgentProtocol        int32
+	ProgramsPoint        pgtype.Text
+	AgentRolledBack      bool
 }
 
 type IglooDefinition struct {
@@ -1898,6 +1900,7 @@ type Template struct {
 	DeletedAt           pgtype.Timestamptz
 	ContainerGoneAt     pgtype.Timestamptz
 	RescannedAt         pgtype.Timestamptz
+	Kind                string
 }
 
 type TemplatePublish struct {

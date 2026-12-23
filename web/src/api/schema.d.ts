@@ -13196,6 +13196,11 @@ export interface components {
             jobs: number;
             /** @description How many hosted sites are taken offline. */
             sites: number;
+            /**
+             * @description How many save points of a virtual machine are deleted, because they
+             *     hold its running programs and with them its owner's secrets.
+             */
+            program_points: number;
         };
         TransferRepo: {
             provider: components["schemas"]["SourceProvider"];
@@ -13289,8 +13294,14 @@ export interface components {
         /** @description A save point that an igloo can be duplicated from. */
         CopyPoint: components["schemas"]["SavePoint"] & {
             disk_gb: number;
-            /** @description False for one taken with network drives connected. */
             usable: boolean;
+            /**
+             * @description Why it can't be copied, when it is not usable: `drives` for one
+             *     taken with network drives connected, `storage` where the storage
+             *     copies no save point of a virtual machine.
+             * @enum {string}
+             */
+            why?: "drives" | "storage";
         };
         DuplicateIgloo: {
             /** @description As for a new igloo. */
@@ -13754,6 +13765,12 @@ export interface components {
         };
         /** @enum {string} */
         TemplateStatus: "current" | "deprecated" | "blocked";
+        /**
+         * @description What an igloo is (spec §12.18), as its template says: a container
+         *     (`lxc`), a Linux virtual machine or a Windows one.
+         * @enum {string}
+         */
+        WorkspaceKind: "lxc" | "vm_linux" | "vm_windows";
         /** @description Whose a team template is and where it came from (spec §12.16). */
         TeamTemplateOrigin: {
             /** @description The group it belongs to; empty once that is deleted. */
@@ -13914,13 +13931,14 @@ export interface components {
         };
         /** @description One built version of an igloo template (spec §12.7). */
         TemplateVersion: {
+            kind: components["schemas"]["WorkspaceKind"];
             id: string;
             version: string;
             name: string;
             description: string;
             flavour: string;
             status: components["schemas"]["TemplateStatus"];
-            /** @description The template container on Proxmox. */
+            /** @description The template's number on Proxmox. */
             vmid: number;
             /** Format: date-time */
             built_at: string;
@@ -14189,6 +14207,7 @@ export interface components {
          */
         TemplateChoice: {
             id: string;
+            kind: components["schemas"]["WorkspaceKind"];
             version: string;
             name: string;
             description: string;
@@ -14197,9 +14216,9 @@ export interface components {
             /** @description The workspace apps the version ships (spec §12.15); an igloo made from it may run only these. */
             apps: ("vscode" | "jupyterlab" | "rstudio" | "terminal" | "desktop")[];
             /**
-             * @description In the person's `igloos.allowed_templates`; a blocked template is
-             *     never offered. Team templates are listed only for whoever may use
-             *     them.
+             * @description In the person's `igloos.allowed_templates`, and of a kind in their
+             *     `workspace.kinds`; a blocked template is never offered. Team
+             *     templates are listed only for whoever may use them.
              */
             allowed: boolean;
             /** @description Present for a team template (spec §12.16). */
@@ -14540,6 +14559,8 @@ export interface components {
             note: string;
             /** @enum {string} */
             kind: "base" | "save" | "auto" | "forensic" | "other";
+            /** @description It holds the programs that were running, so going back to it brings them back too (spec §12.18). Only a virtual machine has these; absent otherwise. */
+            programs?: boolean;
             /**
              * Format: date-time
              * @description Absent when Proxmox does not say.
@@ -14713,6 +14734,12 @@ export interface components {
             state: string;
         };
         Igloo: {
+            workspace_kind: components["schemas"]["WorkspaceKind"];
+            /**
+             * @description Saved with its programs running (spec §12.18): resuming brings them
+             *     back as they were. Absent otherwise.
+             */
+            programs_saved?: boolean;
             /**
              * @description Only on a practice igloo (spec §29.3): the tutorial it was made
              *     for and when it is deleted. Shown as a "Practice" label.
@@ -15977,6 +16004,8 @@ export interface components {
              * @description The group it would be billed to, as for creating one; the default when left out.
              */
             billing_group?: string;
+            /** @description The template it is made from. A virtual machine is held to sizes of its own (`workspace.vm_sizes`); a container when left out. */
+            template_id?: string;
         };
         SettingsChecked: {
             /** @description Every igloo setting key → the value it would have. */
@@ -18280,6 +18309,8 @@ export interface components {
             template_build_id: string;
             /** @description SHA-256 of the agent's self-signed TLS certificate (DER), which Iglu pins. */
             cert_sha256: string;
+            /** @description Set by an agent that has credentials and asks whether Iglu expects it to take new ones, as after its disk went back to a save point. A refusal is then expected and not recorded. */
+            again?: boolean;
         };
         /** @description The shape of every API error. */
         Error: {

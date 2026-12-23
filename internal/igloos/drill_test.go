@@ -40,9 +40,8 @@ func (d *drilled) WorkFiles(ctx context.Context, path string) (agentapi.Listing,
 
 // drilling is a cluster with one running igloo that has a backup, a provisioner
 // to drill with, and the agent a restored igloo gets.
-func drilling(t *testing.T) (*fixture, *Provisioner, *drilled, pgtype.UUID) {
+func drilling(t *testing.T, f *fixture) (*Provisioner, *drilled, pgtype.UUID) {
 	t.Helper()
-	f := newFixture(t, 20000, 20099)
 	f.fake.AddBackupStorage("pbs", true)
 	f.Settings = settingsMap{"backup.storage": "pbs"}
 	id := f.built(t, &dialled{})
@@ -55,7 +54,7 @@ func drilling(t *testing.T) (*fixture, *Provisioner, *drilled, pgtype.UUID) {
 	f.fake.BackUp(int(f.get(t, id).Vmid.Int32), "pbs", time.Now().Add(-time.Hour))
 	p := NewProvisioner(f.Service, testNetwork, "iglu", "local-zfs")
 	p.drillWait = 2 * time.Second
-	return f, p, d, id
+	return p, d, id
 }
 
 // agents enrols what drills start, with the given key, until the test ends.
@@ -106,8 +105,12 @@ func (f *fixture) nothingLeft(t *testing.T, igloo int) {
 }
 
 func TestADrillRestoresABackupShutInReadsItAndRemovesIt(t *testing.T) {
+	bothKinds(t, testADrillRestoresABackupShutInReadsItAndRemovesIt)
+}
+
+func testADrillRestoresABackupShutInReadsItAndRemovesIt(t *testing.T, f *fixture) {
 	ctx := context.Background()
-	f, p, d, id := drilling(t)
+	p, d, id := drilling(t, f)
 	f.agents(t, testKey)
 	ig := f.get(t, id)
 	d.look = func() {
@@ -201,7 +204,8 @@ func TestADrillIsDueWeeklyMonthlyOrNever(t *testing.T) {
 
 func TestABackupThatDoesNotStartItsAgentOrCannotBeReadFailsTheDrill(t *testing.T) {
 	ctx := context.Background()
-	f, p, d, id := drilling(t)
+	f := newFixture(t, 20000, 20099)
+	p, d, id := drilling(t, f)
 	ig := f.get(t, id)
 	p.drillWait = 50 * time.Millisecond
 	if err := p.drill(ctx); err != nil {
@@ -235,7 +239,8 @@ func TestABackupThatDoesNotStartItsAgentOrCannotBeReadFailsTheDrill(t *testing.T
 }
 
 func TestARestoredIglooEnrolsOnlyWithTheKeyOfItsTemplateBuild(t *testing.T) {
-	f, p, _, _ := drilling(t)
+	f := newFixture(t, 20000, 20099)
+	p, _, _ := drilling(t, f)
 	f.agents(t, "another-key")
 	p.drillWait = 200 * time.Millisecond
 	if err := p.drill(context.Background()); err != nil {
@@ -248,7 +253,8 @@ func TestARestoredIglooEnrolsOnlyWithTheKeyOfItsTemplateBuild(t *testing.T) {
 
 func TestADrillTakesDrivesAndDevicesOffAndStartsNothingThatKeepsOne(t *testing.T) {
 	ctx := context.Background()
-	f, p, _, id := drilling(t)
+	f := newFixture(t, 20000, 20099)
+	p, _, id := drilling(t, f)
 	f.agents(t, testKey)
 	ig := f.get(t, id)
 	node := hostapi.NewFake()
@@ -289,7 +295,8 @@ func (k keepsMounts) Configure(ctx context.Context, node string, vmid int, value
 }
 
 func TestADrillGoesOnAfterItsServerStoppedAndGivesUpAfterThreeTries(t *testing.T) {
-	f, p, d, id := drilling(t)
+	f := newFixture(t, 20000, 20099)
+	p, d, id := drilling(t, f)
 	f.agents(t, testKey)
 	ig := f.get(t, id)
 	for try := range drillTries {
@@ -331,7 +338,8 @@ func TestADrillGoesOnAfterItsServerStoppedAndGivesUpAfterThreeTries(t *testing.T
 
 func TestADrillLeavesAContainerThatIsNotItsOwnAlone(t *testing.T) {
 	ctx := context.Background()
-	f, p, _, id := drilling(t)
+	f := newFixture(t, 20000, 20099)
+	p, _, id := drilling(t, f)
 	ig := f.get(t, id)
 	f.exec(t, `WITH d AS (INSERT INTO restore_drills (scheduled) VALUES (true) RETURNING id)
 		INSERT INTO restore_drill_samples (drill_id, position, igloo_id, igloo_name, backup, backup_at, node, vmid, tries, started_at)
@@ -401,7 +409,8 @@ func (unlisted) Backups(context.Context, string, string, int) ([]Backup, error) 
 // be listed, so a drill that is due says so instead of never taking place.
 func TestADueDrillFailsWhenNoBackupCanBeListed(t *testing.T) {
 	ctx := context.Background()
-	f, p, _, _ := drilling(t)
+	f := newFixture(t, 20000, 20099)
+	p, _, _ := drilling(t, f)
 	p.svc.pve = unlisted{f.fake}
 	if err := p.drill(ctx); err != nil {
 		t.Fatal(err)
@@ -413,7 +422,8 @@ func TestADueDrillFailsWhenNoBackupCanBeListed(t *testing.T) {
 
 func TestADrillTriesThreeIgloosAndPicksAnotherWhenABackupIsDeletedFirst(t *testing.T) {
 	ctx := context.Background()
-	f, p, _, id := drilling(t)
+	f := newFixture(t, 20000, 20099)
+	p, _, id := drilling(t, f)
 	f.agents(t, testKey)
 	for n, name := range []string{"second", "third", "fourth"} {
 		f.container(t, 20050+n, "iglu")

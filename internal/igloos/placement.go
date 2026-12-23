@@ -24,6 +24,8 @@ type spot struct {
 	labels   []string
 	template int32
 	current  string
+	// vm: it is a virtual machine, which a node labelled noVMs cannot run.
+	vm bool
 	// near is the node of the igloo that a new one is copied from, where its
 	// disk is made before any move.
 	near string
@@ -52,6 +54,11 @@ type nodeLoad struct {
 	// open: encrypted storage is required, and this node's was not found so.
 	open bool
 }
+
+// noVMs is the label of a node that cannot run virtual machines, such as one
+// without hardware virtualisation. Proxmox does not say so itself unless Iglu
+// may audit the node.
+const noVMs = "no-vms"
 
 // nodeLabel is a node label's form, as Admin → Cluster checks it.
 var nodeLabel = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
@@ -90,6 +97,8 @@ func place(nodes []nodeLoad, n need, storage string, cpu, mem float64, now time.
 			reason = nd.State
 		case missing(nd.Labels, n.labels) != "":
 			reason = "no " + missing(nd.Labels, n.labels) + " label"
+		case n.vm && slices.Contains(nd.Labels, noVMs):
+			reason = "takes no virtual machines"
 		case n.gpus > 0 && int(nd.Gpus)-nd.gpus < n.gpus:
 			reason = "no free GPU"
 		case storage != "" && !slices.Contains(nd.StorageIds, storage):
@@ -171,8 +180,8 @@ func boolRank(b bool) int {
 }
 
 // spotOf is where igloo id of this template version may go: the template's
-// labels, whether it has drives, and its container for a new igloo or
-// current for an existing one. A template Iglu does not know places with no
+// labels, whether it is a VM or has drives, and its number on Proxmox for a
+// new igloo or current for an existing one. A template Iglu does not know places with no
 // labels.
 // shortcut: a brand-new igloo's data is attached after it is placed, so the
 // drive filter reaches it from its first start or wait on; until then its
@@ -189,7 +198,7 @@ func spotOf(ctx context.Context, q *store.Queries, id pgtype.UUID, template, ver
 	if errors.Is(err, pgx.ErrNoRows) {
 		return spot{current: current, drives: drives}, nil
 	}
-	sp := spot{labels: t.NodeLabels, current: current, drives: drives}
+	sp := spot{labels: t.NodeLabels, vm: IsVM(t.Kind), current: current, drives: drives}
 	if current == "" {
 		sp.template = t.Vmid
 	}
@@ -217,22 +226,22 @@ func placed(ctx context.Context, q *store.Queries, id pgtype.UUID, p placement, 
 // configuration moves; on local storage Proxmox copies the disk.
 func (s *Service) movingFirst(node string, work func(context.Context, Igloo, string) error) func(context.Context, Igloo, string) error {
 	return func(ctx context.Context, ig Igloo, was string) error {
-		if err := s.move(ctx, &ig, node); err != nil {
+		if err := s.move(ctx, &ig, node, false); err != nil {
 			return err
 		}
 		return work(ctx, ig, was)
 	}
 }
 
-// move migrates ig's stopped container to node and records where it now is.
-func (s *Service) move(ctx context.Context, ig *Igloo, node string) error {
+// move migrates ig to node and records where it now is. It must have stopped,
+// unless it is a VM that moves online, while its programs run.
+func (s *Service) move(ctx context.Context, ig *Igloo, node string, online bool) error {
 	q := store.New(s.pool)
-	_ = q.SetIglooDetail(ctx, store.SetIglooDetailParams{ID: ig.ID, Detail: "Moving to " + node, Status: ig.Status})
-	err := s.task(ctx, func() (string, error) {
-		return s.pve.Migrate(ctx, proxmox.MigrateRequest{Node: ig.Node, VMID: int(ig.Vmid.Int32), Target: node})
+	err := s.telling(ctx, *ig, "Moving to "+node, func() (string, error) {
+		return s.pve.Migrate(ctx, proxmox.MigrateRequest{Node: ig.Node, VMID: int(ig.Vmid.Int32), Target: node, Online: online})
 	})
 	if err != nil {
-		return fmt.Errorf("the container did not move to %s: %w", node, err)
+		return fmt.Errorf("the igloo did not move to %s: %w", node, err)
 	}
 	from := ig.Node
 	ig.Node = node

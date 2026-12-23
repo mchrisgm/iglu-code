@@ -110,8 +110,24 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	key, err := os.ReadFile(*keyFile)
+	if err != nil {
+		return fmt.Errorf("the enrolment key cannot be read: %w", err)
+	}
+	build, err := ownBuildID(*buildID, filepath.Dir(*keyFile))
+	if err != nil {
+		return err
+	}
+	// The internal CA is in the template's system trust store (spec §12.3).
+	hc := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}
+	ask := func(ctx context.Context, again bool) ([]byte, error) {
+		return agent.Enrol(ctx, hc, *iglu, agentapi.EnrolRequest{
+			MAC: nic.HardwareAddr.String(), EnrolKey: strings.TrimSpace(string(key)),
+			TemplateBuildID: build, CertSHA256: agentapi.Fingerprint(cert.Certificate[0]), Again: again,
+		}, *state)
+	}
 	if !enrolled {
-		if control, err = enrol(ctx, *iglu, *buildID, *keyFile, nic.HardwareAddr.String(), *state, agentapi.Fingerprint(cert.Certificate[0])); err != nil {
+		if control, err = enrol(ctx, ask); err != nil {
 			return err
 		}
 	}
@@ -145,6 +161,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 			Fetch:   agent.Fetch(*iglu+"/internal/releases/", *state, &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
 			Leave:   leave,
 		},
+		Again: func(ctx context.Context) ([]byte, error) { return ask(ctx, true) },
 		Files: agent.DefaultFiles(func(unit string) error {
 			return exec.CommandContext(ctx, "systemctl", "restart", unit).Run() //nolint:gosec // units come from agent.Files, never from Iglu
 		}),
@@ -176,6 +193,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 			}
 		}
 	}()
+	if enrolled {
+		go srv.AskAgain(ctx)
+	}
 	srv.Sites.Restore(ctx)
 	srv.Jobs.Restore(ctx)
 	if err := srv.Commands.Listen(ctx); err != nil {
@@ -226,23 +246,10 @@ func serveSocket(srv *agent.Server) *http.Server {
 // enrol keeps trying until Iglu answers: the network may come up after the
 // agent does. An igloo may enrol only in its first ten minutes, so a refusal
 // that lasts that long is final.
-func enrol(ctx context.Context, iglu, buildID, keyFile, mac, state, pin string) ([]byte, error) {
-	key, err := os.ReadFile(keyFile) //nolint:gosec // a path the template's unit file names
-	if err != nil {
-		return nil, fmt.Errorf("the enrolment key cannot be read: %w", err)
-	}
-	if buildID, err = ownBuildID(buildID, filepath.Dir(keyFile)); err != nil {
-		return nil, err
-	}
-	req := agentapi.EnrolRequest{
-		MAC: mac, EnrolKey: strings.TrimSpace(string(key)),
-		TemplateBuildID: buildID, CertSHA256: pin,
-	}
-	// The internal CA is in the template's system trust store (spec §12.3).
-	hc := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}
+func enrol(ctx context.Context, ask func(ctx context.Context, again bool) ([]byte, error)) ([]byte, error) {
 	deadline := time.Now().Add(11 * time.Minute)
 	for {
-		control, err := agent.Enrol(ctx, hc, iglu, req, state)
+		control, err := ask(ctx, false)
 		if err == nil {
 			slog.Info("the igloo enrolled")
 			return control, nil

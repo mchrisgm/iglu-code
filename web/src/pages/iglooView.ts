@@ -64,12 +64,20 @@ export const underReview = 'This igloo is under review by IT. You can’t open, 
 export const setupFailed = (i: Pick<Igloo, 'status' | 'setup'>) => i.status === 'running' && i.setup?.state === 'failed'
 
 /** The badge: the status, or Host unavailable while its node is offline (spec §15.3). */
-export const badgeOf = (i: Pick<Igloo, 'status' | 'setup' | 'host_unavailable'>): { label: string; tone: ReturnType<typeof statusTone> } =>
+export const badgeOf = (i: Pick<Igloo, 'status' | 'setup' | 'host_unavailable' | 'programs_saved'>): { label: string; tone: ReturnType<typeof statusTone> } =>
   i.host_unavailable
     ? { label: 'Host unavailable', tone: 'danger' }
     : setupFailed(i)
       ? { label: `${statusLabel(i.status)} (setup failed)`, tone: 'danger' }
-      : { label: statusLabel(i.status), tone: statusTone(i.status) }
+      : { label: i.programs_saved ? 'Saved with programs running' : statusLabel(i.status), tone: statusTone(i.status) }
+
+export type WorkspaceKind = components['schemas']['WorkspaceKind']
+
+/** What an igloo is (spec §12.18). */
+export const kindName: Record<WorkspaceKind, string> = { lxc: 'Container', vm_linux: 'Linux virtual machine', vm_windows: 'Windows virtual machine' }
+
+/** A virtual machine whose memory is saved with it, so its programs run on after Resume (spec §12.18). */
+export const keepsPrograms = (i: Pick<Igloo, 'workspace_kind' | 'settings'>) => i.workspace_kind !== 'lxc' && i.settings['saving.vm_ram_snapshots'] === true
 
 /** What the owner reads while their igloo's server is down. */
 export const hostDown =

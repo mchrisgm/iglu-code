@@ -334,7 +334,7 @@ func (q *Queries) SharesOfIgloo(ctx context.Context, arg SharesOfIglooParams) ([
 }
 
 const sharesWith = `-- name: SharesWith :many
-SELECT s.id, s.message, s.created_at, s.expires_at, i.id, i.owner_id, i.name, i.description, i.kind, i.workspace_kind, i.node, i.apps_json, i.gpu_json, i.pr_ref_json, i.template_id, i.template_version, i.vmid, i.ip, i.mac, i.status, i.status_at, i.status_detail, i.error, i.settings_json, i.settings_hash, i.billing_group_id, i.agent_token_hash, i.agent_cert_fingerprint, i.agent_version, i.repo_refs_json, i.legal_hold, i.quarantine_json, i.saved_at, i.archive_ref, i.created_at, i.last_active_at, i.expires_at, i.agent_control_sealed, i.short_id, i.delivered_secrets, i.project_id, i.data_files_hash, i.policy_versions_json, i.wait_action, i.wait_save_point, i.wait_group_id, i.wait_reason, i.wait_since, i.wait_until, i.wait_priority, i.restore_from, i.practice, i.practice_tutorial, i.network_cut_at, i.moved_from, i.runtimes_json, i.scm_providers, i.save_points_bytes, i.finish_after_jobs, i.backups_bytes, i.backup_gap_since, i.duplicate_from, i.import_node, i.archived_at, i.archive_vmid, i.archive_node, i.archive_ip, i.archive_bytes, i.archive_notice, i.archive_notice_at, i.archive_is_backup, i.vmid_at, i.agent_protocol, u.display_name AS owner_name
+SELECT s.id, s.message, s.created_at, s.expires_at, i.id, i.owner_id, i.name, i.description, i.kind, i.workspace_kind, i.node, i.apps_json, i.gpu_json, i.pr_ref_json, i.template_id, i.template_version, i.vmid, i.ip, i.mac, i.status, i.status_at, i.status_detail, i.error, i.settings_json, i.settings_hash, i.billing_group_id, i.agent_token_hash, i.agent_cert_fingerprint, i.agent_version, i.repo_refs_json, i.legal_hold, i.quarantine_json, i.saved_at, i.archive_ref, i.created_at, i.last_active_at, i.expires_at, i.agent_control_sealed, i.short_id, i.delivered_secrets, i.project_id, i.data_files_hash, i.policy_versions_json, i.wait_action, i.wait_save_point, i.wait_group_id, i.wait_reason, i.wait_since, i.wait_until, i.wait_priority, i.restore_from, i.practice, i.practice_tutorial, i.network_cut_at, i.moved_from, i.runtimes_json, i.scm_providers, i.save_points_bytes, i.finish_after_jobs, i.backups_bytes, i.backup_gap_since, i.duplicate_from, i.import_node, i.archived_at, i.archive_vmid, i.archive_node, i.archive_ip, i.archive_bytes, i.archive_notice, i.archive_notice_at, i.archive_is_backup, i.vmid_at, i.agent_protocol, i.programs_point, i.agent_rolled_back, u.display_name AS owner_name
 FROM shares s JOIN igloos i ON i.id = s.igloo_id JOIN users u ON u.id = i.owner_id
 WHERE s.grantee_user_id = $1 AND s.expires_at > $2 AND u.status = 'active' AND i.owner_id <> $1 AND i.status <> 'deleting'
   AND ($3::uuid IS NULL OR s.id = $3) ORDER BY lower(i.name), s.id
@@ -440,6 +440,8 @@ func (q *Queries) SharesWith(ctx context.Context, arg SharesWithParams) ([]Share
 			&i.Igloo.ArchiveIsBackup,
 			&i.Igloo.VmidAt,
 			&i.Igloo.AgentProtocol,
+			&i.Igloo.ProgramsPoint,
+			&i.Igloo.AgentRolledBack,
 			&i.OwnerName,
 		); err != nil {
 			return nil, err
@@ -453,7 +455,7 @@ func (q *Queries) SharesWith(ctx context.Context, arg SharesWithParams) ([]Share
 }
 
 const supportSessionsOf = `-- name: SupportSessionsOf :many
-SELECT s.id, s.level, s.reason, s.created_at, s.expires_at, i.id, i.owner_id, i.name, i.description, i.kind, i.workspace_kind, i.node, i.apps_json, i.gpu_json, i.pr_ref_json, i.template_id, i.template_version, i.vmid, i.ip, i.mac, i.status, i.status_at, i.status_detail, i.error, i.settings_json, i.settings_hash, i.billing_group_id, i.agent_token_hash, i.agent_cert_fingerprint, i.agent_version, i.repo_refs_json, i.legal_hold, i.quarantine_json, i.saved_at, i.archive_ref, i.created_at, i.last_active_at, i.expires_at, i.agent_control_sealed, i.short_id, i.delivered_secrets, i.project_id, i.data_files_hash, i.policy_versions_json, i.wait_action, i.wait_save_point, i.wait_group_id, i.wait_reason, i.wait_since, i.wait_until, i.wait_priority, i.restore_from, i.practice, i.practice_tutorial, i.network_cut_at, i.moved_from, i.runtimes_json, i.scm_providers, i.save_points_bytes, i.finish_after_jobs, i.backups_bytes, i.backup_gap_since, i.duplicate_from, i.import_node, i.archived_at, i.archive_vmid, i.archive_node, i.archive_ip, i.archive_bytes, i.archive_notice, i.archive_notice_at, i.archive_is_backup, i.vmid_at, i.agent_protocol, u.display_name AS owner_name
+SELECT s.id, s.level, s.reason, s.created_at, s.expires_at, i.id, i.owner_id, i.name, i.description, i.kind, i.workspace_kind, i.node, i.apps_json, i.gpu_json, i.pr_ref_json, i.template_id, i.template_version, i.vmid, i.ip, i.mac, i.status, i.status_at, i.status_detail, i.error, i.settings_json, i.settings_hash, i.billing_group_id, i.agent_token_hash, i.agent_cert_fingerprint, i.agent_version, i.repo_refs_json, i.legal_hold, i.quarantine_json, i.saved_at, i.archive_ref, i.created_at, i.last_active_at, i.expires_at, i.agent_control_sealed, i.short_id, i.delivered_secrets, i.project_id, i.data_files_hash, i.policy_versions_json, i.wait_action, i.wait_save_point, i.wait_group_id, i.wait_reason, i.wait_since, i.wait_until, i.wait_priority, i.restore_from, i.practice, i.practice_tutorial, i.network_cut_at, i.moved_from, i.runtimes_json, i.scm_providers, i.save_points_bytes, i.finish_after_jobs, i.backups_bytes, i.backup_gap_since, i.duplicate_from, i.import_node, i.archived_at, i.archive_vmid, i.archive_node, i.archive_ip, i.archive_bytes, i.archive_notice, i.archive_notice_at, i.archive_is_backup, i.vmid_at, i.agent_protocol, i.programs_point, i.agent_rolled_back, u.display_name AS owner_name
 FROM support_sessions s JOIN igloos i ON i.id = s.igloo_id JOIN users u ON u.id = i.owner_id
 WHERE s.user_id = $1 AND s.expires_at > $2 AND i.status <> 'deleting'
   AND ($3::uuid IS NULL OR s.id = $3) ORDER BY lower(i.name), s.id
@@ -560,6 +562,8 @@ func (q *Queries) SupportSessionsOf(ctx context.Context, arg SupportSessionsOfPa
 			&i.Igloo.ArchiveIsBackup,
 			&i.Igloo.VmidAt,
 			&i.Igloo.AgentProtocol,
+			&i.Igloo.ProgramsPoint,
+			&i.Igloo.AgentRolledBack,
 			&i.OwnerName,
 		); err != nil {
 			return nil, err

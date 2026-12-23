@@ -170,7 +170,7 @@ func (d *Drives) Prepare(ctx context.Context, t DriveTarget) error {
 		return err
 	}
 	attached, err := d.Broker.Checker.Access.Attachments(ctx, t.IglooID)
-	if err != nil {
+	if err != nil || ch.Igloo.Machine { // it has no mount points
 		return err
 	}
 	binds := []hostapi.Bind{}

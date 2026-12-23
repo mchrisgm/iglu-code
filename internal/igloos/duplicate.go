@@ -57,9 +57,10 @@ type CopyChoices struct {
 type CopyPoint struct {
 	SavePoint
 	DiskGB int
-	// Drives: it was taken with network drives connected, so it cannot be
-	// copied.
-	Drives bool
+	// Why it cannot be copied: "drives" when it was taken with network drives
+	// connected, "storage" when the storage copies no save point of a virtual
+	// machine. Empty when it can be.
+	Why string
 }
 
 // CopyChoices reads what ig can be copied from.
@@ -82,9 +83,27 @@ func (s *Service) CopyChoices(ctx context.Context, ig Igloo) (CopyChoices, error
 		if err != nil {
 			return c, err
 		}
-		c.SavePoints = append(c.SavePoints, CopyPoint{SavePoint: p, DiskGB: diskOf(have, ig), Drives: drivesBound(have)})
+		why, err := s.uncopyable(ctx, ig, p.Name, have)
+		if err != nil {
+			return c, err
+		}
+		c.SavePoints = append(c.SavePoints, CopyPoint{SavePoint: p, DiskGB: diskOf(have, ig), Why: why})
 	}
 	return c, nil
+}
+
+// uncopyable is CopyPoint.Why for the save point whose configuration is have.
+func (s *Service) uncopyable(ctx context.Context, ig Igloo, savePoint string, have map[string]string) (string, error) {
+	if drivesBound(have) {
+		return "drives", nil
+	}
+	if !IsVM(ig.WorkspaceKind) {
+		return "", nil
+	}
+	if ok, err := s.pve.CopiesSnapshot(ctx, ig.Node, int(ig.Vmid.Int32), savePoint); err != nil || !ok {
+		return "storage", err
+	}
+	return "", nil
 }
 
 // Copyable refuses to copy an igloo whose state rules it out. It can't be
@@ -129,10 +148,19 @@ func (s *Service) copySource(ctx context.Context, ig Igloo, savePoint string, st
 		return 0, &Refusal{"no_save_point", "This igloo has no save point " + savePoint + " that you can copy."}
 	}
 	have, err := s.pve.SnapshotConfig(ctx, ig.Node, int(ig.Vmid.Int32), savePoint)
-	if err == nil && drivesBound(have) {
-		err = &Refusal{"save_point_drives", "This save point was taken with network drives connected, so it can't be copied. Copy the igloo as it is now instead."}
+	if err != nil {
+		return 0, err
 	}
-	return diskOf(have, ig), err
+	why, err := s.uncopyable(ctx, ig, savePoint, have)
+	switch {
+	case err != nil:
+		return 0, err
+	case why == "drives":
+		return 0, &Refusal{"save_point_drives", "This save point was taken with network drives connected, so it can't be copied. Copy the igloo as it is now instead."}
+	case why == "storage":
+		return 0, &Refusal{"save_point_storage", "The storage of this virtual machine can't copy a save point. Copy the igloo as it is now instead."}
+	}
+	return diskOf(have, ig), nil
 }
 
 // drivesBound says whether a container's configuration has a folder of its
@@ -146,10 +174,10 @@ func drivesBound(have map[string]string) bool {
 	return false
 }
 
-// diskOf is the size of the disk in a container's configuration, in GB, or
+// diskOf is the size of the disk in a guest's configuration, in GB, or
 // what the igloo's settings say when it has none.
 func diskOf(have map[string]string, ig Igloo) int {
-	if mb, ok := diskMB(have["rootfs"]); ok {
+	if mb, ok := diskMB(have[proxmox.SystemDisk(proxmox.IsVM(have))]); ok {
 		return int((mb + 1023) / 1024)
 	}
 	size, _ := readSizes(ig.SettingsJson) // written by Iglu
@@ -229,7 +257,7 @@ type copyTo struct {
 	waiting func() error
 }
 
-// copyDisk makes req's container a full clone of c's igloo and returns the node
+// copyDisk makes req's container or VM a full clone of c's igloo and returns the node
 // it is on. The source is saving meanwhile, and goes back to what it was.
 func (s *Service) copyDisk(ctx context.Context, to copyTo, c CopyOf, req proxmox.CloneRequest) (string, error) {
 	details := maps.Clone(to.details)
@@ -271,6 +299,11 @@ func (s *Service) copyDisk(ctx context.Context, to copyTo, c CopyOf, req proxmox
 		switch {
 		case c.SavePoint != "":
 			return intact(was, clone(c.SavePoint))
+		case was == "running" && !c.Stop && IsVM(ig.WorkspaceKind):
+			// Proxmox copies the disk of a VM that runs, and the guest agent
+			// holds its file systems still for the last part.
+			s.flush(ctx, ig)
+			return intact(was, clone(""))
 		case was == "running" && !c.Stop:
 			return intact(was, s.fromSnapshot(ctx, ig, clone))
 		}
@@ -319,7 +352,7 @@ func (s *Service) copyDisk(ctx context.Context, to copyTo, c CopyOf, req proxmox
 	}
 }
 
-// atRest runs f while an igloo's container is stopped and without network
+// atRest runs f while an igloo's container or VM is stopped and without network
 // drives, and starts it again if it ran. A failure of f does it no harm.
 // shortcut: should the server die meanwhile, for a copy or an export, recovery
 // puts the igloo in error, as after any save, and its owner restarts it.
@@ -329,7 +362,7 @@ func (s *Service) atRest(ctx context.Context, ig Igloo, was string, f func() err
 			return err
 		}
 	}
-	err := s.Drives.Unbind(ctx, ig.Node, int(ig.Vmid.Int32)) // the next start binds them again
+	err := s.unbindDrives(ctx, ig)
 	if err == nil {
 		err = f()
 	}

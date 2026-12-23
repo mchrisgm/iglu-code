@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Entitlement, SettingDefinition } from '../api/client'
-import { changedSettings, chipFor, control, progress, recording, sections, ruledName, startOfProject, suggestName, summary, withShippedApps, cloneProgress, startTemplate, rstudioWithoutR, quickStart } from './newIglooView'
+import { changedSettings, chipFor, control, progress, recording, sections, ruledName, startOfProject, suggestName, summary, withShippedApps, cloneProgress, startTemplate, rstudioWithoutR, quickStart, fieldsOf, forKind, withinSizes } from './newIglooView'
 
 const def = (over: Partial<SettingDefinition>): SettingDefinition => ({
   key: 'x.y',
@@ -69,6 +69,32 @@ describe('control', () => {
     expect(control(def({ type: 'object', merge: 'fieldwise' }), {})).toEqual({ kind: 'hidden' })
     expect(control(def({ type: 'list', elem: 'object', merge: 'rules' }), [])).toEqual({ kind: 'hidden' })
     expect(control(def({ key: 'igloos.allowed_templates', type: 'list', elem: 'string', merge: 'union' }), ['base'])).toEqual({ kind: 'hidden' })
+    expect(control(def({ key: 'workspace.kinds', type: 'list', elem: 'enum', allowed: ['lxc', 'vm_linux'], merge: 'union' }), ['lxc'])).toEqual({ kind: 'hidden' })
+  })
+})
+
+describe('virtual machines', () => {
+  const steps = [{ layer: 'grant', changed: true, group: 'Systems', policy: 'VMs', version: 1 }]
+  const ent = (key: string, value: unknown, from: unknown[] = []) => [key, { key, value, steps: from }] as unknown as [string, Entitlement]
+  const ents = new Map([ent('igloos.cores', 4), ent('igloos.memory_mb', 8192), ent('igloos.disk_gb', 50), ent('workspace.vm_sizes', { cores: 2, memory_mb: 32768 }, steps)])
+
+  it('have ceilings of their own, and the container’s where none is set', () => {
+    const vm = forKind(ents, 'vm_linux')
+    expect(['igloos.cores', 'igloos.memory_mb', 'igloos.disk_gb'].map((k) => vm.get(k)?.value)).toEqual([2, 32768, 50])
+    expect(chipFor(vm.get('igloos.cores')!)).toBe('From: Systems, policy VMs v1')
+    expect(vm.get('igloos.disk_gb')).toBe(ents.get('igloos.disk_gb'))
+    expect(forKind(ents, 'lxc')).toBe(ents)
+  })
+
+  it('bring a size over their ceiling down, and leave the rest', () => {
+    const settings = { 'igloos.cores': 4, 'igloos.memory_mb': 4096, 'igloos.disk_gb': 50, 'features.sudo': true }
+    expect(withinSizes(settings, forKind(ents, 'vm_linux'))).toEqual({ ...settings, 'igloos.cores': 2 })
+  })
+
+  it('alone can keep running programs', () => {
+    const fields = [def({ key: 'saving.vm_ram_snapshots' }), def({ key: 'features.sudo' })]
+    expect(fieldsOf(fields, 'lxc').map((f) => f.key)).toEqual(['features.sudo'])
+    expect(fieldsOf(fields, 'vm_linux')).toHaveLength(2)
   })
 })
 

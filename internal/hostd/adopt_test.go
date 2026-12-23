@@ -13,13 +13,16 @@ import (
 func TestAdoptMovesAConfigOnlyFromAnOfflineNodeWithQuorum(t *testing.T) {
 	pve := t.TempDir()
 	for _, n := range []string{"pve1", "pve2"} {
-		if err := os.MkdirAll(filepath.Join(pve, "nodes", n, "lxc"), 0o750); err != nil {
-			t.Fatal(err)
+		for _, kind := range []string{"lxc", "qemu-server"} {
+			if err := os.MkdirAll(filepath.Join(pve, "nodes", n, kind), 0o750); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
-	conf := filepath.Join(pve, "nodes", "pve1", "lxc", "20001.conf")
-	if err := os.WriteFile(conf, []byte("hostname: a\n"), 0o600); err != nil {
-		t.Fatal(err)
+	for _, conf := range []string{"lxc/20001.conf", "qemu-server/20003.conf"} {
+		if err := os.WriteFile(filepath.Join(pve, "nodes", "pve1", conf), []byte("hostname: a\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	members := func(quorate, online int) {
 		t.Helper()
@@ -45,13 +48,17 @@ func TestAdoptMovesAConfigOnlyFromAnOfflineNodeWithQuorum(t *testing.T) {
 		{1, 0, hostapi.Adopt{VMID: 20001, From: "pve1"}, http.StatusNoContent},           // adopted
 		{1, 0, hostapi.Adopt{VMID: 20001, From: "pve1"}, http.StatusNoContent},           // again: already here
 		{1, 0, hostapi.Adopt{VMID: 20002, From: "pve1"}, http.StatusInternalServerError}, // no such container
+		{1, 0, hostapi.Adopt{VMID: 20003, From: "pve1"}, http.StatusNoContent},           // a virtual machine
+		{1, 0, hostapi.Adopt{VMID: 20003, From: "pve1"}, http.StatusNoContent},           // again
 	} {
 		members(c.quorate, c.online)
 		if rec := post(t, h, "adopt_guest", c.a); rec.Code != c.want {
 			t.Errorf("%+v quorate %d online %d = %d %s", c.a, c.quorate, c.online, rec.Code, rec.Body)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(pve, "nodes", "pve2", "lxc", "20001.conf")); err != nil {
-		t.Errorf("not moved: %v", err)
+	for _, conf := range []string{"lxc/20001.conf", "qemu-server/20003.conf"} {
+		if _, err := os.Stat(filepath.Join(pve, "nodes", "pve2", conf)); err != nil {
+			t.Errorf("not moved: %v", err)
+		}
 	}
 }

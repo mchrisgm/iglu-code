@@ -291,19 +291,20 @@ func (q *Queries) ImpactGroups(ctx context.Context) ([]ImpactGroupsRow, error) {
 }
 
 const impactIgloos = `-- name: ImpactIgloos :many
-SELECT i.id, i.name, i.owner_id, i.status, i.settings_json, u.display_name AS owner_name
+SELECT i.id, i.name, i.owner_id, i.status, i.settings_json, i.workspace_kind, u.display_name AS owner_name
 FROM igloos i JOIN users u ON u.id = i.owner_id
 WHERE i.status NOT IN ('archived', 'deleting')
 ORDER BY i.name, i.id
 `
 
 type ImpactIgloosRow struct {
-	ID           pgtype.UUID
-	Name         string
-	OwnerID      pgtype.UUID
-	Status       string
-	SettingsJson []byte
-	OwnerName    string
+	ID            pgtype.UUID
+	Name          string
+	OwnerID       pgtype.UUID
+	Status        string
+	SettingsJson  []byte
+	WorkspaceKind string
+	OwnerName     string
 }
 
 // Igloos that still hold settings, with their owners.
@@ -322,6 +323,7 @@ func (q *Queries) ImpactIgloos(ctx context.Context) ([]ImpactIgloosRow, error) {
 			&i.OwnerID,
 			&i.Status,
 			&i.SettingsJson,
+			&i.WorkspaceKind,
 			&i.OwnerName,
 		); err != nil {
 			return nil, err

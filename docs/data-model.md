@@ -2902,6 +2902,8 @@ Igloos.
 | `archive_is_backup` | `boolean` | no | `false` |
 | `vmid_at` | `timestamp with time zone` | no | `now()` |
 | `agent_protocol` | `integer` | no | `0` |
+| `programs_point` | `text` | yes |  |
+| `agent_rolled_back` | `boolean` | no | `false` |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (moved_from) REFERENCES igloos(id) ON DELETE SET NULL`
@@ -4421,6 +4423,7 @@ What igloos are made from.
 | `deleted_at` | `timestamp with time zone` | yes |  |
 | `container_gone_at` | `timestamp with time zone` | yes |  |
 | `rescanned_at` | `timestamp with time zone` | yes |  |
+| `kind` | `text` | no | `'lxc'::text` |
 
 - `PRIMARY KEY (id, version)`
 - `FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE SET NULL`

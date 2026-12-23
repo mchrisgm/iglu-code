@@ -266,7 +266,7 @@ export function eventLink(e: LiveEvent): string {
 /** A status in words; one this page does not know yet is shown as it is. */
 export const liveStatus = (s: string) => statusLabel(s as IglooStatus) ?? s
 
-export const kindText = (kind: string) => (kind === 'lxc' ? 'Container' : kind === 'qemu' ? 'VM' : kind)
+export const kindText = (kind: string) => (kind === 'lxc' ? 'Container' : kind === 'vm_linux' ? 'VM' : kind === 'vm_windows' ? 'Windows' : kind)
 
 type CSVField = [header: string, value: (ig: LiveIgloo) => string | number | null | undefined]
 

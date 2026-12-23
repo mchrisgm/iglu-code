@@ -14,7 +14,7 @@ test('an admin sees the cluster’s nodes and labels one', async ({ page }, test
   const second = nodes.filter({ hasText: 'pve-mock-2' })
   await expect(nodes.filter({ hasText: /^pve-mock(?!-2)/ })).toContainText('Active')
   await expect(second).toContainText('Labels: gpu, fast-disk')
-  await expect(page.getByRole('region', { name: 'Containers without an igloo' })).toContainText('None found')
+  await expect(page.getByRole('region', { name: 'Containers and virtual machines without an igloo' })).toContainText('None found')
   await settled(page)
   expect((await scan(page)).violations).toEqual([])
   expect(await overflow(page)).toBe(0)

@@ -27,6 +27,8 @@ export function changesOf(c: TransferCheck, name: string, to?: string): string[]
   if (data.length > 0) out.push(`Its data sources are detached: ${new Intl.ListFormat('en', { type: 'conjunction' }).format(data)}.`)
   if (c.jobs > 0) out.push(c.jobs === 1 ? 'Its job is deleted.' : `Its ${c.jobs} jobs are deleted.`)
   if (c.sites > 0) out.push(c.sites === 1 ? 'Its hosted site is taken offline.' : `Its ${c.sites} hosted sites are taken offline.`)
+  if (c.program_points > 0)
+    out.push(c.program_points === 1 ? 'A save point with running programs is deleted, as it holds its owner’s secrets.' : `${c.program_points} save points with running programs are deleted, as they hold its owner’s secrets.`)
   return out
 }
 

@@ -122,13 +122,10 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 	if !row.Vmid.Valid || row.Node == "" {
 		return errors.New("the igloo's record is missing its container")
 	}
-	agent, err := svc.agent(row.ID, row.Ip, row.AgentCertFingerprint, row.AgentControlSealed)
-	if err != nil {
+	var agent Agent
+	err := b.do(ctx, "agent", "Checking the agent", func() (err error) {
+		_, agent, err = svc.awaitAgent(ctx, row.ID)
 		return err
-	}
-
-	err = b.do(ctx, "agent", "Checking the agent", func() error {
-		return svc.awaitAgent(ctx, row.ID, agent)
 	})
 	if err != nil {
 		return err
@@ -547,13 +544,31 @@ func (s *Service) statusOf(ctx context.Context, agent Agent) (st agentapi.Status
 	}
 }
 
-// awaitAgent asks the agent for its status until it answers, for up to
-// agentWait (it starts serving a moment after its container starts), and
-// records its version.
-func (s *Service) awaitAgent(ctx context.Context, id pgtype.UUID, agent Agent) error {
-	st, err := s.statusOf(ctx, agent)
-	if err != nil {
-		return err
+// awaitAgent asks the igloo's agent for its status until it answers, for up to
+// agentWait (it starts serving a moment after the igloo starts), and records
+// its version. The agent of an igloo that went back to a save point enrols
+// again meanwhile, so every try reads the igloo's credentials again.
+func (s *Service) awaitAgent(ctx context.Context, id pgtype.UUID) (Igloo, Agent, error) {
+	var ig Igloo
+	var agent Agent
+	var st agentapi.Status
+	for deadline := time.Now().Add(s.agentWait); ; {
+		var err error
+		if ig, err = s.Get(ctx, id.String()); err != nil {
+			return ig, nil, err
+		}
+		if agent, err = s.AgentOf(ig); err != nil {
+			return ig, nil, err
+		}
+		if st, err = agent.Status(ctx); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			return ig, nil, err
+		}
+		if err := s.pause(ctx); err != nil {
+			return ig, nil, err
+		}
 	}
-	return store.New(s.pool).SetIglooAgentVersion(ctx, agentVersion(id, st))
+	return ig, agent, store.New(s.pool).SetIglooAgentVersion(ctx, agentVersion(id, st))
 }

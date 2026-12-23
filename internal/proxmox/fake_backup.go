@@ -16,6 +16,7 @@ import (
 type fakeBackup struct {
 	Backup
 	storage   string
+	vm        bool
 	config    url.Values
 	disks     map[string]string
 	protected bool
@@ -71,8 +72,8 @@ func (f *Fake) SetBackupJob(_ context.Context, id string, values url.Values, exi
 
 func (f *Fake) backUp(c *FakeContainer, storage, notes string, at time.Time) {
 	f.backups = append(f.backups, fakeBackup{
-		Backup:  Backup{Volid: fmt.Sprintf("%s:backup/ct/%d/%s", storage, c.VMID, at.Format(time.RFC3339)), VMID: c.VMID, Time: at, Size: 2 << 30, Notes: notes},
-		storage: storage, config: cloneValues(c.Config), disks: maps.Clone(c.Disks),
+		Backup:  Backup{Volid: fmt.Sprintf("%s:backup/%s/%d/%s", storage, map[bool]string{false: "ct", true: "vm"}[c.VM], c.VMID, at.Format(time.RFC3339)), VMID: c.VMID, Time: at, Size: 2 << 30, Notes: notes},
+		storage: storage, vm: c.VM, config: cloneValues(c.Config), disks: maps.Clone(c.Disks),
 	})
 }
 
@@ -202,8 +203,13 @@ func (f *Fake) Restore(_ context.Context, req RestoreRequest) (string, error) {
 		return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: fmt.Sprintf("CT %d is running", req.VMID)}
 	}
 	b := f.backups[i]
-	f.containers[req.VMID] = &FakeContainer{VMID: req.VMID, Node: req.Node, Name: b.config.Get("hostname"), Pool: req.Pool, Status: "stopped", Config: cloneValues(b.config), Disks: maps.Clone(b.disks)}
-	return f.startTask("vzrestore", req.VMID, ""), nil
+	name := "hostname"
+	if b.vm {
+		name = "name"
+	}
+	f.containers[req.VMID] = &FakeContainer{VMID: req.VMID, VM: b.vm, Node: req.Node, Name: b.config.Get(name), Pool: req.Pool, Status: "stopped", Config: cloneValues(b.config), Disks: maps.Clone(b.disks)}
+	ownCloudInit(f.containers[req.VMID].Config, req.VMID)
+	return f.startTask(f.containers[req.VMID].task("restore"), req.VMID, ""), nil
 }
 
 func cloneValues(v url.Values) url.Values {

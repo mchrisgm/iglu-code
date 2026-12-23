@@ -306,7 +306,7 @@ func (b *build) run(ctx context.Context) error {
 		}
 		plan.Vmid, plan.Ip = pgtype.Int4{}, nil
 	}
-	err = b.do(ctx, "address", "Choosing a container id and an address", func() error {
+	err = b.do(ctx, "address", "Choosing a number and an address", func() error {
 		guests, err := pve.Resources(ctx, "vm")
 		if err != nil {
 			return err
@@ -320,7 +320,7 @@ func (b *build) run(ctx context.Context) error {
 			node = plan.Node
 		}
 		if node == "" {
-			return fmt.Errorf("%s: its container %d is not on the cluster", whose, from)
+			return fmt.Errorf("%s: number %d is not on the cluster", whose, from)
 		}
 		if !plan.Vmid.Valid {
 			vmid := int(plan.ArchiveVmid.Int32)
@@ -354,7 +354,7 @@ func (b *build) run(ctx context.Context) error {
 
 	clone := proxmox.CloneRequest{
 		Node: node, Template: from, NewID: vmid, Hostname: "iglu-" + plan.Name,
-		Pool: b.p.pool, Storage: b.p.storage, Description: description(b.id, plan.Upn),
+		Pool: b.p.pool, Storage: b.p.storage, Description: description(b.id, plan.Upn), VM: IsVM(plan.WorkspaceKind),
 	}
 	step, detail, create := "clone", copyingTemplate, func() (string, error) { return b.cloneTemplate(ctx, clone) }
 	if dup != nil {
@@ -420,6 +420,7 @@ func (b *build) run(ctx context.Context) error {
 		}
 	}
 
+	var vm, grow bool
 	err = b.do(ctx, "configure", "Setting size, network and tags", func() error {
 		have, err := pve.Config(ctx, node, vmid)
 		if err != nil {
@@ -427,20 +428,21 @@ func (b *build) run(ctx context.Context) error {
 		}
 		// Proxmox says unprivileged must not be changed after creation, so a
 		// privileged template is refused rather than converted.
-		if have["unprivileged"] != "1" {
+		if vm = proxmox.IsVM(have); !vm && have["unprivileged"] != "1" {
 			return errors.New(whose + " is a privileged container; igloos must be unprivileged")
 		}
 		if plan.ImportNode.Valid {
-			if err := importable(have, size.DiskGB); err != nil {
+			if err := importable(have, vmid, size.DiskGB); err != nil {
 				return err
 			}
 		}
+		grow = tooSmall(size, have)
 		if plan.ArchiveIsBackup && !isContainerOf(have, b.id, plan.ShortID.String) {
 			return errOtherIgloos
 		}
-		values := containerConfig(b.p.network, plan, size, have)
+		values := guestConfig(b.p.network, plan, size, have)
 		if plan.RestoreFrom.Valid { // the backup names the igloo it was taken of
-			values.Set("hostname", "iglu-"+plan.Name)
+			values.Set(nameKey(vm), "iglu-"+plan.Name)
 			values.Set("description", description(b.id, plan.Upn))
 		}
 		return svc.setSize(ctx, node, vmid, size, have, values)
@@ -450,7 +452,10 @@ func (b *build) run(ctx context.Context) error {
 	}
 
 	err = b.do(ctx, "resize", "Growing the disk", func() error {
-		upid, err := pve.Resize(ctx, node, vmid, "rootfs", strconv.Itoa(size.DiskGB)+"G")
+		if !grow { // the template's, or the backup's, is as large already
+			return nil
+		}
+		upid, err := pve.Resize(ctx, node, vmid, proxmox.SystemDisk(vm), strconv.Itoa(size.DiskGB)+"G")
 		if err != nil {
 			return err
 		}
@@ -470,6 +475,9 @@ func (b *build) run(ctx context.Context) error {
 	}
 	err = b.do(ctx, "firewall", "Closing the firewall", func() error {
 		rules, err := svc.firewall(ctx, b.p.network, b.id, plan.SettingsJson)
+		if err == nil && vm {
+			err = pve.AllowAddress(ctx, node, vmid, plan.Ip.String())
+		}
 		if err == nil {
 			_, err = network.Apply(ctx, pve, node, vmid, rules)
 		}
@@ -495,6 +503,14 @@ func (b *build) run(ctx context.Context) error {
 	})
 	if err != nil {
 		return err
+	}
+	if vm {
+		err = b.do(ctx, "boot", "Waiting for the virtual machine to take its address", func() error {
+			return svc.tookAddress(ctx, node, vmid, *plan.Ip)
+		})
+		if err != nil {
+			return err
+		}
 	}
 	svc.Drives.Started(ctx, node, vmid, b.id.String())
 	// The igloo now enrols itself (§12.3); until it does it stays starting.
@@ -523,34 +539,77 @@ func tagOf(owner pgtype.UUID) string {
 	return "owner-" + strings.ReplaceAll(owner.String(), "-", "")[:8]
 }
 
-// containerConfig is everything step 2 of spec §12.2 sets on the container.
-func containerConfig(net network.Config, plan store.ProvisionPlanRow, size sizes, have map[string]string) url.Values {
+// nameKey is the configuration key of a guest's name, which is also its
+// hostname.
+func nameKey(vm bool) string {
+	if vm {
+		return "name"
+	}
+	return "hostname"
+}
+
+// guestConfig is everything step 2 of spec §12.2 sets on the container or VM.
+func guestConfig(net network.Config, plan store.ProvisionPlanRow, size sizes, have map[string]string) url.Values {
 	tags := "iglu;iglu-" + plan.ShortID.String + ";" + tagOf(plan.OwnerID)
 	if plan.Practice { // an emergency stop's tag scope can drill on these alone (spec §29.3)
 		tags += ";iglu-practice"
 	}
-	v := url.Values{
-		"net0":   {network.Net0(net, *plan.Ip, plan.Mac)},
-		"onboot": {"0"},
-		"tags":   {tags},
-	}
-	// §7.4: the firewall lets DNS out to the igloo resolver alone.
-	if net.DNS.IsValid() {
-		v.Set("nameserver", net.DNS.String())
+	vm := proxmox.IsVM(have)
+	v := network.Guest(net, *plan.Ip, plan.Mac, vm)
+	v.Set("onboot", "0")
+	v.Set("tags", tags)
+	if vm { // a first start that upgrades packages takes minutes, and the template is patched (spec §12.7)
+		v.Set("ciupgrade", "0")
 	}
 	maps.Copy(v, sizeConfig(size, have))
 	return v
 }
 
-// sizeConfig is what the container needs changed for its cores, memory and
-// docker to match the settings; empty when they already do. The disk is not
-// here: Proxmox can grow a disk but never shrink one.
+// tookAddress waits for a started VM's guest agent to report ip, the address
+// cloud-init was given (spec §12.18). A VM that only reports others would
+// never check in; one whose guest agent says nothing yet may still.
+func (s *Service) tookAddress(ctx context.Context, node string, vmid int, ip netip.Addr) error {
+	var others []string
+	for deadline := time.Now().Add(s.agentWait); time.Now().Before(deadline); {
+		if got, err := s.pve.Addresses(ctx, node, vmid); err == nil {
+			if slices.Contains(got, ip.String()) {
+				return nil
+			}
+			others = slices.DeleteFunc(got, func(a string) bool {
+				addr, err := netip.ParseAddr(a)
+				return err != nil || addr.IsLoopback() || addr.IsLinkLocalUnicast()
+			})
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(s.retry):
+		}
+	}
+	if len(others) > 0 {
+		return fmt.Errorf("the virtual machine took the address %s instead of %s: its template does not take addresses from cloud-init", strings.Join(others, ", "), ip)
+	}
+	return nil
+}
+
+// sizeConfig is what the container or VM needs changed for its cores, memory
+// and docker to match the settings; empty when they already do. The disk is not
+// here: Proxmox can grow a disk but never shrink one. A VM has its own swap,
+// and docker needs nothing from Proxmox in one.
 func sizeConfig(size sizes, have map[string]string) url.Values {
 	v := url.Values{}
-	for key, want := range map[string]int{"cores": size.Cores, "memory": size.MemoryMB, "swap": min(size.MemoryMB/2, maxSwapMB)} {
+	want := map[string]int{"cores": size.Cores, "memory": size.MemoryMB}
+	vm := proxmox.IsVM(have)
+	if !vm {
+		want["swap"] = min(size.MemoryMB/2, maxSwapMB)
+	}
+	for key, want := range want {
 		if have[key] != strconv.Itoa(want) {
 			v.Set(key, strconv.Itoa(want))
 		}
+	}
+	if vm {
+		return v
 	}
 	switch {
 	case size.Docker && !strings.Contains(have["features"], "nesting=1"):
@@ -567,6 +626,9 @@ func sizeConfig(size sizes, have map[string]string) url.Values {
 // lets no API token change (spec §12.2). On a node without a helper docker
 // gets nesting=1 alone, which is logged. The container must be stopped.
 func (s *Service) setSize(ctx context.Context, node string, vmid int, size sizes, have map[string]string, values url.Values) error {
+	if proxmox.IsVM(have) {
+		size.Docker = false // nothing to set for it on Proxmox
+	}
 	keyctl := strings.Contains(have["features"], "keyctl=1")
 	setDocker := func() error {
 		if s.Drives == nil {

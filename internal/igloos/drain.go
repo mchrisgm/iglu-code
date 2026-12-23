@@ -27,10 +27,11 @@ var drainable = []string{"running", "stopped", "saved", "quarantined"}
 var errRunningQuarantine = &Refusal{"kept", "It is quarantined and still running. Stop it in Operations → Quarantine, and the drain moves it."}
 
 // MoveOff moves an igloo off its node to the node placement picks among the
-// others (spec §15.3 drain). A running igloo stops, moves and starts again,
-// so its agent comes back with fresh secrets as at any start (D-248); a
-// stopped or saved one only moves. It shows as moving throughout and ends
-// where it was.
+// others (spec §15.3 drain). A running container stops, moves and starts again,
+// so its agent comes back with fresh secrets as at any start (D-248). A running
+// VM moves while its programs run, and does as a container where Proxmox cannot
+// do that, such as with save points on a node's own storage. A stopped or saved
+// igloo only moves. It shows as moving throughout and ends where it was.
 func (s *Service) MoveOff(ctx context.Context, id string, by audit.Event) (Igloo, error) {
 	var to placement
 	return s.act(ctx, id, by, &action{
@@ -49,12 +50,19 @@ func (s *Service) MoveOff(ctx context.Context, id string, by audit.Event) (Igloo
 			return err
 		},
 		work: func(ctx context.Context, ig Igloo, was string) error {
+			if was == "running" && IsVM(ig.WorkspaceKind) {
+				err := s.move(ctx, &ig, to.node, true)
+				if err == nil {
+					return nil
+				}
+				slog.WarnContext(ctx, "a virtual machine could not move while it runs, so it restarts on the other node", "event", "cluster.live_move_failed", "node", to.node, "igloo_id", ig.ID.String(), "error", err.Error())
+			}
 			if was == "running" {
 				if err := s.stopWork(ctx, ig); err != nil {
 					return err
 				}
 			}
-			if err := s.move(ctx, &ig, to.node); err != nil {
+			if err := s.move(ctx, &ig, to.node, false); err != nil {
 				if was == "quarantined" {
 					return intact(was, err) // a failed move must not end the quarantine
 				}
@@ -153,7 +161,7 @@ func (s *Service) DrainNodes(ctx context.Context) error {
 				}
 				running, err := s.containerRuns(ctx, one)
 				if err != nil { // held, so one igloo cannot stop the other nodes' drains
-					left, held = left+1, ig.Name+": it is not known whether its container runs: "+err.Error()
+					left, held = left+1, ig.Name+": it is not known whether it runs: "+err.Error()
 					continue
 				}
 				if running {
@@ -200,7 +208,8 @@ func (s *Service) DrainNodes(ctx context.Context) error {
 }
 
 // WarnDrain tells the owners of a node's running igloos when they will
-// restart on another node (spec §15.3 "after notifying").
+// restart on another node, or move there in the case of a VM (spec §15.3
+// "after notifying").
 func (s *Service) WarnDrain(ctx context.Context, node string, at time.Time) error {
 	igs, err := store.New(s.pool).IgloosOnNode(ctx, node)
 	if err != nil {
@@ -215,6 +224,10 @@ func (s *Service) WarnDrain(ctx context.Context, node string, at time.Time) erro
 			when = fmt.Sprintf("in about %d minutes", int(wait.Minutes()))
 		}
 		s.tell(ctx, ig.ID, func(name string) notify.Notice {
+			if IsVM(ig.WorkspaceKind) {
+				return notify.Notice{Kind: notify.IglooHostMaintenance, Severity: "info", Title: name + " will move " + when,
+					Body: "Its server needs maintenance, so Iglu will move it to another server while your programs run. If that is not possible, Iglu stops it, moves it and starts it again. Commit or save your work before then; files on its disk are kept."}
+			}
 			return notify.Notice{Kind: notify.IglooHostMaintenance, Severity: "warning", Title: name + " will restart " + when,
 				Body: "Its server needs maintenance, so Iglu will stop it, move it to another server and start it again. Commit or save your work before then; files on its disk are kept."}
 		})

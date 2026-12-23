@@ -1,7 +1,7 @@
 # Proxmox
 
-Iglu creates and runs igloos as LXC containers on a Proxmox VE cluster, through the
-Proxmox API with an API token (spec §12.1). This page covers connecting Iglu to the
+Iglu creates and runs igloos on a Proxmox VE cluster, as LXC containers or as [virtual
+machines](vm-igloos.md), through the Proxmox API with an API token (spec §12.1). This page covers connecting Iglu to the
 cluster. Until `cluster.pve_url` is set Iglu runs, but no igloo can be created.
 
 ## Before you start
@@ -13,7 +13,7 @@ cluster. Until `cluster.pve_url` is set Iglu runs, but no igloo can be created.
   disk quotas ([Capacity](capacity.md)).
 - **A resource pool** for igloos, `iglu` unless you choose another name. Put the igloo
   templates in it too, so the token can clone them.
-- **A range of container ids** kept clear of other guests, `20000-29999` by default.
+- **A range of ids** for containers and virtual machines, kept clear of other guests, `20000-29999` by default.
 
 ## Create the API token
 
@@ -28,13 +28,19 @@ It creates the user `iglu@pve`, the role `IgluProvisioner` and the token
 
 `VM.Allocate VM.Clone VM.Audit VM.Config.CPU VM.Config.Memory VM.Config.Disk
 VM.Config.Network VM.Config.Options VM.PowerMgmt VM.Snapshot VM.Snapshot.Rollback
-VM.Backup Datastore.AllocateSpace Datastore.Audit SDN.Use`
+VM.Backup VM.Migrate VM.Config.Cloudinit VM.GuestAgent.Audit Datastore.AllocateSpace
+Datastore.Audit SDN.Use`
 
 and it is granted on three paths only: the pool (`/pool/iglu`), the igloo storage
 (`/storage/<storage>`) and the igloo bridge (`/sdn/zones/localnetwork/<bridge>`). If
 igloos use an SDN VNet instead of a plain bridge, grant the role on
 `/sdn/zones/<zone>/<vnet>` instead. Iglu reads the cluster's resource list, which every
 token may read, and follows only the tasks it started itself.
+
+`VM.Migrate` moves igloos off a node that is drained. `VM.Config.Cloudinit` and
+`VM.GuestAgent.Audit` are for virtual machines: the first gives them their address, the second
+reads the address they really have. If you made the token before the script granted these, run it
+again with the same arguments. The token's secret stays as it is.
 
 For [igloo backups](backups.md), pass the backup storage as a fourth argument
 (`scripts/create-proxmox-role.sh iglu local-zfs vmbr1 pbs`). The role is then also granted
@@ -64,6 +70,9 @@ leave them out when no data source is attached directly.
 Proxmox lets only `root@pam` set bind mounts, which a token cannot do, so drive mounts
 (§8.5) are set by `iglu-hostd` on the node, not through this token.
 
+[Virtual machine templates](templates.md#virtual-machine-templates) are built with a token of
+their own. `TEMPLATE_BUILDER=1` in front makes only that one.
+
 ## Settings
 
 Set these in **Admin → Settings → Cluster, backup & DR → Proxmox**, or seed them from
@@ -77,7 +86,7 @@ the environment at the first start. Each needs a server restart.
 | `cluster.pve_ca_file` | `PVE_CA_BUNDLE` | A PEM file on the Iglu server with the CA that signed the API's certificate. |
 | `cluster.pve_storage` | `PVE_STORAGE` | The igloo storage. |
 | `cluster.pve_pool` | `PVE_POOL` | The igloo pool, `iglu` by default. |
-| `cluster.pve_vmid_range` | `PVE_VMID_RANGE` | Container ids Iglu may use, `20000-29999` by default. |
+| `cluster.pve_vmid_range` | `PVE_VMID_RANGE` | Ids Iglu may use for containers and virtual machines, `20000-29999` by default. |
 
 ## When Proxmox is down
 
@@ -91,7 +100,7 @@ have started something on Proxmox is never sent twice.
 Each time Iglu starts it compares the cluster with its igloo records, once Proxmox
 answers (it tries again every minute until then):
 
-- A container tagged `iglu` that no igloo owns is an **orphan**. Iglu lists it
+- A container or virtual machine tagged `iglu` that no igloo owns is an **orphan**. Iglu lists it
   under Admin → Cluster (needs `cluster.manage`) and in `iglu-admin orphans`, logs it,
   and never deletes it. Decide on Proxmox whether to keep or remove it.
 - An igloo whose container is gone is put in error with "container missing".
@@ -114,7 +123,7 @@ size, address, MAC and tags, its disk grown, its firewall closed and started. It
 waits in "starting" until it checks in. Each step's duration is in the igloo's event
 log; a step that fails puts the igloo in error with the reason.
 
-Templates must be unprivileged containers: Iglu refuses a privileged one. Igloos with
+Container templates must be unprivileged: Iglu refuses a privileged one. Igloos with
 docker get the feature flags `nesting=1` and `keyctl=1`. Proxmox lets an API token set only
 `nesting`, so [`iglu-hostd`](iglu-hostd.md) sets `keyctl` on the node. On a node without
 it, docker may not start containers; the log then has `igloo.keyctl_missing`.
@@ -287,7 +296,8 @@ only grow a disk; a lower disk limit holds for new igloos.
 ## Save points
 
 A save point is a Proxmox snapshot of the igloo's disk: files, installed tools and
-configuration, not running programs. `base` is taken after the first configure and is
+configuration, not running programs (a [virtual machine](vm-igloos.md#saving-with-programs-running) can keep
+those too, if a policy says so). `base` is taken after the first configure and is
 what Reset goes back to. Named save points are `save-<UTC time>` with an optional note;
 the owner's `saving.save_points_max` caps how many an igloo keeps (0, the default,
 allows none). Iglu itself takes autosaves (`auto-…`), when it stops an igloo or on the

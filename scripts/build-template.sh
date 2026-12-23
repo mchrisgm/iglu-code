@@ -1,5 +1,6 @@
 #!/bin/sh
-# Builds an igloo template container on a Proxmox node (spec §12.7).
+# Builds an igloo template container on a Proxmox node (spec §12.7). Virtual
+# machine templates are built with "iglu-admin template build".
 #
 #   scripts/build-template.sh FLAVOUR [VERSION]
 #
@@ -117,6 +118,7 @@ pct exec "$VMID" -- sh /root/iglu-build/provision.sh
 mkdir -p "$DEST"
 pct pull "$VMID" /root/iglu-build/manifest.json "$DEST/manifest.json"
 pct exec "$VMID" -- rm -rf /root/iglu-build
+# These would be the same in every igloo; the agent makes each its own host key.
 pct exec "$VMID" -- sh -c 'rm -f /etc/ssh/ssh_host_* /etc/machine-id; : >/etc/machine-id'
 pct shutdown "$VMID" --timeout 60
 

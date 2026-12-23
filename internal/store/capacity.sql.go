@@ -546,17 +546,18 @@ func (q *Queries) IglooHasDrives(ctx context.Context, id pgtype.UUID) (bool, err
 }
 
 const igloosOnNode = `-- name: IgloosOnNode :many
-SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.status FROM igloos i JOIN users u ON u.id = i.owner_id
+SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.status, i.workspace_kind FROM igloos i JOIN users u ON u.id = i.owner_id
 WHERE i.node = $1 AND i.status NOT IN ('archived', 'deleting') AND NOT (i.status = 'quarantined' AND i.vmid IS NULL)
 ORDER BY i.status = 'running', i.created_at, i.id
 `
 
 type IgloosOnNodeRow struct {
-	ID        pgtype.UUID
-	Name      string
-	OwnerID   pgtype.UUID
-	OwnerName string
-	Status    string
+	ID            pgtype.UUID
+	Name          string
+	OwnerID       pgtype.UUID
+	OwnerName     string
+	Status        string
+	WorkspaceKind string
 }
 
 // The igloos a drain must move off @node: saved and stopped first, then the
@@ -576,6 +577,7 @@ func (q *Queries) IgloosOnNode(ctx context.Context, node string) ([]IgloosOnNode
 			&i.OwnerID,
 			&i.OwnerName,
 			&i.Status,
+			&i.WorkspaceKind,
 		); err != nil {
 			return nil, err
 		}
@@ -854,7 +856,7 @@ func (q *Queries) SetNodeMaintenance(ctx context.Context, node string) error {
 }
 
 const templatePlacement = `-- name: TemplatePlacement :one
-SELECT node_labels, vmid FROM templates WHERE id = $1 AND version = $2
+SELECT node_labels, kind, vmid FROM templates WHERE id = $1 AND version = $2
 `
 
 type TemplatePlacementParams struct {
@@ -864,15 +866,16 @@ type TemplatePlacementParams struct {
 
 type TemplatePlacementRow struct {
 	NodeLabels []string
+	Kind       string
 	Vmid       int32
 }
 
-// The labels a node needs for igloos of this template version, and its
-// container, for placement (spec §15.3).
+// The labels a node needs for igloos of this template version, what they are,
+// and its number on Proxmox, for placement (spec §15.3).
 func (q *Queries) TemplatePlacement(ctx context.Context, arg TemplatePlacementParams) (TemplatePlacementRow, error) {
 	row := q.db.QueryRow(ctx, templatePlacement, arg.ID, arg.Version)
 	var i TemplatePlacementRow
-	err := row.Scan(&i.NodeLabels, &i.Vmid)
+	err := row.Scan(&i.NodeLabels, &i.Kind, &i.Vmid)
 	return i, err
 }
 

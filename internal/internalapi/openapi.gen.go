@@ -260,6 +260,9 @@ type DataSourceType string
 
 // EnrolRequest defines model for EnrolRequest.
 type EnrolRequest struct {
+	// Again Set by an agent that has credentials and asks whether Iglu expects it to take new ones, as after its disk went back to a save point. A refusal is then expected and not recorded.
+	Again *bool `json:"again,omitempty"`
+
 	// CertSha256 SHA-256 of the agent's self-signed TLS certificate (DER), which Iglu pins.
 	CertSha256 string `json:"cert_sha256"`
 

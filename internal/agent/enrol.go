@@ -2,14 +2,17 @@ package agent
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
@@ -19,9 +22,10 @@ import (
 var ErrRefused = errors.New("the enrolment was refused by Iglu")
 
 // Claim makes the state in dir belong to the igloo with this MAC address. The
-// disk of a duplicate is a clone of another igloo's (spec §25.1): what that
-// one's agent kept, such as its tokens, SSH host keys and job records, goes, and
-// the copy enrols as itself.
+// disk of a duplicate is a clone of another igloo's (spec §25.1), and that of a
+// virtual machine made from a backup is another's as it was: what that one's
+// agent kept, such as its tokens, SSH host keys and job records, goes, and the
+// new igloo enrols as itself.
 func Claim(dir, mac string) error {
 	name := filepath.Join(dir, "mac")
 	was, err := os.ReadFile(name) //nolint:gosec // dir is the agent's own state directory
@@ -111,4 +115,49 @@ func Enrol(ctx context.Context, hc *http.Client, iglu string, req agentapi.Enrol
 	}
 	hash := agentapi.Hash(creds.Control)
 	return hash, writeFile(filepath.Join(dir, "control.sha256"), hash)
+}
+
+const (
+	againPause = 5 * time.Second
+	againTries = 60 // five minutes, as the network may come up after the agent
+)
+
+// AskAgain asks Iglu for new credentials, and swaps them in when it gets them.
+// An igloo that goes back to a save point, or a virtual machine restored from
+// a backup, has the tokens from then, and every start since has replaced them
+// (spec §12.3). Iglu answers only while it expects that, so the agent asks at
+// every boot, and when Iglu calls with a token it does not know: a save point
+// with the programs running does not boot.
+func (s *Server) AskAgain(ctx context.Context) {
+	pause := cmp.Or(s.askPause, againPause)
+	if s.Again == nil || !s.asking.TryLock() {
+		return
+	}
+	defer s.asking.Unlock()
+	if time.Since(s.asked) < pause {
+		return
+	}
+	for range againTries {
+		hash, err := s.Again(ctx)
+		s.asked = time.Now()
+		if errors.Is(err, ErrRefused) {
+			return
+		}
+		if err == nil {
+			s.control.Lock()
+			defer s.control.Unlock()
+			s.ControlHash, s.prevHash = hash, nil
+			if err := os.Remove(filepath.Join(s.Dir, prevControlFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+				slog.Error("the old control hash was not removed", "err", err)
+			}
+			slog.Info("the igloo enrolled again")
+			return
+		}
+		slog.Warn("Iglu could not be asked for new credentials", "error", err.Error())
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(pause):
+		}
+	}
 }

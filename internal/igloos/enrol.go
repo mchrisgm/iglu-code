@@ -1,6 +1,7 @@
 package igloos
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -44,6 +45,8 @@ type Enrolment struct {
 	// CertSHA256 is the SHA-256 of the agent's self-signed certificate, in
 	// hex. Iglu pins it for every later call to the agent (§12.4).
 	CertSHA256 string
+	// Again is set by an agent that has credentials already.
+	Again bool
 }
 
 // keyHash is how enrolment keys and agent tokens are stored. Both are random
@@ -57,15 +60,17 @@ func keyHash(secret string) []byte {
 // build, the address and MAC match an igloo that is starting, and the call
 // is within ten minutes of the start, returns the igloo's credentials: the
 // agent token, of which only the hash is kept, and the control token Iglu
-// presents to the agent, kept sealed (D-122). Each igloo enrols once.
+// presents to the agent, kept sealed (D-122). Each igloo enrols once, and
+// again only when its disk has gone back to a save point (D-911).
 func (s *Service) Enrol(ctx context.Context, e Enrolment) (agentapi.Credentials, error) {
 	var (
 		creds            agentapi.Credentials
 		refused, iglooID string
 		id               pgtype.UUID
+		enrolled         bool
 	)
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		id, refused = s.check(ctx, tx, e)
+		id, enrolled, refused = s.check(ctx, tx, e)
 		if refused == noneStarting {
 			var err error
 			if creds, refused, err = s.enrolDrill(ctx, tx, e); err != nil || refused == "" {
@@ -89,9 +94,12 @@ func (s *Service) Enrol(ctx context.Context, e Enrolment) (agentapi.Credentials,
 			return err
 		}
 		q := store.New(tx)
-		n, err := q.EnrolIgloo(ctx, store.EnrolIglooParams{
-			ID: id, TokenHash: keyHash(creds.Token), CertFingerprint: e.CertSHA256, ControlSealed: sealed,
-		})
+		var n int64
+		if enrolled {
+			n, err = q.ReenrolIgloo(ctx, store.ReenrolIglooParams{ID: id, TokenHash: keyHash(creds.Token), ControlSealed: sealed})
+		} else {
+			n, err = q.EnrolIgloo(ctx, store.EnrolIglooParams{ID: id, TokenHash: keyHash(creds.Token), CertFingerprint: e.CertSHA256, ControlSealed: sealed})
+		}
 		if err != nil {
 			return err
 		}
@@ -112,6 +120,9 @@ func (s *Service) Enrol(ctx context.Context, e Enrolment) (agentapi.Credentials,
 			s.Enrolled()
 		}
 		return creds, nil
+	}
+	if e.Again && refused == noneStarting { // it only asked, as at every boot
+		return agentapi.Credentials{}, ErrEnrolRefused
 	}
 	slog.Warn("an igloo enrolment was refused", "event", "agent.enrol_refused", "source", e.Source.String(), "igloo_id", iglooID, "reason", refused)
 	if err := s.audit.Write(ctx, enrolAudit(e, iglooID, audit.Denied, refused)); err != nil {
@@ -243,37 +254,40 @@ func drillContext(id pgtype.UUID) []byte {
 	return []byte("restore_drill_samples.control_sealed:" + id.String())
 }
 
-// check returns why the enrolment is refused, or "" to allow it. It locks
-// the igloo row so two calls cannot both enrol.
-func (s *Service) check(ctx context.Context, tx pgx.Tx, e Enrolment) (pgtype.UUID, string) {
+// check returns why the enrolment is refused, or "" to allow it, and whether
+// the igloo has enrolled before. It locks the igloo row so two calls cannot
+// both enrol.
+func (s *Service) check(ctx context.Context, tx pgx.Tx, e Enrolment) (id pgtype.UUID, enrolled bool, refused string) {
 	var none pgtype.UUID
 	if pin, err := hex.DecodeString(e.CertSHA256); err != nil || len(pin) != sha256.Size || e.CertSHA256 != hex.EncodeToString(pin) {
-		return none, "the certificate fingerprint is not a lower-case hex SHA-256"
+		return none, false, "the certificate fingerprint is not a lower-case hex SHA-256"
 	}
 	mac, err := net.ParseMAC(e.MAC)
 	if err != nil || len(mac) != 6 {
-		return none, "the MAC address cannot be read"
+		return none, false, "the MAC address cannot be read"
 	}
 	src := e.Source.Unmap()
 	row, err := store.New(tx).EnrolCandidate(ctx, store.EnrolCandidateParams{Ip: &src, Mac: mac})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return none, noneStarting
+		return none, false, noneStarting
 	}
 	if err != nil {
 		slog.Error("enrolment could not be checked", "event", "agent.enrol_check_failed", "error", err.Error())
-		return none, "the igloo could not be looked up"
+		return none, false, "the igloo could not be looked up"
 	}
 	switch {
 	case s.Now().Sub(row.StatusAt.Time) > EnrolWindow:
-		return row.ID, "the igloo started more than 10 minutes ago"
+		return row.ID, row.Enrolled, "the igloo started more than 10 minutes ago"
+	case row.Enrolled && subtle.ConstantTimeCompare([]byte(row.AgentCertFingerprint), []byte(e.CertSHA256)) != 1:
+		return row.ID, row.Enrolled, "the certificate is not the one the igloo's agent enrolled with"
 	case row.TemplateKeyHash == nil:
-		return row.ID, "the igloo's template has no enrolment key"
+		return row.ID, row.Enrolled, "the igloo's template has no enrolment key"
 	case subtle.ConstantTimeCompare([]byte(row.TemplateBuildID.String), []byte(e.BuildID)) != 1:
-		return row.ID, "the template build does not match the igloo's template version"
+		return row.ID, row.Enrolled, "the template build does not match the igloo's template version"
 	case subtle.ConstantTimeCompare(keyHash(e.Key), row.TemplateKeyHash) != 1:
-		return row.ID, "the enrolment key does not match the template build"
+		return row.ID, row.Enrolled, "the enrolment key does not match the template build"
 	}
-	return row.ID, ""
+	return row.ID, row.Enrolled, ""
 }
 
 // Template is a built template version being registered (spec §12.7).
@@ -286,6 +300,8 @@ type Template struct {
 	SBOM []byte
 	// NodeLabels are the labels a node needs to run its igloos (spec §15.3).
 	NodeLabels []string
+	// Kind is what its igloos are: KindContainer, unless set.
+	Kind string
 }
 
 // RegisterTemplate stores a template version and the hash of its enrolment
@@ -311,6 +327,10 @@ func RegisterTemplate(ctx context.Context, pool *pgxpool.Pool, t Template, enrol
 			return fmt.Errorf("node label %q: use lowercase letters, digits and dashes, up to 32 characters", l)
 		}
 	}
+	t.Kind = cmp.Or(t.Kind, KindContainer)
+	if t.Kind != KindContainer && t.Kind != KindLinuxVM {
+		return fmt.Errorf("a template's kind is %s or %s", KindContainer, KindLinuxVM)
+	}
 	if t.SBOM != nil && t.Manifest == nil {
 		return errors.New("an SBOM needs the manifest of the same build")
 	}
@@ -332,12 +352,16 @@ func RegisterTemplate(ctx context.Context, pool *pgxpool.Pool, t Template, enrol
 		sum := sha256.Sum256(t.SBOM)
 		sbomRef = "sha256:" + hex.EncodeToString(sum[:])
 	}
-	return store.New(pool).RegisterTemplate(ctx, store.RegisterTemplateParams{
+	n, err := store.New(pool).RegisterTemplate(ctx, store.RegisterTemplateParams{
 		ID: t.ID, Version: t.Version, Name: t.Name, Description: t.Description, Flavour: t.Flavour,
 		Vmid: int32(t.VMID), BuildID: t.BuildID, EnrolKeyHash: keyHash(enrolKey), AgentVersion: t.AgentVersion, //nolint:gosec // checked by the table's range
 		PackageManifestJson: manifest, SbomRef: sbomRef, SbomJson: t.SBOM, Apps: apps,
-		NodeLabels: append([]string{}, t.NodeLabels...),
+		NodeLabels: append([]string{}, t.NodeLabels...), Kind: t.Kind,
 	})
+	if err == nil && n == 0 {
+		err = fmt.Errorf("the other versions of template %s are of another kind; use another ID, as an igloo cannot turn from a container into a virtual machine", t.ID)
+	}
+	return err
 }
 
 // AgentAt returns the igloo whose agent calls from source with token, or ""
