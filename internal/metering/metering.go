@@ -129,7 +129,10 @@ func (s *Service) sample(ctx context.Context, q *store.Queries, minute pgtype.Ti
 			p.GpuIgloos, p.GpuUsed, p.GpuMemory = append(p.GpuIgloos, igloo), append(p.GpuUsed, used), append(p.GpuMemory, memory)
 		}
 	}
-	return q.SampleUsage(ctx, p)
+	if err := q.SampleUsage(ctx, p); err != nil {
+		return err
+	}
+	return q.SampleTeamTemplates(ctx, store.SampleTeamTemplatesParams{Minute: minute, DefaultCostCentre: p.DefaultCostCentre})
 }
 
 // fold works out the hours since the last one that has rows, and the one

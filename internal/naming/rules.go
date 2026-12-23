@@ -140,8 +140,8 @@ func checkDraft(d Draft) (Draft, error) {
 	if len([]rune(d.Description)) > 500 {
 		return d, invalid("description", "Keep the description to 500 characters.")
 	}
-	if !slices.Contains([]string{"repo", "project", "igloo", "site"}, d.AppliesTo) {
-		return d, invalid("applies_to", "Choose what the rule names: repo, project, igloo or site.")
+	if !slices.Contains([]string{"repo", "project", "igloo", "site", "template"}, d.AppliesTo) {
+		return d, invalid("applies_to", "Choose what the rule names: repo, project, igloo, site or template.")
 	}
 	if l := len(d.Template); l < 1 || l > 200 {
 		return d, invalid("template", "Write a template of up to 200 characters.")

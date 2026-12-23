@@ -114,12 +114,16 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("the enrolment key cannot be read: %w", err)
 	}
+	build, err := ownBuildID(*buildID, filepath.Dir(*keyFile))
+	if err != nil {
+		return err
+	}
 	// The internal CA is in the template's system trust store (spec §12.3).
 	hc := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}
 	ask := func(ctx context.Context, again bool) ([]byte, error) {
 		return agent.Enrol(ctx, hc, *iglu, agentapi.EnrolRequest{
 			MAC: nic.HardwareAddr.String(), EnrolKey: strings.TrimSpace(string(key)),
-			TemplateBuildID: *buildID, CertSHA256: agentapi.Fingerprint(cert.Certificate[0]), Again: again,
+			TemplateBuildID: build, CertSHA256: agentapi.Fingerprint(cert.Certificate[0]), Again: again,
 		}, *state)
 	}
 	if !enrolled {
@@ -144,6 +148,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		Sites:       agent.DefaultSites(callers),
 		SSH:         agent.DefaultSSH(*state),
 		Dev:         agent.AsDev,
+		StopDev:     agent.StopDev,
 		Jobs:        agent.DefaultJobs(*iglu, *state, &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
 		Commands:    agent.DefaultCommands(*iglu, *state, &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
 		// The internal CA is in the template's system trust store (spec §12.3).
@@ -259,6 +264,19 @@ func enrol(ctx context.Context, ask func(ctx context.Context, again bool) ([]byt
 		case <-time.After(10 * time.Second):
 		}
 	}
+}
+
+// ownBuildID is the id a team template has in the key's folder (spec §12.16),
+// or that of the unit file, which stays the one it was made from.
+func ownBuildID(unit, dir string) (string, error) {
+	own, err := os.ReadFile(filepath.Join(dir, filepath.Base(agentapi.BuildIDFile))) //nolint:gosec // beside the enrolment key
+	if errors.Is(err, os.ErrNotExist) {
+		return unit, nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("the template's build id cannot be read: %w", err)
+	}
+	return strings.TrimSpace(string(own)), nil
 }
 
 // listenGitSocket makes the socket git-credential-iglu asks on, readable and

@@ -20,7 +20,9 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
+	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/notify"
@@ -129,8 +131,15 @@ type Service struct {
 	// Updates are the agent and iglu-hostd that came with this Iglu (spec
 	// §15.4); unset, there is nothing to roll out.
 	Updates Updates
-	// drillWake says that someone asked for a restore drill.
-	drillWake chan struct{}
+	// drillWake says that someone asked for a restore drill, and publishWake
+	// that there is work on a team template.
+	drillWake, publishWake chan struct{}
+	// Groups are the groups people are in, and Barriers, if set, what keeps
+	// them apart, for team templates (spec §12.16).
+	Groups   *groups.Service
+	Barriers *barriers.Service
+	// TemplateKey makes the key that igloos of a team template enrol with.
+	TemplateKey func() string
 	// gpuWake says that an admin chose another use for a graphics card.
 	gpuWake chan struct{}
 	// graphs keeps containers' statistics for a minute, disk the work
@@ -146,7 +155,7 @@ type Service struct {
 func New(pool *pgxpool.Pool, pve proxmox.API, log *audit.Log, keys *keyring.Keyring, first, last int) *Service {
 	return &Service{
 		pool: pool, pve: pve, audit: log, keys: keys, First: first, Last: last, Now: time.Now,
-		Dial: DialAgent, agentWait: time.Minute, retry: 2 * time.Second, setupWake: make(chan struct{}, 1), drillWake: make(chan struct{}, 1), gpuWake: make(chan struct{}, 1),
+		Dial: DialAgent, agentWait: time.Minute, retry: 2 * time.Second, setupWake: make(chan struct{}, 1), drillWake: make(chan struct{}, 1), publishWake: make(chan struct{}, 1), gpuWake: make(chan struct{}, 1), TemplateKey: randomToken,
 	}
 }
 

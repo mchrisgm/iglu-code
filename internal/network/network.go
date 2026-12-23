@@ -120,16 +120,18 @@ func Allocate(ctx context.Context, pool *pgxpool.Pool, cfg Config, iglooID pgtyp
 	})
 }
 
-// AllocateDrill gives what a restore drill restores an address of its own, held
-// by no igloo, so the egress proxy and Iglu's other services do not know it.
-func AllocateDrill(ctx context.Context, pool *pgxpool.Pool, cfg Config, sample pgtype.UUID) (netip.Addr, net.HardwareAddr, error) {
-	return allocate(ctx, pool, cfg, sample, netip.Addr{}, func(q *store.Queries, ip netip.Addr, mac net.HardwareAddr) error {
+// AllocateApart gives the copy of an igloo that id stands for, such as one a
+// restore drill restored, an address of its own that no igloo holds, so the
+// egress proxy and Iglu's other services do not know it. hold keeps it with the
+// copy, and returns how many it was kept with.
+func AllocateApart(ctx context.Context, pool *pgxpool.Pool, cfg Config, id pgtype.UUID, hold func(*store.Queries, netip.Addr, net.HardwareAddr) (int64, error)) (netip.Addr, net.HardwareAddr, error) {
+	return allocate(ctx, pool, cfg, id, netip.Addr{}, func(q *store.Queries, ip netip.Addr, mac net.HardwareAddr) error {
 		if err := q.InsertIPAllocation(ctx, store.InsertIPAllocationParams{Ip: ip}); err != nil {
 			return err
 		}
-		n, err := q.SetDrillAddress(ctx, store.SetDrillAddressParams{Ip: &ip, Mac: mac, ID: sample})
+		n, err := hold(q, ip, mac)
 		if err == nil && n == 0 {
-			err = fmt.Errorf("drill sample %s already has an address, or does not exist", sample)
+			err = fmt.Errorf("the copy %s already has an address, or does not exist", id)
 		}
 		return err
 	})
@@ -243,11 +245,12 @@ func Cut(cfg Config, iglooID pgtype.UUID) []proxmox.Rule {
 	}
 }
 
-// Drill is the firewall of an igloo a restore drill restored (spec §15.3): Iglu
-// may reach its agent, which may enrol with Iglu, and nothing else gets in or
-// out, neither the proxy nor the resolver.
-func Drill(cfg Config, sample pgtype.UUID) []proxmox.Rule {
-	return append(Cut(cfg, sample), proxmox.Rule{Type: "out", Action: "ACCEPT", Proto: "tcp", Dest: cfg.Internal.String(), Dport: "8788", Comment: comment(sample, "internal"), Enable: 1})
+// Apart is the firewall of a copy of an igloo that is shut in, by a restore
+// drill (spec §15.3) or to make a team template (§12.16): Iglu may reach its
+// agent, which may enrol with Iglu, and nothing else gets in or out, neither the
+// proxy nor the resolver.
+func Apart(cfg Config, id pgtype.UUID) []proxmox.Rule {
+	return append(Cut(cfg, id), proxmox.Rule{Type: "out", Action: "ACCEPT", Proto: "tcp", Dest: cfg.Internal.String(), Dport: "8788", Comment: comment(id, "internal"), Enable: 1})
 }
 
 // Sites are the IN rules for hosted sites (spec §24.1): Iglu's host may

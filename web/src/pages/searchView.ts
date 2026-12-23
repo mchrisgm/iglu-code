@@ -86,6 +86,7 @@ export function staticOptions(me: Me): Option[] {
     ['Projects', '/projects'],
     ['Repos', '/repos'],
     ...(me.jobs ? ([['My jobs', '/jobs']] as [string, string][]) : []),
+    ...(me.team_templates ? ([['Team templates', '/team-templates']] as [string, string][]) : []),
     ['Shared with me', '/shared'],
     ['Usage', '/usage'],
     ['Learn', '/learn'],

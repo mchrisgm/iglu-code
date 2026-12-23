@@ -20,8 +20,9 @@ SELECT u.id, coalesce((SELECT i.login FROM identities i WHERE i.user_id = u.id A
 FROM users u;
 
 -- name: TemplateMetadata :many
--- What a bundle carries of each template version: never its disk, keys or scans.
-SELECT id, version, name, description, flavour, status, min_role, built_at FROM templates ORDER BY id, version;
+-- What a bundle carries of each official template version: never its disk, keys
+-- or scans. Team templates are what people made, not configuration.
+SELECT id, version, name, description, flavour, status, min_role, built_at FROM templates WHERE scope = 'official' ORDER BY id, version;
 
 -- name: IglooConfigurations :many
 -- What a bundle carries of each igloo (spec §13.4): its settings and names,

@@ -1478,27 +1478,32 @@ func (q *Queries) KeepPRIgloo(ctx context.Context, id pgtype.UUID) (Igloo, error
 }
 
 const latestTemplates = `-- name: LatestTemplates :many
-SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at, scanned_at, vuln_summary_json, apps, kind, gpu_driver
-FROM templates ORDER BY id, status = 'blocked', built_at DESC, version DESC
+SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at, scanned_at, vuln_summary_json, apps, kind,
+       scope, based_on_template_id, disk_gb, gpu_driver
+FROM templates WHERE deleted_at IS NULL ORDER BY id, status = 'blocked', built_at DESC, version DESC
 `
 
 type LatestTemplatesRow struct {
-	ID              string
-	Version         string
-	Name            string
-	Description     string
-	Flavour         string
-	Status          string
-	BuiltAt         pgtype.Timestamptz
-	ScannedAt       pgtype.Timestamptz
-	VulnSummaryJson []byte
-	Apps            []string
-	Kind            string
-	GpuDriver       string
+	ID                string
+	Version           string
+	Name              string
+	Description       string
+	Flavour           string
+	Status            string
+	BuiltAt           pgtype.Timestamptz
+	ScannedAt         pgtype.Timestamptz
+	VulnSummaryJson   []byte
+	Apps              []string
+	Kind              string
+	Scope             string
+	BasedOnTemplateID string
+	DiskGb            int32
+	GpuDriver         string
 }
 
 // The version new igloos get of each template (spec §12.7): the newest one
-// that is not blocked, or the newest when every version is blocked.
+// that is not blocked, or the newest when every version is blocked. Team
+// templates (spec §12.16) are among them, for whoever may use them.
 func (q *Queries) LatestTemplates(ctx context.Context) ([]LatestTemplatesRow, error) {
 	rows, err := q.db.Query(ctx, latestTemplates)
 	if err != nil {
@@ -1520,6 +1525,9 @@ func (q *Queries) LatestTemplates(ctx context.Context) ([]LatestTemplatesRow, er
 			&i.VulnSummaryJson,
 			&i.Apps,
 			&i.Kind,
+			&i.Scope,
+			&i.BasedOnTemplateID,
+			&i.DiskGb,
 			&i.GpuDriver,
 		); err != nil {
 			return nil, err
@@ -2637,9 +2645,9 @@ func (q *Queries) SetTemplateEnrolKey(ctx context.Context, arg SetTemplateEnrolK
 }
 
 const setTemplateStatus = `-- name: SetTemplateStatus :one
-UPDATE templates t SET status = $1,
+UPDATE templates t SET status = $1, status_note = '',
     blocked_at = CASE WHEN $1 = 'blocked' THEN coalesce(t.blocked_at, now()) END
-FROM (SELECT status FROM templates WHERE id = $2 AND version = $3 FOR UPDATE) was
+FROM (SELECT status FROM templates WHERE id = $2 AND version = $3 AND deleted_at IS NULL FOR UPDATE) was
 WHERE t.id = $2 AND t.version = $3
 RETURNING was.status AS was
 `
@@ -2660,15 +2668,17 @@ func (q *Queries) SetTemplateStatus(ctx context.Context, arg SetTemplateStatusPa
 
 const storeTemplateScan = `-- name: StoreTemplateScan :one
 UPDATE templates t SET vuln_summary_json = $1, scanned_at = now(),
-    status = CASE WHEN $2::boolean AND t.status = 'current' THEN 'deprecated' ELSE t.status END
-FROM (SELECT status FROM templates WHERE id = $3 AND version = $4 FOR UPDATE) was
-WHERE t.id = $3 AND t.version = $4
+    status = CASE WHEN $2::boolean AND t.status = 'current' THEN 'deprecated' ELSE t.status END,
+    status_note = CASE WHEN $2::boolean AND t.status = 'current' THEN $3 ELSE t.status_note END
+FROM (SELECT status FROM templates WHERE id = $4 AND version = $5 FOR UPDATE) was
+WHERE t.id = $4 AND t.version = $5
 RETURNING was.status AS was
 `
 
 type StoreTemplateScanParams struct {
 	Summary   []byte
 	Deprecate bool
+	Note      string
 	ID        string
 	Version   string
 }
@@ -2679,6 +2689,7 @@ func (q *Queries) StoreTemplateScan(ctx context.Context, arg StoreTemplateScanPa
 	row := q.db.QueryRow(ctx, storeTemplateScan,
 		arg.Summary,
 		arg.Deprecate,
+		arg.Note,
 		arg.ID,
 		arg.Version,
 	)
@@ -2793,7 +2804,7 @@ func (q *Queries) TemplateCodeServers(ctx context.Context) ([]TemplateCodeServer
 
 const templateVersions = `-- name: TemplateVersions :many
 SELECT t.id, t.version, t.name, t.description, t.flavour, t.status, t.vmid, t.built_at, t.agent_version, t.blocked_at,
-       t.scanned_at, t.vuln_summary_json, t.kind, t.gpu_driver,
+       t.scanned_at, t.vuln_summary_json, t.kind, t.gpu_driver, t.scope, t.deleted_at,
        (SELECT count(*) FROM igloos i WHERE i.template_id = t.id AND i.template_version = t.version) AS igloos
 FROM templates t ORDER BY t.id, t.built_at DESC, t.version DESC
 `
@@ -2813,6 +2824,8 @@ type TemplateVersionsRow struct {
 	VulnSummaryJson []byte
 	Kind            string
 	GpuDriver       string
+	Scope           string
+	DeletedAt       pgtype.Timestamptz
 	Igloos          int64
 }
 
@@ -2842,6 +2855,8 @@ func (q *Queries) TemplateVersions(ctx context.Context) ([]TemplateVersionsRow, 
 			&i.VulnSummaryJson,
 			&i.Kind,
 			&i.GpuDriver,
+			&i.Scope,
+			&i.DeletedAt,
 			&i.Igloos,
 		); err != nil {
 			return nil, err
@@ -2864,6 +2879,11 @@ SELECT d.id, d.ip, d.mac, COALESCE(t.build_id, '')
 FROM restore_drill_samples d LEFT JOIN igloos i ON i.id = d.igloo_id
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
 WHERE d.result = '' AND d.booted_at IS NOT NULL AND d.control_sealed IS NULL AND d.ip IS NOT NULL AND d.mac IS NOT NULL
+UNION ALL -- and the copies that become team templates
+SELECT p.id, p.ip, p.mac, COALESCE(t.build_id, '')
+FROM template_publishes p LEFT JOIN igloos i ON i.id = p.igloo_id
+LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
+WHERE p.status = 'cleaning' AND p.booted_at IS NOT NULL AND p.control_sealed IS NULL AND p.ip IS NOT NULL AND p.mac IS NOT NULL
 `
 
 type UnenrolledIgloosRow struct {
@@ -2995,7 +3015,10 @@ func (q *Queries) UpsertTemplate(ctx context.Context, arg UpsertTemplateParams) 
 const usedVMIDs = `-- name: UsedVMIDs :many
 SELECT vmid::int AS vmid FROM igloos WHERE vmid BETWEEN $1::int AND $2::int
 UNION SELECT archive_vmid FROM igloos WHERE archive_vmid BETWEEN $1::int AND $2::int
-UNION SELECT d.vmid FROM restore_drill_samples d WHERE d.vmid BETWEEN $1::int AND $2::int ORDER BY vmid
+UNION SELECT d.vmid FROM restore_drill_samples d WHERE d.vmid BETWEEN $1::int AND $2::int
+UNION SELECT p.copy_vmid FROM template_publishes p WHERE p.copy_vmid BETWEEN $1::int AND $2::int
+UNION SELECT p.template_vmid FROM template_publishes p WHERE p.template_vmid BETWEEN $1::int AND $2::int
+UNION SELECT t.vmid FROM templates t WHERE t.scope = 'team' AND t.container_gone_at IS NULL AND t.vmid BETWEEN $1::int AND $2::int ORDER BY vmid
 `
 
 type UsedVMIDsParams struct {
@@ -3003,8 +3026,8 @@ type UsedVMIDsParams struct {
 	Last  int32
 }
 
-// Container ids igloos already hold within a range, those of archives and of
-// restore drills included.
+// Container ids igloos already hold within a range, those of archives, of
+// restore drills and of team templates included.
 func (q *Queries) UsedVMIDs(ctx context.Context, arg UsedVMIDsParams) ([]int32, error) {
 	rows, err := q.db.Query(ctx, usedVMIDs, arg.First, arg.Last)
 	if err != nil {

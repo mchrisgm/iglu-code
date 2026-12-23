@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -240,22 +241,41 @@ func besideSource(ctx context.Context, q *store.Queries, from []byte) (string, e
 	return src.Node, err
 }
 
-// copyDisk makes req's container or VM a full clone of c's igloo, for the igloo
-// onto of owner with a disk of diskGB, and returns the node it is on. The source is
-// saving meanwhile, and goes back to what it was. waiting is called now and
-// then until it is done.
-func (s *Service) copyDisk(ctx context.Context, onto, owner pgtype.UUID, c CopyOf, diskGB int, req proxmox.CloneRequest, waiting func() error) (string, error) {
+// copyTo is what an igloo's disk is copied for.
+type copyTo struct {
+	// owner has to own the source still.
+	owner pgtype.UUID
+	// diskGB is the size of the copy's disk; 0 takes the source's.
+	diskGB int
+	// check, if set, may refuse the source as it is now.
+	check func(ctx context.Context, ig Igloo) error
+	// details say in the audit record what it is for.
+	details map[string]any
+	// made is called once the copy is on its way, with its node, and waiting
+	// now and then until it is done. An error of either ends it.
+	made    func(node string) error
+	waiting func() error
+}
+
+// copyDisk makes req's container or VM a full clone of c's igloo and returns the node
+// it is on. The source is saving meanwhile, and goes back to what it was.
+func (s *Service) copyDisk(ctx context.Context, to copyTo, c CopyOf, req proxmox.CloneRequest) (string, error) {
+	details := maps.Clone(to.details)
+	details["save_point"] = c.SavePoint
 	node := "" // set once the clone is made, whatever becomes of the source after
 	a := &action{
 		name: "copy", from: copyable, to: "saving", detail: copyingTo + strings.TrimPrefix(req.Hostname, "iglu-"), limit: longTask + time.Hour, quiet: true,
-		details: map[string]any{"duplicate": onto.String(), "save_point": c.SavePoint}, ended: make(chan error, 1),
+		details: details, ended: make(chan error, 1),
 		check: func(ctx context.Context, ig Igloo) error {
-			if ig.OwnerID != owner { // handed over since the copy was asked for
+			if ig.OwnerID != to.owner { // handed over since the copy was asked for
 				return &Refusal{"no_igloo", "It has a new owner."}
 			}
 			need, err := s.copySource(ctx, ig, c.SavePoint, c.Stop)
-			if err == nil && need > diskGB {
+			if err == nil && to.diskGB > 0 && need > to.diskGB {
 				err = diskTooSmall(ig.Name, need)
+			}
+			if err == nil && to.check != nil {
+				err = to.check(ctx, ig)
 			}
 			return err
 		},
@@ -267,7 +287,7 @@ func (s *Service) copyDisk(ctx context.Context, onto, owner pgtype.UUID, c CopyO
 			if err != nil {
 				return err
 			}
-			if err := store.New(s.pool).SetIglooNode(ctx, store.SetIglooNodeParams{ID: onto, Node: ig.Node}); err != nil {
+			if err := to.made(ig.Node); err != nil {
 				return err
 			}
 			if err := s.follow(ctx, ig.ID, ig.Status, ig.StatusDetail, upid); err != nil {
@@ -309,7 +329,7 @@ func (s *Service) copyDisk(ctx context.Context, onto, owner pgtype.UUID, c CopyO
 			return "", ctx.Err()
 		case <-time.After(copyRetry):
 		}
-		if err := waiting(); err != nil {
+		if err := to.waiting(); err != nil {
 			return "", err
 		}
 	}
@@ -323,7 +343,7 @@ func (s *Service) copyDisk(ctx context.Context, onto, owner pgtype.UUID, c CopyO
 			}
 			return node, nil
 		case <-tick.C:
-			if err := waiting(); err != nil {
+			if err := to.waiting(); err != nil {
 				return "", err
 			}
 		case <-ctx.Done():

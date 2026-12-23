@@ -403,7 +403,6 @@ func TestAnImportIsHeldToItsDiskAndToAPlainContainer(t *testing.T) {
 		{url.Values{"mp0": {"/etc,mp=/mnt/host"}}, "mp0"},
 		{url.Values{"net1": {"name=eth1,bridge=vmbr0"}}, "net1"},
 		{url.Values{"hookscript": {"local:snippets/x.sh"}}, "hookscript"},
-		{url.Values{"dev0": {"/dev/kvm"}}, "dev0"},
 		{nil, "900 GB"},
 	} {
 		if c.set == nil {
@@ -451,6 +450,11 @@ func TestAnImportedContainerHasOnlyWhatDockerNeeds(t *testing.T) {
 	have["features"], have["protection"] = "", "1"
 	if err := importable(have, 105, 10); err == nil || !strings.Contains(err.Error(), "protection") {
 		t.Errorf("one that Iglu could not delete: %v", err)
+	}
+	delete(have, "protection")
+	have["dev0"] = "/dev/kvm"
+	if err := importable(have, 105, 10); err == nil || !strings.Contains(err.Error(), "dev0") {
+		t.Errorf("one with a device of its node: %v", err)
 	}
 }
 

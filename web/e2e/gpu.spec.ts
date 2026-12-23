@@ -12,9 +12,9 @@ test('a person picks a graphics card, and sees how busy it is', async ({ page },
   test.setTimeout(150_000)
   const project = testInfo.project.name
   const name = `${project}-training`
-  // The other screen size may be signing Lena in at this very moment.
+  // The other screen size may be signing Mila in at this very moment.
   await expect(async () => {
-    await signInAs(page, 'Microsoft', 'Lena Lund')
+    await signInAs(page, 'Microsoft', 'Mila Marin')
     await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
   }).toPass({ timeout: 40_000 })
   await removeIgloo(page, name)

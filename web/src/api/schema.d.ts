@@ -1879,6 +1879,195 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/publish-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the owner of an igloo can choose when they save it as a team template.
+         * @description For the igloo's owner alone (spec §12.16); 404 for anyone else.
+         */
+        get: operations["getPublishTemplateChoices"];
+        put?: never;
+        /**
+         * Save an igloo as a team template.
+         * @description For the owner of a saved or stopped igloo whose policies have
+         *     `templates.publish_team` (spec §12.16). Iglu copies the igloo, cleans
+         *     and scans the copy, and makes a template of it. The igloo itself stays
+         *     as it is. With `owner_approval` an owner of every group it is shared
+         *     with approves it then; with `auto` only when the scan failed or found
+         *     a critical vulnerability that has a fix. The template belongs to one
+         *     of the groups. Audited as `team_template.request`. 403 `off` and
+         *     `tutorials`; 409 with the codes of `PublishTemplateChoices`, or
+         *     `group`, `barrier`, `name_taken`, `template_limit`, `team_full`,
+         *     `publishing` and `not_found`, or `data_attached` for the work folder
+         *     of an igloo with firm data; 422 `name`, `bad_name` and `too_long`.
+         */
+        post: operations["publishTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/team-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The team templates the signed-in person may see, and their publishing.
+         * @description Templates shared with a group the caller is in and those of groups
+         *     they own, never one from across an information barrier (spec §12.16).
+         *     `publishes` are the caller's own and those waiting for their answer,
+         *     newest first.
+         */
+        get: operations["listTeamTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/team-templates/{template}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a team template's name, description or groups.
+         * @description For the owners of the group it belongs to. It can be taken from a
+         *     group, but another group needs a template of its own, which its owners
+         *     approve. Audited as `team_template.edit`.
+         */
+        patch: operations["changeTeamTemplate"];
+        trace?: never;
+    };
+    "/api/team-templates/{template}/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a version of a team template.
+         * @description For the owners of the group it belongs to. No igloo can be made from it
+         *     any more; those made from it stay as they are. Audited as
+         *     `team_template.delete`.
+         */
+        delete: operations["deleteTeamTemplateVersion"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/team-templates/{template}/versions/{version}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark a version of a team template current, deprecated or blocked.
+         * @description For the owners of the group it belongs to; it means the same as for an
+         *     official template (spec §12.7). Only an admin lifts a block, through
+         *     `/api/admin/templates`. 409 `template_blocked` for a version whose
+         *     official template is blocked. Audited as `team_template.status`.
+         */
+        put: operations["setTeamTemplateStatus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/template-publishes/{publish}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One publishing of a team template, with what its approvers look at.
+         * @description For its author, the owners of the groups it is to be shared with, and
+         *     managers of templates; 404 for anyone else (spec §12.16).
+         */
+        get: operations["getTemplatePublish"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/template-publishes/{publish}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve or deny a team template.
+         * @description An owner of a group answers for it, and never for a template of their
+         *     own. Holders of `catalog.templates.manage` answer for a group that
+         *     nobody but the author owns. One denial ends the publishing, and the
+         *     last approval publishes the version. Audited as
+         *     `team_template.approve` and `team_template.deny`.
+         */
+        post: operations["decideTemplatePublish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/template-publishes/{publish}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop publishing a team template.
+         * @description For its author, until it is published. Audited as `team_template.withdraw`.
+         */
+        post: operations["withdrawTemplatePublish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/duplicate": {
         parameters: {
             query?: never;
@@ -9550,6 +9739,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/team-templates/{template}/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a version of any team template.
+         * @description Needs `catalog.templates.manage` and a sign-in from the last few
+         *     minutes. For a team template that nobody looks after any more; its
+         *     group's owners delete their own through `/api/team-templates`. Audited
+         *     as `team_template.delete`.
+         */
+        delete: operations["deleteAnyTeamTemplateVersion"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/overrides": {
         parameters: {
             query?: never;
@@ -10760,8 +10972,8 @@ export interface paths {
          * My approvals.
          * @description Everything that waits for the caller's decision, oldest first (spec
          *     §16.2, §28): requests for more access, data sources and downloads,
-         *     igloos offered to the caller, change requests, and crossings of
-         *     information barriers. `link` opens
+         *     igloos offered to the caller, team templates, change requests, and
+         *     crossings of information barriers. `link` opens
          *     the page that decides it.
          */
         get: operations["listApprovals"];
@@ -12110,8 +12322,8 @@ export interface components {
              * @description How the person has the access. `external_member` is for information only. `pending_member` is someone invited into the group who never signed in; `user_name` is then their email.
              * @enum {string}
              */
-            subject_type: "membership" | "external_member" | "override" | "grant" | "role_assignment" | "barrier_crossing" | "pending_member" | "data_grant" | "site";
-            /** @description The group of a membership, the person of an override, or the grant, role assignment, wall crossing, data access grant or hosted site. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`; with no group, the item is the roles the invitation pre-assigns. */
+            subject_type: "membership" | "external_member" | "override" | "grant" | "role_assignment" | "barrier_crossing" | "pending_member" | "data_grant" | "site" | "team_template";
+            /** @description The group of a membership, the person of an override, or the grant, role assignment, wall crossing, data access grant, hosted site or team template. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`; with no group, the item is the roles the invitation pre-assigns. */
             subject_id: string;
             /** @description For a wall crossing (spec §5.9), with whom and across which barrier. */
             crossing_detail?: string;
@@ -12121,6 +12333,8 @@ export interface components {
             group_entitlements?: components["schemas"]["GroupEntitlement"][];
             /** @description For a hosted site shared firm-wide (spec §24), its name. */
             site_detail?: string;
+            /** @description For a team template (spec §12.16), its name. `group_name` is the group it belongs to and `user_name` who published it last. Removing it deletes all of its versions; igloos made from them stay. */
+            template_detail?: string;
             /** Format: uuid */
             group_id?: string;
             group_name?: string;
@@ -12318,8 +12532,8 @@ export interface components {
             /** Format: date-time */
             at: string;
             /** @enum {string} */
-            kind: "created" | "action.start" | "action.stop" | "action.restart" | "action.finish" | "action.park" | "action.autosave" | "action.snapshot" | "action.save_point.delete" | "action.restore" | "action.reset" | "action.clone" | "action.copy" | "action.export" | "action.pr_update" | "action.delete" | "action.done" | "action.failed" | "provision.failed" | "agent.enrolled" | "settings.edited" | "reconcile.fixed" | "clone.done" | "clone.failed" | "recovery.error" | "action.runtime.upgrade" | "placement" | "moved" | "action.move_off" | "settings.imported" | "settings.extensions" | "settings.not_saved" | "settings.failed" | "dotfiles.applied" | "dotfiles.failed" | "alert.raised" | "setup.step_ended" | "setup.done" | "setup.extensions" | "action.transfer" | "transfer.offered" | "transfer.accepted" | "transfer.declined" | "transfer.withdrawn" | "transfer.expired";
-            /** @description Who asked, for an action, a settings edit or a transfer offer, or who took the igloo over. */
+            kind: "created" | "action.start" | "action.stop" | "action.restart" | "action.finish" | "action.park" | "action.autosave" | "action.snapshot" | "action.save_point.delete" | "action.restore" | "action.reset" | "action.clone" | "action.copy" | "action.export" | "action.pr_update" | "action.delete" | "action.done" | "action.failed" | "provision.failed" | "agent.enrolled" | "settings.edited" | "reconcile.fixed" | "clone.done" | "clone.failed" | "recovery.error" | "action.runtime.upgrade" | "placement" | "moved" | "action.move_off" | "settings.imported" | "settings.extensions" | "settings.not_saved" | "settings.failed" | "dotfiles.applied" | "dotfiles.failed" | "alert.raised" | "setup.step_ended" | "setup.done" | "setup.extensions" | "action.transfer" | "transfer.offered" | "transfer.accepted" | "transfer.declined" | "transfer.withdrawn" | "transfer.expired" | "template.requested" | "template.published";
+            /** @description Who asked, for an action, a settings edit, a transfer offer or a team template, or who took the igloo over. */
             by?: string;
             /** @description The action that a done or failed event ends. */
             action?: string;
@@ -12328,7 +12542,7 @@ export interface components {
             repo?: string;
             /** @description The settings an edit changed. */
             keys?: string[];
-            /** @description What the reconcile loop put right, or the name of the rule an alert came from. */
+            /** @description What the reconcile loop put right, or the name of the rule an alert came from or of the team template made of the igloo. */
             what?: string;
             /** @description The owner's editor extensions that were installed. */
             installed?: string[];
@@ -13645,6 +13859,164 @@ export interface components {
          * @enum {string}
          */
         WorkspaceKind: "lxc" | "vm_linux" | "vm_windows";
+        /** @description Whose a team template is and where it came from (spec §12.16). */
+        TeamTemplateOrigin: {
+            /** @description The group it belongs to; empty once that is deleted. */
+            group: string;
+            /** @description Who published the version; empty once they are erased. */
+            author: string;
+            /** @description The official template and version below it, such as python-data 2026.12.1. */
+            based_on: string;
+            /** @description The smallest disk an igloo made from it can have. */
+            min_disk_gb: number;
+            /** @description What its author said is new. */
+            note?: string;
+            /** @description Why Iglu deprecated the version. */
+            status_note?: string;
+        };
+        /** @description A team template with its versions, newest first (spec §12.16). */
+        TeamTemplate: {
+            id: string;
+            name: string;
+            description: string;
+            /** @description The group it belongs to; absent once that is deleted. */
+            group?: components["schemas"]["NamedRef"];
+            /** @description The groups it is shared with. */
+            groups: components["schemas"]["NamedRef"][];
+            /**
+             * @description The caller may make igloos from it: they are in one of its groups
+             *     and may use the official template below it.
+             */
+            may_use: boolean;
+            /** @description The caller owns the group it belongs to. */
+            may_manage: boolean;
+            versions: components["schemas"]["TeamTemplateVersion"][];
+        };
+        TeamTemplateVersion: {
+            version: string;
+            status: components["schemas"]["TemplateStatus"];
+            /** Format: date-time */
+            built_at: string;
+            origin: components["schemas"]["TeamTemplateOrigin"];
+            /** @description The official template version below it is blocked, so it can't be current again. */
+            base_blocked: boolean;
+            /** @description How many igloos were made from it. */
+            igloos: number;
+            /** Format: date-time */
+            scanned_at?: string;
+            vulnerabilities?: components["schemas"]["TemplateVulnerabilities"];
+        };
+        PublishTemplateChoices: {
+            /** @description Whether the caller can save the igloo as a team template now. */
+            may: boolean;
+            /**
+             * @description Why not, when `may` is false.
+             * @enum {string}
+             */
+            code?: "off" | "tutorials" | "publishing" | "no_groups" | "not_saved" | "busy" | "vm" | "practice" | "kept" | "archived" | "old_agent" | "template_gone" | "template_blocked";
+            /** @description The same in words. */
+            why?: string;
+            /**
+             * @description The caller's `templates.publish_team`.
+             * @enum {string}
+             */
+            mode: "off" | "owner_approval" | "auto";
+            /** @description The groups the caller can share a new template with. */
+            groups: components["schemas"]["NamedRef"][];
+            /** @description The team templates of groups the caller is in, to publish a next version of. */
+            templates: components["schemas"]["NextTemplateChoice"][];
+            /** @description How many team templates the caller has published. */
+            used: number;
+            /** @description How many they may (`templates.max_team_templates`). */
+            max: number;
+            /** @description The official template and version the igloo came from. */
+            based_on: string;
+            /** @description False while firm data is attached, whose rules a template's igloos would not follow. */
+            may_keep_work: boolean;
+            /** @description Tutorials still to pass before publishing (`templates.require_tutorials`, spec §29.3). */
+            locked_tutorials: components["schemas"]["GateTutorial"][];
+            naming_rule?: components["schemas"]["NamingRule"];
+            publish?: components["schemas"]["TemplatePublish"];
+        };
+        /** @description A team template the caller can publish a next version of (spec §12.16). */
+        NextTemplateChoice: {
+            id: string;
+            name: string;
+            group: string;
+            groups: string[];
+            /** @description Its newest version. */
+            version: string;
+        };
+        /** @description The making of one version of a team template (spec §12.16). */
+        TemplatePublish: {
+            /** Format: uuid */
+            id: string;
+            template: string;
+            name: string;
+            description: string;
+            note: string;
+            /** @description It is a next version of a template that is there already. */
+            next_version: boolean;
+            /** @description The version it became. */
+            version?: string;
+            /** @enum {string} */
+            status: "queued" | "copying" | "cleaning" | "packing" | "scanning" | "waiting" | "published" | "denied" | "withdrawn" | "failed";
+            /** Format: date-time */
+            status_at: string;
+            /** @description Why it failed, was withdrawn, waits longer or needs an answer although it may publish by itself. */
+            detail?: string;
+            /** Format: date-time */
+            created_at: string;
+            author: string;
+            /** @description The igloo it is made of. */
+            igloo: string;
+            keep_work: boolean;
+            based_on: string;
+            /** @description The group it belongs to. */
+            group?: string;
+            groups: components["schemas"]["TemplatePublishGroup"][];
+            /** @description The caller can answer for at least one of its groups. */
+            may_decide: boolean;
+            may_withdraw: boolean;
+            /** @description What was taken out of the copy; only when read one by one. */
+            cleaned?: components["schemas"]["CleanedFiles"][];
+            /**
+             * @description The packages that differ from the official template's; only when
+             *     read one by one, and absent when the scan could not list them.
+             */
+            packages?: components["schemas"]["PackageChange"][];
+            /** @description Why there is no scan. */
+            scan_problem?: string;
+            vulnerabilities?: components["schemas"]["TemplateVulnerabilities"];
+        };
+        /** @description What was taken out of a copied igloo of one kind, without names (spec §12.16). */
+        CleanedFiles: {
+            /** @enum {string} */
+            kind: "history" | "ssh" | "git_credentials" | "sign_ins" | "dotfiles" | "editor_settings" | "personal_secrets" | "agent_token" | "temporary_files" | "work" | "git_remotes";
+            files: number;
+            /** Format: int64 */
+            bytes: number;
+        };
+        TemplatePublishGroup: {
+            name: string;
+            /** @enum {string} */
+            decision: "none" | "approved" | "denied";
+            decided_by?: string;
+            /** Format: date-time */
+            decided_at?: string;
+            reason?: string;
+            /** @description How many people other than the author can answer for it as its owners. */
+            owners: number;
+        };
+        PackageChange: {
+            /** @enum {string} */
+            from: "apt" | "python";
+            name: string;
+            /** @description The version in the official template; absent for a new package. */
+            was?: string;
+            /** @description The version in the team template; absent for a removed package. */
+            now?: string;
+        };
         /** @description One built version of an igloo template (spec §12.7). */
         TemplateVersion: {
             kind: components["schemas"]["WorkspaceKind"];
@@ -13675,6 +14047,8 @@ export interface components {
              */
             scanned_at?: string;
             vulnerabilities?: components["schemas"]["TemplateVulnerabilities"];
+            /** @description Present for a team template (spec §12.16). */
+            team?: components["schemas"]["TeamTemplateOrigin"];
         };
         SeverityCounts: {
             critical: number;
@@ -13931,8 +14305,14 @@ export interface components {
             status: "current" | "deprecated" | "blocked";
             /** @description The workspace apps the version ships (spec §12.15); an igloo made from it may run only these. */
             apps: ("vscode" | "jupyterlab" | "rstudio" | "terminal" | "desktop")[];
-            /** @description In the person's `igloos.allowed_templates`, and of a kind in their `workspace.kinds`; a blocked template is never offered. */
+            /**
+             * @description In the person's `igloos.allowed_templates`, and of a kind in their
+             *     `workspace.kinds`; a blocked template is never offered. Team
+             *     templates are listed only for whoever may use them.
+             */
             allowed: boolean;
+            /** @description Present for a team template (spec §12.16). */
+            team?: components["schemas"]["TeamTemplateOrigin"];
             flavour: string;
             /** @description The flavour is meant for analysts (python-data and data-plus), so the dialog tags it "Recommended for analysts" (spec §6). */
             for_analysts: boolean;
@@ -14857,6 +15237,11 @@ export interface components {
              */
             jobs?: boolean;
             /**
+             * @description Whether a team template (spec §12.16) is shared with this person,
+             *     or they made or decide one, which shows the Team templates page.
+             */
+            team_templates?: boolean;
+            /**
              * @description How many items of open access reviews (spec §13.3) this person may
              *     decide, decided or not, which opens the Reviews page.
              */
@@ -14874,7 +15259,7 @@ export interface components {
         };
         Approval: {
             /** @enum {string} */
-            kind: "access" | "data" | "download" | "publish" | "duplicate" | "export" | "transfer" | "change" | "crossing";
+            kind: "access" | "data" | "download" | "publish" | "duplicate" | "export" | "transfer" | "template" | "change" | "crossing";
             /** Format: uuid */
             id: string;
             /** @description Who asks. */
@@ -14882,8 +15267,8 @@ export interface components {
             /**
              * @description What it is about: the setting's label, the data source, how many
              *     files from which igloo, the site to publish, the igloo to
-             *     duplicate, export or take over, the change's operation, or the
-             *     barrier.
+             *     duplicate, export or take over, the team template, the change's
+             *     operation, or the barrier.
              */
             subject: string;
             reason: string;
@@ -16342,13 +16727,13 @@ export interface components {
             total: number;
         };
         UsageRow: {
-            /** @description The month, day, id or cost centre. Empty for igloos billed to no group. */
+            /** @description The month, day, id or cost centre. Empty for igloos billed to no group, and by person for team templates. */
             key: string;
             /** @description A name to show. Empty when there is none, such as for a deleted group. */
             label: string;
             /** @description Such as GBP. Empty for usage from before the first rates, which has no price. */
             currency: string;
-            /** @description How many igloos it adds up. */
+            /** @description How many igloos it adds up. Team templates, whose disks are billed to their group, are not among them. */
             igloos: number;
             used: components["schemas"]["UsageAmounts"];
             cost: components["schemas"]["UsageCost"];
@@ -16367,8 +16752,11 @@ export interface components {
             rows: components["schemas"]["UsageRow"][];
         };
         ChargebackLine: {
-            /** Format: uuid */
-            user: string;
+            /**
+             * Format: uuid
+             * @description Missing on the line that adds up the disks of team templates, which are billed to their group.
+             */
+            user?: string;
             /** @description Empty when the account is gone. */
             name: string;
             igloos: number;
@@ -17803,7 +18191,7 @@ export interface components {
             name: string;
             description?: string;
             /** @enum {string} */
-            applies_to: "repo" | "project" | "igloo" | "site";
+            applies_to: "repo" | "project" | "igloo" | "site" | "template";
             /**
              * @description Tokens `{project}`, `{name}`, `{user}`, `{group}`, `{costcentre}`,
              *     `{yyyy}`, `{yy}`, `{mm}`, `{seq}` (`{seq:3}` zero-pads); filters
@@ -18143,7 +18531,7 @@ export interface components {
         /** @description Something that stops an erasure until someone deals with it. */
         ErasureBlocker: {
             /** @enum {string} */
-            code: "legal_hold" | "investigation" | "open_alert" | "igloo_export" | "active_igloo" | "break_glass" | "group_owner" | "project_owner";
+            code: "legal_hold" | "investigation" | "open_alert" | "igloo_export" | "template_publish" | "active_igloo" | "break_glass" | "group_owner" | "project_owner";
             /** @description The igloo, group or project it concerns. */
             name?: string;
             message: string;
@@ -19109,6 +19497,9 @@ export interface components {
         /** @description Relative to the igloo's work folder; empty for the folder itself. */
         WorkPath: string;
         IglooId: string;
+        TeamTemplateId: string;
+        TemplateVersionName: string;
+        TemplatePublishId: string;
         TransferId: string;
         DownloadId: string;
         /** @description A Proxmox node's name. */
@@ -21565,6 +21956,282 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getPublishTemplateChoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The choices. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishTemplateChoices"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    publishTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description The team template to make the next version of. It keeps its
+                     *     name, its description unless one is sent, and its groups.
+                     */
+                    template?: string;
+                    /** @description A new template's name, which follows the caller's `templates.naming_rule`. */
+                    name?: string;
+                    description?: string;
+                    /** @description What is new in this version. */
+                    note?: string;
+                    /**
+                     * Format: uuid
+                     * @description The group a new template belongs to, one of `groups`.
+                     */
+                    group?: string;
+                    /** @description The groups to share a new template with. The caller is a member of each. */
+                    groups?: string[];
+                    /** @description Keep the work folder, without the remotes of its repositories. */
+                    keep_work?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The publishing that began. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplatePublish"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listTeamTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The templates and publishes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        templates: components["schemas"]["TeamTemplate"][];
+                        publishes: components["schemas"]["TemplatePublish"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    changeTeamTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template: components["parameters"]["TeamTemplateId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    description: string;
+                    /** @description The groups it stays shared with; left out, they stay as they are. */
+                    groups?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description The template as it now stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamTemplate"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteTeamTemplateVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template: components["parameters"]["TeamTemplateId"];
+                version: components["parameters"]["TemplateVersionName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    setTeamTemplateStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template: components["parameters"]["TeamTemplateId"];
+                version: components["parameters"]["TemplateVersionName"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    status: components["schemas"]["TemplateStatus"];
+                };
+            };
+        };
+        responses: {
+            /** @description The template as it now stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamTemplate"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getTemplatePublish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                publish: components["parameters"]["TemplatePublishId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The publishing. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplatePublish"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    decideTemplatePublish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                publish: components["parameters"]["TemplatePublishId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    approve: boolean;
+                    /** @description Needed for a denial. */
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The publishing as it now stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplatePublish"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    withdrawTemplatePublish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                publish: components["parameters"]["TemplatePublishId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The publishing as it now stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplatePublish"];
+                };
+            };
+            401: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
         };
@@ -33971,6 +34638,47 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    deleteAnyTeamTemplateVersion: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                template: components["parameters"]["TeamTemplateId"];
+                version: components["parameters"]["TemplateVersionName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ChangeProposed"];
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listOverrides: {

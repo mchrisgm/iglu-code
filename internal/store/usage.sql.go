@@ -439,6 +439,28 @@ func (q *Queries) RecordBackupBytes(ctx context.Context, arg RecordBackupBytesPa
 	return err
 }
 
+const sampleTeamTemplates = `-- name: SampleTeamTemplates :exec
+INSERT INTO usage_samples (igloo_id, minute, billing_group_id, cost_centre, igloo_name, template_id, status, running, cores, memory_mb, disk_gb)
+SELECT t.build_id::uuid, $1, t.owner_group_id, coalesce(nullif(g.cost_centre, ''), $2::text),
+       t.name || ' ' || t.version, t.id, 'template', false, 0, 0, t.disk_gb
+FROM templates t LEFT JOIN groups g ON g.id = t.owner_group_id
+WHERE t.scope = 'team' AND t.container_gone_at IS NULL
+ON CONFLICT (igloo_id, minute) DO NOTHING
+`
+
+type SampleTeamTemplatesParams struct {
+	Minute            pgtype.Timestamptz
+	DefaultCostCentre string
+}
+
+// The same for each version of a team template until its container is gone.
+// It is nobody's igloo: its disk is billed to the group it belongs to (spec
+// §12.16), under the id of its publishing.
+func (q *Queries) SampleTeamTemplates(ctx context.Context, arg SampleTeamTemplatesParams) error {
+	_, err := q.db.Exec(ctx, sampleTeamTemplates, arg.Minute, arg.DefaultCostCentre)
+	return err
+}
+
 const sampleUsage = `-- name: SampleUsage :exec
 WITH guest AS (
     SELECT unnest($3::int[]) AS vmid, unnest($4::real[]) AS cpu, unnest($5::int[]) AS memory_mb
@@ -631,12 +653,12 @@ WITH u AS (
                WHEN 'month' THEN to_char(c.hour AT TIME ZONE $2::text, 'YYYY-MM')
                WHEN 'day' THEN to_char(c.hour AT TIME ZONE $2::text, 'YYYY-MM-DD')
                WHEN 'igloo' THEN c.igloo_id::text
-               WHEN 'user' THEN c.user_id::text
+               WHEN 'user' THEN coalesce(c.user_id::text, '')
                WHEN 'group' THEN coalesce(c.billing_group_id::text, '')
                WHEN 'cost_centre' THEN c.cost_centre
                WHEN 'template' THEN c.template_id
                -- One line per person and cost centre and month.
-               ELSE to_char(c.hour AT TIME ZONE $2::text, 'YYYY-MM') || ' ' || c.user_id::text || ' ' || c.cost_centre END AS key
+               ELSE to_char(c.hour AT TIME ZONE $2::text, 'YYYY-MM') || ' ' || coalesce(c.user_id::text, '') || ' ' || c.cost_centre END AS key
     FROM usage_costs c
     WHERE c.hour >= $3 AND c.hour < $4
       AND ($5::bool OR c.user_id = $6 OR c.billing_group_id = ANY($7::uuid[]) OR c.cost_centre = ANY($8::text[]))
@@ -653,9 +675,10 @@ SELECT u.key::text AS key, u.currency::text AS currency,
            WHEN 'group' THEN (SELECT g.name FROM groups g WHERE g.id = (array_agg(u.billing_group_id))[1])
            WHEN 'template' THEN (SELECT t.name FROM templates t WHERE t.id = u.key ORDER BY t.built_at DESC LIMIT 1)
            WHEN 'month' THEN NULL WHEN 'day' THEN NULL WHEN 'cost_centre' THEN u.key
-           ELSE (SELECT p.display_name FROM users p WHERE p.id = (array_agg(u.user_id))[1]) END, '')::text AS label,
+           ELSE CASE WHEN (array_agg(u.user_id))[1] IS NULL THEN 'Team templates'
+                ELSE (SELECT p.display_name FROM users p WHERE p.id = (array_agg(u.user_id))[1]) END END, '')::text AS label,
        min(u.cost_centre)::text AS cost_centre, (array_agg(u.user_id))[1]::uuid AS user_id,
-       count(DISTINCT u.igloo_id)::int AS igloos,
+       (count(DISTINCT u.igloo_id) FILTER (WHERE u.user_id IS NOT NULL))::int AS igloos,
        sum(cpu_core_hours_alloc)::float8 AS core_hours, sum(cpu_core_hours_used)::float8 AS core_hours_used,
        sum(mem_gb_hours_alloc)::float8 AS memory_gb_hours, sum(mem_gb_hours_used)::float8 AS memory_gb_hours_used,
        sum(disk_gb_hours_rootfs)::float8 AS disk_gb_hours, sum(disk_gb_hours_snapshots)::float8 AS snapshot_gb_hours,
@@ -730,6 +753,7 @@ type UsageReportRow struct {
 // What was used and what it cost, for each month, day, igloo, person, group,
 // cost centre or template, and currency. An hour is in the reach of someone
 // who may see everything, its person, its billing group or its cost centre.
+// Hours without a person are team templates', which are no igloos.
 func (q *Queries) UsageReport(ctx context.Context, arg UsageReportParams) ([]UsageReportRow, error) {
 	rows, err := q.db.Query(ctx, usageReport,
 		arg.GroupBy,

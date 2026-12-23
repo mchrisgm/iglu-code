@@ -100,6 +100,7 @@ var mockPolicies = []struct {
 		"igloos.allowed_templates": []string{"base"}, "network.network_mode": "allowlist",
 		"features.terminal": true, "features.snapshots": true, "features.reset": true, "features.file_upload": "on",
 		"features.file_download": "approval", "features.duplicate": "admin_only", "features.transfer": "admin_only", "saving.save_points_max": 3, "source.providers": []string{"azure_devops"},
+		"templates.publish_team": "owner_approval", "templates.max_team_templates": 3,
 		"source.repo_config": "trusted_only",
 		"runtimes.allowed":   map[string][]string{"python": {"3.11.*", "3.12.*"}}, "runtimes.defaults": map[string]string{"python": "3.12"},
 		"secrets.secret_names": []string{"market-*"}, "sharing.share_view": true, "sharing.share_max_days": 14,

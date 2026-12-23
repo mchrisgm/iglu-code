@@ -41,6 +41,8 @@ type Server struct {
 	Run func(ctx context.Context, name string, args ...string) error
 	// Output runs pct config and returns what it printed (Output outside tests).
 	Output func(ctx context.Context, name string, args ...string) ([]byte, error)
+	// Look finds a scanner by name (Look outside tests).
+	Look func(name string) (string, error)
 	// Probe checks a mounted drive still answers (Statfs outside tests); nil
 	// reports none stale.
 	Probe func(path string) (free uint64, err error)
@@ -54,6 +56,8 @@ type Server struct {
 	probes probes
 
 	mu sync.Mutex
+	// scanning is held while a template is scanned.
+	scanning sync.Mutex
 }
 
 // Handler returns the fixed actions. Anything else is 404.
@@ -80,6 +84,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /set_gpus", s.setGPUs)
 	mux.HandleFunc("POST /version", s.version)
 	mux.HandleFunc("POST /update", s.update)
+	mux.HandleFunc("POST /scan_template", s.scanTemplate)
 	return mux
 }
 

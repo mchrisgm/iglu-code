@@ -1888,6 +1888,11 @@ type SupportSession struct {
 	ExpiresAt             pgtype.Timestamptz
 }
 
+type TeamTemplateGroup struct {
+	TemplateID string
+	GroupID    pgtype.UUID
+}
+
 type Template struct {
 	ID                  string
 	Version             string
@@ -1909,8 +1914,69 @@ type Template struct {
 	NodeLabels          []string
 	SbomJson            []byte
 	Apps                []string
+	Scope               string
+	OwnerGroupID        pgtype.UUID
+	AuthorID            pgtype.UUID
+	AuthorGroups        []pgtype.UUID
+	BasedOnTemplateID   string
+	BasedOnVersion      string
+	VersionNote         string
+	StatusNote          string
+	DiskGb              int32
+	DeletedAt           pgtype.Timestamptz
+	ContainerGoneAt     pgtype.Timestamptz
+	RescannedAt         pgtype.Timestamptz
 	Kind                string
 	GpuDriver           string
+}
+
+type TemplatePublish struct {
+	ID                pgtype.UUID
+	CreatedAt         pgtype.Timestamptz
+	RequestedBy       pgtype.UUID
+	IglooID           pgtype.UUID
+	IglooName         string
+	TemplateID        string
+	NextVersion       bool
+	Version           string
+	Name              string
+	Description       string
+	VersionNote       string
+	KeepWork          bool
+	OwnerGroupID      pgtype.UUID
+	BasedOnTemplateID string
+	BasedOnVersion    string
+	Mode              string
+	Status            string
+	StatusAt          pgtype.Timestamptz
+	Detail            string
+	EndedAt           pgtype.Timestamptz
+	Tries             int16
+	Node              string
+	CopyVmid          pgtype.Int4
+	Ip                *netip.Addr
+	Mac               net.HardwareAddr
+	BootedAt          pgtype.Timestamptz
+	CertFingerprint   string
+	ControlSealed     []byte
+	TemplateVmid      pgtype.Int4
+	EnrolKeyHash      []byte
+	DiskGb            int32
+	CleanJson         []byte
+	ManifestJson      []byte
+	SbomJson          []byte
+	VulnSummaryJson   []byte
+	ScanProblem       string
+	ScannedAt         pgtype.Timestamptz
+}
+
+type TemplatePublishGroup struct {
+	PublishID pgtype.UUID
+	GroupID   pgtype.UUID
+	Decision  string
+	DecidedBy pgtype.UUID
+	DecidedAt pgtype.Timestamptz
+	Reason    string
 }
 
 type TrainingDue struct {

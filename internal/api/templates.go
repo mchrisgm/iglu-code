@@ -19,9 +19,18 @@ func (s *Server) ListTemplates(ctx context.Context, _ ListTemplatesRequestObject
 	if err != nil {
 		return nil, err
 	}
-	out := make([]TemplateVersion, len(all))
-	for i, t := range all {
-		out[i] = templateRow(t)
+	teams, err := s.origins(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]TemplateVersion, 0, len(all))
+	for _, t := range all {
+		if t.DeletedAt.Valid {
+			continue // its igloos still name it
+		}
+		row := templateRow(t)
+		row.Team = teams[[2]string{t.ID, t.Version}]
+		out = append(out, row)
 	}
 	return ListTemplates200JSONResponse{Templates: out}, nil
 }
@@ -50,9 +59,15 @@ func (s *Server) SetTemplateStatus(ctx context.Context, request SetTemplateStatu
 	if err != nil {
 		return nil, err
 	}
+	teams, err := s.origins(ctx)
+	if err != nil {
+		return nil, err
+	}
 	for _, t := range all {
 		if t.ID == request.Template && t.Version == request.Version {
-			return SetTemplateStatus200JSONResponse(templateRow(t)), nil
+			row := templateRow(t)
+			row.Team = teams[[2]string{t.ID, t.Version}]
+			return SetTemplateStatus200JSONResponse(row), nil
 		}
 	}
 	return nil, errors.New("api: the template version went away")

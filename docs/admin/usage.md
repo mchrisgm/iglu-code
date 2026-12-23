@@ -69,6 +69,8 @@ person, igloo, template or month; choose a line to look inside it.
 - **Statement for** the month downloads a page to print, one part for each cost centre. Every
   line is rounded to the penny before it is added, so the printed lines add up to the total.
 
+- A [team template](team-templates.md) is billed to its group for its disk, each version on its own. It has no person.
+
 Group owners see the same figures for their groups and the groups below, and everyone sees
 their own, under **Usage**. The API is `GET /api/usage?group_by=&from=&to=` with
 `scope=mine`, `groups` or `all`. Exports and statements are audited.

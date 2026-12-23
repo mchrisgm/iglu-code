@@ -132,6 +132,9 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `status_incidents` | a user id: who made or changed it | Status page incidents | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `status_overrides` | a user id: who made or changed it | Status overrides | Admins | Until they expire |
 | `support_sessions` | user id, reason | Support access to an igloo | Support staff | 2 hours at most; the audit log keeps what happened |
+| `template_publish_groups` | user id of who answered, their reason | The group owners' answers | Group owners | With the request |
+| `template_publishes` | user id, the igloo's name, their note, counts of what was cleaned | Team templates being made from an igloo | The person | 90 days if it was not published; else Until the person is deleted (inactive viewers, suspended people, erasure) |
+| `templates` | for a team template: who published it, the groups they were in, their note | What igloos are made from | Admins, the person | The row stays for the igloos made from it; erasing the person empties their name |
 | `training_due` | user id, tutorials due and when | Required training | Policies | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `transfer_offers` | user ids of the owner, the recipient and who offered it, message | Offers to hand an igloo to someone else | The person, admins | 30 days after the answer |
 | `tunnels` | user id, igloo id, port, bytes | Connections into igloos from the person's computer: the iglu command's tunnels and SSH | The iglu command and the person's SSH client | `privacy.retention_usage_months` |
@@ -148,7 +151,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `workspace_sessions` | user id, IP address, browser | Open workspace sessions | The person's browser | 8 hours |
 | `workspace_tickets` | user id | Workspace sign-in tickets | Iglu | Minutes; expired rows are dropped |
 
-Tables with no personal data: `ai_providers`, `anomaly_rules`, `barrier_sides`, `budget_events`, `ca_bundles`, `capacity_nodes`, `capacity_samples`, `change_approval_state`, `code_quality_profiles`, `config_signing_keys`, `custom_tutorials`, `dlp_patterns`, `external_groups`, `first_start_imports`, `group_external_links`, `gpus`, `group_parents`, `group_policies`, `group_quota_samples`, `group_spend`, `igloo_orphans`, `internal_ca`, `naming_rules`, `package_profiles`, `package_registries`, `privacy_purge_runs`, `branch_protection_profiles`, `repo_locations`, `repo_templates`, `role_parents`, `roles`, `runtime_rollouts`, `server_keys`, `setup_progress`, `site_health_checks`, `status_days`, `storage_checks`, `templates`, `tutorial_images`, `upgrade_checks`, `upgrades`.
+Tables with no personal data: `ai_providers`, `anomaly_rules`, `barrier_sides`, `budget_events`, `ca_bundles`, `capacity_nodes`, `capacity_samples`, `change_approval_state`, `code_quality_profiles`, `config_signing_keys`, `custom_tutorials`, `dlp_patterns`, `external_groups`, `first_start_imports`, `group_external_links`, `gpus`, `group_parents`, `group_policies`, `group_quota_samples`, `group_spend`, `igloo_orphans`, `internal_ca`, `naming_rules`, `package_profiles`, `package_registries`, `privacy_purge_runs`, `branch_protection_profiles`, `repo_locations`, `repo_templates`, `role_parents`, `roles`, `runtime_rollouts`, `server_keys`, `setup_progress`, `site_health_checks`, `status_days`, `storage_checks`, `team_template_groups`, `tutorial_images`, `upgrade_checks`, `upgrades`.
 
 ## Settings whose values can name people
 

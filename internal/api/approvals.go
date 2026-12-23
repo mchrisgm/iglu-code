@@ -98,6 +98,23 @@ func (s *Server) approvals(ctx context.Context, session identity.Session) ([]App
 			}
 		}
 	}
+	if s.igloos != nil {
+		manager, err := s.managesTemplates(ctx, session)
+		if err != nil {
+			return nil, err
+		}
+		publishes, err := s.igloos.Publishes(ctx, session.UserID, manager)
+		if err != nil {
+			return nil, err
+		}
+		for _, x := range publishes {
+			if len(x.AnswerFor(session.UserID, manager)) > 0 {
+				id := x.ID.String()
+				out = append(out, Approval{Kind: ApprovalKindTemplate, Id: uuidOf(id), Requester: x.By, Subject: x.Name, Reason: x.VersionNote,
+					CreatedAt: x.CreatedAt.Time, Link: "/team-templates?publish=" + id})
+			}
+		}
+	}
 	if s.changes != nil {
 		if viewer := s.changeViewer(ctx); viewer.approves {
 			list, err := s.changes.List(ctx, changes.Filter{Status: changes.Pending, NotAuthor: session.UserID}, 200)

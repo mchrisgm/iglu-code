@@ -18,6 +18,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/api"
+	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/network"
@@ -57,6 +58,9 @@ func registerMockTemplate(ctx context.Context, pool *pgxpool.Pool) error {
 	if err := q.SetTemplateEnrolKey(ctx, store.SetTemplateEnrolKeyParams{
 		ID: "base", Version: "2026.12.1", BuildID: mockBuildID, EnrolKeyHash: agentapi.Hash(mockEnrolKey),
 	}); err != nil {
+		return err
+	}
+	if err := setMockPackages(ctx, pool, "base"); err != nil {
 		return err
 	}
 	// Last month's build, deprecated by its scan, so the Templates page
@@ -117,6 +121,43 @@ var mockScans = map[string]igloos.ScanSummary{
 			{ID: "CVE-2026-40002", Package: "zlib-mock", Installed: "1.2.13-1", Fixed: "1.2.13-2", Severity: "critical"},
 			{ID: "CVE-2026-40003", Package: "libexample1", Installed: "1.2.2-1", Fixed: "1.2.3-1", Severity: "high"},
 		}},
+}
+
+// mockPackages are the made-up packages of the mock templates, and mockAdded
+// what a team template has beside them.
+var (
+	mockPackages = igloos.Manifest{
+		Dpkg: []igloos.Package{{Name: "bash", Version: "5.2.37-2+b5", Arch: "amd64"}, {Name: "git", Version: "1:2.47.3-0+deb13u1", Arch: "amd64"}, {Name: "openssl", Version: "3.5.1-1", Arch: "amd64"}},
+		Pip:  []igloos.Package{{Name: "jupyterlab", Version: "4.4.5"}, {Name: "numpy", Version: "2.3.2"}, {Name: "pandas", Version: "2.3.1"}},
+	}
+	mockAdded = igloos.Manifest{
+		Dpkg: []igloos.Package{{Name: "graphviz", Version: "2.42.4-3", Arch: "amd64"}},
+		Pip:  []igloos.Package{{Name: "duckdb", Version: "1.3.2"}, {Name: "polars", Version: "1.32.0"}},
+	}
+)
+
+// setMockPackages gives the current version of a mock template its packages, so
+// a team template made of it has something to be compared with.
+func setMockPackages(ctx context.Context, pool *pgxpool.Pool, template string) error {
+	_, err := pool.Exec(ctx, `UPDATE templates SET package_manifest_json = $2 WHERE id = $1 AND status = 'current'`, template, mockPackages)
+	return err
+}
+
+// mockTemplateScan is a made-up scan of a team template, with nothing in it
+// that keeps one from being published straight away.
+func mockTemplateScan(int) (hostapi.TemplateScan, error) {
+	packages := func(lists ...[]igloos.Package) (out []hostapi.TemplatePackage) {
+		for _, p := range slices.Concat(lists...) {
+			out = append(out, hostapi.TemplatePackage{Name: p.Name, Version: p.Version, Arch: p.Arch})
+		}
+		return out
+	}
+	return hostapi.TemplateScan{Scanner: "trivy", Report: json.RawMessage(`{"SchemaVersion": 2, "Results": [{"Vulnerabilities": [
+		{"VulnerabilityID": "CVE-2026-41001", "PkgName": "libexample1", "InstalledVersion": "1.2.3-1", "Severity": "HIGH"},
+		{"VulnerabilityID": "CVE-2026-41002", "PkgName": "libsample2", "InstalledVersion": "0.9.1-4", "FixedVersion": "0.9.1-5", "Severity": "MEDIUM"},
+		{"VulnerabilityID": "CVE-2026-41003", "PkgName": "graphviz", "InstalledVersion": "2.42.4-3", "Severity": "LOW"}]}]}`),
+		SBOM: json.RawMessage(`{"bomFormat": "CycloneDX", "specVersion": "1.6", "components": []}`),
+		Dpkg: packages(mockPackages.Dpkg, mockAdded.Dpkg), Pip: packages(mockPackages.Pip, mockAdded.Pip)}, nil
 }
 
 // mockDial reaches the mock agent, whatever the igloo. Every mock igloo

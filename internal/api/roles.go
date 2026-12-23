@@ -292,8 +292,9 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"UploadRepoTemplateArchive":     "catalog.projects.manage",
 
 	// Policy editors choose templates; a version's row holds no key.
-	"ListTemplates":     "policies.read",
-	"SetTemplateStatus": "catalog.templates.manage",
+	"ListTemplates":                "policies.read",
+	"SetTemplateStatus":            "catalog.templates.manage",
+	"DeleteAnyTeamTemplateVersion": "catalog.templates.manage",
 
 	// Policy editors choose runtime versions; a row holds checksums, not artifacts.
 	"ListRuntimes":         "policies.read",

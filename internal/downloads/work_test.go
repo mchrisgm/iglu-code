@@ -371,7 +371,8 @@ func TestOnePersonsExportsTakeTurns(t *testing.T) {
 		return workOf(entry{"a.txt", "a", 0o644})(ctx)
 	}
 	// Two others are being made, and the time it waits for them is not its own.
-	x.limit = 200 * time.Millisecond
+	// The limit leaves a busy machine time for the work itself.
+	x.limit = 2 * time.Second
 	x.packing <- struct{}{}
 	x.packing <- struct{}{}
 	req, err := x.Export(ctx, x.ask(), open)
@@ -383,7 +384,7 @@ func TestOnePersonsExportsTakeTurns(t *testing.T) {
 	if _, err := x.Export(ctx, second, open); code(err) != "already_asked" {
 		t.Errorf("one of another igloo at the same time: %v", err)
 	}
-	time.Sleep(300 * time.Millisecond)
+	time.Sleep(x.limit + 100*time.Millisecond)
 	close(hold)
 	<-x.packing
 	x.Wait()

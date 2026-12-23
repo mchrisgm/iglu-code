@@ -11,6 +11,7 @@ export const approvalKinds: Record<Approval['kind'], string> = {
   duplicate: 'Duplicate',
   export: 'Export',
   transfer: 'Transfer',
+  template: 'Team template',
   publish: 'Publish',
   change: 'Change',
   crossing: 'Barrier crossing',
@@ -27,6 +28,7 @@ export function approvalTitle(a: Pick<Approval, 'kind' | 'requester' | 'subject'
     duplicate: () => `duplicate the igloo ${a.subject}`,
     export: () => `export the work folder of ${a.subject}`,
     publish: () => `publish the site ${a.subject}`,
+    template: () => `share the team template ${a.subject}`,
     change: () => changeTitle({ operation: a.subject }).replace(/^./, (c) => c.toLowerCase()),
     crossing: () => `cross ${a.subject}`,
   }[a.kind]()

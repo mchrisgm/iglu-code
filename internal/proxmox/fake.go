@@ -407,6 +407,29 @@ func (f *Fake) Clone(_ context.Context, req CloneRequest) (string, error) {
 	return f.startTask(tpl.task("clone"), req.Template, ""), nil
 }
 
+// MakeTemplate implements API.
+func (f *Fake) MakeTemplate(_ context.Context, node string, vmid int) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	op, why := "POST template", ""
+	c, err := f.container(op, node, vmid)
+	switch {
+	case err != nil:
+		return "", err
+	case c.Template:
+		why = "you can't convert a template to a template"
+	case len(c.Snapshots) > 0:
+		why = "unable to create template, because CT contains snapshots"
+	case c.Status == "running":
+		why = "you can't convert a running CT to template"
+	}
+	if why != "" {
+		return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: why}
+	}
+	c.Template = true
+	return "", nil
+}
+
 // Configure implements API.
 func (f *Fake) Configure(_ context.Context, node string, vmid int, values url.Values) error {
 	f.mu.Lock()

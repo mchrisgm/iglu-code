@@ -77,6 +77,9 @@ func TestAnErasureListsEveryBlocker(t *testing.T) {
 		('a', 'Odd hours', 'low', $1, '', '{}', '{}', now(), 'acknowledged', now(), now(), now()), ('b', 'Closed', 'low', $1, '', '{}', '{}', now(), 'resolved', now(), now(), now()) RETURNING id::text`, ana)
 	row(t, pool, `INSERT INTO igloo_exports (igloo_name, owner_id, reason, made_of, status, storage, node) VALUES
 		('old', $1, 'x', '{}', 'ready', 'exports', 'n1'), ('never', $1, 'x', '{}', 'failed', 'exports', 'n1') RETURNING id::text`, ana)
+	row(t, pool, `INSERT INTO template_publishes (requested_by, igloo_name, template_id, next_version, name, keep_work, based_on_template_id, based_on_version, mode, status, ended_at, template_vmid) VALUES
+		($1, 'held', 'team-a', false, 'asked', false, 'base', '1', 'owner_approval', 'waiting', NULL, 900), ($1, 'held', 'team-b', false, 'failed', false, 'base', '1', 'auto', 'failed', now(), 901),
+		($1, 'held', 'team-c', false, 'done', false, 'base', '1', 'auto', 'published', now(), 902), ($1, 'held', 'team-d', false, 'gone', false, 'base', '1', 'auto', 'denied', now(), NULL) RETURNING id::text`, ana)
 	got, err := New(pool, log, defaults{}).Blockers(ctx, ana)
 	if err != nil {
 		t.Fatal(err)
@@ -88,7 +91,7 @@ func TestAnErasureListsEveryBlocker(t *testing.T) {
 		}
 		codes = append(codes, b.Code+":"+b.Name)
 	}
-	if strings.Join(codes, ",") != "group_owner:Quants,igloo_export:never,igloo_export:old,investigation:probe,legal_hold:held,open_alert:Odd hours,project_owner:Alpha" {
+	if strings.Join(codes, ",") != "group_owner:Quants,igloo_export:never,igloo_export:old,investigation:probe,legal_hold:held,open_alert:Odd hours,project_owner:Alpha,template_publish:asked,template_publish:failed" {
 		t.Errorf("blockers = %v", codes)
 	}
 }

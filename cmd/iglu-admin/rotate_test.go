@@ -150,6 +150,7 @@ func TestEveryBinaryColumnIsRotatedOrIsNotSealed(t *testing.T) {
 		"idempotency_keys.body": plain, "config_signing_keys.public_key": plain, "config_imports.bundle": plain, "tutorial_images.data": plain, "live_relay.snapshot": plain,
 		// Used within minutes of its sealing, by the same server.
 		"restore_drill_samples.control_sealed": "erased when the drill ends",
+		"template_publishes.control_sealed":    "erased when the copy is cleaned or its cleaning failed",
 	}
 	for _, c := range sealedColumns {
 		known[c.table+"."+c.column] = "sealedColumns"

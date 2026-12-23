@@ -24,14 +24,15 @@ type Blocker struct {
 }
 
 var blockerText = map[string]string{
-	"legal_hold":    "An igloo of theirs is on legal hold. A second admin must remove the hold first.",
-	"investigation": "An igloo of theirs is quarantined for an investigation. Close it and destroy the igloo first.",
-	"open_alert":    "An alert about them is still open. Resolve it, or mark it as false, on the Alerts page first.",
-	"igloo_export":  "Admin → Exports lists a full export of an igloo of theirs. An admin deletes it there first.",
-	"active_igloo":  "An igloo of theirs is in use. Its owner or an admin saves, transfers or stops it first.",
-	"break_glass":   "This is the break-glass account. Remove it from break-glass first.",
-	"group_owner":   "They own a group. Give the group another owner first.",
-	"project_owner": "They own a project. They, or someone who manages projects, must give it another owner first (Change owner on the project's page).",
+	"legal_hold":       "An igloo of theirs is on legal hold. A second admin must remove the hold first.",
+	"investigation":    "An igloo of theirs is quarantined for an investigation. Close it and destroy the igloo first.",
+	"open_alert":       "An alert about them is still open. Resolve it, or mark it as false, on the Alerts page first.",
+	"igloo_export":     "Admin → Exports lists a full export of an igloo of theirs. An admin deletes it there first.",
+	"template_publish": "Iglu is making a team template from an igloo of theirs, or its groups' owners have yet to answer. An owner answers it, or it ends by itself, first.",
+	"active_igloo":     "An igloo of theirs is in use. Its owner or an admin saves, transfers or stops it first.",
+	"break_glass":      "This is the break-glass account. Remove it from break-glass first.",
+	"group_owner":      "They own a group. Give the group another owner first.",
+	"project_owner":    "They own a project. They, or someone who manages projects, must give it another owner first (Change owner on the project's page).",
 }
 
 // Blocked is the answer to an erasure that something stops.

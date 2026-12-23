@@ -214,6 +214,10 @@ func (d *dialled) ApplyData(_ context.Context, x agentapi.Data) error {
 	return nil
 }
 
+func (d *dialled) Sanitise(ctx context.Context, req agentapi.SanitiseRequest) (agentapi.SanitiseReport, error) {
+	return agentapi.Fake{}.Sanitise(ctx, req)
+}
+
 func (d *dialled) dial(addr netip.AddrPort, pin, control string) Agent {
 	d.addr, d.pin, d.control = addr, pin, control
 	return d

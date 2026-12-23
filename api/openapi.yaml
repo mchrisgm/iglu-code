@@ -2858,6 +2858,324 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/publish-template:
+    get:
+      operationId: getPublishTemplateChoices
+      summary: What the owner of an igloo can choose when they save it as a team template.
+      description: For the igloo's owner alone (spec §12.16); 404 for anyone else.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "200":
+          description: The choices.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishTemplateChoices"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: publishTemplate
+      summary: Save an igloo as a team template.
+      description: |
+        For the owner of a saved or stopped igloo whose policies have
+        `templates.publish_team` (spec §12.16). Iglu copies the igloo, cleans
+        and scans the copy, and makes a template of it. The igloo itself stays
+        as it is. With `owner_approval` an owner of every group it is shared
+        with approves it then; with `auto` only when the scan failed or found
+        a critical vulnerability that has a fix. The template belongs to one
+        of the groups. Audited as `team_template.request`. 403 `off` and
+        `tutorials`; 409 with the codes of `PublishTemplateChoices`, or
+        `group`, `barrier`, `name_taken`, `template_limit`, `team_full`,
+        `publishing` and `not_found`, or `data_attached` for the work folder
+        of an igloo with firm data; 422 `name`, `bad_name` and `too_long`.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                template:
+                  type: string
+                  description: |
+                    The team template to make the next version of. It keeps its
+                    name, its description unless one is sent, and its groups.
+                name:
+                  type: string
+                  maxLength: 40
+                  description: A new template's name, which follows the caller's `templates.naming_rule`.
+                description:
+                  type: string
+                  maxLength: 500
+                note:
+                  type: string
+                  maxLength: 500
+                  description: What is new in this version.
+                group:
+                  type: string
+                  format: uuid
+                  description: The group a new template belongs to, one of `groups`.
+                groups:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: string
+                    format: uuid
+                  description: The groups to share a new template with. The caller is a member of each.
+                keep_work:
+                  type: boolean
+                  description: Keep the work folder, without the remotes of its repositories.
+      responses:
+        "202":
+          description: The publishing that began.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TemplatePublish"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/team-templates:
+    get:
+      operationId: listTeamTemplates
+      summary: The team templates the signed-in person may see, and their publishing.
+      description: |
+        Templates shared with a group the caller is in and those of groups
+        they own, never one from across an information barrier (spec §12.16).
+        `publishes` are the caller's own and those waiting for their answer,
+        newest first.
+      tags: [igloos]
+      responses:
+        "200":
+          description: The templates and publishes.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [templates, publishes]
+                properties:
+                  templates:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TeamTemplate"
+                  publishes:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TemplatePublish"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/team-templates/{template}:
+    patch:
+      operationId: changeTeamTemplate
+      summary: Change a team template's name, description or groups.
+      description: |
+        For the owners of the group it belongs to. It can be taken from a
+        group, but another group needs a template of its own, which its owners
+        approve. Audited as `team_template.edit`.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/TeamTemplateId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, description]
+              properties:
+                name:
+                  type: string
+                  maxLength: 40
+                description:
+                  type: string
+                  maxLength: 500
+                groups:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: string
+                    format: uuid
+                  description: The groups it stays shared with; left out, they stay as they are.
+      responses:
+        "200":
+          description: The template as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamTemplate"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/team-templates/{template}/versions/{version}:
+    delete:
+      operationId: deleteTeamTemplateVersion
+      summary: Delete a version of a team template.
+      description: |
+        For the owners of the group it belongs to. No igloo can be made from it
+        any more; those made from it stay as they are. Audited as
+        `team_template.delete`.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/TeamTemplateId"
+        - $ref: "#/components/parameters/TemplateVersionName"
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/team-templates/{template}/versions/{version}/status:
+    put:
+      operationId: setTeamTemplateStatus
+      summary: Mark a version of a team template current, deprecated or blocked.
+      description: |
+        For the owners of the group it belongs to; it means the same as for an
+        official template (spec §12.7). Only an admin lifts a block, through
+        `/api/admin/templates`. 409 `template_blocked` for a version whose
+        official template is blocked. Audited as `team_template.status`.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/TeamTemplateId"
+        - $ref: "#/components/parameters/TemplateVersionName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status:
+                  $ref: "#/components/schemas/TemplateStatus"
+      responses:
+        "200":
+          description: The template as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamTemplate"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/template-publishes/{publish}:
+    get:
+      operationId: getTemplatePublish
+      summary: One publishing of a team template, with what its approvers look at.
+      description: |
+        For its author, the owners of the groups it is to be shared with, and
+        managers of templates; 404 for anyone else (spec §12.16).
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/TemplatePublishId"
+      responses:
+        "200":
+          description: The publishing.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TemplatePublish"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/template-publishes/{publish}/decision:
+    post:
+      operationId: decideTemplatePublish
+      summary: Approve or deny a team template.
+      description: |
+        An owner of a group answers for it, and never for a template of their
+        own. Holders of `catalog.templates.manage` answer for a group that
+        nobody but the author owns. One denial ends the publishing, and the
+        last approval publishes the version. Audited as
+        `team_template.approve` and `team_template.deny`.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/TemplatePublishId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [approve]
+              properties:
+                approve:
+                  type: boolean
+                reason:
+                  type: string
+                  maxLength: 500
+                  description: Needed for a denial.
+      responses:
+        "200":
+          description: The publishing as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TemplatePublish"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/template-publishes/{publish}/withdraw:
+    post:
+      operationId: withdrawTemplatePublish
+      summary: Stop publishing a team template.
+      description: For its author, until it is published. Audited as `team_template.withdraw`.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/TemplatePublishId"
+      responses:
+        "200":
+          description: The publishing as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TemplatePublish"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/duplicate:
     get:
       operationId: getDuplicateChoices
@@ -16109,6 +16427,32 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/team-templates/{template}/versions/{version}:
+    delete:
+      operationId: deleteAnyTeamTemplateVersion
+      summary: Delete a version of any team template.
+      description: |
+        Needs `catalog.templates.manage` and a sign-in from the last few
+        minutes. For a team template that nobody looks after any more; its
+        group's owners delete their own through `/api/team-templates`. Audited
+        as `team_template.delete`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - $ref: "#/components/parameters/TeamTemplateId"
+        - $ref: "#/components/parameters/TemplateVersionName"
+      responses:
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/overrides:
     get:
       operationId: listOverrides
@@ -18110,8 +18454,8 @@ paths:
       description: |
         Everything that waits for the caller's decision, oldest first (spec
         §16.2, §28): requests for more access, data sources and downloads,
-        igloos offered to the caller, change requests, and crossings of
-        information barriers. `link` opens
+        igloos offered to the caller, team templates, change requests, and
+        crossings of information barriers. `link` opens
         the page that decides it.
       tags: [me]
       responses:
@@ -20044,6 +20388,27 @@ components:
       schema:
         type: string
         format: uuid
+    TeamTemplateId:
+      name: template
+      in: path
+      required: true
+      schema:
+        type: string
+        maxLength: 60
+    TemplateVersionName:
+      name: version
+      in: path
+      required: true
+      schema:
+        type: string
+        maxLength: 40
+    TemplatePublishId:
+      name: publish
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     TransferId:
       name: id
       in: path
@@ -20653,11 +21018,11 @@ components:
           format: date-time
         subject_type:
           type: string
-          enum: [membership, external_member, override, grant, role_assignment, barrier_crossing, pending_member, data_grant, site]
+          enum: [membership, external_member, override, grant, role_assignment, barrier_crossing, pending_member, data_grant, site, team_template]
           description: How the person has the access. `external_member` is for information only. `pending_member` is someone invited into the group who never signed in; `user_name` is then their email.
         subject_id:
           type: string
-          description: The group of a membership, the person of an override, or the grant, role assignment, wall crossing, data access grant or hosted site. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`; with no group, the item is the roles the invitation pre-assigns.
+          description: The group of a membership, the person of an override, or the grant, role assignment, wall crossing, data access grant, hosted site or team template. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`; with no group, the item is the roles the invitation pre-assigns.
         crossing_detail:
           type: string
           description: For a wall crossing (spec §5.9), with whom and across which barrier.
@@ -20672,6 +21037,9 @@ components:
         site_detail:
           type: string
           description: For a hosted site shared firm-wide (spec §24), its name.
+        template_detail:
+          type: string
+          description: For a team template (spec §12.16), its name. `group_name` is the group it belongs to and `user_name` who published it last. Removing it deletes all of its versions; igloos made from them stay.
         group_id:
           type: string
           format: uuid
@@ -20962,10 +21330,11 @@ components:
             clone.done, clone.failed, recovery.error, action.runtime.upgrade, placement, moved, action.move_off,
             settings.imported, settings.extensions, settings.not_saved, settings.failed, dotfiles.applied, dotfiles.failed, alert.raised,
             setup.step_ended, setup.done, setup.extensions,
-            action.transfer, transfer.offered, transfer.accepted, transfer.declined, transfer.withdrawn, transfer.expired]
+            action.transfer, transfer.offered, transfer.accepted, transfer.declined, transfer.withdrawn, transfer.expired,
+            template.requested, template.published]
         by:
           type: string
-          description: Who asked, for an action, a settings edit or a transfer offer, or who took the igloo over.
+          description: Who asked, for an action, a settings edit, a transfer offer or a team template, or who took the igloo over.
         action:
           type: string
           description: The action that a done or failed event ends.
@@ -20981,7 +21350,7 @@ components:
           description: The settings an edit changed.
         what:
           type: string
-          description: What the reconcile loop put right, or the name of the rule an alert came from.
+          description: What the reconcile loop put right, or the name of the rule an alert came from or of the team template made of the igloo.
         installed:
           type: array
           items: {type: string}
@@ -22965,6 +23334,271 @@ components:
         What an igloo is (spec §12.18), as its template says: a container
         (`lxc`), a Linux virtual machine or a Windows one.
       enum: [lxc, vm_linux, vm_windows]
+    TeamTemplateOrigin:
+      type: object
+      description: Whose a team template is and where it came from (spec §12.16).
+      required: [group, author, based_on, min_disk_gb]
+      properties:
+        group:
+          type: string
+          description: The group it belongs to; empty once that is deleted.
+        author:
+          type: string
+          description: Who published the version; empty once they are erased.
+        based_on:
+          type: string
+          description: The official template and version below it, such as python-data 2026.12.1.
+        min_disk_gb:
+          type: integer
+          description: The smallest disk an igloo made from it can have.
+        note:
+          type: string
+          description: What its author said is new.
+        status_note:
+          type: string
+          description: Why Iglu deprecated the version.
+    TeamTemplate:
+      type: object
+      description: A team template with its versions, newest first (spec §12.16).
+      required: [id, name, description, groups, may_use, may_manage, versions]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        group:
+          description: The group it belongs to; absent once that is deleted.
+          allOf:
+            - $ref: "#/components/schemas/NamedRef"
+        groups:
+          type: array
+          description: The groups it is shared with.
+          items:
+            $ref: "#/components/schemas/NamedRef"
+        may_use:
+          type: boolean
+          description: |
+            The caller may make igloos from it: they are in one of its groups
+            and may use the official template below it.
+        may_manage:
+          type: boolean
+          description: The caller owns the group it belongs to.
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamTemplateVersion"
+    TeamTemplateVersion:
+      type: object
+      required: [version, status, built_at, origin, base_blocked, igloos]
+      properties:
+        version:
+          type: string
+        status:
+          $ref: "#/components/schemas/TemplateStatus"
+        built_at:
+          type: string
+          format: date-time
+        origin:
+          $ref: "#/components/schemas/TeamTemplateOrigin"
+        base_blocked:
+          type: boolean
+          description: The official template version below it is blocked, so it can't be current again.
+        igloos:
+          type: integer
+          description: How many igloos were made from it.
+        scanned_at:
+          type: string
+          format: date-time
+        vulnerabilities:
+          $ref: "#/components/schemas/TemplateVulnerabilities"
+    PublishTemplateChoices:
+      type: object
+      required: [may, mode, groups, templates, used, max, based_on, may_keep_work, locked_tutorials]
+      properties:
+        may:
+          type: boolean
+          description: Whether the caller can save the igloo as a team template now.
+        code:
+          type: string
+          enum: ["off", tutorials, publishing, no_groups, not_saved, busy, vm, practice, kept, archived, old_agent, template_gone, template_blocked]
+          description: Why not, when `may` is false.
+        why:
+          type: string
+          description: The same in words.
+        mode:
+          type: string
+          enum: ["off", owner_approval, auto]
+          description: The caller's `templates.publish_team`.
+        groups:
+          type: array
+          description: The groups the caller can share a new template with.
+          items:
+            $ref: "#/components/schemas/NamedRef"
+        templates:
+          type: array
+          description: The team templates of groups the caller is in, to publish a next version of.
+          items:
+            $ref: "#/components/schemas/NextTemplateChoice"
+        used:
+          type: integer
+          description: How many team templates the caller has published.
+        max:
+          type: integer
+          description: How many they may (`templates.max_team_templates`).
+        based_on:
+          type: string
+          description: The official template and version the igloo came from.
+        may_keep_work:
+          type: boolean
+          description: False while firm data is attached, whose rules a template's igloos would not follow.
+        locked_tutorials:
+          type: array
+          description: Tutorials still to pass before publishing (`templates.require_tutorials`, spec §29.3).
+          items:
+            $ref: "#/components/schemas/GateTutorial"
+        naming_rule:
+          $ref: "#/components/schemas/NamingRule"
+        publish:
+          $ref: "#/components/schemas/TemplatePublish"
+    NextTemplateChoice:
+      type: object
+      description: A team template the caller can publish a next version of (spec §12.16).
+      required: [id, name, group, groups, version]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        group:
+          type: string
+        groups:
+          type: array
+          items:
+            type: string
+        version:
+          type: string
+          description: Its newest version.
+    TemplatePublish:
+      type: object
+      description: The making of one version of a team template (spec §12.16).
+      required: [id, template, name, description, note, next_version, status, status_at, created_at, author, igloo, keep_work, based_on, groups, may_decide, may_withdraw]
+      properties:
+        id:
+          type: string
+          format: uuid
+        template:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        note:
+          type: string
+        next_version:
+          type: boolean
+          description: It is a next version of a template that is there already.
+        version:
+          type: string
+          description: The version it became.
+        status:
+          type: string
+          enum: [queued, copying, cleaning, packing, scanning, waiting, published, denied, withdrawn, failed]
+        status_at:
+          type: string
+          format: date-time
+        detail:
+          type: string
+          description: Why it failed, was withdrawn, waits longer or needs an answer although it may publish by itself.
+        created_at:
+          type: string
+          format: date-time
+        author:
+          type: string
+        igloo:
+          type: string
+          description: The igloo it is made of.
+        keep_work:
+          type: boolean
+        based_on:
+          type: string
+        group:
+          type: string
+          description: The group it belongs to.
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/TemplatePublishGroup"
+        may_decide:
+          type: boolean
+          description: The caller can answer for at least one of its groups.
+        may_withdraw:
+          type: boolean
+        cleaned:
+          type: array
+          description: What was taken out of the copy; only when read one by one.
+          items:
+            $ref: "#/components/schemas/CleanedFiles"
+        packages:
+          type: array
+          description: |
+            The packages that differ from the official template's; only when
+            read one by one, and absent when the scan could not list them.
+          items:
+            $ref: "#/components/schemas/PackageChange"
+        scan_problem:
+          type: string
+          description: Why there is no scan.
+        vulnerabilities:
+          $ref: "#/components/schemas/TemplateVulnerabilities"
+    CleanedFiles:
+      type: object
+      description: What was taken out of a copied igloo of one kind, without names (spec §12.16).
+      required: [kind, files, bytes]
+      properties:
+        kind:
+          type: string
+          enum: [history, ssh, git_credentials, sign_ins, dotfiles, editor_settings, personal_secrets, agent_token, temporary_files, work, git_remotes]
+        files:
+          type: integer
+        bytes:
+          type: integer
+          format: int64
+    TemplatePublishGroup:
+      type: object
+      required: [name, decision, owners]
+      properties:
+        name:
+          type: string
+        decision:
+          type: string
+          enum: [none, approved, denied]
+        decided_by:
+          type: string
+        decided_at:
+          type: string
+          format: date-time
+        reason:
+          type: string
+        owners:
+          type: integer
+          description: How many people other than the author can answer for it as its owners.
+    PackageChange:
+      type: object
+      required: [from, name]
+      properties:
+        from:
+          type: string
+          enum: [apt, python]
+        name:
+          type: string
+        was:
+          type: string
+          description: The version in the official template; absent for a new package.
+        now:
+          type: string
+          description: The version in the team template; absent for a removed package.
     TemplateVersion:
       type: object
       description: One built version of an igloo template (spec §12.7).
@@ -23009,6 +23643,9 @@ components:
           description: When the newest vulnerability scan was imported; absent until one is.
         vulnerabilities:
           $ref: "#/components/schemas/TemplateVulnerabilities"
+        team:
+          $ref: "#/components/schemas/TeamTemplateOrigin"
+          description: Present for a team template (spec §12.16).
     SeverityCounts:
       type: object
       required: [critical, high, medium, low, unknown]
@@ -23470,7 +24107,13 @@ components:
             enum: [vscode, jupyterlab, rstudio, terminal, desktop]
         allowed:
           type: boolean
-          description: In the person's `igloos.allowed_templates`, and of a kind in their `workspace.kinds`; a blocked template is never offered.
+          description: |
+            In the person's `igloos.allowed_templates`, and of a kind in their
+            `workspace.kinds`; a blocked template is never offered. Team
+            templates are listed only for whoever may use them.
+        team:
+          $ref: "#/components/schemas/TeamTemplateOrigin"
+          description: Present for a team template (spec §12.16).
         flavour:
           type: string
         for_analysts:
@@ -24764,6 +25407,11 @@ components:
           description: |
             Whether this person may run jobs in their igloos (spec §23.2), or
             has some, which shows the My jobs page.
+        team_templates:
+          type: boolean
+          description: |
+            Whether a team template (spec §12.16) is shared with this person,
+            or they made or decide one, which shows the Team templates page.
         review_items:
           type: integer
           description: |
@@ -24785,7 +25433,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [access, data, download, publish, duplicate, export, transfer, change, crossing]
+          enum: [access, data, download, publish, duplicate, export, transfer, template, change, crossing]
         id:
           type: string
           format: uuid
@@ -24797,8 +25445,8 @@ components:
           description: |
             What it is about: the setting's label, the data source, how many
             files from which igloo, the site to publish, the igloo to
-            duplicate, export or take over, the change's operation, or the
-            barrier.
+            duplicate, export or take over, the team template, the change's
+            operation, or the barrier.
         reason:
           type: string
         created_at:
@@ -27087,7 +27735,7 @@ components:
       properties:
         key:
           type: string
-          description: The month, day, id or cost centre. Empty for igloos billed to no group.
+          description: The month, day, id or cost centre. Empty for igloos billed to no group, and by person for team templates.
         label:
           type: string
           description: A name to show. Empty when there is none, such as for a deleted group.
@@ -27096,7 +27744,7 @@ components:
           description: Such as GBP. Empty for usage from before the first rates, which has no price.
         igloos:
           type: integer
-          description: How many igloos it adds up.
+          description: How many igloos it adds up. Team templates, whose disks are billed to their group, are not among them.
         used:
           $ref: "#/components/schemas/UsageAmounts"
         cost:
@@ -27129,11 +27777,12 @@ components:
             $ref: "#/components/schemas/UsageRow"
     ChargebackLine:
       type: object
-      required: [user, name, igloos, used, cost]
+      required: [name, igloos, used, cost]
       properties:
         user:
           type: string
           format: uuid
+          description: Missing on the line that adds up the disks of team templates, which are billed to their group.
         name:
           type: string
           description: Empty when the account is gone.
@@ -29249,7 +29898,7 @@ components:
           maxLength: 500
         applies_to:
           type: string
-          enum: [repo, project, igloo, site]
+          enum: [repo, project, igloo, site, template]
         template:
           type: string
           description: |
@@ -29819,7 +30468,7 @@ components:
       properties:
         code:
           type: string
-          enum: [legal_hold, investigation, open_alert, igloo_export, active_igloo, break_glass, group_owner, project_owner]
+          enum: [legal_hold, investigation, open_alert, igloo_export, template_publish, active_igloo, break_glass, group_owner, project_owner]
         name:
           type: string
           description: The igloo, group or project it concerns.

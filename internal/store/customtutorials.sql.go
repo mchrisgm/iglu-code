@@ -114,6 +114,7 @@ SELECT name FROM policies
 WHERE jsonb_path_exists(fields, '$."learning.required_tutorials"[*] ? (@.id == $id)', jsonb_build_object('id', $1::text))
    OR jsonb_path_exists(fields, '$."data.data_access"[*].conditions.require_tutorials[*] ? (@ == $id)', jsonb_build_object('id', $1::text))
    OR jsonb_path_exists(fields, '$."hosting.require_tutorials"[*] ? (@ == $id)', jsonb_build_object('id', $1::text))
+   OR jsonb_path_exists(fields, '$."templates.require_tutorials"[*] ? (@ == $id)', jsonb_build_object('id', $1::text))
 ORDER BY name
 `
 

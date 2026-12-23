@@ -123,8 +123,8 @@ func (s *Service) Start(ctx context.Context, id string) error {
 }
 
 // build lists a campaign's items: the direct members of the groups it
-// reviews (and, for information, those a linked group makes members), and
-// for a campaign over everything, overrides, temporary grants, role
+// reviews (and, for information, those a linked group makes members) and
+// their team templates, and for a campaign over everything, overrides, temporary grants, role
 // assignments, data grants, firm-wide sites older than 30 days and wall
 // crossings in force too (D-211, D-233).
 func build(ctx context.Context, q *store.Queries, c store.AccessReviewCampaign, now time.Time) (*items, error) {
@@ -178,6 +178,19 @@ func build(ctx context.Context, q *store.Queries, c store.AccessReviewCampaign, 
 		// off the invitation.
 		r := ch.reviewer(m.GroupID.String(), "")
 		b.add("pending_member", m.PendingUserID.String()+":"+m.GroupID.String(), m.GroupID, pgtype.UUID{}, r, poolFor(r))
+	}
+	teams, err := q.ReviewTeamTemplates(ctx, c.ScopeGroupIds)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range teams {
+		// Its group's owners review it, whatever the campaign's rule (spec
+		// §13.3), but not one that they published themselves.
+		r, pool := ch.pick(ch.owners[idOf(t.OwnerGroupID)], "t:"+idOf(t.OwnerGroupID), idOf(t.AuthorID)), ""
+		if r == "" {
+			pool = PoolAdmins
+		}
+		b.add("team_template", t.ID, t.OwnerGroupID, t.AuthorID, r, pool)
 	}
 	if c.ScopeGroupIds != nil {
 		return b, nil
@@ -377,6 +390,16 @@ func (s *Service) apply(ctx context.Context, item store.AccessReviewItem, fallba
 			err = errors.New("hosted sites cannot be narrowed here")
 		} else {
 			err = s.NarrowSite(ctx, actor, item.SubjectID, reason)
+		}
+	case "team_template":
+		actor := idOf(item.DecidedBy)
+		if actor == "" {
+			actor = fallback
+		}
+		if s.DeleteTemplate == nil {
+			err = errors.New("team templates cannot be deleted here")
+		} else {
+			err = s.DeleteTemplate(ctx, actor, item.SubjectID)
 		}
 	case "barrier_crossing":
 		_, err = q.RevokeReviewedCrossing(ctx, item.SubjectID)

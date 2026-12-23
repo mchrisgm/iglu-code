@@ -118,6 +118,8 @@ write policies in [Policies](admin/policies.md).
 |---|---|---|---|---|---|---|
 | `templates.publish_team` | Publish team templates. Whether a person may publish an igloo as a template for their team: never, with an owner's approval, or straight away. | enum: off, owner_approval, auto | `"off"` | the most permissive | lowers it to the restrict's level | hard |
 | `templates.max_team_templates` | Team templates. How many team templates a person may publish. | int | `0` | the highest | lowers it to the restrict's value | hard |
+| `templates.naming_rule` | Team template naming rules. The naming rules team template names follow, by rule ID. A name must follow one of them. None means any valid name. | list | `[]` | everything any grant lists | keeps only what the restrict lists | hard |
+| `templates.require_tutorials` | Tutorials before publishing. Tutorial IDs a person must have passed before they may publish a team template. Every group's list adds up. | list | `[]` | everything any grant lists | keeps only what the restrict lists | hard |
 
 ## Saving & archive
 
