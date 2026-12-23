@@ -47,7 +47,7 @@ jobs:
         shell: pwsh
         run: >-
           Get-ChildItem C:\Windows\SystemTemp, C:\Windows\Temp -Filter *.log -ErrorAction SilentlyContinue |
-          Sort-Object LastWriteTime | Select-Object -Last 4 | ForEach-Object { "::group::$_"; Get-Content -Tail 80 $_; '::endgroup::' }
+          Sort-Object LastWriteTime | Select-Object -Last 4 | ForEach-Object { "::group::$_"; Get-Content -Tail 300 $_; '::endgroup::' }
       - name: Take an igloo's name from Proxmox's cloud-init drive
         shell: powershell
         run: ./internal/agent/windowstest/cloudbase.ps1
