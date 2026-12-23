@@ -89,6 +89,21 @@ func (s *Service) approvers(ctx context.Context, requester string, rules Rules, 
 	return out, nil
 }
 
+// enoughApprovers is approvers, or a Problem when they are too few to give
+// the approvals a request needs.
+func (s *Service) enoughApprovers(ctx context.Context, requester string, rules Rules, groups []pgtype.UUID, needed int) ([]pgtype.UUID, error) {
+	people, err := s.approvers(ctx, requester, rules, groups)
+	switch {
+	case err != nil:
+		return nil, err
+	case len(people) == 0:
+		return nil, &Problem{Code: "no_approvers", Message: "No one can approve your downloads: your policy names approvers who are not in Iglu. Ask an admin to check the download approval settings."}
+	case len(people) < needed:
+		return nil, &Problem{Code: "no_approvers", Message: fmt.Sprintf("Your download needs %d approvals, but your policy names only %d person who can give one. Ask an admin to check the download approval settings.", needed, len(people))}
+	}
+	return people, nil
+}
+
 // PolicyFrom reads a person's entitlements: the merged download_approval
 // rules, and each policy step that offered approval for the field asked about.
 func PolicyFrom(forUser func(context.Context, string) (map[string]entitlements.Field, error)) Policy {

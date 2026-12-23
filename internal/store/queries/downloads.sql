@@ -18,9 +18,9 @@ RETURNING id;
 
 -- name: InsertDownloadRequest :one
 INSERT INTO download_requests (id, igloo_id, igloo_name, requester_id, justification, files, total_bytes, checks, rules,
-    group_ids, approvals_needed, expires_at, site_id, site_name, kind, staged)
+    group_ids, approvals_needed, expires_at, site_id, site_name, kind, status, staged)
 VALUES (@id, @igloo_id, @igloo_name, @requester_id, @justification, @files, @total_bytes, @checks, @rules,
-    @group_ids, @approvals_needed, @expires_at, sqlc.narg(site_id), @site_name, @kind, @kind <> 'duplicate')
+    @group_ids, @approvals_needed, @expires_at, sqlc.narg(site_id), @site_name, @kind, @status, @kind <> 'duplicate')
 RETURNING *;
 
 -- name: DownloadRequest :one
@@ -75,7 +75,8 @@ JOIN users u ON u.id = r.requester_id
 CROSS JOIN LATERAL (SELECT
     EXISTS (SELECT 1 FROM download_approvers a WHERE a.request_id = r.id AND a.user_id = @user_id) AS named,
     EXISTS (SELECT 1 FROM download_decisions d WHERE d.request_id = r.id AND d.approver_id = @user_id) AS decided_by_me) x
-WHERE x.named OR (@any_request::bool AND r.requester_id <> @user_id AND (r.status = 'pending' OR x.decided_by_me))
+WHERE r.status NOT IN ('preparing', 'failed')
+  AND (x.named OR (@any_request::bool AND r.requester_id <> @user_id AND (r.status = 'pending' OR x.decided_by_me)))
 ORDER BY (r.status = 'pending') DESC, r.created_at DESC
 LIMIT 200;
 
@@ -117,6 +118,7 @@ WHERE u.id = r.requester_id AND (
        (r.status = 'pending' AND (r.expires_at <= @now OR u.status = 'suspended'))
     OR (r.status = 'pending' AND r.kind = 'duplicate' AND NOT EXISTS (
           SELECT 1 FROM igloos i WHERE i.id = r.igloo_id AND i.owner_id = r.requester_id AND i.status <> 'deleting'))
+    OR (r.status = 'preparing' AND u.status = 'suspended')
     OR (r.status = 'approved' AND (r.staged OR r.kind = 'duplicate' AND r.uses_left > 0) AND u.status = 'suspended'))
 RETURNING r.id, r.requester_id, r.igloo_id, r.igloo_name, r.site_name, r.kind, (u.status = 'suspended')::bool AS suspended,
           (r.kind = 'duplicate' AND r.expires_at > @now)::bool AS gone;
@@ -125,7 +127,7 @@ RETURNING r.id, r.requester_id, r.igloo_id, r.igloo_name, r.site_name, r.kind, (
 -- Staged files no one may take any more: used up, expired, or rejected 7 days ago.
 SELECT id FROM download_requests
 WHERE staged AND (
-       status = 'expired'
+       status IN ('expired', 'failed')
     OR (status = 'approved' AND (uses_left = 0 OR link_expires_at <= @now::timestamptz))
     OR (status = 'rejected' AND decided_at <= @rejected_before::timestamptz));
 
@@ -165,7 +167,7 @@ SELECT g.id::uuid AS group_id, coalesce(gr.name, '')::text AS group_name,
 FROM download_requests r
 CROSS JOIN LATERAL unnest(CASE WHEN cardinality(r.group_ids) = 0 THEN ARRAY[NULL::uuid] ELSE r.group_ids END) AS g(id)
 LEFT JOIN groups gr ON gr.id = g.id
-WHERE r.created_at >= @since AND r.kind <> 'duplicate'
+WHERE r.created_at >= @since AND r.kind <> 'duplicate' AND r.status NOT IN ('preparing', 'failed')
 GROUP BY g.id, gr.name
 ORDER BY count(*) DESC, gr.name;
 
@@ -185,3 +187,24 @@ WHERE id = (SELECT d.id FROM download_requests d
             WHERE d.kind = 'duplicate' AND d.igloo_id = @igloo_id AND d.requester_id = @requester_id
               AND d.status = 'approved' AND d.uses_left > 0 AND d.link_expires_at > @now
             ORDER BY d.link_expires_at LIMIT 1 FOR UPDATE);
+
+-- name: OpenWorkExport :one
+-- How far a person's export of this igloo's work is, when it is not over.
+SELECT status FROM download_requests
+WHERE kind = 'work' AND igloo_id = @igloo_id AND requester_id = @requester_id
+  AND (status IN ('preparing', 'pending') OR status = 'approved' AND staged AND uses_left > 0 AND link_expires_at > @now)
+ORDER BY created_at DESC LIMIT 1;
+
+-- name: KeepWorkExport :execrows
+-- The server that makes an export says that it goes on, and how far it is.
+UPDATE download_requests SET expires_at = @expires_at, total_bytes = @total_bytes WHERE id = @id AND status = 'preparing';
+
+-- name: FinishWorkExport :execrows
+-- The archive is made, or could not be.
+UPDATE download_requests SET status = @status, files = @files, total_bytes = @total_bytes, checks = @checks, expires_at = @expires_at, staged = @staged,
+    decided_at = sqlc.narg(decided_at), link_expires_at = sqlc.narg(link_expires_at), uses_left = sqlc.narg(uses_left)
+WHERE id = @id AND status = 'preparing';
+
+-- name: LostWorkExports :many
+-- Exports that no server is making any more.
+SELECT id FROM download_requests WHERE status = 'preparing' AND expires_at <= @now;

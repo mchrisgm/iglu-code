@@ -72,7 +72,7 @@ DELETE FROM workspace_sessions w WHERE w.igloo_id = @igloo_id;
 -- name: EndIglooDownloads :exec
 -- What someone asked to take out of an igloo that is no longer theirs.
 UPDATE download_requests SET status = 'expired', decided_at = coalesce(decided_at, @now)
-WHERE igloo_id = @igloo_id AND requester_id = @requester_id AND (status = 'pending' OR status = 'approved' AND (staged OR uses_left > 0));
+WHERE igloo_id = @igloo_id AND requester_id = @requester_id AND (status IN ('preparing', 'pending') OR status = 'approved' AND (staged OR uses_left > 0));
 
 -- name: IglooPersonalTransferred :exec
 -- The disk has the previous owner's editor settings. The new owner's replace

@@ -51,7 +51,8 @@ var maxEntries = 2_000_000
 // archive streams the work folder as a tar: folders, regular files and
 // symbolic links, nothing else. The header agentapi.WorkBytesHeader says how
 // many bytes of file content follow, so Iglu can refuse a folder over its
-// cap before anything moves.
+// cap before anything moves. ?without=node_modules leaves out every folder of
+// that name (spec §25.3).
 func (s *Server) archive(w http.ResponseWriter, r *http.Request) {
 	// dev owns ~/work and everything in it, so it is read through an os.Root
 	// opened on the home: a folder swapped for a link mid-walk cannot put a
@@ -63,10 +64,15 @@ func (s *Server) archive(w http.ResponseWriter, r *http.Request) {
 		_ = tar.NewWriter(w).Close()
 		return
 	}
+	without := r.URL.Query()["without"]
+	leave := func(info fs.FileInfo) bool { return info.IsDir() && slices.Contains(without, info.Name()) }
 	var total int64
 	if err == nil {
 		defer func() { _ = root.Close() }()
 		err = walkRoot(root, ".", func(_ string, info fs.FileInfo) error {
+			if leave(info) {
+				return fs.SkipDir
+			}
 			if info.Mode().IsRegular() {
 				total += info.Size()
 			}
@@ -84,6 +90,9 @@ func (s *Server) archive(w http.ResponseWriter, r *http.Request) {
 		if err := r.Context().Err(); err != nil {
 			return err
 		}
+		if leave(info) {
+			return fs.SkipDir
+		}
 		return addToTar(tw, root, name, info)
 	})
 	if err == nil {
@@ -97,8 +106,9 @@ func (s *Server) archive(w http.ResponseWriter, r *http.Request) {
 }
 
 // walkRoot calls fn for everything under dir in root, a folder before what
-// is in it, names in order, links not followed. Not fs.WalkDir over
-// root.FS(), which refuses names that are not UTF-8.
+// is in it, names in order, links not followed. fs.SkipDir from fn skips a
+// folder. Not fs.WalkDir over root.FS(), which refuses names that are not
+// UTF-8.
 func walkRoot(root *os.Root, dir string, fn func(name string, info fs.FileInfo) error) error {
 	f, err := root.Open(dir)
 	if err != nil {
@@ -115,6 +125,9 @@ func walkRoot(root *os.Root, dir string, fn func(name string, info fs.FileInfo) 
 		info, err := root.Lstat(name) // not e.Info(), which goes by path
 		if err == nil {
 			err = fn(name, info)
+		}
+		if errors.Is(err, fs.SkipDir) {
+			continue
 		}
 		if err != nil {
 			if err = vanished(err); err != nil {

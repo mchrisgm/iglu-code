@@ -234,7 +234,7 @@ var fakeWork = []byte("# Notes\n\nMade in the mock igloo.\n")
 
 // WorkArchive implements the agent's GET /work-archive with a one-file
 // folder.
-func (f Fake) WorkArchive(context.Context) (io.ReadCloser, int64, error) {
+func (f Fake) WorkArchive(context.Context, ...string) (io.ReadCloser, int64, error) {
 	var buf bytes.Buffer
 	tw := tar.NewWriter(&buf)
 	if err := tw.WriteHeader(&tar.Header{Name: "notes/README.md", Typeflag: tar.TypeReg, Mode: 0o644, Size: int64(len(fakeWork))}); err != nil {

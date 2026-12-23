@@ -64,7 +64,7 @@ func (s *Service) AskDuplicate(ctx context.Context, ask Ask) (Request, error) {
 				"approved": "You have an approval for this already."}[open.Status]}
 		}
 		if _, err := q.InsertDownloadRequest(ctx, store.InsertDownloadRequestParams{
-			ID: id, Kind: Duplicate, IglooID: pgUUID(ask.IglooID), IglooName: ask.IglooName, RequesterID: pgUUID(ask.RequesterID), Justification: ask.Justification,
+			ID: id, Kind: Duplicate, Status: "pending", IglooID: pgUUID(ask.IglooID), IglooName: ask.IglooName, RequesterID: pgUUID(ask.RequesterID), Justification: ask.Justification,
 			Files: []byte("[]"), Checks: []byte(`{"findings":[]}`), Rules: rulesJSON, GroupIds: groups, ApprovalsNeeded: 1,
 			ExpiresAt: pgtype.Timestamptz{Time: s.Now().Add(s.TTL()), Valid: true},
 		}); err != nil {

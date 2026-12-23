@@ -46,7 +46,7 @@ type Agent interface {
 	Patch(ctx context.Context) (agentapi.Patched, error)
 	// WorkArchive and RestoreWork carry the work folder for "Move to new
 	// template" (spec §12.7).
-	WorkArchive(ctx context.Context) (io.ReadCloser, int64, error)
+	WorkArchive(ctx context.Context, without ...string) (io.ReadCloser, int64, error)
 	RestoreWork(ctx context.Context, tar io.Reader) (agentapi.Restored, error)
 	// ApplyRuntimes installs language versions from the runtime store
 	// (spec §12.22).

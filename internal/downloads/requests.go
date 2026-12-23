@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -78,7 +79,7 @@ type File struct {
 
 // Request is a download request.
 type Request struct {
-	// Kind is Files or Duplicate.
+	// Kind is Files, Duplicate or Work.
 	Kind                                                                      string
 	ID, IglooID, IglooName, RequesterID, RequesterName, Justification, Status string
 	// SiteID and SiteName are set when approving puts the files on a
@@ -101,6 +102,8 @@ type Request struct {
 // Checks is what the checks found (spec §16.2 step 4).
 type Checks struct {
 	Findings []Finding `json:"findings"`
+	// Work is what an export of the work folder holds.
+	Work *Packed `json:"work,omitempty"`
 }
 
 // Finding is one DLP match, with the matched text masked.
@@ -160,11 +163,17 @@ type Service struct {
 	// Publish puts an approved request's files, sent as a tar, on its site,
 	// once. why is what the site refuses; an error is tried again.
 	Publish func(ctx context.Context, req Request, files io.Reader) (why string, err error)
+
+	// work are the exports being made here, packing the few that may be made
+	// at once, and beat how often each says that it goes on.
+	work    sync.WaitGroup
+	packing chan struct{}
+	beat    time.Duration
 }
 
 // New returns a Service staging files in dir.
 func New(pool *pgxpool.Pool, dir string, ttl func() time.Duration) *Service {
-	return &Service{pool: store.Route(pool), Dir: dir, TTL: ttl, Now: time.Now, Patterns: NewPatterns(pool)}
+	return &Service{pool: store.Route(pool), Dir: dir, TTL: ttl, Now: time.Now, Patterns: NewPatterns(pool), packing: make(chan struct{}, 2)}
 }
 
 // Submit stages the files and stores the request (spec §16.2 steps 2 and 3).
@@ -180,7 +189,7 @@ func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, er
 	ask.Justification = strings.TrimSpace(ask.Justification)
 	switch {
 	case s.Dir == "":
-		return Request{}, &Problem{Code: "unavailable", Message: "Iglu has no download staging store set up. Ask an admin to set the download staging folder in Settings."}
+		return Request{}, noStaging
 	case level == "off":
 		return Request{}, &Problem{Code: "download_off", Message: "This igloo does not allow downloads."}
 	case ask.Site == nil && (len(ask.Paths) == 0 || len(ask.Paths) > agentapi.MaxStagedFiles):
@@ -237,12 +246,7 @@ func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, er
 	needed := min(max(rules.MinApprovals, 1), 2)
 	var approvers []pgtype.UUID
 	if !auto {
-		if approvers, err = s.approvers(ctx, ask.RequesterID, rules, groups); err == nil && len(approvers) == 0 {
-			err = &Problem{Code: "no_approvers", Message: "No one can approve your downloads: your policy names approvers who are not in Iglu. Ask an admin to check the download approval settings."}
-		} else if err == nil && len(approvers) < needed {
-			err = &Problem{Code: "no_approvers", Message: fmt.Sprintf("Your download needs %d approvals, but your policy names only %d person who can give one. Ask an admin to check the download approval settings.", needed, len(approvers))}
-		}
-		if err != nil {
+		if approvers, err = s.enoughApprovers(ctx, ask.RequesterID, rules, groups, needed); err != nil {
 			_ = os.RemoveAll(dir)
 			return Request{}, err
 		}
@@ -259,7 +263,7 @@ func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, er
 			}
 		}
 		if _, err := q.InsertDownloadRequest(ctx, store.InsertDownloadRequestParams{
-			ID: pid, Kind: Files, IglooID: pgUUID(ask.IglooID), IglooName: ask.IglooName, RequesterID: pgUUID(ask.RequesterID),
+			ID: pid, Kind: Files, Status: "pending", IglooID: pgUUID(ask.IglooID), IglooName: ask.IglooName, RequesterID: pgUUID(ask.RequesterID),
 			Justification: ask.Justification, Files: filesJSON, TotalBytes: total, Checks: checksJSON, Rules: rulesJSON, GroupIds: groups, SiteID: pgUUID(site.ID), SiteName: site.Name,
 			ApprovalsNeeded: int32(needed), //nolint:gosec // G115: 1 or 2
 			ExpiresAt:       pgtype.Timestamptz{Time: s.Now().Add(s.TTL()), Valid: true},
@@ -300,6 +304,10 @@ func (s *Service) tellApprovers(ctx context.Context, req Request, approvers []pg
 	}
 	title, body := req.RequesterName+" asks to download files", fmt.Sprintf("%d file(s) from %s: %s", len(req.Files), req.IglooName, req.Justification)
 	switch {
+	case req.Kind == Work:
+		w := req.Checks.Work
+		title = req.RequesterName + " asks to export the work of " + req.IglooName
+		body = fmt.Sprintf("%d file(s), %d MB: %s", w.Files, (w.Bytes+1<<20-1)>>20, req.Justification)
 	case req.Kind == Duplicate:
 		title, body = req.RequesterName+" asks to duplicate an igloo", req.IglooName+": "+req.Justification
 	case req.SiteID != "":
@@ -442,6 +450,8 @@ func (s *Service) Mine(ctx context.Context, userID string) ([]Request, error) {
 	}
 	return out, nil
 }
+
+var noStaging = &Problem{Code: "unavailable", Message: "Iglu has no download staging store set up. Ask an admin to set the download staging folder in Settings."}
 
 var errNoRequest = &Problem{Code: "not_found", Message: "There is no such download request."}
 

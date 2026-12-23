@@ -110,7 +110,7 @@ per person are in Iglu itself.
 | `iglu_data_credentials_issued_total{type,auth_mode}` | counter | Credentials the data broker gave igloos, by source type and auth mode (`service`, `user_password`, `entra_token`, `anonymous`). |
 | `iglu_credential_issued_total{provider,mode}` | counter | Git credentials given to igloos. `provider` is `github` or `ado`; `mode` is `read`, or `write` when it may push. |
 | `iglu_secrets_fetched_total` | counter | Secret values read from the vault, for igloos and data sources. |
-| `iglu_downloads_total{outcome}` | counter | Download requests as they end: `auto_approved`, `approved`, `rejected`, `expired`, or `blocked` when a file may not leave at all; and `direct` for a file taken straight from an app while downloads are on. |
+| `iglu_downloads_total{outcome}` | counter | Download requests as they end: `auto_approved`, `approved`, `rejected`, `expired`, `blocked` when a file may not leave at all, or `failed` when an export of work could not be made; and `direct` for a file taken straight from an app while downloads are on. |
 | `iglu_site_requests_total{exposure,code_class}` | counter | Requests passed on to hosted sites. `code_class` is the answer's class, such as `2xx` or `5xx`. |
 | `iglu_search_latency_seconds` | histogram | How long global search took to answer. |
 | `go_*`, `process_*` | | The Go runtime and the server process: memory, goroutines, CPU, open files. |

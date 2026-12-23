@@ -63,7 +63,7 @@ func (q *Queries) DetachAllData(ctx context.Context, iglooID pgtype.UUID) error 
 
 const endIglooDownloads = `-- name: EndIglooDownloads :exec
 UPDATE download_requests SET status = 'expired', decided_at = coalesce(decided_at, $1)
-WHERE igloo_id = $2 AND requester_id = $3 AND (status = 'pending' OR status = 'approved' AND (staged OR uses_left > 0))
+WHERE igloo_id = $2 AND requester_id = $3 AND (status IN ('preparing', 'pending') OR status = 'approved' AND (staged OR uses_left > 0))
 `
 
 type EndIglooDownloadsParams struct {

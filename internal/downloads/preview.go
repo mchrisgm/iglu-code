@@ -52,7 +52,7 @@ const (
 
 // Preview returns a preview of the request's n-th file.
 func (s *Service) Preview(ctx context.Context, req Request, n int) (Preview, error) {
-	if n < 0 || n >= len(req.Files) {
+	if n < 0 || n >= len(req.Files) || req.Kind == Work { // an export has a manifest
 		return Preview{}, &Problem{Code: "not_found", Message: "There is no such file in this request."}
 	}
 	if !req.Staged {

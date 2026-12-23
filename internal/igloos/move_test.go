@@ -16,11 +16,11 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
-func (d *dialled) WorkArchive(ctx context.Context) (io.ReadCloser, int64, error) {
+func (d *dialled) WorkArchive(ctx context.Context, without ...string) (io.ReadCloser, int64, error) {
 	if d.workErr != nil {
 		return nil, 0, d.workErr
 	}
-	tarball, size, err := agentapi.Fake{}.WorkArchive(ctx)
+	tarball, size, err := agentapi.Fake{}.WorkArchive(ctx, without...)
 	if d.workSize != 0 {
 		size = d.workSize
 	}

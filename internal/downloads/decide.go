@@ -81,6 +81,8 @@ func (s *Service) Decide(ctx context.Context, id string, by Approver, approve bo
 			return errNoRequest
 		case row.Status == "pending" && !row.ExpiresAt.Time.After(s.Now()):
 			return &Problem{Code: "decided", Message: "This request has expired."}
+		case row.Status == "preparing":
+			return &Problem{Code: "decided", Message: "Iglu is still making this export."}
 		case row.Status != "pending":
 			return &Problem{Code: "decided", Message: "This request is already " + row.Status + "."}
 		}
@@ -136,6 +138,9 @@ func (s *Service) Decide(ctx context.Context, id string, by Approver, approve bo
 			if req.SiteID != "" {
 				n.Title, n.Link = "Publishing your site "+req.SiteName+" was rejected", "/sites/"+req.SiteID
 			}
+		}
+		if req.Kind == Work {
+			n.Title = "Your export of " + req.IglooName + " was " + settled
 		}
 		if req.Kind == Duplicate {
 			n.Title, n.Link = "You may duplicate "+req.IglooName, "/?duplicate="+req.IglooID
@@ -333,12 +338,17 @@ func (s *Service) Sweep(ctx context.Context) error {
 			switch {
 			case e.Kind == Duplicate:
 				title, link = "Your request to duplicate "+e.IglooName+" expired", "/?duplicate="+e.IglooID.String()
+			case e.Kind == Work:
+				title = "Your request to export the work of " + e.IglooName + " expired"
 			case e.SiteName != "":
 				title = "Your request to publish " + e.SiteName + " expired"
 			}
 			_, _ = s.Notify.Send(ctx, []string{e.RequesterID.String()}, notify.Notice{Kind: notify.DownloadDecided, Title: title,
 				Body: "No one decided it in time. Ask again if you still need it.", Link: link, Severity: "warning"})
 		}
+	}
+	if err := s.loseExports(ctx); err != nil {
+		return err
 	}
 	// Approved sites that could not go online when they were approved. One
 	// staged on another instance is left for that instance.

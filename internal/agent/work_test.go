@@ -81,6 +81,31 @@ func TestWorkArchiveMovesTheFolderToAnotherIgloo(t *testing.T) {
 	}
 }
 
+// An export leaves out what a tool can fetch again (spec §25.3), wherever it
+// is, and neither its bytes nor its links count.
+func TestWorkArchiveLeavesOutFoldersByName(t *testing.T) {
+	work := t.TempDir()
+	putFile(t, filepath.Join(work, "app", "node_modules", "left-pad", "index.js"), "module.exports", 0o644)
+	putFile(t, filepath.Join(work, "app", "main.js"), "hi", 0o644)
+	putFile(t, filepath.Join(work, "docs", ".venv"), "a file of that name", 0o644)
+	tarball, size, err := serveWork(t, work).WorkArchive(t.Context(), "node_modules", ".venv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tarball.Close() }()
+	var names []string
+	for tr := tar.NewReader(tarball); ; {
+		h, err := tr.Next()
+		if err != nil {
+			break
+		}
+		names = append(names, h.Name)
+	}
+	if got := strings.Join(names, " "); got != "app/ app/main.js docs/ docs/.venv" || size != int64(len("hi")+len("a file of that name")) {
+		t.Errorf("sent %d bytes: %s", size, got)
+	}
+}
+
 func TestWorkArchiveOfNoFolderIsEmpty(t *testing.T) {
 	tarball, size, err := serveWork(t, filepath.Join(t.TempDir(), "none")).WorkArchive(context.Background())
 	if err != nil {
