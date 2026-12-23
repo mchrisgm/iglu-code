@@ -264,18 +264,6 @@ func New(pool *pgxpool.Pool, sessions Sessions, cfg Config) *Service {
 
 var shortID = regexp.MustCompile(`^[a-z2-7]{12}$`)
 
-// Opens says whether session's person may use ig's workspace: their own, or
-// one they have support access to.
-func (s *Service) Opens(ctx context.Context, session identity.Session, ig store.Igloo) (bool, error) {
-	if ig.OwnerID.String() == session.UserID {
-		return true, nil
-	}
-	if s.Supports == nil {
-		return false, nil
-	}
-	return s.Supports(ctx, session, ig.ID)
-}
-
 // visitorOf says who session's person is in ig and what they may open there,
 // if anything: the owner and support staff all its apps, a guest those of
 // their invitation.
@@ -285,8 +273,10 @@ func (s *Service) visitorOf(ctx context.Context, session identity.Session, ig st
 		return v, true, nil
 	}
 	v.Role = Support
-	if may, err := s.Opens(ctx, session, ig); err != nil || may {
-		return v, may, err
+	if s.Supports != nil {
+		if may, err := s.Supports(ctx, session, ig.ID); err != nil || may {
+			return v, may, err
+		}
 	}
 	if s.Guest == nil {
 		return visit{}, false, nil
@@ -297,6 +287,13 @@ func (s *Service) visitorOf(ctx context.Context, session identity.Session, ig st
 	}
 	v.Role, v.Runs, v.as = g.Role, g.Runs, g
 	return v, true, nil
+}
+
+// Visits says who session's person is in ig, and false for one who may not open
+// app there.
+func (s *Service) Visits(ctx context.Context, session identity.Session, ig store.Igloo, app string) (Visitor, bool, error) {
+	v, ok, err := s.visitorOf(ctx, session, ig)
+	return v.Visitor, ok && slices.Contains(v.opens(ig), app), err
 }
 
 // opens lists what v may open in ig now, the default first.

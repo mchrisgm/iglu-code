@@ -231,6 +231,69 @@ func TestADesktopDrawsTypesCopiesAndPastes(t *testing.T) {
 	worked.Wait()
 }
 
+// Spec §12.19: guests join a desktop that is open. Who watches changes nothing
+// in it, nobody but its first page sets its size, and what is copied stays
+// with that page.
+func TestOthersJoinADesktop(t *testing.T) {
+	asked := make(chan map[string]string, 8)
+	at := fake(t, &Fake{Asked: func(p map[string]string) { asked <- p }})
+	d := windows
+	d.Copy = true
+	c, err := Dial(t.Context(), at, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-asked
+	show := func(c *Conn, rules Rules) *page {
+		p, ended := newPage(), make(chan struct{})
+		go func() {
+			defer close(ended)
+			_ = c.Relay(t.Context(), p, rules)
+		}()
+		t.Cleanup(func() { p.Close(); <-ended })
+		p.until(t, "picture", opcode("img"))
+		return p
+	}
+	owner := show(c, Rules{Copy: true})
+	join := func(watch bool) *Conn {
+		j, err := Join(t.Context(), at, c.ID, watch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := <-asked
+		if want := strconv.FormatBool(watch); got["read-only"] != want || got["disable-copy"] != "true" || got["disable-paste"] != "true" || got["enable-drive"] != "false" || got["password"] != "" {
+			t.Errorf("joined with %v", got)
+		}
+		return j
+	}
+	pair, watch := show(join(false), Rules{Joined: true}), show(join(false), Rules{Joined: true, Watch: true}) // as if guacd did not listen
+	show(join(true), Rules{Joined: true, Watch: true})
+
+	sizes := owner.count("size")
+	watch.says("size", "500", "500")
+	watch.says("key", "120", "1")
+	pair.says("size", "500", "500")
+	pair.says("key", "97", "1")
+	pair.says("key", ctrlLeft, "1")
+	pair.says("key", keyC, "1")
+	owner.until(t, "copied text", opcode("blob", "2", base64.StdEncoding.EncodeToString([]byte("a"))))
+	if owner.count("size") != sizes {
+		t.Error("a guest changed the size of the desktop")
+	}
+	for name, p := range map[string]*page{"pair": pair, "watcher": watch} {
+		pictures := p.count("sync")
+		p.until(t, "the next picture", func([]string) bool { return p.syncs() > pictures })
+		if p.count("clipboard") != 0 {
+			t.Errorf("the %s got what was copied", name)
+		}
+	}
+	for _, id := range []string{"$practice-desktop-99", "ssh", ""} {
+		if _, err := Join(t.Context(), at, id, false); err == nil {
+			t.Errorf("joined %q", id)
+		}
+	}
+}
+
 func TestTheClipboardAndFilesStayShut(t *testing.T) {
 	folder := t.TempDir()
 	d := windows

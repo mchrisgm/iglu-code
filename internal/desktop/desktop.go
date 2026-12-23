@@ -35,6 +35,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/tunnel"
+	"github.com/mchrisgm/iglu-code/internal/workspace"
 )
 
 const (
@@ -64,7 +65,7 @@ type Igloos interface {
 
 // Tunnels holds the open connections: a *tunnel.Service.
 type Tunnels interface {
-	OpenDesktop(ctx context.Context, user pgtype.UUID, ig store.Igloo, check func(ctx context.Context) error, record func(ctx context.Context, opened bool, t tunnel.Tunnel)) (*tunnel.Held, error)
+	OpenDesktop(ctx context.Context, user pgtype.UUID, ig store.Igloo, joins pgtype.UUID, check func(ctx context.Context) error, record func(ctx context.Context, opened bool, t tunnel.Tunnel)) (*tunnel.Held, error)
 }
 
 // Service opens desktops.
@@ -72,9 +73,10 @@ type Service struct {
 	pool    *pgxpool.Pool
 	Igloos  Igloos
 	Tunnels Tunnels
-	// May says whether a session's person may use an igloo's workspace: their
-	// own, or one they have support access to.
-	May func(ctx context.Context, session identity.Session, ig store.Igloo) (bool, error)
+	// May says as what a session's person may use an igloo's desktop, if at
+	// all: their own, one they have support access to, or one they are a guest
+	// in (spec §12.19).
+	May func(ctx context.Context, session identity.Session, ig store.Igloo) (workspace.Visitor, bool, error)
 	// Session reads a session again by its key.
 	Session func(ctx context.Context, key []byte) (identity.Session, error)
 	// CheckFile holds a file on its way out to the download rules (spec §16.1).
@@ -134,7 +136,7 @@ func (s *Service) Find(ctx context.Context, session identity.Session, id string)
 	if err != nil {
 		return store.Igloo{}, err
 	}
-	if may, err := s.May(ctx, session, ig); err != nil || !may {
+	if _, may, err := s.May(ctx, session, ig); err != nil || !may {
 		return store.Igloo{}, errors.Join(err, ErrNotFound)
 	}
 	return ig, nil
@@ -144,19 +146,26 @@ func (s *Service) Find(ctx context.Context, session identity.Session, id string)
 type access struct {
 	copy, paste bool // text and files, out and in (spec §12.18)
 	record      bool
+	role        string // as in workspace.Visitor
+	watch       bool   // nothing they type or click goes in
 }
 
+// guest says that the desktop is a view of the one that the owner has open.
+func (a access) guest() bool { return a.role == workspace.Pair || a.role == workspace.Watch }
+
 // Support staff see and use the desktop, but the owner's files and clipboard
-// stay in the igloo, as with its other apps (spec §20).
+// stay in the igloo, as with its other apps (spec §20), and so for guests. A
+// guest who may not open a terminal only watches: a keyboard opens one.
 func (s *Service) access(ctx context.Context, session identity.Session, ig store.Igloo) (a access, err error) {
-	may, err := s.May(ctx, session, ig)
+	who, may, err := s.May(ctx, session, ig)
 	if err != nil {
 		return a, err
 	}
 	if !may {
 		return a, tunnel.Refuse(tunnel.NotAllowed, endings[tunnel.NotAllowed])
 	}
-	if a.record, err = s.Igloos.SessionRecording(ctx, ig); err != nil || ig.OwnerID.String() != session.UserID {
+	a.role, a.watch = who.Role, !who.Runs
+	if a.record, err = s.Igloos.SessionRecording(ctx, ig); err != nil || a.role != workspace.Owner {
 		return a, err
 	}
 	var v struct {
@@ -193,8 +202,9 @@ func (s *Service) again(session identity.Session, igloo pgtype.UUID, was access)
 	}
 }
 
-// notReady has the page try again by itself.
-const notReady = "not_ready"
+// notReady and ownerAway have the page try again by itself, and so does
+// tunnel.OwnerLeft.
+const notReady, ownerAway = "not_ready", "owner_away"
 
 // endings are why Iglu ends or refuses a desktop, for the person in front of
 // it. The page knows the codes.
@@ -207,6 +217,8 @@ var endings = map[string]string{
 	tunnel.TooMuch:     "The Iglu drive is full. It is emptied when you connect again.",
 	tunnel.Unchecked:   "Iglu could not check that you may still use this desktop. Connect again.",
 	tunnel.Unreachable: "Iglu could not open the desktop. Try again.",
+	tunnel.OwnerLeft:   "The owner closed the desktop. You see it here again once they open it.",
+	ownerAway:          "The owner does not have the desktop open. You see it here once they open it.",
 	notReady:           "This desktop is getting ready.",
 	"not_running":      "This igloo is not running.",
 	"killed":           "This desktop was closed from Iglu's console.",
@@ -225,7 +237,8 @@ func tell(b guac.Browser, code, message string) {
 // cut it.
 type page struct {
 	guac.Browser
-	held *tunnel.Held
+	held  *tunnel.Held
+	guest bool
 }
 
 func (p page) Read() ([]byte, error) {
@@ -245,6 +258,10 @@ func (p page) Close() {
 		why := p.held.Why()
 		tell(p.Browser, why, endings[why])
 	default:
+		if p.guest { // or they left themselves, and hear nothing
+			tell(p.Browser, tunnel.OwnerLeft, endings[tunnel.OwnerLeft])
+			return
+		}
 		p.Browser.Close()
 	}
 }
@@ -274,7 +291,7 @@ func (s *Service) serve(ctx context.Context, v Visitor, ig store.Igloo, b guac.B
 	if err != nil {
 		return err
 	}
-	if may.record && folder == "" {
+	if may.record && !may.guest() && folder == "" {
 		return tunnel.Refuse(tunnel.NotRecorded, "This desktop must be recorded, and Iglu has no folder for recordings. Tell your administrator.")
 	}
 	var user pgtype.UUID
@@ -284,15 +301,29 @@ func (s *Service) serve(ctx context.Context, v Visitor, ig store.Igloo, b guac.B
 	if slices.Contains([]string{"queued", "creating", "starting", "configuring"}, ig.Status) {
 		return tunnel.Refuse(notReady, endings[notReady])
 	}
+	var shown store.OwnersDesktopRow // to a guest
+	if may.guest() {
+		shown, err = store.New(s.pool).OwnersDesktop(ctx, ig.ID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return tunnel.Refuse(ownerAway, endings[ownerAway])
+		}
+		if err != nil {
+			return err
+		}
+	}
 	ctx, stop := tunnel.Stop(ctx)
 	defer stop()
-	held, err := s.Tunnels.OpenDesktop(ctx, user, ig, s.again(v.Session, ig.ID, may), func(ctx context.Context, opened bool, t tunnel.Tunnel) {
+	held, err := s.Tunnels.OpenDesktop(ctx, user, ig, shown.ID, s.again(v.Session, ig.ID, may), func(ctx context.Context, opened bool, t tunnel.Tunnel) {
 		action, details := t.Object()+".close", t.Details()
 		if opened {
 			action = t.Object() + ".open"
 			details["recorded"], details["copy"], details["paste"] = may.record, may.copy, may.paste
 		}
-		if ig.OwnerID != user {
+		switch {
+		case may.guest():
+			details["owner"], details["guest"], details["joined"] = ig.OwnerID.String(), may.role, shown.ID.String()
+			details["watches"] = may.watch
+		case ig.OwnerID != user:
 			details["owner"], details["support"] = ig.OwnerID.String(), true
 		}
 		v.Audit(ctx, audit.Event{Action: action, TargetType: t.Object(), TargetID: t.ID, Outcome: audit.Success, Details: details})
@@ -300,9 +331,9 @@ func (s *Service) serve(ctx context.Context, v Visitor, ig store.Igloo, b guac.B
 	if err != nil {
 		return err
 	}
-	x := &session{Service: s, held: held, ig: ig, user: user, may: may, folder: folder}
+	x := &session{Service: s, held: held, ig: ig, user: user, may: may, folder: folder, shown: shown.GatewayID}
 	defer x.clean(context.WithoutCancel(ctx))
-	return x.run(ctx, v, address, page{Browser: b, held: held})
+	return x.run(ctx, v, address, page{Browser: b, held: held, guest: may.guest()})
 }
 
 // session is one open desktop.
@@ -313,32 +344,58 @@ type session struct {
 	user   pgtype.UUID
 	may    access
 	folder string
+	shown  string // guacd's id of the connection that a guest joins
 
 	drive, recording string       // of this session; empty for none
 	pictures, last   atomic.Int64 // how many were shown, and guacd's time of the last
 }
 
-func (x *session) run(ctx context.Context, v Visitor, address string, b page) error {
+// dial opens the desktop, or a guest's view of the one that is open.
+func (x *session) dial(ctx context.Context, v Visitor, address string) (*guac.Conn, error) {
+	if x.may.guest() {
+		con, err := guac.Join(ctx, address, x.shown, x.may.watch)
+		if _, gone := errors.AsType[*guac.Problem](err); gone {
+			return nil, tunnel.Refuse(tunnel.OwnerLeft, endings[tunnel.OwnerLeft])
+		}
+		return con, x.unanswered(ctx, err)
+	}
 	signIn, err := x.Igloos.DesktopSignIn(ctx, x.ig)
 	if errors.Is(err, igloos.ErrNoDesktop) {
-		return tunnel.Refuse(notReady, endings[notReady])
+		return nil, tunnel.Refuse(notReady, endings[notReady])
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	screen := v.Screen.fitted()
 	d := guac.Desktop{Host: x.ig.Ip.String(), Port: agentapi.DesktopPort, User: agentapi.DesktopUser, Password: signIn.Password, CertSHA256: signIn.CertSHA256,
 		Width: screen.Width, Height: screen.Height, DPI: screen.DPI, Timezone: screen.Timezone, Copy: x.may.copy, Paste: x.may.paste}
 	if err := x.prepare(ctx, &d); err != nil {
-		return err
+		return nil, err
 	}
 	con, err := guac.Dial(ctx, address, d)
 	if err != nil {
-		slog.ErrorContext(ctx, "guacd did not open a desktop", "event", "desktop.gateway_failed", "igloo_id", x.ig.ID.String(), "error", err.Error())
-		return tunnel.Refuse("gateway", "Iglu's remote desktop gateway did not answer. Try again, or tell your administrator.")
+		return nil, x.unanswered(ctx, err)
 	}
-	if err := x.recorded(ctx); err != nil {
+	if err = x.recorded(ctx); err == nil && x.may.role == workspace.Owner {
+		err = x.held.Share(ctx, con.ID)
+	}
+	if err != nil {
 		_ = con.Close()
+	}
+	return con, err
+}
+
+func (x *session) unanswered(ctx context.Context, err error) error {
+	if err == nil {
+		return nil
+	}
+	slog.ErrorContext(ctx, "guacd did not open a desktop", "event", "desktop.gateway_failed", "igloo_id", x.ig.ID.String(), "error", err.Error())
+	return tunnel.Refuse("gateway", "Iglu's remote desktop gateway did not answer. Try again, or tell your administrator.")
+}
+
+func (x *session) run(ctx context.Context, v Visitor, address string, b page) error {
+	con, err := x.dial(ctx, v, address)
+	if err != nil {
 		return err
 	}
 	// The relay ends when held does, and not before it: page.Close says why.
@@ -354,22 +411,25 @@ func (x *session) run(ctx context.Context, v Visitor, address string, b page) er
 		case <-ctx.Done():
 		}
 	})
-	rules := guac.Rules{Copy: x.may.copy, Paste: x.may.paste, Worked: x.held.Worked, Drawn: x.saw}
+	rules := guac.Rules{Copy: x.may.copy, Paste: x.may.paste, Joined: x.may.guest(), Watch: x.may.watch, Worked: x.held.Worked, Drawn: x.saw}
 	opened := []string{guac.Notice, "opened", x.ig.Name}
 	for _, may := range []struct {
 		what string
 		is   bool
-	}{{"copy", d.Copy}, {"paste", d.Paste}, {"files", d.Drive != ""}, {"recorded", x.may.record}} {
+	}{{"copy", x.may.copy}, {"paste", x.may.paste}, {"files", x.drive != ""}, {"recorded", x.may.record}, {"joined", rules.Joined}, {"watch", rules.Watch}} {
 		if may.is {
 			opened = append(opened, may.what)
 		}
 	}
 	rules.Opened = guac.Encode(opened...)
-	if d.Drive != "" {
+	if x.drive != "" {
 		rules.Check = x.check(v)
 	}
 	err = con.Relay(ctx, b, rules)
 	if p, ok := errors.AsType[*guac.Problem](err); ok {
+		if x.may.guest() { // the first view reports it
+			return nil
+		}
 		slog.WarnContext(ctx, "a desktop ended with an error", "event", "desktop.ended", "igloo_id", x.ig.ID.String(), "status", p.Status, "error", p.Message)
 		if p.Status == wrongCertificate || p.Status == wrongPassword {
 			x.renew(ctx, x.ig)

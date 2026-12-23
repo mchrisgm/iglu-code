@@ -64,6 +64,8 @@ const (
 	Changed     = "settings_changed"
 	NotRecorded = "not_recorded"
 	TooMuch     = "drive_full"
+	// OwnerLeft is a guest's view of a desktop that its owner closed.
+	OwnerLeft = "owner_left"
 	// The others come from the TunnelsToCut and CloseLostTunnels queries:
 	// killed, not_owner, quarantined, emergency_stop, site_closed and
 	// server_stopped.
@@ -176,6 +178,7 @@ type held struct {
 	Tunnel
 	id      pgtype.UUID
 	igloo   pgtype.UUID
+	joined  pgtype.UUID // the desktop that this one is a view of
 	in, out atomic.Int64
 	saved   int64 // in and out when last asked whether it was used
 	ctx     context.Context

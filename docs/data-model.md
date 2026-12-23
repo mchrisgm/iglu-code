@@ -4755,6 +4755,8 @@ Connections into igloos from the person's computer: the iglu command's tunnels, 
 | `killed_at` | `timestamp with time zone` | yes |  |
 | `kind` | `text` | no | `'tunnel'::text` |
 | `ssh_key_id` | `uuid` | yes |  |
+| `gateway_id` | `text` | no | `''::text` |
+| `joined_id` | `uuid` | yes |  |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE SET NULL`

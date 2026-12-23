@@ -46,6 +46,10 @@ CREATE INDEX collab_requests_people ON collab_requests (requester_id, user_id);
 ALTER TABLE command_events ADD COLUMN session_user_id uuid REFERENCES users (id) ON DELETE SET NULL;
 CREATE INDEX command_events_session_user ON command_events (session_user_id, at DESC, id DESC) WHERE session_user_id IS NOT NULL;
 
+-- One more view of a desktop that is open already: guacd's own id of the
+-- connection to share, on its first view, and which view that is, on the others.
+ALTER TABLE tunnels ADD COLUMN gateway_id text NOT NULL DEFAULT '', ADD COLUMN joined_id uuid;
+
 CREATE TRIGGER change_collab_participants AFTER INSERT OR DELETE OR UPDATE OF role, ends_at, joined_at ON collab_participants
     FOR EACH ROW EXECUTE FUNCTION notify_change();
 -- Support staff get an editor and a terminal of their own, which the agent
@@ -197,6 +201,7 @@ BEGIN
     RETURN NULL;
 END $$;
 -- +goose StatementEnd
+ALTER TABLE tunnels DROP COLUMN gateway_id, DROP COLUMN joined_id;
 ALTER TABLE command_events DROP COLUMN session_user_id;
 DROP TABLE collab_requests;
 DROP TABLE collab_participants;

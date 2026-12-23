@@ -13,7 +13,7 @@ import (
 
 const closeLostTunnels = `-- name: CloseLostTunnels :many
 UPDATE tunnels SET closed_at = seen_at, close_reason = 'server_stopped'
-WHERE closed_at IS NULL AND seen_at < $1 RETURNING id, user_id, igloo_id, token_id, site_id, port, opened_at, seen_at, closed_at, close_reason, bytes_in, bytes_out, killed_at, kind, ssh_key_id
+WHERE closed_at IS NULL AND seen_at < $1 RETURNING id, user_id, igloo_id, token_id, site_id, port, opened_at, seen_at, closed_at, close_reason, bytes_in, bytes_out, killed_at, kind, ssh_key_id, gateway_id, joined_id
 `
 
 // Ends the tunnels of a server that stopped without closing them.
@@ -42,6 +42,8 @@ func (q *Queries) CloseLostTunnels(ctx context.Context, before pgtype.Timestampt
 			&i.KilledAt,
 			&i.Kind,
 			&i.SshKeyID,
+			&i.GatewayID,
+			&i.JoinedID,
 		); err != nil {
 			return nil, err
 		}
@@ -81,8 +83,8 @@ func (q *Queries) CloseTunnel(ctx context.Context, arg CloseTunnelParams) (int64
 }
 
 const insertTunnel = `-- name: InsertTunnel :one
-INSERT INTO tunnels (kind, user_id, igloo_id, token_id, ssh_key_id, site_id, port, opened_at, seen_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8) RETURNING id
+INSERT INTO tunnels (kind, user_id, igloo_id, token_id, ssh_key_id, site_id, port, joined_id, opened_at, seen_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9) RETURNING id
 `
 
 type InsertTunnelParams struct {
@@ -93,6 +95,7 @@ type InsertTunnelParams struct {
 	SshKeyID pgtype.UUID
 	SiteID   pgtype.UUID
 	Port     pgtype.Int4
+	JoinedID pgtype.UUID
 	Now      pgtype.Timestamptz
 }
 
@@ -105,6 +108,7 @@ func (q *Queries) InsertTunnel(ctx context.Context, arg InsertTunnelParams) (pgt
 		arg.SshKeyID,
 		arg.SiteID,
 		arg.Port,
+		arg.JoinedID,
 		arg.Now,
 	)
 	var id pgtype.UUID
@@ -180,7 +184,7 @@ func (q *Queries) MarkIgloosUsed(ctx context.Context, arg MarkIgloosUsedParams) 
 }
 
 const openTunnel = `-- name: OpenTunnel :one
-SELECT id, user_id, igloo_id, token_id, site_id, port, opened_at, seen_at, closed_at, close_reason, bytes_in, bytes_out, killed_at, kind, ssh_key_id FROM tunnels WHERE id = $1 AND closed_at IS NULL
+SELECT id, user_id, igloo_id, token_id, site_id, port, opened_at, seen_at, closed_at, close_reason, bytes_in, bytes_out, killed_at, kind, ssh_key_id, gateway_id, joined_id FROM tunnels WHERE id = $1 AND closed_at IS NULL
 `
 
 func (q *Queries) OpenTunnel(ctx context.Context, id pgtype.UUID) (Tunnel, error) {
@@ -202,7 +206,27 @@ func (q *Queries) OpenTunnel(ctx context.Context, id pgtype.UUID) (Tunnel, error
 		&i.KilledAt,
 		&i.Kind,
 		&i.SshKeyID,
+		&i.GatewayID,
+		&i.JoinedID,
 	)
+	return i, err
+}
+
+const ownersDesktop = `-- name: OwnersDesktop :one
+SELECT t.id, t.gateway_id FROM tunnels t JOIN igloos i ON i.id = t.igloo_id AND i.owner_id = t.user_id
+WHERE t.igloo_id = $1 AND t.kind = 'desktop' AND t.closed_at IS NULL AND t.gateway_id <> '' ORDER BY t.opened_at DESC LIMIT 1
+`
+
+type OwnersDesktopRow struct {
+	ID        pgtype.UUID
+	GatewayID string
+}
+
+// The desktop of an igloo that its owner has open, which guests join (spec §12.19).
+func (q *Queries) OwnersDesktop(ctx context.Context, iglooID pgtype.UUID) (OwnersDesktopRow, error) {
+	row := q.db.QueryRow(ctx, ownersDesktop, iglooID)
+	var i OwnersDesktopRow
+	err := row.Scan(&i.ID, &i.GatewayID)
 	return i, err
 }
 
@@ -251,6 +275,21 @@ func (q *Queries) SaveTunnels(ctx context.Context, arg SaveTunnelsParams) error 
 	return err
 }
 
+const shareDesktop = `-- name: ShareDesktop :exec
+UPDATE tunnels SET gateway_id = $1 WHERE id = $2 AND closed_at IS NULL
+`
+
+type ShareDesktopParams struct {
+	GatewayID string
+	ID        pgtype.UUID
+}
+
+// An open desktop can be joined from now on.
+func (q *Queries) ShareDesktop(ctx context.Context, arg ShareDesktopParams) error {
+	_, err := q.db.Exec(ctx, shareDesktop, arg.GatewayID, arg.ID)
+	return err
+}
+
 const tunnelsToCut = `-- name: TunnelsToCut :many
 SELECT x.id, x.why::text AS why FROM (
     SELECT t.id, CASE
@@ -261,6 +300,7 @@ SELECT x.id, x.why::text AS why FROM (
             WHERE o.igloo_id = i.id AND f.lifted_at IS NULL) THEN 'emergency_stop'
         WHEN t.kind = 'desktop' AND i.status = 'starting' THEN 'not_ready'
         WHEN t.kind = 'desktop' AND i.status IN ('queued', 'creating', 'stopped', 'saved', 'archived', 'error', 'deleting') THEN 'not_running'
+        WHEN t.joined_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM tunnels o WHERE o.id = t.joined_id AND o.closed_at IS NULL) THEN 'owner_left'
         WHEN s.ended_at IS NOT NULL OR s.state IN ('paused', 'suspended') THEN 'site_closed'
         WHEN t.kind = 'ssh' AND (k.id IS NULL OR k.expires_at <= $1::timestamptz OR u.status <> 'active') THEN 'signed_out'
         WHEN t.kind = 'ssh' AND i.settings_json->>'sync.local_ide' IS DISTINCT FROM 'ssh_gateway' THEN 'not_allowed'

@@ -21,6 +21,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/tunnel"
+	"github.com/mchrisgm/iglu-code/internal/workspace"
 )
 
 // recordedDesktop answers for the igloos: a password, and that all is recorded.
@@ -54,8 +55,8 @@ func TestADesktopOpensForItsOwnerAndPlaysForAnAuditor(t *testing.T) {
 	s.commands = commandaudit.New(pool, s.audit, func() ([]string, error) { return nil, nil })
 	s.tunnels, s.desktops = tunnel.New(pool), desktop.New(pool)
 	s.desktops.Igloos, s.desktops.Tunnels, s.desktops.Log = recordedDesktop{}, s.tunnels, s.audit.Write
-	s.desktops.May = func(_ context.Context, session identity.Session, ig store.Igloo) (bool, error) {
-		return session.UserID == ig.OwnerID.String(), nil
+	s.desktops.May = func(_ context.Context, session identity.Session, ig store.Igloo) (workspace.Visitor, bool, error) {
+		return workspace.Visitor{Role: workspace.Owner, Runs: true}, session.UserID == ig.OwnerID.String(), nil
 	}
 	s.desktops.Session = s.identity.SessionByKey
 	s.desktops.Settings = func() (string, string, error) { return ln.Addr().String(), folder, nil }

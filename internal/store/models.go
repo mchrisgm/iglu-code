@@ -2161,6 +2161,8 @@ type Tunnel struct {
 	KilledAt    pgtype.Timestamptz
 	Kind        string
 	SshKeyID    pgtype.UUID
+	GatewayID   string
+	JoinedID    pgtype.UUID
 }
 
 type TutorialImage struct {
