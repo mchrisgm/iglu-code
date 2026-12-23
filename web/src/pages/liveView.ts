@@ -140,6 +140,8 @@ export function durationText(seconds: number): string {
 
 export const cpuText = (ig: LiveIgloo) => (ig.cpu == null ? '–' : percentText(ig.cpu))
 export const memoryText = (ig: LiveIgloo) => (ig.memory == null ? '–' : ig.memoryMax ? `${bytesText(ig.memory)} of ${bytesText(ig.memoryMax)}` : bytesText(ig.memory))
+/** How many GPUs it holds, and how busy they are where the driver says: "1 · 65%". */
+export const gpuCell = (ig: LiveIgloo) => (ig.gpus ? `${ig.gpus}${ig.gpu == null ? '' : ` · ${percentText(ig.gpu)}`}` : '–')
 export const netText = (n: number | null | undefined) => (n == null ? '–' : rateText(n))
 export const diskText = (ig: LiveIgloo) => (ig.disk == null ? '–' : percentText(ig.disk))
 
@@ -290,7 +292,7 @@ export const columns: Column[] = [
   { key: 'netIn', label: 'Net in', numeric: true, width: '6rem', min: 6, csv: [['Net in (bytes/s)', (ig) => (ig.netIn == null ? null : Math.round(ig.netIn))]] },
   { key: 'netOut', label: 'Net out', numeric: true, width: '6rem', min: 6, csv: [['Net out (bytes/s)', (ig) => (ig.netOut == null ? null : Math.round(ig.netOut))]] },
   { key: 'disk', label: 'Disk', numeric: true, width: '4.5rem', min: 4.5, csv: [['Disk (%)', (ig) => share(ig.disk)]] },
-  { key: 'gpus', label: 'GPUs', numeric: true, width: '4.5rem', min: 4.5, csv: [['GPUs', (ig) => ig.gpus]] },
+  { key: 'gpus', label: 'GPUs', numeric: true, width: '6rem', min: 6, csv: [['GPUs', (ig) => ig.gpus], ['GPU use (%)', (ig) => share(ig.gpu)], ['GPU memory (%)', (ig) => share(ig.gpuMemory)]] },
   { key: 'sessions', label: 'Sessions', width: 'minmax(9rem, 1fr)', min: 9, csv: [['Sessions', (ig) => ig.sessions.length], ['In the igloo', sessionText]] },
   { key: 'jobs', label: 'Running jobs', width: 'minmax(9rem, 1fr)', min: 9, csv: [['Running jobs', (ig) => ig.jobs.map((j) => j.name).join('; ')]] },
   { key: 'data', label: 'Data', width: 'minmax(8rem, 1fr)', min: 8, csv: [['Data sources', (ig) => ig.dataSources.map((d) => (d.prod ? `${d.name} (PROD)` : d.name)).join('; ')]] },

@@ -164,13 +164,18 @@ describe('summary', () => {
     const settings = { 'features.terminal': true, 'features.docker': false, 'network.network_mode': 'allowlist', 'igloos.cores': 4, 'network.egress_sets': [] }
     const audit = def({ key: 'audit.command_audit', label: 'Command audit', type: 'enum', allowed: ['off', 'commands'], merge: 'strictest' })
     ents.set('audit.command_audit', ent('audit.command_audit', 'off'))
-    const gpus = def({ key: 'gpu.max_per_igloo', label: 'GPUs per igloo', type: 'int', merge: 'max' })
+    const gpus = [
+      def({ key: 'gpu.mode', label: 'GPU', type: 'enum', allowed: ['none', 'shared'], merge: 'most_permissive' }),
+      def({ key: 'gpu.max_per_igloo', label: 'GPUs per igloo', type: 'int', merge: 'max' }),
+    ]
     const lifetime = def({ key: 'igloos.max_lifetime_days', label: 'Igloo lifetime', type: 'int', merge: 'max', zero_is_unlimited: true })
+    ents.set('gpu.mode', ent('gpu.mode', 'none'))
     ents.set('gpu.max_per_igloo', ent('gpu.max_per_igloo', 0))
     ents.set('igloos.max_lifetime_days', ent('igloos.max_lifetime_days', 0))
-    const got = summary([terminal, docker, mode, cores, sets, audit, gpus, lifetime], ents, {
+    const got = summary([terminal, docker, mode, cores, sets, audit, ...gpus, lifetime], ents, {
       ...settings,
       'audit.command_audit': 'off',
+      'gpu.mode': 'none',
       'gpu.max_per_igloo': 0,
       'igloos.max_lifetime_days': 0,
     })
@@ -183,8 +188,10 @@ describe('summary', () => {
     expect(got.wont).toEqual([
       { key: 'features.docker', text: 'Docker' },
       { key: 'network.egress_sets', text: 'Egress sets' },
-      { key: 'gpu.max_per_igloo', text: 'GPUs per igloo' },
+      { key: 'gpu.mode', text: 'GPU' },
     ])
+    ents.set('gpu.mode', ent('gpu.mode', 'shared', 'GPU-Workspaces'))
+    expect(summary(gpus, ents, { 'gpu.mode': 'shared', 'gpu.models': ['Tesla T4'], 'gpu.max_per_igloo': 1 })).toEqual({ will: [{ key: 'gpu.mode', text: 'GPU: Tesla T4, shared' }], wont: [] })
   })
 })
 

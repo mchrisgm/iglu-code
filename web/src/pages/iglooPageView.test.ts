@@ -39,6 +39,13 @@ describe('charts', () => {
     const [cpu] = charts([point({ cpu: null }), point()], false)
     expect(cpu.series[0].values).toEqual([null, 0.25])
   })
+  it('draws the GPU of an igloo that had one, and not what its driver does not say', () => {
+    const gpu = charts([point(), point({ gpu: 0.5, gpuMemory: 0.25 })], false)[4]
+    expect(gpu).toMatchObject({ title: 'GPU', max: 1, series: [{ name: 'Busy', values: [null, 0.5] }, { name: 'Memory', values: [null, 0.25] }] })
+    const slice = charts([point({ gpuMemory: 0.25 })], false)[4]
+    expect(slice.series.map((s) => s.name)).toEqual(['Memory'])
+    expect(charts([point()], false)).toHaveLength(4)
+  })
   it('shows only the disk of a saved igloo', () => {
     expect(charts([point()], true).map((c) => c.title)).toEqual(['Disk'])
   })
@@ -97,6 +104,8 @@ describe('liveCharts', () => {
     expect(c[0].series[0].values).toEqual([0.1, 0.3])
     expect(c[1].max).toBe(4 * 2 ** 30)
     expect(c[3].series.map((x) => x.values[0])).toEqual([3, 4])
+    const gpu = liveCharts([s(0.1), { ...s(0.3), gpu: { cards: 1, use: 0.8, memory: 2 ** 30, memory_max: 4 * 2 ** 30 } }])[4]
+    expect(gpu.series.map((x) => x.values)).toEqual([[null, 0.8], [null, 0.25]])
   })
 })
 

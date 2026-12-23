@@ -1,4 +1,5 @@
 import type { Entitlement, SettingCategory, SettingDefinition } from '../api/client'
+import { askedText } from './gpuView'
 import { setupFailed, type Igloo, type IglooStatus, type WorkspaceKind } from './iglooView'
 import { settingUp } from './repoSetupView'
 import { showValue } from './settingsView'
@@ -149,11 +150,13 @@ export function summary(defs: SettingDefinition[], ents: Map<string, Entitlement
   for (const def of defs) {
     const e = ents.get(def.key)
     const v = settings[def.key]
+    if (def.key === 'gpu.models' || def.key === 'gpu.max_per_igloo') continue // said with gpu.mode
     if (!e || v === undefined || def.merge === 'strictest') continue // requirements show in the form, as required by policy
     const capped = JSON.stringify(v) === JSON.stringify(e.value) ? chipFor(e) : undefined
     const line = (text: string): Line => (capped ? { key: def.key, text, from: capped } : { key: def.key, text })
     const off = v === false || (v === 0 && !def.zero_is_unlimited) || (Array.isArray(v) && v.length === 0) || (def.type === 'enum' && def.merge !== 'preference' && v === def.allowed?.[0])
     if (off) wont.push({ key: def.key, text: def.label })
+    else if (def.key === 'gpu.mode') will.push({ key: def.key, text: `${def.label}: ${askedText(settings)}` })
     else if (typeof v === 'boolean') will.push(line(def.label))
     else if (def.type === 'enum') will.push(line(`${def.label}: ${choiceWord(String(v))}`))
     else if (v === 0) will.push(line(`${def.label}: No limit`))

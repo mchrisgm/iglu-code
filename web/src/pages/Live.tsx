@@ -12,6 +12,7 @@ import {
   choices,
   columns,
   cpuText,
+  gpuCell,
   diskText,
   durationText,
   eventLink,
@@ -478,7 +479,7 @@ function IglooRow(props: { igloo: LiveIgloo; history?: Snapshot['history'][strin
     netIn: netText(ig.netIn),
     netOut: netText(ig.netOut),
     disk: diskText(ig),
-    gpus: ig.gpus || '–',
+    gpus: gpuCell(ig),
     sessions: sessionText(ig) || '–',
     jobs: ig.jobs.map((j) => j.name).join(', ') || '–',
     data: ig.dataSources.length ? (

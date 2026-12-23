@@ -35,6 +35,26 @@ type gpuAsk struct {
 // lane is the queue of requests that wait for the same GPUs.
 func (g gpuAsk) lane() string { return strings.TrimSpace(g.mode + " " + g.model) }
 
+// priced is the model as the rates name it: a shared card has a price of its
+// own (spec §14.1).
+func (g gpuAsk) priced() string {
+	if g.mode == GPUShared {
+		return g.model + " (shared)"
+	}
+	return g.model
+}
+
+// PricedGPU is the GPU model that settings ask for, as the rates name it, and
+// how many.
+func PricedGPU(settings map[string]json.RawMessage) (string, int) {
+	raw, err := json.Marshal(settings)
+	if err != nil {
+		return "", 0
+	}
+	ask := gpuAskOf(raw)
+	return ask.priced(), ask.count
+}
+
 // gpuAskOf reads an igloo's settings. One whose model or count its owner's
 // policy has since taken away asks for none.
 func gpuAskOf(settings []byte) gpuAsk {
@@ -163,13 +183,8 @@ func (s *Service) allocate(ctx context.Context, q *store.Queries, id pgtype.UUID
 			return err
 		}
 	}
-	// A shared card has a price of its own (spec §14.1), so a name of its own.
 	one := p.gpus[0]
-	model := one.model
-	if one.Mode == GPUShared {
-		model += " (shared)"
-	}
-	raw, err := json.Marshal(map[string]any{"mode": one.Mode, "model": model, "count": len(p.gpus)})
+	raw, err := json.Marshal(map[string]any{"mode": one.Mode, "model": gpuAsk{mode: one.Mode, model: one.model}.priced(), "count": len(p.gpus)})
 	if err != nil {
 		return err
 	}

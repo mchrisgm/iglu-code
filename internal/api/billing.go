@@ -10,6 +10,7 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/metering"
 )
 
@@ -75,6 +76,7 @@ func (s *Server) costAndBudgets(ctx context.Context, owner, group string, settin
 		return nil, nil, nil
 	}
 	size := metering.Size{Cores: settingInt(settings, "igloos.cores"), MemoryMB: settingInt(settings, "igloos.memory_mb"), DiskGB: settingInt(settings, "igloos.disk_gb")}
+	size.GPU, size.GPUs = igloos.PricedGPU(settings)
 	e, err := s.metering.Estimate(ctx, size)
 	if err != nil {
 		return nil, nil, err

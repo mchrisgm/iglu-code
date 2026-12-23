@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ApiError, getJSON, sendJSON } from '../api/client'
 import { Button, Checkbox, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
 import { drainText, hostdText, nodeLoadText, recoverText, nodeState, parseLabels, seenText, type ClusterNode, type ClusterNodes, type NodeIgloo, type Orphan } from './clusterView'
+import { ClusterGPUs } from './ClusterGPUs'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 
@@ -117,6 +118,7 @@ export function Cluster() {
           })}
         </ul>
       )}
+      <ClusterGPUs canManage={can_manage} />
       {can_manage && <Orphans />}
       {editing && (
         <EditLabels

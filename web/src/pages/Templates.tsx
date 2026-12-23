@@ -94,6 +94,7 @@ export function Templates() {
                         {v.kind === 'lxc' ? 'Container' : 'Virtual machine'} {v.vmid}
                       </span>
                       <span>{v.agent_version ? `Agent ${v.agent_version}` : 'Agent version not recorded'}</span>
+                      {v.gpu_driver && <span>NVIDIA driver {v.gpu_driver}</span>}
                       <span>{counted(v.igloos, 'igloo', 'igloos')}</span>
                       {v.blocked_at && <span>Blocked since {day(new Date(v.blocked_at))}</span>}
                       <Link to={historyPath('template_version', `${t.id}@${v.version}`)}>History</Link>
