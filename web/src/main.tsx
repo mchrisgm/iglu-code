@@ -71,6 +71,10 @@ const Operations = page(() => import('./pages/Operations'), 'Operations')
 const PackageProfilePage = page(() => import('./pages/PackageProfiles'), 'PackageProfilePage')
 const PackageProfiles = page(() => import('./pages/PackageProfiles'), 'PackageProfiles')
 const AIProviderPage = page(() => import('./pages/AIProviders'), 'AIProviderPage')
+const Integrations = page(() => import('./pages/Integrations'), 'Integrations')
+const TicketConnectionPage = page(() => import('./pages/TicketConnection'), 'TicketConnectionPage')
+const MockTickets = page(() => import('./pages/MockTickets'), 'MockTickets')
+const TicketMappingPage = page(() => import('./pages/TicketMapping'), 'TicketMappingPage')
 const AIProviders = page(() => import('./pages/AIProviders'), 'AIProviders')
 const PendingUserPage = page(() => import('./pages/PendingUsers'), 'PendingUserPage')
 const PendingUsers = page(() => import('./pages/PendingUsers'), 'PendingUsers')
@@ -235,6 +239,12 @@ function App() {
         <Route path="admin/code-quality/report" element={<CodeQualityReport />} />
         <Route path="admin/code-quality/:id" element={<CodeQualityProfilePage />} />
         <Route path="admin/code-quality/:id/history" element={<HistoryPage kind="code_quality_profile" />} />
+        <Route path="mock/tickets" element={<MockTickets />} />
+        <Route path="admin/integrations" element={<Integrations />} />
+        <Route path="admin/integrations/mappings/:kind" element={<TicketMappingPage />} />
+        <Route path="admin/integrations/mappings/:id/history" element={<HistoryPage kind="ticket_mapping" />} />
+        <Route path="admin/integrations/:id" element={<TicketConnectionPage />} />
+        <Route path="admin/integrations/:id/history" element={<HistoryPage kind="ticket_integration" />} />
         <Route path="admin/ai-providers" element={<AIProviders />} />
         <Route path="admin/ai-providers/usage" element={<AIUsage />} />
         <Route path="admin/ai-providers/:id" element={<AIProviderPage />} />

@@ -1370,3 +1370,31 @@
 .parts__item > .btn {
   justify-self: start;
 }
+
+/* A field of a ticket: its name beside its value, and above it on a phone. */
+.ticketfield {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  align-items: start;
+  gap: var(--space-3);
+}
+
+/* Beside the box, not beside its label. */
+.ticketfield > .btn {
+  margin-block-start: calc(var(--text-sm) * var(--leading-normal) + var(--space-1));
+}
+
+@media (max-width: 40rem) {
+  .ticketfield {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ticketfield > .btn {
+    margin-block-start: 0;
+    justify-self: start;
+  }
+}
+
+.page__add {
+  justify-self: start;
+}

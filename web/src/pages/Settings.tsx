@@ -158,7 +158,7 @@ export function Settings() {
           </div>
           {!search && catalogueLinks(current.id, me).length > 0 && (
             <p className="settings__help" data-tour="settings-catalogues">
-              Catalogues:{' '}
+              More in Admin:{' '}
               {catalogueLinks(current.id, me).map((s, i) => (
                 <Fragment key={s.to}>
                   {i > 0 && ', '}
