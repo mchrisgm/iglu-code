@@ -279,14 +279,15 @@ func (s *Server) DecideDownloadRequest(ctx context.Context, request DecideDownlo
 	if err != nil {
 		return nil, err
 	}
-	about, decision := "download", ".reject"
+	actions := [2]string{"download.reject", "download.approve"}
 	if req.Kind == downloads.Duplicate {
-		about = "duplicate"
+		actions = [2]string{"duplicate.reject", "duplicate.approve"}
 	}
+	action := actions[0]
 	if b.Approve {
-		decision = ".approve"
+		action = actions[1]
 	}
-	e := downloadEvent(about+decision, req)
+	e := downloadEvent(action, req)
 	e.Details["comment"] = deref(b.Comment)
 	s.record(ctx, e)
 	row, err := s.withDecisions(ctx, req)

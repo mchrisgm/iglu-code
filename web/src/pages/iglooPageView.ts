@@ -55,6 +55,7 @@ const actions: Record<string, string> = {
   restore: 'Restore',
   reset: 'Reset',
   clone: 'Clone',
+  copy: 'Duplicate',
   pr_update: 'Update from the pull request',
   delete: 'Delete',
   archive: 'Archive',

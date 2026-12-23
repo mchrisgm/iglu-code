@@ -49,6 +49,7 @@ describe('eventText', () => {
     expect(eventText({ at: '', kind: 'action.start', by: 'Kim Khan' })).toBe('Start asked for by Kim Khan')
     expect(eventText({ at: '', kind: 'action.save_point.delete' })).toBe('Deleting a save point asked for')
     expect(eventText({ at: '', kind: 'action.done', action: 'finish' })).toBe('Finish work finished')
+    expect(eventText({ at: '', kind: 'action.done', action: 'copy' })).toBe('Duplicate finished')
     expect(eventText({ at: '', kind: 'action.pr_update', by: 'Kim Khan' })).toBe('Update from the pull request asked for by Kim Khan')
     expect(eventText({ at: '', kind: 'action.failed', action: 'start', error: 'no room' })).toBe('Start failed: no room')
     expect(eventText({ at: '', kind: 'placement', what: 'pve2: 40% committed after placing it' })).toBe('Placed on pve2: 40% committed after placing it')

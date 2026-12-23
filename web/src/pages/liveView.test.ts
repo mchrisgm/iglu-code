@@ -191,6 +191,7 @@ describe('the events feed', () => {
       [action('igloo.quarantine', 'igloo'), 'alpha was quarantined', '/igloos/7'],
       [action('igloo.legal_hold', 'igloo', 'false'), 'The legal hold on alpha was lifted', '/igloos/7'],
       [action('download.approve', 'download', 'pending'), 'A download from alpha was approved once, and waits for another approver', '/approvals/downloads/7'],
+      [action('duplicate.approve', 'download', 'approved'), 'Duplicating alpha was approved', '/approvals/downloads/7'],
       [action('access_request.decide', 'access_request', 'denied'), 'An access request was refused', '/requests'],
       [action('change_request.propose', 'change_request', 'changePolicy'), 'Change proposed: change a policy', '/admin/changes/7'],
       [action('alert.raise', 'alert', 'high'), 'High alert: alpha', '/admin/alerts/7'],

@@ -15,7 +15,7 @@ import (
 // stay out. A new kind is shown only once it is listed here.
 var TimelineKinds = []string{
 	"action.start", "action.stop", "action.restart", "action.finish", "action.park", "action.autosave",
-	"action.snapshot", "action.save_point.delete", "action.restore", "action.reset", "action.clone", "action.pr_update", "action.delete",
+	"action.snapshot", "action.save_point.delete", "action.restore", "action.reset", "action.clone", "action.copy", "action.pr_update", "action.delete",
 	"action.done", "action.failed", "provision.failed", "agent.enrolled", "settings.edited", "reconcile.fixed",
 	"clone.done", "clone.failed", "recovery.error", "action.runtime.upgrade", "placement", "moved", "action.move_off",
 	"settings.imported", "settings.extensions", "settings.not_saved", "settings.failed", "dotfiles.applied", "dotfiles.failed",

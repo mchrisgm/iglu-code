@@ -4612,6 +4612,7 @@ func (e TemplateStatus) Valid() bool {
 const (
 	ActionAutosave        TimelineEventKind = "action.autosave"
 	ActionClone           TimelineEventKind = "action.clone"
+	ActionCopy            TimelineEventKind = "action.copy"
 	ActionDelete          TimelineEventKind = "action.delete"
 	ActionDone            TimelineEventKind = "action.done"
 	ActionFailed          TimelineEventKind = "action.failed"
@@ -4655,6 +4656,8 @@ func (e TimelineEventKind) Valid() bool {
 	case ActionAutosave:
 		return true
 	case ActionClone:
+		return true
+	case ActionCopy:
 		return true
 	case ActionDelete:
 		return true
@@ -9357,7 +9360,7 @@ type DuplicateChoices struct {
 	// Code Why not, when `may` is false.
 	Code *DuplicateChoicesCode `json:"code,omitempty"`
 
-	// Data The ids of the data sources attached to the igloo. The copy gets them only when they are chosen again.
+	// Data The slugs of the data sources attached to the igloo. The copy gets them only when they are chosen again.
 	Data []string `json:"data"`
 
 	// DiskGb The smallest disk the copy can have.
