@@ -20,6 +20,7 @@ export const holdLabels: [string, string][] = [
   ['shares', 'Igloos you share, or others share with you'],
   ['support_access', 'Support access you have to igloos'],
   ['transfer_offers', 'Igloos offered to you or by you'],
+  ['igloo_exports', 'Full exports of your igloos, or that you made'],
   ['jobs', 'Jobs'],
   ['job_runs', 'Runs of your jobs'],
   ['tutorials', 'Tutorials you started or passed'],

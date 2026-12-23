@@ -17040,6 +17040,155 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/igloos/{igloo}/full-export:
+    post:
+      operationId: exportFullIgloo
+      summary: Export a whole igloo to the export storage.
+      description: |
+        Backs the igloo's disk up to the Proxmox storage in
+        `igloos.export_storage` (spec §25.3), from where it can be imported
+        as a new igloo, here or in another Iglu. Needs `igloos.export_any`
+        for the owner's part of the organisation and a recent sign-in, and
+        the policy field `features.export` of the owner must not be off. A
+        running igloo is stopped meanwhile and starts again. Secrets, network
+        drives and save points are not in the file. The owner is told who
+        exports it and why, and the caller when it is ready.
+
+        403 `export_off`; 409 `no_export_storage`, `export_storage_shared`,
+        `archived`, `busy`, `kept` and `practice`. Audited as
+        `igloo.export`, then `igloo.export_ready` or `igloo.export_failed`.
+      tags: [admin]
+      parameters:
+        - name: igloo
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExportFullIgloo"
+      responses:
+        "202":
+          description: The igloo, `saving`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/exports:
+    get:
+      operationId: listIglooExports
+      summary: The full exports, and what else is on the export storage.
+      description: |
+        Newest first (spec §25.3). Needs `igloos.export_any`. Exports of
+        people behind an information barrier are left out. A `found` file is
+        one that this Iglu has no record of, such as another Iglu's export.
+      tags: [admin]
+      responses:
+        "200":
+          description: The exports.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IglooExports"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/exports/import:
+    post:
+      operationId: importIglooExport
+      summary: Make a new igloo from a full export.
+      description: |
+        The new igloo is `owner`'s and gets the file's disk, a new address,
+        new secrets and its own enrolment (spec §25.3). Its settings are the
+        exported igloo's, cut back to what the owner may have. It gets no
+        shares, sites, jobs or data sources. Needs `igloos.export_any` and a
+        recent sign-in. The owner is told, and so is whoever had the exported
+        igloo.
+
+        A `found` file needs `template_id` and `template_version`, the
+        template build its disk was made from, which has to be registered
+        here for the igloo to enrol. Iglu can't tell whose work such a file
+        holds, so no information barrier is checked for it but the caller's
+        and the new owner's.
+
+        404 `no_export`; 409 `barrier`, `not_active`,
+        `template_not_allowed`, `template_blocked`, `template_gone`,
+        `disk_too_small`, `name_taken`, `igloo_limit`, `running_limit`. 202
+        and the new igloo, queued. `Idempotency-Key` as for create. Audited
+        as `igloo.create`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportIglooExport"
+      responses:
+        "202":
+          description: The new igloo, queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/exports/{export}:
+    delete:
+      operationId: deleteIglooExport
+      summary: Delete a full export and its file.
+      description: |
+        Needs `igloos.export_any` and a recent sign-in. 409 `making`,
+        `in_use` while an igloo is made from it, and `unreachable` while no
+        node can read its storage. Iglu never deletes a file it has no record
+        of. Audited as `igloo.export_delete`.
+      tags: [admin]
+      parameters:
+        - name: export
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: It is gone.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/admin/igloos/{igloo}/transfer:
     post:
       operationId: offerTransferAsAdmin
@@ -20342,7 +20491,7 @@ components:
         kind:
           type: string
           enum: [created, action.start, action.stop, action.restart, action.finish, action.park, action.autosave,
-            action.snapshot, action.save_point.delete, action.restore, action.reset, action.clone, action.copy, action.pr_update, action.delete,
+            action.snapshot, action.save_point.delete, action.restore, action.reset, action.clone, action.copy, action.export, action.pr_update, action.delete,
             action.done, action.failed, provision.failed, agent.enrolled, settings.edited, reconcile.fixed,
             clone.done, clone.failed, recovery.error, action.runtime.upgrade, placement, moved, action.move_off,
             settings.imported, settings.extensions, settings.not_saved, settings.failed, dotfiles.applied, dotfiles.failed, alert.raised,
@@ -21184,7 +21333,7 @@ components:
           description: Whether the caller can export the work folder now.
         code:
           type: string
-          enum: [export_off, export_admin_only, not_running, quarantined, already_asked]
+          enum: [export_off, export_admin_only, not_running, already_asked]
           description: Why not, when `may` is false.
         why:
           type: string
@@ -21192,6 +21341,140 @@ components:
         as_admin:
           type: boolean
           description: The caller acts as an admin, with a reason and a fresh sign-in, and the owner is told.
+        full:
+          $ref: "#/components/schemas/FullExportChoice"
+    FullExportChoice:
+      type: object
+      description: |
+        Whether the caller can export the whole igloo. Only there for people
+        with `igloos.export_any` over its owner.
+      additionalProperties: false
+      required: [may, stops]
+      properties:
+        may:
+          type: boolean
+        why:
+          type: string
+          description: Why not, when `may` is false.
+        stops:
+          type: boolean
+          description: The igloo runs, so it is stopped while its disk is copied.
+    ExportFullIgloo:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Why the igloo is exported. Its owner reads it.
+    IglooExports:
+      type: object
+      additionalProperties: false
+      required: [storage, exports, unreachable_nodes]
+      properties:
+        storage:
+          type: string
+          description: Where new exports go; empty while they are off.
+        problem:
+          type: string
+          description: Why no export can be made now.
+        exports:
+          type: array
+          items:
+            $ref: "#/components/schemas/IglooExport"
+        unreachable_nodes:
+          type: array
+          items: {type: string}
+          description: Nodes whose exports could not be listed.
+    IglooExport:
+      type: object
+      additionalProperties: false
+      required: [status, file, node, bytes, at, note]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Not there for a `found` file.
+        status:
+          type: string
+          enum: [making, ready, failed, gone, unreachable, found]
+          description: |
+            `gone`: its file was removed from the storage. `unreachable`: no
+            node could read its storage. `found`: this Iglu has no record of
+            the file.
+        igloo:
+          type: string
+          description: The name the igloo had.
+        owner:
+          $ref: "#/components/schemas/NamedRef"
+        by:
+          $ref: "#/components/schemas/NamedRef"
+        reason:
+          type: string
+        problem:
+          type: string
+          description: Why it failed.
+        template:
+          type: string
+          description: The template build it is made from, such as `base 2026.12.1`.
+        disk_gb:
+          type: integer
+        file:
+          type: string
+          description: Its Proxmox volume id; empty until it is made.
+        node:
+          type: string
+        bytes:
+          type: integer
+          format: int64
+        at:
+          type: string
+          format: date-time
+          description: When it was asked for, or the time of a `found` file.
+        note:
+          type: string
+          description: What Proxmox keeps with the file.
+    ImportIglooExport:
+      type: object
+      additionalProperties: false
+      required: [file, node, owner, name, reason]
+      properties:
+        file:
+          type: string
+          minLength: 1
+          maxLength: 500
+        node:
+          type: string
+          minLength: 1
+          maxLength: 100
+        owner:
+          type: string
+          format: uuid
+          description: Whose igloo it becomes.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Why it is imported. The new owner reads it, and so does whoever had the exported igloo.
+        template_id:
+          type: string
+          maxLength: 100
+          description: For a `found` file alone.
+        template_version:
+          type: string
+          maxLength: 100
+          description: For a `found` file alone.
+        disk_gb:
+          type: integer
+          minimum: 1
+          maximum: 100000
+          description: The disk to give the igloo of a `found` file, which must hold the disk in the file. Left out, it is the owner's default.
     ExportWork:
       type: object
       additionalProperties: false
@@ -23254,7 +23537,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [igloo_storage, backup_storage, archive_storage, drives, folder, database, other]
+          enum: [igloo_storage, backup_storage, archive_storage, export_storage, drives, folder, database, other]
           description: "`other` is a folder that was checked and is none of Iglu's."
         name:
           type: string
@@ -28520,7 +28803,7 @@ components:
       properties:
         code:
           type: string
-          enum: [legal_hold, investigation, open_alert, active_igloo, break_glass, group_owner, project_owner]
+          enum: [legal_hold, investigation, open_alert, igloo_export, active_igloo, break_glass, group_owner, project_owner]
         name:
           type: string
           description: The igloo, group or project it concerns.

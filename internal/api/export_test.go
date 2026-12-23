@@ -62,7 +62,7 @@ func TestAnOwnerExportsTheirWorkOnceSomeoneApproves(t *testing.T) {
 		len(got.Findings) != 1 || got.Findings[0].File != "results/curve.py" {
 		t.Fatalf("ready %+v", got)
 	}
-	if c := decode[ExportChoices](t, call(s, http.MethodGet, at, bob)); c.May || deref(c.Code) != ExportChoicesCodeAlreadyAsked {
+	if c := decode[ExportChoices](t, call(s, http.MethodGet, at, bob)); c.May || deref(c.Code) != AlreadyAsked {
 		t.Errorf("Bob's choices while he waits: %+v", c)
 	}
 	if rec := send(s, http.MethodPost, at, `{"reason":"again"}`, bob); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "already_asked" {

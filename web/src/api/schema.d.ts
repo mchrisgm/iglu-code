@@ -10093,6 +10093,119 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/igloos/{igloo}/full-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Export a whole igloo to the export storage.
+         * @description Backs the igloo's disk up to the Proxmox storage in
+         *     `igloos.export_storage` (spec §25.3), from where it can be imported
+         *     as a new igloo, here or in another Iglu. Needs `igloos.export_any`
+         *     for the owner's part of the organisation and a recent sign-in, and
+         *     the policy field `features.export` of the owner must not be off. A
+         *     running igloo is stopped meanwhile and starts again. Secrets, network
+         *     drives and save points are not in the file. The owner is told who
+         *     exports it and why, and the caller when it is ready.
+         *
+         *     403 `export_off`; 409 `no_export_storage`, `export_storage_shared`,
+         *     `archived`, `busy`, `kept` and `practice`. Audited as
+         *     `igloo.export`, then `igloo.export_ready` or `igloo.export_failed`.
+         */
+        post: operations["exportFullIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The full exports, and what else is on the export storage.
+         * @description Newest first (spec §25.3). Needs `igloos.export_any`. Exports of
+         *     people behind an information barrier are left out. A `found` file is
+         *     one that this Iglu has no record of, such as another Iglu's export.
+         */
+        get: operations["listIglooExports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/exports/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a new igloo from a full export.
+         * @description The new igloo is `owner`'s and gets the file's disk, a new address,
+         *     new secrets and its own enrolment (spec §25.3). Its settings are the
+         *     exported igloo's, cut back to what the owner may have. It gets no
+         *     shares, sites, jobs or data sources. Needs `igloos.export_any` and a
+         *     recent sign-in. The owner is told, and so is whoever had the exported
+         *     igloo.
+         *
+         *     A `found` file needs `template_id` and `template_version`, the
+         *     template build its disk was made from, which has to be registered
+         *     here for the igloo to enrol. Iglu can't tell whose work such a file
+         *     holds, so no information barrier is checked for it but the caller's
+         *     and the new owner's.
+         *
+         *     404 `no_export`; 409 `barrier`, `not_active`,
+         *     `template_not_allowed`, `template_blocked`, `template_gone`,
+         *     `disk_too_small`, `name_taken`, `igloo_limit`, `running_limit`. 202
+         *     and the new igloo, queued. `Idempotency-Key` as for create. Audited
+         *     as `igloo.create`.
+         */
+        post: operations["importIglooExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/exports/{export}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a full export and its file.
+         * @description Needs `igloos.export_any` and a recent sign-in. 409 `making`,
+         *     `in_use` while an igloo is made from it, and `unreachable` while no
+         *     node can read its storage. Iglu never deletes a file it has no record
+         *     of. Audited as `igloo.export_delete`.
+         */
+        delete: operations["deleteIglooExport"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/igloos/{igloo}/transfer": {
         parameters: {
             query?: never;
@@ -11900,7 +12013,7 @@ export interface components {
             /** Format: date-time */
             at: string;
             /** @enum {string} */
-            kind: "created" | "action.start" | "action.stop" | "action.restart" | "action.finish" | "action.park" | "action.autosave" | "action.snapshot" | "action.save_point.delete" | "action.restore" | "action.reset" | "action.clone" | "action.copy" | "action.pr_update" | "action.delete" | "action.done" | "action.failed" | "provision.failed" | "agent.enrolled" | "settings.edited" | "reconcile.fixed" | "clone.done" | "clone.failed" | "recovery.error" | "action.runtime.upgrade" | "placement" | "moved" | "action.move_off" | "settings.imported" | "settings.extensions" | "settings.not_saved" | "settings.failed" | "dotfiles.applied" | "dotfiles.failed" | "alert.raised" | "setup.step_ended" | "setup.done" | "setup.extensions" | "action.transfer" | "transfer.offered" | "transfer.accepted" | "transfer.declined" | "transfer.withdrawn" | "transfer.expired";
+            kind: "created" | "action.start" | "action.stop" | "action.restart" | "action.finish" | "action.park" | "action.autosave" | "action.snapshot" | "action.save_point.delete" | "action.restore" | "action.reset" | "action.clone" | "action.copy" | "action.export" | "action.pr_update" | "action.delete" | "action.done" | "action.failed" | "provision.failed" | "agent.enrolled" | "settings.edited" | "reconcile.fixed" | "clone.done" | "clone.failed" | "recovery.error" | "action.runtime.upgrade" | "placement" | "moved" | "action.move_off" | "settings.imported" | "settings.extensions" | "settings.not_saved" | "settings.failed" | "dotfiles.applied" | "dotfiles.failed" | "alert.raised" | "setup.step_ended" | "setup.done" | "setup.extensions" | "action.transfer" | "transfer.offered" | "transfer.accepted" | "transfer.declined" | "transfer.withdrawn" | "transfer.expired";
             /** @description Who asked, for an action, a settings edit or a transfer offer, or who took the igloo over. */
             by?: string;
             /** @description The action that a done or failed event ends. */
@@ -12448,11 +12561,90 @@ export interface components {
              * @description Why not, when `may` is false.
              * @enum {string}
              */
-            code?: "export_off" | "export_admin_only" | "not_running" | "quarantined" | "already_asked";
+            code?: "export_off" | "export_admin_only" | "not_running" | "already_asked";
             /** @description The same in words. */
             why?: string;
             /** @description The caller acts as an admin, with a reason and a fresh sign-in, and the owner is told. */
             as_admin: boolean;
+            full?: components["schemas"]["FullExportChoice"];
+        };
+        /**
+         * @description Whether the caller can export the whole igloo. Only there for people
+         *     with `igloos.export_any` over its owner.
+         */
+        FullExportChoice: {
+            may: boolean;
+            /** @description Why not, when `may` is false. */
+            why?: string;
+            /** @description The igloo runs, so it is stopped while its disk is copied. */
+            stops: boolean;
+        };
+        ExportFullIgloo: {
+            /** @description Why the igloo is exported. Its owner reads it. */
+            reason: string;
+        };
+        IglooExports: {
+            /** @description Where new exports go; empty while they are off. */
+            storage: string;
+            /** @description Why no export can be made now. */
+            problem?: string;
+            exports: components["schemas"]["IglooExport"][];
+            /** @description Nodes whose exports could not be listed. */
+            unreachable_nodes: string[];
+        };
+        IglooExport: {
+            /**
+             * Format: uuid
+             * @description Not there for a `found` file.
+             */
+            id?: string;
+            /**
+             * @description `gone`: its file was removed from the storage. `unreachable`: no
+             *     node could read its storage. `found`: this Iglu has no record of
+             *     the file.
+             * @enum {string}
+             */
+            status: "making" | "ready" | "failed" | "gone" | "unreachable" | "found";
+            /** @description The name the igloo had. */
+            igloo?: string;
+            owner?: components["schemas"]["NamedRef"];
+            by?: components["schemas"]["NamedRef"];
+            reason?: string;
+            /** @description Why it failed. */
+            problem?: string;
+            /** @description The template build it is made from, such as `base 2026.12.1`. */
+            template?: string;
+            disk_gb?: number;
+            /** @description Its Proxmox volume id; empty until it is made. */
+            file: string;
+            node: string;
+            /** Format: int64 */
+            bytes: number;
+            /**
+             * Format: date-time
+             * @description When it was asked for, or the time of a `found` file.
+             */
+            at: string;
+            /** @description What Proxmox keeps with the file. */
+            note: string;
+        };
+        ImportIglooExport: {
+            file: string;
+            node: string;
+            /**
+             * Format: uuid
+             * @description Whose igloo it becomes.
+             */
+            owner: string;
+            name: string;
+            /** @description Why it is imported. The new owner reads it, and so does whoever had the exported igloo. */
+            reason: string;
+            /** @description For a `found` file alone. */
+            template_id?: string;
+            /** @description For a `found` file alone. */
+            template_version?: string;
+            /** @description The disk to give the igloo of a `found` file, which must hold the disk in the file. Left out, it is the owner's default. */
+            disk_gb?: number;
         };
         ExportWork: {
             /** @description Why the work needs to leave the igloo. The approvers read it, or the owner when an admin exports. */
@@ -13866,7 +14058,7 @@ export interface components {
              * @description `other` is a folder that was checked and is none of Iglu's.
              * @enum {string}
              */
-            kind: "igloo_storage" | "backup_storage" | "archive_storage" | "drives" | "folder" | "database" | "other";
+            kind: "igloo_storage" | "backup_storage" | "archive_storage" | "export_storage" | "drives" | "folder" | "database" | "other";
             name: string;
             /** @description The node of a storage, the path of a folder of Iglu's, or the host of the database. Empty when no node has the storage. */
             where: string;
@@ -17277,7 +17469,7 @@ export interface components {
         /** @description Something that stops an erasure until someone deals with it. */
         ErasureBlocker: {
             /** @enum {string} */
-            code: "legal_hold" | "investigation" | "open_alert" | "active_igloo" | "break_glass" | "group_owner" | "project_owner";
+            code: "legal_hold" | "investigation" | "open_alert" | "igloo_export" | "active_igloo" | "break_glass" | "group_owner" | "project_owner";
             /** @description The igloo, group or project it concerns. */
             name?: string;
             message: string;
@@ -33944,6 +34136,121 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    exportFullIgloo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                igloo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportFullIgloo"];
+            };
+        };
+        responses: {
+            /** @description The igloo, `saving`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listIglooExports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The exports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IglooExports"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    importIglooExport: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportIglooExport"];
+            };
+        };
+        responses: {
+            /** @description The new igloo, queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteIglooExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                export: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     offerTransferAsAdmin: {

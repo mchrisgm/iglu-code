@@ -25,19 +25,33 @@ type exporting struct {
 	no *refused
 }
 
+var exportOff = refused{status: http.StatusForbidden, body: Error{Error: "export_off",
+	Message: "Exporting is off for this igloo: its settings or its owner's policies don't let whole folders leave it."}}
+
+// exportLevel is off, admin_only or approval, for the work folder and for the
+// whole igloo alike.
+func (s *Server) exportLevel(ctx context.Context, ig igloos.Igloo) (string, error) {
+	ents, err := s.entitlements.For(ctx, ig.OwnerID.String()) // features.export is off there unless plain downloads are on (§5.3)
+	if err != nil {
+		return "", err
+	}
+	level := entitled[string](ents, "features.export")
+	if level != "admin_only" && level != "approval" || downloads.LevelOf(ig.SettingsJson) != "on" {
+		level = "off"
+	}
+	return level, nil
+}
+
 // exportRights says who may export an igloo's work: people with
 // igloos.support_access unless it is off, and its owner under approval.
 func (s *Server) exportRights(ctx context.Context, session identity.Session, ig igloos.Igloo) (exporting, error) {
-	ents, err := s.entitlements.For(ctx, ig.OwnerID.String()) // features.export is off there unless plain downloads are on (§5.3)
+	level, err := s.exportLevel(ctx, ig)
 	if err != nil {
 		return exporting{}, err
 	}
-	e, mine := exporting{level: entitled[string](ents, "features.export")}, ig.OwnerID.String() == session.UserID
-	forbid := func(code, message string) *refused {
-		return &refused{status: http.StatusForbidden, body: Error{Error: code, Message: message}}
-	}
-	if e.level != "admin_only" && e.level != "approval" || downloads.LevelOf(ig.SettingsJson) != "on" {
-		e.level, e.no = "off", forbid("export_off", "Exporting is off for this igloo: its settings or its owner's policies don't let whole folders leave it.")
+	e, mine := exporting{level: level}, ig.OwnerID.String() == session.UserID
+	if level == "off" {
+		e.no = &exportOff
 		return e, nil
 	}
 	if !mine || e.level != "approval" {
@@ -46,7 +60,7 @@ func (s *Server) exportRights(ctx context.Context, session identity.Session, ig 
 			return e, err
 		}
 		if e.staff = true; !may {
-			e.no = forbid("export_admin_only", "Only an admin with igloos.support_access can export this igloo's work.")
+			e.no = &refused{status: http.StatusForbidden, body: Error{Error: "export_admin_only", Message: "Only an admin with igloos.support_access can export this igloo's work."}}
 			return e, nil
 		}
 	}
@@ -63,6 +77,9 @@ func (s *Server) GetExportChoices(ctx context.Context, request GetExportChoicesR
 		return notSignedIn, nil
 	}
 	ig, see, _, err := s.iglooFor(ctx, session, request.Id.String(), "igloos.support_access")
+	if err == nil && !see {
+		ig, see, _, err = s.iglooFor(ctx, session, request.Id.String(), "igloos.export_any")
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -84,6 +101,18 @@ func (s *Server) GetExportChoices(ctx context.Context, request GetExportChoicesR
 	out := GetExportChoices200JSONResponse{Level: ExportChoicesLevel(e.level), May: e.no == nil, AsAdmin: e.staff}
 	if e.no != nil {
 		out.Code, out.Why = new(ExportChoicesCode(e.no.body.Error)), &e.no.body.Message
+	}
+	if _, may, err := s.asAdmin(ctx, session, ig, "igloos.export_any"); err != nil {
+		return nil, err
+	} else if may {
+		no, err := s.fullExport(ctx, ig)
+		if err != nil {
+			return nil, err
+		}
+		out.Full = &FullExportChoice{May: no == nil, Stops: ig.Status == "running"}
+		if no != nil {
+			out.Full.Why = &no.body.Message
+		}
 	}
 	return out, nil
 }
