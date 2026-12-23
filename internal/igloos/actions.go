@@ -267,7 +267,7 @@ func (s *Service) start(ctx context.Context, ig Igloo, up bool) error {
 		return err
 	}
 	if ig.WorkspaceKind == KindWindowsVM {
-		if err := s.setDesktop(ctx, ig.ID, ig.SettingsJson, agent); err != nil {
+		if err := s.setDesktop(ctx, ig.ID, agent); err != nil {
 			return err
 		}
 	}

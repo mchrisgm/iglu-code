@@ -244,3 +244,7 @@ SELECT name FROM groups WHERE id IN (SELECT member_groups_of(sqlc.arg(person)::u
 -- What the template's igloos are: one kind, or none when there is no such
 -- template.
 SELECT DISTINCT kind FROM templates WHERE id = @id;
+
+-- name: IglooHadAdmin :one
+-- Whether the user of a Windows igloo was an administrator of it before.
+SELECT had_admin FROM igloos WHERE id = @id;

@@ -1003,6 +1003,7 @@ type Igloo struct {
 	ProgramsPoint        pgtype.Text
 	AgentRolledBack      bool
 	WaitGpu              string
+	HadAdmin             bool
 }
 
 type IglooDefinition struct {

@@ -39,7 +39,7 @@ func Choose(src Source, mode string, opts []Option, grants []Grant, g Guardrails
 		if o.RequiresApproval != "none" || modeRank[o.Mode] < modeRank[mode] {
 			continue
 		}
-		u := o.Unmet(ig)
+		u := append(notInMachine(ig, src, o.AuthMode, o.Subpaths), o.Unmet(ig)...)
 		if len(u) == 0 {
 			from := o.From
 			return Use{Mode: mode, AuthMode: o.AuthMode, Subpaths: o.Subpaths, Rule: &from}, nil
@@ -52,7 +52,7 @@ func Choose(src Source, mode string, opts []Option, grants []Grant, g Guardrails
 		if gr.Source != src.Slug || modeRank[gr.Mode] < modeRank[mode] || !Usable(gr, src, opts) {
 			continue
 		}
-		u := grantUnmet(src, gr, opts, g, ig)
+		u := append(notInMachine(ig, src, gr.AuthMode, gr.Subpaths), grantUnmet(src, gr, opts, g, ig)...)
 		if len(u) == 0 {
 			return Use{Mode: mode, AuthMode: gr.AuthMode, Subpaths: gr.Subpaths, Grant: &grants[i]}, nil
 		}

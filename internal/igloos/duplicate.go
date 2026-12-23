@@ -199,7 +199,7 @@ func (s *Service) Duplicate(ctx context.Context, src Igloo, savePoint string, st
 	}
 	n := NewIgloo{
 		Owner: src.OwnerID.String(), Description: "Copy of " + src.Name, Template: src.TemplateID, TemplateVersion: src.TemplateVersion,
-		Providers: src.ScmProviders, SetupFrom: src.ID.String(),
+		Providers: src.ScmProviders, SetupFrom: src.ID.String(), HadAdmin: hadAdmin(src),
 		Copy: &CopyOf{Igloo: src.ID.String(), Name: src.Name, SavePoint: savePoint, Stop: stop && savePoint == ""},
 	}
 	// Iglu writes these columns as JSON of these shapes.

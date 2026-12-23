@@ -1139,7 +1139,7 @@ Extension allowlist. The extensions that may be installed in allowlist mode, by 
 
 ### `features.sudo`
 
-Administrator rights in the igloo. Whether the person may run commands as root (sudo) inside their igloo.
+Administrator rights in the igloo. Whether the person may run commands as root (sudo) inside their igloo. In a Windows igloo it rules out data sources that sign in with a shared account, for good.
 
 | | |
 |---|---|

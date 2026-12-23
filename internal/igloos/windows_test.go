@@ -115,6 +115,39 @@ func TestAWindowsIglooMayReachTheActivationServer(t *testing.T) {
 
 // The agent keeps what it is given in memory only, so it lacks all of it when
 // Windows starts again by itself.
+// Rights that were taken away stay away, and so do shared accounts from a disk
+// that an administrator may have changed.
+func TestAFormerAdministratorIsRemembered(t *testing.T) {
+	ctx := context.Background()
+	d := &dialled{}
+	f, id := builtWindows(t, d)
+	f.exec(t, `UPDATE igloos SET settings_json = settings_json || '{"igloos.disk_gb": 100}' WHERE id = $1`, id)
+	n := f.asked(t, id, "", false)
+	n.Name = "clean"
+	if made, _ := f.duplicated(t, n); f.get(t, id).HadAdmin || made.Status != "starting" || made.HadAdmin {
+		t.Fatalf("nobody was an administrator: %s (%s), %t", made.Status, made.Error, made.HadAdmin)
+	}
+
+	f.exec(t, `UPDATE igloos SET settings_json = settings_json || '{"features.sudo": true}' WHERE id = $1`, id)
+	open := f.get(t, id) // as a desktop that is open keeps it
+	if n := f.asked(t, id, "", false); !n.HadAdmin {
+		t.Error("a copy of an administrator's igloo passes for clean")
+	}
+	f.exec(t, `UPDATE igloos SET settings_json = settings_json || '{"features.sudo": false}' WHERE id = $1`, id)
+	if err := f.RenewDesktop(ctx, open); err != nil {
+		t.Fatal(err)
+	}
+	if last := d.desktops[len(d.desktops)-1]; last.Sudo {
+		t.Error("a new password gave the rights back")
+	}
+	if !f.get(t, id).HadAdmin {
+		t.Error("the igloo passes for clean once the rights are taken away")
+	}
+	if made, _ := f.duplicated(t, f.asked(t, id, "", false)); !made.HadAdmin {
+		t.Error("so does its copy")
+	}
+}
+
 func TestADesktopThatLostItsPartsGetsThemAgain(t *testing.T) {
 	ctx := context.Background()
 	d := &dialled{desktop: &agentapi.DesktopState{}}

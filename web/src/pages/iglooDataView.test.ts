@@ -72,6 +72,13 @@ describe('the dialog’s data', () => {
     expect(unmetBy(option('read'), { ...admin, settings: {} })).toEqual([])
     expect(unmetBy(option('read'), { ...admin, kind: 'vm_linux' })).toEqual([])
   })
+  it('keeps a shared account that may open some folders only out of Windows', () => {
+    const some = { ...option('read'), subpaths: ['\\Quant'] }
+    const windows = { template: 'windows-11', kind: 'vm_windows' as const, recorded: true, settings: {} }
+    expect(unmetBy(some, windows)).toHaveLength(1)
+    expect(unmetBy({ ...some, auth_mode: 'user_password' }, windows)).toEqual([])
+    expect(unmetBy(some, { ...windows, kind: 'lxc' })).toEqual([])
+  })
   it('says which drives a kind of igloo cannot have', () => {
     expect(['smb', 'nfs', 'postgres'].map((t) => !!neverIn(t as MySource['type'], 'lxc'))).toEqual([false, false, false])
     expect(['smb', 'nfs', 'postgres'].map((t) => !!neverIn(t as MySource['type'], 'vm_linux'))).toEqual([true, true, false])

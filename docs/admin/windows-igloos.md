@@ -138,8 +138,10 @@ always possible, as with everything people can see.
 
 People are standard users of Windows, unless `features.sudo` is on. As an administrator someone can read
 every credential in the igloo, including those of data sources that sign in with a [service
-account](data-sources.md). So Iglu does not attach such a source to a Windows igloo with administrator rights. Sources that sign in as the
-person themselves work either way.
+account](data-sources.md). So Iglu does not attach such a source to a Windows igloo with administrator rights, nor to
+one that had them before, because a program that was installed then may still be there. Turning the setting off or
+resetting the igloo does not change that: the person needs a new igloo. Sources that sign in as the person
+themselves work either way.
 
 ### Data
 
@@ -148,8 +150,10 @@ People attach sources as in a Linux igloo:
 - **Databases** are ODBC data sources of Windows, with names that start with `IGLU_`. Excel lists them under
   **Get Data → From Other Sources → From ODBC**. Python and R take the same names.
 - **Network drives** (SMB) are connected by the igloo itself, as drives from `Z:` backwards. NFS is not
-  offered. A drive that is attached for reading is read-only only if its account may only read. Give such
-  sources an account with no more rights than that.
+  offered. Windows signs the person's whole session in to the file server, so with a service account they can
+  open everything there that the account can, and write where it can. Give such sources an account with no
+  more rights than that. A source that allows only some folders of its share is not attached to a
+  Windows igloo with a service account.
 - **APIs and object storage** work through `iglu-data`, as [everywhere](data-sources.md).
 
 ## Recording

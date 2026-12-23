@@ -514,7 +514,7 @@ func TestAVirtualMachineIsExportedAndImported(t *testing.T) {
 		t.Fatal(err)
 	}
 	ig := f.get(t, made.ID)
-	if ig.Status != "starting" || ig.WorkspaceKind != KindLinuxVM || ig.ProgramsPoint.Valid {
+	if ig.Status != "starting" || ig.WorkspaceKind != KindLinuxVM || ig.ProgramsPoint.Valid || !ig.HadAdmin {
 		t.Fatalf("the import is a %s, %s (%s)", ig.WorkspaceKind, ig.Status, ig.Error)
 	}
 	if c := f.guest(t, made.ID); !c.VM || c.Config.Get("name") != "iglu-again" || c.Status != "running" {

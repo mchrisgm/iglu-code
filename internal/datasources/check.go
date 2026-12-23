@@ -156,6 +156,11 @@ func (c *Checker) For(ctx context.Context, owner, iglooID, template string, sett
 		if practice, err = c.Access.Practice(ctx, iglooID); err != nil {
 			return Check{}, err
 		}
+		if ig.Kind == entitlements.KindWindowsVM {
+			if ig.HadAdmin, err = c.Access.hadAdmin(ctx, iglooID); err != nil {
+				return Check{}, err
+			}
+		}
 	}
 	practiceView(&v, practice, GuardrailsFrom(c.Decode))
 	return Check{View: v, Igloo: ig, Owner: owner, IglooID: iglooID}, nil
@@ -260,32 +265,38 @@ func (c *Checker) Choose(ctx context.Context, ch Check, slug, mode string) (Sour
 		grants = append(grants, g)
 	}
 	use, no := Choose(src, mode, ch.Options[slug], grants, GuardrailsFrom(c.Decode), ig)
-	if why := notInMachine(ig, src, use); no == nil && why != "" {
-		return src, Use{}, &Refusal{Code: "blocked", Unmet: []string{why}}, nil
-	}
 	return src, use, no, nil
 }
 
 // Why a virtual machine cannot have a source. iglu-hostd mounts drives on the
 // node and binds them into containers; Windows connects them itself. An
-// administrator of Windows can read any password that is kept in it, so a shared
-// account's never goes there (spec §12.18).
+// administrator of Windows can read any password that is kept in it, and can
+// leave a program behind that goes on doing so, so a shared account's never goes
+// there (spec §12.18). Windows signs the whole session in to a file server, which
+// is then open as far as the account's rights go.
 const (
 	NoMachineDrives = "Network drives cannot be used in a Linux virtual machine yet, only in a container or in Windows"
 	NoWindowsNFS    = "NFS drives cannot be used in Windows"
 	NoWindowsAdmin  = "Not in a Windows igloo with administrator rights, as it signs in with a shared account"
+	NoWindowsAfter  = "Not in a Windows igloo that had administrator rights before, as it signs in with a shared account: make a new igloo for it"
+	NoWindowsFolder = "Not in Windows, as only some of its folders are allowed and its shared account opens the others there too"
 )
 
-func notInMachine(ig Igloo, src Source, use Use) string {
+func notInMachine(ig Igloo, src Source, authMode string, subpaths []string) []string {
+	shared := ig.Kind == entitlements.KindWindowsVM && authMode == "service"
 	switch {
 	case ig.Kind == entitlements.KindLinuxVM && IsDrive(src.Type):
-		return NoMachineDrives
+		return []string{NoMachineDrives}
 	case ig.Kind == entitlements.KindWindowsVM && src.Type == "nfs":
-		return NoWindowsNFS
-	case ig.Kind == entitlements.KindWindowsVM && ig.Sudo && use.AuthMode == "service":
-		return NoWindowsAdmin
+		return []string{NoWindowsNFS}
+	case shared && ig.Sudo:
+		return []string{NoWindowsAdmin}
+	case shared && ig.HadAdmin:
+		return []string{NoWindowsAfter}
+	case shared && src.Type == "smb" && len(subpaths)+len(src.Config.SubpathsAllowed) > 0:
+		return []string{NoWindowsFolder}
 	}
-	return ""
+	return nil
 }
 
 // StatusOf is an attachment's status as Choose last answered: attached, or

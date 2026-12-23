@@ -341,9 +341,10 @@ type Igloo struct {
 	// still bound at a start, closed (spec §8.4).
 	AnyHours bool
 	// Kind is what the igloo is, as entitlements.KindWindowsVM; "" is a
-	// container. Sudo is whether its user is an administrator.
-	Kind string
-	Sudo bool
+	// container. Sudo is whether its user is an administrator, and HadAdmin
+	// whether they were one before in a Windows igloo.
+	Kind           string
+	Sudo, HadAdmin bool
 }
 
 var (

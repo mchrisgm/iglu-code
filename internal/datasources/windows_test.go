@@ -38,12 +38,16 @@ func TestAWindowsIglooConnectsItsOwnDrives(t *testing.T) {
 		return src
 	}
 	research := add("research", Draft{Type: "smb", AuthModes: []string{"service"}, Secrets: SecretRefs{Read: "research-svc"},
-		Config: Config{UNC: `\\10.20.1.5\research`, Domain: "FIRM", SubpathsAllowed: []string{`\Quant`, `\Rates\Daily`}}})
+		Config: Config{UNC: `\\10.20.1.5\research`, Domain: "FIRM"}})
+	folders := Config{UNC: `\\10.20.1.5\desks`, Domain: "FIRM", SubpathsAllowed: []string{`\Quant`, `\Rates\Daily`}}
+	add("desks", Draft{Type: "smb", AuthModes: []string{"service", "user_password"}, Secrets: SecretRefs{Read: "research-svc"}, Config: folders})
+	add("rates", Draft{Type: "smb", AuthModes: []string{"service"}, Secrets: SecretRefs{Read: "research-svc"}, Config: Config{UNC: `\\10.20.1.5\rates`, SubpathsAllowed: []string{`\Daily`}}})
 	add("archive", Draft{Type: "nfs", AuthModes: []string{"anonymous"}, Config: Config{Server: "10.20.1.6", Export: "/archive"}})
 	add("prices", Draft{Type: "postgres", AuthModes: []string{"service"}, Secrets: SecretRefs{Read: "research-svc"}, Config: Config{Host: "10.20.1.7", Database: "p"}})
 	c := &Checker{Catalog: catalog, Access: NewAccess(pool), Decode: func(string, any) error { return errors.New("unset") },
 		Fields: held(`[{"source":"slug:research","mode":"read","auth_mode":"service","conditions":{"require_command_audit":true}},
-			{"source":"slug:archive","mode":"read","auth_mode":"anonymous"}, {"source":"slug:prices","mode":"read","auth_mode":"service"}]`)}
+			{"source":"slug:archive","mode":"read","auth_mode":"anonymous"}, {"source":"slug:prices","mode":"read","auth_mode":"service"},
+			{"source":"slug:desks","mode":"read","auth_mode":"service"}, {"source":"slug:desks","mode":"read","auth_mode":"user_password"}, {"source":"slug:rates","mode":"read","auth_mode":"service"}]`)}
 
 	recorded := map[string]json.RawMessage{"audit.session_recording": []byte(`"on"`)}
 	admin := map[string]json.RawMessage{"audit.session_recording": []byte(`"on"`), "features.sudo": []byte("true")}
@@ -59,6 +63,10 @@ func TestAWindowsIglooConnectsItsOwnDrives(t *testing.T) {
 		{"prices", "windows-11", admin, NoWindowsAdmin}, // as every other shared account
 		{"prices", "windows-11", nil, ""},
 		{"prices", "base", admin, ""},
+		// Windows would open the whole share, and more, to a shared account.
+		{"rates", "windows-11", nil, NoWindowsFolder},
+		{"rates", "base", nil, ""},
+		{"desks", "windows-11", admin, ""}, // the person's own rule for it
 		{"archive", "windows-11", nil, NoWindowsNFS},
 		{"archive", "base", nil, ""},
 	} {
@@ -100,8 +108,11 @@ func TestAWindowsIglooConnectsItsOwnDrives(t *testing.T) {
 		t.Errorf("opens %v; %s %q", reach.To, at.Status, at.StatusReason)
 	}
 	set := reach.File.Settings
-	if set["unc"] != "//10.20.1.5/research" || set["paths"] != "/Quant|/Rates/Daily" || set["domain"] != "FIRM" {
+	if set["unc"] != "//10.20.1.5/research" || set["paths"] != "" || set["domain"] != "FIRM" {
 		t.Errorf("settings %v", set)
+	}
+	if f := fileOf(Source{Type: "smb", Config: folders}, Use{}, "vm_windows"); f.Settings["paths"] != "/Quant|/Rates/Daily" {
+		t.Errorf("folders %v", f.Settings)
 	}
 	// What its agent says went wrong is shown, and stays while it is silent.
 	const problem = "R: The network path was not found."
@@ -122,6 +133,17 @@ func TestAWindowsIglooConnectsItsOwnDrives(t *testing.T) {
 	}
 	if _, err := b.Issue(ctx, who, "research", "connect"); !errors.Is(err, errDrive) {
 		t.Errorf("a program in the igloo got %v", err)
+	}
+	// Whoever was its administrator may have left something behind that reads passwords.
+	exec("UPDATE igloos SET had_admin = true WHERE id = $1", igloo)
+	if _, err := b.Issue(ctx, who, "research", agentapi.DriveMountPurpose); err == nil {
+		t.Error("a former administrator's igloo got a shared account")
+	}
+	if reach, _, err := d.Deliver(ctx, igloo, olga, "windows-11", recorded, map[string]DriveState{}); err != nil || len(reach) != 0 {
+		t.Errorf("opens %+v, %v", reach, err)
+	}
+	if at, err := c.Access.Attachments(ctx, igloo); err != nil || at[0].Status != "blocked" || at[0].StatusReason != NoWindowsAfter+"." {
+		t.Errorf("%+v, %v", at, err)
 	}
 	// In a container the node signs in, so an igloo has no use for the password.
 	exec("UPDATE templates SET kind = 'lxc'")

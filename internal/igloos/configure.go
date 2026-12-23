@@ -137,7 +137,7 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 
 	if row.WorkspaceKind == KindWindowsVM {
 		err = b.do(ctx, "desktop", "Preparing the desktop", func() error {
-			return svc.setDesktop(ctx, row.ID, row.SettingsJson, agent)
+			return svc.setDesktop(ctx, row.ID, agent)
 		})
 	} else { // before code-server starts with the igloo's settings (spec §26.1)
 		err = svc.bringSettings(ctx, row, agent)

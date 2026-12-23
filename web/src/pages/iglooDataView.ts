@@ -132,13 +132,16 @@ export type Making = { template: string; kind: WorkspaceKind; recorded: boolean;
  * worked out as the server does for the settings the dialog sets; the rest
  * are said in words. The server checks them all again on Create.
  */
-export function unmetBy({ conditions, auth_mode }: Pick<Option, 'conditions' | 'auth_mode'>, { template, kind, recorded, settings }: Making): Unmet[] {
+export function unmetBy({ conditions, auth_mode, subpaths }: Pick<Option, 'conditions' | 'auth_mode' | 'subpaths'>, { template, kind, recorded, settings }: Making): Unmet[] {
   const out: Unmet[] = []
   if (kind === 'vm_windows' && auth_mode === 'service' && settings['features.sudo'] === true) {
     out.push({
       text: 'It signs in with a shared account, which an administrator of a Windows igloo could read.',
       fix: { key: 'features.sudo', value: false, label: 'Turn off administrator rights' },
     })
+  }
+  if (kind === 'vm_windows' && auth_mode === 'service' && subpaths.length > 0) {
+    out.push({ text: 'Only some of its folders are allowed, and in Windows its shared account would open the others too.' })
   }
   for (const c of conditions) {
     if (c.templates?.length && !c.templates.includes(template)) out.push({ text: `Needs the ${c.templates.join(' or ')} template.` })

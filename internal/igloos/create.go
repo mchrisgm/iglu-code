@@ -73,6 +73,9 @@ type NewIgloo struct {
 	ApprovedFor string
 	// Import, if set, is the full export that RestoreFrom names (spec §25.3).
 	Import *ImportOf
+	// HadAdmin says that an administrator may have changed the disk it starts
+	// from, which matters in Windows (spec §12.18).
+	HadAdmin bool
 	// Reason is why an admin makes the copy or the import, for the audit log.
 	Reason string
 }
@@ -282,6 +285,7 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 			RestoreFrom:      pgtype.Text{String: n.RestoreFrom, Valid: n.RestoreFrom != ""},
 			DuplicateFrom:    copyOf,
 			ImportNode:       importNode,
+			HadAdmin:         n.HadAdmin || n.Copy != nil && hadAdmin(src),
 			PracticeTutorial: pgtype.Text{String: n.Practice, Valid: n.Practice != ""},
 		})
 		var pgErr *pgconn.PgError

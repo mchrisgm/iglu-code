@@ -59,11 +59,11 @@ SELECT vmid, node, name, tags, first_seen, last_seen FROM igloo_orphans ORDER BY
 -- A new igloo waits in the provision queue. It is a container or a virtual
 -- machine as its template is (spec §12.18).
 INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json, repo_refs_json, moved_from, runtimes_json, billing_group_id, project_id, restore_from,
-                    duplicate_from, practice, practice_tutorial, scm_providers, kind, pr_ref_json, import_node, workspace_kind)
+                    duplicate_from, practice, practice_tutorial, scm_providers, kind, pr_ref_json, import_node, had_admin, workspace_kind)
 VALUES (@owner_id, @name, @description, @template_id, @template_version, @settings_json, coalesce(sqlc.narg(repo_refs_json)::jsonb, '[]'),
         sqlc.narg(moved_from), coalesce(sqlc.narg(runtimes_json)::jsonb, '{}'), sqlc.narg(billing_group_id), sqlc.narg(project_id), sqlc.narg(restore_from),
         sqlc.narg(duplicate_from), sqlc.narg(practice_tutorial)::text IS NOT NULL, sqlc.narg(practice_tutorial), coalesce(sqlc.narg(scm_providers)::text[], '{}'),
-        CASE WHEN sqlc.narg(pr_ref_json)::jsonb IS NULL THEN 'normal' ELSE 'pr' END, coalesce(sqlc.narg(pr_ref_json)::jsonb, '{}'), sqlc.narg(import_node),
+        CASE WHEN sqlc.narg(pr_ref_json)::jsonb IS NULL THEN 'normal' ELSE 'pr' END, coalesce(sqlc.narg(pr_ref_json)::jsonb, '{}'), sqlc.narg(import_node), @had_admin,
         coalesce((SELECT t.kind FROM templates t WHERE t.id = @template_id AND t.version = @template_version), 'lxc'))
 RETURNING id;
 

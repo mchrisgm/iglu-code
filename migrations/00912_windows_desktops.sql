@@ -11,6 +11,20 @@ CREATE TABLE vm_credentials (
     rotated_at  timestamptz NOT NULL
 );
 
+-- Whether the user of a Windows igloo was an administrator of it before, or of
+-- the one that its disk was copied from. What they installed then may still read
+-- what is kept in it, so no shared account goes there again.
+ALTER TABLE igloos ADD COLUMN had_admin boolean NOT NULL DEFAULT false;
+-- +goose StatementBegin
+CREATE FUNCTION igloo_had_admin() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    NEW.had_admin := true;
+    RETURN NEW;
+END $$;
+-- +goose StatementEnd
+CREATE TRIGGER igloo_had_admin BEFORE UPDATE OF settings_json ON igloos FOR EACH ROW
+    WHEN (OLD.workspace_kind = 'vm_windows' AND OLD.settings_json->'features.sudo' = 'true') EXECUTE FUNCTION igloo_had_admin();
+
 -- An open desktop is a row of tunnels too, checked, killed, metered and kept in
 -- the same way.
 ALTER TABLE tunnels DROP CONSTRAINT tunnels_kind_check,
@@ -58,4 +72,7 @@ DROP TABLE desktop_files_gone;
 DELETE FROM tunnels WHERE kind = 'desktop';
 ALTER TABLE tunnels DROP CONSTRAINT tunnels_kind_check,
     ADD CONSTRAINT tunnels_kind_check CHECK (kind IN ('tunnel', 'ssh'));
+DROP TRIGGER igloo_had_admin ON igloos;
+DROP FUNCTION igloo_had_admin;
+ALTER TABLE igloos DROP COLUMN had_admin;
 DROP TABLE vm_credentials;

@@ -47,19 +47,22 @@ func desktopPassword() string {
 // certificate its desktop shows (spec §12.18: at the first start and at every
 // resume). The password is kept before the agent has it, and without a
 // certificate, so that a lost answer is healed by the reconcile loop.
-func (s *Service) setDesktop(ctx context.Context, id pgtype.UUID, settings []byte, agent Agent) error {
-	var v struct {
-		Sudo bool `json:"features.sudo"`
+func (s *Service) setDesktop(ctx context.Context, id pgtype.UUID, agent Agent) error {
+	q := store.New(s.pool)
+	ig, err := q.IglooByID(ctx, id) // as it is now: a desktop may have been open since before a change
+	if err != nil {
+		return err
 	}
-	if err := json.Unmarshal(settings, &v); err != nil {
-		return fmt.Errorf("the igloo's settings cannot be read: %w", err)
+	sudo, err := isAdmin(ig.SettingsJson)
+	if err != nil {
+		return err
 	}
 	password := desktopPassword()
 	sealed, err := s.keys.Seal([]byte(password), desktopContext(id))
 	if err != nil {
 		return err
 	}
-	q, row := store.New(s.pool), store.SaveVMCredentialsParams{IglooID: id, SecretEnc: sealed}
+	row := store.SaveVMCredentialsParams{IglooID: id, SecretEnc: sealed}
 	if err := q.SaveVMCredentials(ctx, row); err != nil {
 		return err
 	}
@@ -67,12 +70,29 @@ func (s *Service) setDesktop(ctx context.Context, id pgtype.UUID, settings []byt
 	if err != nil {
 		return err
 	}
-	ready, err := agent.SetDesktop(ctx, agentapi.Desktop{Password: password, Sudo: v.Sudo, ActivationServer: kms})
+	ready, err := agent.SetDesktop(ctx, agentapi.Desktop{Password: password, Sudo: sudo, ActivationServer: kms})
 	if err != nil {
 		return fmt.Errorf("the desktop did not take its password: %w", err)
 	}
 	row.CertSha256 = ready.CertSHA256
 	return q.SaveVMCredentials(ctx, row)
+}
+
+// isAdmin says whether an igloo's settings make its user an administrator.
+func isAdmin(settings []byte) (bool, error) {
+	var v struct {
+		Sudo bool `json:"features.sudo"`
+	}
+	if err := json.Unmarshal(settings, &v); err != nil {
+		return false, fmt.Errorf("the igloo's settings cannot be read: %w", err)
+	}
+	return v.Sudo, nil
+}
+
+// hadAdmin says whether an administrator may have changed ig's disk.
+func hadAdmin(ig Igloo) bool {
+	is, err := isAdmin(ig.SettingsJson)
+	return ig.HadAdmin || is || err != nil
 }
 
 // activationServer is windows.activation_server, "" for none.
@@ -110,7 +130,7 @@ func (s *Service) RenewDesktop(ctx context.Context, ig Igloo) error {
 	if err != nil {
 		return err
 	}
-	return s.setDesktop(ctx, ig.ID, ig.SettingsJson, agent)
+	return s.setDesktop(ctx, ig.ID, agent)
 }
 
 // desktop gives a Windows igloo again what its agent has lost, which keeps it in
@@ -131,7 +151,7 @@ func (r *Reconciler) desktop(ctx context.Context, t store.ReconcileTargetsRow, a
 		var err error
 		switch part {
 		case agentapi.DesktopPassword:
-			err = r.svc.setDesktop(ctx, t.ID, settings, agent)
+			err = r.svc.setDesktop(ctx, t.ID, agent)
 		case agentapi.DesktopConfig:
 			err = r.svc.applyConfig(ctx, t.ID, t.OwnerID, agent, settings)
 		case agentapi.DesktopSecrets:

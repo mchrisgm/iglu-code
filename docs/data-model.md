@@ -2982,6 +2982,7 @@ Igloos.
 | `programs_point` | `text` | yes |  |
 | `agent_rolled_back` | `boolean` | no | `false` |
 | `wait_gpu` | `text` | no | `''::text` |
+| `had_admin` | `boolean` | no | `false` |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (moved_from) REFERENCES igloos(id) ON DELETE SET NULL`

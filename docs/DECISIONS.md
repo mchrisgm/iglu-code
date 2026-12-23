@@ -12202,6 +12202,10 @@ simulated tool that follows these pages.
 
 - **A Windows administrator can read stored credentials**, so sources that sign in with a service account are refused in an igloo with
   `features.sudo` on, as the spec asks. The dialog says so.
+- **They are refused for good once the igloo had an administrator** (`igloos.had_admin`), and in copies, restores and imports of
+  its disk: what was installed then may still read passwords. The simplest rule, also after a reset, is a new igloo.
+- **A drive of which only some folders are allowed is refused with a service account.** Windows signs the session in to the
+  server, and `\\server\share` then opens as far as the account's rights go. On Linux only the folders are bound.
 - ODBC sources are entries in the registry whose names start with `IGLU_`, so that a person's own are left alone. Tokens and passwords
   are never in them: `iglu-data` and the environment of the session hold those, in memory.
 - **SMB drives are connected by the agent in the person's session**, with letters from Z back to G. NFS is refused: a Windows client
